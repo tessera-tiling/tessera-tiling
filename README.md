@@ -25,7 +25,9 @@ Package-manager channels (Homebrew, AUR, Flathub, winget) are listed on the webs
 
 - User guides: <https://tesseratiling.app>
 - Release notes: on each [release](https://github.com/tessera-tiling/tessera-tiling/releases)
+- Bug reports and questions: open an [issue](https://github.com/tessera-tiling/tessera-tiling/issues) in this repository. Say your system, desktop and Tessera version (`tessera --version`).
+- Security reports: do not open a public issue. Write to <contact@tesseratiling.app> and describe the problem; share details only after a private channel is agreed.
 
 ## License
 
-Tessera is released under the MIT license. The license text is in every package.
+Tessera is released under the MIT license. See [LICENSE](LICENSE); the text is also in every package.
