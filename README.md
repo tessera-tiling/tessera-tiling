@@ -30,4 +30,4 @@ Package-manager channels (Homebrew, AUR, Flathub, winget) are listed on the webs
 
 ## License
 
-Tessera is released under the MIT license. See [LICENSE](LICENSE); the text is also in every package.
+Tessera is free to use under the Tessera End User License Agreement. It is not open source. See [LICENSE](LICENSE); the text is also in every package.
