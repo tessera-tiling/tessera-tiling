@@ -651,6 +651,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .github/workflows/packages/release/upload-assets.sh
 
+      # The source repository is private: the public repository carries the changelog next to
+      # the release so readers can see it without access to the source. The Contents API commit
+      # is created and signed by GitHub.
+      - name: Publish CHANGELOG.md in this repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/${GH_REPO}/contents/CHANGELOG.md" --jq .sha 2>/dev/null || true)
+          args=(-X PUT "repos/${GH_REPO}/contents/CHANGELOG.md"
+            -f message="docs(changelog): ${RELEASE_VERSION}"
+            -f branch=main
+            -f content="$(base64 < CHANGELOG.md | tr -d '\n')")
+          if [ -n "${sha}" ]; then args+=(-f sha="${sha}"); fi
+          gh api "${args[@]}" --silent
+
       - name: State in the release notes when the macOS build is unsigned or not notarized
         shell: bash
         env:
