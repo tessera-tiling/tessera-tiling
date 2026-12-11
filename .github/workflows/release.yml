@@ -545,6 +545,9 @@ jobs:
           owner: tessera-tiling
           repositories: tessera-tiling-src
           permission-contents: write
+          # The release commit rewrites version files under .github/workflows/packages/;
+          # GitHub refuses that to an App token without this permission.
+          permission-workflows: write
 
       - name: Check out the commit that was built
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
