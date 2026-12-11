@@ -155,11 +155,6 @@ jobs:
             distro_id: fedora
             arch: x86_64
             runner: ubuntu-24.04
-          # No archlinux aarch64 leg: that image has no arm64 manifest.
-          - name: archlinux
-            distro_id: arch
-            arch: x86_64
-            runner: ubuntu-24.04
           - name: debian-trixie
             distro_id: debian
             arch: aarch64
@@ -184,7 +179,6 @@ jobs:
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates
               ;;
             fedora) dnf install -y --setopt=install_weak_deps=False git ca-certificates ;;
-            arch) pacman -Syu --noconfirm --needed git ca-certificates ;;
             *) echo "Unknown distro: ${DISTRO_ID}" >&2; exit 1 ;;
           esac
 
@@ -228,10 +222,6 @@ jobs:
       - name: Synchronize Cargo.toml to the authoritative version
         shell: bash
         run: bash .github/workflows/packages/linux/stamp-version.sh
-
-      - name: Build the workspace in release mode
-        if: matrix.distro.name == 'archlinux'
-        run: cargo build --workspace --all-targets --release --locked
 
       - name: Build the native packages
         if: matrix.distro.name == 'debian-trixie' || matrix.distro.name == 'fedora-43'
