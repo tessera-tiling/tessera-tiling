@@ -44,9 +44,6 @@
   <img width="44%" alt="Tessera on XFCE, Workspaces and windows page" src="assets/screenshots/xfce-workspaces-light.png">
 </p>
 
-> [!IMPORTANT]
-> Tessera is in **alpha**. Versions look like `0.1.0-alpha.1`, tags have no `v` prefix, and every release is marked as a pre-release. Expect rough edges.
-
 ## Install
 
 Download the file for your system from the [latest release](https://github.com/tessera-tiling/tessera-tiling/releases), or follow the install guide for your system:
@@ -70,14 +67,6 @@ gh attestation verify SHA256SUMS -R tessera-tiling/tessera-tiling
 ```
 
 The attestation proves that `SHA256SUMS` was produced by this repository's release workflow. When the release was signed with the release key, `SHA256SUMS.asc` is attached too. Windows builds are not signed, and macOS builds are ad-hoc signed and not notarized unless the release notes say otherwise.
-
-## How a release is built
-
-The [`Release`](.github/workflows/release.yml) workflow runs only when a maintainer starts it by hand. It reads the private source repository with a short-lived GitHub App token, builds every package on GitHub-hosted runners, and publishes the release here.
-
-- The build jobs can only **read** the source.
-- Only the last job can **write**: it creates the release commit and tag in the source repository, and attaches the files, their checksums and the attestation to the release.
-- Build artifacts are deleted after one day.
 
 ## Documentation and support
 
