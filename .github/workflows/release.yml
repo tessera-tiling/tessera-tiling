@@ -218,6 +218,9 @@ jobs:
         with:
           components: ""
           cache: "false"
+          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
+          # compiler, so a hit is byte-identical to a fresh compile.
+          sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
         shell: bash
@@ -312,6 +315,9 @@ jobs:
           components: ""
           targets: aarch64-apple-darwin,x86_64-apple-darwin
           cache: "false"
+          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
+          # compiler, so a hit is byte-identical to a fresh compile.
+          sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
         run: python3 .github/workflows/packages/release_version.py "${RELEASE_VERSION}"
@@ -428,6 +434,9 @@ jobs:
           components: ""
           targets: ${{ matrix.arch }}-pc-windows-msvc
           cache: "false"
+          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
+          # compiler, so a hit is byte-identical to a fresh compile.
+          sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
         run: python3 .github/workflows/packages/release_version.py "${RELEASE_VERSION}"
