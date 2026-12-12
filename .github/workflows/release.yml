@@ -691,8 +691,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .github/workflows/packages/release/note-windows-signing.sh
 
+      # repository_dispatch needs contents: write on each receiver. The release App is
+      # installed on these repositories and mints a short-lived token limited to them.
+      - name: Mint a dispatch token for the distribution repositories
+        id: dispatch
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: tessera-tiling
+          repositories: |
+            homepage
+            homebrew-tessera-tiling
+            aur-tessera-tiling
+            pkg-tessera-tiling
+          permission-contents: write
+
       - name: Notify downstream distribution repositories
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.TESSERA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ steps.dispatch.outputs.token }}
         run: bash .github/workflows/packages/release/notify-downstream.sh
