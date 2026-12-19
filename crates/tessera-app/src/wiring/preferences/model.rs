@@ -104,18 +104,6 @@ fn ui_style_choices() -> Vec<UiStyleChoice> {
     CHOICES.clone()
 }
 
-/// An unavailable desktop reports MCP as unsupported even when no listener was requested.
-fn mcp_listener_for_desktop(
-    no_mcp: bool,
-    observed: tessera_ui::preferences::McpListenerState,
-) -> tessera_ui::preferences::McpListenerState {
-    if no_mcp {
-        tessera_ui::preferences::McpListenerState::Unsupported
-    } else {
-        observed
-    }
-}
-
 /// Builds the preferences snapshot the UI renders from the session.
 ///
 /// The snapshot is rebuilt on every preferences window opening, so it always
@@ -382,10 +370,7 @@ fn preferences_model_with(
                 .localizer()
                 .text("ui-workspace-assignments-unsupported")
         });
-    model.general.mcp_listener = mcp_listener_for_desktop(
-        tessera_ui::desktop_limits(session.platform).no_mcp,
-        session.mcp.listener,
-    );
+    model.general.mcp_listener = session.mcp.listener;
     model.general.mcp_tools = session.extensions().mcp_tools().to_vec();
     model.general.mcp_undo_count = session.mcp.undo_count;
     model.layouts.active_cycle = config.layouts.clone();
