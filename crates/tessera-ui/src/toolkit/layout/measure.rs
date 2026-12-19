@@ -472,6 +472,35 @@ pub fn solve_with_last_lines(
     frames
 }
 
+/// The least width the core gives one column of the grid `grid` of `tree` in `room` px
+/// ([`grid_columns`] takes it as its `minimum`), or `None` when `grid` declares no grid. A
+/// library that lays the grid out with a native flow box asks it with its own `measure`, so its
+/// columns are the ones [`solve`] gives.
+pub fn grid_track(
+    tree: &Tree,
+    grid: &TreeNode,
+    table: &impl TranslationTable,
+    compact: bool,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> Size,
+    room: u32,
+) -> Option<u32> {
+    let insets = note_insets(tree, table, compact);
+    let shared = shared_peers(tree);
+    let solver = Solver {
+        table,
+        drawn,
+        measure: &measure,
+        last_line: &|_, _| None,
+        compact,
+        turned: None,
+        insets: &insets,
+        shared: &shared,
+    };
+    let (minimum, _) = solver.flow(grid).grid?;
+    Some(solver.grid_track(&solver.sections(grid).content, minimum, room))
+}
+
 /// For each node that declares a [`SharedExtent`], the nodes at its place in the siblings of
 /// its parent that declare one too, itself among them.
 pub fn shared_peers(tree: &Tree) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {

@@ -315,6 +315,10 @@ impl ToolkitFactory for AdwFactory {
     type Tray = SniTrayBackend;
     type Notifier = SystemNotificationBackend;
 
+    fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.gtk.realized(tree);
+    }
+
     inherit! {
         header -> Control,
         footer -> Control,

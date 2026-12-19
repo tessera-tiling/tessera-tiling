@@ -3,46 +3,54 @@
 
 use crate::peers::factory::*;
 
-/// The columns one grid line holds in `room` px: as many cards as fit at `least` px each, at
-/// least one and at most the core's `max`.
-pub(super) fn grid_columns(room: i32, least: i32, spacing: i32, max: u32) -> u32 {
-    let per = (least + spacing.max(0)).max(1);
-    let columns = ((room + spacing.max(0)) / per).max(1);
-    u32::try_from(columns).unwrap_or(u32::MAX).min(max.max(1))
-}
-
-/// Keeps as many cards on a grid line as fit in the room the scrolled ancestor gives the grid,
-/// each at least as wide as the widest card's minimum: a narrow dialog reflows to fewer
-/// columns instead of scrolling sideways.
-pub(in crate::peers) fn lay_out_grid(wrap: &gtk4::FlowBox, least: Measure, max: u32) {
-    let room = scroll_room(wrap.upcast_ref()).max(0);
+/// Keeps on a grid line the cards the core's column rule
+/// ([`tessera_ui::toolkit::layout::grid_columns`]) fits in the width of the grid, each column at
+/// least `track` px, the core's measure of the cards
+/// ([`tessera_ui::toolkit::layout::grid_track`]): a narrow dialog reflows to fewer columns
+/// instead of scrolling sideways. Until the cards are measured (`track` is 0) the column is the
+/// named `least`.
+pub(in crate::peers) fn lay_out_grid(wrap: &gtk4::FlowBox, least: Measure, track: u32, max: u32) {
+    // Before the grid is allocated, the room of its scrolled page stands for its width.
+    let room = match wrap.width() {
+        0 => scroll_room(wrap.upcast_ref()),
+        width => width,
+    };
     // Before the viewport is allocated there is no room to read: keep the core's columns, so
     // the first frame does not stack the cards in one column and reflow.
+    let Ok(room) = u32::try_from(room) else {
+        return;
+    };
     if room == 0 {
         return;
     }
-    let spacing = i32::try_from(wrap.column_spacing()).unwrap_or(i32::MAX);
-    let mut width = i32::try_from(GnomeHig.metric(least)).unwrap_or(i32::MAX);
+    let minimum = if track == 0 {
+        GnomeHig.metric(least)
+    } else {
+        track
+    };
+    let mut cards = 0;
     let mut child = wrap.first_child();
     while let Some(next) = child {
-        width = width.max(next.measure(gtk4::Orientation::Horizontal, -1).0);
+        cards += 1;
         child = next.next_sibling();
     }
-    let mut cols = grid_columns(room, width, spacing, max);
-    wrap.set_max_children_per_line(cols);
-    while cols > 1 && wrap.measure(gtk4::Orientation::Horizontal, -1).0 > room {
-        cols -= 1;
-        wrap.set_max_children_per_line(cols);
-    }
+    wrap.set_max_children_per_line(tessera_ui::toolkit::layout::grid_columns(
+        room,
+        wrap.column_spacing(),
+        minimum,
+        max,
+        cards,
+    ));
 }
 
 /// The columns of a grid group: its cards share each line, as many as fit and at most
-/// `columns`, with the heading over them when the group has a title.
+/// `columns`, with the heading over them when the group has a title. Also gives the flow box
+/// and the cell of the least column width its host lays it out by.
 pub(super) fn grid_group(
     least: Measure,
     columns: u32,
     heading_level: Option<Option<HeadingLevel>>,
-) -> Built {
+) -> (Built, gtk4::FlowBox, Rc<Cell<u32>>) {
     let wrap = gtk4::FlowBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
         .orientation(gtk4::Orientation::Horizontal)
@@ -52,34 +60,10 @@ pub(super) fn grid_group(
         .max_children_per_line(columns)
         .css_classes([BOARD_CLASS])
         .build();
-    // The line reflows with the room it is given: the first read when the grid is mapped,
-    // then every change of the viewport it sits in.
-    {
-        // The cards arrive after the grid is mapped: lay the line out again for their minima.
-        let wrap = wrap.downgrade();
-        wrap.upgrade()
-            .expect("the grid is built")
-            .observe_children()
-            .connect_items_changed(move |_, _, _, _| {
-                if let Some(wrap) = wrap.upgrade() {
-                    lay_out_grid(&wrap, least, columns);
-                }
-            });
-    }
-    wrap.connect_map(move |wrap| {
-        lay_out_grid(wrap, least, columns);
-        if let Some(scrolled) = scrolled_page(wrap.upcast_ref()) {
-            let wrap = wrap.downgrade();
-            scrolled.hadjustment().connect_page_size_notify(move |_| {
-                if let Some(wrap) = wrap.upgrade() {
-                    lay_out_grid(&wrap, least, columns);
-                }
-            });
-        }
-    });
     let Some(level) = heading_level else {
-        return Built::new(&wrap, TextSink::Name(wrap.clone().upcast()))
-            .hosting(Slots::Wrap(wrap), None);
+        let built = Built::new(&wrap, TextSink::Name(wrap.clone().upcast()))
+            .hosting(Slots::Wrap(wrap.clone()), None);
+        return reflowing(built, wrap, least, columns);
     };
     let heading = level
         .map(|level| common::heading("", level))
@@ -93,9 +77,49 @@ pub(super) fn grid_group(
     wrap.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
         heading.upcast_ref()
     ])]);
-    Built::new(&root, TextSink::Label(heading))
+    let built = Built::new(&root, TextSink::Label(heading))
         .controlled_by(&wrap)
-        .hosting(Slots::Wrap(wrap), None)
+        .hosting(Slots::Wrap(wrap.clone()), None);
+    reflowing(built, wrap, least, columns)
+}
+
+/// Lays the grid `wrap` of `built` out again whenever its cards or its room change.
+fn reflowing(
+    built: Built,
+    wrap: gtk4::FlowBox,
+    least: Measure,
+    columns: u32,
+) -> (Built, gtk4::FlowBox, Rc<Cell<u32>>) {
+    let track = Rc::clone(&built.host.as_ref().expect("a grid hosts its cards").track);
+    // The line reflows with the room it is given: the first read when the grid is mapped,
+    // then every change of the viewport it sits in.
+    {
+        // The cards arrive after the grid is mapped: lay the line out again for their minima.
+        let wrap = wrap.downgrade();
+        let track = Rc::clone(&track);
+        wrap.upgrade()
+            .expect("the grid is built")
+            .observe_children()
+            .connect_items_changed(move |_, _, _, _| {
+                if let Some(wrap) = wrap.upgrade() {
+                    lay_out_grid(&wrap, least, track.get(), columns);
+                }
+            });
+    }
+    let mapped = Rc::clone(&track);
+    wrap.connect_map(move |wrap| {
+        lay_out_grid(wrap, least, mapped.get(), columns);
+        if let Some(scrolled) = scrolled_page(wrap.upcast_ref()) {
+            let wrap = wrap.downgrade();
+            let track = Rc::clone(&mapped);
+            scrolled.hadjustment().connect_page_size_notify(move |_| {
+                if let Some(wrap) = wrap.upgrade() {
+                    lay_out_grid(&wrap, least, track.get(), columns);
+                }
+            });
+        }
+    });
+    (built, wrap, track)
 }
 
 /// A titled group a card holds: the heading over its lines, with no frame of its own.

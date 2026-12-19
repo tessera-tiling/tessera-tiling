@@ -163,6 +163,9 @@ impl<F: ToolkitFactory> Realizer<F> {
                 .collect()
         };
         self.apply(&patches, &nodes);
+        if !patches.is_empty() {
+            self.factory.realized(tree);
+        }
         for (id, text, live) in told {
             self.peer(&id).announce(&text, live);
         }
