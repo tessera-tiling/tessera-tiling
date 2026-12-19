@@ -95,3 +95,66 @@ fn the_health_cards_share_a_line_wide_and_stand_two_by_two_narrow() {
         window.destroy();
     });
 }
+
+/// Each health card holds its glyph where the core reserves it (`Solver::pad` of a status card
+/// with a symbol): inside the card's margin and the banner's inline padding, then the icon side
+/// and the banner's gap before the text. A card that holds less is narrower than the core's
+/// column, so a reader of its natural width counts more columns than the core lays out.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_health_cards_hold_the_glyph_and_gap_the_core_reserves() {
+    use tessera_ui::toolkit::component::Look;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::layout::TranslationTable;
+    use tessera_ui::toolkit::names::Measure;
+    use tessera_ui_tables::gtk::GnomeHig;
+
+    gtk4::test_synced(|| {
+        let app = support::application("about-health-glyph-room");
+        let model = PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &Localizer::with_locale("en"),
+        );
+        let services =
+            PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let window = present_preferences_with_services(&app, &PlainLook, &services);
+        let root = window.clone().upcast::<gtk4::Widget>();
+        support::section_stack(&root).set_visible_child_name("about");
+        tessera_ui_gtk_toolkit::preferences::hold_width(&window, 1120);
+        window.set_default_size(1120, 780);
+        support::settle_layout();
+        let drawn = DrawnValues::DEFAULT;
+        let banner = drawn
+            .look_box(Look::StatusBanner)
+            .expect("a status card has a box of its own");
+        let icon = GnomeHig.metric(Measure::IconSide) as f32;
+        let glyph_start = (drawn.card.margin + banner.padding_inline) as f32;
+        let gap = banner.gap.expect("a status card spaces its glyph") as f32;
+        let cards: Vec<_> = support::descendants(&root)
+            .into_iter()
+            .filter(|w| w.is_mapped() && w.has_css_class("tessera-health-card"))
+            .collect();
+        assert_eq!(cards.len(), 4, "four health cards");
+        for card in &cards {
+            let slot = card.parent().expect("a card stands in its slot");
+            let parts = support::descendants(card);
+            let glyph = parts
+                .iter()
+                .find(|w| w.is::<gtk4::Image>() || w.is::<gtk4::DrawingArea>())
+                .expect("each health card leads with a glyph");
+            let title = parts
+                .iter()
+                .find(|w| w.is::<gtk4::Label>())
+                .expect("each health card has a title");
+            let bounds = |w: &gtk4::Widget| w.compute_bounds(&slot).expect("bounds");
+            let (g, t) = (bounds(glyph), bounds(title));
+            let name = title.downcast_ref::<gtk4::Label>().map(|l| l.text());
+            assert_eq!(
+                (g.x(), g.width(), t.x()),
+                (glyph_start, icon, glyph_start + icon + gap),
+                "{name:?}: glyph start, glyph side and text start"
+            );
+        }
+        window.destroy();
+    });
+}
