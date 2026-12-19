@@ -695,7 +695,7 @@ ui-footer-autosave-notice = Valid changes are saved automatically
 
 # Context headers (descriptions)
 ui-header-desc-layouts = Your layout cycle and where each one is used.
-ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key, and record right in the row.
+ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key; recording happens inline.
 ui-header-desc-mouse = Each option says what happens. Every gesture has a keyboard equivalent.
 
 # Where an adjustment ends up
@@ -1220,7 +1220,7 @@ error-config-rule-selector-unsupported = the rule selector { $field } is never f
 
 # Rules page
 ui-tab-rules = Rules
-ui-header-desc-rules = What to do with windows that open. Nothing moves now unless you ask.
+ui-header-desc-rules = What to do with windows as they open. Nothing moves right now unless you ask.
 ui-search-synonym-rules = rule rules assignment
 ui-label-rules-list = Window rules
 ui-rules-mode-tile-unlisted = Organize
