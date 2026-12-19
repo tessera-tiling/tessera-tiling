@@ -765,6 +765,9 @@ pub enum MenuItem {
         label: Rc<str>,
         enabled: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A checkable item (`ToggleMenuFlyoutItem`); UI Automation exposes `checked` as its toggle state.
     Toggle {
@@ -773,6 +776,9 @@ pub enum MenuItem {
         enabled: bool,
         checked: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A single-choice item (`RadioMenuFlyoutItem`); items of one submenu sharing `group` are
     /// mutually exclusive and UI Automation exposes `checked` as the selection state.
@@ -783,6 +789,9 @@ pub enum MenuItem {
         checked: bool,
         group: Rc<str>,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     Separator {
         key: Key,
@@ -802,6 +811,7 @@ impl MenuItem {
             enabled: true,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -812,6 +822,7 @@ impl MenuItem {
             enabled: false,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -821,6 +832,7 @@ impl MenuItem {
             label: label.into(),
             enabled: true,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -830,6 +842,7 @@ impl MenuItem {
             label: label.into(),
             enabled: false,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -840,6 +853,18 @@ impl MenuItem {
             &mut self
         {
             *icon = Some(uri.into());
+        }
+        self
+    }
+
+    /// Shows `text` as the item's shortcut hint, apart from its label. Separators and submenus
+    /// take none.
+    pub fn with_accelerator(mut self, text: impl Into<Rc<str>>) -> Self {
+        if let Self::Item { accelerator, .. }
+        | Self::Toggle { accelerator, .. }
+        | Self::Radio { accelerator, .. } = &mut self
+        {
+            *accelerator = Some(text.into());
         }
         self
     }
@@ -873,6 +898,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -889,6 +915,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 }

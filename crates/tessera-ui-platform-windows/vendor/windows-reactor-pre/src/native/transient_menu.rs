@@ -284,12 +284,17 @@ fn build_menu_items(
                 label,
                 enabled,
                 icon,
+                accelerator,
             } => {
                 let item = MenuFlyoutItem::new()?;
                 item.SetText(label)?;
                 item.cast::<IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let callback = callback.clone();
                 let key = key.clone();
@@ -302,6 +307,7 @@ fn build_menu_items(
                 enabled,
                 checked,
                 icon,
+                accelerator,
             } => {
                 let item = ToggleMenuFlyoutItem::new()?;
                 item.cast::<IMenuFlyoutItem>()?.SetText(label)?;
@@ -309,6 +315,10 @@ fn build_menu_items(
                 item.cast::<IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let callback = callback.clone();
                 let key = key.clone();
@@ -325,6 +335,7 @@ fn build_menu_items(
                 checked,
                 group,
                 icon,
+                accelerator,
             } => {
                 let item = RadioMenuFlyoutItem::new()?;
                 item.cast::<IMenuFlyoutItem>()?.SetText(label)?;
@@ -333,6 +344,10 @@ fn build_menu_items(
                 item.cast::<IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let callback = callback.clone();
                 let key = key.clone();
