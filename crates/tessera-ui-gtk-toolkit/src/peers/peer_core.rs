@@ -244,8 +244,8 @@ impl Core {
         if !titled && let Some(name) = &node.accessible_name {
             name_control(&control, name);
         }
-        // The description the core gives the control (a box's unit, then its notes); the
-        // `DescribedBy` relation to the notes stays beside it.
+        // The description the core gives the control (a box's unit, then its notes). A control
+        // with no description of its own is also related to its notes (`DescribedBy`).
         // shortcut: a description the core drops is not reset, as other writers may own it;
         // reset it once one node loses its description while it lives.
         if let Some(description) = &node.description {

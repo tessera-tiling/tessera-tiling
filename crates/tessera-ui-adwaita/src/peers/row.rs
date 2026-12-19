@@ -391,6 +391,7 @@ impl AdwFactory {
             }
             *link.row.borrow_mut() = Some(row.downgrade());
             link.show();
+            link.describe(node);
             self.carried_subtitle(&link, &row);
             Some(link)
         });
@@ -457,12 +458,14 @@ impl AdwFactory {
         self.gtk.rehome(parent, row);
         *link.row.borrow_mut() = Some(row.downgrade());
         link.show();
+        link.describe(node);
         self.carried_subtitle(&link, row);
         Some(link)
     }
 
     /// The row carries the link's subtitle itself: readers hear it as the row's description,
-    /// so the plain note the row replaced needs no relation to the row.
+    /// after the control's own description when it has one (a box's unit), so the plain note
+    /// the row replaced needs no relation to the row.
     pub(super) fn carried_subtitle(&mut self, link: &Rc<Link>, row: &gtk4::Widget) {
         if row.find_property("subtitle").is_none() {
             return;
@@ -471,9 +474,13 @@ impl AdwFactory {
         if notes.is_empty() {
             return;
         }
-        let subtitle = row.property::<String>("subtitle");
-        if !subtitle.is_empty() {
-            row.update_property(&[gtk4::accessible::Property::Description(&subtitle)]);
+        let description = link
+            .description
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| row.property::<String>("subtitle"));
+        if !description.is_empty() {
+            row.update_property(&[gtk4::accessible::Property::Description(&description)]);
         }
         self.gtk.carry_notes(&notes);
         // A carried note is the subtitle the row shows.

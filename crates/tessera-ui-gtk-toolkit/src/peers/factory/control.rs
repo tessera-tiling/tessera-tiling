@@ -183,7 +183,10 @@ impl GtkFactory {
         {
             name_control(&built.control, name);
         }
-        if !node.described_by.is_empty() {
+        // GTK reads a `DescribedBy` relation in place of the `Description` property: a control
+        // with a description of its own (a box's unit, then its notes) is described by the
+        // property alone, which `Core::update` sets.
+        if !node.described_by.is_empty() && !node.own_description {
             // The notes may stand after the control in the tree: the relation is made as soon as
             // their widgets exist ([`Self::relate`]), never from what a widget shows.
             self.described

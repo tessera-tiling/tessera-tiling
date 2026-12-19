@@ -104,6 +104,10 @@ pub struct ResolvedNode {
     /// A library hands it to its accessibility technology and never reads a widget back for
     /// it. A change of it reaches the existing peer.
     pub description: Option<String>,
+    /// Whether `description` opens with the node's own text (a box's unit) before its notes'
+    /// text: a toolkit that reads a description relation in place of the description itself
+    /// relates no notes to the node, so a reader still hears that text.
+    pub own_description: bool,
     /// The drawn text style of the node's text, read from `drawn`; `None` for text in a role
     /// of the text scale.
     pub drawn_text: Option<DrawnText>,
@@ -348,6 +352,7 @@ impl ResolvedNode {
             choices: node.choices.clone(),
             described_by: node.described_by.clone(),
             description: None,
+            own_description: node.description.is_some(),
             drawn_text: node.drawn_text,
             control_size: node.control_size,
             decorative: node.decorative,

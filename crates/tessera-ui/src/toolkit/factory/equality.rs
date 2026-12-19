@@ -40,6 +40,7 @@ impl PartialEq for ResolvedNode {
             choices,
             described_by,
             description,
+            own_description,
             drawn_text,
             control_size,
             decorative,
@@ -101,6 +102,7 @@ impl PartialEq for ResolvedNode {
             && *choices == other.choices
             && *described_by == other.described_by
             && *description == other.description
+            && *own_description == other.own_description
             && *drawn_text == other.drawn_text
             && *control_size == other.control_size
             && *decorative == other.decorative

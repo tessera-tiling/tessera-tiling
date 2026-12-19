@@ -36,6 +36,9 @@ pub(super) struct Link {
     pub(super) note_widget: RefCell<Option<glib::WeakRef<gtk4::Widget>>>,
     /// The notes whose text the row carries as its subtitle: the row speaks them itself.
     pub(super) subtitle_notes: RefCell<Vec<NodeId>>,
+    /// The description the core gives the row's control when it has one of its own (a box's
+    /// unit, then its notes): the row speaks it in place of its subtitle alone.
+    pub(super) description: RefCell<Option<String>>,
 }
 
 impl Link {
@@ -49,6 +52,14 @@ impl Link {
             suffixes: RefCell::default(),
             note_widget: RefCell::default(),
             subtitle_notes: RefCell::default(),
+            description: RefCell::default(),
+        }
+    }
+
+    /// Records the description of the row's control `node` when it has one of its own.
+    pub(super) fn describe(&self, node: &ResolvedNode) {
+        if node.own_description {
+            self.description.borrow_mut().clone_from(&node.description);
         }
     }
 
