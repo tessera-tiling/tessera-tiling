@@ -121,18 +121,6 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "pro_sha=$(git -C pro rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # Pro has no CI of its own: its notices are checked against its lock before any build.
-      - name: Check Pro's third-party notices against its lock
-        if: steps.pro.outputs.tag != ''
-        shell: bash
-        env:
-          CORE_SHA: ${{ steps.head.outputs.sha }}
-        run: |
-          set -euo pipefail
-          bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
-          cargo install --locked --version 0.9.3 --features cli cargo-about
-          bash .github/scripts/third-party-licenses.sh --check pro
-
       # semantic-release checks push permission with `git push --dry-run` even in dry-run
       # mode, so this one step needs write access to the core. It pushes nothing.
       - name: Mint a write token for the push permission check
@@ -168,6 +156,23 @@ jobs:
           echo "published=$([[ -n "${version}" ]] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
 
+      # Pro has no CI of its own: its notices are checked against its lock before any build,
+      # after the version, so a run with nothing to release skips it.
+      - name: Install cargo-about
+        if: steps.pro.outputs.tag != '' && steps.next.outputs.published == 'true'
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Check Pro's third-party notices against its lock
+        if: steps.pro.outputs.tag != '' && steps.next.outputs.published == 'true'
+        shell: bash
+        env:
+          CORE_SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
+          bash .github/scripts/third-party-licenses.sh --check pro
   images:
     name: Base images
     needs: version
