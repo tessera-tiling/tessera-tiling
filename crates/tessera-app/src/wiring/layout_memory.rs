@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The layouts the session remembers: per output and per workspace, restored
+//! from the configuration and written back to it.
+
+use super::*;
+use tessera_config::WorkspaceLayoutEntry;
+use tessera_core::LayoutMemory;
+use tessera_core::apply_command;
+use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
+
+impl App {
+    /// Restores the persisted per-output layouts into the core state.
+    ///
+    /// The file keys layouts by output name because core output ids are not
+    /// stable across sessions. Entries for outputs that are not connected, and
+    /// entries naming a layout this build does not know, are left alone in the
+    /// configuration. Only the layout is persisted: an output's options keep
+    /// the in-memory value, or the shared options for a first sighting.
+    ///
+    /// The `restore-layouts-on-launch` preference decides whether the
+    /// remembered layouts come back at all. With it off, the restoration does
+    /// not run and the outputs keep the layout the configuration selects, the
+    /// same one a first execution gets.
+    pub(super) fn restore_output_layouts(&mut self) {
+        if !self.restore_layouts_on_launch() {
+            return;
+        }
+        let stored = self.store.config.output_layouts();
+        let found: Vec<_> = self
+            .translator
+            .output_keys()
+            .iter()
+            .filter_map(|(output, key)| {
+                let layout = std::iter::once(&key.key)
+                    .chain(&key.legacy)
+                    .find_map(|name| stored.get(name))?;
+                Some((*output, *layout))
+            })
+            .collect();
+        for (output, layout) in found {
+            let slot = LayoutSlot {
+                workspace: self.state.layout_slot(None).workspace,
+                output: Some(output),
+            };
+            let shared_options = self.state.shared_layout().options;
+            let mut entry = self
+                .state
+                .layouts()
+                .get(&slot)
+                .cloned()
+                .unwrap_or(SlotLayout {
+                    layout,
+                    choice: LayoutChoice::Native,
+                    options: shared_options,
+                });
+            entry.layout = layout;
+            if let Err(error) = self.apply(Command::RestoreSlot { slot, entry }) {
+                tracing::warn!(%error, "remembered output layout not restored");
+            }
+        }
+    }
+
+    /// Whether the remembered per-output layouts come back when the session
+    /// reads the configuration.
+    ///
+    /// The stored preference decides; a configuration whose preferences cannot
+    /// be decoded keeps the default, so a broken preference never drops the
+    /// remembered layouts behind the user's back.
+    fn restore_layouts_on_launch(&self) -> bool {
+        self.store
+            .config
+            .preferences()
+            .map_or(true, |preferences| preferences.restore_layouts_on_launch)
+    }
+
+    /// Mirrors the per-output layouts of the connected outputs into the
+    /// configuration and schedules its write when something changed.
+    ///
+    /// Only meaningful while outputs choose their layout independently; in
+    /// the shared arrangement the cycle order already carries the selection.
+    /// Persistence is best effort: a failed write must not undo a layout the
+    /// user already sees applied.
+    pub(super) fn persist_output_layouts(&mut self) {
+        if self.state.policy.arrangement != ArrangementMode::IndependentPerOutput {
+            return;
+        }
+        let mut changed = false;
+        for (output, key) in self.translator.output_keys() {
+            let slot = LayoutSlot {
+                workspace: self.state.layout_slot(None).workspace,
+                output: Some(*output),
+            };
+            if let Some(entry) = self.state.layouts().get(&slot) {
+                changed |= self.store.layout_changed(
+                    |config| config.set_output_layout(&key.key, entry.layout),
+                    &self.localizer,
+                );
+            }
+        }
+        if changed {
+            self.schedule_save();
+        }
+    }
+
+    pub(super) fn persist_workspace_layouts(&mut self) {
+        self.persist_layouts_of(None);
+    }
+
+    /// Writes the entry of one workspace; the rest of the file stays as it is.
+    pub(super) fn persist_workspace_layout(&mut self, workspace: CoreWorkspaceId) {
+        self.persist_layouts_of(Some(workspace));
+    }
+
+    fn persist_layouts_of(&mut self, only: Option<CoreWorkspaceId>) {
+        // With `per-workspace-layouts` off the file is left alone: nothing is
+        // written and entries already present are kept, so turning the
+        // preference on later finds them intact.
+        if !self.per_workspace_layouts_enabled() {
+            return;
+        }
+        let workspaces: std::collections::BTreeSet<CoreWorkspaceId> = match only {
+            Some(workspace) => [workspace].into(),
+            None => {
+                let mut all: std::collections::BTreeSet<_> = self
+                    .state
+                    .layouts()
+                    .keys()
+                    .filter_map(|slot| slot.workspace)
+                    .collect();
+                all.insert(self.state.workspace);
+                all
+            }
+        };
+        let mut changed = false;
+        for workspace in workspaces {
+            let Some(saved) = self.state.workspace_layout(workspace) else {
+                continue;
+            };
+            changed |= self.store.layout_changed(
+                |config| {
+                    config.set_workspace_layout_entry(workspace.raw(), stored_entry(saved.shared))
+                },
+                &self.localizer,
+            );
+            for (output, layout) in &saved.per_output {
+                if let Some(key) = self.translator.output_keys().get(output) {
+                    let name = &key.key;
+                    changed |= self.store.layout_changed(
+                        |config| {
+                            config.set_workspace_output_layout_entry(
+                                workspace.raw(),
+                                name,
+                                stored_entry(*layout),
+                            )
+                        },
+                        &self.localizer,
+                    );
+                }
+            }
+        }
+        // The BSP split positions ride along with the workspace entry that
+        // already exists for them; a workspace without one stores nothing.
+        for ((workspace, output), area) in &self.state.areas {
+            let Some(key) = self.translator.output_keys().get(output) else {
+                continue;
+            };
+            if let Some(tree) = &area.bsp {
+                changed |= self.store.layout_changed(
+                    |config| config.set_bsp_splits(workspace.raw(), &key.key, &tree.split_ratios()),
+                    &self.localizer,
+                );
+            }
+            for (layout, weights) in &area.weights {
+                let split_key = format!("{}:{}", key.key, layout.key());
+                changed |= self.store.layout_changed(
+                    |config| config.set_bsp_splits(workspace.raw(), &split_key, weights),
+                    &self.localizer,
+                );
+            }
+        }
+        if changed {
+            self.schedule_save();
+        }
+    }
+
+    /// Whether `per-workspace-layouts` is on. Absent, it is on; a
+    /// configuration whose preferences cannot be decoded
+    /// reads as off, so nothing is written behind the user's back.
+    pub(super) fn per_workspace_layouts_enabled(&self) -> bool {
+        self.store
+            .config
+            .preferences()
+            .is_ok_and(|prefs| prefs.per_workspace_layouts)
+    }
+
+    /// Projects `per-workspace-layouts` onto the core's [`LayoutMemory`] policy.
+    ///
+    /// Turning the memory on from off also seeds the saved layouts of the
+    /// other workspaces; the current workspace keeps the layout it shows
+    /// instead of jumping to its saved entry, and that layout is written.
+    pub(super) fn sync_layout_memory(&mut self) -> Result<(), AppError> {
+        let memory = if self.per_workspace_layouts_enabled() {
+            LayoutMemory::PerWorkspace
+        } else {
+            LayoutMemory::Global
+        };
+        let turned_on = memory == LayoutMemory::PerWorkspace
+            && self.state.policy.layout_memory == LayoutMemory::Global;
+        // The policy produces no effect worth queueing, so the reducer is
+        // called directly instead of through `apply`.
+        apply_command(&mut self.state, Command::SetLayoutMemory(memory))
+            .map_err(|error| AppError::command(&error))?;
+        if turned_on {
+            self.seed_layouts_from_config(false)?;
+            // The layout kept on screen is now what this workspace remembers;
+            // the file must say so too, or a restart brings back the older
+            // entry. Still before a reload's projection, so the state is what
+            // the user sees, not `layouts[0]`. A switch of policy, not a
+            // burst of changes: it is written at once.
+            self.persist_workspace_layouts();
+            self.flush_scheduled_save(true);
+        }
+        Ok(())
+    }
+
+    /// Seeds runtime layout memory from configuration when the preference is enabled.
+    pub fn seed_workspace_layouts(&mut self) -> Result<(), AppError> {
+        self.seed_layouts_from_config(true)
+    }
+
+    /// Fills the runtime layout memory from the saved entries.
+    ///
+    /// `apply_active` says what happens to the active workspace: at startup its
+    /// saved entry is applied; when the preference is turned on at runtime the
+    /// workspace is left out, so the layout on screen stays.
+    fn seed_layouts_from_config(&mut self, apply_active: bool) -> Result<(), AppError> {
+        self.diagnostics.clear_workspace_layout_warnings();
+        if !self.per_workspace_layouts_enabled() {
+            return Ok(());
+        }
+        let Some(workspace_count) = self.state.workspace_count() else {
+            // No entry can be checked against the session yet: the first observation that
+            // knows the workspaces seeds them.
+            self.workspace_layouts_unseeded |= apply_active;
+            return Ok(());
+        };
+        self.workspace_layouts_unseeded = false;
+        let stored = self.store.config.workspace_layout_entries();
+        if apply_active {
+            self.seed_bsp_splits();
+        }
+        for (index, entry) in stored {
+            if index >= workspace_count {
+                self.diagnostics.warn_workspace_out_of_range(index);
+                continue;
+            }
+            if !apply_active && index == self.state.workspace.raw() {
+                continue;
+            }
+            let base_options = self.state.shared_layout().options;
+            let options = seeded_options(base_options, entry);
+            let target_ws = CoreWorkspaceId::new(index);
+            // An entry an earlier build wrote under the legacy key goes first, so the entry
+            // under the current key wins when both exist.
+            let mut entries: Vec<_> = self
+                .store
+                .config
+                .workspace_output_layout_entries(index)
+                .into_iter()
+                .filter_map(|(name, stored)| {
+                    let (output, legacy) = self.output_of_key(&name)?;
+                    Some((output, legacy, stored))
+                })
+                .collect();
+            entries.sort_by_key(|(_, legacy, _)| !legacy);
+            for (output, _, stored) in entries {
+                let options = seeded_options(base_options, stored);
+                self.apply(Command::RestoreSlot {
+                    slot: LayoutSlot {
+                        workspace: Some(target_ws),
+                        output: Some(output),
+                    },
+                    entry: SlotLayout {
+                        layout: stored.layout,
+                        choice: LayoutChoice::Native,
+                        options,
+                    },
+                })?;
+            }
+            self.apply(Command::RestoreSlot {
+                slot: LayoutSlot {
+                    workspace: Some(target_ws),
+                    output: None,
+                },
+                entry: SlotLayout {
+                    layout: entry.layout,
+                    choice: LayoutChoice::Native,
+                    options,
+                },
+            })?;
+        }
+        let current = self.state.shared_layout();
+        if apply_active
+            && let Some(saved) = self
+                .state
+                .workspace_layout(self.state.workspace)
+                .map(|layouts| layouts.shared)
+            && (current.layout != saved.layout || current.options != saved.options)
+        {
+            let slot = self.state.layout_slot(None);
+            self.apply(Command::RestoreSlotOptions {
+                slot,
+                options: saved.options,
+            })?;
+            self.apply(Command::SetWorkspaceLayout {
+                workspace: self.state.workspace,
+                layout: saved.layout,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Hands the stored BSP split positions to the trees of the connected
+    /// outputs; a tree takes them once it has the shape they describe.
+    fn seed_bsp_splits(&mut self) {
+        let workspace_count = self.state.workspace_count().unwrap_or(0);
+        for index in 0..workspace_count {
+            let mut entries = Vec::new();
+            for (name, ratios) in self.store.config.bsp_splits(index) {
+                // `output` holds BSP split positions, `output:layout` the line
+                // weights of that layout.
+                let (output_name, layout) = match name.rsplit_once(':') {
+                    Some((output_name, key)) => match tessera_core::layout::LayoutId::from_key(key)
+                    {
+                        Some(layout) => (output_name, Some(layout)),
+                        None => continue,
+                    },
+                    None => (name.as_str(), None),
+                };
+                let Some((output, legacy)) = self.output_of_key(output_name) else {
+                    continue;
+                };
+                entries.push((legacy, output, layout, ratios));
+            }
+            // Legacy keys first: the entry under the current key wins when both exist.
+            entries.sort_by_key(|(legacy, ..)| !legacy);
+            for (_, output, layout, ratios) in entries {
+                let workspace = CoreWorkspaceId::new(index);
+                match layout {
+                    Some(layout) => {
+                        self.state
+                            .areas
+                            .entry((workspace, output))
+                            .or_default()
+                            .weights
+                            .insert(layout, ratios);
+                    }
+                    None => self
+                        .state
+                        .areas
+                        .entry((workspace, output))
+                        .or_default()
+                        .bsp
+                        .get_or_insert_with(Default::default)
+                        .remember(&ratios),
+                }
+            }
+        }
+    }
+
+    /// The output a stored key names, and whether that key is a legacy one an earlier build
+    /// wrote (see `OutputStorageKey`).
+    fn output_of_key(&self, name: &str) -> Option<(OutputId, bool)> {
+        self.translator
+            .output_keys()
+            .iter()
+            .find_map(|(output, key)| {
+                if key.key == name {
+                    Some((*output, false))
+                } else {
+                    key.legacy
+                        .iter()
+                        .any(|legacy| legacy == name)
+                        .then_some((*output, true))
+                }
+            })
+    }
+}
+
+/// The configuration form of a layout and its options.
+fn stored_entry(layout: tessera_core::OutputLayout) -> WorkspaceLayoutEntry {
+    WorkspaceLayoutEntry {
+        layout: layout.layout,
+        main_pane_ratio: Some(layout.options.main_pane_ratio),
+        main_pane_count: u32::try_from(layout.options.main_pane_count).ok(),
+    }
+}
+
+/// The inverse of [`stored_entry`]: the stored form omits options equal to the
+/// defaults, so a missing one means the default, not the options in use.
+fn seeded_options(
+    base: tessera_core::layout::LayoutOptions,
+    entry: WorkspaceLayoutEntry,
+) -> tessera_core::layout::LayoutOptions {
+    let defaults = tessera_core::layout::LayoutOptions::default();
+    tessera_core::layout::LayoutOptions {
+        main_pane_ratio: entry.main_pane_ratio.unwrap_or(defaults.main_pane_ratio),
+        main_pane_count: entry
+            .main_pane_count
+            .map_or(defaults.main_pane_count, |count| count as usize),
+        ..base
+    }
+}

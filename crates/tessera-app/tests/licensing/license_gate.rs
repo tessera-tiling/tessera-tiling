@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Where the Pro gate may be bypassed: the production call sites of the
+//! functions that change the session without asking the licence port, and the
+//! places that may name the licence verifier. Reads `src/` as text, minus
+//! `#[cfg(test)]` items and `tests.rs` files; the classification tables live
+//! with the Pro extension and `tests/cli/layout_gate.rs`.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use tessera_app_test_support::assert_eq;
+
+/// `file::enclosing fn` of every production line containing `needle`,
+/// definitions (`fn needle`) left out.
+fn sites(needle: &str) -> BTreeSet<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = BTreeSet::new();
+    for file in production_files(&root) {
+        let text = std::fs::read_to_string(&file).expect("source file");
+        let lines: Vec<&str> = text.lines().collect();
+        let hidden = test_only_lines(&lines);
+        let name = file
+            .strip_prefix(&root)
+            .expect("under src")
+            .to_string_lossy()
+            .replace('\\', "/");
+        for (index, line) in lines.iter().enumerate() {
+            if hidden[index] || !line.contains(needle) || line.trim_start().starts_with("//") {
+                continue;
+            }
+            let defined = needle.trim_end_matches(['(', ' ', '{']);
+            if line.contains(&format!("fn {defined}"))
+                || line.contains(&format!("struct {defined}"))
+            {
+                continue;
+            }
+            found.insert(format!("{name}::{}", enclosing_fn(&lines[..=index])));
+        }
+    }
+    found
+}
+
+fn production_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("source dir") {
+        let path = entry.expect("dir entry").path();
+        let file_name = path.file_name().and_then(|name| name.to_str());
+        if path.is_dir() {
+            if file_name != Some("tests") {
+                files.extend(production_files(&path));
+            }
+        } else if path.extension().is_some_and(|ext| ext == "rs") && file_name != Some("tests.rs") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// The name of the nearest `fn` declared at or above the last line.
+fn enclosing_fn(lines: &[&str]) -> String {
+    lines
+        .iter()
+        .rev()
+        .find_map(|line| {
+            let rest = &line[line.find("fn ")? + 3..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .unwrap_or_else(|| "<module>".to_owned())
+}
+
+/// Marks every line of a `#[cfg(test)]` item: its attributes and the item up
+/// to its closing brace or terminating semicolon.
+fn test_only_lines(lines: &[&str]) -> Vec<bool> {
+    let mut hidden = vec![false; lines.len()];
+    let mut index = 0;
+    while index < lines.len() {
+        if lines[index].trim() != "#[cfg(test)]" {
+            index += 1;
+            continue;
+        }
+        let (mut braces, mut opened) = (0i32, false);
+        while index < lines.len() {
+            hidden[index] = true;
+            let line = lines[index].trim();
+            for byte in line.bytes() {
+                match byte {
+                    b'{' => {
+                        braces += 1;
+                        opened = true;
+                    }
+                    b'}' => braces -= 1,
+                    _ => {}
+                }
+            }
+            index += 1;
+            if (opened && braces == 0)
+                || (!opened && !line.starts_with("#[") && line.ends_with(';'))
+            {
+                break;
+            }
+        }
+    }
+    hidden
+}
+
+fn set(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+#[test]
+fn a_custom_layout_is_activated_only_behind_the_adoption_gate() {
+    // `adopt_custom_layout` asks `require(CustomLayouts)` before activating.
+    assert_eq!(
+        sites("activate_custom_layout("),
+        set(&["wiring/custom_layouts.rs::adopt_custom_layout"])
+    );
+}
+
+#[test]
+fn the_reducer_is_reached_only_from_known_call_sites() {
+    assert_eq!(
+        sites("apply_command("),
+        set(&[
+            "control.rs::mutate",
+            "control.rs::mutate_batch",
+            "wiring/config_apply.rs::apply_config",
+            "wiring/config_apply.rs::apply_settings",
+            "wiring/layout_memory.rs::sync_layout_memory",
+            "wiring/lifecycle/commands.rs::apply_classified",
+        ])
+    );
+    // The MCP dry runs apply to a scratch copy, never to the session.
+    assert_eq!(
+        sites("apply_command(&mut scratch"),
+        set(&["control.rs::mutate", "control.rs::mutate_batch"])
+    );
+}
+
+#[test]
+fn the_sync_folder_is_written_only_by_the_follower() {
+    // `follow_sync` and the sync handlers ask `require(ConfigSync)` first.
+    assert_eq!(sites("(self.folders)("), set(&["wiring/sync.rs::connect"]));
+    assert_eq!(
+        sites("folder.publish("),
+        set(&["wiring/sync.rs::sync_export"])
+    );
+}
+
+#[test]
+fn the_exported_files_come_only_from_the_classification() {
+    // `shared_keys` keeps the Shared keys; `cap_of` admits only classified paths.
+    assert_eq!(
+        sites("shared_keys("),
+        set(&[
+            "wiring/sync.rs::local_sync_files",
+            "wiring/sync.rs::sync_import",
+        ])
+    );
+    assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
+    assert_eq!(
+        sites("local_sync_files("),
+        set(&["wiring/sync.rs::sync_export", "wiring/sync.rs::sync_import"])
+    );
+}
+
+#[test]
+fn access_is_injected_only_by_fixtures() {
+    assert_eq!(sites(".with_feature_access("), BTreeSet::new());
+}
+
+#[test]
+fn the_core_builds_no_licence_source() {
+    // The licence source and its keys belong to the Pro extension.
+    assert_eq!(sites("LicenseSource"), BTreeSet::new());
+}
+
+#[test]
+fn a_profile_is_applied_only_by_the_follower_behind_its_gate() {
+    assert_eq!(
+        sites("apply_profile_change("),
+        set(&["wiring/profiles.rs::follow_profiles"])
+    );
+    // The follower reads access only through `App::feature_gate`.
+    let direct: BTreeSet<String> = sites("self.access")
+        .into_iter()
+        .filter(|site| site.starts_with("wiring/profiles.rs::"))
+        .collect();
+    assert_eq!(direct, BTreeSet::new());
+    assert!(
+        sites("self.feature_gate(Feature::CONTEXT_PROFILES)")
+            .contains("wiring/profiles.rs::follow_profiles")
+    );
+}
+
+#[test]
+fn an_application_is_launched_only_by_a_restore_behind_the_session_gate() {
+    assert_eq!(
+        sites(".launch("),
+        set(&["wiring/window_sessions.rs::start_restore"])
+    );
+    // `restore_window_session` asks `require(WindowSessions)` before reading the file.
+    assert_eq!(
+        sites(".start_restore("),
+        set(&["wiring/window_sessions.rs::restore_window_session"])
+    );
+}

@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A window that cannot take its slot keeps its real size and the neighbour
+//! absorbs the rest, whichever way the limit is known: learned from clamps (macOS,
+//! which declares nothing) or declared. Limits that cannot fit float the most
+//! constrained window with a notice, with the overflow warning preference off.
+
+#[allow(unused_imports)]
+use crate::tiling_geometry::common;
+use common::*;
+
+use tessera_backend::facets::WindowMetadata;
+use tessera_backend::{MinimumClientSize, OutputInfo, Snapshot, WindowId};
+use tessera_core::commands::Command;
+use tessera_core::geometry::Rect;
+
+const AREA: u32 = 1280;
+const SETTINGS: u64 = 2;
+
+fn two_windows() -> Snapshot {
+    let mut inventory = snapshot();
+    inventory.screen = rect(0, 0, AREA, 800);
+    inventory.outputs = vec![OutputInfo {
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        output: SCREEN_A,
+        name: "A".into(),
+        connector: None,
+        frame: Some(rect(0, 0, AREA, 800)),
+        primary: true,
+        connected: true,
+    }];
+    inventory.windows = vec![
+        window(1, SCREEN_A, rect(0, 0, 640, 800)),
+        window(SETTINGS, SCREEN_A, rect(640, 0, 525, 800)),
+    ];
+    inventory
+}
+
+fn frames(fx: &Fixture) -> Vec<Rect> {
+    let inventory = fx.shared.inventory.lock().unwrap();
+    inventory
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .map(|w| w.frame)
+        .collect()
+}
+
+fn settle(fx: &mut Fixture) {
+    for _ in 0..8 {
+        fx.handle(Input::Tick).unwrap();
+    }
+}
+
+#[test]
+fn a_width_fixed_window_that_only_clamps_is_learned_and_the_neighbour_takes_the_rest() {
+    let mut fx = fixture_with("layouts:\n  - column\n", Some(two_windows()));
+    fx.shared
+        .max_widths
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(SETTINGS), 525);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SetMainPaneRatio(0.5),
+    ))
+    .map(drop)
+    .unwrap();
+    settle(&mut fx);
+
+    let frames = frames(&fx);
+    assert_eq!(frames[1].width(), 525, "{frames:?}");
+    assert_eq!(frames[0].width(), AREA - 525, "{frames:?}");
+    assert_eq!(
+        frames[0].x() + frames[0].width() as i32,
+        frames[1].x(),
+        "no strip: {frames:?}"
+    );
+    assert!(
+        fx.take_feedback()
+            .iter()
+            .all(|line| !line.contains("float")),
+        "a clamp that converges must not float anything"
+    );
+}
+
+#[test]
+fn limits_that_cannot_fit_float_the_most_constrained_window_with_a_notice() {
+    let mut fx = fixture_with("layouts:\n  - column\n", Some(two_windows()));
+    {
+        let mut known = fx.shared.metadata.lock().unwrap();
+        for (id, width, title) in [(1u64, 700u32, "Editor"), (SETTINGS, 800, "Settings")] {
+            known.insert(
+                WindowId::new(id),
+                WindowMetadata {
+                    title: title.into(),
+                    minimum_size: Some(MinimumClientSize { width, height: 100 }),
+                    ..WindowMetadata::default()
+                },
+            );
+        }
+    }
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SetMainPaneRatio(0.5),
+    ))
+    .map(drop)
+    .unwrap();
+    fx.take_feedback();
+    settle(&mut fx);
+
+    let notices = fx.take_feedback().join("\n");
+    assert!(
+        notices.contains("Settings"),
+        "the notice names the window: {notices:?}"
+    );
+    let frames = frames(&fx);
+    assert_eq!(frames[0].width(), AREA, "{frames:?}");
+}
+
+fn declare(fx: &Fixture, minimums: &[(u64, u32)]) {
+    let mut known = fx.shared.metadata.lock().unwrap();
+    for (id, width) in minimums {
+        known.insert(
+            WindowId::new(*id),
+            WindowMetadata {
+                title: format!("W{id}"),
+                minimum_size: Some(MinimumClientSize {
+                    width: *width,
+                    height: 100,
+                }),
+                ..WindowMetadata::default()
+            },
+        );
+    }
+}
+
+fn close(fx: &mut Fixture, id: u64) {
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .retain(|w| w.window.raw() != id);
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(tessera_backend::BackendEvent::WindowDisappeared(
+            WindowId::new(id),
+        ));
+}
+
+fn floats(fx: &Fixture, id: u64) -> bool {
+    fx.session
+        .state()
+        .window(WindowId::new(id))
+        .unwrap()
+        .model
+        .floating_by_overflow
+}
+
+#[test]
+fn a_window_that_floated_for_its_limits_returns_to_the_tiling_when_a_neighbour_closes() {
+    let mut fx = fixture_with("layouts:\n  - column\n", Some(two_windows()));
+    declare(&fx, &[(1, 700), (SETTINGS, 800)]);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SetMainPaneRatio(0.5),
+    ))
+    .map(drop)
+    .unwrap();
+    settle(&mut fx);
+    assert!(floats(&fx, SETTINGS), "the most constrained window floats");
+
+    close(&mut fx, 1);
+    settle(&mut fx);
+    assert!(!floats(&fx, SETTINGS), "it returns once its minimum fits");
+    let frames = frames(&fx);
+    assert_eq!(frames[0].width(), AREA, "{frames:?}");
+}
+
+#[test]
+fn a_floated_window_whose_minimum_still_does_not_fit_stays_floating() {
+    let mut inventory = two_windows();
+    inventory
+        .windows
+        .push(window(3, SCREEN_A, rect(0, 0, 200, 800)));
+    let mut fx = fixture_with("layouts:\n  - column\n", Some(inventory));
+    declare(&fx, &[(1, 700), (SETTINGS, 800), (3, 100)]);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SetMainPaneRatio(0.5),
+    ))
+    .map(drop)
+    .unwrap();
+    settle(&mut fx);
+    assert!(floats(&fx, SETTINGS));
+
+    // Window 3 closes: 700 + 800 still exceeds the area, so nothing returns, and it stays so.
+    close(&mut fx, 3);
+    for _ in 0..3 {
+        settle(&mut fx);
+        assert!(floats(&fx, SETTINGS), "no flapping");
+    }
+}

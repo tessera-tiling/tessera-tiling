@@ -1,0 +1,380 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # The digest-pinned base images, read from the `FROM` line Dependabot updates.
+  images:
+    name: base images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the base images
+        id: images
+        run: |
+          set -euo pipefail
+          images='{}'
+          for dir in .github/workflows/containers/base-*; do
+            images=$(jq -c --arg k "${dir##*/base-}" --arg v "$(sed -n 's/^FROM //p' "$dir/Containerfile")" '.[$k] = $v' <<<"$images")
+          done
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux (Debian 13)
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ${{ fromJSON(needs.images.outputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
+    env:
+      # The container engine's own seccomp profile already denies syscalls the worker
+      # sandbox test probes, so its skip floor cannot hold inside a container.
+      TESSERA_SANDBOX_ALLOW_SKIPS: "1"
+      TESSERA_REQUIRE_TOOLS: qt
+      # Line tables keep backtraces readable; full debug info of a workspace of this size
+      # fills the hosted runner's disk.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      # The stock image ships without git, and actions/checkout then falls back to a
+      # tarball without `.git`.
+      - name: Install git for the checkout
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build and test packages
+        uses: ./.github/actions/install-distro-packages # zizmor: ignore[self-repository]
+        with:
+          distro: debian
+
+      - name: Set up Rust (pinned toolchain and cache)
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          sccache: "true"
+
+      - name: Install cargo-nextest (pinned in mise.toml)
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The lint build and the test build share no artifact, so the lint output is dead
+      # weight: the hosted runner's disk ("No space left on device", run 48428168503) holds
+      # the test build only.
+      - name: Free the lint build output
+        run: |
+          cargo clean
+          df -h .
+      # Tier 3 under nextest, then the doctests (nextest runs none).
+      - name: Test (Tier 3 and doctests; Xvfb and a private D-Bus session)
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a dbus-run-session -- cargo nextest run --profile tier3 --workspace --all-targets --locked 2>&1 | tee "$RUNNER_TEMP/test.log"
+          xvfb-run -a dbus-run-session -- cargo test --workspace --doc --locked 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+          # nextest drops the output of passing tests from its report; the JUnit file keeps it.
+          { grep '^ *UNRUN:' "$RUNNER_TEMP/test.log"; grep -ho 'UNRUN:[^<]*' target/nextest/tier3/junit.xml; } >> "$GITHUB_STEP_SUMMARY" || true
+
+      # Native route, not a tier: the Qt offscreen binaries (`test = false`, `harness = false`)
+      # own the main thread and start before any `--list`, so nextest cannot run them. It
+      # stays an explicit `cargo test` step on every trigger of this job until a native
+      # cadence workflow exists.
+      - name: Native route (Qt offscreen custom harness; Xvfb and a private D-Bus session)
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a dbus-run-session -- cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked 2>&1 | tee "$RUNNER_TEMP/native.log"
+          { grep '^ *UNRUN:' "$RUNNER_TEMP/native.log" || true; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on a dirty checkout
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            exit 1
+          fi
+
+  macos:
+    name: macOS arm64
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust (pinned toolchain and cache)
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: aarch64-apple-darwin
+          sccache: "true"
+
+      - name: Install cargo-nextest (pinned in mise.toml)
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+
+      # The tests assert English messages: a runner locale must not pick another catalog.
+      - name: Test (Tier 3)
+        run: |
+          set -o pipefail
+          env -u LANGUAGE -u TESSERA_LANG cargo nextest run --profile tier3 --workspace --all-targets --locked --target aarch64-apple-darwin 2>&1 | tee "$RUNNER_TEMP/test.log"
+          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+
+      # Native route, not a tier: the `harness = false` binaries of `tessera-ui-macos` own the
+      # main thread, which nextest's one process per test does not give them. It stays an
+      # explicit `cargo test` step on every trigger of this job until a native cadence
+      # workflow exists.
+      - name: Native route (tessera-ui-macos custom harness)
+        run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --target aarch64-apple-darwin
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Git for Windows defaults to core.autocrlf=true; CRLF in the committed CLI
+      # completions makes build.rs report them stale.
+      - name: Keep LF line endings in the checkout
+        run: git config --global core.autocrlf false
+
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust (pinned toolchain and cache)
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: x86_64-pc-windows-msvc
+          sccache: "true"
+
+      - name: Install cargo-nextest (pinned in mise.toml)
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+
+      - name: Lint
+        run: cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+
+      # The live Windows tests launch the freshly built tessera.exe, whose manifest
+      # names the self-contained runtime: the provider only serves when the pinned
+      # runtime files sit beside the executable, and no framework install helps.
+      # Stage runtime.lock's x64 files into the debug target dir before Test.
+      - name: Stage the pinned Windows App Runtime beside the test executables
+        run: |
+          set -euo pipefail
+          lock=.github/workflows/packages/windows/runtime.lock
+          url=$(sed -n 's/^url //p' "$lock")
+          want=$(sed -n 's/^nupkg_sha256 //p' "$lock")
+          msix_path=$(sed -n 's/^msix //p' "$lock" | sed 's/{arch}/x64/')
+          nupkg=$RUNNER_TEMP/windowsappruntime.nupkg
+          curl -fsSL --retry 3 -o "$nupkg" "$url"
+          dest=target/x86_64-pc-windows-msvc/debug
+          mkdir -p "$dest"
+          python - "$lock" "$nupkg" "$want" "$msix_path" "$dest" <<'PY'
+          import hashlib, io, os, sys, zipfile
+          lock_path, nupkg_path, want, msix_path, dest = sys.argv[1:]
+          files = []
+          for line in open(lock_path, encoding="utf-8"):
+              line = line.strip()
+              if line.startswith("file "):
+                  files.append(line.split(" ", 1)[1])
+          data = open(nupkg_path, "rb").read()
+          if hashlib.sha256(data).hexdigest() != want:
+              sys.exit("runtime nupkg sha256 mismatch")
+          nupkg = zipfile.ZipFile(io.BytesIO(data))
+          msix = zipfile.ZipFile(io.BytesIO(nupkg.read(msix_path)))
+          for name in files:
+              target = os.path.join(dest, *name.split("/"))
+              os.makedirs(os.path.dirname(target) or dest, exist_ok=True)
+              with open(target, "wb") as out:
+                  out.write(msix.read(name))
+          PY
+
+      # The provider finds the runtime only beside the running executable, and cargo
+      # places each test executable in its own directory: copy the staged files there.
+      - name: Stage the runtime beside every test executable
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, shutil, subprocess
+          dest = "target/x86_64-pc-windows-msvc/debug"
+          lock = [l.split(" ", 1)[1].strip() for l in open(".github/workflows/packages/windows/runtime.lock", encoding="utf-8") if l.startswith("file ")]
+          out = subprocess.run(["cargo", "test", "-p", "tessera-ui-platform-windows", "-p", "tessera-ui-windows", "--all-targets", "--locked", "--target", "x86_64-pc-windows-msvc", "--no-run", "--message-format", "json"], check=True, capture_output=True, text=True).stdout
+          dirs = {os.path.dirname(m["executable"]) for m in map(json.loads, filter(lambda l: l.startswith("{"), out.splitlines())) if m.get("executable")}
+          for d in dirs:
+              if os.path.abspath(d) == os.path.abspath(dest):
+                  continue
+              for name in lock:
+                  target = os.path.join(d, *name.split("/"))
+                  os.makedirs(os.path.dirname(target), exist_ok=True)
+                  shutil.copyfile(os.path.join(dest, *name.split("/")), target)
+          PY
+
+      # Tier 3 under nextest, then the doctests (nextest runs none).
+      - name: Test (Tier 3 and doctests)
+        run: |
+          set -o pipefail
+          pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
+          cargo nextest run --profile tier3 "${pkgs[@]}" --all-targets --locked --target x86_64-pc-windows-msvc 2>&1 | tee "$RUNNER_TEMP/test.log"
+          cargo test "${pkgs[@]}" --doc --locked --target x86_64-pc-windows-msvc 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+
+      # The product tests are the gate; the package below must not hide their result.
+      - name: Install WiX
+        run: | # zizmor: ignore[github-env]
+          dotnet tool install --global wix --version 4.0.6
+          "${USERPROFILE}/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/4.0.6
+          echo "${USERPROFILE}/.dotnet/tools" >> "${GITHUB_PATH}"
+
+      - name: Package the .zip and .msi
+        run: .github/workflows/packages/windows/package.sh dist
+
+      # llvm-readobj ships with the LLVM toolchain on the runner: found on PATH,
+      # it reads the built executable from the Cargo target directory, not a
+      # fixed path, so a moved checkout or toolchain keeps the check working.
+      - name: Check the executable resources
+        run: |
+          set -euo pipefail
+          exe="$(find "$(cargo metadata --format-version 1 --no-deps | python -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/x86_64-pc-windows-msvc/release" -maxdepth 1 -name tessera.exe -print -quit)"
+          resources="$(llvm-readobj --coff-resources "$exe")"
+          printf '%s\n' "$resources"
+          test "$(grep -c 'Resource type: GROUP_ICON' <<<"$resources")" -eq 1
+          test "$(grep -c 'Resource type: MANIFEST' <<<"$resources")" -eq 1
+          test "$(grep -c 'Resource type: VERSIONINFO' <<<"$resources")" -eq 1
+      # The artifact verifier pins the executable-resource content the recipe
+      # test cannot see: group icon, exactly one PerMonitorV2 manifest, and the
+      # workspace FileVersion. Self-test first, then the real release binary.
+      - name: Verify the executable resources
+        run: |
+          set -euo pipefail
+          exe="$(find "$(cargo metadata --format-version 1 --no-deps | python -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/x86_64-pc-windows-msvc/release" -maxdepth 1 -name tessera.exe -print -quit)"
+          version="$(cargo metadata --locked --no-deps --format-version 1 | python -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "tessera-app"))')"
+          powershell -NoProfile -File .github/workflows/packages/windows/verify-pe-resources.ps1 -Executable "$exe" -ExpectedVersion "$version" -SelfTest
+          powershell -NoProfile -File .github/workflows/packages/windows/verify-pe-resources.ps1 -Executable "$exe" -ExpectedVersion "$version"
+
+      - name: Install the MSI
+        run: |
+          set -euo pipefail
+          msi="$(find dist -maxdepth 1 -name 'tessera-*-windows-x86_64.msi' -print -quit)"
+          msiexec //i "$msi" //qn //norestart
+
+      # Proves the packaged app runs: the MSI installs the console CLI next to the
+      # GUI, and --version is the headless smoke package.sh already relies on. The
+      # WinUI window needs an interactive session, so that half stays in vm-win.
+      - name: Run installed app
+        run: |
+          set -euo pipefail
+          exe="/c/Program Files/Tessera/tessera.exe"
+          test -f "$exe"
+          reported="$("$exe" --version | awk '{print $NF}' | tr -d '\r')"
+          version="$(cargo metadata --locked --no-deps --format-version 1 | python -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "tessera-app"))')"
+          test "$reported" = "$version"
+          echo "installed tessera.exe reports $reported"
+
+  lint:
+    name: deny, typos, actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: cargo deny
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check
+      # Every target a package builds, all features: an unlisted or missing license in any
+      # target-specific crate fails here, not only in the union graph above.
+      - name: cargo deny licenses, Linux x86_64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target x86_64-unknown-linux-gnu
+
+      - name: cargo deny licenses, Linux aarch64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target aarch64-unknown-linux-gnu
+
+      - name: cargo deny licenses, Windows x86_64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target x86_64-pc-windows-msvc
+
+      - name: cargo deny licenses, Windows aarch64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target aarch64-pc-windows-msvc
+
+      - name: cargo deny licenses, macOS x86_64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target x86_64-apple-darwin
+
+      - name: cargo deny licenses, macOS aarch64
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          arguments: --all-features --target aarch64-apple-darwin
+
+      # Pinned like every tool: cargo-about 0.9.3 (released 2026-10-26).
+      - name: Third-party notices are current
+        run: |
+          cargo install --locked --version 0.9.3 --features cli cargo-about
+          .github/scripts/third-party-licenses.sh --check
+
+      - name: typos
+        uses: crate-ci/typos@53821664afd79bb88fcdd22fdc2f49d8d3f6cac9 # v1
+
+      - name: actionlint
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        with:
+          # Only top-level YAML files are workflows; the packaging manifests are not.
+          files: .github/workflows/*.yml, .github/workflows/*.yaml
+
+      - name: Windows package script
+        run: python3 .github/workflows/packages/windows/test_package.py

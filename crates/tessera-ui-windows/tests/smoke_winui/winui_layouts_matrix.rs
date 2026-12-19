@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The WinUI window across both appearances and both widths: the Add to cycle gallery grid, the
+//! About license fold and the rules tester's verdict keep the geometry and the role the core
+//! gives them (the matrix the neutral-tree migration left for this provider).
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_settings::FloatingBundle;
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::pages::about;
+use tessera_ui::preferences::pages::dialogs::{add_to_cycle, window_id};
+use tessera_ui::preferences::{
+    AboutState, ArrangementChoice, OpenWindowRow, OpenWindows, PreferencesModel,
+};
+use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::UI::Accessibility::TreeScope_Descendants;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
+};
+use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+
+use crate::common;
+use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Both appearances.
+const SCHEMES: [(&str, SchemeChoice); 2] =
+    [("light", SchemeChoice::Light), ("dark", SchemeChoice::Dark)];
+
+/// The WinUI provider open on a dark scheme, with the preferences host configured on `model`.
+fn open_host(model: PreferencesModel, windows: OpenWindows) -> WinUiRuntimeAdapter {
+    let facts = UiSessionFacts::new(Platform::Windows).with_scheme(SchemeChoice::Dark);
+    let _provider = WinUiProviderFactory::SYSTEM
+        .open(&facts)
+        .expect("the WinUI provider opens");
+    let adapter = WinUiRuntimeAdapter::new();
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(move || windows.clone()),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter
+}
+
+fn model(localizer: &Localizer) -> PreferencesModel {
+    let mut model = PreferencesModel::new(localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model
+}
+
+/// Opens `section` and returns its window once it exists.
+fn open_section(adapter: &WinUiRuntimeAdapter, section: SectionId) -> HWND {
+    adapter.activate_action(&preferences_page_action(section));
+    wait_until(TIMEOUT, process_window).expect("the preferences window appears")
+}
+
+/// The window's own rectangle and the rectangle of the element named `name`, when it is on
+/// screen.
+fn bounds_of(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain reads of the live UI Automation tree under `root`.
+        unsafe {
+            let element = common::uia::named_element(automation, root, name)?;
+            if element.CurrentIsOffscreen()?.as_bool() {
+                return Err(windows::core::Error::empty());
+            }
+            Ok((
+                root.CurrentBoundingRectangle()?,
+                element.CurrentBoundingRectangle()?,
+            ))
+        }
+    })
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn compact_layout_selectors_fill_their_monitor_rows() {
+    let _area = common::work_area::narrow_work_area();
+    let localizer = Localizer::with_locale("en");
+    let mut prefs = model(&localizer);
+    prefs.outputs = vec!["Left".into(), "Right".into()];
+    prefs.arrangement = ArrangementChoice::IndependentPerOutput;
+    let adapter = open_host(prefs, OpenWindows::Unsupported);
+    let window = open_section(&adapter, SectionId::Layouts);
+    let area = localizer.text("ui-layouts-all-areas");
+    let heading = localizer.text("ui-layouts-where-title");
+    let controls = ["Left", "Right"].map(|monitor| {
+        localizer.text_with_pairs(
+            "ui-areas-layout-in-use-for-on",
+            &[("area", area.clone()), ("monitor", monitor.to_owned())],
+        )
+    });
+
+    let (page, boxes) = wait_until(TIMEOUT, || {
+        for percent in [25.0, 40.0, 50.0, 60.0, 75.0] {
+            scroll_to(window, percent);
+            if let Some((_, page)) = bounds_of(window, &heading)
+                && let [Some((_, left)), Some((_, right))] =
+                    controls.each_ref().map(|name| bounds_of(window, name))
+                && page.top < left.top
+                && left.bottom <= right.top
+            {
+                return Some((page, [left, right]));
+            }
+        }
+        None
+    })
+    .unwrap_or_else(|| panic!("the two monitor selectors are stacked: {:?}", names(window)));
+    let card_inset = f64::from(
+        DrawnValues::for_design(tessera_ui::Design::Windows)
+            .layouts
+            .matrix_row_padding_inline,
+    );
+    // SAFETY: the Preferences window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    // UIA includes the native focus bounds around the painted selector.
+    for field in boxes {
+        let trailing_gap = f64::from(page.right - field.right) * 96.0 / f64::from(dpi);
+        assert!(
+            (0.0..=card_inset + 3.0).contains(&trailing_gap),
+            "the selector reaches the card's trailing inset: {field:?} vs {page:?}"
+        );
+    }
+}
+
+/// The names the window exposes, for a failure to say what it showed.
+fn names(window: HWND) -> Vec<String> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain reads of the live UI Automation tree under `root`.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut names = Vec::new();
+            for i in 0..all.Length()? {
+                let element = all.GetElement(i)?;
+                let name = element.CurrentName()?.display().to_string();
+                if !name.is_empty() {
+                    names.push(format!(
+                        "{name}{}",
+                        if element.CurrentIsOffscreen()?.as_bool() {
+                            " (offscreen)"
+                        } else {
+                            ""
+                        }
+                    ));
+                }
+            }
+            Ok(names)
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// Scrolls every vertically scrollable element under the window to `percent` of its extent.
+fn scroll_to(window: HWND, percent: f64) {
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationScrollPattern, UIA_ScrollPatternId, UIA_ScrollPatternNoScroll,
+    };
+    use windows::core::Interface;
+    let _ = with_uia(window, |automation, root| {
+        // SAFETY: plain queries and scrolls over the live UI Automation tree under `root`.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for index in 0..all.Length()? {
+                if let Ok(pattern) = all
+                    .GetElement(index)?
+                    .GetCurrentPattern(UIA_ScrollPatternId)
+                    .and_then(|pattern| pattern.cast::<IUIAutomationScrollPattern>())
+                    && pattern.CurrentVerticallyScrollable()?.as_bool()
+                {
+                    pattern.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)?;
+                }
+            }
+            Ok(())
+        }
+    });
+    std::thread::sleep(Duration::from_millis(300));
+}
+
+/// The first vertically scrollable element's scroll state: how far down it stands and how much
+/// of its extent shows, both in percent, with the height of its viewport in pixels.
+fn scroll_state(window: HWND) -> Option<(f64, f64, f64)> {
+    use windows::Win32::UI::Accessibility::{IUIAutomationScrollPattern, UIA_ScrollPatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: plain reads of the live UI Automation tree under `root`.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if let Ok(pattern) = element
+                    .GetCurrentPattern(UIA_ScrollPatternId)
+                    .and_then(|pattern| pattern.cast::<IUIAutomationScrollPattern>())
+                    && pattern.CurrentVerticallyScrollable()?.as_bool()
+                {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    return Ok((
+                        pattern.CurrentVerticalScrollPercent()?,
+                        pattern.CurrentVerticalViewSize()?,
+                        f64::from(rect.bottom - rect.top),
+                    ));
+                }
+            }
+            Err(windows::core::Error::empty())
+        }
+    })
+}
+
+/// Brings the scroll back to the same pixel offset after the extent changed from `before` to
+/// the state now, so an element above the change stands where it stood.
+fn restore_offset(window: HWND, before: (f64, f64, f64)) {
+    let Some((percent, view, viewport)) = scroll_state(window) else {
+        return;
+    };
+    let extent_before = before.2 * 100.0 / before.1;
+    let offset = before.0 / 100.0 * (extent_before - before.2);
+    let extent_now = viewport * 100.0 / view;
+    let room = extent_now - viewport;
+    if room > 0.0 && (offset / room * 100.0 - percent).abs() > 0.1 {
+        scroll_to(window, (offset / room * 100.0).clamp(0.0, 100.0));
+    }
+}
+
+/// Finds `name` on screen, scrolling the page through its extent when it lies below the fold,
+/// and leaves the page where the element shows.
+fn seek(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    bounds_of(window, name).or_else(|| {
+        [100.0, 0.0, 50.0, 25.0, 75.0]
+            .into_iter()
+            .find_map(|percent| {
+                scroll_to(window, percent);
+                bounds_of(window, name)
+            })
+    })
+}
+
+fn escape(window: HWND) {
+    let key = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_ESCAPE,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    // SAFETY: brings `window` to the foreground and sends Escape to it.
+    unsafe {
+        let _ = SetForegroundWindow(window);
+        SendInput(
+            &[key(Default::default()), key(KEYEVENTF_KEYUP)],
+            std::mem::size_of::<INPUT>() as i32,
+        );
+    }
+}
+
+/// The widths the window is checked at: wide, then compact through a narrow work area.
+const WIDTHS: [(&str, bool); 2] = [("wide", false), ("430", true)];
+
+fn cards(node: &TreeNode, out: &mut Vec<TreeNode>) {
+    if node.kind == NodeKind::Card {
+        out.push(node.clone());
+    }
+    for child in &node.children {
+        cards(child, out);
+    }
+}
+
+/// The gallery grid stays inside the window in each appearance at each width.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_gallery_grid_holds_in_both_appearances_and_widths() {
+    let localizer = Localizer::with_locale("en");
+    let model = model(&localizer);
+    let outside: Vec<LayoutId> = LayoutId::ALL
+        .into_iter()
+        .filter(|layout| !model.layouts.active_cycle.contains(layout))
+        .collect();
+    let sheet = add_to_cycle(&window_id(), &outside, &DrawnValues::DEFAULT);
+    let mut found = Vec::new();
+    cards(&sheet, &mut found);
+    let names: Vec<String> = found
+        .iter()
+        .filter_map(|card| card.text.as_ref().map(|text| text.resolve(&localizer)))
+        .collect();
+    assert!(names.len() >= 3, "the sheet declares its layout cards");
+    let add = localizer.text("ui-layouts-add-layout");
+    let title = localizer.text("ui-layouts-add-title");
+
+    let adapter = open_host(model, OpenWindows::Unsupported);
+    for (width, compact) in WIDTHS {
+        let _area = compact.then(common::work_area::narrow_work_area);
+        let window = open_section(&adapter, SectionId::Layouts);
+        for (scheme, choice) in SCHEMES {
+            let what = format!("{scheme} {width}");
+            tessera_ui::plugin::notify_scheme(choice);
+            wait_until(TIMEOUT, || has_named_element(window, &add).then_some(()))
+                .unwrap_or_else(|| panic!("{what}: Add to cycle appears"));
+            assert!(invoke_named(window, &add), "{what}: open the gallery");
+            wait_until(TIMEOUT, || has_named_element(window, &title).then_some(()))
+                .unwrap_or_else(|| panic!("{what}: the sheet opens"));
+            let mut shown = 0;
+            for name in &names {
+                if let Some((frame, card)) =
+                    wait_until(Duration::from_secs(5), || bounds_of(window, name))
+                {
+                    shown += 1;
+                    assert!(
+                        card.left >= frame.left && card.right <= frame.right,
+                        "{what}: the card {name} leaves the window: {card:?} in {frame:?}"
+                    );
+                    assert!(card.right > card.left && card.bottom > card.top, "{what}");
+                }
+            }
+            assert!(
+                shown >= 3,
+                "{what}: {shown} cards of {names:?} are on screen"
+            );
+            escape(window);
+            wait_until(TIMEOUT, || {
+                (!has_named_element(window, &title)).then_some(())
+            })
+            .unwrap_or_else(|| panic!("{what}: Escape closes the sheet"));
+        }
+    }
+}
+
+fn find_fold(node: &TreeNode) -> Option<&TreeNode> {
+    if node.kind == NodeKind::Fold && node.id.to_string().contains("license") {
+        return Some(node);
+    }
+    node.children.iter().find_map(find_fold)
+}
+
+fn first_text(node: &TreeNode, localizer: &Localizer) -> Option<String> {
+    node.children.iter().find_map(|child| {
+        child
+            .text
+            .as_ref()
+            .map(|text| text.resolve(localizer))
+            .filter(|text| !text.is_empty())
+            .or_else(|| first_text(child, localizer))
+    })
+}
+
+/// Opening the license fold leaves the header where it was and puts the summary below it.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_license_fold_opens_below_an_unchanged_header() {
+    let localizer = Localizer::with_locale("en");
+    let model = model(&localizer);
+    let content = window_id().child("content");
+    let mut state = AboutState::new(model.clone(), Rc::new(Localizer::with_locale("en")));
+    let page_id = content.keyed("page", SectionId::About.id());
+    let closed = about::page(&content, &state, &model);
+    let fold = find_fold(&closed).expect("About declares its license fold");
+    let toggle = fold
+        .text
+        .as_ref()
+        .expect("the fold names its header")
+        .resolve(&localizer);
+    let closed_text = first_text(fold, &localizer);
+    assert!(
+        state.toggle_fold(&page_id, &fold.id),
+        "the core opens the fold"
+    );
+    let opened = about::page(&content, &state, &model);
+    let summary = find_fold(&opened)
+        .and_then(|fold| first_text(fold, &localizer))
+        .expect("the open fold shows its summary");
+    assert_ne!(summary, toggle, "the summary is not the header");
+    let _ = closed_text;
+
+    let adapter = open_host(model, OpenWindows::Unsupported);
+    for (width, compact) in WIDTHS {
+        let _area = compact.then(common::work_area::narrow_work_area);
+        let window = open_section(&adapter, SectionId::About);
+        for (scheme, choice) in SCHEMES {
+            let what = format!("{scheme} {width}");
+            tessera_ui::plugin::notify_scheme(choice);
+            wait_until(TIMEOUT, || seek(window, &toggle))
+                .unwrap_or_else(|| panic!("{what}: the license header is on screen"));
+            if has_named_element(window, &summary) {
+                // A fold left open by the previous round closes first.
+                assert!(invoke_named(window, &toggle), "{what}: close the fold");
+                wait_until(TIMEOUT, || {
+                    (!has_named_element(window, &summary)).then_some(())
+                })
+                .unwrap_or_else(|| panic!("{what}: the fold closes"));
+            }
+            let (_, header) = seek(window, &toggle).expect("the header is on screen");
+            let scrolled = scroll_state(window);
+            assert!(invoke_named(window, &toggle), "{what}: open the fold");
+            let (_, body) = wait_until(TIMEOUT, || {
+                // The page grew below the header: stand at the same offset, then look for the
+                // summary, scrolling only when it still lies below the window.
+                std::thread::sleep(Duration::from_millis(200));
+                if let Some(state) = scrolled {
+                    restore_offset(window, state);
+                }
+                bounds_of(window, &summary)
+            })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{what}: the summary {summary:?} shows when the fold opens; the window shows {:?}",
+                        names(window)
+                    )
+                });
+            let (_, header_after) = bounds_of(window, &toggle).expect("header stays on screen");
+            assert_eq!(
+                (header_after.top, header_after.bottom),
+                (header.top, header.bottom),
+                "{what}: the header moved when the fold opened"
+            );
+            assert!(
+                body.top >= header.bottom,
+                "{what}: the summary {body:?} is not below the header {header:?}"
+            );
+        }
+    }
+}
+
+fn pixel(x: i32, y: i32) -> (u8, u8, u8) {
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    // SAFETY: reads one pixel of the screen through the desktop DC and releases it.
+    unsafe {
+        let dc = GetDC(None);
+        let color = GetPixel(dc, x, y).0;
+        ReleaseDC(None, dc);
+        (
+            (color & 0xff) as u8,
+            ((color >> 8) & 0xff) as u8,
+            ((color >> 16) & 0xff) as u8,
+        )
+    }
+}
+
+fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
+    [(a.0, b.0), (a.1, b.1), (a.2, b.2)]
+        .into_iter()
+        .all(|(x, y)| x.abs_diff(y) <= 3)
+}
+
+/// The verdict of a window the rules float carries the core's verdict fill, drawn alike in each
+/// appearance at each width.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_verdict_keeps_its_core_fill_in_both_appearances_and_widths() {
+    use tessera_ui::provider::Design;
+    use tessera_ui_tables::windows::Win32Translation;
+    let localizer = Localizer::with_locale("en");
+    let mut model = model(&localizer);
+    model.floating.applications = vec![FloatingBundle {
+        bundle_id: "org.mozilla.firefox".to_owned(),
+        window_titles: Vec::new(),
+        enabled: true,
+        open_in_main: false,
+        sticky: false,
+        open_fullscreen: false,
+        float_placement: None,
+    }];
+    let mut row: OpenWindowRow = common::window(9, "org.mozilla.firefox", 1);
+    row.app_name = Some("Mozilla Firefox".to_owned());
+    // The tester matches a rule on the window identity, which the shared fixture leaves empty.
+    row.identity = tessera_core::WindowIdentity {
+        class: "org.mozilla.firefox".into(),
+        ..Default::default()
+    }
+    .application_identity();
+    let adapter = open_host(model, OpenWindows::Listed(vec![row]));
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let float = localizer.text("ui-rules-verdict-float");
+    for (width, compact) in WIDTHS {
+        let _area = compact.then(common::work_area::narrow_work_area);
+        let window = open_section(&adapter, SectionId::Rules);
+        for (scheme, choice) in SCHEMES {
+            let what = format!("{scheme} {width}");
+            tessera_ui::plugin::notify_scheme(choice);
+            let dark = choice == SchemeChoice::Dark;
+            let fill = Win32Translation::color(
+                if dark {
+                    drawn.dark.accent_soft
+                } else {
+                    drawn.light.accent_soft
+                },
+                dark,
+            );
+            let want = (fill as u8, (fill >> 8) as u8, (fill >> 16) as u8);
+            let (_, rect) = wait_until(TIMEOUT, || {
+                // The page is taller than the window: look where it stands, then scroll to
+                // each quarter until the verdict is on screen.
+                bounds_of(window, &float).or_else(|| {
+                    [100.0, 0.0, 50.0, 25.0, 75.0]
+                        .into_iter()
+                        .find_map(|percent| {
+                            scroll_to(window, percent);
+                            bounds_of(window, &float)
+                        })
+                })
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "{what}: the verdict says what happens ({float:?}); the window shows {:?}",
+                    names(window)
+                )
+            });
+            // SAFETY: brings the window to the foreground so the pixels read are its own.
+            let _ = unsafe { SetForegroundWindow(window) };
+            // The scheme change is applied when the window's thread dispatches its wake message.
+            let _ = wait_until(Duration::from_millis(500), || None::<()>);
+            let seen = [3, 4, 5, 6].map(|up| pixel(rect.left + 2, rect.top - up));
+            assert!(
+                seen.iter().any(|seen| near(*seen, want)),
+                "{what}: the verdict box is not filled with the core's fill {want:?}: {seen:?} above {rect:?}"
+            );
+        }
+    }
+}

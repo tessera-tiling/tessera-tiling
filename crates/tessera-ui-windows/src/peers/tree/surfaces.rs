@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Dialogs, sheets, cards and folds.
+
+use super::*;
+
+impl Painter<'_, '_> {
+    /// A dialog: the title at the start of its line and its close button at the end, then the
+    /// body. The native `ContentDialog` is the frame, so no card is drawn inside it.
+    pub(super) fn dialog(&self, node: &TreeNode) -> View {
+        let close = node
+            .id
+            .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
+        let mut body = node.clone();
+        body.children.retain(|child| child.id != close);
+        let mut header = vec![KeyedView::new(
+            "title",
+            self.heading_text(
+                node,
+                Win32Translation::FONT_PIXELS,
+                DrawnValues::for_design(Design::Windows).page_heading_weight,
+            )
+            .vertical_alignment(VerticalAlignment::Center),
+        )];
+        if let Some(button) = node.children.iter().find(|child| child.id == close) {
+            header.push(KeyedView::new(
+                "close",
+                Border::new().grid_column(1).content(self.node(button)),
+            ));
+        }
+        let header = KeyedView::new(
+            "header",
+            Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .keyed_children(header),
+        );
+        let body = KeyedView::new(
+            "body",
+            Border::new().grid_row(1).content(self.in_card_group(&body)),
+        );
+        // ContentDialog moves focus to its first tabbable control when the popup opens.
+        // The declared initial field precedes the close button in focus order, not visually.
+        let children = if self.focus.is_some() {
+            [body, header]
+        } else {
+            [header, body]
+        };
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::Auto])
+            .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))
+            .min_height(f64::from(self.child_hint(node).min_height.unwrap_or(0)))
+            .keyed_children(children)
+            .into()
+    }
+
+    /// A sheet hosted inside the window's `ContentDialog`: header with close button and scrollable
+    /// body without an extra outer card border.
+    pub(super) fn sheet(&self, node: &TreeNode) -> View {
+        let close = node
+            .id
+            .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
+        let mut body = node.clone();
+        body.children.retain(|child| child.id != close);
+        let mut header = vec![KeyedView::new(
+            "title",
+            self.heading_text(
+                node,
+                Win32Translation::FONT_PIXELS,
+                DrawnValues::for_design(Design::Windows).page_heading_weight,
+            )
+            .vertical_alignment(VerticalAlignment::Center),
+        )];
+        if let Some(button) = node.children.iter().find(|child| child.id == close) {
+            header.push(KeyedView::new(
+                "close",
+                Border::new().grid_column(1).content(self.node(button)),
+            ));
+        }
+        let header = KeyedView::new(
+            "header",
+            Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .keyed_children(header),
+        );
+        let body = KeyedView::new(
+            "body",
+            ScrollViewer::new()
+                .grid_row(1)
+                .content(self.in_card_group(&body)),
+        );
+        let grid = Grid::new()
+            .rows([GridLength::Auto, GridLength::Star(1.0)])
+            .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))
+            .min_height(f64::from(self.child_hint(node).min_height.unwrap_or(0)))
+            .keyed_children([header, body]);
+        let spoken = self.spoken(node);
+        if spoken.is_empty() {
+            grid.into()
+        } else {
+            Border::new().automation_name(spoken).content(grid).into()
+        }
+    }
+
+    pub(super) fn card(&self, node: &TreeNode) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let card = Border::new().padding(Thickness::uniform(self.padding(node)));
+        // The card the page shows as chosen wears the accent; any other the card stroke.
+        let card = match paint::selected_border(node, &drawn) {
+            Some(width) => card
+                .border_thickness(Thickness::uniform(f64::from(width)))
+                .border_brush(brand_color(tessera_ui_platform_windows::system_accent())),
+            None => card
+                .border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
+                .border_brush(ThemeBrush::CardStroke),
+        };
+        let card = card
+            .background(ThemeBrush::CardBackground)
+            .corner_radius(f64::from(drawn.card.radius))
+            .content({
+                let outer = self.in_area_card.replace(node.look == Look::AreaCard);
+                let content = self.in_card_group(node);
+                self.in_area_card.set(outer);
+                content
+            });
+        if matches!(node.look, Look::CatalogCard) {
+            let button = Button::new()
+                .style(ButtonStyle::Subtle)
+                .is_enabled(node.enabled)
+                .automation_name(self.spoken(node))
+                .on_click(self.unit(&node.id, Edit::Press))
+                .content(card);
+            return match &self.focus_button {
+                Some((target, reference)) if *target == node.id => {
+                    button.element_ref(*reference).into()
+                }
+                _ => button.into(),
+            };
+        }
+        if node.id.key("card").is_none() {
+            return card.into();
+        }
+        // An area card takes a dropped window: the drop is the move of the row's pop-up.
+        let id = node.id.clone();
+        card.drop_policy(DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)))
+            .on_drop(self.context.callback(move |data: DroppedData| match data {
+                DroppedData::Text(text) => Message::Drop(id.clone(), text),
+                _ => Message::Drop(id.clone(), String::new()),
+            }))
+            .into()
+    }
+
+    pub(super) fn fold(&self, node: &TreeNode) -> View {
+        let open = matches!(node.state, NodeState::Checked(true));
+        let header = Button::new()
+            .automation_name(self.spoken(node))
+            .on_click(self.unit(&node.id, Edit::Press))
+            .content(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(self.gap(node))
+                    .keyed_children([
+                        KeyedView::new("title", TextBlock::new().text(self.text(node))),
+                        KeyedView::new(
+                            "chevron",
+                            FontIcon::new()
+                                .glyph(fold_chevron(open))
+                                .font_size(fold_chevron_size()),
+                        ),
+                    ]),
+            );
+        let mut views = vec![KeyedView::new("header", header)];
+        if open {
+            views.extend(self.children(node));
+        }
+        StackPanel::new()
+            .spacing(self.gap(node))
+            .keyed_children(views)
+            .into()
+    }
+}

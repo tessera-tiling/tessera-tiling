@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The delivery strategy contract and the HUD strategy.
+
+use super::NotificationError;
+use crate::hud::{Hud, HudNotice, HudPlacement, NativeWindow};
+use std::cell::RefCell;
+use std::rc::Rc;
+use tessera_core::geometry::Rect;
+
+/// Strategy interface for displaying user-facing notifications.
+pub trait NotificationStrategy {
+    /// Delivers a notification and reports whether it reached the user.
+    ///
+    /// A strategy that cannot deliver returns an explicit typed error so the notifier can hand
+    /// the message to the other strategy instead of dropping it. A strategy without a richer
+    /// surface shows `notice.text`, the whole line. There is no default: a default would report
+    /// success without evidence.
+    fn try_deliver(&self, title: &str, notice: &HudNotice) -> Result<(), NotificationError>;
+
+    /// Reports the current desktop notification permission state when known.
+    fn access(&self) -> crate::notification::NotificationAccess {
+        crate::notification::NotificationAccess::NotApplicable
+    }
+
+    /// Opens the OS notification settings pane for Tessera when supported.
+    fn open_settings(&self) -> bool {
+        false
+    }
+}
+
+/// HUD overlay notification strategy rendering inside a translucent, rounded toolkit overlay.
+#[derive(Clone)]
+pub struct HudNotificationStrategy {
+    hud: Rc<RefCell<Option<Hud>>>,
+    placer: Option<Rc<dyn Fn(NativeWindow)>>,
+    area: Rc<dyn Fn() -> Option<Rect>>,
+    unplaced: Option<Rc<dyn Fn()>>,
+}
+
+impl HudNotificationStrategy {
+    /// `area` names the work area of the screen the core picked
+    /// ([`crate::hud::hud_screen`]) for the next announcement; it is handed to
+    /// the HUD before every show, whoever places the HUD. `None` means there is
+    /// no screen: the HUD is not shown and the delivery fails with
+    /// [`NotificationError::HudUnavailable`], so the notifier hands the message
+    /// to the other strategy.
+    pub fn new(hud: Rc<RefCell<Option<Hud>>>, area: impl Fn() -> Option<Rect> + 'static) -> Self {
+        Self {
+            hud,
+            placer: None,
+            area: Rc::new(area),
+            unplaced: None,
+        }
+    }
+
+    /// Calls `placer` with the HUD's platform window after each announcement,
+    /// so the composition root can move it (the toolkit cannot centre it).
+    pub fn with_placer(mut self, placer: impl Fn(NativeWindow) + 'static) -> Self {
+        self.placer = Some(Rc::new(placer));
+        self
+    }
+
+    /// Calls `unplaced` after an announcement nobody could place, so the composition
+    /// root can say so.
+    pub fn with_unplaced(mut self, unplaced: impl Fn() + 'static) -> Self {
+        self.unplaced = Some(Rc::new(unplaced));
+        self
+    }
+}
+
+impl HudNotificationStrategy {
+    /// Places the HUD, lets `show` draw into it, then hands its window to the
+    /// placer or reports it unplaceable. `false` while there is no HUD yet or
+    /// no screen to show it on.
+    fn show_with(&self, show: impl FnOnce(&Hud)) -> bool {
+        let window = self.hud.borrow();
+        let Some(hud) = window.as_ref() else {
+            return false;
+        };
+        let Some(area) = (self.area)() else {
+            return false;
+        };
+        hud.place_within(area);
+        show(hud);
+        match hud.placement() {
+            HudPlacement::WindowManager(window) => {
+                if let Some(placer) = &self.placer {
+                    placer(window);
+                }
+            }
+            HudPlacement::Surface => {}
+            HudPlacement::Unsupported => {
+                if let Some(unplaced) = &self.unplaced {
+                    unplaced();
+                }
+            }
+        }
+        true
+    }
+}
+
+impl NotificationStrategy for HudNotificationStrategy {
+    /// Shows the message in the HUD window.
+    ///
+    /// The content alone is shown: the HUD carries the application icon, so the
+    /// app name would be a repeat of what the icon already says.
+    ///
+    /// It fails with [`NotificationError::HudUnavailable`] while the HUD has no
+    /// window yet or the core finds no screen to show it on, so the notifier
+    /// knows that the message was not delivered.
+    fn try_deliver(&self, _title: &str, notice: &HudNotice) -> Result<(), NotificationError> {
+        if self.show_with(|hud| hud.show(&Hud::tree(notice))) {
+            Ok(())
+        } else {
+            Err(NotificationError::HudUnavailable)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::hud::HudNotice;
+
+    /// The HUD shows the body alone: the app icon names the application, so the
+    /// title would repeat it.
+    #[test]
+    fn the_hud_shows_the_body_without_the_title() {
+        use std::{cell::RefCell, rc::Rc, time::Duration};
+
+        use crate::hud::{Hud, HudSurface};
+
+        struct Recorder(Rc<RefCell<Vec<String>>>);
+        impl HudSurface for Recorder {
+            fn show(&self, tree: &crate::toolkit::component::Tree) {
+                let en = tessera_i18n::Localizer::with_locale("en");
+                let line = crate::hud::texts(tree, &en).next().map(|(_, text)| text);
+                self.0.borrow_mut().extend(line);
+            }
+            fn destroy(&self) {}
+            fn set_timeout(&self, _timeout: Duration) {}
+            fn placement(&self) -> crate::hud::HudPlacement {
+                crate::hud::HudPlacement::Surface
+            }
+            fn place_within(&self, _area: tessera_core::geometry::Rect) {}
+        }
+
+        let shown = Rc::new(RefCell::new(Vec::new()));
+        let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(Recorder(
+            Rc::clone(&shown),
+        ))))));
+        let strategy = super::HudNotificationStrategy::new(hud, || {
+            tessera_core::geometry::Rect::new(0, 0, 1000, 800)
+        });
+
+        assert!(
+            super::NotificationStrategy::try_deliver(
+                &strategy,
+                "Tessera",
+                &HudNotice::from("Tall".to_owned())
+            )
+            .is_ok()
+        );
+        assert!(
+            super::NotificationStrategy::try_deliver(
+                &strategy,
+                "",
+                &HudNotice::from("Wide".to_owned())
+            )
+            .is_ok()
+        );
+
+        assert_eq!(&*shown.borrow(), &["Tall".to_owned(), "Wide".to_owned()]);
+    }
+}

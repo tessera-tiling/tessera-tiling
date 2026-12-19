@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FormDelegateCollapsible.qml
+// A section that opens and closes, as fold: its title,
+// a short summary of what is inside aligned right, and a chevron that points down while closed.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.formcard as FormCard
+import app.tesseratiling.tessera
+
+FormCard.AbstractFormDelegate {
+    id: control
+
+    leftPadding: Translation.spacingControlPadH
+    rightPadding: Translation.spacingControlPadH
+    topPadding: Translation.spacingControlPadV
+    bottomPadding: Translation.spacingControlPadV
+    implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureFoldMinHeight)
+
+    property string label: ""
+    // page): the click then does not flip `collapsed` and break the owner's binding.
+    property bool selfToggle: true
+    property string statusMessage: ""
+    // A note a reader hears with the title that the header does not draw; empty hears the
+    // status message, then the summary.
+    property string spokenNote: ""
+    // What the section holds, in a few words beside the title; empty draws nothing.
+    property string summary: ""
+    property bool collapsed: true
+    default property alias content: innerContent.data
+
+    // The header is a button that opens and closes the section: a reader hears its title, the
+    // privacy note under it, and whether the section is open. Qt 6.12 has the expandable and
+    // expanded states for that; Qt 6.11 (Ubuntu 26.10) has no such properties, and assigning
+    // them in the file makes the whole component fail to load. They are bound by name, only
+    // where they exist; older Qt says "checked", the closest state it has.
+    readonly property bool hasExpandedState: "expanded" in control.Accessible
+
+    Accessible.role: Accessible.Button
+    Accessible.name: control.label
+    Accessible.description: control.spokenNote !== "" ? control.spokenNote : control.statusMessage !== "" ? control.statusMessage : control.summary
+
+    Binding {
+        when: control.hasExpandedState
+        target: control.Accessible
+        property: "expandable"
+        value: true
+    }
+
+    Binding {
+        when: control.hasExpandedState
+        target: control.Accessible
+        property: "expanded"
+        value: !control.collapsed
+    }
+
+    // Qt 6.11 has no expanded state: the header is read as a checkable button that is checked
+    // while the section is open. A press never toggles `checked` itself: the section opens or
+    // closes by `collapsed`, and `checked` follows it.
+    checkable: !control.hasExpandedState
+    // The press toggled it: put it back, `collapsed` says it.
+    onCheckedChanged: {
+        if (!control.hasExpandedState && control.checked === control.collapsed)
+            control.checked = !control.collapsed;
+    }
+
+    Binding {
+        when: !control.hasExpandedState
+        target: control
+        property: "checked"
+        value: !control.collapsed
+    }
+
+    // The button hands its checkable and checked states to the reader only when accessibility
+    // was already on as they were set; the header states them itself.
+    Binding {
+        when: !control.hasExpandedState
+        target: control.Accessible
+        property: "checkable"
+        value: true
+    }
+
+    Binding {
+        when: !control.hasExpandedState
+        target: control.Accessible
+        property: "checked"
+        value: !control.collapsed
+    }
+
+    contentItem: ColumnLayout {
+        spacing: Translation.spacingTight
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Translation.spacingTight
+
+            QQC2.Label {
+                objectName: control.objectName + "-title"
+                text: control.label
+                Layout.fillWidth: true
+                font.pointSize: Translation.fontPointSizeBody
+                font.weight: Font.Medium
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
+
+            QQC2.Label {
+                objectName: control.objectName + "-summary"
+                visible: control.summary !== ""
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: control.summary
+                font.pointSize: Translation.fontPointSizeBody
+                color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                Accessible.ignored: true
+            }
+
+            Kirigami.Icon {
+                objectName: control.objectName + "-chevron"
+                source: Ui.symbol("disclosure")
+                rotation: control.collapsed ? 0 : 180
+                isMask: true
+                color: Ui.textColor
+                Accessible.ignored: true
+                implicitWidth: Translation.iconSmall
+                implicitHeight: Translation.iconSmall
+            }
+        }
+
+        // A long warning wraps under the header instead of running off the card.
+        QQC2.Label {
+            Layout.fillWidth: true
+            text: control.statusMessage
+            font.pointSize: Translation.fontPointSizeBody
+            color: Kirigami.Theme.disabledTextColor
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            visible: text !== ""
+        }
+
+        Item {
+            id: innerContent
+            Layout.fillWidth: true
+            visible: !control.collapsed
+            implicitHeight: childrenRect.height
+        }
+    }
+
+    // The header toggles; a covering MouseArea would keep the reader from selecting the text
+    // inside.
+    onClicked: {
+        if (control.selfToggle) {
+            control.collapsed = !control.collapsed;
+        }
+    }
+}

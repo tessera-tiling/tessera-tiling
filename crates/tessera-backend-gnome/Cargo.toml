@@ -1,0 +1,60 @@
+[package]
+name = "tessera-backend-gnome"
+description = "Opt-in GNOME Shell Wayland integration adapter and IPC client for Tessera."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+# The crate compiles to nothing off Linux (`#![cfg(target_os = "linux")]`), so every dependency is scoped to it.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["std", "net", "process", "time"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tessera-backend = { workspace = true }
+tessera-backend-bridge = { workspace = true }
+tessera-core = { workspace = true }
+tessera-frame = { workspace = true }
+
+[features]
+# The GNOME Shell extension doubles (`doubles`), for tests only; no shipped target enables it.
+test-doubles = []
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
+# The guard of the live tests (Tier 4).
+tessera-backend-test-support.workspace = true
+# `poll` on the wake descriptor (tests/gnome/wake_fd.rs); the `event` feature is already built for the X11 tests.
+rustix = { workspace = true, features = ["std", "event"] }
+tempfile = { workspace = true }
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "gnome_behavior"
+path = "tests/gnome_behavior.rs"
+
+[[test]]
+name = "smoke_gnome"
+path = "tests/smoke_gnome.rs"
+
+[[test]]
+name = "smoke_gnome_restart"
+path = "tests/smoke_gnome_restart.rs"
+
+[[test]]
+name = "smoke_gnome_driver_restart"
+path = "tests/smoke_gnome_driver_restart.rs"
+
+[[test]]
+name = "src_units"
+path = "tests/src_units/main.rs"

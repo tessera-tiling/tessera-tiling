@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The WinUI preferences window's chrome: the core's organization switch sits in the title bar,
+//! above the navigation, and the search box carries the shortcut capsule the catalog names.
+//! The reader's hand is UI Automation on the real window. Needs a Windows desktop session. Off
+//! Windows this file is empty (UNRUN).
+#![cfg(windows)]
+
+mod common;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use common::uia::{has_named_element, process_window, wait_until, with_uia};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
+use tessera_ui_windows::Win32RuntimeAdapter;
+use tessera_ui_windows::platform;
+use windows::Win32::Foundation::RECT;
+use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+const APPEAR: Duration = Duration::from_secs(30);
+
+/// The screen rectangle of the first element named `name`.
+fn rect_of(window: windows::Win32::Foundation::HWND, name: &str) -> Option<RECT> {
+    with_uia(window, |automation, root| {
+        let found = common::uia::named_element(automation, root, name)?;
+        // SAFETY: plain query over the live UI Automation tree.
+        unsafe { found.CurrentBoundingRectangle() }
+    })
+}
+
+#[test]
+fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let held = Rc::new(RefCell::new(model.clone()));
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || held.borrow().clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(PREFERENCES_ACTION);
+    let window =
+        wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
+
+    let shortcut = localizer.text("ui-nav-search-shortcut");
+    wait_until(APPEAR, || {
+        has_named_element(window, &shortcut).then_some(())
+    })
+    .expect("the search box carries the shortcut capsule of the catalog");
+    let switch = localizer.text("ui-header-tiling-switch");
+    let switch = rect_of(window, &switch).expect("the organization switch is on screen");
+    let capsule = rect_of(window, &shortcut).expect("the shortcut capsule is on screen");
+    let section = SectionId::all()[0].title(&localizer);
+    let item = with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if element.CurrentName()? == section
+                    && element.CurrentControlType()? != UIA_TextControlTypeId
+                {
+                    return element.CurrentBoundingRectangle();
+                }
+            }
+        }
+        Err(windows::core::Error::empty())
+    })
+    .expect("the first navigation item is a UI Automation element");
+
+    let mut frame = RECT::default();
+    // SAFETY: window is the live Preferences HWND, and frame is writable.
+    let dpi = unsafe {
+        GetWindowRect(window, &mut frame).expect("preferences window bounds");
+        GetDpiForWindow(window)
+    };
+    let pane_limit = i32::try_from(250 * dpi / 96).expect("pane width fits in screen coordinates");
+    assert!(
+        item.right - frame.left <= pane_limit + 8,
+        "the wide pane exceeds 250 logical pixels: frame={frame:?} item={item:?}"
+    );
+
+    assert!(
+        switch.bottom <= item.top,
+        "the switch is in the title bar, above the navigation: switch={switch:?} item={item:?}"
+    );
+    assert!(
+        capsule.top >= switch.bottom && capsule.right <= item.right,
+        "the capsule stands in the search box of the pane: capsule={capsule:?} item={item:?}"
+    );
+    assert!(
+        switch.left >= item.right,
+        "the switch stands at the end of the title bar, right of the pane: switch={switch:?} item={item:?}"
+    );
+}

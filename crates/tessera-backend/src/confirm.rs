@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The confirmation engine: `request -> observe -> settle -> classify`, once for every backend.
+//!
+//! A delivered frame request is not an applied change. The engine keeps what is in flight in a
+//! [`FrameRequestLedger`], decides when to look again ([`Observation`]), and judges what it saw
+//! ([`GeometryOutcome::classify`]). A backend supplies only the mechanism: a [`FrameTransport`]
+//! that sends one request, a [`FrameReader`] that reads the effective frame, and the signals it
+//! received. Nothing here sleeps or reads a clock: time enters as an [`Instant`] argument, so a
+//! test drives the whole cycle with a fake clock.
+//!
+//! Synchronous backends (one write, one reread) use `drive` + `RereadMutation`; the ledger is for
+//! asynchronous in-flight requests.
+//!
+//! The ledger owns every rule a backend shares about the requests it sends:
+//!
+//! - a request replaced before the platform answered is still answered once, against the frame
+//!   read at the replacement, when its caller was promised an answer ([`OnReplace::Confirm`]);
+//! - an identical request in flight is not sent twice, and one that was refused while nothing
+//!   about the window changed is not sent again (`RefusalMemory`);
+//! - a window the user drags is never repositioned ([`FrameRequestLedger::set_dragged`]);
+//! - a change while a request is in flight or held, or within the settle deadline after the last
+//!   send, is ours, not the user's; after that only the frame last sent is
+//!   ([`FrameRequestLedger::is_own_change`]);
+//! - a client-decorated window that just left fullscreen has its request held until its frame
+//!   extents stay quiet (`HoldState`); a held request is released, answered or dropped when it
+//!   is due, its window is dragged or the window is gone.
+//!
+//! Every outcome leaves through one ordered outbox that [`settle_pending`] returns, so a failed
+//! round loses none.
+
+use std::time::{Duration, Instant};
+
+use tessera_core::geometry::Rect;
+use tessera_core::layout::WindowId;
+
+use crate::facets::{FrameExtents, GeometryOutcome};
+use crate::operation::Clock;
+use crate::registry::BackendError;
+use crate::timing::BackendTimings;
+
+mod ledger;
+
+use ledger::{Entry, Phase};
+pub use ledger::{FrameRequestLedger, OnReplace, Submission};
+
+/// What a reader saw of one window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ObservedFrame {
+    pub frame: Rect,
+    /// The client-side decoration extents, when the platform reports them.
+    pub extents: Option<FrameExtents>,
+}
+
+/// Sends one frame request to the platform.
+pub trait FrameTransport {
+    /// # Errors
+    /// The platform call failed; nothing was sent.
+    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError>;
+}
+
+/// Reads the effective frame of a window.
+pub trait FrameReader {
+    /// `None` when the window is gone.
+    ///
+    /// # Errors
+    /// The platform call failed.
+    fn read(&self, window: WindowId) -> Result<Option<ObservedFrame>, BackendError>;
+}
+
+/// How a backend learns that a request took effect: by polling, by a signal, or both.
+pub trait Observation {
+    /// When to read again, given when the request was sent and when it was last read.
+    /// `None`: only a signal or the deadline prompts a read.
+    fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant>;
+
+    /// Whether a signal about the window prompts a read at once.
+    fn accepts_signal(&self) -> bool;
+}
+
+/// Reads again every `interval` (macOS and Windows after a write; X11 workspaces).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Reread {
+    pub interval: Duration,
+}
+
+impl Observation for Reread {
+    fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
+        Some(last_look.unwrap_or(sent_at) + self.interval)
+    }
+
+    fn accepts_signal(&self) -> bool {
+        false
+    }
+}
+
+/// Reads only when the platform signals a change (GNOME, KWin, X11 `ConfigureNotify`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Signal;
+
+impl Observation for Signal {
+    fn next_look(&self, _sent_at: Instant, _last_look: Option<Instant>) -> Option<Instant> {
+        None
+    }
+
+    fn accepts_signal(&self) -> bool {
+        true
+    }
+}
+
+/// A signal prompts a read at once, and a slow poll catches a signal that never came.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Hybrid {
+    pub interval: Duration,
+}
+
+impl Observation for Hybrid {
+    fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
+        Reread {
+            interval: self.interval,
+        }
+        .next_look(sent_at, last_look)
+    }
+
+    fn accepts_signal(&self) -> bool {
+        true
+    }
+}
+
+/// Submits one request for `window`, which was just read at `seen`: judges it against the ledger
+/// and sends it when it may go out. The ledger changes only once the transport accepted it, so a
+/// failed send leaves an earlier request in flight as it was.
+///
+/// # Errors
+/// The transport failed; nothing was tracked and nothing was sent.
+pub fn request_frame(
+    ledger: &mut FrameRequestLedger,
+    transport: &dyn FrameTransport,
+    window: WindowId,
+    target: Rect,
+    seen: ObservedFrame,
+    on_replace: OnReplace,
+    now: Instant,
+) -> Result<Submission, BackendError> {
+    let submission = ledger.admit(window, target, seen, on_replace, now);
+    let phase = match submission {
+        Submission::Send => {
+            transport.send(window, target)?;
+            Phase::Sent {
+                sent_at: now,
+                last_look: None,
+            }
+        }
+        Submission::Held => Phase::Held { held_at: now },
+        Submission::Pending | Submission::Answered(_) => return Ok(submission),
+    };
+    ledger.track(
+        window,
+        Entry {
+            target,
+            before: seen.frame,
+            on_replace,
+            phase,
+        },
+        seen.frame,
+    );
+    Ok(submission)
+}
+
+/// One confirmation round: reads every held request and every request that is due to be read (a
+/// signal arrived, the observation says it is time, or the deadline passed), releases the held
+/// ones that may go out, and returns the outcomes that settled, oldest first.
+///
+/// Windows are handled independently: one that vanished or whose frame is unreadable
+/// (`Malformed`) costs nobody else their outcome.
+///
+/// # Errors
+/// A read or a send failed. The request stays where it was, the outcomes of the round are kept
+/// for the next call, and the first error is returned after every window was handled.
+pub fn settle_pending(
+    ledger: &mut FrameRequestLedger,
+    transport: &dyn FrameTransport,
+    reader: &dyn FrameReader,
+    observation: &dyn Observation,
+    signalled: &[WindowId],
+    now: Instant,
+) -> Result<Vec<GeometryOutcome>, BackendError> {
+    let mut failure = None;
+    for window in ledger.looks(observation, signalled, now) {
+        if let Err(error) = ledger.apply(window, reader.read(window), transport, now) {
+            failure.get_or_insert(error);
+        }
+    }
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(std::mem::take(&mut ledger.outbox)),
+    }
+}
+
+/// Reads again after a request was sent until `read` confirms it or the settle budget
+/// (`timings.settle`) runs out, for a backend whose peer applies a request in its own turn so
+/// the first read can still show the old state: the state of a workspace or a sticky flag, not
+/// a frame (those go through [`request_frame`]). `wait` is handed each pause, at most
+/// `timings.reread_interval`, so a caller blocks on its own connection and a test on a fake
+/// clock. `Ok(None)` is the budget spent without confirmation.
+///
+/// # Errors
+/// `wait` or `read` failed.
+pub fn reread_until<T>(
+    clock: &dyn Clock,
+    timings: &BackendTimings,
+    mut wait: impl FnMut(Duration) -> Result<(), BackendError>,
+    mut read: impl FnMut() -> Result<Option<T>, BackendError>,
+) -> Result<Option<T>, BackendError> {
+    let deadline = clock.now() + timings.settle;
+    loop {
+        if let Some(observed) = read()? {
+            return Ok(Some(observed));
+        }
+        let now = clock.now();
+        if now >= deadline {
+            return Ok(None);
+        }
+        wait((deadline - now).min(timings.reread_interval))?;
+    }
+}
+
+/// Whether the frame a peer reads right after it wrote a request is the client's answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FirstRead {
+    /// The read is what the client took: a match settles the request.
+    Authoritative,
+    /// The compositor reports the requested frame before the client reacted (an X11 client
+    /// under a Wayland compositor): a resize that matches at once is confirmed only once no
+    /// correction arrives within the state-settle budget.
+    Provisional,
+}
+
+/// The frame a signalled request settled at.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SettledFrame {
+    pub frame: Rect,
+    /// Whether a frame signal arrived after the first read.
+    pub signalled: bool,
+}
+
+/// Settles a frame request whose peer answers with one read and then reports every frame change
+/// as a signal (GNOME Shell, KWin). `first` is the frame the peer read right after the write and
+/// `next(until)` waits for the window's next frame signal, `None` once `until` passed without one
+/// or the peer is gone. The deadline (`timings.frame_settle`) and the classification stay here:
+/// the peer never decides that a request settled. A frame that matches ends the wait unless it is
+/// provisional; a correction after a provisional match is waited on like any other frame.
+pub fn settle_signalled_frame(
+    clock: &dyn Clock,
+    timings: &BackendTimings,
+    target: Rect,
+    previous: Option<Rect>,
+    first: Rect,
+    first_read: FirstRead,
+    mut next: impl FnMut(Instant) -> Option<Rect>,
+) -> SettledFrame {
+    let start = clock.now();
+    let deadline = start + timings.frame_settle;
+    let resize = previous.is_none_or(|previous| {
+        (previous.width(), previous.height()) != (target.width(), target.height())
+    });
+    let mut settled = SettledFrame {
+        frame: first,
+        signalled: false,
+    };
+    let mut quiet_until = None;
+    if first == target {
+        if first_read == FirstRead::Authoritative || !resize {
+            return settled;
+        }
+        quiet_until = Some(start + timings.settle);
+    }
+    loop {
+        let until = quiet_until.map_or(deadline, |quiet: Instant| quiet.min(deadline));
+        if clock.now() >= until {
+            return settled;
+        }
+        let Some(frame) = next(until) else {
+            return settled;
+        };
+        settled = SettledFrame {
+            frame,
+            signalled: true,
+        };
+        if frame != target {
+            // A correction: the provisional match is void, the request waits for the target.
+            quiet_until = None;
+        } else if quiet_until.is_none() {
+            return settled;
+        }
+    }
+}
+
+/// Settles a state request (focus, workspace, window state) whose peer answers with one read
+/// and then reports changes as signals: `first` is what that read confirmed, `next(until)` waits
+/// for the next signal and `confirm` judges one. `None` is the `budget` spent unconfirmed.
+pub fn settle_signalled<S, T>(
+    clock: &dyn Clock,
+    budget: Duration,
+    first: Option<T>,
+    mut next: impl FnMut(Instant) -> Option<S>,
+    mut confirm: impl FnMut(S) -> Option<T>,
+) -> Option<T> {
+    if first.is_some() {
+        return first;
+    }
+    let deadline = clock.now() + budget;
+    while clock.now() < deadline {
+        if let Some(confirmed) = confirm(next(deadline)?) {
+            return Some(confirmed);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ledger::HoldState;
+    use super::*;
+    use crate::operation::TestClock;
+
+    fn extents(value: u32) -> Option<FrameExtents> {
+        Some(FrameExtents::new(value, value, value, value))
+    }
+
+    #[test]
+    fn zero_extents_hold_until_the_grace_ends() {
+        let timings = BackendTimings::DEFAULT;
+        let clock = TestClock::new();
+        let left = clock.now();
+        assert_eq!(
+            HoldState::step(&timings, extents(0), Some(left), None, clock.now()),
+            HoldState::Held
+        );
+        clock.advance(timings.csd_hold);
+        assert_eq!(
+            HoldState::step(&timings, extents(0), Some(left), None, clock.now()),
+            HoldState::Idle
+        );
+    }
+
+    #[test]
+    fn republished_extents_hold_until_quiet() {
+        let timings = BackendTimings::DEFAULT;
+        let clock = TestClock::new();
+        let left = clock.now();
+        let since = clock.now();
+        assert_eq!(
+            HoldState::step(&timings, extents(8), Some(left), Some(since), clock.now()),
+            HoldState::Held
+        );
+        clock.advance(timings.csd_quiet);
+        assert_eq!(
+            HoldState::step(&timings, extents(8), Some(left), Some(since), clock.now()),
+            HoldState::Idle
+        );
+    }
+
+    #[test]
+    fn a_window_that_did_not_leave_fullscreen_or_has_no_client_extents_is_idle() {
+        let timings = BackendTimings::DEFAULT;
+        let clock = TestClock::new();
+        assert_eq!(
+            HoldState::step(&timings, extents(0), None, None, clock.now()),
+            HoldState::Idle
+        );
+        assert_eq!(
+            HoldState::step(&timings, None, Some(clock.now()), None, clock.now()),
+            HoldState::Idle
+        );
+    }
+
+    #[test]
+    fn due_is_the_quiet_instant_or_the_grace_limit() {
+        let timings = BackendTimings::DEFAULT;
+        let clock = TestClock::new();
+        let held = clock.now();
+        assert_eq!(
+            HoldState::due(&timings, held, None, held),
+            held + timings.csd_hold
+        );
+        assert_eq!(
+            HoldState::due(&timings, held, Some(held), held),
+            held + timings.csd_quiet
+        );
+        let late = held + timings.csd_hold;
+        assert_eq!(
+            HoldState::due(&timings, held, Some(late), held),
+            held + timings.csd_hold
+        );
+    }
+}

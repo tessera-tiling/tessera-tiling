@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The rule editor as the rules page uses it: it grows with the parts it adds, shares a row between the small-windows field and switch, offers an edit button for a rule written by hand, and keeps the focus and the toasts of cancelling, removing and undoing a rule.
+//!
+//! `harness = false`: the windows are `NSView`s that only exist on the process main thread.
+//! They are made transparent and click-through before the run loop can draw them and closed
+//! at the end. Needs a macOS session with a window server.
+#![allow(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+mod native {
+    include!("preferences_rule_editor_sheet_support.rs");
+
+    /// A part the editor adds while it is open (the title field of "Title contains") grows the
+    /// sheet up to the window it hangs from; what is taller scrolls, so Cancel and Save are
+    /// always reached.
+    fn the_rules_editor_grows_with_what_it_adds(mtm: MainThreadMarker) {
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            rules_model(),
+            Rc::new(rules_model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let localizer = Localizer::with_locale("en");
+        let sheet = open_editor(&adapter, mtm);
+        let content = sheet.contentView().expect("the editor has content");
+        let before = content.frame().size.height;
+        let contains = localizer.text("ui-rule-editor-match-contains");
+        let radio = labelled(&content, &contains)
+            .unwrap_or_else(|| panic!("the editor offers no \"{contains}\""));
+        // SAFETY: a radio of the editor, on the main thread; its action is the page's own.
+        autoreleasepool(|_| unsafe { radio.performClick(None) });
+        spin_pooled();
+        let content = sheet.contentView().expect("the editor has content");
+        let room = sheet.contentLayoutRect().size.height;
+        assert!(
+            content.frame().size.height <= room + 0.5,
+            "the editor content is {} tall in a sheet of {room} (it was {before}): its foot is \
+             out of reach",
+            content.frame().size.height,
+        );
+        for id in ["ui-rule-editor-cancel", "ui-rule-editor-save"] {
+            let name = localizer.text(id);
+            let button = find(&content, &|view| {
+                view.downcast_ref::<NSButton>()
+                    .is_some_and(|button| button.title().to_string() == name)
+            })
+            .unwrap_or_else(|| panic!("the editor offers no \"{name}\""));
+            // Taller than the sheet's room, the editor scrolls; the button is reached.
+            button.scrollRectToVisible(button.bounds());
+            content.layoutSubtreeIfNeeded();
+            let whole = button.convertRect_toView(button.bounds(), None);
+            let view = button.enclosingScrollView().map_or_else(
+                || content.clone(),
+                |scroll| scroll.contentView().into_super(),
+            );
+            let room = view.convertRect_toView(view.bounds(), None);
+            assert!(
+                whole.origin.y >= room.origin.y - 0.5
+                    && whole.origin.y + whole.size.height <= room.origin.y + room.size.height + 0.5,
+                "\"{name}\" {whole:?} is out of what the sheet shows {room:?}"
+            );
+        }
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// The small windows row holds the field of the size, its unit and the switch on one line,
+    /// in the order of the tree (pages/rules.rs, `small_windows`).
+    fn the_small_windows_field_and_switch_share_a_row(mtm: MainThreadMarker) {
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            rules_model(),
+            Rc::new(rules_model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let name = localizer.text("ui-label-float-small-windows");
+        let content = window.contentView().expect("the window has content");
+        let switch = find(&content, &|view| {
+            view.downcast_ref::<NSSwitch>().is_some()
+                && view
+                    .accessibilityLabel()
+                    .is_some_and(|label| label.to_string() == name)
+        })
+        .unwrap_or_else(|| panic!("the Rules page has no \"{name}\" switch"));
+        // The switch stands in a line with its caption; the line is in the row.
+        // SAFETY: plain getters of views of the window, on the main thread.
+        let row = unsafe {
+            let line = switch.superview().expect("the switch is in a line");
+            line.superview().expect("the switch is in a row")
+        };
+        let field = find(&row, &|view| {
+            view.downcast_ref::<NSTextField>()
+                .is_some_and(|field| field.isEditable())
+        })
+        .expect("the field of the size is in the row of the switch");
+        let in_row = |view: &NSView| row.convertRect_fromView(view.bounds(), Some(view));
+        content.layoutSubtreeIfNeeded();
+        let (switch_frame, field_frame) = (in_row(&switch), in_row(&field));
+        assert!(
+            field_frame.origin.y < switch_frame.origin.y + switch_frame.size.height
+                && field_frame.origin.y + field_frame.size.height > switch_frame.origin.y,
+            "the field sits on the same line as the switch"
+        );
+        assert!(
+            field_frame.origin.x + field_frame.size.width <= switch_frame.origin.x,
+            "the field comes before the switch"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// A rule written by hand has an Edit button like any other. The editor of such a rule
+    /// keeps its expression:
+    /// `rules_state_editor_of_a_rule_written_by_hand_keeps_its_expression` (rules/editor.rs).
+    fn a_rule_written_by_hand_offers_an_edit_button(mtm: MainThreadMarker) {
+        let model = || {
+            let mut model = rules_model();
+            model.floating.applications[0].window_titles = vec!["^Doc.*s$".to_owned()];
+            model
+        };
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            model(),
+            Rc::new(model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let edit = localizer.text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let content = window.contentView().expect("the window has content");
+        assert!(
+            labelled(&content, &edit).is_some(),
+            "the rule row offers no \"{edit}\" for a rule written by hand"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// Cancel closes the editor and gives the focus back to the control that opened it, the
+    /// Edit button of the rule, and says nothing.
+    fn cancel_returns_the_focus_to_the_opener_in_silence(mtm: MainThreadMarker) {
+        let adapter = adapter();
+        let localizer = Localizer::with_locale("en");
+        let sheet = open_editor(&adapter, mtm);
+        let window = shown(mtm)
+            .into_iter()
+            .find(|window| window.attachedSheet().is_some())
+            .expect("the Preferences window holds the sheet");
+        let cancel = labelled(
+            &sheet.contentView().expect("the editor has content"),
+            &localizer.text("ui-rule-editor-cancel"),
+        )
+        .expect("the editor offers Cancel");
+        crate::common::take_posted();
+        // SAFETY: a button of the editor, on the main thread; its action is the page's own.
+        autoreleasepool(|_| unsafe { cancel.performClick(None) });
+        spin_pooled();
+        let edit = localizer.text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let opener = labelled(&window.contentView().expect("content"), &edit)
+            .expect("the rule row still offers Edit");
+        let focused = window.firstResponder().is_some_and(|focus| {
+            std::ptr::eq(
+                &*focus as *const _ as *const u8,
+                &*opener as *const _ as *const u8,
+            )
+        });
+        assert!(
+            focused,
+            "the focus is not on the Edit button that opened the editor"
+        );
+        assert!(
+            crate::common::take_posted().is_empty(),
+            "Cancel says something"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// Removing a rule says so.
+    fn removing_a_rule_says_so(mtm: MainThreadMarker) {
+        let adapter = adapter();
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let remove = localizer.text_with_pairs(
+            "ui-rules-remove-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let button = labelled(&window.contentView().expect("content"), &remove)
+            .unwrap_or_else(|| panic!("the rule row offers no \"{remove}\""));
+        crate::common::take_posted();
+        // SAFETY: a button of the page, on the main thread; its action is the page's own.
+        autoreleasepool(|_| unsafe { button.performClick(None) });
+        spin_pooled();
+        let said = crate::common::take_posted();
+        assert!(
+            said.contains(&localizer.text("ui-rules-removed")),
+            "removing a rule says nothing: {said:?}"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    fn removed_rule_toast_expires(mtm: MainThreadMarker) {
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            rules_model(),
+            Rc::new(rules_model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let content = window.contentView().expect("content");
+        let remove = localizer.text_with_pairs(
+            "ui-rules-remove-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let button = labelled(&content, &remove).expect("remove button");
+        autoreleasepool(|_| {
+            // SAFETY: a button of the page, on the main thread; its action is the page's own.
+            unsafe { button.performClick(None) }
+        });
+        spin_pooled();
+        let undo = localizer.text("ui-rules-undo");
+        assert!(titled(&content, &undo).is_some());
+        crate::common::spin_for(
+            tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5,
+        );
+        assert!(
+            titled(&content, &undo).is_none(),
+            "undo toast did not expire"
+        );
+        window.close();
+    }
+
+    /// Undo of a removal puts the focus on the pencil of the rule it brought back, and the
+    /// pencil is the Edit button the window itself holds as first responder.
+    fn undo_puts_the_focus_on_the_pencil_of_the_restored_rule(mtm: MainThreadMarker) {
+        let window = remove_then_undo(mtm, rules_model);
+        let edit = Localizer::with_locale("en").text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let pencil = labelled(&window.contentView().expect("content"), &edit)
+            .expect("the restored rule offers Edit");
+        assert_eq!(
+            focused_label(&window),
+            edit,
+            "after Undo the focus is not on the pencil of the restored rule"
+        );
+        let held = window.firstResponder().expect("a focus");
+        assert!(
+            std::ptr::eq(
+                &*held as *const _ as *const u8,
+                &*pencil as *const _ as *const u8
+            ),
+            "the control with the focus is not the pencil of the restored row"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// After Undo the focus of a rule written by hand stays inside its row, on its pencil.
+    fn undo_of_a_rule_written_by_hand_keeps_the_focus_in_its_row(mtm: MainThreadMarker) {
+        fn by_hand() -> PreferencesModel {
+            let mut model = rules_model();
+            model.floating.applications[0].window_titles = vec!["^Doc.*s$".to_owned()];
+            model
+        }
+        let window = remove_then_undo(mtm, by_hand);
+        let localizer = Localizer::with_locale("en");
+        let content = window.contentView().expect("content");
+        let app = [("app", "com.example.rule".to_owned())];
+        assert!(
+            labelled(
+                &content,
+                &localizer.text_with_pairs("ui-rules-edit-for", &app)
+            )
+            .is_some(),
+            "a rule written by hand offers no pencil"
+        );
+        let remove = labelled(
+            &content,
+            &localizer.text_with_pairs("ui-rules-remove-for", &app),
+        )
+        .expect("the restored rule is back");
+        // SAFETY: a plain getter of a view of the window, on the main thread.
+        let row = unsafe { remove.superview() }.expect("the buttons of a rule stand in its row");
+        let held = window.firstResponder().expect("the window holds a focus");
+        let inside = held
+            .downcast_ref::<NSView>()
+            .is_some_and(|view| view.isDescendantOf(&row));
+        assert!(inside, "after Undo the focus left the restored row");
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// A row button draws its symbol alone, as the tree declares it (a symbol and no text,
+    /// pages/rules.rs), and is named by the sentence, which a screen reader speaks.
+    fn the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm: MainThreadMarker) {
+        let model = || {
+            let mut model = rules_model();
+            model.workspace_assignment_rows = ["com.example.first", "com.example.second"]
+                .iter()
+                .zip(0u32..)
+                .map(
+                    |(id, workspace)| tessera_ui::preferences::WorkspaceAssignmentRow {
+                        id: (*id).to_owned(),
+                        window_titles: Vec::new(),
+                        workspace,
+                        enabled: true,
+                    },
+                )
+                .collect();
+            model
+        };
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            model(),
+            Rc::new(model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let content = window.contentView().expect("content");
+        let app = [("app", "com.example.first".to_owned())];
+        let rule = [(
+            "rule",
+            "com.example.first · all windows → Open on Workspace 1".to_owned(),
+        )];
+        for (long, args) in [
+            ("ui-rules-edit-for", &app),
+            ("ui-rules-remove-for", &app),
+            ("ui-rules-move-earlier", &rule),
+            ("ui-rules-move-later", &rule),
+        ] {
+            let sentence = localizer.text_with_pairs(long, args);
+            let button = labelled(&content, &sentence)
+                .unwrap_or_else(|| panic!("the rule row offers no \"{sentence}\""));
+            assert!(
+                button.title().to_string().is_empty()
+                    && button.image().is_some()
+                    && button.imagePosition() == NSCellImagePosition::ImageOnly,
+                "\"{sentence}\" draws its symbol alone"
+            );
+        }
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    pub fn main() {
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        NSApplication::sharedApplication(mtm)
+            .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        type Case = (&'static str, Box<dyn Fn()>);
+        let tests: Vec<Case> = vec![
+            (
+                "the_rules_editor_grows_with_what_it_adds",
+                Box::new(move || the_rules_editor_grows_with_what_it_adds(mtm)),
+            ),
+            (
+                "a_rule_written_by_hand_offers_an_edit_button",
+                Box::new(move || a_rule_written_by_hand_offers_an_edit_button(mtm)),
+            ),
+            (
+                "the_small_windows_field_and_switch_share_a_row",
+                Box::new(move || the_small_windows_field_and_switch_share_a_row(mtm)),
+            ),
+            (
+                "cancel_returns_the_focus_to_the_opener_in_silence",
+                Box::new(move || cancel_returns_the_focus_to_the_opener_in_silence(mtm)),
+            ),
+            (
+                "removing_a_rule_says_so",
+                Box::new(move || removing_a_rule_says_so(mtm)),
+            ),
+            (
+                "removed_rule_toast_expires",
+                Box::new(move || removed_rule_toast_expires(mtm)),
+            ),
+            (
+                "undo_puts_the_focus_on_the_pencil_of_the_restored_rule",
+                Box::new(move || undo_puts_the_focus_on_the_pencil_of_the_restored_rule(mtm)),
+            ),
+            (
+                "undo_of_a_rule_written_by_hand_keeps_the_focus_in_its_row",
+                Box::new(move || undo_of_a_rule_written_by_hand_keeps_the_focus_in_its_row(mtm)),
+            ),
+            (
+                "the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence",
+                Box::new(move || the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm)),
+            ),
+        ];
+        let mut failed = Vec::new();
+        for (name, run) in &tests {
+            if !run_case(mtm, name, run) {
+                failed.push(*name);
+            }
+        }
+        assert!(failed.is_empty(), "failed tests: {failed:?}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn run() {
+    native::main();
+}

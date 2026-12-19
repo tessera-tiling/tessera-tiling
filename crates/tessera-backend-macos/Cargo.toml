@@ -1,0 +1,123 @@
+[package]
+name = "tessera-backend-macos"
+description = "macOS Accessibility (AX) adapter implementing Tessera capability facets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+[lints]
+workspace = true
+
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+tessera-backend = { workspace = true }
+tessera-core = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
+block2 = { workspace = true, features = ["default"] }
+objc2 = { workspace = true, features = ["std"] }
+objc2-app-kit = { workspace = true, features = [
+  "std",
+  "libc",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "block2",
+  "NSColor",
+  "NSEvent",
+  "NSGraphics",
+  "NSPanel",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSWindow",
+  "NSWorkspace",
+] }
+objc2-application-services = { workspace = true, features = [
+  "std",
+  "libc",
+  "HIServices",
+  "AXError",
+  "AXUIElement",
+  "AXValue",
+] }
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFArray",
+  "CFCGTypes",
+  "CFDictionary",
+  "CFNumber",
+  "CFPreferences",
+  "CFRunLoop",
+  "CFString",
+  "CFUUID",
+] }
+objc2-core-graphics = { workspace = true, features = [
+  "CGGeometry",
+  "CGWindow",
+  "std",
+  "libc",
+  "CGDirectDisplay",
+  "CGDisplayConfiguration",
+  "CGError",
+  "CGEvent",
+  "CGEventSource",
+  "CGEventTypes",
+  "CGRemoteOperation",
+] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "block2",
+  "NSNotification",
+  "NSObject",
+  "NSOperation",
+  "NSProcessInfo",
+  "NSString",
+  "NSURL",
+  "NSArray",
+  "NSEnumerator",
+  "NSGeometry",
+  "NSDictionary",
+  "NSValue",
+] }
+
+[features]
+# The in-memory `AxClient` double `MockAxClient`, for tests only; no shipped target enables it.
+test-doubles = []
+
+[dev-dependencies]
+tessera-backend-macos = { workspace = true, features = ["test-doubles"] }
+tessera-backend-test-support.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# `macos_screen_windows_live` starts the shared application object.
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSEvent"] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
+
+[[test]]
+name = "macos_live"
+path = "tests/smoke_macos_live/main.rs"
+harness = false
+# Tier 4: `cargo test` skips it; run it with `--test macos_live` in a logged-in session (see `AGENTS.md`).
+test = false
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "macos_behavior"
+path = "tests/macos_behavior.rs"
+
+[[test]]
+name = "smoke_macos"
+path = "tests/smoke_macos.rs"
+
+[[test]]
+name = "src_units"
+path = "tests/src_units/main.rs"

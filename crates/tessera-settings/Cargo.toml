@@ -1,0 +1,26 @@
+[package]
+name = "tessera-settings"
+description = "Neutral user settings: typed preferences, defaults, limits and validation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[[test]]
+name = "settings"
+path = "tests/settings.rs"
+
+[[test]]
+name = "profiles"
+path = "tests/profiles.rs"
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+strum.workspace = true
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+thiserror.workspace = true

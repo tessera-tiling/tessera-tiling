@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The pages of the Preferences window that own their own bridge: areas, integration, save toast.
+
+mod areas_board;
+mod areas_common;
+mod areas_layout;
+mod contributed_panel;
+mod fake_section;
+mod layouts;
+mod prototype_lists;
+mod sample_rows;
+mod save_toast;
+mod shortcuts;
+
+/// The tests of this group.
+pub fn tests() -> Vec<(&'static str, fn())> {
+    [
+        areas_board::TESTS,
+        areas_layout::TESTS,
+        contributed_panel::TESTS,
+        fake_section::TESTS,
+        layouts::TESTS,
+        save_toast::TESTS,
+        shortcuts::TESTS,
+        prototype_lists::TESTS,
+        sample_rows::TESTS,
+    ]
+    .concat()
+}

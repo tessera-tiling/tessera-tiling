@@ -1,0 +1,737 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What every harness-less AppKit test shares: a turn of the run loop and the case runner.
+//! Each test file uses a subset, so unused items are expected.
+#![allow(dead_code, unsafe_code)]
+pub const ESCAPE_KEY_CODE: u16 = 53;
+pub const RETURN_KEY_CODE: u16 = 36;
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
+
+use objc2::rc::Retained;
+use objc2::rc::autoreleasepool;
+use objc2::{DowncastTarget, MainThreadMarker};
+use objc2::{MainThreadOnly, Message, msg_send, sel};
+use objc2_app_kit::{
+    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImageView, NSMenuItem, NSTableView,
+    NSTextField, NSView, NSWindow, NSWindowStyleMask,
+};
+use objc2_foundation::{NSDate, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSSize};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::pages::permission::PermissionProbe;
+use tessera_ui::preferences::{OpenWindowRow, PreferencesModel, WindowPlacement};
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::component::TreeNode;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Size, Viewport};
+use tessera_ui::toolkit::names::Text;
+use tessera_ui::{ActionBus, AppLifecycle, Design, PREFERENCES_RELOADED_ACTION};
+use tessera_ui_macos::AppKitRuntimeAdapter;
+use tessera_ui_macos::profile::AppKitRole;
+use tessera_ui_test_support::conformance::{PeerFacts, PeerInventory};
+
+/// The empty model of a Mac session, drawn with the macOS design as the application wires it.
+pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
+    let mut model = PreferencesModel::new(localizer);
+    model.drawn = DrawnValues::for_design(Design::MacOs);
+    model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Glyphs;
+    // A licensed Mac session: every gated page is in the sidebar and unlocked.
+    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model
+}
+
+pub struct TestPasteboard {
+    pub target: tessera_ui_macos::PasteboardTarget,
+    pub pasteboard: Retained<objc2_app_kit::NSPasteboard>,
+}
+
+impl TestPasteboard {
+    pub fn new() -> Self {
+        let name = format!("app.tesseratiling.test-pasteboard.{}", std::process::id());
+        let pasteboard = objc2_app_kit::NSPasteboard::pasteboardWithName(
+            &objc2_foundation::NSString::from_str(&name),
+        );
+        Self {
+            target: tessera_ui_macos::PasteboardTarget::Named(name),
+            pasteboard,
+        }
+    }
+}
+
+impl Drop for TestPasteboard {
+    fn drop(&mut self) {
+        // SAFETY: this is a private named pasteboard, never a standard pasteboard.
+        unsafe {
+            let _: () = msg_send![&*self.pasteboard, releaseGlobally];
+        }
+    }
+}
+
+/// The Accessibility grant, fixed: a test never reaches `AXIsProcessTrusted*`.
+struct Granted;
+
+impl PermissionProbe for Granted {
+    fn is_trusted(&self) -> bool {
+        true
+    }
+    fn is_trusted_prompting(&self) -> bool {
+        true
+    }
+}
+
+/// Tells `adapter` the Accessibility permission is granted; call before `configure_preferences`.
+pub fn grant(adapter: &AppKitRuntimeAdapter) {
+    adapter.set_accessibility_probe_for_test(Rc::new(Granted));
+}
+
+/// Lets the run loop deliver what AppKit deferred (layout passes, table rows) for a moment.
+pub fn spin() {
+    spin_for(0.05);
+}
+
+/// Runs the run loop for `seconds`.
+pub fn spin_for(seconds: f64) {
+    NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(seconds));
+}
+
+/// Five autorelease-pooled turns of the run loop, for pages whose rebuild spans several turns.
+pub fn spin_pooled() {
+    for _ in 0..5 {
+        autoreleasepool(|_| spin());
+    }
+}
+
+/// Runs one case, prints its `test ... ok` / `FAILED` line and returns whether it passed. A
+/// failed case never reached its own `window.close()`, so every open window is closed.
+pub fn run_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
+    let passed = catch_unwind(AssertUnwindSafe(run)).is_ok();
+    if passed {
+        println!("test {name} ... ok");
+    } else {
+        println!("test {name} ... FAILED");
+        for window in NSApplication::sharedApplication(mtm).windows() {
+            window.close();
+        }
+    }
+    passed
+}
+
+/// Prints the closing line of a run of cases and exits with failure when one failed.
+pub fn finish(results: &[bool]) {
+    let failed = results.iter().filter(|passed| !**passed).count();
+    let verdict = if failed == 0 { "ok" } else { "FAILED" };
+    println!(
+        "test result: {verdict}. {} passed; {failed} failed",
+        results.len() - failed
+    );
+    assert!(failed == 0, "{failed} case(s) failed");
+}
+
+/// The windows of the application that are on screen.
+pub fn shown_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
+    NSApplication::sharedApplication(mtm)
+        .windows()
+        .into_iter()
+        .filter(|window| window.isVisible())
+        .collect()
+}
+
+/// Closes every window on screen and lets the run loop turn.
+pub fn close_all(mtm: MainThreadMarker) {
+    for window in shown_windows(mtm) {
+        window.close();
+    }
+    spin_pooled();
+}
+
+/// The first view of type `T` under `view`.
+pub fn first_of<T: Message + DowncastTarget>(view: &NSView) -> Option<Retained<T>> {
+    for sub in view.subviews().iter() {
+        if let Some(found) = sub.downcast_ref::<T>() {
+            return Some(found.retain());
+        }
+        if let Some(found) = first_of::<T>(&sub) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Every view of type `T` under `view`, in tree order.
+pub fn collect<T: Message + DowncastTarget>(view: &NSView, out: &mut Vec<Retained<T>>) {
+    if let Some(found) = view.downcast_ref::<T>() {
+        out.push(found.retain());
+    }
+    for child in view.subviews().iter() {
+        collect(&child, out);
+    }
+}
+
+/// What the AppKit views answer for one node, read back from the native object.
+pub struct Inventory {
+    pub peers: HashMap<NodeId, PeerFacts<AppKitRole>>,
+    pub measures: HashMap<NodeId, Size>,
+    /// The label that draws the title of a titled row: the core measures the row's own words
+    /// at the width its parts leave, which no frame of the row says.
+    pub titles: HashMap<NodeId, Retained<NSTextField>>,
+    pub viewport: Viewport,
+    pub drawn: DrawnValues,
+}
+
+impl PeerInventory for Inventory {
+    type Role = AppKitRole;
+
+    fn peer(&self, id: &NodeId) -> Option<PeerFacts<AppKitRole>> {
+        self.peers.get(id).cloned()
+    }
+    fn viewport(&self) -> Viewport {
+        self.viewport
+    }
+    fn drawn(&self) -> &DrawnValues {
+        &self.drawn
+    }
+    fn measure(&self, node: &TreeNode, width: u32) -> Size {
+        if node.text.is_some()
+            && let Some(title) = self.titles.get(&node.id)
+            && let Some(cell) = title.cell()
+        {
+            let wrapped = cell.cellSizeForBounds(NSRect::new(
+                NSPoint::ZERO,
+                NSSize::new(f64::from(width), 100_000.0),
+            ));
+            return Size {
+                width,
+                height: wrapped.height.ceil() as u32,
+            };
+        }
+        self.measures.get(&node.id).copied().unwrap_or(Size {
+            width: 0,
+            height: 0,
+        })
+    }
+    fn tolerance(&self) -> u32 {
+        1
+    }
+    fn localizer(&self) -> Localizer {
+        Localizer::with_locale("en")
+    }
+}
+
+/// Lays `window` out over and over, with a turn of the run loop between passes, until wrapping
+/// labels and redrawn boards have settled: three passes in a row leave every frame as it was
+/// (at most twelve passes).
+pub fn settle(window: &NSWindow) {
+    /// Every view frame under `view`, folded into one number.
+    fn frames(view: &NSView, hasher: &mut std::collections::hash_map::DefaultHasher) {
+        use std::hash::Hash;
+        let frame = view.frame();
+        for value in [
+            frame.origin.x,
+            frame.origin.y,
+            frame.size.width,
+            frame.size.height,
+        ] {
+            value.to_bits().hash(hasher);
+        }
+        for child in view.subviews() {
+            frames(&child, hasher);
+        }
+    }
+    let (mut last, mut steady) = (None, 0);
+    for _ in 0..12 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        if let Some(content) = window.contentView() {
+            content.layoutSubtreeIfNeeded();
+            frames(&content, &mut hasher);
+        }
+        spin_for(0.01);
+        let now = std::hash::Hasher::finish(&hasher);
+        steady = if last == Some(now) { steady + 1 } else { 0 };
+        if steady == 3 {
+            break;
+        }
+        last = Some(now);
+    }
+    if let Some(content) = window.contentView() {
+        content.layoutSubtreeIfNeeded();
+    }
+}
+/// Collects the views under `window` for tests that inspect native controls.
+pub fn views(window: &NSWindow) -> Vec<Retained<NSView>> {
+    fn collect(view: &NSView, found: &mut Vec<Retained<NSView>>) {
+        found.push(view.retain());
+        for child in view.subviews() {
+            collect(&child, found);
+        }
+    }
+
+    let mut found = Vec::new();
+    collect(&window.contentView().expect("content"), &mut found);
+    found
+}
+
+/// Finds the first visible view in `root` matching `matches`: a hidden view hides its subtree
+/// (the pages of a window that are not shown stay built).
+pub fn find_view(root: &NSView, matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
+    if matches(root) {
+        return Some(root.retain());
+    }
+    root.subviews()
+        .iter()
+        .filter(|child| !child.isHidden())
+        .find_map(|child| find_view(&child, matches))
+}
+
+/// The first text field under `view` that shows exactly `text`.
+pub fn find_text(view: &NSView, text: &str) -> Option<Retained<NSTextField>> {
+    find_view(view, &|view| {
+        view.downcast_ref::<NSTextField>()
+            .is_some_and(|field| field.stringValue().to_string() == text)
+    })
+    .and_then(|view| view.downcast::<NSTextField>().ok())
+}
+
+/// Opens `section` in an invisible, mouse-ignoring Preferences window.
+pub fn present_invisibly(
+    adapter: &AppKitRuntimeAdapter,
+    mtm: MainThreadMarker,
+    section: SectionId,
+) -> Retained<NSWindow> {
+    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    let failures = adapter.take_failures();
+    assert!(failures.is_empty(), "the window did not open: {failures:?}");
+    let window = NSApplication::sharedApplication(mtm)
+        .windows()
+        .into_iter()
+        .find(|window| window.isVisible())
+        .expect("the preferences window is on screen");
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    window
+}
+
+/// A fresh adapter whose session reads `model` and sends its changes to `on_change`, with
+/// `section` open in an invisible window. The adapter lives as long as the window is wanted.
+pub fn window_over(
+    model: std::rc::Rc<dyn Fn() -> tessera_ui::preferences::PreferencesModel>,
+    on_change: std::rc::Rc<
+        dyn Fn(tessera_ui::preferences::PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>,
+    >,
+    section: SectionId,
+    mtm: MainThreadMarker,
+) -> (AppKitRuntimeAdapter, Retained<NSWindow>) {
+    use tessera_ui::PreferencesHost;
+    let adapter = AppKitRuntimeAdapter::new();
+    grant(&adapter);
+    adapter.configure_preferences(
+        model(),
+        model,
+        std::rc::Rc::new(|| tessera_ui::preferences::OpenWindows::Listed(Vec::new())),
+        None,
+        on_change,
+    );
+    let window = present_invisibly(&adapter, mtm, section);
+    (adapter, window)
+}
+
+/// An invisible titled window that takes the keyboard from the Preferences window.
+pub fn other_key_window(mtm: MainThreadMarker) -> Retained<NSWindow> {
+    // SAFETY: a plain titled window on the main thread, closed by the test.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::new(
+                NSPoint::new(-10_000.0, -10_000.0),
+                NSSize::new(320.0, 200.0),
+            ),
+            NSWindowStyleMask::Titled,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    // SAFETY: the window is closed by the test, which keeps its own reference.
+    unsafe { window.setReleasedWhenClosed(false) };
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    window.makeKeyAndOrderFront(None);
+    spin_pooled();
+    window
+}
+/// The first view in `view`'s subtree that satisfies `matches`, including hidden views.
+pub fn find_any(view: &NSView, matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
+    find_tree(view, matches, false)
+}
+
+/// The first visible view in `view`'s subtree that satisfies `matches`.
+pub fn find(view: &NSView, matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
+    find_tree(view, matches, true)
+}
+
+fn find_tree(
+    view: &NSView,
+    matches: &dyn Fn(&NSView) -> bool,
+    visible_only: bool,
+) -> Option<Retained<NSView>> {
+    if visible_only && view.isHidden() {
+        return None;
+    }
+    if matches(view) {
+        return Some(view.retain());
+    }
+    view.subviews()
+        .iter()
+        .find_map(|child| find_tree(&child, matches, visible_only))
+}
+
+/// Visits each view in `view`'s subtree in depth-first order.
+pub fn walk(view: &NSView, visit: &mut impl FnMut(&NSView)) {
+    visit(view);
+    for child in view.subviews() {
+        walk(&child, visit);
+    }
+}
+
+/// The first button under `view` whose title equals `title`.
+pub fn titled(view: &NSView, title: &str) -> Option<Retained<objc2_app_kit::NSButton>> {
+    find_any(view, &|view| {
+        view.downcast_ref::<objc2_app_kit::NSButton>()
+            .is_some_and(|button| button.title().to_string() == title)
+    })
+    .and_then(|view| view.downcast::<objc2_app_kit::NSButton>().ok())
+}
+
+/// Opens preferences on `section` invisibly and ignores mouse events.
+pub fn present(
+    adapter: &AppKitRuntimeAdapter,
+    mtm: MainThreadMarker,
+    section: SectionId,
+) -> Retained<NSWindow> {
+    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    let failures = adapter.take_failures();
+    assert!(failures.is_empty(), "the window did not open: {failures:?}");
+    let window = shown_windows(mtm)
+        .into_iter()
+        .next()
+        .expect("the preferences window is on screen");
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    window
+}
+
+/// The shown chip of a filter or of a row of bases under `root` named `title`. A chip draws its
+/// text in a label of its own, so its name is its accessibility label, not its title.
+pub fn chip(root: &NSView, title: &str) -> Option<Retained<objc2_app_kit::NSButton>> {
+    if root.class().name().to_bytes() == b"TesseraChipButton"
+        && !root.isHiddenOrHasHiddenAncestor()
+        && objc2_app_kit::NSAccessibility::accessibilityLabel(root)
+            .is_some_and(|label| label.to_string() == title)
+    {
+        return root
+            .downcast_ref::<objc2_app_kit::NSButton>()
+            .map(Message::retain);
+    }
+    root.subviews().iter().find_map(|child| chip(&child, title))
+}
+
+fn collect_folds(view: &NSView, found: &mut Vec<Retained<objc2_app_kit::NSButton>>) {
+    if view.isHidden() {
+        return;
+    }
+    if let Some(button) = view.downcast_ref::<objc2_app_kit::NSButton>()
+        && button.title().is_empty()
+        && button.state() == 0
+        && objc2_app_kit::NSAccessibility::accessibilityLabel(button).is_some()
+        // A recorder and a pop-up have no title either; pressing one starts a recording or
+        // opens a menu the test cannot leave.
+        && view.downcast_ref::<objc2_app_kit::NSPopUpButton>().is_none()
+        && view.class().name().to_str() != Ok("TesseraShortcutRecorder")
+        // A chip is no fold either: pressing one changes the filter the page shows.
+        && view.class().name().to_str() != Ok("TesseraChipButton")
+        // Nor is the add row: pressing it opens the sheet of layouts to add.
+        && view.class().name().to_str() != Ok("TesseraAddRowButton")
+    {
+        found.push(button.retain());
+    }
+    for child in view.subviews() {
+        collect_folds(&child, found);
+    }
+}
+
+/// Opens every closed fold of the page in `window`: the groups start closed, so a test that
+/// reads a row inside one presses its disclosure arrow first.
+pub fn unfold(window: &NSWindow) {
+    let content = window.contentView().expect("the window has content");
+    let mut folds = Vec::new();
+    collect_folds(&content, &mut folds);
+    for button in &folds {
+        // SAFETY: a disclosure button of the page, on the main thread; its action is the page's own.
+        unsafe { button.performClick(None) };
+    }
+    settle(window);
+}
+
+/// An open window of `app` placed on `area`, as the session reports it.
+pub fn placed(app: &str, window: u64, area: u32) -> OpenWindowRow {
+    OpenWindowRow {
+        identity: Default::default(),
+        app_name: None,
+        size: None,
+        app: app.to_owned(),
+        instance: app.to_lowercase(),
+        title: Some(format!("{app} window")),
+        placement: Some(WindowPlacement {
+            output: None,
+            state: tessera_ui::preferences::PlacementState::Tiled,
+            ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
+        }),
+        workspace: Some(area),
+    }
+}
+
+/// The language a test's preferences session speaks, as the language in force is for the
+/// application's: the snapshot the session is configured with reads it, and
+/// [`Language::switch_to`] changes it.
+#[derive(Clone)]
+pub struct Language(Rc<Cell<&'static str>>);
+
+impl Language {
+    pub fn new(locale: &str) -> Self {
+        Self(Rc::new(Cell::new(Localizer::with_locale(locale).locale())))
+    }
+
+    pub fn localizer(&self) -> Localizer {
+        Localizer::with_locale(self.0.get())
+    }
+
+    /// The empty model of the session, in its language.
+    pub fn model(&self) -> PreferencesModel {
+        PreferencesModel::new(&self.localizer())
+    }
+
+    /// Switches to `locale`, as a reload of the configuration does: the open window is
+    /// rebuilt from the snapshot, which now speaks it.
+    pub fn switch_to(&self, adapter: &AppKitRuntimeAdapter, locale: &str) {
+        let chosen = Localizer::with_locale(locale).locale();
+        assert_eq!(chosen, locale, "{locale} is shipped");
+        self.0.set(chosen);
+        adapter.activate_action(PREFERENCES_RELOADED_ACTION);
+        spin();
+    }
+}
+
+/// What is wrong with the titles `ids` of `window`: each must exist and have the CSS `weight`. A title the page folds away still counts. Empty means fine.
+pub fn title_weight_problems(
+    window: &NSWindow,
+    localizer: &Localizer,
+    ids: &[&str],
+    weight: u32,
+) -> Vec<String> {
+    fn fields(view: &NSView, out: &mut Vec<Retained<NSTextField>>) {
+        if let Some(field) = view.downcast_ref::<NSTextField>() {
+            out.push(field.retain());
+        }
+        for child in view.subviews() {
+            fields(&child, out);
+        }
+    }
+    let mut all = Vec::new();
+    fields(
+        &window.contentView().expect("the window has content"),
+        &mut all,
+    );
+    // SAFETY: reading an AppKit constant.
+    let wanted = NSFont::systemFontOfSize_weight(
+        tessera_ui_tables::macos::font_size(Text::Body),
+        tessera_ui_tables::macos::font_weight_scale(weight),
+    );
+    let mut problems = Vec::new();
+    for id in ids {
+        let title = localizer.text(id);
+        match all
+            .iter()
+            .find(|field| field.stringValue().to_string() == title)
+        {
+            None => problems.push(format!("the page has no \"{title}\" title")),
+            Some(field) if field.font().as_deref() != Some(&*wanted) => {
+                problems.push(format!(
+                    "\"{title}\" is {:?}, not weight {weight}",
+                    field.font()
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    problems
+}
+
+/// Fails when a title `ids` of `window` is missing or not of the CSS `weight`.
+pub fn assert_weight(window: &NSWindow, localizer: &Localizer, ids: &[&str], weight: u32) {
+    let problems = title_weight_problems(window, localizer, ids, weight);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Fails when a title `ids` of `window` is missing or not medium weight.
+pub fn assert_medium(window: &NSWindow, localizer: &Localizer, ids: &[&str]) {
+    assert_weight(window, localizer, ids, tessera_ui_tables::macos::MEDIUM);
+}
+
+/// Whether AppKit keeps `item`'s image visible: from macOS 27 it hides a menu item's image
+/// unless the item prefers it visible (`NSMenuItem.h`). True where the property is absent.
+pub fn image_always_visible(item: &NSMenuItem) -> bool {
+    if !item.respondsToSelector(sel!(preferredImageVisibility)) {
+        return true;
+    }
+    // SAFETY: the getter exists (checked above) and returns an `NSInteger`.
+    let visibility: isize = unsafe { msg_send![item, preferredImageVisibility] };
+    visibility == 1
+}
+
+thread_local! {
+    static POSTED: tessera_ui_test_support::conformance::RecordedAnnouncements = {
+        let posted = tessera_ui_test_support::conformance::RecordedAnnouncements::new();
+        tessera_ui_macos::set_announcement_tap(Some(Rc::new(posted.clone())));
+        posted
+    };
+    static FRONT: Cell<Option<tessera_ui_macos::FrontOrdered>> = const { Cell::new(None) };
+}
+
+/// The texts posted to VoiceOver since the last call, oldest first. The first call on a thread
+/// starts the recording, so a test calls it once before the action it checks.
+pub fn take_posted() -> Vec<String> {
+    POSTED.with(|posted| posted.take().into_iter().map(|(text, _)| text).collect())
+}
+
+/// Starts recording what a window found when it was ordered front; call before the window opens.
+pub fn record_front() {
+    tessera_ui_macos::set_front_tap(Some(Rc::new(|front| FRONT.set(Some(front)))));
+}
+
+/// The activation policy of the app when the last window was ordered front, if one was.
+pub fn policy_when_ordered_front() -> Option<objc2_app_kit::NSApplicationActivationPolicy> {
+    FRONT.get().map(|front| front.policy)
+}
+
+/// Whether the last window ordered front was on screen when the app asked to activate, if one was.
+pub fn on_screen_when_activated() -> Option<bool> {
+    FRONT.get().map(|front| front.on_screen)
+}
+
+/// What the live status item of a backend shows, read through `tessera_ui_test_support`.
+pub trait StatusProbe {
+    fn attached_menu(&self) -> Option<Retained<objc2_app_kit::NSMenu>>;
+    fn button_screen_frame(&self) -> Option<NSRect>;
+    fn item_visible(&self) -> bool;
+    fn button_mark(&self) -> Option<tessera_ui_test_support::macos::status_item::ButtonMark>;
+    fn button_tooltip(&self) -> Option<String>;
+    fn click_button(&self) -> bool;
+}
+
+impl StatusProbe for tessera_ui_platform_macos::tray::NativeStatusBarBackend {
+    fn attached_menu(&self) -> Option<Retained<objc2_app_kit::NSMenu>> {
+        tessera_ui_test_support::macos::status_item::attached_menu(&*self.status_item()?)
+    }
+    fn button_screen_frame(&self) -> Option<NSRect> {
+        tessera_ui_test_support::macos::status_item::button_screen_frame(&*self.status_item()?)
+    }
+    fn item_visible(&self) -> bool {
+        self.status_item()
+            .is_some_and(|item| tessera_ui_test_support::macos::status_item::item_visible(&item))
+    }
+    fn button_mark(&self) -> Option<tessera_ui_test_support::macos::status_item::ButtonMark> {
+        tessera_ui_test_support::macos::status_item::button_mark(&*self.status_item()?)
+    }
+    fn button_tooltip(&self) -> Option<String> {
+        tessera_ui_test_support::macos::status_item::button_tooltip(&*self.status_item()?)
+    }
+    fn click_button(&self) -> bool {
+        self.status_item()
+            .is_some_and(|item| tessera_ui_test_support::macos::status_item::click_button(&item))
+    }
+}
+
+/// The native faults a test arms; each is consumed by the call it makes fail.
+#[derive(Default)]
+pub struct ScriptedFaults(Cell<Option<tessera_ui_platform_macos::fault::NativeFault>>);
+
+impl ScriptedFaults {
+    pub fn fail_next(&self, fault: tessera_ui_platform_macos::fault::NativeFault) {
+        self.0.set(Some(fault));
+    }
+}
+
+impl tessera_ui_platform_macos::fault::FaultSource for ScriptedFaults {
+    fn take(&self, fault: tessera_ui_platform_macos::fault::NativeFault) -> bool {
+        (self.0.get() == Some(fault))
+            .then(|| self.0.set(None))
+            .is_some()
+    }
+}
+
+/// Slack for the color conversion of a bitmap, in 0..=255 steps.
+pub const PIXEL_TOLERANCE: i32 = 3;
+
+/// The pictures of the page: the image views with an image (the sidebar's symbols are image
+/// views of a table, left out).
+pub fn pictures(view: &NSView, found: &mut Vec<Retained<NSView>>) {
+    if view.isHidden() || view.downcast_ref::<NSTableView>().is_some() {
+        return;
+    }
+    if view
+        .downcast_ref::<NSImageView>()
+        .is_some_and(|image| image.image().is_some())
+    {
+        found.push(view.retain());
+    }
+    for child in view.subviews() {
+        pictures(&child, found);
+    }
+}
+
+/// 0..=255 channels of `color`, in the color space of the bitmap it came from.
+pub fn channels(color: &NSColor) -> [i32; 3] {
+    #[allow(clippy::cast_possible_truncation)]
+    [
+        color.redComponent(),
+        color.greenComponent(),
+        color.blueComponent(),
+    ]
+    .map(|channel| (channel * 255.0).round().clamp(0.0, 255.0) as i32)
+}
+
+/// Whether some opaque pixel of `view`, drawn as the window shows it, is the sRGB `wanted`.
+pub fn shows(view: &NSView, PreviewColor(r, g, b): PreviewColor) -> bool {
+    let bounds = view.bounds();
+    let bitmap = view
+        .bitmapImageRepForCachingDisplayInRect(bounds)
+        .expect("a bitmap for the view");
+    view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+    let unit = |c: u8| f64::from(c) / 255.0;
+    let wanted = channels(
+        &NSColor::colorWithSRGBRed_green_blue_alpha(unit(r), unit(g), unit(b), 1.0)
+            .colorUsingColorSpace(&bitmap.colorSpace())
+            .expect("the color in the bitmap's color space"),
+    );
+    (0..bitmap.pixelsHigh()).any(|y| {
+        (0..bitmap.pixelsWide()).any(|x| {
+            let pixel = bitmap.colorAtX_y(x, y).expect("a pixel of the bitmap");
+            pixel.alphaComponent() > 0.99
+                && channels(&pixel)
+                    .iter()
+                    .zip(wanted)
+                    .all(|(found, wanted)| (found - wanted).abs() <= PIXEL_TOLERANCE)
+        })
+    })
+}
+
+/// An invisible, click-through window off screen whose content is `view`, key and front so the
+/// keys AppKit delivers reach the view that holds the focus in it.
+pub fn window_for(mtm: MainThreadMarker, view: &NSView) -> Retained<NSWindow> {
+    let window = other_key_window(mtm);
+    window.setContentView(Some(view));
+    spin_pooled();
+    window
+}

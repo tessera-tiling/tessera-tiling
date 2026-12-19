@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The session's configuration: the file it reads and writes, the
+//! configuration in effect, and when the next write is due.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use tessera_config::persistence::{SavedSession, SessionSave};
+use tessera_config::{
+    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension,
+};
+use tessera_core::profiles::ProfileName;
+use tessera_core::rules::WindowRuleSet;
+use tessera_i18n::Localizer;
+use tessera_settings::{ProfileOverlay, RemovedFloatingRule};
+
+use crate::{AppError, message_ids};
+
+const LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED: &str =
+    "log-warning-config-store-persist-layouts-failed";
+
+/// The configuration file and the configuration in effect.
+///
+/// It holds the file's
+/// text, its configuration and the command-line overrides, so reading,
+/// merging and writing the file are decided here. It knows no session state:
+/// the session asks it to save and owns the clock that times a scheduled save.
+pub(super) struct ConfigStore {
+    path: PathBuf,
+    /// The configuration in effect: the file's, with the command-line
+    /// overrides applied.
+    pub(super) config: AppConfig,
+    /// The configuration as the file held it when last read or written,
+    /// before the overrides.
+    file_config: AppConfig,
+    /// The file's text when the session last read or wrote it; a save that
+    /// finds other text merges its changes over the edit.
+    file_text: Option<String>,
+    /// When the remembered layouts changed since the last write, the instant
+    /// their save is due (at most one write per [`SAVE_DELAY`]).
+    save_due: Option<Instant>,
+    /// The command-line overrides. They govern the run and are applied again
+    /// on reload, but never written.
+    overrides: ConfigOverrides,
+    /// The malformed layout value was already logged for this reading of the
+    /// file, so a stream of layout changes logs it once.
+    malformed_reported: bool,
+    successful_saves: Cell<u64>,
+    /// What the last save reported about its durability, until the session
+    /// takes it ([`Self::take_unsynced`]): the file was replaced but the
+    /// directory flush that follows failed.
+    unsynced: Option<AppError>,
+    /// Flushes the directory after the rename; the platform knows how.
+    flush_directory: fn(&Path) -> std::io::Result<()>,
+    /// One successful floating-rule removal, with its raw pre-removal document.
+    floating_undo: Option<(RemovedFloatingRule, Option<String>)>,
+    /// The active profile, layered between the file and the overrides. Its
+    /// values govern the run but are never written.
+    profile: Option<ProfileName>,
+}
+
+impl ConfigStore {
+    /// Reads the file at `path` ([`load_or_default`]) and applies the
+    /// overrides; returns the diagnostics the caller must render.
+    pub(super) fn load(
+        path: PathBuf,
+        overrides: &ConfigOverrides,
+    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
+        let (file_config, diagnostics, file_text) = load_or_default(&path)?;
+        let mut config = file_config.clone();
+        config.apply_overrides(overrides);
+        let store = Self {
+            path,
+            config,
+            file_config,
+            file_text,
+            save_due: None,
+            overrides: overrides.clone(),
+            malformed_reported: false,
+            successful_saves: Cell::new(0),
+            unsynced: None,
+            flush_directory: crate::platform::flush_directory,
+            floating_undo: None,
+            profile: None,
+        };
+        Ok((store, diagnostics))
+    }
+
+    /// Reads the file again, through the same resolver as [`Self::load`],
+    /// and applies the overrides again. An unreadable or invalid file changes
+    /// nothing and is the error.
+    pub(super) fn reload(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
+        let (file_config, diagnostics, file_text) = load_or_default(&self.path)?;
+        self.file_config = file_config;
+        self.config = self.layered(&self.file_config);
+        self.file_text = file_text;
+        self.malformed_reported = false;
+        self.floating_undo = None;
+        Ok(diagnostics)
+    }
+
+    /// The active profile's overlay, read from the file as it is now; `None`
+    /// when no profile is active or the file no longer declares it.
+    fn overlay(&self) -> Option<ProfileOverlay> {
+        let name = self.profile.as_ref()?;
+        let (profiles, _) = self.file_config.profiles();
+        profiles
+            .into_iter()
+            .find(|profile| &profile.name == name)
+            .map(|profile| profile.set)
+    }
+
+    /// `base` with the active profile and then the overrides applied.
+    fn layered(&self, base: &AppConfig) -> AppConfig {
+        let mut config = match self.overlay() {
+            Some(overlay) => base.with_profile(&overlay),
+            None => base.clone(),
+        };
+        config.apply_overrides(&self.overrides);
+        config
+    }
+
+    /// The active profile.
+    pub(super) fn profile(&self) -> Option<&ProfileName> {
+        self.profile.as_ref()
+    }
+
+    /// Makes `profile` the active one and rebuilds the configuration in
+    /// effect from the file. Unsaved changes are lost, so the caller writes a
+    /// scheduled save first.
+    pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
+        self.profile = profile;
+        self.config = self.layered(&self.file_config);
+    }
+
+    /// The configuration file.
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// How many writes succeeded so far.
+    pub(super) fn successful_saves(&self) -> u64 {
+        self.successful_saves.get()
+    }
+
+    /// Takes the warning produced by the last save when its directory flush
+    /// failed, so the caller can report it after projecting the change.
+    pub(super) fn take_unsynced(&mut self) -> Option<AppError> {
+        self.unsynced.take()
+    }
+
+    /// Replaces the post-rename directory-flush callback (defaults to [`crate::platform::flush_directory`]).
+    pub(super) fn set_directory_flush(&mut self, flush: fn(&Path) -> std::io::Result<()>) {
+        self.flush_directory = flush;
+    }
+
+    /// When the scheduled save is due, if one is.
+    pub(super) fn save_due(&self) -> Option<Instant> {
+        self.save_due
+    }
+
+    /// The window rules in effect, normalized. `normalize` memoizes by the
+    /// rule set's content, so only a change to a rule input builds them again;
+    /// the observation asks on every tick.
+    pub(super) fn rule_set(&self) -> Arc<WindowRuleSet> {
+        self.config.rule_set().normalize()
+    }
+
+    /// Writes the configuration back atomically.
+    ///
+    /// The command-line overrides stay out of the file: a field still holding
+    /// its overridden value is written as the file had it.
+    ///
+    /// A file edited by someone else since the session last read or wrote it
+    /// (an editor, before any `SIGHUP`) is read again first, and the session's
+    /// own changes are merged on top of it (`merge_config`), so the edit
+    /// survives. An edited file that does not load is left as it is and the
+    /// save is refused. Nothing changes unless the write succeeds.
+    ///
+    /// The merge and the write work from the one text that was read. If the
+    /// file changes again before the rename, the save merges the new text and
+    /// tries again ([`tessera_config::persistence::SAVE_ATTEMPTS`] times, with no pause:
+    /// the retry is the re-read itself, and a pause here would stall the tick
+    /// that calls it). The check runs as close to the rename as the filesystem
+    /// API allows, but the window between that check and the `rename(2)` is
+    /// not closed: a plain editor takes no lock, so an edit landing in that
+    /// instant is overwritten.
+    pub(super) fn save(&mut self) -> Result<(), AppError> {
+        self.save_observing(|| {})
+    }
+
+    /// [`Self::save`], calling `before_write` after the file was read and
+    /// merged and before it is written: the seam a test uses to edit the file
+    /// at that exact point.
+    fn save_observing(&mut self, before_write: impl FnMut()) -> Result<(), AppError> {
+        self.save_from(None, before_write)
+    }
+
+    /// [`Self::save_observing`], with `floating_source` as the formatting
+    /// source for a restored floating rule.
+    fn save_from(
+        &mut self,
+        floating_source: Option<&str>,
+        before_write: impl FnMut(),
+    ) -> Result<(), AppError> {
+        // The profile's values stay out of the file like the overrides do.
+        let config = match self.overlay() {
+            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
+            None => self.config.clone(),
+        };
+        let saved = SessionSave {
+            path: &self.path,
+            config: &config,
+            file_config: &self.file_config,
+            file_text: self.file_text.as_deref(),
+            overrides: &self.overrides,
+            floating_source,
+            flush_directory: &self.flush_directory,
+        }
+        .save_observing(before_write)
+        .map_err(|error| AppError::config_save(&error))?;
+        self.adopt_saved(saved);
+        Ok(())
+    }
+
+    /// Records that the file now holds the text `saved` wrote.
+    fn adopt_saved(&mut self, saved: SavedSession) {
+        self.file_config = saved.document;
+        if let Some(config) = saved.adopted {
+            // shortcut: a profiled value the session changed is lost when an
+            // outside edit is merged in the same save; keep it if users hit it.
+            self.config = match self.overlay() {
+                Some(overlay) => {
+                    let mut config = config.with_profile(&overlay);
+                    config.apply_overrides(&self.overrides);
+                    config
+                }
+                None => config,
+            };
+        }
+        if let Some(error) = &saved.unsynced {
+            self.unsynced = Some(AppError::config_error(error));
+        }
+        self.file_text = Some(saved.text);
+        // Everything a scheduled save was waiting to write is in the file now.
+        self.save_due = None;
+        self.successful_saves
+            .set(self.successful_saves.get().wrapping_add(1));
+    }
+
+    /// Saves a change the caller already applied to the configuration in
+    /// memory. A failure before the file was replaced restores `previous`, so
+    /// the session keeps what the file holds. A save whose directory flush
+    /// after the replacement failed is a success with a warning: the file
+    /// holds the change, so it stays.
+    pub(super) fn save_or_restore(&mut self, previous: AppConfig) -> Result<(), AppError> {
+        let saves_before = self.successful_saves();
+        let saved = self.save();
+        if saved.is_err() && self.successful_saves() == saves_before {
+            self.config = previous;
+        }
+        saved
+    }
+
+    /// Removes and saves one rule, retaining its template and syntax only after
+    /// a successful write. A failed removal leaves the previous undo intact.
+    pub(super) fn remove_floating_rule(&mut self, index: usize) -> Result<bool, AppError> {
+        let previous = self.config.clone();
+        let Some(removed) = self.config.remove_floating_rule(index) else {
+            return Ok(false);
+        };
+        let source = self.file_text.clone();
+        self.save_or_restore(previous)?;
+        self.floating_undo = Some((removed, source));
+        Ok(true)
+    }
+
+    /// Uses the saved removal rather than the UI's typed-only row. The source
+    /// supplies formatting, never values that could overwrite a later edit.
+    pub(super) fn restore_floating_rule(
+        &mut self,
+        removed: RemovedFloatingRule,
+    ) -> Result<(), AppError> {
+        let previous = self.config.clone();
+        let undo = self.floating_undo.take();
+        let matching = undo
+            .as_ref()
+            .filter(|(saved, _)| saved.index == removed.index && saved.bundle == removed.bundle);
+        let (removed, source) = matching.map_or((removed, None), |(saved, source)| {
+            (saved.clone(), source.as_deref())
+        });
+        self.config.restore_floating_rule(removed);
+        let result = self.save_from(source, || {});
+        if result.is_err() {
+            self.config = previous;
+            self.floating_undo = undo;
+        }
+        result
+    }
+
+    /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`
+    /// from `now`, unless one is already scheduled: later changes join it.
+    pub(super) fn schedule_save(&mut self, now: Instant) {
+        self.save_due
+            .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+    }
+
+    /// Writes a scheduled save whose time came by `now`, or any scheduled
+    /// save when `force` is set (shutdown, reload). Persistence is best effort
+    /// here: a failed write must not undo a layout the user already sees, so
+    /// it is logged and dropped.
+    pub(super) fn flush_scheduled_save(
+        &mut self,
+        now: Instant,
+        force: bool,
+        localizer: &Localizer,
+    ) {
+        let Some(due) = self.save_due else {
+            return;
+        };
+        if !force && due > now {
+            return;
+        }
+        self.save_due = None;
+        if let Err(error) = self.save() {
+            tracing::warn!(%error, "{}", localizer.text(LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED));
+        }
+    }
+
+    /// Applies a layout setter to the configuration in effect and reports
+    /// whether the document changed. A malformed stored value cannot hold the
+    /// layout: it is kept, logged (once until the file is read again) and
+    /// counts as no change, so the save it would have scheduled is skipped.
+    pub(super) fn layout_changed(
+        &mut self,
+        write: impl FnOnce(&mut AppConfig) -> Result<bool, MalformedExtension>,
+        localizer: &Localizer,
+    ) -> bool {
+        match write(&mut self.config) {
+            Ok(changed) => changed,
+            Err(malformed) => {
+                if !std::mem::replace(&mut self.malformed_reported, true) {
+                    crate::runtime::hud_controller::report(
+                        localizer,
+                        &AppError::malformed_layout(&malformed),
+                    );
+                }
+                false
+            }
+        }
+    }
+
+    /// Mutates the preferences in effect and validates them, without saving.
+    ///
+    /// The single path every preference change takes: [`Self::update_prefs`]
+    /// and the effects that toggle a saved preference both go through it.
+    pub(super) fn edit_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
+    where
+        F: FnOnce(&mut tessera_settings::Preferences),
+    {
+        let mut prefs = self.config.preferences().unwrap_or_default();
+        mutate(&mut prefs);
+        prefs
+            .validate()
+            .map_err(|_| AppError::new(message_ids::PREFERENCES_CONFIG))?;
+        self.config
+            .set_preferences(&prefs)
+            .map_err(|_| AppError::new(message_ids::PREFERENCES_CONFIG))
+    }
+
+    /// Mutates preferences, validates, and persists them, rolling back the
+    /// in-memory configuration if the write fails before the file is replaced.
+    pub(super) fn update_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
+    where
+        F: FnOnce(&mut tessera_settings::Preferences),
+    {
+        let original_config = self.config.clone();
+        self.edit_prefs(mutate)?;
+        self.save_or_restore(original_config)
+    }
+}
+
+/// Reads the configuration, substituting defaults (plus one informational
+/// diagnostic) when the file does not exist yet. The file is read once: the
+/// configuration is decoded from the returned text, which is what the store
+/// later compares the disk against.
+///
+/// Startup and reload both read through it, so both see the same file.
+fn load_or_default(
+    config_path: &Path,
+) -> Result<(AppConfig, Vec<ConfigDiagnostic>, Option<String>), AppError> {
+    let text = read_file_text(config_path).map_err(|source| {
+        AppError::config_error(&ConfigError::Read {
+            path: config_path.to_path_buf(),
+            source,
+        })
+    })?;
+    match text {
+        Some(text) => {
+            let (config, diagnostics) =
+                tessera_config::persistence::decode_config(&text, config_path)
+                    .map_err(|error| AppError::config_error(&error))?;
+            Ok((config, diagnostics, Some(text)))
+        }
+        None => Ok((
+            AppConfig::default(),
+            vec![ConfigDiagnostic {
+                code: message_ids::CONFIG_DEFAULTS.as_str().to_owned(),
+                field: None,
+                detail: config_path.display().to_string(),
+                args: Vec::new(),
+            }],
+            None,
+        )),
+    }
+}
+
+/// The text of the configuration file, `None` when there is no file.
+fn read_file_text(path: &Path) -> std::io::Result<Option<String>> {
+    match tessera_config::persistence::read_config_text(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests;

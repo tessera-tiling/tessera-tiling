@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tessera
+Name[pt_BR]=Tessera
+GenericName=Tiling Window Organizer
+GenericName[pt_BR]=Organizador de janelas
+Comment=Start the Tessera tiling controller for the Xfce session
+Comment[pt_BR]=Inicie o controlador de organização de janelas Tessera na sessão Xfce
+Exec=tessera --autostart
+Icon=app.tesseratiling.Tessera
+Terminal=false
+Categories=Utility;
+OnlyShowIn=XFCE;

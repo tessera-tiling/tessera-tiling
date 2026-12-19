@@ -1,0 +1,20 @@
+# The environment is read by the platform seam (`crates/tessera-app/src/platform*`) and
+# handed down as a value. The lint is off for the workspace and switched on, outside
+# tests, at the root of every crate that is not an adapter; an exception is an
+# `#[allow(clippy::disallowed_methods)]` listed in
+# that crate's `AGENTS.md`.
+disallowed-methods = [
+    { path = "std::env::var", reason = "read it in tessera-app/src/platform and pass the value down" },
+    { path = "std::env::var_os", reason = "read it in tessera-app/src/platform and pass the value down" },
+    { path = "std::env::vars", reason = "read it in tessera-app/src/platform and pass the value down" },
+    { path = "std::env::vars_os", reason = "read it in tessera-app/src/platform and pass the value down" },
+    { path = "std::env::home_dir", reason = "use tessera_app::platform::dirs()" },
+    { path = "tessera_backend::capabilities::OperationSet::from_slice", reason = "derive the declared set from the facets it serves: OperationSet::serving(&facets), or OperationSet::announced(names) for a peer", allow-invalid = true },
+]
+
+# Backends log through `tessera_backend::trace`; the lint is denied, outside tests, at the
+# root of every backend crate (see `add-backend-conformance-kit`).
+disallowed-macros = [
+    { path = "std::println", reason = "log through tessera_backend::trace" },
+    { path = "std::eprintln", reason = "log through tessera_backend::trace" },
+]

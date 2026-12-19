@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::geometry::Rect;
+
+use super::adaptive_columns::*;
+use super::centered::*;
+use super::column::*;
+use super::four_column::*;
+use super::grid::*;
+use super::margins::{Floors, bsp_tree_frames, finish_placements, margin_plan};
+use super::row::*;
+use super::tall::*;
+use super::tall_right::*;
+use super::three_column::*;
+use super::two_pane::*;
+use super::wide::*;
+use super::widescreen_tall::*;
+use super::{
+    LayoutError, LayoutId, LayoutOptions, OutputWidth, Placement, SmartGapsMode, WidthLimits,
+    WindowFrameMargins, WindowMinimumSize, WindowTile, bsp, weights,
+};
+
+/// Computes placements for `windows` inside `area`.
+///
+/// The returned vector preserves input order. Empty input yields an empty
+/// vector; every other request either produces non-empty frames fully inside
+/// `area` or an error. `LayoutId::Floating` is the only exception: it places nothing
+/// (the backend keeps the frames), without margins or bounds checks.
+pub fn compute_layout(
+    layout: LayoutId,
+    area: Rect,
+    windows: &[WindowTile],
+    options: &LayoutOptions,
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_with_margins(LayoutRequest::new(layout, area, windows, options))
+}
+
+/// Computes placements with outer and per-frame margins.
+/// `request.global_visible_window_count` is intentionally supplied by the
+/// caller: smart margins count tiled windows on the active workspace across
+/// every output, not just this output's tiles; floating windows never count.
+pub fn compute_layout_with_margins(
+    request: LayoutRequest<'_>,
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_from(request, &[], &[], FrameSource::Layout)
+}
+
+/// Everything a constrained layout computation needs.
+///
+/// Bundling the parameters keeps the public entry points small and lets the
+/// floor-aware variant extend the request without growing the argument list.
+#[derive(Clone, Copy, Debug)]
+pub struct LayoutRequest<'a> {
+    pub layout: LayoutId,
+    pub area: Rect,
+    pub windows: &'a [WindowTile],
+    pub options: &'a LayoutOptions,
+    pub frame_margins: WindowFrameMargins,
+    /// Tiled windows on the active workspace across every output, used by the
+    /// smart margins; floating windows never count.
+    pub global_visible_window_count: usize,
+    /// Minimum size of each tiled frame.
+    ///
+    /// Minimum dimensions are applied independently after frame margins by
+    /// expanding around the frame center. Floating places nothing, so the backend keeps the frames.
+    ///
+    /// Compatibility limitation: the layout can return a minimum-sized frame larger
+    /// than the screen and only adjusts the focused window's origin afterward.
+    /// Tessera rejects any expanded frame outside the padded area instead, because
+    /// core placements must remain in-bounds and the backend contract provides no
+    /// equivalent focused-window clamp. An expanded frame that grows into a
+    /// neighbour it did not share space with is rejected the same way, so an
+    /// oversized request never weakens the geometry safety invariant nor produces
+    /// overlapping tiles.
+    pub minimum_size: WindowMinimumSize,
+    /// When outer screen gaps collapse automatically.
+    pub smart_gaps: SmartGapsMode,
+    /// Whether a window is currently zoomed on this output.
+    pub zoomed: bool,
+    /// Maximum width of each tiled frame (0 = no ceiling), in window order.
+    ///
+    /// A window that refuses to grow keeps its ceiling, and the layout caps
+    /// its slot there so the neighbour receives the leftover space.
+    pub ceiling_widths: &'a [u32],
+    /// Maximum height of each tiled frame (0 = no ceiling), in window order.
+    pub ceiling_heights: &'a [u32],
+    /// Physical width of the output, measured or estimated.
+    pub width: OutputWidth,
+    /// Width bounds of the `centered` and `adaptive-columns` layouts.
+    pub width_limits: WidthLimits,
+}
+
+impl<'a> LayoutRequest<'a> {
+    /// A request without margins, a global window count, a minimum size or ceilings.
+    pub fn new(
+        layout: LayoutId,
+        area: Rect,
+        windows: &'a [WindowTile],
+        options: &'a LayoutOptions,
+    ) -> Self {
+        Self {
+            layout,
+            area,
+            windows,
+            options,
+            frame_margins: WindowFrameMargins::default(),
+            global_visible_window_count: 0,
+            minimum_size: WindowMinimumSize::default(),
+            smart_gaps: SmartGapsMode::Off,
+            zoomed: false,
+            ceiling_widths: &[],
+            ceiling_heights: &[],
+            width: OutputWidth::estimated(area.width()),
+            width_limits: WidthLimits::DEFAULT,
+        }
+    }
+}
+
+/// Computes placements with margins, a minimum size and per-window floors.
+///
+/// `floors` and `height_floors` have one entry per window, in window order:
+/// the minimum width and height that window accepts, or zero when nothing is
+/// known (a missing entry means zero). A window that refuses to shrink below
+/// its real minimum size keeps that size, and the columns or rows that still
+/// have slack give the space up, so no window overlaps its neighbour.
+///
+/// A width floor reaches the layouts that split the area into columns and a
+/// height floor the ones that stack windows:
+/// [`LayoutId::honours_width_floors`] and [`LayoutId::honours_height_floors`]
+/// say which layout takes which. The other layouts ignore them. When the
+/// floors do not fit the area at all, or a layout cannot move its slots to
+/// honour them, the layout refuses ([`LayoutError::is_refusal`]) instead of
+/// overlapping anything.
+pub fn compute_layout_with_floors(
+    request: LayoutRequest<'_>,
+    floors: &[u32],
+    height_floors: &[u32],
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_from(request, floors, height_floors, FrameSource::Layout)
+}
+
+impl LayoutId {
+    /// Whether the layout splits the area into columns and can widen one of
+    /// them to a learned width floor.
+    ///
+    /// The layouts that stack the windows (`row`), cover the area with every
+    /// window (`maximized`) or place nothing (`floating`) have no column to
+    /// widen, so a width floor never reaches them.
+    ///
+    /// Width *ceilings* are different: every layout takes them, as a cap on the
+    /// column, or, where no neighbour can take the surplus (`maximized`,
+    /// `row`, a lone window), as a window centred in the area.
+    pub const fn honours_width_floors(self) -> bool {
+        !matches!(self, Self::Maximized | Self::Floating | Self::Row)
+    }
+
+    /// Whether the layout stacks the windows and can heighten one of them to a
+    /// learned height floor.
+    ///
+    /// The layouts that place the windows side by side (`column`), cover the
+    /// area with every window (`maximized`) or place nothing (`floating`)
+    /// have no row to heighten, so a height floor never reaches them.
+    pub const fn honours_height_floors(self) -> bool {
+        !matches!(self, Self::Maximized | Self::Floating | Self::Column)
+    }
+}
+
+impl LayoutError {
+    /// Whether the layout refused to place the windows because they do not
+    /// fit the area, so the overflow policy takes over instead of overlapping
+    /// them.
+    ///
+    /// The core refuses with [`LayoutError::FloorsExceedArea`] when the
+    /// learned floors do not fit and with [`LayoutError::DegenerateGeometry`]
+    /// when the area is too small for the requested frames.
+    #[must_use]
+    pub const fn is_refusal(self) -> bool {
+        matches!(self, Self::FloorsExceedArea | Self::DegenerateGeometry)
+    }
+}
+
+/// Where the tiled frames of a request come from.
+#[derive(Clone, Copy)]
+enum FrameSource<'a> {
+    /// The stateless layout function of `request.layout`.
+    Layout,
+    /// A stateful BSP tree whose leaves are exactly `request.windows`, in
+    /// tree order.
+    BspTree(&'a bsp::BspTree),
+    /// The stateless layout function with the pointer-resized line weights
+    /// of the four-column, grid, column and row layouts ([`super::weights`]).
+    Weights(&'a [u16]),
+}
+
+/// Computes placements like [`compute_layout_with_floors`] for a layout with
+/// resizable lines (`4column-*`, `grid`), sized by `weights`.
+///
+/// A `weights` list that does not have [`super::weight_slot_count`] entries
+/// for the window count is ignored: the lines start equal again. Every other
+/// layout ignores the weights.
+pub fn compute_layout_with_weights(
+    request: LayoutRequest<'_>,
+    floors: &[u32],
+    height_floors: &[u32],
+    weights: &[u16],
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_from(
+        request,
+        floors,
+        height_floors,
+        FrameSource::Weights(weights),
+    )
+}
+
+/// Computes placements for a stateful BSP tree with the same constraints as
+/// [`compute_layout_with_floors`]: screen padding, frame margins, the minimum
+/// size and the learned floors.
+///
+/// `request.windows` (and the floors) must list the tree's windows in tree
+/// order; any other window set is rejected with
+/// [`LayoutError::DegenerateGeometry`]. A request whose layout is not
+/// [`LayoutId::Bsp`] ignores the tree.
+pub fn compute_layout_with_bsp_tree(
+    request: LayoutRequest<'_>,
+    tree: &bsp::BspTree,
+    floors: &[u32],
+    height_floors: &[u32],
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_from(request, floors, height_floors, FrameSource::BspTree(tree))
+}
+
+/// What a tiled layout splits: the area after the margins, the window count,
+/// the options, the learned floors and ceilings as column widths and row
+/// heights, and the output width with the bounds of the width-aware layouts.
+///
+/// Built once per request so every layout takes the same single argument.
+#[derive(Clone, Copy)]
+pub(super) struct SplitInput<'a> {
+    pub(super) area: Rect,
+    pub(super) count: usize,
+    pub(super) options: &'a LayoutOptions,
+    pub(super) floor_columns: &'a [u32],
+    pub(super) floor_rows: &'a [u32],
+    pub(super) ceiling_columns: &'a [u32],
+    pub(super) ceiling_rows: &'a [u32],
+    pub(super) width: OutputWidth,
+    pub(super) width_limits: WidthLimits,
+}
+
+fn compute_layout_from(
+    request: LayoutRequest<'_>,
+    floors: &[u32],
+    height_floors: &[u32],
+    source: FrameSource<'_>,
+) -> Result<Vec<Placement>, LayoutError> {
+    let LayoutRequest {
+        layout,
+        windows,
+        options,
+        ..
+    } = request;
+    if windows.is_empty() {
+        return Ok(Vec::new());
+    }
+    if options.main_pane_count == 0 {
+        return Err(LayoutError::InvalidMainPaneCount);
+    }
+    // Floating places nothing (the backend keeps the frames), so it must run before the margin
+    // inset (an empty inset must not turn it into `EmptyArea`) and before the
+    // bounds guard below.
+    if layout == LayoutId::Floating {
+        return floating(windows);
+    }
+
+    let floors = Floors {
+        widths: floors,
+        heights: height_floors,
+        ceiling_widths: request.ceiling_widths,
+        ceiling_heights: request.ceiling_heights,
+    };
+    let plan = margin_plan(&request, floors)?;
+    let input = SplitInput {
+        area: plan.area,
+        count: windows.len(),
+        options,
+        floor_columns: &plan.floor_columns,
+        floor_rows: &plan.floor_rows,
+        ceiling_columns: &plan.ceiling_columns,
+        ceiling_rows: &plan.ceiling_rows,
+        width: request.width,
+        width_limits: request.width_limits,
+    };
+    let line_weights = match source {
+        FrameSource::Weights(weights) => weights::matching(layout, windows.len(), weights),
+        FrameSource::Layout | FrameSource::BspTree(_) => &[],
+    };
+
+    let frames = match layout {
+        LayoutId::Tall => tall(input)?,
+        LayoutId::TallRight => tall_right(input)?,
+        LayoutId::Wide => wide(input)?,
+        LayoutId::TwoPane => two_pane(input, PaneSide::Left)?,
+        LayoutId::TwoPaneRight => two_pane(input, PaneSide::Right)?,
+        LayoutId::ThreeColumnLeft => three_column(input, MainColumn::Left)?,
+        LayoutId::MiddleWide => three_column(input, MainColumn::Middle)?,
+        LayoutId::ThreeColumnRight => three_column(input, MainColumn::Right)?,
+        LayoutId::FourColumnLeft => four_column(input, FourColumnMain::MiddleLeft, line_weights)?,
+        LayoutId::FourColumnRight => four_column(input, FourColumnMain::MiddleRight, line_weights)?,
+        LayoutId::Maximized => maximized(input.area, input.count),
+        LayoutId::Column => column(input, line_weights)?,
+        LayoutId::Row => row(input, line_weights)?,
+        LayoutId::WidescreenTall => widescreen_tall(input, PaneSide::Left)?,
+        LayoutId::WidescreenTallRight => widescreen_tall(input, PaneSide::Right)?,
+        LayoutId::Bsp => match source {
+            FrameSource::Layout | FrameSource::Weights(_) => bsp::default_frames(input)?,
+            FrameSource::BspTree(tree) => bsp_tree_frames(tree, windows, input)?,
+        },
+        LayoutId::Grid => grid(input, line_weights)?,
+        LayoutId::Centered => centered(input)?,
+        LayoutId::AdaptiveColumns => adaptive_columns(input)?,
+        // Floating returns before the tiled path, so this arm is unreachable.
+        LayoutId::Floating => unreachable!("floating layouts return before the margin inset"),
+    };
+
+    if frames.len() != windows.len() {
+        return Err(LayoutError::DegenerateGeometry);
+    }
+    let overlapping = layout == LayoutId::Maximized;
+    let frames = centre_capped(frames, &plan, overlapping);
+
+    finish_placements(&request, floors, &plan, &frames)
+}
+
+/// Centres every slot a ceiling holds below its size, on the axis the cap
+/// reaches, when no other window shares that band (a lone window, a full-width
+/// row, a full-height column) or when the layout overlaps its windows on
+/// purpose (`maximized`). A window next to a neighbour is left
+/// alone: the layout already gave the surplus to the neighbour.
+fn centre_capped(
+    mut frames: Vec<Rect>,
+    plan: &super::margins::MarginPlan,
+    overlapping: bool,
+) -> Vec<Rect> {
+    let spans = |frame: Rect| {
+        let (x, y) = (i64::from(frame.x()), i64::from(frame.y()));
+        (
+            x,
+            x + i64::from(frame.width()),
+            y,
+            y + i64::from(frame.height()),
+        )
+    };
+    let originals = frames.clone();
+    let alone = |index: usize, horizontal_band: bool| {
+        overlapping
+            || originals.iter().enumerate().all(|(other, frame)| {
+                let (x0, x1, y0, y1) = spans(originals[index]);
+                let (a0, a1, b0, b1) = spans(*frame);
+                other == index
+                    || if horizontal_band {
+                        b1 <= y0 || b0 >= y1
+                    } else {
+                        a1 <= x0 || a0 >= x1
+                    }
+            })
+    };
+    let area = plan.area;
+    for (index, frame) in originals.iter().enumerate() {
+        let wide = plan.ceiling_columns.get(index).copied().unwrap_or(0);
+        let high = plan.ceiling_rows.get(index).copied().unwrap_or(0);
+        let (mut x, mut y, mut width, mut height) =
+            (frame.x(), frame.y(), frame.width(), frame.height());
+        if wide > 0 && width >= wide && alone(index, true) {
+            width = wide;
+            x = area.x() + i32::try_from((area.width() - wide) / 2).unwrap_or(0);
+        }
+        if high > 0 && height >= high && alone(index, false) {
+            height = high;
+            y = area.y() + i32::try_from((area.height() - high) / 2).unwrap_or(0);
+        }
+        if let Some(centred) = Rect::new(x, y, width, height) {
+            frames[index] = centred;
+        }
+    }
+    frames
+}
+
+/// Floating layouts produce no placements. `FloatingLayout` returns
+/// no frame assignments, so the manager leaves every window where the user put
+/// it. Returning the current frames instead would re-send geometry the user
+/// never asked to change, and a single window without a frame would fail the
+/// whole output.
+fn floating(_windows: &[WindowTile]) -> Result<Vec<Placement>, LayoutError> {
+    Ok(Vec::new())
+}
+
+/// Every window covers the inset area; the overlap is intentional. Smart frame
+/// margins do not remove screen padding, as in
+///::adjustedFrame` (except its built-in-display
+/// padding opt-out). This function does not choose the stacking order.
+fn maximized(area: Rect, count: usize) -> Vec<Rect> {
+    vec![area; count]
+}

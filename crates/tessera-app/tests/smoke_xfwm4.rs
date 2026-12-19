@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(target_os = "linux")]
+//! Tier 4: the real `tessera` binary on a private X display with xfwm4 (`x11` live session). Every test is `#[ignore]`d and guarded by the live-session harness.
+
+#[allow(unused_imports)]
+use tessera_app_test_support::harness as common;
+
+#[cfg(all(target_os = "linux", feature = "ui-plugins"))]
+#[allow(unused_imports)]
+use tessera_app_test_support::harness::ui_plugin;
+
+#[cfg(target_os = "linux")]
+#[path = "smoke_xfwm4/mouse_resize_live.rs"]
+mod mouse_resize_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_xfwm4/open_windows_x11_live.rs"]
+mod open_windows_x11_live;
+#[path = "smoke_xfwm4/xfwm4_drag_retile_live.rs"]
+mod xfwm4_drag_retile_live;
+
+#[cfg(target_os = "linux")]
+#[path = "smoke_xfwm4/cli_debug_info_no_wm.rs"]
+mod cli_debug_info_no_wm;
+
+#[cfg(target_os = "linux")]
+use common::test_env;
+#[cfg(target_os = "linux")]
+#[path = "smoke_xfwm4/cli_debug_spawn_live.rs"]
+mod cli_debug_spawn_live;

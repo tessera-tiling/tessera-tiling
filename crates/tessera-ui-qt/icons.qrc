@@ -1,0 +1,20 @@
+<RCC>
+  <qresource prefix="/icons/hicolor/scalable/apps">
+    <file alias="app.tesseratiling.Tessera.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera.svg</file>
+    <file alias="app.tesseratiling.Tessera-areas-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-areas-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-application-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-application-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-layouts-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-layouts-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-rules-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-rules-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-spacing-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-spacing-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-shortcuts-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-shortcuts-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-mouse-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-mouse-symbolic.svg</file>
+    <file alias="app.tesseratiling.Tessera-about-symbolic.svg">../tessera-ui/assets/icons/app.tesseratiling.Tessera-about-symbolic.svg</file>
+    <file alias="tessera-app-browser-symbolic.svg">../tessera-ui/assets/icons/tessera-app-browser-symbolic.svg</file>
+    <file alias="tessera-app-terminal-symbolic.svg">../tessera-ui/assets/icons/tessera-app-terminal-symbolic.svg</file>
+    <file alias="tessera-app-editor-symbolic.svg">../tessera-ui/assets/icons/tessera-app-editor-symbolic.svg</file>
+    <file alias="tessera-app-calculator-symbolic.svg">../tessera-ui/assets/icons/tessera-app-calculator-symbolic.svg</file>
+    <file alias="tessera-app-folder-symbolic.svg">../tessera-ui/assets/icons/tessera-app-folder-symbolic.svg</file>
+    <file alias="tessera-app-music-symbolic.svg">../tessera-ui/assets/icons/tessera-app-music-symbolic.svg</file>
+    <file alias="tessera-app-window-symbolic.svg">../tessera-ui/assets/icons/tessera-app-window-symbolic.svg</file>
+  </qresource>
+</RCC>

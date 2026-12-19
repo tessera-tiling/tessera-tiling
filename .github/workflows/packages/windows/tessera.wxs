@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Built by .github/workflows/packages/windows/package.sh: wix build -ext WixToolset.UI.wixext -d Version=x.y.z -d BinDir=<dir> -d RuntimeDir=<dir> -d LicenseFile=<file> -d ThirdPartyFile=<file> [-d Worker=1] (official build only) -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Tessera" Manufacturer="Tessera Tiling" Version="$(var.Version)"
+           UpgradeCode="3ba2b89d-021a-4362-8b69-92390b2441a2" Scope="perMachine">
+    <!-- Prereleases share the numeric version of their release (0.1.0-alpha.1 and
+         0.1.0-alpha.2 are both 0.1.0), so a same-version install must replace the old one. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Tessera is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <!-- WiX's documented ARP icon pattern: the .ico itself (not a second copy of
+         tessera.exe in the Icon table), with the file's extension in the Id. -->
+    <Icon Id="tessera.ico" SourceFile="$(sys.SOURCEFILEDIR)..\..\..\..\crates\tessera-ui\assets\icons\tessera.ico" />
+    <Property Id="ARPPRODUCTICON" Value="tessera.ico" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Tessera">
+        <Directory Id="RuntimeDir001" Name="Microsoft.UI.Xaml">
+          <Directory Id="RuntimeDir002" Name="Assets" />
+        </Directory>
+        <Directory Id="RuntimeDir003" Name="af-ZA" />
+        <Directory Id="RuntimeDir004" Name="am-ET" />
+        <Directory Id="RuntimeDir005" Name="ar-SA" />
+        <Directory Id="RuntimeDir006" Name="as-IN" />
+        <Directory Id="RuntimeDir007" Name="az-Latn-AZ" />
+        <Directory Id="RuntimeDir008" Name="bg-BG" />
+        <Directory Id="RuntimeDir009" Name="bn-IN" />
+        <Directory Id="RuntimeDir010" Name="bs-Latn-BA" />
+        <Directory Id="RuntimeDir011" Name="ca-ES" />
+        <Directory Id="RuntimeDir012" Name="ca-Es-VALENCIA" />
+        <Directory Id="RuntimeDir013" Name="cs-CZ" />
+        <Directory Id="RuntimeDir014" Name="cy-GB" />
+        <Directory Id="RuntimeDir015" Name="da-DK" />
+        <Directory Id="RuntimeDir016" Name="de-DE" />
+        <Directory Id="RuntimeDir017" Name="el-GR" />
+        <Directory Id="RuntimeDir018" Name="en-GB" />
+        <Directory Id="RuntimeDir019" Name="en-us" />
+        <Directory Id="RuntimeDir020" Name="es-ES" />
+        <Directory Id="RuntimeDir021" Name="es-MX" />
+        <Directory Id="RuntimeDir022" Name="et-EE" />
+        <Directory Id="RuntimeDir023" Name="eu-ES" />
+        <Directory Id="RuntimeDir024" Name="fa-IR" />
+        <Directory Id="RuntimeDir025" Name="fi-FI" />
+        <Directory Id="RuntimeDir026" Name="fil-PH" />
+        <Directory Id="RuntimeDir027" Name="fr-CA" />
+        <Directory Id="RuntimeDir028" Name="fr-FR" />
+        <Directory Id="RuntimeDir029" Name="ga-IE" />
+        <Directory Id="RuntimeDir030" Name="gd-gb" />
+        <Directory Id="RuntimeDir031" Name="gl-ES" />
+        <Directory Id="RuntimeDir032" Name="gu-IN" />
+        <Directory Id="RuntimeDir033" Name="he-IL" />
+        <Directory Id="RuntimeDir034" Name="hi-IN" />
+        <Directory Id="RuntimeDir035" Name="hr-HR" />
+        <Directory Id="RuntimeDir036" Name="hu-HU" />
+        <Directory Id="RuntimeDir037" Name="hy-AM" />
+        <Directory Id="RuntimeDir038" Name="id-ID" />
+        <Directory Id="RuntimeDir039" Name="is-IS" />
+        <Directory Id="RuntimeDir040" Name="it-IT" />
+        <Directory Id="RuntimeDir041" Name="ja-JP" />
+        <Directory Id="RuntimeDir042" Name="ka-GE" />
+        <Directory Id="RuntimeDir043" Name="kk-KZ" />
+        <Directory Id="RuntimeDir044" Name="km-KH" />
+        <Directory Id="RuntimeDir045" Name="kn-IN" />
+        <Directory Id="RuntimeDir046" Name="ko-KR" />
+        <Directory Id="RuntimeDir047" Name="kok-IN" />
+        <Directory Id="RuntimeDir048" Name="lb-LU" />
+        <Directory Id="RuntimeDir049" Name="lo-LA" />
+        <Directory Id="RuntimeDir050" Name="lt-LT" />
+        <Directory Id="RuntimeDir051" Name="lv-LV" />
+        <Directory Id="RuntimeDir052" Name="mi-NZ" />
+        <Directory Id="RuntimeDir053" Name="mk-MK" />
+        <Directory Id="RuntimeDir054" Name="ml-IN" />
+        <Directory Id="RuntimeDir055" Name="mr-IN" />
+        <Directory Id="RuntimeDir056" Name="ms-MY" />
+        <Directory Id="RuntimeDir057" Name="mt-MT" />
+        <Directory Id="RuntimeDir058" Name="nb-NO" />
+        <Directory Id="RuntimeDir059" Name="ne-NP" />
+        <Directory Id="RuntimeDir060" Name="nl-NL" />
+        <Directory Id="RuntimeDir061" Name="nn-NO" />
+        <Directory Id="RuntimeDir062" Name="or-IN" />
+        <Directory Id="RuntimeDir063" Name="pa-IN" />
+        <Directory Id="RuntimeDir064" Name="pl-PL" />
+        <Directory Id="RuntimeDir065" Name="pt-BR" />
+        <Directory Id="RuntimeDir066" Name="pt-PT" />
+        <Directory Id="RuntimeDir067" Name="quz-PE" />
+        <Directory Id="RuntimeDir068" Name="ro-RO" />
+        <Directory Id="RuntimeDir069" Name="ru-RU" />
+        <Directory Id="RuntimeDir070" Name="sk-SK" />
+        <Directory Id="RuntimeDir071" Name="sl-SI" />
+        <Directory Id="RuntimeDir072" Name="sq-AL" />
+        <Directory Id="RuntimeDir073" Name="sr-Cyrl-BA" />
+        <Directory Id="RuntimeDir074" Name="sr-Cyrl-RS" />
+        <Directory Id="RuntimeDir075" Name="sr-Latn-RS" />
+        <Directory Id="RuntimeDir076" Name="sv-SE" />
+        <Directory Id="RuntimeDir077" Name="ta-IN" />
+        <Directory Id="RuntimeDir078" Name="te-IN" />
+        <Directory Id="RuntimeDir079" Name="th-TH" />
+        <Directory Id="RuntimeDir080" Name="tr-TR" />
+        <Directory Id="RuntimeDir081" Name="tt-RU" />
+        <Directory Id="RuntimeDir082" Name="ug-CN" />
+        <Directory Id="RuntimeDir083" Name="uk-UA" />
+        <Directory Id="RuntimeDir084" Name="ur-PK" />
+        <Directory Id="RuntimeDir085" Name="uz-Latn-UZ" />
+        <Directory Id="RuntimeDir086" Name="vi-VN" />
+        <Directory Id="RuntimeDir087" Name="zh-CN" />
+        <Directory Id="RuntimeDir088" Name="zh-TW" />
+      </Directory>
+    </StandardDirectory>
+    <ComponentGroup Id="TesseraFiles" Directory="INSTALLFOLDER">
+      <Component>
+        <File Source="$(var.BinDir)\tessera.exe" />
+      </Component>
+      <!-- The GUI-subsystem executable: the Start Menu entry, the HKCU Run value and a
+           relaunch start it, so none opens a console window. tessera.exe stays the CLI. -->
+      <Component>
+        <File Source="$(var.BinDir)\tessera-gui.exe">
+          <Shortcut Id="TesseraStartMenuShortcut" Directory="ProgramMenuFolder" Name="Tessera"
+                    Icon="tessera.ico" />
+        </File>
+      </Component>
+      <?ifdef Worker?>
+      <Component>
+        <File Source="$(var.BinDir)\tessera-layout-worker.exe" />
+      </Component>
+      <?endif?>
+      <!-- Tessera agreement, third-party notices and the Microsoft Windows App SDK terms and notices. -->
+      <Component><File Source="$(var.LicenseFile)" Name="LICENSE.txt" /></Component>
+      <Component><File Source="$(var.ThirdPartyFile)" Name="THIRD_PARTY_LICENSES.txt" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\WindowsAppRuntime-LICENSE.txt" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\WindowsAppRuntime-NOTICE.txt" /></Component>
+      <!-- The pinned Windows App Runtime (runtime.lock), unpacked by package.sh into RuntimeDir. -->
+      <Component><File Source="$(var.RuntimeDir)\CoreMessagingXP.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\DWriteCore.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\DwmSceneI.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\MRM.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.DirectManipulation.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.Graphics.Imaging.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.InputStateManager.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.Internal.FrameworkUdk.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Composition.OSSupport.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Input.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Windowing.Core.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Windowing.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml.Controls.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml.Controls.pri" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml.Internal.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml.Phone.dll" /></Component>
+      <Component Directory="RuntimeDir002"><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml\Assets\NoiseAsset_256x256_PNG.png" /></Component>
+      <Component Directory="RuntimeDir002"><File Source="$(var.RuntimeDir)\Microsoft.UI.Xaml\Assets\map.html" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.pri" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.Windows.ApplicationModel.Resources.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.WindowsAppRuntime.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.WindowsAppRuntime.pri" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.ui.xaml.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.ui.xaml.resources.19h1.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.ui.xaml.resources.common.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\SessionHandleIPCProxyStub.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\WinUIEdit.dll" /></Component>
+      <Component Directory="RuntimeDir003"><File Source="$(var.RuntimeDir)\af-ZA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir003"><File Source="$(var.RuntimeDir)\af-ZA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir004"><File Source="$(var.RuntimeDir)\am-ET\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir004"><File Source="$(var.RuntimeDir)\am-ET\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir005"><File Source="$(var.RuntimeDir)\ar-SA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir005"><File Source="$(var.RuntimeDir)\ar-SA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir006"><File Source="$(var.RuntimeDir)\as-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir006"><File Source="$(var.RuntimeDir)\as-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir007"><File Source="$(var.RuntimeDir)\az-Latn-AZ\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir007"><File Source="$(var.RuntimeDir)\az-Latn-AZ\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir008"><File Source="$(var.RuntimeDir)\bg-BG\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir008"><File Source="$(var.RuntimeDir)\bg-BG\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir009"><File Source="$(var.RuntimeDir)\bn-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir009"><File Source="$(var.RuntimeDir)\bn-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir010"><File Source="$(var.RuntimeDir)\bs-Latn-BA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir010"><File Source="$(var.RuntimeDir)\bs-Latn-BA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir011"><File Source="$(var.RuntimeDir)\ca-ES\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir011"><File Source="$(var.RuntimeDir)\ca-ES\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir012"><File Source="$(var.RuntimeDir)\ca-Es-VALENCIA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir012"><File Source="$(var.RuntimeDir)\ca-Es-VALENCIA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir013"><File Source="$(var.RuntimeDir)\cs-CZ\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir013"><File Source="$(var.RuntimeDir)\cs-CZ\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir014"><File Source="$(var.RuntimeDir)\cy-GB\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir014"><File Source="$(var.RuntimeDir)\cy-GB\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir015"><File Source="$(var.RuntimeDir)\da-DK\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir015"><File Source="$(var.RuntimeDir)\da-DK\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\dcompi.dll" /></Component>
+      <Component Directory="RuntimeDir016"><File Source="$(var.RuntimeDir)\de-DE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir016"><File Source="$(var.RuntimeDir)\de-DE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\dwmcorei.dll" /></Component>
+      <Component Directory="RuntimeDir017"><File Source="$(var.RuntimeDir)\el-GR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir017"><File Source="$(var.RuntimeDir)\el-GR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir018"><File Source="$(var.RuntimeDir)\en-GB\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir018"><File Source="$(var.RuntimeDir)\en-GB\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir019"><File Source="$(var.RuntimeDir)\en-us\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir019"><File Source="$(var.RuntimeDir)\en-us\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir020"><File Source="$(var.RuntimeDir)\es-ES\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir020"><File Source="$(var.RuntimeDir)\es-ES\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir021"><File Source="$(var.RuntimeDir)\es-MX\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir021"><File Source="$(var.RuntimeDir)\es-MX\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir022"><File Source="$(var.RuntimeDir)\et-EE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir022"><File Source="$(var.RuntimeDir)\et-EE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir023"><File Source="$(var.RuntimeDir)\eu-ES\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir023"><File Source="$(var.RuntimeDir)\eu-ES\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir024"><File Source="$(var.RuntimeDir)\fa-IR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir024"><File Source="$(var.RuntimeDir)\fa-IR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir025"><File Source="$(var.RuntimeDir)\fi-FI\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir025"><File Source="$(var.RuntimeDir)\fi-FI\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir026"><File Source="$(var.RuntimeDir)\fil-PH\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir026"><File Source="$(var.RuntimeDir)\fil-PH\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir027"><File Source="$(var.RuntimeDir)\fr-CA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir027"><File Source="$(var.RuntimeDir)\fr-CA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir028"><File Source="$(var.RuntimeDir)\fr-FR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir028"><File Source="$(var.RuntimeDir)\fr-FR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir029"><File Source="$(var.RuntimeDir)\ga-IE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir029"><File Source="$(var.RuntimeDir)\ga-IE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir030"><File Source="$(var.RuntimeDir)\gd-gb\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir030"><File Source="$(var.RuntimeDir)\gd-gb\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir031"><File Source="$(var.RuntimeDir)\gl-ES\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir031"><File Source="$(var.RuntimeDir)\gl-ES\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir032"><File Source="$(var.RuntimeDir)\gu-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir032"><File Source="$(var.RuntimeDir)\gu-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir033"><File Source="$(var.RuntimeDir)\he-IL\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir033"><File Source="$(var.RuntimeDir)\he-IL\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir034"><File Source="$(var.RuntimeDir)\hi-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir034"><File Source="$(var.RuntimeDir)\hi-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir035"><File Source="$(var.RuntimeDir)\hr-HR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir035"><File Source="$(var.RuntimeDir)\hr-HR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir036"><File Source="$(var.RuntimeDir)\hu-HU\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir036"><File Source="$(var.RuntimeDir)\hu-HU\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir037"><File Source="$(var.RuntimeDir)\hy-AM\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir037"><File Source="$(var.RuntimeDir)\hy-AM\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir038"><File Source="$(var.RuntimeDir)\id-ID\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir038"><File Source="$(var.RuntimeDir)\id-ID\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir039"><File Source="$(var.RuntimeDir)\is-IS\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir039"><File Source="$(var.RuntimeDir)\is-IS\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir040"><File Source="$(var.RuntimeDir)\it-IT\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir040"><File Source="$(var.RuntimeDir)\it-IT\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir041"><File Source="$(var.RuntimeDir)\ja-JP\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir041"><File Source="$(var.RuntimeDir)\ja-JP\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir042"><File Source="$(var.RuntimeDir)\ka-GE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir042"><File Source="$(var.RuntimeDir)\ka-GE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir043"><File Source="$(var.RuntimeDir)\kk-KZ\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir043"><File Source="$(var.RuntimeDir)\kk-KZ\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir044"><File Source="$(var.RuntimeDir)\km-KH\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir044"><File Source="$(var.RuntimeDir)\km-KH\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir045"><File Source="$(var.RuntimeDir)\kn-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir045"><File Source="$(var.RuntimeDir)\kn-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir046"><File Source="$(var.RuntimeDir)\ko-KR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir046"><File Source="$(var.RuntimeDir)\ko-KR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir047"><File Source="$(var.RuntimeDir)\kok-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir047"><File Source="$(var.RuntimeDir)\kok-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir048"><File Source="$(var.RuntimeDir)\lb-LU\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir048"><File Source="$(var.RuntimeDir)\lb-LU\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir049"><File Source="$(var.RuntimeDir)\lo-LA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir049"><File Source="$(var.RuntimeDir)\lo-LA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir050"><File Source="$(var.RuntimeDir)\lt-LT\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir050"><File Source="$(var.RuntimeDir)\lt-LT\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir051"><File Source="$(var.RuntimeDir)\lv-LV\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir051"><File Source="$(var.RuntimeDir)\lv-LV\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\marshal.dll" /></Component>
+      <Component Directory="RuntimeDir052"><File Source="$(var.RuntimeDir)\mi-NZ\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir052"><File Source="$(var.RuntimeDir)\mi-NZ\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir053"><File Source="$(var.RuntimeDir)\mk-MK\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir053"><File Source="$(var.RuntimeDir)\mk-MK\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir054"><File Source="$(var.RuntimeDir)\ml-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir054"><File Source="$(var.RuntimeDir)\ml-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir055"><File Source="$(var.RuntimeDir)\mr-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir055"><File Source="$(var.RuntimeDir)\mr-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir056"><File Source="$(var.RuntimeDir)\ms-MY\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir056"><File Source="$(var.RuntimeDir)\ms-MY\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir057"><File Source="$(var.RuntimeDir)\mt-MT\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir057"><File Source="$(var.RuntimeDir)\mt-MT\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir058"><File Source="$(var.RuntimeDir)\nb-NO\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir058"><File Source="$(var.RuntimeDir)\nb-NO\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir059"><File Source="$(var.RuntimeDir)\ne-NP\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir059"><File Source="$(var.RuntimeDir)\ne-NP\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir060"><File Source="$(var.RuntimeDir)\nl-NL\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir060"><File Source="$(var.RuntimeDir)\nl-NL\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir061"><File Source="$(var.RuntimeDir)\nn-NO\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir061"><File Source="$(var.RuntimeDir)\nn-NO\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir062"><File Source="$(var.RuntimeDir)\or-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir062"><File Source="$(var.RuntimeDir)\or-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir063"><File Source="$(var.RuntimeDir)\pa-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir063"><File Source="$(var.RuntimeDir)\pa-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir064"><File Source="$(var.RuntimeDir)\pl-PL\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir064"><File Source="$(var.RuntimeDir)\pl-PL\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir065"><File Source="$(var.RuntimeDir)\pt-BR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir065"><File Source="$(var.RuntimeDir)\pt-BR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir066"><File Source="$(var.RuntimeDir)\pt-PT\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir066"><File Source="$(var.RuntimeDir)\pt-PT\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir067"><File Source="$(var.RuntimeDir)\quz-PE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir067"><File Source="$(var.RuntimeDir)\quz-PE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\resources.pri" /></Component>
+      <Component Directory="RuntimeDir068"><File Source="$(var.RuntimeDir)\ro-RO\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir068"><File Source="$(var.RuntimeDir)\ro-RO\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir069"><File Source="$(var.RuntimeDir)\ru-RU\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir069"><File Source="$(var.RuntimeDir)\ru-RU\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir070"><File Source="$(var.RuntimeDir)\sk-SK\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir070"><File Source="$(var.RuntimeDir)\sk-SK\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir071"><File Source="$(var.RuntimeDir)\sl-SI\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir071"><File Source="$(var.RuntimeDir)\sl-SI\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir072"><File Source="$(var.RuntimeDir)\sq-AL\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir072"><File Source="$(var.RuntimeDir)\sq-AL\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir073"><File Source="$(var.RuntimeDir)\sr-Cyrl-BA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir073"><File Source="$(var.RuntimeDir)\sr-Cyrl-BA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir074"><File Source="$(var.RuntimeDir)\sr-Cyrl-RS\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir074"><File Source="$(var.RuntimeDir)\sr-Cyrl-RS\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir075"><File Source="$(var.RuntimeDir)\sr-Latn-RS\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir075"><File Source="$(var.RuntimeDir)\sr-Latn-RS\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir076"><File Source="$(var.RuntimeDir)\sv-SE\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir076"><File Source="$(var.RuntimeDir)\sv-SE\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir077"><File Source="$(var.RuntimeDir)\ta-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir077"><File Source="$(var.RuntimeDir)\ta-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir078"><File Source="$(var.RuntimeDir)\te-IN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir078"><File Source="$(var.RuntimeDir)\te-IN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir079"><File Source="$(var.RuntimeDir)\th-TH\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir079"><File Source="$(var.RuntimeDir)\th-TH\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir080"><File Source="$(var.RuntimeDir)\tr-TR\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir080"><File Source="$(var.RuntimeDir)\tr-TR\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir081"><File Source="$(var.RuntimeDir)\tt-RU\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir081"><File Source="$(var.RuntimeDir)\tt-RU\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir082"><File Source="$(var.RuntimeDir)\ug-CN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir082"><File Source="$(var.RuntimeDir)\ug-CN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir083"><File Source="$(var.RuntimeDir)\uk-UA\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir083"><File Source="$(var.RuntimeDir)\uk-UA\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir084"><File Source="$(var.RuntimeDir)\ur-PK\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir084"><File Source="$(var.RuntimeDir)\ur-PK\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir085"><File Source="$(var.RuntimeDir)\uz-Latn-UZ\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir085"><File Source="$(var.RuntimeDir)\uz-Latn-UZ\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir086"><File Source="$(var.RuntimeDir)\vi-VN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir086"><File Source="$(var.RuntimeDir)\vi-VN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\wuceffectsi.dll" /></Component>
+      <Component Directory="RuntimeDir087"><File Source="$(var.RuntimeDir)\zh-CN\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir087"><File Source="$(var.RuntimeDir)\zh-CN\Microsoft.ui.xaml.dll.mui" /></Component>
+      <Component Directory="RuntimeDir088"><File Source="$(var.RuntimeDir)\zh-TW\Microsoft.UI.Xaml.Phone.dll.mui" /></Component>
+      <Component Directory="RuntimeDir088"><File Source="$(var.RuntimeDir)\zh-TW\Microsoft.ui.xaml.dll.mui" /></Component>
+    </ComponentGroup>
+    <!-- The installer shows the Tessera agreement and the Microsoft Windows App SDK terms and
+         does not install until the user accepts (the Windows App SDK license requires end users
+         to agree to terms that protect Microsoft). -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.RuntimeDir)\Tessera-License.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+    <Feature Id="Main" Title="Tessera">
+      <ComponentGroupRef Id="TesseraFiles" />
+    </Feature>
+  </Package>
+</Wix>

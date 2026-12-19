@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- TCC binds the Accessibility grant to this identifier plus the code
+         signature: never change it without re-granting the permission. -->
+    <key>CFBundleIdentifier</key>
+    <string>app.tesseratiling.Tessera</string>
+    <key>CFBundleExecutable</key>
+    <string>tessera</string>
+    <key>CFBundleName</key>
+    <string>Tessera</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>pt-BR</string>
+        <string>es</string>
+        <string>fr</string>
+        <string>de</string>
+        <string>it</string>
+        <string>ru</string>
+        <string>zh-Hans</string>
+        <string>ja</string>
+        <string>ko</string>
+    </array>
+    <!-- Version keys are filled in by bundle-common.sh (bundle-app.sh, bundle-test-app.sh). -->
+    <key>CFBundleShortVersionString</key>
+    <string>0.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>0.0.0</string>
+    <!-- The support contract covers the latest macOS release only: Finder refuses older ones. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>27.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Fábio Luciano Nogueira de Góis</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>Tessera needs Accessibility access to read and arrange the windows of other applications.</string>
+</dict>
+</plist>

@@ -1,0 +1,46 @@
+[package]
+name = "tessera-i18n"
+description = "Fluent message catalogs and locale negotiation for Tessera."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[[test]]
+name = "catalogs"
+path = "tests/catalogs.rs"
+
+[[test]]
+name = "catalog_bundles"
+path = "tests/catalog_bundles.rs"
+
+[[test]]
+name = "locale_parity"
+path = "tests/locale_parity/main.rs"
+
+[[test]]
+name = "locale_negotiation_contract"
+path = "tests/locale_negotiation_contract.rs"
+[lints]
+workspace = true
+
+[dependencies]
+fluent.workspace = true
+fluent-langneg = "0.13.1"
+fluent-syntax = "0.12.0"
+i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
+# `debug-embed`: debug builds embed the catalogs too, instead of reading the
+# source tree at run time; a release build always embeds them.
+rust-embed = { version = "8.13.0", features = ["debug-embed"] }
+tessera-core = { workspace = true }
+serde = { workspace = true }
+
+[build-dependencies]
+fluent-syntax = "0.12.0"
+
+[dev-dependencies]
+rstest = { workspace = true }
+tempfile = { workspace = true }
+unicode-normalization = { workspace = true }

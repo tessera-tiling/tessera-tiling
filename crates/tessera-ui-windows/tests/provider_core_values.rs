@@ -1,0 +1,1296 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! 1.5 (WinUI): the provider repeats no value the core decides. The reference trees and the
+//! control/rule-editor tree are painted in the live preferences window; what the live UI
+//! Automation tree shows is compared by the shared harness with the core's own decision
+//! functions. Run explicitly in a Windows desktop session; off Windows there are no cases.
+#![cfg(windows)]
+
+mod common;
+
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+use common::uia::{process_window, wait_until, with_uia};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::PreferencesModel;
+use tessera_ui::preferences::chord::NamedKey;
+use tessera_ui::preferences::pages::dialogs::DialogRequest;
+use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::reference::reference_trees;
+use tessera_ui_test_support::conformance::{
+    AccessibleFacts, ProvidedNode, assert_provider_repeats_no_core_value, contributed_page_tree,
+    control_and_rule_form_tree, layout_suggestion_page_tree,
+};
+use tessera_ui_windows::platform;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Accessibility::{
+    IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Children,
+    TreeScope_Descendants, UIA_HyperlinkControlTypeId, UIA_ValuePatternId,
+};
+
+const APPEAR: Duration = Duration::from_secs(30);
+
+/// `automation id -> node` for every painted node.
+fn node_map(trees: &[Tree]) -> HashMap<String, &TreeNode> {
+    trees
+        .iter()
+        .flat_map(Tree::nodes)
+        .map(|node| (node.id.to_string(), node))
+        .collect()
+}
+
+/// The ids of nodes with no live peer: everything under a closed fold, which shows none
+/// of its body. Mirrors the provider's fold, which renders children only when open.
+fn hidden_ids(trees: &[Tree]) -> HashSet<String> {
+    fn visit(node: &TreeNode, hidden: bool, out: &mut HashSet<String>) {
+        if hidden {
+            out.insert(node.id.to_string());
+        }
+        let hide_children = hidden
+            || (node.kind == NodeKind::Fold && !matches!(node.state, NodeState::Checked(true)));
+        for child in &node.children {
+            visit(child, hide_children, out);
+        }
+    }
+    let mut hidden = HashSet::new();
+    for tree in trees {
+        visit(tree.root(), false, &mut hidden);
+    }
+    hidden
+}
+
+/// The row body the live element draws: a row whose wrapper holds the card it paints is
+/// boxed, a node drawn as a link itself is a link, else plain.
+fn body_of(
+    automation: &IUIAutomation,
+    element: &IUIAutomationElement,
+) -> windows::core::Result<&'static str> {
+    // SAFETY: plain queries over the live UI Automation tree.
+    unsafe {
+        let children = element.FindAll(TreeScope_Children, &automation.CreateTrueCondition()?)?;
+        for index in 0..children.Length()? {
+            let child = children.GetElement(index)?;
+            if String::from_utf16_lossy(&child.CurrentAutomationId()?).ends_with("#card") {
+                return Ok("boxed");
+            }
+            if child.CurrentControlType()? == UIA_HyperlinkControlTypeId {
+                return Ok("link");
+            }
+        }
+    }
+    Ok("plain")
+}
+
+/// The option a live combo box shows, as an index into the node's options: the one whose text
+/// its value reads. A combo box with nothing chosen shows the placeholder, which no option
+/// names, so it reads as none.
+fn selected_of(
+    element: &IUIAutomationElement,
+    node: &TreeNode,
+) -> windows::core::Result<Option<usize>> {
+    if node.kind != NodeKind::Choice {
+        return Ok(None);
+    }
+    // SAFETY: a plain value query over one live element. A Choice with no live value
+    // peer (bare note, no box) exposes no Value pattern; report the factory-kept
+    // `selected` exactly as the Qt probe does instead of aborting the snapshot.
+    let pattern =
+        unsafe { element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) };
+    let Ok(pattern) = pattern else {
+        return Ok(node.selected);
+    };
+    // SAFETY: `pattern` is a live `IUIAutomationValuePattern` returned by the query above;
+    // `CurrentValue` is a plain getter on that interface and only reads the element's value.
+    let shown = unsafe { pattern.CurrentValue() };
+    let Ok(shown) = shown else {
+        return Ok(node.selected);
+    };
+    let shown = String::from_utf16_lossy(&shown);
+    let localizer = Localizer::with_locale("en");
+    Ok(node
+        .options
+        .iter()
+        .position(|option| option.text.resolve(&localizer) == shown))
+}
+
+/// The provided nodes of the live window; `None` means the UI Automation query did not
+/// complete.
+fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<ProvidedNode>> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut nodes = Vec::new();
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                let Some(node) = by_id.get(id.as_str()) else {
+                    continue;
+                };
+                // A surface painted inline is no dialog, so it has no live default
+                // button; the harness skips the ids the provider keeps no peer for.
+                if matches!(node.kind, NodeKind::Question | NodeKind::Sheet) {
+                    continue;
+                }
+                let last = id.rsplit('/').next().unwrap_or_default();
+                nodes.push(ProvidedNode {
+                    id: id.clone(),
+                    kind: format!("{:?}", node.kind),
+                    default_button: None,
+                    row_body: body_of(automation, &element)?.to_owned(),
+                    key: last.split_once(':').map(|(_, key)| key.to_owned()),
+                    selected: selected_of(&element, node)?,
+                    text: String::from_utf16_lossy(&element.CurrentName()?),
+                });
+            }
+            Ok(nodes)
+        }
+    })
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_winui_provider_repeats_no_core_value() {
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let mut trees = reference_trees();
+    trees.push(control_and_rule_form_tree());
+    trees.push(contributed_page_tree());
+    trees.push(layout_suggestion_page_tree::<
+        tessera_ui_windows::WinUiProfile,
+    >());
+    let by_id = node_map(&trees);
+    let hidden = hidden_ids(&trees);
+    // UI Automation omits decorative and layout-only nodes with no accessible name. Every
+    // named node must have a live peer; the test must not invent names users would hear.
+    // Both Pro status variants share node ids under one content root yet paint both trees,
+    // so count every tree occurrence (per-tree), not distinct ids.
+    let expected_nodes: Vec<&TreeNode> = trees
+        .iter()
+        .flat_map(Tree::nodes)
+        .filter(|node| {
+            !hidden.contains(&node.id.to_string())
+                && !node.decorative
+                && !matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
+                && node
+                    .accessible_name
+                    .as_ref()
+                    .or(node.text.as_ref())
+                    .is_some_and(|text| !text.resolve(&localizer).is_empty())
+        })
+        .collect();
+    let expected_len = expected_nodes.len();
+    let expected: HashSet<String> = expected_nodes
+        .iter()
+        .map(|node| node.id.to_string())
+        .collect();
+    let _owner =
+        platform::open_trees(&model, trees.clone()).expect("the WinUI preferences window opens");
+    let window =
+        wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
+    let mut last = Vec::new();
+    let provided = wait_until(APPEAR, || {
+        last = snapshot(window, &by_id)?;
+        (last.len() == expected_len).then(|| last.clone())
+    })
+    .unwrap_or_else(|| {
+        let live: HashSet<&String> = last.iter().map(|node| &node.id).collect();
+        let expected_refs: HashSet<&String> = expected.iter().collect();
+        let mut missing: Vec<&&String> = expected_refs.difference(&live).collect();
+        missing.sort();
+        panic!(
+            "every painted node is a live element: {} live of {}, missing {missing:?}",
+            last.len(),
+            expected_len
+        )
+    });
+    assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+}
+
+/// The live Preferences window of the production adapter, opened on `page`.
+fn open_live(page: tessera_ui::SectionId) -> (tessera_ui_windows::Win32RuntimeAdapter, HWND) {
+    open_live_sending(page, common::Sent::default(), |_| {})
+}
+
+/// [`open_live`], the changes the window submits kept in `sent`.
+fn open_live_sending(
+    page: tessera_ui::SectionId,
+    sent: common::Sent,
+    shape: fn(&mut PreferencesModel),
+) -> (tessera_ui_windows::Win32RuntimeAdapter, HWND) {
+    use std::rc::Rc;
+    use tessera_ui::preferences::navigation::preferences_page_action;
+    use tessera_ui::preferences::{OpenWindows, PreferencesChange};
+    use tessera_ui::{ActionBus, PreferencesHost};
+    let adapter = tessera_ui_windows::Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    shape(&mut model);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(move |change: PreferencesChange| {
+            sent.borrow_mut().push(change);
+            Ok(())
+        }),
+    );
+    adapter.activate_action(&preferences_page_action(page));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    (adapter, window)
+}
+
+/// Closes the live window as its close box does and waits until it is gone from the desktop:
+/// the WinUI run is process-wide, so the next test opens the window again.
+fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
+    let Some((adapter, window)) = open else {
+        return;
+    };
+    // SAFETY: asks this process's own window to close, as its close box does.
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+            Some(window),
+            windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
+            windows::Win32::Foundation::WPARAM(0),
+            windows::Win32::Foundation::LPARAM(0),
+        );
+    }
+    wait_until(APPEAR, || process_window().is_none().then_some(()));
+    drop(adapter);
+}
+
+/// Screen rectangles of the pictures (UI Automation images) the live window shows.
+fn picture_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+    use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut rects = Vec::new();
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_ImageControlTypeId
+                    && !element.CurrentIsOffscreen()?.as_bool()
+                {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        rects.push(rect);
+                    }
+                }
+            }
+            Ok(rects)
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// The pixels of the pictures the live window paints, as sRGB bytes.
+fn picture_pixels(window: HWND) -> Vec<[u8; 3]> {
+    pixels_in(window, &picture_bounds(window))
+}
+
+/// The screen rectangle of the Rules page's prominent "new" button in the live window, found by
+/// the name it is spoken with (the production window exposes no node ids).
+fn rules_new_button_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+    use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_RULES_NEW);
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut rects = Vec::new();
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_ButtonControlTypeId
+                    && String::from_utf16_lossy(&element.CurrentName()?) == name
+                    && !element.CurrentIsOffscreen()?.as_bool()
+                {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        rects.push(rect);
+                    }
+                }
+            }
+            Ok(rects)
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// The pixels the live window paints inside `areas`, captured from the window itself
+/// (`PrintWindow` with the composed content), as sRGB bytes.
+fn pixels_in(window: HWND, areas: &[windows::Win32::Foundation::RECT]) -> Vec<[u8; 3]> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, SelectObject,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(hwnd: HWND, dc: windows::Win32::Graphics::Gdi::HDC, flags: u32) -> i32;
+    }
+    let mut out = Vec::new();
+    // SAFETY: GDI and window queries target the live window and a bitmap owned here.
+    unsafe {
+        let mut bounds = RECT::default();
+        if GetWindowRect(window, &mut bounds).is_err() {
+            return out;
+        }
+        let (width, height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let Ok(bitmap) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+            return out;
+        };
+        let dc = CreateCompatibleDC(None);
+        let old = SelectObject(dc, bitmap.into());
+        // PW_RENDERFULLCONTENT: the composed WinUI content.
+        if PrintWindow(window, dc, 2) != 0 {
+            let pixels =
+                std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+            for picture in areas {
+                for y in
+                    (picture.top - bounds.top).max(0)..(picture.bottom - bounds.top).min(height)
+                {
+                    for x in (picture.left - bounds.left).max(0)
+                        ..(picture.right - bounds.left).min(width)
+                    {
+                        let at = ((y * width + x) * 4) as usize;
+                        out.push([pixels[at + 2], pixels[at + 1], pixels[at]]);
+                    }
+                }
+            }
+        }
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+    }
+    out
+}
+
+/// The cycle rows of the live window: per list item, its widest picture in logical pixels and
+/// the texts it shows, with the item's screen rectangle.
+fn cycle_rows(
+    window: HWND,
+) -> Vec<(
+    tessera_ui_test_support::conformance::RealizedCycleRow,
+    [i32; 4],
+)> {
+    use windows::Win32::UI::Accessibility::{
+        UIA_ImageControlTypeId, UIA_ListItemControlTypeId, UIA_TextControlTypeId,
+    };
+    // SAFETY: reads the DPI of this process's own live window.
+    let scale = f64::from(unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }) / 96.0;
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let all = automation.CreateTrueCondition()?;
+            let items = root.FindAll(TreeScope_Descendants, &all)?;
+            let mut rows = Vec::new();
+            for index in 0..items.Length()? {
+                let item = items.GetElement(index)?;
+                if item.CurrentControlType()? != UIA_ListItemControlTypeId {
+                    continue;
+                }
+                let inside = item.FindAll(TreeScope_Descendants, &all)?;
+                let mut picture = [0.0_f64; 2];
+                let mut shown = Vec::new();
+                for at in 0..inside.Length()? {
+                    let element = inside.GetElement(at)?;
+                    let kind = element.CurrentControlType()?;
+                    if kind == UIA_ImageControlTypeId {
+                        let rect = element.CurrentBoundingRectangle()?;
+                        let width = f64::from(rect.right - rect.left) / scale;
+                        if width > picture[0] {
+                            picture = [width, f64::from(rect.bottom - rect.top) / scale];
+                        }
+                    } else if kind == UIA_TextControlTypeId {
+                        let text = element.CurrentName()?.display().to_string();
+                        if !text.is_empty() {
+                            shown.push(text);
+                        }
+                    }
+                }
+                // The navigation items are list items too; only a cycle row draws a picture.
+                if picture[0] > 0.0 {
+                    let place = item.CurrentBoundingRectangle()?;
+                    rows.push((
+                        tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
+                        [place.left, place.top, place.right, place.bottom],
+                    ));
+                }
+            }
+            Ok(rows)
+        }
+    })
+    .unwrap_or_default()
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
+    let _window = common::uia::live_window();
+    fn shape(model: &mut PreferencesModel) {
+        let ids: Vec<_> = model
+            .layouts
+            .available()
+            .iter()
+            .map(|entry| entry.id)
+            .collect();
+        model.layouts.active_cycle = ids[..3].to_vec();
+        model.selected_layout = ids[1];
+    }
+    let open = open_live_sending(
+        tessera_ui::SectionId::Layouts,
+        common::Sent::default(),
+        shape,
+    );
+    // The rows can still be moving into place when the list first shows; measure them once
+    // two probes agree on every row's place and picture.
+    let mut last = Vec::new();
+    let rows = wait_until(APPEAR, || {
+        let rows = cycle_rows(open.1);
+        let drawn: Vec<_> = rows
+            .iter()
+            .map(|(row, place)| (row.picture, *place))
+            .collect();
+        let settled = rows.len() == 3 && drawn == last;
+        last = drawn;
+        settled.then(|| rows.into_iter().map(|(row, _)| row).collect::<Vec<_>>())
+    })
+    .expect("the page shows the three cycle rows with their pictures");
+    destroy_live(Some(open));
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    shape(&mut model);
+    tessera_ui_test_support::conformance::assert_cycle_rows_conform(&model, &rows);
+}
+
+/// The live Layouts page under a platform appearance the test controls.
+struct LiveAccent {
+    open: std::cell::RefCell<Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>>,
+}
+
+impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
+    fn open(&mut self) {
+        let (adapter, window) = open_live(tessera_ui::SectionId::Layouts);
+        wait_until(APPEAR, || {
+            (!picture_bounds(window).is_empty()).then_some(())
+        })
+        .expect("the Layouts page shows its pictures");
+        self.open.replace(Some((adapter, window)));
+    }
+
+    fn settle(&mut self) {
+        let Some(window) = self.open.borrow().as_ref().map(|(_, window)| *window) else {
+            return;
+        };
+        // The repaint lands on the WinUI thread: wait until three captures in a row agree.
+        let mut last = Vec::new();
+        let mut agreeing = 0;
+        let _ = wait_until(Duration::from_secs(10), || {
+            let now = picture_pixels(window);
+            agreeing = if !now.is_empty() && now == last {
+                agreeing + 1
+            } else {
+                0
+            };
+            last = now;
+            (agreeing >= 2).then_some(())
+        });
+    }
+
+    fn dark(&self) -> bool {
+        use tessera_ui::EnvironmentAppearance as _;
+        tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme()
+            == tessera_ui::toolkit::names::ColorScheme::Dark
+    }
+
+    /// The accent a primary button fills with, read back from the pixels of the Rules page's
+    /// prominent button, which replaces the Layouts page (one live window at a time). The other
+    /// parts keep the system accent and are not read back.
+    fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
+        if part != tessera_ui::accent::AccentPart::PrimaryButton {
+            return None;
+        }
+        let accent = tessera_ui::accent::accent_in_force(self.dark())?;
+        destroy_live(self.open.take());
+        let (adapter, window) = open_live(tessera_ui::SectionId::Rules);
+        self.open.replace(Some((adapter, window)));
+        let buttons = wait_until(APPEAR, || {
+            let buttons = rules_new_button_bounds(window);
+            (!buttons.is_empty()).then_some(buttons)
+        })?;
+        wait_until(Duration::from_secs(10), || {
+            pixels_in(window, &buttons)
+                .iter()
+                .any(|pixel| pixel.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1))
+                .then_some(accent)
+        })
+    }
+
+    fn preview_paints(&self, rgb: [u8; 3]) -> bool {
+        let Some(window) = self.open.borrow().as_ref().map(|(_, window)| *window) else {
+            return false;
+        };
+        // Antialiasing blends edges only: a filled window keeps its colour within one step.
+        picture_pixels(window)
+            .iter()
+            .any(|pixel| pixel.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1))
+    }
+
+    fn close(&mut self) {
+        destroy_live(self.open.take());
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_system_accent_change_repaints_the_open_previews() {
+    let _window = common::uia::live_window();
+    use tessera_ui_test_support::adapters::FakeSystemAppearance;
+    let platform = FakeSystemAppearance::watching(Some([0xc4, 0x2b, 0x1c]));
+    let source: std::rc::Rc<dyn tessera_ui::system_appearance::SystemAppearanceSource> =
+        platform.clone();
+    tessera_ui_test_support::conformance::assert_accent_refresh_conforms::<
+        tessera_ui_windows::WinUiProfile,
+    >(
+        &mut LiveAccent {
+            open: std::cell::RefCell::new(None),
+        },
+        source,
+        || platform.change(Some([0x10, 0x7c, 0x10])),
+    );
+}
+
+/// Where the keyboard focus is: the element UI Automation reports (class, name, automation id)
+/// and the foreground and focused windows.
+fn focus_report(window: HWND) -> String {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo,
+    };
+    let element = with_uia(window, |automation, _| {
+        // SAFETY: reads the live focus element.
+        unsafe {
+            let focused = automation.GetFocusedElement()?;
+            Ok(format!(
+                "{:?} {:?} {:?} pid {}",
+                focused.CurrentClassName()?.display().to_string(),
+                focused.CurrentName()?.display().to_string(),
+                focused.CurrentAutomationId()?.display().to_string(),
+                focused.CurrentProcessId()?
+            ))
+        }
+    });
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: plain window queries into a sized local struct.
+    let (foreground, focus, gui) = unsafe {
+        let gui = GetGUIThreadInfo(0, &raw mut info).is_ok();
+        (GetForegroundWindow(), GetFocus(), gui)
+    };
+    format!(
+        "element {element:?}, window {window:?}, foreground {foreground:?}, focus of this thread {focus:?}, foreground thread focus {:?} ({gui}), windows {:?}",
+        info.hwndFocus,
+        common::uia::process_windows()
+    )
+}
+
+/// The live window of the production adapter, read through UI Automation and driven with
+/// native key presses (`SendInput`).
+struct LiveKeyboard {
+    open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>,
+    /// Where the open question returns the focus.
+    returning: Option<NodeId>,
+}
+
+impl LiveKeyboard {
+    fn window(&self) -> Option<HWND> {
+        self.open.as_ref().map(|(_, window)| *window)
+    }
+
+    /// The element UI Automation reports as focused, by automation id, when it is in the window.
+    fn focused_id(&self) -> Option<String> {
+        let window = self.window()?;
+        with_uia(window, |automation, _| {
+            // SAFETY: reads the live focus element.
+            unsafe {
+                Ok(automation
+                    .GetFocusedElement()?
+                    .CurrentAutomationId()?
+                    .display()
+                    .to_string())
+            }
+        })
+    }
+}
+
+/// WinUI's class name sometimes already includes its namespace. The profile names it once.
+fn winui_role(class: &str) -> &'static str {
+    use tessera_ui::toolkit::component::NodeKind;
+    match class.rsplit('.').next().unwrap_or(class) {
+        "NavigationViewItem" => tessera_ui_windows::WinUiProfile::control(NodeKind::NavItem),
+        "NavigationView" => tessera_ui_windows::WinUiProfile::control(NodeKind::Sidebar),
+        "Button" => tessera_ui_windows::WinUiProfile::control(NodeKind::Button),
+        "ToggleSwitch" => tessera_ui_windows::WinUiProfile::control(NodeKind::Switch),
+        "TextBox" => tessera_ui_windows::WinUiProfile::control(NodeKind::Entry),
+        "ComboBox" => tessera_ui_windows::WinUiProfile::control(NodeKind::Choice),
+        "RadioButton" => tessera_ui_windows::WinUiProfile::control(NodeKind::Radio),
+        "NumberBox" => tessera_ui_windows::WinUiProfile::control(NodeKind::Number),
+        "AutoSuggestBox" => tessera_ui_windows::WinUiProfile::control(NodeKind::Search),
+        "CheckBox" => "Microsoft.UI.Xaml.Controls.CheckBox",
+        "SettingsCard" => "CommunityToolkit.WinUI.Controls.SettingsCard",
+        _ => "unmapped-winui-role",
+    }
+}
+
+impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
+    type Role = &'static str;
+
+    fn open(&mut self) {
+        let (adapter, window) =
+            open_live(tessera_ui::preferences::pages::shell_state::OPENING_PAGE);
+        assert!(
+            common::uia::bring_to_foreground(window),
+            "the window comes to the foreground"
+        );
+        self.open = Some((adapter, window));
+        wait_until(APPEAR, || self.focused_id().filter(|id| !id.is_empty())).unwrap_or_else(|| {
+            panic!(
+                "the window takes the keyboard focus; the focus is on {}",
+                focus_report(window)
+            )
+        });
+    }
+
+    fn visible(&self) -> bool {
+        // SAFETY: a plain query of this process's window.
+        self.window().is_some_and(|window| unsafe {
+            windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(window).as_bool()
+        })
+    }
+
+    fn focused(&self) -> Option<NodeId> {
+        let id = self.focused_id().filter(|id| !id.is_empty())?;
+        Some(
+            tessera_ui::SectionId::all()
+                .iter()
+                .map(|section| tessera_ui::preferences::pages::shell::nav_item_id(*section))
+                .find(|row| row.to_string() == id)
+                // Focus on anything else is no row the core names.
+                .unwrap_or_else(|| NodeId::root(Surface::Preferences).child("unnamed-focus")),
+        )
+    }
+
+    fn question_open(&self) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    if all.GetElement(index)?.CurrentAutomationId()? == "PrimaryButton" {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+        })
+        .unwrap_or(false)
+    }
+
+    fn ask(&mut self, request: DialogRequest, focus_return: Option<NodeId>) {
+        platform::ask_from(request, focus_return.clone());
+        // The dialog takes the focus once it is shown.
+        wait_until(APPEAR, || {
+            (self.question_open() && self.focused() != focus_return).then_some(())
+        });
+        self.returning = focus_return;
+    }
+
+    fn press(&mut self, key: NamedKey) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
+            VK_RETURN,
+        };
+        let vk = match key {
+            NamedKey::Escape => VK_ESCAPE,
+            NamedKey::Return => VK_RETURN,
+            other => panic!("the keyboard suite presses no {other:?}"),
+        };
+        if let Some(window) = self.window() {
+            assert!(
+                common::uia::bring_to_foreground(window),
+                "the window is in front for the key press"
+            );
+        }
+        let event = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        };
+        let events = [event(Default::default()), event(KEYEVENTF_KEYUP)];
+        // SAFETY: two initialized keyboard inputs with the declared ABI size.
+        let sent = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
+        assert_eq!(sent, 2, "the key press is delivered");
+        // The window handles it on its own thread: wait until the question is gone and the
+        // focus is back where it returns.
+        let returning = self.returning.take();
+        wait_until(Duration::from_secs(5), || {
+            (!self.question_open() && (returning.is_none() || self.focused() == returning))
+                .then_some(())
+        });
+    }
+
+    fn accessible(&self, id: &NodeId) -> Option<AccessibleFacts<&'static str>> {
+        let window = self.window()?;
+        let wanted = id.to_string();
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentAutomationId()? == wanted.as_str() {
+                        let class = element.CurrentClassName()?.display().to_string();
+                        return Ok(Some(AccessibleFacts {
+                            role: winui_role(&class),
+                            name: element.CurrentName()?.display().to_string(),
+                            enabled: element.CurrentIsEnabled()?.as_bool(),
+                        }));
+                    }
+                }
+                Ok(None)
+            }
+        })
+        .flatten()
+    }
+
+    fn close(&mut self) {
+        destroy_live(self.open.take());
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_window_keeps_the_core_keyboard_behavior() {
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    tessera_ui_test_support::conformance::assert_keyboard_conforms::<
+        tessera_ui_windows::WinUiProfile,
+        _,
+    >(
+        &mut LiveKeyboard {
+            open: None,
+            returning: None,
+        },
+        &localizer,
+    );
+}
+
+/// The visible window of this process whose title is `title`.
+fn window_titled(title: &str) -> Option<HWND> {
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    };
+    use windows::core::BOOL;
+    struct Search<'a> {
+        title: &'a str,
+        found: Option<HWND>,
+    }
+    unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
+        // SAFETY: `param` carries the `Search` of `window_titled`, alive through the call.
+        let search = unsafe { &mut *(param.0 as *mut Search<'_>) };
+        // SAFETY: plain queries about the window being enumerated.
+        let matches = unsafe {
+            let mut process = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&raw mut process));
+            let mut text = [0u16; 512];
+            let len = GetWindowTextW(hwnd, &mut text).max(0) as usize;
+            process == GetCurrentProcessId()
+                && IsWindowVisible(hwnd).as_bool()
+                && String::from_utf16_lossy(&text[..len]) == search.title
+        };
+        if matches {
+            search.found = Some(hwnd);
+            BOOL(0)
+        } else {
+            BOOL(1)
+        }
+    }
+    let mut search = Search { title, found: None };
+    // SAFETY: `visit` only touches the `Search` behind `lparam`.
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut search) as isize)) };
+    search.found
+}
+
+/// The opacity the desktop composes `window` with: its layered alpha, full when it is not
+/// layered.
+fn window_opacity(window: HWND) -> f64 {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetLayeredWindowAttributes, GetWindowLongPtrW,
+        LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, WS_EX_LAYERED,
+    };
+    // SAFETY: plain queries of a window of this process.
+    unsafe {
+        if GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_LAYERED.0 as isize == 0 {
+            return 1.0;
+        }
+        let mut alpha = 0u8;
+        let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+        if GetLayeredWindowAttributes(window, None, Some(&raw mut alpha), Some(&raw mut flags))
+            .is_err()
+            || flags.0 & LWA_ALPHA.0 == 0
+        {
+            return 1.0;
+        }
+        f64::from(alpha) / 255.0
+    }
+}
+
+/// The work area of the primary monitor, as the root hands it to the HUD.
+fn primary_work_area() -> tessera_core::geometry::Rect {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
+    let mut area = RECT::default();
+    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` through the pointer, alive through the call.
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some((&raw mut area).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .expect("the work area is readable");
+    tessera_core::geometry::Rect::new(
+        area.left,
+        area.top,
+        u32::try_from(area.right - area.left).expect("a work area has width"),
+        u32::try_from(area.bottom - area.top).expect("a work area has height"),
+    )
+    .expect("a work area")
+}
+
+/// The production HUD surface, placed on the primary work area, its card held a minute.
+fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
+    use tessera_ui::HudSurface as _;
+    let surface = tessera_ui_platform_windows::Win32HudSurface::with_errors(
+        Duration::from_secs(60),
+        tessera_ui_platform_windows::ErrorLog::default(),
+        std::sync::Arc::clone(localizer),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    surface.place_within(primary_work_area());
+    surface
+}
+
+/// The live HUD window, read through UI Automation.
+struct LiveHud {
+    surface: tessera_ui_platform_windows::Win32HudSurface,
+    localizer: std::sync::Arc<Localizer>,
+    window: Option<HWND>,
+}
+
+impl LiveHud {
+    fn texts(&self) -> Vec<String> {
+        use windows::Win32::UI::Accessibility::UIA_TextControlTypeId;
+        let Some(window) = self.window else {
+            return Vec::new();
+        };
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut texts = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_TextControlTypeId {
+                        texts.push(element.CurrentName()?.display().to_string());
+                    }
+                }
+                Ok(texts)
+            }
+        })
+        .unwrap_or_default()
+    }
+}
+
+impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
+    fn show(&mut self, tree: &Tree) {
+        use tessera_ui::HudSurface as _;
+        self.surface.show(tree);
+        let title = tessera_ui::hud::spoken_text(tree, &self.localizer);
+        self.window = wait_until(APPEAR, || window_titled(&title));
+        // The card's texts land on the WinUI thread after the window: wait until two reads in a
+        // row agree.
+        let mut last = Vec::new();
+        let _ = wait_until(APPEAR, || {
+            let now = self.texts();
+            let settled = !now.is_empty() && now == last;
+            last = now;
+            settled.then_some(())
+        });
+    }
+
+    fn drawn_texts(&self) -> Vec<String> {
+        self.texts()
+    }
+
+    fn accessible_text(&self) -> String {
+        let Some(window) = self.window else {
+            return String::new();
+        };
+        with_uia(window, |_, root| {
+            // SAFETY: a plain read of the window element's name.
+            unsafe { Ok(root.CurrentName()?.display().to_string()) }
+        })
+        .unwrap_or_default()
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_hud_shows_the_core_card() {
+    let _window = common::uia::live_window();
+    let localizer = std::sync::Arc::new(Localizer::with_locale("en"));
+    let mut hud = LiveHud {
+        surface: live_hud(&localizer),
+        localizer: std::sync::Arc::clone(&localizer),
+        window: None,
+    };
+    tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    tessera_ui::HudSurface::destroy(&hud.surface);
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_hud_window_plays_the_core_timeline() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::HudSurface as _;
+    use tessera_ui::hud::{Hud, HudDriver, HudNotice};
+    let _window = common::uia::live_window();
+    let localizer = std::sync::Arc::new(Localizer::with_locale("en"));
+    let surface = live_hud(&localizer);
+    let tree = Hud::tree(&HudNotice::layout_card(
+        LayoutId::Tall,
+        Some("Area 1"),
+        None,
+        &localizer,
+    ));
+    surface.show(&tree);
+    let title = tessera_ui::hud::spoken_text(&tree, &localizer);
+    wait_until(APPEAR, || window_titled(&title)).expect("the HUD window appears");
+    // What the timeline starts from: a frame 0 that disagrees reads one of these windows.
+    eprintln!(
+        "HUD `{title}` at {:?}; windows of this process {:?}",
+        window_titled(&title).map(window_opacity),
+        common::uia::process_windows()
+    );
+    let card = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
+    let driver = HudDriver::new(surface.clone(), card, Duration::from_millis(200));
+    tessera_ui_test_support::conformance::assert_hud_plays_timeline(
+        &driver,
+        card,
+        Duration::from_millis(200),
+        |_| window_titled(&title).map(window_opacity),
+    );
+    surface.destroy();
+}
+
+/// A recorder of the live Shortcuts page, driven with native key presses.
+struct LiveRecorder {
+    open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>,
+    sent: common::Sent,
+    change_prefix: String,
+    cancel_prefix: String,
+}
+
+impl LiveRecorder {
+    fn window(&self) -> HWND {
+        self.open.as_ref().expect("the window is open").1
+    }
+
+    /// The first live button whose name starts with `prefix`, in tree order.
+    fn button(&self, prefix: &str) -> Option<IUIAutomationElement> {
+        use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+        with_uia(self.window(), |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_ButtonControlTypeId
+                        && element
+                            .CurrentName()?
+                            .display()
+                            .to_string()
+                            .starts_with(prefix)
+                    {
+                        return Ok(Some(element));
+                    }
+                }
+                Ok(None)
+            }
+        })
+        .flatten()
+    }
+
+    /// Whether a row records: the core gives it the button that cancels.
+    fn recording(&self) -> bool {
+        self.button(&self.cancel_prefix).is_some()
+    }
+
+    fn focused_name(&self) -> String {
+        with_uia(self.window(), |automation, _| {
+            // SAFETY: reads the live focus element.
+            unsafe {
+                Ok(automation
+                    .GetFocusedElement()?
+                    .CurrentName()?
+                    .display()
+                    .to_string())
+            }
+        })
+        .unwrap_or_default()
+    }
+
+    /// Focuses the first recorder and starts it as a click does.
+    fn start(&self) -> String {
+        use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
+        let recorder = wait_until(APPEAR, || self.button(&self.change_prefix))
+            .expect("the Shortcuts page shows a recorder");
+        assert!(
+            common::uia::bring_to_foreground(self.window()),
+            "the window is in front for the recorder"
+        );
+        // SAFETY: focuses and invokes a live element of this process's window.
+        unsafe {
+            recorder.SetFocus().expect("the recorder takes the focus");
+            recorder
+                .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                .expect("the recorder is a button")
+                .Invoke()
+                .expect("the recorder is pressed");
+        }
+        wait_until(APPEAR, || self.recording().then_some(())).expect("the recorder records");
+        self.focused_name()
+    }
+}
+
+fn virtual_key(key: tessera_ui::preferences::chord::ChordKey) -> u16 {
+    use tessera_ui::preferences::chord::ChordKey;
+    match key {
+        ChordKey::Char(letter) if letter.is_ascii_alphanumeric() => {
+            letter.to_ascii_uppercase() as u16
+        }
+        ChordKey::Function(number) => 0x6F + u16::from(number),
+        ChordKey::Named(NamedKey::Escape) => 0x1B,
+        ChordKey::Named(NamedKey::Tab) => 0x09,
+        ChordKey::Named(NamedKey::Left) => 0x25,
+        other => panic!("the recorder suite presses no {other:?}"),
+    }
+}
+
+/// Sends `key` with `mods` held, through the system input queue.
+fn send_chord(
+    key: tessera_ui::preferences::chord::ChordKey,
+    mods: tessera_ui::preferences::chord::ChordMods,
+) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+        VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_SHIFT,
+    };
+    let event = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let held: Vec<VIRTUAL_KEY> = [
+        (mods.control, VK_CONTROL),
+        (mods.alt, VK_MENU),
+        (mods.shift, VK_SHIFT),
+        (mods.super_key, VK_LWIN),
+    ]
+    .into_iter()
+    .filter_map(|(on, vk)| on.then_some(vk))
+    .collect();
+    let key = VIRTUAL_KEY(virtual_key(key));
+    let mut events: Vec<INPUT> = held
+        .iter()
+        .map(|vk| event(*vk, KEYBD_EVENT_FLAGS(0)))
+        .collect();
+    events.push(event(key, KEYBD_EVENT_FLAGS(0)));
+    events.push(event(key, KEYEVENTF_KEYUP));
+    events.extend(held.iter().rev().map(|vk| event(*vk, KEYEVENTF_KEYUP)));
+    // SAFETY: initialized keyboard inputs with the declared ABI size.
+    let sent = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
+    assert_eq!(sent as usize, events.len(), "the key presses are delivered");
+}
+
+/// The accelerator of the last shortcut change the window submitted, if any.
+fn submitted(sent: &common::Sent, before: usize) -> Option<String> {
+    use tessera_ui::preferences::PreferencesChange;
+    sent.borrow()
+        .iter()
+        .skip(before)
+        .find_map(|change| match change {
+            PreferencesChange::SetShortcut { accelerator, .. }
+            | PreferencesChange::SetCommandShortcut { accelerator, .. } => {
+                Some(accelerator.clone())
+            }
+            _ => None,
+        })
+}
+
+impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
+    fn record(
+        &mut self,
+        key: tessera_ui::preferences::chord::ChordKey,
+        mods: tessera_ui::preferences::chord::ChordMods,
+    ) -> tessera_ui_test_support::conformance::RecorderOutcome {
+        use tessera_ui::preferences::chord::{ChordKey, ChordMods};
+        use tessera_ui_test_support::conformance::RecorderOutcome;
+        let recorder_name = self.start();
+        let before = self.sent.borrow().len();
+        send_chord(key, mods);
+        let window = Duration::from_millis(1500);
+        let recorded = wait_until(window, || submitted(&self.sent, before));
+        eprintln!(
+            "pressed {key:?} {mods:?} on {recorder_name:?}: submitted {recorded:?}, recording {}, changes {:?}, focus {}",
+            self.recording(),
+            &self.sent.borrow()[before..],
+            focus_report(self.window())
+        );
+        if let Some(accelerator) = recorded {
+            return RecorderOutcome::Recorded(accelerator);
+        }
+        if !self.recording() {
+            // A recorder that stopped keeps the focus on Escape and lets it go on Tab.
+            return if self.focused_name() == recorder_name {
+                RecorderOutcome::Cancelled
+            } else {
+                RecorderOutcome::Left
+            };
+        }
+        // Still recording: a chord the core always records ends it, so the next press
+        // starts from a stopped recorder.
+        let probe = ChordMods {
+            control: true,
+            alt: true,
+            shift: false,
+            super_key: false,
+        };
+        let before = self.sent.borrow().len();
+        send_chord(ChordKey::Function(12), probe);
+        let _ = wait_until(window, || submitted(&self.sent, before));
+        RecorderOutcome::StillRecording
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_follows_the_core_chord_grammar() {
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let marker = "\u{1}";
+    let prefix = |id: tessera_i18n::Message| {
+        let text = localizer.text_with(id, &tessera_i18n::fluent_args!["action" => marker]);
+        text[..text.find(marker).expect("the name holds the action")]
+            .trim_end_matches('\u{2068}')
+            .to_owned()
+    };
+    let sent = common::Sent::default();
+    let mut recorder = LiveRecorder {
+        open: Some(open_live_sending(
+            tessera_ui::SectionId::Shortcuts,
+            std::rc::Rc::clone(&sent),
+            |_| {},
+        )),
+        sent,
+        change_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR),
+        cancel_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR),
+    };
+    tessera_ui_test_support::conformance::assert_recorder_follows_core(&mut recorder);
+    destroy_live(recorder.open.take());
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_reorder_hint_draws_the_core_keycaps() {
+    use tessera_ui_test_support::conformance::{assert_reorder_hint_keycaps, sweep};
+
+    let _window = common::uia::live_window();
+    let tree = sweep::<tessera_ui_windows::WinUiProfile>(tessera_ui::Platform::Windows)
+        .find(|page| page.section == tessera_ui::SectionId::Layouts)
+        .expect("the sweep has the Layouts page")
+        .tree;
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let _owner = platform::open_trees(&model, vec![tree.clone()])
+        .expect("the WinUI preferences window opens");
+    let window =
+        wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
+    assert_reorder_hint_keycaps(&tree, &localizer, |node| {
+        let keycap = format!("{}#keycap", node.id);
+        wait_until(APPEAR, || {
+            with_uia(window, |automation, root| {
+                // SAFETY: reads the automation tree of this test's live window.
+                unsafe {
+                    let all =
+                        root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                    for index in 0..all.Length()? {
+                        let element = all.GetElement(index)?;
+                        if element.CurrentAutomationId()?.display().to_string() == keycap {
+                            return Ok(Some(element.CurrentName()?.display().to_string()));
+                        }
+                    }
+                    Ok(None)
+                }
+            })
+            .flatten()
+        })
+    });
+}

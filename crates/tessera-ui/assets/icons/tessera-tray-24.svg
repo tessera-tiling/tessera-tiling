@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Tessera mark on its own 24 px grid, so the 24 px rendering keeps whole-pixel edges. -->
+  <path d="M1 12V6Q1 1 6 1H12V12Z" fill="#0E93A1"/>
+  <path d="M12 1H18Q23 1 23 6V12H12Z" fill="#E8590C"/>
+  <path d="M1 12H12V23H6Q1 23 1 18Z" fill="#E0457B"/>
+  <path d="M12 12H23V18Q23 23 18 23H12Z" fill="#1F9D55"/>
+  <path d="M4 5h16v5H15v9h-6V10H4Z" fill="#fff"/>
+</svg>

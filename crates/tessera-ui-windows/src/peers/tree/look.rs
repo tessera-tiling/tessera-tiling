@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Colours, glyphs and pictures: how a node is painted from the core's drawn values.
+
+use super::*;
+use tessera_ui::color_scheme::SchemeChoice;
+
+/// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
+pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+    Some(match symbol? {
+        Symbol::Section(section) => crate::preferences::pages::nav_glyph(section),
+        Symbol::Plus => "\u{E710}",
+        Symbol::Copy => "\u{E8C8}",
+        Symbol::MoveEarlier => "\u{E70E}",
+        Symbol::MoveLater => "\u{E70D}",
+        Symbol::Clear => "\u{E711}",
+        Symbol::Edit => "\u{E70F}",
+        Symbol::Remove => "\u{E74D}",
+        Symbol::Disclosure => "\u{E76C}",
+        Symbol::Level(Level::Info) => "\u{E946}",
+        Symbol::Level(Level::Success) => "\u{E73E}",
+        Symbol::Level(Level::Warning) => "\u{E7BA}",
+        Symbol::Level(Level::Failure) => "\u{EA39}",
+        Symbol::Application(kind) => match kind {
+            AppGlyph::Browser => "\u{E774}",
+            AppGlyph::Terminal => "\u{E756}",
+            AppGlyph::Editor => "\u{E70F}",
+            AppGlyph::Calculator => "\u{E8EF}",
+            AppGlyph::Folder => "\u{E8B7}",
+            AppGlyph::Music => "\u{E8D6}",
+            AppGlyph::Window => "\u{E8A7}",
+        },
+        _ => return None,
+    })
+}
+
+/// The chevron of a fold header: down while its body stays shut, up once open.
+pub(super) const fn fold_chevron(open: bool) -> &'static str {
+    if open { "\u{E70E}" } else { "\u{E70D}" }
+}
+
+/// The size of that chevron: the expander glyph of the WinUI table, thinner than the title.
+pub(super) fn fold_chevron_size() -> f64 {
+    f64::from(Win32Translation::CHEVRON_GLYPH)
+}
+
+/// Whether the window paints dark: the scheme the user chose for the window, or the system's
+/// when the choice follows the system.
+pub(super) fn is_dark() -> bool {
+    match crate::platform::theme::current() {
+        SchemeChoice::Dark => true,
+        SchemeChoice::Light => false,
+        SchemeChoice::System => {
+            WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
+        }
+    }
+}
+
+pub(super) fn automation_heading(level: HeadingLevel) -> AutomationHeadingLevel {
+    match crate::profile::uia_heading_level(level) {
+        1 => AutomationHeadingLevel::Level1,
+        2 => AutomationHeadingLevel::Level2,
+        _ => AutomationHeadingLevel::Level3,
+    }
+}
+
+/// The fill of a row that is picked or records: the tint its layout names, translucent over
+/// whatever surface the page draws (WinUI's own layer, which no role of the table names).
+pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
+    let tint = child_hints(
+        node,
+        false,
+        &WinUiTranslation::default(),
+        &DrawnValues::for_design(Design::Windows),
+    )
+    .selected_fill?;
+    if node.state != NodeState::Checked(true) {
+        return None;
+    }
+    let bgr = Win32Translation::role(tint.color, is_dark());
+    let alpha = (u32::from(tint.percent.min(100)) * 255 + 50) / 100;
+    Some(Color::argb(
+        alpha as u8,
+        bgr as u8,
+        (bgr >> 8) as u8,
+        (bgr >> 16) as u8,
+    ))
+}
+
+/// The underline a focused text box draws: the system accent, kept at 3:1 on the surface of the
+/// scheme in force (the stock one measured 2.74:1 under a dark dialog).
+pub(super) fn focus_underline() -> ResourceOverrides {
+    let accent = tessera_ui_platform_windows::system_accent();
+    ResourceOverrides::new().set(
+        "TextControlBorderBrushFocused",
+        Color::rgb(accent.0, accent.1, accent.2),
+    )
+}
+
+/// The pointer-over and pressed fills of a primary button: Fluent's 90% and 80% of the accent
+/// in force, where the stock accent button paints the system accent. The rest fill is the
+/// button's own background, a local value that wins over the style's setter.
+pub(super) fn accent_fill() -> ResourceOverrides {
+    let accent = tessera_ui_platform_windows::system_accent();
+    ResourceOverrides::new()
+        .set(
+            "AccentButtonBackgroundPointerOver",
+            Color::argb(0xe6, accent.0, accent.1, accent.2),
+        )
+        .set(
+            "AccentButtonBackgroundPressed",
+            Color::argb(0xcc, accent.0, accent.1, accent.2),
+        )
+}
+
+pub(super) fn rgb(bgr: u32) -> Color {
+    Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
+}
+
+/// The colour of a system role in the current theme.
+pub(super) fn role(role: Role) -> Color {
+    rgb(Win32Translation::role(role, is_dark()))
+}
+
+pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
+    Color::rgb(color.0, color.1, color.2)
+}
+
+/// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
+/// the brand teal, so a change of the user's accent recolors it.
+pub(super) fn title_bar_mark(accent: tessera_ui::preview::PreviewColor) -> (&'static str, Color) {
+    ("\u{E80A}", brand_color(accent))
+}
+
+/// The title bar's layout mark, drawn in the live system accent.
+pub(crate) fn title_bar_mark_icon() -> FontIcon {
+    let (glyph, ink) = title_bar_mark(tessera_ui_platform_windows::system_accent());
+    FontIcon::new()
+        .glyph(glyph)
+        .font_size(16.0)
+        .foreground(ink)
+        .margin(Thickness::new(8.0, 0.0, 0.0, 0.0))
+        .vertical_alignment(VerticalAlignment::Center)
+}
+
+pub(super) fn weight(weight: Weight) -> FontWeight {
+    FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
+}
+
+/// The picture a Preview or Diagram node declares, painted by the core's plan as an SVG image;
+/// the label of its badge is a text block over it, because an SVG image source draws no text.
+pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let scheme = if dark { drawn.dark } else { drawn.light };
+    Win32Translation::color(scheme.verdict_fill(level), dark)
+}
+
+/// What paints a pill: its drawn values, the width of its border and its fill, outline and
+/// ink. The pill that names what a rule does (`.fx`) takes the accent's soft tint and no
+/// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
+pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let brand = brand_color(tessera_ui_platform_windows::system_accent());
+    let (values, outline, ink, fill) = match look {
+        Look::Tag(TagTone::Muted) => (
+            drawn.areas.tag,
+            role(Role::Separator),
+            role(Role::SecondaryText),
+            None,
+        ),
+        Look::Tag(TagTone::Brand) => (drawn.areas.tag, brand, brand, None),
+        Look::Effect => {
+            let scheme = if dark { drawn.dark } else { drawn.light };
+            (
+                drawn.areas.tag,
+                brand,
+                // The accent drawn to 4.5:1 on its own soft fill (`accent_soft_ink`).
+                rgb(Win32Translation::color(scheme.accent_soft_ink, dark)),
+                Some(rgb(Win32Translation::color(scheme.accent_soft, dark))),
+            )
+        }
+        _ => (drawn.areas.here, brand, brand, None),
+    };
+    TagPaint {
+        values,
+        border_width: if fill.is_some() {
+            0
+        } else {
+            values.border_width
+        },
+        fill,
+        outline,
+        ink,
+    }
+}
+
+/// What paints a tag pill (see [`tag_paint`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct TagPaint {
+    pub(super) values: TagValues,
+    pub(super) border_width: u32,
+    pub(super) fill: Option<Color>,
+    pub(super) outline: Color,
+    pub(super) ink: Color,
+}
+
+/// The ink of the text on the accent fill: black or white, whichever the fill contrasts
+/// more. The better of the two always reaches the 4.5:1 the accent button text needs.
+pub(super) fn on_accent_ink(
+    accent: tessera_ui::preview::PreviewColor,
+) -> tessera_ui::preview::PreviewColor {
+    let fill = [
+        f64::from(accent.0),
+        f64::from(accent.1),
+        f64::from(accent.2),
+    ];
+    let white = tessera_ui::wcag::contrast_ratio([255.0; 3], fill);
+    let black = tessera_ui::wcag::contrast_ratio([0.0; 3], fill);
+    if white >= black {
+        tessera_ui::preview::PreviewColor(0xff, 0xff, 0xff)
+    } else {
+        tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00)
+    }
+}
+
+pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
+    let drawn = DrawnValues::DEFAULT.with_accent(tessera_ui_platform_windows::system_accent());
+    let scheme = WindowsEnvironmentAppearance::default().color_scheme();
+    let mut badge = None;
+    let (svg, width) = if let Some(frame) = &node.preview {
+        let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
+        let width = frame
+            .cap_width
+            .or_else(|| node.miniature.as_ref().and(card))
+            .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)));
+        let height = width * frame.aspect;
+        let svg = match &node.miniature {
+            Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,
+            None => {
+                badge = badge_label(frame, &drawn, scheme, width, height);
+                preview_svg(frame, &drawn, scheme, width, height)?
+            }
+        };
+        (svg, width)
+    } else {
+        let geometry = node.diagram.as_ref()?;
+        let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
+        let height = width * f64::from(geometry.height) / f64::from(geometry.width);
+        (diagram_svg(geometry, &drawn, scheme, width, height), width)
+    };
+    let image = Image::new()
+        .source_svg(EncodedImage::new(svg.into_bytes()))
+        // The picture keeps its aspect and gives way to a narrower column.
+        // Its node wrapper carries the id; a second id here would twin it.
+        .max_width(width)
+        .stretch(Stretch::Uniform);
+    // A reader hears the picture's name from the image on the live page. Under a test paint
+    // the node wrapper already carries the name, so the image stays bare to keep one name.
+    let named = !name.is_empty() && !expose_ids;
+    let image = if named {
+        image.automation_name(name)
+    } else {
+        image
+    };
+    let Some(label) = badge else {
+        return Some(image.into());
+    };
+    let ink = label.ink;
+    Some(
+        Grid::new()
+            .keyed_children([
+                KeyedView::new("picture", image),
+                KeyedView::new(
+                    "badge",
+                    Border::new()
+                        .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
+                        .width(label.width)
+                        .height(label.height)
+                        .horizontal_alignment(HorizontalAlignment::Left)
+                        .vertical_alignment(VerticalAlignment::Top)
+                        .content(
+                            TextBlock::new()
+                                .text(label.text)
+                                .font_size(label.size)
+                                .font_weight(if label.bold {
+                                    FontWeight::BOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .foreground(Color::rgb(ink.red, ink.green, ink.blue))
+                                .text_alignment(TextAlignment::Center)
+                                .vertical_alignment(VerticalAlignment::Center),
+                        ),
+                ),
+            ])
+            .into(),
+    )
+}

@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::collections::BTreeMap;
+
+use tessera_core::sync::snapshot::{
+    FILE_CAP, FileDigest, MAX_FILES, Manifest, SHARED_CAP, SnapshotError, next_generation,
+};
+
+const LAYOUT: &[u8] = b"export default () => [];";
+
+fn manifest(files: &[(&str, &[u8])]) -> Manifest {
+    Manifest {
+        format: 1,
+        machine: "a1".to_owned(),
+        label: "desk".to_owned(),
+        generation: 3,
+        base: BTreeMap::from([("b2".to_owned(), 2)]),
+        written_at_unix: 0,
+        files: files
+            .iter()
+            .map(|(path, bytes)| ((*path).to_owned(), FileDigest::of(bytes)))
+            .collect(),
+    }
+}
+
+fn reader<'a>(files: &'a [(&'a str, &'a [u8])]) -> impl FnMut(&str) -> Option<Vec<u8>> + 'a {
+    move |path| {
+        files
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, bytes)| bytes.to_vec())
+    }
+}
+
+#[test]
+fn digest_is_sha256_hex_and_size() {
+    let digest = FileDigest::of(b"abc");
+    assert_eq!(
+        digest.sha256,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(digest.size, 3);
+}
+
+#[test]
+fn manifest_reads_the_wire_format() {
+    let text = r#"{ "format": 1, "machine": "a1", "label": "desk", "generation": 4,
+        "base": {"b2": 3}, "written_at_unix": 17,
+        "files": { "shared.yml": {"sha256": "00", "size": 2} } }"#;
+    let manifest: Manifest = serde_json::from_str(text).expect("manifest");
+    assert_eq!(manifest.generation, 4);
+    assert_eq!(manifest.base.get("b2"), Some(&3));
+    assert_eq!(manifest.files["shared.yml"].size, 2);
+}
+
+#[test]
+fn generation_is_one_past_every_generation_seen() {
+    assert_eq!(next_generation([]), 1);
+    assert_eq!(next_generation([4, 9, 2]), 10);
+}
+
+#[test]
+fn a_snapshot_whose_files_match_is_complete() {
+    let files: &[(&str, &[u8])] = &[("shared.yml", b"theme: dark\n"), ("layouts/a.js", LAYOUT)];
+    assert_eq!(manifest(files).verify(reader(files)), Ok(()));
+}
+
+#[test]
+fn a_file_that_has_not_arrived_is_incomplete() {
+    let listed: &[(&str, &[u8])] = &[("shared.yml", b"x"), ("layouts/a.js", LAYOUT)];
+    let arrived: &[(&str, &[u8])] = &[("shared.yml", b"x")];
+    assert_eq!(
+        manifest(listed).verify(reader(arrived)),
+        Err(SnapshotError::Missing("layouts/a.js".to_owned()))
+    );
+}
+
+#[test]
+fn a_file_with_another_digest_or_size_is_incomplete() {
+    let listed: &[(&str, &[u8])] = &[("layouts/a.js", LAYOUT)];
+    let same_size: &[(&str, &[u8])] = &[("layouts/a.js", b"export default () => [1]")];
+    let shorter: &[(&str, &[u8])] = &[("layouts/a.js", b"export")];
+    for arrived in [same_size, shorter] {
+        assert_eq!(
+            manifest(listed).verify(reader(arrived)),
+            Err(SnapshotError::Mismatch("layouts/a.js".to_owned()))
+        );
+    }
+}
+
+#[test]
+fn an_unknown_format_is_refused() {
+    let mut snapshot = manifest(&[]);
+    snapshot.format = 2;
+    assert_eq!(
+        snapshot.verify(reader(&[])),
+        Err(SnapshotError::UnsupportedFormat(2))
+    );
+}
+
+#[test]
+fn only_snapshot_paths_are_accepted() {
+    for path in [
+        "../tessera.yml",
+        "license.key",
+        "layouts/../x.js",
+        "layouts/.tessera-tmp-1.js",
+        "layouts/a.yml",
+        "layouts/.js",
+        "layouts/sub/a.js",
+        "sessions/a.js",
+        "/etc/passwd",
+        "manifest.json",
+    ] {
+        let snapshot = manifest(&[(path, b"x")]);
+        assert_eq!(
+            snapshot.verify(reader(&[(path, b"x")])),
+            Err(SnapshotError::UnsafePath(path.to_owned())),
+            "{path}"
+        );
+    }
+    let ok: &[(&str, &[u8])] = &[("sessions/work.json", b"{}")];
+    assert_eq!(manifest(ok).verify(reader(ok)), Ok(()));
+}
+
+#[test]
+fn caps_refuse_large_snapshots() {
+    let mut snapshot = manifest(&[]);
+    snapshot.files.insert(
+        "shared.yml".to_owned(),
+        FileDigest {
+            sha256: String::new(),
+            size: SHARED_CAP + 1,
+        },
+    );
+    assert_eq!(
+        snapshot.verify(reader(&[])),
+        Err(SnapshotError::TooLarge {
+            path: "shared.yml".to_owned(),
+            size: SHARED_CAP + 1,
+            cap: SHARED_CAP
+        })
+    );
+
+    let mut snapshot = manifest(&[]);
+    snapshot.files.insert(
+        "layouts/big.js".to_owned(),
+        FileDigest {
+            sha256: String::new(),
+            size: FILE_CAP + 1,
+        },
+    );
+    assert!(matches!(
+        snapshot.verify(reader(&[])),
+        Err(SnapshotError::TooLarge { .. })
+    ));
+
+    let mut snapshot = manifest(&[]);
+    for index in 0..=MAX_FILES {
+        snapshot
+            .files
+            .insert(format!("layouts/l{index}.js"), FileDigest::of(b""));
+    }
+    assert_eq!(
+        snapshot.verify(reader(&[])),
+        Err(SnapshotError::TooManyFiles(MAX_FILES + 1))
+    );
+}

@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A fake extension: one Preferences section, one tray entry and one icon. Its page holds the
+//! generic shapes a contributed page uses: a text field the session can refuse, a folder
+//! chooser, a followed listener and a change whose failed save the window reports.
+
+use std::rc::Rc;
+
+use tessera_ui::extension::{
+    ContributedIcon, IconBundle, SectionContribution, TrayContribution, contributed_change,
+};
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{
+    ContributedSection, NavGroup, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
+};
+use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
+use tessera_ui::preferences::pages::rows::RowsError;
+use tessera_ui::preferences::pages::shell::headed;
+use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
+use tessera_ui::toolkit::component::{Level, Live, NodeKind, NodeState, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::tray::{TrayAction, TrayMenuModel};
+
+/// The row of the section the fake extension declares, in a group of its own.
+pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
+    id: SectionId::Contributed(ContributedSection::of(&FAKE_DESCRIPTOR)),
+    slug: "fake-extension",
+    title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+    header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
+    icon_name: FAKE_ICON,
+    glyph: "",
+    group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
+    anchors: SectionAnchors::Controls(&[
+        SearchAnchor::control(FAKE_ANCHOR, tessera_i18n::ids::UI_SECTION_ACTIONS, &[]),
+        SearchAnchor::control(
+            FAKE_FOLDER_ANCHOR,
+            tessera_i18n::ids::UI_SECTION_ACTIONS,
+            &[],
+        ),
+    ]),
+    offered: |_| true,
+};
+
+/// The sections the fake extension registers.
+pub static FAKE_SECTIONS: [&SectionDescriptor; 1] = [&FAKE_DESCRIPTOR];
+
+/// A registration that names the fake section twice.
+pub static TWICE_FAKE_SECTIONS: [&SectionDescriptor; 2] = [&FAKE_DESCRIPTOR, &FAKE_DESCRIPTOR];
+
+/// A registration whose slug is a core slug.
+pub static CLASHING_SECTIONS: [&SectionDescriptor; 1] = [&CLASHING_DESCRIPTOR];
+
+/// The section the fake extension builds the page of.
+pub const FAKE_SECTION: SectionId =
+    SectionId::Contributed(ContributedSection::of(&FAKE_DESCRIPTOR));
+
+/// The search key of the one control of the fake section.
+pub const FAKE_ANCHOR: &str = "fake-extension.control";
+
+/// A second row with a core slug, which registration refuses.
+static CLASHING_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
+    id: SectionId::Contributed(ContributedSection::of(&CLASHING_DESCRIPTOR)),
+    slug: "about",
+    ..FAKE_DESCRIPTOR
+};
+
+/// The key of the fake page's root, under the window's content.
+pub const FAKE_PAGE: &str = "fake-extension-page";
+
+/// The key of the fake tray entry, under the menu.
+pub const FAKE_TRAY_ENTRY: &str = "fake-extension-entry";
+
+/// The name of the fake extension's one icon, which its section shows.
+pub const FAKE_ICON: &str = "fake-extension-symbolic";
+
+/// The fake extension's icons.
+pub const FAKE_ICONS: IconBundle = IconBundle {
+    icons: &[ContributedIcon {
+        name: FAKE_ICON,
+        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        sf_symbol: "puzzlepiece",
+        glyph: "\u{E8F1}",
+    }],
+};
+
+/// Registers the fake extension's section and icons in this process, as an extension build
+/// does at start, and returns the page of its section. A second call keeps the first
+/// registration.
+pub fn register_fake_extension() -> Vec<std::sync::Arc<dyn SectionContribution>> {
+    let _ = tessera_ui::register_sections(&FAKE_SECTIONS);
+    let _ = tessera_ui::extension::register_icons(FAKE_ICONS);
+    vec![std::sync::Arc::new(FakeSection)]
+}
+
+/// The caption of the button that sends the typed text.
+pub const FAKE_SUBMIT: &str = "Apply text";
+
+/// The caption of the button that asks for a folder.
+pub const FAKE_CHOOSE: &str = "Choose folder";
+
+/// The search key of the button that asks for a folder.
+pub const FAKE_FOLDER_ANCHOR: &str = "fake-extension.folder";
+
+/// The id of the fake page under `content`.
+#[must_use]
+pub fn fake_page_id(content: &NodeId) -> NodeId {
+    content.child(FAKE_PAGE)
+}
+
+/// The block that holds the controls of the fake page, as a contributed page holds its own.
+#[must_use]
+pub fn fake_panel_id(page: &NodeId) -> NodeId {
+    page.child("panel")
+}
+
+/// The text field of the fake page.
+#[must_use]
+pub fn fake_entry_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("entry")
+}
+
+/// The button that sends the typed text.
+#[must_use]
+pub fn fake_submit_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("submit")
+}
+
+/// The line that says why the text was refused; absent until it is.
+#[must_use]
+pub fn fake_reason_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("reason")
+}
+
+/// The button that asks for a folder.
+#[must_use]
+pub fn fake_folder_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("folder")
+}
+
+/// The line that says what the session's listener does; absent while it is stopped.
+#[must_use]
+pub fn fake_listener_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("listener")
+}
+
+/// The change the fake page sends for the typed text: the page shows the answer itself.
+#[must_use]
+pub fn fake_text_change(text: &str) -> PreferencesChange {
+    contributed_change(FAKE_SECTION, &serde_json::json!({ "text": text }), true)
+}
+
+/// The change the fake page sends for a chosen folder: the window shows a failed save.
+#[must_use]
+pub fn fake_folder_change(folder: &str) -> PreferencesChange {
+    contributed_change(
+        FAKE_SECTION,
+        &serde_json::json!({ "folder": folder }),
+        false,
+    )
+}
+
+/// The fake page as the core realizes it: a text field the session can refuse, a button that
+/// asks for a folder, and the session's listener status, which it follows while shown.
+#[must_use]
+pub fn fake_page(
+    content: &NodeId,
+    model: &PreferencesModel,
+    text: &str,
+    refusal: Option<&str>,
+) -> TreeNode {
+    let id = fake_page_id(content);
+    let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
+        .with_child(
+            TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
+                .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
+                .with_state(NodeState::Text(text.to_owned())),
+        )
+        .with_child(
+            TreeNode::new(fake_submit_id(&id), NodeKind::Button)
+                .with_text(TextRef::verbatim(FAKE_SUBMIT))
+                .with_anchor(FAKE_ANCHOR),
+        )
+        .with_children(refusal.map(|reason| {
+            TreeNode::new(fake_reason_id(&id), NodeKind::Note)
+                .with_text(TextRef::verbatim(reason))
+                .with_level(Level::Failure)
+                .with_live(Live::Polite)
+        }))
+        .with_child(
+            TreeNode::new(fake_folder_id(&id), NodeKind::Button)
+                .with_text(TextRef::verbatim(FAKE_CHOOSE))
+                .with_anchor(FAKE_FOLDER_ANCHOR),
+        )
+        .with_children(
+            model
+                .general
+                .mcp_listener
+                .status_message_id()
+                .map(|message| {
+                    TreeNode::new(fake_listener_id(&id), NodeKind::Note)
+                        .with_text(TextRef::new(message))
+                        .with_live(Live::Polite)
+                }),
+        );
+    headed(
+        TreeNode::new(id, NodeKind::Group).with_child(panel),
+        FAKE_SECTION,
+        model,
+        None,
+    )
+}
+
+/// What a preferences preview adds to the core window: the pages of the sections the
+/// extension registered, and the sample state those pages show. A public preview runs with
+/// [`Self::fake`]; a build that composes a real extension passes its own.
+pub struct PreviewExtension {
+    pub sections: Vec<std::sync::Arc<dyn SectionContribution>>,
+    /// Called once on the preview model, after the core reference state.
+    pub reference: fn(&mut PreferencesModel),
+}
+
+impl PreviewExtension {
+    /// The fake extension of [`register_fake_extension`], with no state of its own.
+    pub fn fake() -> Self {
+        Self {
+            sections: register_fake_extension(),
+            reference: |_| {},
+        }
+    }
+}
+
+/// The fake page of one window: the typed text and the last refusal.
+pub struct FakePage {
+    content: NodeId,
+    snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    text: String,
+    refusal: Option<String>,
+    tree: Tree,
+}
+
+impl FakePage {
+    /// The page under `content`, reading the session through `snapshot`.
+    #[must_use]
+    pub fn new(content: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
+        let tree = Tree::new(fake_page(&content, &snapshot(), "", None))
+            .expect("the fake page ids are unique");
+        Self {
+            content,
+            snapshot,
+            text: String::new(),
+            refusal: None,
+            tree,
+        }
+    }
+
+    fn rebuild(&mut self) -> Vec<PageEffect> {
+        self.tree = Tree::new(fake_page(
+            &self.content,
+            &(self.snapshot)(),
+            &self.text,
+            self.refusal.as_deref(),
+        ))
+        .expect("the fake page ids are unique");
+        vec![PageEffect::Realize]
+    }
+}
+
+impl PreferencesPage for FakePage {
+    fn section(&self) -> SectionId {
+        FAKE_SECTION
+    }
+    fn tree(&self) -> &Tree {
+        &self.tree
+    }
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+        let page = fake_page_id(&self.content);
+        match input {
+            Edit::Text(text) if *node == fake_entry_id(&page) => {
+                // The field keeps its own caret and text; the page keeps a copy to send.
+                self.text = text;
+                if self.refusal.take().is_some() {
+                    return self.rebuild();
+                }
+                Vec::new()
+            }
+            Edit::Press if *node == fake_submit_id(&page) => {
+                vec![PageEffect::Submit(fake_text_change(&self.text))]
+            }
+            Edit::Press if *node == fake_folder_id(&page) => vec![PageEffect::ChooseFolder {
+                action: node.clone(),
+                initial: None,
+            }],
+            _ => Vec::new(),
+        }
+    }
+    fn handle_escape(&mut self) -> Vec<PageEffect> {
+        vec![PageEffect::PassEscape]
+    }
+    fn session_changed(&mut self) -> Vec<PageEffect> {
+        self.rebuild()
+    }
+    fn folder_chosen(&mut self, folder: String) -> Vec<PageEffect> {
+        vec![PageEffect::Submit(fake_folder_change(&folder))]
+    }
+    fn change_answered(
+        &mut self,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        if *change != fake_text_change(&self.text) {
+            return Vec::new();
+        }
+        self.refusal = outcome
+            .as_ref()
+            .err()
+            .map(|failure| failure.message().to_owned());
+        self.rebuild()
+    }
+    fn focus_return(&self) -> Option<NodeId> {
+        self.refusal
+            .is_some()
+            .then(|| fake_entry_id(&fake_page_id(&self.content)))
+    }
+    fn follows(&self) -> Follow {
+        Follow::Listener
+    }
+}
+
+/// Contributes [`FAKE_SECTION`] with a [`FakePage`].
+pub struct FakeSection;
+
+impl SectionContribution for FakeSection {
+    fn section(&self) -> SectionId {
+        FAKE_SECTION
+    }
+
+    fn open(
+        &self,
+        content: NodeId,
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    ) -> Result<Box<dyn PreferencesPage>, RowsError> {
+        Ok(Box::new(FakePage::new(content, snapshot)))
+    }
+}
+
+/// Contributes one tray entry that opens [`FAKE_SECTION`].
+pub struct FakeTrayEntry;
+
+impl TrayContribution for FakeTrayEntry {
+    fn entries(&self, menu: &NodeId, _model: &TrayMenuModel) -> Vec<TreeNode> {
+        vec![
+            TreeNode::new(menu.child(FAKE_TRAY_ENTRY), NodeKind::MenuItem)
+                .with_action(TrayAction::OpenPage(FAKE_SECTION)),
+        ]
+    }
+}

@@ -1,0 +1,38 @@
+# crates/tessera-app-test-support/src
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-16
+
+## Purpose
+The library sources of the application test support crate.
+
+## Key Files
+| File | Description |
+|---|---|
+| `lib.rs` | `pub use pretty_assertions::{assert_eq, assert_ne}` and the shared fakes |
+| `harness.rs` | The shared `tessera-app` test harness, imported by a test binary as `use tessera_app_test_support::harness as common;` |
+| `harness/` | Drivers, decorators, fixtures, CLI and log capture; `harness/unix/` holds the Unix and live-session helpers (X11, GNOME, UI plugins) |
+| `context_profiles.rs` | `FakeContextProfiles`: a `ContextProfilePort` over the core selector and a `FakeWallClock`, without a network source; a time boundary is looked at again whole minutes later |
+| `mcp_listener.rs` | `FakeMcpListener`: an `McpListenerPort` that tells the session one listener state and records the calls of the loop |
+| `launcher.rs` | `FakeLauncher` and `assert_launcher_contract`, the contract every `Launcher` keeps |
+| `native_drag.rs` | `Rig`: the isolated fake whose system tiler places a dropped window after the release; `native_drag_rig!` gives one test statics of its own |
+| `sync_folder.rs` | `FakeSyncFolder`: every machine's files in one map; `put` places another machine's file |
+| `network_source.rs` | `FakeNetworkSource`: a settable `tessera_core::profiles::NetworkSource`; setting another connection stands for a platform change notification |
+| `wall_clock.rs` | `FakeWallClock`: a settable `tessera_core::profiles::WallClock`; setting another local time stands for time passing or a time zone change |
+
+## For AI Agents
+
+### Working In This Directory
+Keep helpers free of `env!("CARGO_BIN_EXE_*")` and `env!("CARGO_TARGET_TMPDIR")`: those exist only in a `tessera-app` test binary, which passes them as arguments.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-app -p tessera-app-test-support`
+
+## Dependencies
+
+### External
+`pretty_assertions`, `rustix`, `serde_json`, `tempfile`, `x11rb`; `tessera-app` and the adapter and test-support crates the live helpers drive.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

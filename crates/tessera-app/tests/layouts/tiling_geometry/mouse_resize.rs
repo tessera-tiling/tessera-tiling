@@ -1,0 +1,454 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Headless coverage of the pointer-resize path: a mouse resize must become a
+//! main-pane ratio, the layout must survive it, and the resized window must
+//! not turn floating (which would drop it out of the layout).
+
+use tessera_backend::{BackendEvent, Snapshot, WindowId};
+use tessera_config::{RawValue, WORKSPACE_LAYOUTS_KEY, load_config};
+use tessera_core::Command;
+use tessera_core::layout::LayoutId;
+
+#[allow(unused_imports)]
+use crate::tiling_geometry::common;
+use common::mouse::{inventory_of, last_placed};
+use common::{Fixture, Input, LogCapture, SCREEN_A as SCREEN, rect, window};
+
+/// Two tiled windows filling the work area side by side, as `column` places
+/// them.
+fn inventory() -> Snapshot {
+    inventory_of(&[rect(0, 0, 1000, 800), rect(1000, 0, 1000, 800)], 2)
+}
+
+fn fixture_with(config_text: &str) -> Fixture {
+    common::fixture_with(config_text, Some(inventory()))
+}
+
+fn fixture() -> Fixture {
+    fixture_with("layouts:\n  - column\nmouse-resizes-windows: true\n")
+}
+
+/// Width of the frame the backend was asked to place for `window`.
+fn placed_width(log: &[String], window: u64) -> Option<u32> {
+    last_placed(log, window).map(|frame| frame.width())
+}
+
+#[test]
+fn mouse_resize_becomes_a_ratio_and_keeps_the_layout() {
+    let mut fx = fixture();
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Column,
+    )))
+    .expect("column is selectable");
+    assert_eq!(
+        fx.session.state().shared_layout().layout,
+        LayoutId::Column,
+        "startup already selected column; selecting it again must not toggle"
+    );
+    fx.shared.take();
+
+    // The user drags the boundary 300px to the left: the second window grows
+    // to 1300px and the first shrinks to 700px.
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: rect(700, 0, 1300, 800),
+        });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+
+    let log = fx.shared.take();
+    assert_eq!(
+        placed_width(&log, 1),
+        Some(700),
+        "the first window keeps its slot, resized: {log:?}"
+    );
+    assert_eq!(
+        placed_width(&log, 2),
+        Some(1300),
+        "the resized window keeps the user's size: {log:?}"
+    );
+    assert!(
+        !fx.session
+            .state()
+            .window(WindowId::new(2))
+            .expect("window")
+            .is_floating(),
+        "a pointer resize must not turn the window floating"
+    );
+}
+
+#[test]
+fn mouse_resize_without_the_preference_is_ignored() {
+    let mut fx = fixture_with("layouts:\n  - column\nmouse-resizes-windows: false\n");
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Column,
+    )))
+    .expect("column is selectable");
+    assert_eq!(
+        fx.session.state().shared_layout().layout,
+        LayoutId::Column,
+        "startup already selected column; selecting it again must not toggle"
+    );
+    fx.shared.take();
+
+    // The inventory shows the window where the pointer left it: the
+    // conciliator corrects what it observes.
+    resized_in_inventory(&fx);
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: rect(700, 0, 1300, 800),
+        });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+
+    let log = fx.shared.take();
+    assert_eq!(
+        placed_width(&log, 2),
+        Some(1000),
+        "without `mouse-resizes-windows` the layout stays: {log:?}"
+    );
+}
+
+/// Makes the inventory report window 2 at the frame the resize events carry.
+fn resized_in_inventory(fx: &Fixture) {
+    let mut observed = inventory();
+    observed.windows[1].frame = rect(700, 0, 1300, 800);
+    observed.windows[1].client = observed.windows[1].frame;
+    *fx.shared.inventory.lock().unwrap() = Some(observed);
+}
+
+#[test]
+fn frame_change_never_alters_the_ratio_even_with_the_preference_on() {
+    let mut fx = fixture();
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Column,
+    )))
+    .expect("column is selectable");
+    fx.shared.take();
+
+    // A frame change is an observation (Tessera's own request, an Xfwm4 clamp
+    // or an app resizing itself). Only `WindowResizedByMouse` models user
+    // intent, so the ratio must stay and the layout keeps its slots. The
+    // inventory shows the changed frame, which the conciliator corrects.
+    resized_in_inventory(&fx);
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(2),
+        frame: rect(700, 0, 1300, 800),
+    });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+
+    let log = fx.shared.take();
+    assert_eq!(
+        placed_width(&log, 1),
+        None,
+        "window 1 already sits in its slot, so it needs no request: {log:?}"
+    );
+    assert_eq!(
+        placed_width(&log, 2),
+        Some(1000),
+        "a frame change must not move the boundary: {log:?}"
+    );
+}
+
+#[test]
+fn frame_change_does_not_feed_back_into_further_requests() {
+    let mut fx = fixture();
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Column,
+    )))
+    .expect("column is selectable");
+    fx.shared.take();
+
+    // The window already sits in the requested geometry: the echo of that
+    // frame is settled by the first drain and must not keep the loop alive.
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(2),
+        frame: rect(1000, 0, 1000, 800),
+    });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+    fx.shared.take();
+
+    // Quiescent: with no new event the session issues no geometry request.
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("idle drain reconciles");
+    let log = fx.shared.take();
+    assert!(
+        log.is_empty(),
+        "an idle drain after a frame change must not request geometry: {log:?}"
+    );
+}
+
+#[test]
+fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
+    let mut fx = fixture();
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Column,
+    )))
+    .expect("column is selectable");
+    fx.shared.take();
+
+    fx.push_event(BackendEvent::WindowResizedByMouse {
+        window: WindowId::new(2),
+        frame: rect(700, 0, 1300, 800),
+    });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+    fx.shared.take();
+
+    // The backend echoes a different (clamped) frame afterwards: the mouse
+    // resize stays the only source of the ratio, so the layout keeps 700/1300.
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(2),
+        frame: rect(900, 0, 1100, 800),
+    });
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("events reconcile");
+
+    let log = fx.shared.take();
+    assert_eq!(
+        placed_width(&log, 1),
+        Some(700),
+        "the echo must not rewrite the user's ratio: {log:?}"
+    );
+    assert_eq!(
+        placed_width(&log, 2),
+        Some(1300),
+        "the echo must not rewrite the user's ratio: {log:?}"
+    );
+}
+
+#[test]
+fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
+    use tessera_core::model::ArrangementMode;
+
+    let mut fx = fixture();
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    ))
+    .map(drop)
+    .expect("arrangement selectable");
+    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SetActiveWindow(None),
+    ))
+    .map(drop)
+    .expect("active window clearable");
+    let mut inv = crate::tiling_geometry::common::snapshot();
+    inv.active_window = None;
+    *fx.shared.inventory.lock().unwrap() = Some(inv);
+    fx.session
+        .handle(Input::Tick)
+        .result
+        .expect("confirm active window cleared");
+    fx.shared.take();
+
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: rect(700, 0, 1300, 800),
+        });
+
+    let buffer = LogCapture::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("warn"))
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        let _ = fx.session.handle(Input::Tick);
+    });
+
+    let printed = buffer.text();
+    let expected =
+        tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
+    assert!(
+        !expected.starts_with("log-warning-"),
+        "the catalog must carry the sentence, got the id back: {expected}"
+    );
+    assert!(
+        printed.contains(&expected),
+        "the failed mouse resize must reach the log: {printed:?}"
+    );
+}
+
+/// The `bsp-splits` of workspace 0 as the saved file holds them: a user's unreadable entries
+/// must stay a mapping of what they wrote.
+fn saved_splits(config: &std::path::Path) -> std::collections::BTreeMap<String, RawValue> {
+    let (saved, _) = load_config(config).unwrap();
+    let RawValue::Mapping(workspaces) = &saved.extra[WORKSPACE_LAYOUTS_KEY] else {
+        panic!("workspace layouts must remain a mapping");
+    };
+    let RawValue::Mapping(workspace) = &workspaces["0"] else {
+        panic!("workspace must remain a mapping");
+    };
+    let RawValue::Mapping(splits) = &workspace["bsp-splits"] else {
+        panic!("split positions must remain a mapping");
+    };
+    splits.clone()
+}
+
+/// The split a user wrote that no layout can read.
+fn unreadable_split() -> RawValue {
+    RawValue::Sequence(vec![RawValue::String("bogus".into())])
+}
+
+#[test]
+fn automatic_bsp_mirroring_preserves_an_unreadable_split() {
+    use tessera_core::commands::Direction;
+
+    let mut fx = fixture_with(
+        "per-workspace-layouts: true\nlayouts:\n  - bsp\nmouse-resizes-windows: true\n\
+         tessera-workspace-layouts:\n  \"0\":\n    layout: bsp\n    bsp-splits:\n      A: [bogus]\n",
+    );
+    fx.handle(tessera_app::wiring::Input::Command(Command::Swap(
+        Direction::Right,
+    )))
+    .unwrap();
+    let state = fx.session.state();
+    let output = state.window(WindowId::new(1)).unwrap().output();
+    assert_eq!(
+        state.areas[&(state.workspace, output)]
+            .bsp
+            .as_ref()
+            .unwrap()
+            .split_ratios(),
+        vec![500]
+    );
+    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
+        LayoutId::Bsp,
+    )))
+    .unwrap();
+    fx.write_scheduled_save();
+
+    assert_eq!(saved_splits(&fx.config)["A"], unreadable_split());
+}
+
+#[test]
+fn a_pointer_resize_refuses_an_unreadable_bsp_split_and_keeps_it() {
+    let mut fx = fixture_with(
+        "per-workspace-layouts: true\nlayouts:\n  - bsp\nmouse-resizes-windows: true\n\
+         tessera-workspace-layouts:\n  \"0\":\n    layout: bsp\n    bsp-splits:\n      A: [bogus]\n",
+    );
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: rect(700, 0, 1300, 800),
+        });
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.write_scheduled_save();
+    let (saved, _) = load_config(&fx.config).unwrap();
+    assert!(!saved.bsp_splits(0).contains_key("A"));
+    let text = std::fs::read_to_string(&fx.config).unwrap();
+    assert!(text.contains("A: [bogus]"), "{text}");
+}
+
+#[test]
+fn a_grid_resize_refuses_its_own_unreadable_weight_entry_and_keeps_every_entry() {
+    let mut inventory = inventory();
+    inventory.windows = vec![
+        window(1, SCREEN, rect(0, 0, 1000, 400)),
+        window(2, SCREEN, rect(0, 400, 1000, 400)),
+        window(3, SCREEN, rect(1000, 0, 1000, 400)),
+        window(4, SCREEN, rect(1000, 400, 1000, 400)),
+    ];
+    let mut fx = common::fixture_with(
+        "per-workspace-layouts: true\nlayouts:\n  - grid\nmouse-resizes-windows: true\n\
+         tessera-workspace-layouts:\n  \"0\":\n    layout: grid\n    bsp-splits:\n      A: [bogus]\n      A:grid: [bogus]\n",
+        Some(inventory),
+    );
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(1),
+            frame: rect(0, 0, 1200, 400),
+        });
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.write_scheduled_save();
+
+    let (saved, _) = load_config(&fx.config).unwrap();
+    assert!(!saved.bsp_splits(0).contains_key("A:grid"));
+    let splits = saved_splits(&fx.config);
+    assert_eq!(splits["A"], unreadable_split());
+    assert_eq!(splits["A:grid"], unreadable_split());
+}
+
+/// A drag that runs into a window's size limit stops there and says so once.
+#[test]
+fn a_drag_into_a_fixed_width_window_clamps_and_raises_one_notice() {
+    use tessera_backend::MaximumClientSize;
+    use tessera_backend::MinimumClientSize;
+    use tessera_backend::facets::WindowMetadata;
+
+    let mut fx = fixture();
+    {
+        let mut known = fx.shared.metadata.lock().unwrap();
+        known.insert(
+            WindowId::new(1),
+            WindowMetadata {
+                title: "Settings".into(),
+                minimum_size: Some(MinimumClientSize {
+                    width: 1000,
+                    height: 100,
+                }),
+                maximum_size: Some(MaximumClientSize {
+                    width: 1000,
+                    height: 0,
+                }),
+                ..WindowMetadata::default()
+            },
+        );
+    }
+    fx.session.handle(Input::Tick).result.expect("observed");
+    fx.take_feedback();
+    for _ in 0..2 {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::WindowResizedByMouse {
+                window: WindowId::new(1),
+                frame: rect(0, 0, 1400, 800),
+            });
+        fx.handle(Input::Tick).expect("events reconcile");
+    }
+    let notices = fx.take_feedback();
+    assert_eq!(
+        notices
+            .iter()
+            .filter(|line| line.contains("Settings"))
+            .count(),
+        1,
+        "one notice per gesture: {notices:?}"
+    );
+}

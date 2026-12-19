@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! D6 and the board: in the compact WinUI Areas page a window row is two lines: the check box, icon, names
+//! and badge on the first, the destination pop-up (and rule button) on the second, indented
+//! 44 dip. One test per binary: it narrows the desktop work area, which no other live window
+//! may share.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::{OpenWindows, PreferencesModel, WorkspaceLayoutRow};
+use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui_windows::{Win32RuntimeAdapter, platform};
+use windows::Win32::Foundation::RECT;
+use windows::Win32::UI::Accessibility::TreeScope_Descendants;
+
+use crate::common;
+
+/// UI Automation control types: check box and combo box.
+const CHECK_BOX: i32 = 50002;
+const COMBO_BOX: i32 = 50003;
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    // Two monitors, one area each: the page lists the windows of the focused monitor's area.
+    model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+    model.monitor_sizes.insert(1, (1920, 1080));
+    model.monitor_sizes.insert(2, (1920, 1080));
+    model.focused_output = Some(1);
+    model.workspace_layout_rows = (1..=2)
+        .map(|workspace| WorkspaceLayoutRow {
+            workspace,
+            name: format!("Area {workspace}"),
+            layout: LayoutId::Floating,
+        })
+        .collect();
+    let snapshot = model.clone();
+    let rows = vec![common::window(10, "Firefox", 1)];
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(move || OpenWindows::Listed(rows.clone())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Session));
+    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+        .expect("areas window appears");
+    let (select, pop_up) = common::uia::wait_until(Duration::from_secs(30), || {
+        common::uia::with_uia(window, |automation, root| {
+            // SAFETY: plain reads over the live UI Automation tree: `GetElement` indexes
+            // below the `Length` just read, and `with_uia` keeps COM initialized on this
+            // thread until the closure returns.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut select = None::<RECT>;
+                let mut combos = Vec::new();
+                for i in 0..all.Length()? {
+                    let element = all.GetElement(i)?;
+                    let rect = element.CurrentBoundingRectangle()?;
+                    match element.CurrentControlType()?.0 {
+                        CHECK_BOX if select.is_none() => select = Some(rect),
+                        COMBO_BOX => combos.push(rect),
+                        _ => {}
+                    }
+                }
+                // The row's pop-up is the first combo box at or below its check box.
+                let select = select.ok_or_else(windows::core::Error::empty)?;
+                let pop_up = combos
+                    .into_iter()
+                    .filter(|rect| rect.top >= select.top - 4)
+                    .min_by_key(|rect| rect.top)
+                    .ok_or_else(windows::core::Error::empty)?;
+                Ok((select, pop_up))
+            }
+        })
+    })
+    .expect("the window row draws its check box and its pop-up");
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0, "window DPI");
+    let dip = |pixels: i32| f64::from(pixels) * 96.0 / f64::from(dpi);
+    assert!(
+        pop_up.top >= select.bottom,
+        "the pop-up {pop_up:?} is not on a line under the check box {select:?}"
+    );
+    let indent = dip(pop_up.left - select.left);
+    assert!(
+        (indent - 44.0).abs() <= 6.0,
+        "the pop-up is indented {indent} dip from the check box, not 44"
+    );
+}
+
+/// The area cards of the compact board stand in the window, not in a strip that runs past it:
+/// the picture of every card that is laid out is whole inside the window frame.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn compact_area_cards_wrap_inside_the_window() {
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+    model.monitor_sizes.insert(1, (2560, 1440));
+    model.monitor_sizes.insert(2, (1920, 1080));
+    model.focused_output = Some(1);
+    model.workspace_layout_rows = (1..=3)
+        .map(|workspace| WorkspaceLayoutRow {
+            workspace,
+            name: format!("Area {workspace}"),
+            layout: LayoutId::Floating,
+        })
+        .collect();
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Session));
+    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+        .expect("areas window appears");
+    std::thread::sleep(Duration::from_secs(3));
+    let pictures = common::uia::with_uia(window, |automation, root| {
+        // SAFETY: plain reads over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut rects = Vec::new();
+            let mut combo = None::<RECT>;
+            let mut label = None::<RECT>;
+            for i in 0..all.Length()? {
+                let e = all.GetElement(i)?;
+                let rect = e.CurrentBoundingRectangle()?;
+                if e.CurrentControlType()?.0 == 50020
+                    && e.CurrentName()? == "Active layout in Area 1"
+                    && rect.right > rect.left
+                {
+                    label = Some(rect);
+                }
+                if e.CurrentControlType()?.0 == COMBO_BOX
+                    && e.CurrentName()? == "Active layout in Area 1"
+                {
+                    combo = Some(rect);
+                }
+                // The picture of a card is an image named after its area.
+                if e.CurrentControlType()?.0 == 50006
+                    && e.CurrentName()?.display().to_string().starts_with("Area ")
+                    && rect.right > rect.left
+                {
+                    rects.push(rect);
+                }
+            }
+            Ok((rects, combo, label))
+        }
+    })
+    .expect("the page is read");
+    let (pictures, combo, label) = pictures;
+    assert!(
+        label.is_none(),
+        "the card's pop-up has no label beside it (a squeezed one wraps a letter a line): {label:?}"
+    );
+    assert!(combo.is_some(), "the first card has its layout pop-up");
+    let mut frame = RECT::default();
+    // SAFETY: `window` is live and `frame` a valid out-pointer.
+    unsafe { GetWindowRect(window, &raw mut frame) }.expect("window rectangle");
+    assert!(
+        pictures.len() >= 2,
+        "the board lays out its cards: {pictures:?}"
+    );
+    for rect in &pictures {
+        assert!(
+            rect.left >= frame.left && rect.right <= frame.right,
+            "a card picture {rect:?} is cut by the compact window {frame:?}"
+        );
+        // UI Automation reports the visible part of a clipped picture: a whole one is as wide
+        // as the card's least width (170 dip, less its padding).
+        // SAFETY: the window is live.
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+        let dip = f64::from(rect.right - rect.left) * 96.0 / f64::from(dpi);
+        assert!(
+            dip >= 140.0,
+            "a card picture {rect:?} is {dip} dip wide: clipped"
+        );
+    }
+}

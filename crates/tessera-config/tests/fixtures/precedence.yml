@@ -1,0 +1,8 @@
+# Only the keys the precedence test needs; every other key must fall back to
+# the built-in defaults.
+layouts:
+  - column
+window-margins: false
+window-margin-size: 12.0
+small-window-size: 300
+screen-padding-top: 20

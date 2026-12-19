@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Opening, navigating, leaving and closing the window and its pages.
+
+use super::*;
+
+impl WindowController {
+    pub(super) fn open(&mut self, page: Option<&str>, host: &mut dyn WindowHost) {
+        let fresh = !self.open;
+        if fresh {
+            // A window the reader closed opens fresh: on the opening page, search emptied.
+            if self.phase.take_stale() {
+                self.shell.reopen();
+            }
+            self.search.clear();
+            self.focus = None;
+            self.open = true;
+        }
+        if let Some(slug) = page {
+            self.shell.open_page(slug);
+        }
+        host.apply(WindowCommand::Present);
+        if fresh || page.is_some() {
+            self.show_current(host);
+        }
+    }
+
+    pub(super) fn dismiss_dialog(&mut self) {
+        if let Some(dialogs) = &mut self.dialogs
+            && let Some(generation) = dialogs.generation()
+        {
+            dialogs.dismiss(generation);
+        }
+    }
+
+    pub(super) fn closed(&mut self) {
+        self.open = false;
+        self.page_sheet = false;
+        self.questions.clear();
+        self.dismiss_dialog();
+        self.retext_pending = false;
+        self.phase = WindowPhase::Stale;
+        self.leave_page();
+        self.page = None;
+        self.left.clear();
+        self.page_toast = None;
+        self.copying = None;
+        self.pending_open = None;
+        self.pending_folder = None;
+        if self.toast.take().is_some() {
+            self.notices.borrow_mut().expire();
+        }
+    }
+
+    pub(super) fn navigate(&mut self, section: SectionId, host: &mut dyn WindowHost) {
+        self.shell.select(section);
+        self.show_current(host);
+    }
+
+    /// Tells the page shown that it goes away, so it ends what it armed outside itself.
+    pub(super) fn leave_page(&mut self) {
+        self.invalidate_folder_choice();
+        if let Some(page) = self.page.as_deref_mut() {
+            page.leave();
+        }
+    }
+
+    pub(super) fn invalidate_folder_choice(&mut self) {
+        if let Some((_, action)) = &mut self.pending_folder {
+            *action = None;
+        }
+    }
+
+    pub(super) fn reopen_page(&mut self) {
+        self.leave_page();
+        self.pending_open = None;
+        self.page_toast = None;
+        if std::mem::take(&mut self.page_sheet) {
+            self.phase.sheet_closed();
+        }
+        let shown = self.shell.shown();
+        if let Some(page) = self.page.take().filter(|page| page.section() != shown) {
+            self.left.retain(|kept| kept.section() != page.section());
+            self.left.push(page);
+        }
+        self.page = if self.shell.permission_open() {
+            None
+        } else if let Some(at) = self.left.iter().position(|kept| kept.section() == shown) {
+            let mut page = self.left.swap_remove(at);
+            // The page shows the session as it is now; its drafts stay.
+            page.session_changed();
+            Some(page)
+        } else {
+            self.pages.as_ref().and_then(|pages| pages.open(shown).ok())
+        };
+    }
+
+    pub(super) fn show_current(&mut self, host: &mut dyn WindowHost) {
+        self.reopen_page();
+        if self.shell.permission_open() {
+            host.apply(WindowCommand::ShowPermissions);
+        } else {
+            host.apply(WindowCommand::Show(self.shell.shown()));
+        }
+        let row = self.shell.selected_nav_row();
+        self.focus = Some(row.clone());
+        host.apply(WindowCommand::Focus(row));
+    }
+
+    pub(super) fn with_page(
+        &mut self,
+        call: impl FnOnce(&mut (dyn PreferencesPage + 'static)) -> Vec<PageEffect>,
+    ) -> Vec<PageEffect> {
+        self.page.as_deref_mut().map(call).unwrap_or_default()
+    }
+
+    pub(super) fn retext(&mut self, host: &mut dyn WindowHost) {
+        // A left page speaks the old language: it opens anew when the reader comes back.
+        self.left.clear();
+        if !self
+            .page
+            .as_deref_mut()
+            .is_some_and(|page| page.retext(&self.localizer))
+        {
+            self.reopen_page();
+        }
+        host.apply(WindowCommand::Retext);
+        if let Some(node) = self.focus.clone() {
+            host.apply(WindowCommand::Focus(node));
+        }
+    }
+}

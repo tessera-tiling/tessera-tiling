@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Groups of rows: their header, footer, frame and card.
+
+use super::*;
+
+impl Painter<'_, '_> {
+    pub(super) fn group(&self, node: &TreeNode) -> View {
+        // A topology selector is the canvas. Painting the chips as a
+        // row as well would be a second set of monitor tabs.
+        if let Some(selector) = paint::monitor_paint(node) {
+            return self.monitor_selector(node, &selector);
+        }
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let hints = container_hints(node, self.compact, &drawn);
+        if frames_rows(node, self.in_card.get(), hints.axis) {
+            return self.framed_group(node);
+        }
+        let axis = hints.axis;
+        let show_title = node.text.is_some()
+            && (matches!(node.kind, NodeKind::Page)
+                || matches!(node.look, Look::Headed | Look::FormHeading)
+                || node.kind == NodeKind::Group
+                    && (node.heading.is_some()
+                        || node
+                            .children
+                            .iter()
+                            .any(|child| child.kind == NodeKind::Radio)));
+        let orientation = match axis {
+            Axis::Horizontal
+                if !(show_title && hints.grid.is_some())
+                    && !paint::is_lone_part(node, axis, self.compact) =>
+            {
+                Orientation::Horizontal
+            }
+            _ => Orientation::Vertical,
+        };
+        let mut views = Vec::new();
+        if show_title {
+            let title = if matches!(node.kind, NodeKind::Page) {
+                self.page_title(node)
+            } else {
+                self.group_heading(node)
+            };
+            views.push(KeyedView::new("heading", title));
+        } else if paint::is_titled_row(node) {
+            // The title of the row at the weight the row declares; its children trail it.
+            let title = self.heading_text(
+                node,
+                Win32Translation::FONT_PIXELS,
+                self.child_hint(node).weight,
+            );
+            views.push(KeyedView::new("heading", title));
+        }
+        match self.container_hint(node).grid {
+            // `repeat(auto-fit, minmax(min, 1fr))` in the compact form: the cards wrap to the
+            // width the window has instead of standing in one clipped strip.
+            // shortcut: two star columns, what the 430 px compact window fits at the card's 170 px
+            // least width; upgrade to a width-driven count when the compact form widens.
+            Some((_, u32::MAX)) if self.compact && node.children.len() > 1 => {
+                let gap = self.gap(node);
+                let drawn = DrawnValues::for_design(Design::Windows);
+                // The compact window's content width: its narrowest width less the page sides.
+                let room = f64::from(
+                    WindowSpec::PREFERENCES
+                        .tight_width()
+                        .saturating_sub(2 * drawn.page_padding_compact),
+                );
+                let kids: Vec<&TreeNode> = node
+                    .children
+                    .iter()
+                    .filter(|child| {
+                        shown(child, self.compact)
+                            && !paint::is_consumed_description(child, &node.children)
+                    })
+                    .collect();
+                for (line, pair) in kids.chunks(2).enumerate() {
+                    let cells: Vec<KeyedView> = pair
+                        .iter()
+                        .enumerate()
+                        .map(|(column, child)| {
+                            KeyedView::new(
+                                child.id.to_string(),
+                                Border::new()
+                                    .grid_column(column as i32)
+                                    .content(self.member(child, &node.children)),
+                            )
+                        })
+                        .collect();
+                    views.push(KeyedView::new(
+                        format!("line-{line}"),
+                        Grid::new()
+                            .max_width(room)
+                            .horizontal_alignment(HorizontalAlignment::Left)
+                            .columns([GridLength::Star(1.0), GridLength::Star(1.0)])
+                            .column_spacing(gap)
+                            .keyed_children(cells),
+                    ));
+                }
+            }
+            Some((_, columns)) if columns > 1 && node.children.len() > 1 => {
+                let lines = node.children.chunks(columns as usize).enumerate();
+                for (line, chunk) in lines {
+                    let cells: Vec<KeyedView> = chunk
+                        .iter()
+                        .filter(|child| {
+                            shown(child, self.compact)
+                                && !paint::is_consumed_description(child, &node.children)
+                        })
+                        .map(|child| {
+                            KeyedView::new(child.id.to_string(), self.member(child, &node.children))
+                        })
+                        .collect();
+                    views.push(KeyedView::new(
+                        format!("line-{line}"),
+                        StackPanel::new()
+                            .orientation(Orientation::Horizontal)
+                            .spacing(self.gap(node))
+                            .keyed_children(cells),
+                    ));
+                }
+            }
+            _ if hints.wrap && axis == Axis::Horizontal => {
+                // Use core wrap policy; measured text widths remain provider-specific.
+                let kids: Vec<&TreeNode> = node
+                    .children
+                    .iter()
+                    .filter(|child| {
+                        shown(child, self.compact)
+                            && !paint::is_consumed_description(child, &node.children)
+                    })
+                    .collect();
+                let gap = self.table.spacing(hints.gap.unwrap_or(Spacing::Tight));
+                let compact_wrap = self.compact && self.child_hint(node).compact == Compact::Wrap;
+                let available = if compact_wrap {
+                    WindowSpec::PREFERENCES
+                        .narrow_width()
+                        .saturating_sub(2 * drawn.page_padding_compact)
+                } else {
+                    self.table.metric(Measure::PageColumnMaxWidth)
+                };
+                let room = available.saturating_sub(
+                    2 * self
+                        .table
+                        .spacing(self.container_hint(node).pad_name.unwrap_or(Spacing::Tight)),
+                );
+                let widths: Vec<u32> = kids
+                    .iter()
+                    .map(|child| match self.child_hint(child).size {
+                        // A field that fills or spans the compact wrapping line asks for the whole line.
+                        SizeRule::Fill => room,
+                        _ if compact_wrap && self.child_hint(child).own_line => room,
+                        _ if child.kind == NodeKind::Radio => {
+                            chip_width(&self.text(child))
+                                + self.table.metric(Measure::RadioTitleInset)
+                        }
+                        _ => chip_width(&self.text(child)),
+                    })
+                    .collect();
+                let lines = flow_lines(
+                    &widths,
+                    room,
+                    |_| gap,
+                    |index| self.child_hint(kids[index]).keeps_with_previous,
+                );
+                for (line, run) in lines.into_iter().enumerate() {
+                    if let [only] = &kids[run.clone()]
+                        && matches!(self.child_hint(only).size, SizeRule::Fill)
+                    {
+                        views.push(KeyedView::new(
+                            format!("line-{line}"),
+                            self.member(only, &node.children),
+                        ));
+                        continue;
+                    }
+                    let run = &kids[run];
+                    // A field shares its line with the pick list in equal columns (`.app-line`).
+                    if run.iter().any(|child| child.kind == NodeKind::TextField) {
+                        let columns = run.iter().map(|child| match child.kind {
+                            NodeKind::TextField | NodeKind::Choice => GridLength::Star(1.0),
+                            _ => GridLength::Auto,
+                        });
+                        let cells: Vec<KeyedView> = run
+                            .iter()
+                            .enumerate()
+                            .map(|(column, child)| {
+                                let view = if child.kind == NodeKind::Choice {
+                                    self.control(child)
+                                } else {
+                                    self.member(child, &node.children)
+                                };
+                                KeyedView::new(
+                                    child.id.to_string(),
+                                    Border::new()
+                                        .grid_column(column as i32)
+                                        .vertical_alignment(VerticalAlignment::Center)
+                                        .content(view),
+                                )
+                            })
+                            .collect();
+                        views.push(KeyedView::new(
+                            format!("line-{line}"),
+                            Grid::new()
+                                .columns(columns)
+                                .column_spacing(f64::from(gap))
+                                .keyed_children(cells),
+                        ));
+                        continue;
+                    }
+                    let cells: Vec<KeyedView> = run
+                        .iter()
+                        .map(|child| {
+                            KeyedView::new(child.id.to_string(), self.member(child, &node.children))
+                        })
+                        .collect();
+                    views.push(KeyedView::new(
+                        format!("line-{line}"),
+                        StackPanel::new()
+                            .orientation(Orientation::Horizontal)
+                            .spacing(f64::from(gap))
+                            .keyed_children(cells),
+                    ));
+                }
+                return StackPanel::new()
+                    .orientation(Orientation::Vertical)
+                    .spacing(f64::from(gap))
+                    .keyed_children(views)
+                    .into();
+            }
+            _ if hints.shares
+                && axis == Axis::Horizontal
+                && node.children.iter().any(takes_the_room) =>
+            {
+                // A stack offers its children unbounded width, so a picture beside a column
+                // would run past the page. A grid shares what the page has: a part that
+                // fills takes a star column, the rest what they need.
+                let kids: Vec<&TreeNode> = node
+                    .children
+                    .iter()
+                    .filter(|child| {
+                        shown(child, self.compact)
+                            && !paint::is_consumed_description(child, &node.children)
+                    })
+                    .collect();
+                let columns = kids.iter().map(|child| {
+                    if takes_the_room(child) {
+                        GridLength::Star(1.0)
+                    } else {
+                        GridLength::Auto
+                    }
+                });
+                let cells: Vec<KeyedView> = kids
+                    .iter()
+                    .enumerate()
+                    .map(|(column, child)| {
+                        KeyedView::new(
+                            child.id.to_string(),
+                            Border::new()
+                                .grid_column(column as i32)
+                                .vertical_alignment(cross_vertical(
+                                    hints.align,
+                                    self.child_hint(child).form_span,
+                                ))
+                                .content(self.member(child, &node.children)),
+                        )
+                    })
+                    .collect();
+                return Grid::new()
+                    .columns(columns)
+                    .column_spacing(self.gap(node))
+                    .keyed_children(cells)
+                    .into();
+            }
+            _ if let Some(end) = paint::end_run(node, axis) => {
+                // The run of buttons stands against the end of the line; what comes before
+                // it takes the rest of the line.
+                let before = node.children[..end]
+                    .iter()
+                    .filter(|child| {
+                        shown(child, self.compact)
+                            && !paint::is_consumed_description(child, &node.children)
+                    })
+                    .count();
+                let mut lead = self.aligned_children(node, axis, hints.align);
+                let trail = lead.split_off(before);
+                views.extend(lead);
+                let gap = self.gap(node);
+                return Grid::new()
+                    .columns([GridLength::Star(1.0), GridLength::Auto])
+                    .column_spacing(gap)
+                    .keyed_children([
+                        KeyedView::new(
+                            "lead",
+                            StackPanel::new()
+                                .orientation(Orientation::Horizontal)
+                                .spacing(gap)
+                                .keyed_children(views),
+                        ),
+                        KeyedView::new(
+                            "end",
+                            Border::new().grid_column(1).content(
+                                StackPanel::new()
+                                    .orientation(Orientation::Horizontal)
+                                    .spacing(gap)
+                                    .keyed_children(trail),
+                            ),
+                        ),
+                    ])
+                    .into();
+            }
+            _ => views.extend(self.aligned_children(node, axis, hints.align)),
+        }
+        StackPanel::new()
+            .orientation(orientation)
+            .spacing(self.gap(node))
+            .keyed_children(views)
+            .into()
+    }
+
+    /// The header line under the native title bar: the status line and the switch in core
+    /// order, packed at the end of the line when the header trails. The switch keeps its own
+    /// name for assistive technology; the line beside it is the only visible text.
+    pub(super) fn header(&self, node: &TreeNode) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let hints = container_hints(node, self.compact, &drawn);
+        let row = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(self.gap(node))
+            .keyed_children(node.children.iter().map(|child| {
+                KeyedView::new(
+                    child.id.to_string(),
+                    Border::new()
+                        .vertical_alignment(cross_vertical(
+                            hints.align,
+                            self.child_hint(child).form_span,
+                        ))
+                        .content(self.part(child)),
+                )
+            }));
+        Border::new()
+            .padding(Thickness::uniform(self.padding(node)))
+            .horizontal_alignment(if hints.trail {
+                HorizontalAlignment::Right
+            } else {
+                HorizontalAlignment::Left
+            })
+            .content(row)
+            .into()
+    }
+
+    /// The footer of a surface: a rule across its top, its reason and buttons under it.
+    pub(super) fn footer(&self, node: &TreeNode) -> View {
+        Border::new()
+            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_brush(ThemeBrush::CardStroke)
+            .content(self.group(node))
+            .into()
+    }
+
+    pub(super) fn in_card_group(&self, node: &TreeNode) -> View {
+        let outer = self.in_card.replace(true);
+        let view = self.group(node);
+        self.in_card.set(outer);
+        view
+    }
+
+    /// `.group`: the title over the rows, each row a card of its own (`.list > .row`).
+    pub(super) fn framed_group(&self, node: &TreeNode) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        // The core's flush card of rows is the `.list`: its rows are the cards, not the card.
+        let members: Vec<&TreeNode> = node
+            .children
+            .iter()
+            .flat_map(|child| {
+                if is_row_list(child) {
+                    child.children.iter().collect()
+                } else {
+                    vec![child]
+                }
+            })
+            .collect();
+        let siblings: Vec<TreeNode> = members.iter().map(|child| (*child).clone()).collect();
+        let rows: Vec<KeyedView> = siblings
+            .iter()
+            .filter(|child| {
+                shown(child, self.compact) && !paint::is_consumed_description(child, &siblings)
+            })
+            .map(|child| {
+                let view = self.member(child, &siblings);
+                let view: View = if is_row_card(child.kind) {
+                    self.chrome(Border::new().content(view), true)
+                } else {
+                    view
+                };
+                KeyedView::new(child.id.to_string(), view)
+            })
+            .collect();
+        StackPanel::new()
+            .spacing(f64::from(drawn.group_heading_gap))
+            .keyed_children([
+                KeyedView::new("heading", self.group_heading(node)),
+                KeyedView::new(
+                    "rows",
+                    StackPanel::new()
+                        .spacing(self.gap(node))
+                        .keyed_children(rows),
+                ),
+            ])
+            .into()
+    }
+
+    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
+    /// boxed rows and framed groups.
+    /// A list the reader reorders: its rows are the items of a native `ListView` that drags
+    /// them, and a drop goes back to the core as the place a row left and the place it landed.
+    /// The children that are no row (the row that adds one) stay under the list, in place.
+    pub(super) fn reorderable_list(&self, node: &TreeNode) -> View {
+        let (rows, rest): (Vec<&TreeNode>, Vec<&TreeNode>) = node
+            .children
+            .iter()
+            .filter(|child| {
+                shown(child, self.compact) && !paint::is_consumed_description(child, &node.children)
+            })
+            .partition(|child| child.kind == NodeKind::ListRow);
+        let before: Vec<Key> = rows
+            .iter()
+            .map(|row| Key::from(row.id.to_string()))
+            .collect();
+        let sender = self.context.sender();
+        let list = ListView::new()
+            .automation_name(self.spoken(node))
+            .selection_mode(ListViewSelectionMode::None)
+            .can_drag_items(true)
+            .can_reorder_items(true)
+            .allow_drop(true)
+            .items(rows.iter().map(|row| {
+                DataItem::new(row.id.to_string(), self.spoken(row))
+                    .content(self.member(row, &node.children))
+            }))
+            .on_reordered(move |after: Vec<Key>| {
+                if let Some((from, to)) = dragged(&before, &after) {
+                    let _ = sender.send(Message::Reorder(from, to));
+                }
+            });
+        let mut views = vec![KeyedView::new("rows", list)];
+        views.extend(
+            rest.into_iter().map(|child| {
+                KeyedView::new(child.id.to_string(), self.member(child, &node.children))
+            }),
+        );
+        let frame = self.card_frame(Border::new());
+        // shortcut: the `ListView` binding reports no focused item, so Alt + an arrow moves the
+        // shown row (the one a press picks); track the focused item once the binding exposes it.
+        let frame = match rows
+            .iter()
+            .find(|row| row.state == NodeState::Checked(true))
+        {
+            Some(shown_row) => {
+                let id = shown_row.id.clone();
+                let sender = self.context.sender();
+                frame.on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
+                    let mods = ChordMods {
+                        control: info.modifiers.contains(InputModifiers::CONTROL),
+                        alt: info.modifiers.contains(InputModifiers::ALT)
+                            || info.status.is_menu_down,
+                        shift: info.modifiers.contains(InputModifiers::SHIFT),
+                        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
+                    };
+                    order_arrow(info.key.0, mods)
+                        .is_some_and(|arrow| sender.send(Message::Order(id.clone(), arrow)))
+                }))
+            }
+            None => frame,
+        };
+        frame
+            .content(StackPanel::new().keyed_children(views))
+            .into()
+    }
+
+    pub(super) fn card_frame(&self, row: Border) -> Border {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
+            .border_brush(ThemeBrush::CardStroke)
+            .background(ThemeBrush::CardBackground)
+            .corner_radius(f64::from(drawn.card.radius))
+    }
+
+    /// The card of a row: the drawn border, fill, radius and the height of one row.
+    pub(super) fn chrome(&self, row: Border, full: bool) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let sides = Thickness::new(
+            f64::from(drawn.card.padding_inline),
+            f64::from(drawn.card.padding_block),
+            f64::from(drawn.card.padding_inline),
+            f64::from(drawn.card.padding_block),
+        );
+        let row = row.padding(sides);
+        if !full {
+            return row.into();
+        }
+        self.card_frame(row)
+            .min_height(f64::from(self.table.metric(Measure::SingleRowHeight)))
+            .into()
+    }
+}

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A state-based double of the custom-layout port: fixed scripts, evaluations
+//! that start and never finish.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use tessera_app::{
+    ActiveCustomLayout, AppError, CustomLayoutPort, FinishedLayoutJob, LayoutWaker, message_ids,
+};
+use tessera_backend::BackendEvent;
+use tessera_core::{Effect, OutputId, Session};
+use tessera_i18n::Localizer;
+
+/// Custom layouts whose scripts are given up front, keyed by name. An
+/// evaluation it starts stays in flight until [`CustomLayoutPort::clear_pending`]
+/// or a new activation drops it.
+#[derive(Default)]
+pub struct FakeCustomLayouts {
+    scripts: BTreeMap<String, String>,
+    layouts: BTreeMap<String, ActiveCustomLayout>,
+    in_flight: Vec<OutputId>,
+    waking: bool,
+}
+
+impl FakeCustomLayouts {
+    /// Offers one script per `(key, source)`.
+    pub fn with_scripts(scripts: &[(&str, &str)]) -> Self {
+        Self {
+            scripts: scripts
+                .iter()
+                .map(|(key, source)| ((*key).to_owned(), (*source).to_owned()))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Announces its finished evaluations itself, as an engine given a waker does.
+    pub fn waking(self) -> Self {
+        Self {
+            waking: true,
+            ..self
+        }
+    }
+}
+
+impl CustomLayoutPort for FakeCustomLayouts {
+    fn discover(&mut self, _directory: &Path, _localizer: &Localizer) -> Option<String> {
+        None
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.scripts.keys().cloned().collect()
+    }
+
+    fn has_script(&self, key: &str) -> bool {
+        self.scripts.contains_key(key)
+    }
+
+    fn load(&self, key: &str, _localizer: &Localizer) -> Result<ActiveCustomLayout, AppError> {
+        self.scripts
+            .get(key)
+            .map(|source| ActiveCustomLayout::new(key, source))
+            .ok_or_else(|| AppError::new(message_ids::COMMAND_UNAVAILABLE))
+    }
+
+    fn activate(&mut self, layout: ActiveCustomLayout) {
+        self.layouts.insert(layout.key.clone(), layout);
+        self.in_flight.clear();
+    }
+
+    fn layout(&self, key: &str) -> Option<&ActiveCustomLayout> {
+        self.layouts.get(key)
+    }
+
+    fn layout_mut(&mut self, key: &str) -> Option<&mut ActiveCustomLayout> {
+        self.layouts.get_mut(key)
+    }
+
+    fn set_waker(&mut self, _waker: LayoutWaker) {
+        self.waking = true;
+        self.in_flight.clear();
+    }
+
+    fn has_waker(&self) -> bool {
+        self.waking
+    }
+
+    fn wait_finished(&self, _timeout: Duration) -> bool {
+        false
+    }
+
+    fn clear_pending(&mut self) {
+        self.in_flight.clear();
+    }
+
+    fn pending_jobs(&self) -> usize {
+        self.in_flight.len()
+    }
+
+    fn job_in_flight(&self, output: OutputId) -> bool {
+        self.in_flight.contains(&output)
+    }
+
+    fn has_stateful_job(&self) -> bool {
+        false
+    }
+
+    fn has_changes(&self) -> bool {
+        false
+    }
+
+    fn retile_again(&mut self, _output: OutputId) {}
+
+    fn defer(&mut self, _output: Option<OutputId>, _effect: Effect) {}
+
+    fn window_ids(&self, _session: &Session, _output: OutputId) -> Result<Vec<String>, AppError> {
+        Ok(Vec::new())
+    }
+
+    fn start_geometry(
+        &mut self,
+        _layout: ActiveCustomLayout,
+        output: OutputId,
+        _session: &Session,
+        _deliver: bool,
+    ) -> Result<(), AppError> {
+        self.in_flight.push(output);
+        Ok(())
+    }
+
+    fn start_command(
+        &mut self,
+        _layout: ActiveCustomLayout,
+        output: OutputId,
+        _command: &str,
+        _session: &Session,
+    ) -> Result<(), AppError> {
+        self.in_flight.push(output);
+        Ok(())
+    }
+
+    fn next_finished(
+        &mut self,
+        _cursor: &mut usize,
+        _localizer: &Localizer,
+    ) -> Option<FinishedLayoutJob> {
+        None
+    }
+
+    fn queue_changes(&mut self, _custom_active: bool, _events: &[BackendEvent]) {}
+}

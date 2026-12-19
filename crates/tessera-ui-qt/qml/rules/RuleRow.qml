@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// RuleRow.qml
+// One rule of either list of the Rules page: its sentence with its chips, then its buttons
+// and its switch. The card the row sits in, the values of the page and the controller that
+// changes the rule are the ones the page hands over; the row draws the nodes it is given and
+// tells the controller what the reader did to one.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+
+Item {
+    id: line
+    required property var modelData
+    required property int index
+    required property string group
+    // The values the page drew the card with, and the compact form of the window.
+    required property var drawn
+    required property bool compact
+    // The controller that changes the rule.
+    required property var controller
+
+    readonly property var controlsNode: Ui.part(modelData, "controls")
+    readonly property var earlier: Ui.part(controlsNode, "move-earlier") ?? Ui.part(modelData, "move-earlier")
+    readonly property var later: Ui.part(controlsNode, "move-later") ?? Ui.part(modelData, "move-later")
+    readonly property var enabledSwitch: Ui.part(controlsNode, "enabled") ?? Ui.part(modelData, "enabled")
+    readonly property var editButton: Ui.part(controlsNode, "edit") ?? Ui.part(modelData, "edit")
+    readonly property var removeButton: Ui.part(controlsNode, "remove") ?? Ui.part(modelData, "remove")
+
+    readonly property var copyGroup: Ui.part(modelData, "copy")
+    readonly property var wordsGroup: Ui.part(copyGroup, "words")
+    readonly property var whenGroup: Ui.part(wordsGroup, "when")
+    readonly property var appNode: Ui.part(whenGroup, "app")
+    readonly property var conditionNode: Ui.part(whenGroup, "condition")
+    readonly property var patternNode: Ui.part(whenGroup, "pattern")
+    readonly property var beforeNode: Ui.part(whenGroup, "before")
+    readonly property var afterNode: Ui.part(whenGroup, "after")
+    readonly property var arrowNode: Ui.part(wordsGroup, "arrow")
+    readonly property var effectNode: Ui.part(wordsGroup, "effect")
+    readonly property var tagNode: Ui.part(wordsGroup, "tag")
+    readonly property var iconNode: Ui.part(copyGroup, "icon")
+    readonly property var gripNode: Ui.part(copyGroup, "grip")
+    readonly property var chips: tagNode ? [tagNode] : Ui.parts(modelData, "chip")
+    readonly property string ruleText: {
+        if (appNode) {
+            let s = Ui.text(appNode);
+            if (conditionNode) {
+                // The catalog text already opens with the one " · "; only the space is the row's.
+                s += " " + Ui.text(conditionNode);
+            } else if (patternNode) {
+                if (beforeNode)
+                    s += " " + Ui.text(beforeNode);
+                s += " " + Ui.text(patternNode);
+                if (afterNode)
+                    s += " " + Ui.text(afterNode);
+            }
+            return s.trim();
+        }
+        return Ui.text(line.modelData);
+    }
+    readonly property string base: "rules-" + group + "-"
+    objectName: base + "line-" + index
+    Layout.fillWidth: true
+    // The row measures its content (47.25px); a wrapped sentence still grows it.
+    implicitHeight: grid.implicitHeight + 2 * pad
+    // The wide row is its 47.25px minimum with the content centred; the stacked row keeps its padding.
+    readonly property real pad: compact ? Translation.spacingRowPadV : 0
+
+    // the rows of one list are one card, drawn with the card values of tessera-ui.
+    CardSegment {
+        position: line.modelData.position
+        card: line.drawn ? line.drawn.card : null
+    }
+
+    // The row takes the row the reader drops on it: the dropped row lands here.
+    DropArea {
+        anchors.fill: parent
+        onDropped: drop => {
+            const dragged = drop.source;
+            if (!dragged || dragged === line || dragged.group !== line.group
+                || !dragged.earlier || !dragged.later)
+                return;
+            line.controller.moveOrderTo(dragged.index, line.index);
+        }
+    }
+
+    // Core declares both sequences and which move each arrow selects.
+    Shortcut {
+        enabled: line.earlier !== null && line.later !== null
+        sequence: line.controller.moveOrderUpShortcut()
+        context: Qt.WidgetWithChildrenShortcut
+        onActivated: line.controller.moveOrderUp(line.earlier.id, line.later.id)
+    }
+    Shortcut {
+        enabled: line.earlier !== null && line.later !== null
+        sequence: line.controller.moveOrderDownShortcut()
+        context: Qt.WidgetWithChildrenShortcut
+        onActivated: line.controller.moveOrderDown(line.earlier.id, line.later.id)
+    }
+
+    // One pill of a row: the mark of a regular expression and what the rule does (tinted).
+    component RulePill: Rectangle {
+        id: pill
+        property alias text: pillLabel.text
+        property color tone: Ui.textColor
+        property bool tinted: false
+        // The glyph the core's symbol of the chip maps to; a chip without one draws its text.
+        property string glyph: ""
+        readonly property var chip: line.drawn ? line.drawn.chip : null
+        radius: height / 2
+        color: tinted ? Qt.alpha(tone, Translation.opacityPillOutline) : "transparent"
+            border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
+        border.color: Qt.alpha(tone, Translation.opacityDescription)
+            implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
+            implicitHeight: glyph !== "" ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)
+        Accessible.ignored: true
+
+        Kirigami.Icon {
+            visible: pill.glyph !== ""
+            anchors.fill: parent
+            source: pill.glyph
+            isMask: true
+            color: Ui.mutedText
+            Accessible.ignored: true
+        }
+        QQC2.Label {
+            id: pillLabel
+            visible: pill.glyph === ""
+            anchors.centerIn: parent
+            font.pointSize: pill.tinted ? Translation.fontPointSizeEffect : Translation.fontPointSizeTag
+            font.weight: Font.Medium
+            color: pill.tone
+            Accessible.ignored: true
+        }
+    }
+
+    GridLayout {
+        id: grid
+        objectName: line.base + "grid-" + line.index
+        anchors.fill: parent
+        anchors.leftMargin: line.drawn ? line.drawn.card.paddingInline : 0
+        anchors.rightMargin: line.drawn ? line.drawn.card.paddingInline : 0
+        anchors.topMargin: line.pad
+        anchors.bottomMargin: line.pad
+        // The row stacks in the compact form when the node declares its stack.
+        columns: line.compact && line.modelData.stack ? 1 : 2
+        columnSpacing: Translation.spacingTight
+        rowSpacing: Translation.spacingTight
+
+        // The rule as one sentence, which the screen reader reads and the tests read back; a
+        // rule that is off stays listed, dimmed.
+        QQC2.ItemDelegate {
+            id: sentence
+            objectName: line.base + "row-" + line.index
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            padding: 0
+            // The card segment behind is the row's surface; the delegate's own fill would cover it.
+            background: null
+            focusPolicy: Qt.StrongFocus
+            // The sequences the core declares, also when a key event reaches the row itself (no
+            // shortcut map in between): the same moves, by the same sequences.
+            Keys.onPressed: event => {
+                if (line.earlier === null || line.later === null)
+                    return;
+                const arrow = event.key === Qt.Key_Up ? "Up" : event.key === Qt.Key_Down ? "Down" : "";
+                if (arrow === "")
+                    return;
+                const held = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "")
+                    + (event.modifiers & Qt.ShiftModifier ? "Shift+" : "")
+                    + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
+                    + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
+                if (held === line.controller.moveOrderUpShortcut()) {
+                    line.controller.moveOrderUp(line.earlier.id, line.later.id);
+                    event.accepted = true;
+                } else if (held === line.controller.moveOrderDownShortcut()) {
+                    line.controller.moveOrderDown(line.earlier.id, line.later.id);
+                    event.accepted = true;
+                }
+            }
+            readonly property string nodeId: line.modelData.id
+            opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
+            Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
+            readonly property string accessibleLabel: Accessible.name
+            contentItem: RowLayout {
+                spacing: Translation.spacingRowPadH
+
+                // The handle and the place of an area rule.
+                Item {
+                    visible: line.gripNode !== null
+                    Layout.preferredWidth: Translation.iconSmall
+                    Layout.preferredHeight: Translation.iconSmall
+                    Kirigami.Icon {
+                        id: grip
+                        objectName: line.base + "grip-" + line.index
+                        // Sized, not anchored: the drag moves the grip and resets it home after.
+                        width: parent.width
+                        height: parent.height
+                        source: Ui.symbol(line.gripNode ? line.gripNode.symbol : "")
+                        // A theme without the Breeze handle draws the freedesktop one, not a blank.
+                        fallback: Ui.symbol("gripfallback")
+                        isMask: true
+                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                        Accessible.ignored: true
+                        // The drag is driven here, not bound: the move happens only on Drag.drop().
+                        Drag.source: line
+                        Drag.hotSpot.x: width / 2
+                        Drag.hotSpot.y: height / 2
+                        DragHandler {
+                            onActiveChanged: {
+                                if (active) {
+                                    grip.Drag.active = true;
+                                } else {
+                                    grip.Drag.drop();
+                                    grip.Drag.active = false;
+                                    Qt.callLater(() => {
+                                        if (grip) {
+                                            grip.x = 0;
+                                            grip.y = 0;
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                QQC2.Label {
+                    objectName: line.base + "place-" + line.index
+                    visible: line.gripNode !== null
+                    Layout.preferredWidth: Translation.measureOrdinalWidth
+                    horizontalAlignment: Text.AlignHCenter
+                    font.weight: Font.DemiBold
+                    color: Ui.mutedText
+                    text: Ui.text(Ui.part(line.gripNode, "place"))
+                    Accessible.ignored: true
+                }
+                // The glyph of the application's kind on a tinted tile.
+                Rectangle {
+                    objectName: line.base + "tile-" + line.index
+                    visible: line.iconNode !== null
+                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.spacingTight
+                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.spacingTight
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: Translation.measureControlRadius
+                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
+                    Accessible.ignored: true
+
+                    Kirigami.Icon {
+                        objectName: line.base + "icon-" + line.index
+                        anchors.centerIn: parent
+                        source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
+                        isMask: true
+                        color: Ui.accentColor
+                        width: Translation.iconSmall
+                        height: Translation.iconSmall
+                        Accessible.ignored: true
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Translation.spacingTight
+
+                    QQC2.Label {
+                        objectName: line.base + "app-" + line.index
+                        visible: line.appNode !== null
+                        width: Math.min(implicitWidth, parent.width)
+                        wrapMode: Text.Wrap
+                        font.weight: Font.DemiBold
+                        text: Ui.text(line.appNode)
+                        Accessible.ignored: true
+                    }
+                    // What the rule reaches: the catalog text opens with the one " · ".
+                    QQC2.Label {
+                        objectName: line.base + "text-" + line.index
+                        readonly property string said: Ui.text(line.conditionNode ?? line.beforeNode)
+                        visible: said !== ""
+                        width: Math.min(implicitWidth, parent.width)
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: said
+                        Accessible.ignored: true
+                    }
+                    QQC2.Label {
+                        objectName: line.base + "pattern-" + line.index
+                        visible: line.patternNode !== null
+                        width: Math.min(implicitWidth, parent.width)
+                        wrapMode: Text.WrapAnywhere
+                        font: Kirigami.Theme.fixedWidthFont
+                        text: Ui.text(line.patternNode)
+                        Accessible.ignored: true
+                    }
+                    QQC2.Label {
+                        objectName: line.base + "after-" + line.index
+                        visible: line.afterNode !== null
+                        color: Ui.mutedText
+                        text: Ui.text(line.afterNode)
+                        Accessible.ignored: true
+                    }
+                    Repeater {
+                        model: line.chips
+                        RulePill {
+                            required property var modelData
+                            objectName: line.base + "chip-" + (modelData.key || "regex") + "-" + line.index
+                            text: Ui.text(modelData) || modelData.accessibleName || ""
+                            glyph: Ui.symbol(modelData.symbol ?? "")
+                        }
+                    }
+                    QQC2.Label {
+                        visible: line.arrowNode !== null
+                        text: Ui.text(line.arrowNode)
+                        Accessible.ignored: true
+                    }
+                    RulePill {
+                        objectName: line.base + "effect-" + line.index
+                        visible: line.effectNode !== null
+                        tinted: true
+                        tone: Kirigami.Theme.positiveTextColor
+                        text: Ui.text(line.effectNode)
+                    }
+                }
+            }
+        }
+
+        // The order, the switch, the editor and the removal: one column at the end of every row.
+        RowLayout {
+            id: controls
+            Layout.alignment: line.compact ? Qt.AlignLeft : Qt.AlignRight
+            Layout.leftMargin: line.compact && line.controlsNode && line.controlsNode.pad ? Ui.space(line.controlsNode.pad) : 0
+            spacing: Ui.space(line.controlsNode ? line.controlsNode.gap : "tight")
+
+            QQC2.ToolButton {
+                objectName: line.base + "move-earlier-" + line.index
+                visible: line.earlier !== null
+                Layout.preferredWidth: Translation.controlRegular
+                Layout.preferredHeight: Translation.measureControlHeight
+                enabled: line.earlier ? line.earlier.enabled : false
+                readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
+                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
+                icon.name: Ui.symbol(line.earlier ? line.earlier.symbol : "")
+                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                display: QQC2.AbstractButton.IconOnly
+                text: Ui.text(line.earlier)
+                Accessible.name: readerName
+                QQC2.ToolTip.text: readerName
+                QQC2.ToolTip.visible: hovered
+                onClicked: line.controller.press(line.earlier.id)
+            }
+            QQC2.ToolButton {
+                objectName: line.base + "move-later-" + line.index
+                visible: line.later !== null
+                Layout.preferredWidth: Translation.controlRegular
+                Layout.preferredHeight: Translation.measureControlHeight
+                enabled: line.later ? line.later.enabled : false
+                readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
+                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
+                icon.name: Ui.symbol(line.later ? line.later.symbol : "")
+                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                display: QQC2.AbstractButton.IconOnly
+                text: Ui.text(line.later)
+                Accessible.name: readerName
+                QQC2.ToolTip.text: readerName
+                QQC2.ToolTip.visible: hovered
+                onClicked: line.controller.press(line.later.id)
+            }
+            // A list with no order keeps the room of the two moves, so every switch stands in one column.
+            Item {
+                visible: line.earlier === null && !line.compact
+                Layout.preferredWidth: 2 * Translation.controlRegular + controls.spacing
+                Layout.preferredHeight: 1
+            }
+            PillSwitch {
+                id: enabledSwitchControl
+                objectName: line.base + "enabled-" + line.index
+                Layout.preferredWidth: Translation.measureSwitchWidth
+                Layout.preferredHeight: Translation.measureSwitchHeight
+                // One name per rule, so a screen reader tells the switches apart.
+                readonly property string enabledLabel: line.enabledSwitch && line.enabledSwitch.accessibleName ? line.enabledSwitch.accessibleName : Ui.text(line.enabledSwitch)
+                Accessible.name: enabledLabel
+                readonly property string accessibleLabel: Accessible.name
+                QQC2.ToolTip.text: enabledLabel
+                QQC2.ToolTip.visible: hovered
+                onCheckedChanged: {
+                    if (line.enabledSwitch && checked !== (line.enabledSwitch.checked === true))
+                        line.controller.toggle(line.enabledSwitch.id, checked);
+                    checked = Qt.binding(() => line.enabledSwitch && line.enabledSwitch.checked === true);
+                }
+                Binding on checked {
+                    value: line.enabledSwitch ? line.enabledSwitch.checked === true : false
+                    restoreMode: Binding.RestoreNone
+                }
+            }
+            QQC2.ToolButton {
+                objectName: line.base + "edit-" + line.index
+                readonly property string nodeId: line.editButton ? line.editButton.id : ""
+                // A rule written by hand is not the editor's to rewrite: the tree has no button for it.
+                visible: line.editButton !== null
+                Layout.preferredWidth: Translation.controlRegular
+                Layout.preferredHeight: Translation.measureControlHeight
+                readonly property string editLabel: Ui.text(line.editButton)
+                readonly property string readerName: line.editButton && line.editButton.accessibleName ? line.editButton.accessibleName : editLabel
+                icon.name: Ui.symbol(line.editButton ? line.editButton.symbol : "")
+                icon.color: Kirigami.Theme.textColor
+                display: QQC2.AbstractButton.IconOnly
+                text: editLabel
+                Accessible.name: readerName
+                QQC2.ToolTip.text: readerName
+                QQC2.ToolTip.visible: hovered
+                onClicked: line.controller.press(line.editButton.id)
+            }
+            QQC2.ToolButton {
+                objectName: line.base + "remove-" + line.index
+                Layout.preferredWidth: Translation.controlRegular
+                Layout.preferredHeight: Translation.measureControlHeight
+                readonly property string removeLabel: Ui.text(line.removeButton) || Ui.tr("ui-rules-remove")
+                // What a screen reader speaks: the sentence naming the rule, else the text.
+                readonly property string readerName: line.removeButton && line.removeButton.accessibleName ? line.removeButton.accessibleName : removeLabel
+                readonly property string accessibleLabel: Accessible.name
+                readonly property color inkColor: Ui.mutedText
+                icon.name: Ui.symbol(line.removeButton ? line.removeButton.symbol : "")
+                icon.color: inkColor
+                display: QQC2.AbstractButton.IconOnly
+                text: removeLabel
+                Accessible.name: readerName
+                QQC2.ToolTip.text: readerName
+                QQC2.ToolTip.visible: hovered
+                onClicked: line.controller.press(line.removeButton.id)
+            }
+        }
+    }
+}

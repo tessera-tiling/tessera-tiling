@@ -1,0 +1,674 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_config::{
+    AppConfig, MalformedExtension, RawValue, WORKSPACE_LAYOUTS_KEY, WorkspaceLayoutEntry,
+    load_config, save_config,
+};
+use tessera_core::layout::LayoutId;
+
+#[test]
+fn workspace_layouts_round_trip_and_preserve_unknown_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "mystery: {future: 7}\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert!(config.set_workspace_layout(2, LayoutId::Wide).unwrap());
+    assert!(!config.set_workspace_layout(2, LayoutId::Wide).unwrap());
+    save_config(&path, &config).unwrap();
+    let (loaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(loaded.workspace_layouts().get(&2), Some(&LayoutId::Wide));
+    assert!(
+        diagnostics
+            .iter()
+            .all(|d| d.field.as_deref() != Some(WORKSPACE_LAYOUTS_KEY))
+    );
+    assert!(std::fs::read_to_string(path).unwrap().contains("mystery"));
+}
+
+#[test]
+fn a_malformed_mapping_is_kept_and_left_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tessera-workspace-layouts: malformed\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert!(config.workspace_layouts().is_empty());
+    assert_eq!(
+        config.set_workspace_layout(1, LayoutId::Column),
+        Err(MalformedExtension {
+            key: WORKSPACE_LAYOUTS_KEY
+        })
+    );
+    assert!(config.workspace_layouts().is_empty());
+    save_config(&path, &config).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("tessera-workspace-layouts: malformed"),
+        "{text}"
+    );
+}
+
+#[test]
+fn reloading_the_saved_file_produces_no_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let mut config = AppConfig::default();
+    config.set_workspace_layout(1, LayoutId::Wide).unwrap();
+    save_config(&path, &config).unwrap();
+    let (loaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(loaded.workspace_layouts().get(&1), Some(&LayoutId::Wide));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn the_plain_layout_id_form_still_loads_and_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    // The form Tessera wrote before options existed: plain layout ids, quoted index keys.
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\": tall\n  \"2\": wide\n",
+    )
+    .unwrap();
+    let (mut config, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(config.workspace_layouts().get(&1), Some(&LayoutId::Tall));
+    assert_eq!(config.workspace_layouts().get(&2), Some(&LayoutId::Wide));
+    let entry = config.workspace_layout_entries()[&1];
+    assert_eq!(
+        entry,
+        WorkspaceLayoutEntry {
+            layout: LayoutId::Tall,
+            main_pane_ratio: None,
+            main_pane_count: None,
+        }
+    );
+    // Saving untouched entries keeps the plain form.
+    assert!(!config.set_workspace_layout(1, LayoutId::Tall).unwrap());
+    save_config(&path, &config).unwrap();
+    let (reloaded, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(reloaded.workspace_layouts(), config.workspace_layouts());
+    assert!(matches!(
+        reloaded.extra.get(WORKSPACE_LAYOUTS_KEY),
+        Some(RawValue::Mapping(entries)) if entries.values().all(|v| matches!(v, RawValue::String(_)))
+    ));
+}
+
+#[test]
+fn layout_options_round_trip_in_the_mapping_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "mystery: {future: 7}\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    let tuned = WorkspaceLayoutEntry {
+        layout: LayoutId::Wide,
+        main_pane_ratio: Some(0.65),
+        main_pane_count: Some(3),
+    };
+    assert!(config.set_workspace_layout_entry(4, tuned).unwrap());
+    assert!(!config.set_workspace_layout_entry(4, tuned).unwrap());
+    // Default options collapse to the plain layout id.
+    assert!(
+        config
+            .set_workspace_layout_entry(
+                5,
+                WorkspaceLayoutEntry {
+                    layout: LayoutId::Column,
+                    main_pane_ratio: Some(0.5),
+                    main_pane_count: Some(1),
+                }
+            )
+            .unwrap()
+    );
+    save_config(&path, &config).unwrap();
+    let (loaded, diagnostics) = load_config(&path).unwrap();
+    assert!(
+        diagnostics
+            .iter()
+            .all(|d| d.field.as_deref() != Some(WORKSPACE_LAYOUTS_KEY)),
+        "{diagnostics:?}"
+    );
+    let entries = loaded.workspace_layout_entries();
+    assert_eq!(entries[&4], tuned);
+    assert_eq!(entries[&5].layout, LayoutId::Column);
+    assert_eq!(entries[&5].main_pane_ratio, None);
+    assert_eq!(entries[&5].main_pane_count, None);
+    assert_eq!(loaded.workspace_layouts().get(&4), Some(&LayoutId::Wide));
+    assert!(std::fs::read_to_string(path).unwrap().contains("mystery"));
+}
+
+/// An edit must store the pane count the way a reload reads it back, so the
+/// session's copy equals the saved file's and an unchanged re-save is a no-op.
+#[test]
+fn an_edited_layout_entry_equals_the_config_reloaded_from_the_saved_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let mut config = AppConfig::default();
+    let tuned = WorkspaceLayoutEntry {
+        layout: LayoutId::Wide,
+        main_pane_ratio: Some(0.65),
+        main_pane_count: Some(3),
+    };
+    assert!(config.set_workspace_layout_entry(4, tuned).unwrap());
+    save_config(&path, &config).unwrap();
+
+    let (mut loaded, _) = load_config(&path).unwrap();
+
+    assert_eq!(loaded, config);
+    assert!(!loaded.set_workspace_layout_entry(4, tuned).unwrap());
+}
+
+#[test]
+fn changing_only_the_layout_keeps_the_stored_options() {
+    let mut config = AppConfig::default();
+    config
+        .set_workspace_layout_entry(
+            1,
+            WorkspaceLayoutEntry {
+                layout: LayoutId::Tall,
+                main_pane_ratio: Some(0.7),
+                main_pane_count: Some(2),
+            },
+        )
+        .unwrap();
+    assert!(config.set_workspace_layout(1, LayoutId::Wide).unwrap());
+    assert_eq!(
+        config.workspace_layout_entries()[&1],
+        WorkspaceLayoutEntry {
+            layout: LayoutId::Wide,
+            main_pane_ratio: Some(0.7),
+            main_pane_count: Some(2),
+        }
+    );
+}
+
+#[test]
+fn out_of_range_options_are_reported_and_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\": {layout: tall, main-pane-ratio: 7.0, main-pane-count: 0}\n",
+    )
+    .unwrap();
+    let (config, diagnostics) = load_config(&path).unwrap();
+    let entry = config.workspace_layout_entries()[&1];
+    assert_eq!(entry.layout, LayoutId::Tall);
+    assert_eq!(entry.main_pane_ratio, None);
+    assert_eq!(entry.main_pane_count, None);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.field.as_deref() == Some(WORKSPACE_LAYOUTS_KEY)),
+        "{diagnostics:?}"
+    );
+}
+
+const MIXED_FORMS: &str = "tessera-workspace-layouts:
+  \"0\": tall
+  \"1\": {layout: wide, main-pane-ratio: 0.6, future: 1}
+  \"2\":
+    layout: tall
+    outputs:
+      HDMI-1: column
+      DP-1: {layout: wide, main-pane-ratio: 0.7, main-pane-count: 2, glow: on}
+";
+
+/// The fields of `MIXED_FORMS` this build does not read: named, never dropped.
+const MIXED_FORMS_UNSUPPORTED: [&str; 2] = [
+    "tessera-workspace-layouts[1].future",
+    "tessera-workspace-layouts[2].outputs.DP-1.glow",
+];
+
+fn unsupported_fields(diagnostics: &[tessera_config::ConfigDiagnostic]) -> Vec<&str> {
+    diagnostics
+        .iter()
+        .inspect(|d| assert_eq!(d.code, "error-config-unsupported-key", "{d:?}"))
+        .filter_map(|d| d.field.as_deref())
+        .collect()
+}
+
+#[test]
+fn per_output_entries_round_trip_next_to_both_older_forms() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, MIXED_FORMS).unwrap();
+    let (config, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(unsupported_fields(&diagnostics), MIXED_FORMS_UNSUPPORTED);
+
+    let entries = config.workspace_layout_entries();
+    assert_eq!(entries[&0].layout, LayoutId::Tall);
+    assert_eq!(entries[&1].layout, LayoutId::Wide);
+    assert_eq!(entries[&1].main_pane_ratio, Some(0.6));
+    assert_eq!(entries[&2].layout, LayoutId::Tall);
+    assert!(config.workspace_output_layout_entries(0).is_empty());
+    assert!(config.workspace_output_layout_entries(1).is_empty());
+    let outputs = config.workspace_output_layout_entries(2);
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(
+        outputs["HDMI-1"],
+        WorkspaceLayoutEntry {
+            layout: LayoutId::Column,
+            main_pane_ratio: None,
+            main_pane_count: None,
+        }
+    );
+    assert_eq!(
+        outputs["DP-1"],
+        WorkspaceLayoutEntry {
+            layout: LayoutId::Wide,
+            main_pane_ratio: Some(0.7),
+            main_pane_count: Some(2),
+        }
+    );
+
+    save_config(&path, &config).unwrap();
+    let (reloaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(unsupported_fields(&diagnostics), MIXED_FORMS_UNSUPPORTED);
+    assert_eq!(reloaded.workspace_layout_entries(), entries);
+    assert_eq!(reloaded.workspace_output_layout_entries(2), outputs);
+    let Some(RawValue::Mapping(stored)) = reloaded.extra.get(WORKSPACE_LAYOUTS_KEY) else {
+        panic!("the workspace layouts stay a mapping");
+    };
+    assert_eq!(stored["0"], RawValue::String("tall".into()));
+    let RawValue::Mapping(one) = &stored["1"] else {
+        panic!("workspace 1 keeps the mapping form");
+    };
+    assert!(one.contains_key("future"), "{one:?}");
+    let RawValue::Mapping(two) = &stored["2"] else {
+        panic!("workspace 2 keeps the mapping form");
+    };
+    let Some(RawValue::Mapping(stored_outputs)) = two.get("outputs") else {
+        panic!("workspace 2 keeps its outputs: {two:?}");
+    };
+    let RawValue::Mapping(dp) = &stored_outputs["DP-1"] else {
+        panic!("DP-1 keeps the mapping form");
+    };
+    assert!(dp.contains_key("glow"), "{dp:?}");
+}
+
+#[test]
+fn recording_an_output_layout_keeps_the_workspace_and_other_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, MIXED_FORMS).unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    let tuned = WorkspaceLayoutEntry {
+        layout: LayoutId::Column,
+        main_pane_ratio: Some(0.65),
+        main_pane_count: Some(3),
+    };
+
+    // The plain form grows into a mapping that still names the layout.
+    assert!(
+        config
+            .set_workspace_output_layout_entry(0, "HDMI-1", tuned)
+            .unwrap()
+    );
+    assert!(
+        !config
+            .set_workspace_output_layout_entry(0, "HDMI-1", tuned)
+            .unwrap()
+    );
+    assert_eq!(config.workspace_layout_entries()[&0].layout, LayoutId::Tall);
+    // Another output of a workspace that already has outputs is added beside them.
+    assert!(
+        config
+            .set_workspace_output_layout_entry(2, "eDP-1", tuned)
+            .unwrap()
+    );
+    // Rewriting the workspace's own layout keeps its outputs.
+    assert!(config.set_workspace_layout(2, LayoutId::Wide).unwrap());
+    // A workspace without an entry has no layout to hang outputs on.
+    assert!(
+        !config
+            .set_workspace_output_layout_entry(7, "HDMI-1", tuned)
+            .unwrap()
+    );
+    assert!(!config.workspace_layout_entries().contains_key(&7));
+    assert!(config.workspace_output_layout_entries(7).is_empty());
+
+    save_config(&path, &config).unwrap();
+    let (reloaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(unsupported_fields(&diagnostics), MIXED_FORMS_UNSUPPORTED);
+    assert_eq!(
+        reloaded.workspace_layout_entries()[&0].layout,
+        LayoutId::Tall
+    );
+    assert_eq!(reloaded.workspace_output_layout_entries(0)["HDMI-1"], tuned);
+    assert_eq!(
+        reloaded.workspace_layout_entries()[&2].layout,
+        LayoutId::Wide
+    );
+    let outputs = reloaded.workspace_output_layout_entries(2);
+    assert_eq!(outputs.len(), 3);
+    assert_eq!(outputs["eDP-1"], tuned);
+    assert_eq!(outputs["HDMI-1"].layout, LayoutId::Column);
+    assert_eq!(outputs["DP-1"].main_pane_ratio, Some(0.7));
+}
+
+#[test]
+fn malformed_output_entries_are_reported_and_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\":\n    layout: tall\n    outputs:\n      HDMI-1: mystery\n      DP-1: wide\n",
+    )
+    .unwrap();
+    let (config, diagnostics) = load_config(&path).unwrap();
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.field.as_deref() == Some(WORKSPACE_LAYOUTS_KEY)),
+        "{diagnostics:?}"
+    );
+    let outputs = config.workspace_output_layout_entries(1);
+    assert_eq!(outputs.len(), 1, "{outputs:?}");
+    assert_eq!(outputs["DP-1"].layout, LayoutId::Wide);
+
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\": {layout: tall, outputs: wide}\n",
+    )
+    .unwrap();
+    let (config, diagnostics) = load_config(&path).unwrap();
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.field.as_deref() == Some(WORKSPACE_LAYOUTS_KEY)),
+        "{diagnostics:?}"
+    );
+    assert_eq!(config.workspace_layout_entries()[&1].layout, LayoutId::Tall);
+    assert!(config.workspace_output_layout_entries(1).is_empty());
+}
+
+/// Loads `text`, runs `setter`, saves, and reloads: the setter's result, the
+/// load diagnostics, and the stored workspace layouts before and after.
+fn through_setter(
+    text: &str,
+    setter: impl FnOnce(&mut AppConfig) -> Result<bool, MalformedExtension>,
+) -> (
+    Result<bool, MalformedExtension>,
+    Vec<tessera_config::ConfigDiagnostic>,
+    Option<RawValue>,
+    Option<RawValue>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, text).unwrap();
+    let (mut config, diagnostics) = load_config(&path).unwrap();
+    let before = config.extra.get(WORKSPACE_LAYOUTS_KEY).cloned();
+    let changed = setter(&mut config);
+    save_config(&path, &config).unwrap();
+    let (reloaded, _) = load_config(&path).unwrap();
+    (
+        changed,
+        diagnostics,
+        before,
+        reloaded.extra.get(WORKSPACE_LAYOUTS_KEY).cloned(),
+    )
+}
+
+#[test]
+fn a_malformed_outputs_field_is_reported_kept_and_not_replaced() {
+    let tuned = WorkspaceLayoutEntry {
+        layout: LayoutId::Wide,
+        main_pane_ratio: None,
+        main_pane_count: None,
+    };
+    for malformed in ["wide", "[wide, tall]", "7"] {
+        let text = format!(
+            "tessera-workspace-layouts:\n  \"1\":\n    layout: tall\n    outputs: {malformed}\n"
+        );
+        let (changed, diagnostics, before, after) = through_setter(&text, |config| {
+            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned)
+        });
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.field.as_deref() == Some(WORKSPACE_LAYOUTS_KEY)),
+            "{diagnostics:?}"
+        );
+        assert_eq!(
+            changed,
+            Err(WORKSPACE_MALFORMED),
+            "`outputs: {malformed}` must be reported and left alone"
+        );
+        assert!(before.is_some());
+        assert_eq!(after, before, "`outputs: {malformed}` was replaced");
+    }
+}
+
+#[test]
+fn a_malformed_bsp_splits_field_is_reported_kept_and_not_replaced() {
+    for malformed in ["[620, 380]", "grid", "7"] {
+        let text = format!(
+            "tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    bsp-splits: {malformed}\n"
+        );
+        let (changed, diagnostics, before, after) =
+            through_setter(&text, |config| config.set_bsp_splits(1, "HDMI-1", &[700]));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.field.as_deref() == Some(WORKSPACE_LAYOUTS_KEY)),
+            "{diagnostics:?}"
+        );
+        assert_eq!(
+            changed,
+            Err(WORKSPACE_MALFORMED),
+            "`bsp-splits: {malformed}` must be reported and left alone"
+        );
+        assert!(before.is_some());
+        assert_eq!(after, before, "`bsp-splits: {malformed}` was replaced");
+    }
+}
+
+/// A `bsp-splits` field that is not a mapping is malformed whether splits are
+/// stored or forgotten.
+#[test]
+fn a_malformed_bsp_splits_field_is_reported_when_forgetting_too() {
+    let text = "tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    bsp-splits: grid\n";
+    let (changed, _, before, after) =
+        through_setter(text, |config| config.set_bsp_splits(1, "HDMI-1", &[500]));
+    assert_eq!(changed, Err(WORKSPACE_MALFORMED));
+    assert_eq!(after, before);
+}
+
+/// A workspace entry the setters cannot read, or a top-level value that is not
+/// a mapping, is reported by every setter that writes into it and stays in the
+/// file untouched.
+#[test]
+fn a_malformed_workspace_value_is_reported_by_every_setter_and_kept() {
+    let tuned = WorkspaceLayoutEntry {
+        layout: LayoutId::Wide,
+        main_pane_ratio: None,
+        main_pane_count: None,
+    };
+    for text in [
+        "tessera-workspace-layouts: wide\n",
+        "tessera-workspace-layouts:\n  \"1\": [wide]\n",
+    ] {
+        let (changed, _, before, after) = through_setter(text, |config| {
+            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned)
+        });
+        assert_eq!(changed, Err(WORKSPACE_MALFORMED), "{text}");
+        assert_eq!(after, before, "{text}");
+        for ratios in [&[700][..], &[500][..]] {
+            let (changed, _, before, after) =
+                through_setter(text, |config| config.set_bsp_splits(1, "HDMI-1", ratios));
+            assert_eq!(changed, Err(WORKSPACE_MALFORMED), "{text} {ratios:?}");
+            assert_eq!(after, before, "{text} {ratios:?}");
+        }
+    }
+    let (changed, _, before, after) =
+        through_setter("tessera-workspace-layouts: wide\n", |config| {
+            config.set_workspace_layout_entry(1, tuned)
+        });
+    assert_eq!(changed, Err(WORKSPACE_MALFORMED));
+    assert_eq!(after, before);
+}
+
+/// A key that is simply absent is not malformed: the setters report no change.
+#[test]
+fn an_absent_workspace_value_is_no_change_not_an_error() {
+    let mut config = AppConfig::default();
+    assert_eq!(config.set_bsp_splits(1, "HDMI-1", &[700]), Ok(false));
+    assert_eq!(
+        config.set_workspace_output_layout_entry(
+            1,
+            "HDMI-1",
+            WorkspaceLayoutEntry {
+                layout: LayoutId::Wide,
+                main_pane_ratio: None,
+                main_pane_count: None,
+            }
+        ),
+        Ok(false)
+    );
+}
+
+const WORKSPACE_MALFORMED: MalformedExtension = MalformedExtension {
+    key: WORKSPACE_LAYOUTS_KEY,
+};
+
+#[test]
+fn the_setters_refuse_an_unreadable_workspace_and_keep_it_byte_for_byte() {
+    let replacement = WorkspaceLayoutEntry {
+        layout: LayoutId::Wide,
+        main_pane_ratio: None,
+        main_pane_count: None,
+    };
+    for (stored, expected) in [
+        (
+            "[wide]",
+            RawValue::Sequence(vec![RawValue::String("wide".into())]),
+        ),
+        ("future-layout", RawValue::String("future-layout".into())),
+        (
+            "{layout: tall, main-pane-ratio: 7.0}",
+            RawValue::Mapping(std::collections::BTreeMap::from([
+                ("layout".into(), RawValue::String("tall".into())),
+                ("main-pane-ratio".into(), RawValue::Float(7.0)),
+            ])),
+        ),
+        (
+            "{layout: tall, main-pane-count: bogus}",
+            RawValue::Mapping(std::collections::BTreeMap::from([
+                ("layout".into(), RawValue::String("tall".into())),
+                ("main-pane-count".into(), RawValue::String("bogus".into())),
+            ])),
+        ),
+        (
+            "{layout: future-layout, future: keep}",
+            RawValue::Mapping(std::collections::BTreeMap::from([
+                ("layout".into(), RawValue::String("future-layout".into())),
+                ("future".into(), RawValue::String("keep".into())),
+            ])),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::write(
+            &path,
+            format!("tessera-workspace-layouts:\n  \"1\": {stored}\n"),
+        )
+        .unwrap();
+        let (mut config, _) = load_config(&path).unwrap();
+        assert_eq!(
+            config.set_workspace_layout_entry(1, replacement),
+            Err(WORKSPACE_MALFORMED),
+            "{stored}"
+        );
+        assert_eq!(
+            config.set_workspace_layout(1, LayoutId::Wide),
+            Err(WORKSPACE_MALFORMED),
+            "{stored}"
+        );
+        // A neighbouring workspace is still edited normally.
+        assert!(config.set_workspace_layout_entry(2, replacement).unwrap());
+        save_config(&path, &config).unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(&format!("\"1\": {stored}")), "{text}");
+        let (reloaded, _) = load_config(&path).unwrap();
+        let RawValue::Mapping(entries) = &reloaded.extra[WORKSPACE_LAYOUTS_KEY] else {
+            panic!("workspace layouts must remain a mapping");
+        };
+        assert_eq!(entries["1"], expected);
+        assert_eq!(reloaded.workspace_layout_entries()[&2], replacement);
+    }
+}
+
+#[test]
+fn the_setters_refuse_an_unreadable_workspace_output_and_keep_it_byte_for_byte() {
+    let replacement = WorkspaceLayoutEntry {
+        layout: LayoutId::Column,
+        main_pane_ratio: None,
+        main_pane_count: None,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\":\n    layout: tall\n    outputs:\n      B: [wide]\n",
+    )
+    .unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert_eq!(
+        config.set_workspace_output_layout_entry(1, "B", replacement),
+        Err(WORKSPACE_MALFORMED)
+    );
+    // A neighbouring output is still edited normally.
+    assert!(
+        config
+            .set_workspace_output_layout_entry(1, "A", replacement)
+            .unwrap()
+    );
+    save_config(&path, &config).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("B: [wide]"), "{text}");
+    let (reloaded, _) = load_config(&path).unwrap();
+    assert_eq!(
+        reloaded.workspace_output_layout_entries(1)["A"],
+        replacement
+    );
+    assert!(
+        !reloaded
+            .workspace_output_layout_entries(1)
+            .contains_key("B")
+    );
+}
+
+#[test]
+fn retired_layouts_remembered_per_workspace_read_as_maximized() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"1\": fullscreen\n  \"2\":\n    layout: fullscreen\n    main-pane-count: 2\n    outputs:\n      DP-1: fullscreen\n      DP-2:\n        layout: fullscreen\n",
+    )
+    .unwrap();
+    let (loaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(diagnostics, Vec::new());
+    assert_eq!(
+        loaded.workspace_layouts().get(&1),
+        Some(&LayoutId::Maximized)
+    );
+    assert_eq!(
+        loaded
+            .workspace_layout_entries()
+            .get(&2)
+            .map(|entry| entry.layout),
+        Some(LayoutId::Maximized)
+    );
+    let outputs = loaded.workspace_output_layout_entries(2);
+    assert_eq!(
+        outputs.get("DP-1").map(|entry| entry.layout),
+        Some(LayoutId::Maximized)
+    );
+    assert_eq!(
+        outputs.get("DP-2").map(|entry| entry.layout),
+        Some(LayoutId::Maximized)
+    );
+}

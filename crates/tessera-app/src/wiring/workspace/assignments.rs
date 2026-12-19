@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Workspace assignment rules: the workspace a new window belongs to.
+
+use tessera_core::WorkspaceId;
+use tessera_core::WorkspaceRef;
+use tessera_core::conciliation::{LayoutConciliator, StateOrder};
+use tessera_core::layout::WindowId;
+use tessera_core::observed::{Intent, ObsSeq, Window, WindowMembership};
+use tessera_core::rules::{WindowRuleSet, workspace_ref_for};
+
+use crate::wiring::{App, WorkspaceWarning};
+
+impl App {
+    /// Whether a workspace assignment can act: the backend can send a window to a workspace.
+    /// Without it (macOS has one virtual workspace and no public Spaces API) a rule would be
+    /// stored and never obeyed, and one naming a second workspace would blame the user for an
+    /// area the desktop does not offer.
+    pub(in crate::wiring) fn workspace_assignments_supported(&self) -> bool {
+        self.backend.window_workspace_move().is_ok()
+    }
+}
+
+/// The assignments one observation decided, before they are committed.
+///
+/// Pattern: Collecting Parameter (Beck). The observation passes it down while
+/// it walks the windows, each [`Self::consider`] adds the move or the
+/// diagnostic its window leaves, and the observation then calls
+/// [`Self::commit`].
+///
+/// It holds no rule logic: which rule claims a window is
+/// `tessera_core::rules::workspace_ref_for`, and the move itself is the
+/// conciliator's (it sends, retries and reports it). The warnings it leaves are
+/// kept with the session's other diagnostics (`Diagnostics`).
+#[derive(Debug, Default)]
+pub(crate) struct AssignmentBatch {
+    moves: Vec<(WindowId, WorkspaceRef)>,
+    diagnostics: Vec<WorkspaceWarning>,
+}
+
+impl AssignmentBatch {
+    /// Applies the assignment rules to a window seen for the first time.
+    ///
+    /// A rule naming one of the `workspace_count` workspaces moves the window
+    /// there, unless it is already there; a rule naming a workspace beyond
+    /// them leaves a diagnostic instead.
+    pub fn consider(
+        &mut self,
+        window: &Window,
+        rules: &WindowRuleSet,
+        title: &str,
+        workspace_count: usize,
+    ) {
+        let Some(target) = workspace_ref_for(window, rules, Some(title)) else {
+            return;
+        };
+        if target.id().raw() < workspace_count as u32 {
+            if window.observed.membership != WindowMembership::One(target.id()) {
+                self.moves.push((window.id(), target));
+            }
+        } else {
+            self.diagnostics
+                .push(WorkspaceWarning::AssignmentOutOfRange {
+                    window: window.id(),
+                    index: target.id().raw(),
+                });
+        }
+    }
+
+    /// The pending workspace intent each decided move leaves on its window:
+    /// the window counts on its target until the observation shows it there
+    /// or the conciliator gives the order up.
+    pub fn intents(
+        &self,
+        issued_after: ObsSeq,
+    ) -> impl Iterator<Item = (WindowId, Intent<WorkspaceId>)> + '_ {
+        self.moves.iter().map(move |(window, target)| {
+            (
+                *window,
+                Intent {
+                    value: target.id(),
+                    issued_after,
+                },
+            )
+        })
+    }
+
+    /// Gives the conciliator a workspace order for each move, which sends the
+    /// move, retries it and reports it, and answers the warnings.
+    ///
+    /// The caller records the matching [`Self::intents`] on the windows.
+    pub fn commit(self, conciliator: &mut LayoutConciliator) -> Vec<WorkspaceWarning> {
+        for (window, target) in self.moves {
+            conciliator.order(window, StateOrder::Workspace(target.id()));
+        }
+        self.diagnostics
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    mod rule;
+
+    use crate::wiring::session_helpers::{
+        NO_WORKSPACE_MOVE_FACTORY, isolated_session, scripted_session,
+    };
+
+    #[test]
+    fn a_backend_without_the_workspace_move_reports_assignments_unsupported() {
+        let dir = tempfile::tempdir().unwrap();
+        let without = scripted_session(dir.path().join("a.conf"), &NO_WORKSPACE_MOVE_FACTORY);
+        assert!(!without.workspace_assignments_supported());
+        let with = isolated_session(dir.path().join("b.conf"));
+        assert!(with.workspace_assignments_supported());
+    }
+}

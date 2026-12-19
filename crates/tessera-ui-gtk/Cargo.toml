@@ -1,0 +1,30 @@
+[package]
+name = "tessera-ui-gtk"
+description = "Plain GTK 4 provider of Tessera's user interface, built on the shared GTK toolkit crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The crate compiles to nothing off Linux (`#![cfg(target_os = "linux")]`), so every dependency is scoped to it.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk4.workspace = true
+tessera-ui = { workspace = true }
+tessera-ui-platform-freedesktop = { workspace = true }
+tessera-ui-gtk-toolkit = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The shared GTK test support and the provider conformance kit (`provider_core_values`,
+# `window_contract`, `provider_probe`).
+tessera-ui-linux-test-support.workspace = true
+tessera-ui-test-support.workspace = true
+tessera-ui-tables = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-settings = { workspace = true }
+tessera-core = { workspace = true }
+gdk4-x11.workspace = true
+zbus = { workspace = true }

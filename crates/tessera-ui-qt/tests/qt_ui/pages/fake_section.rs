@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A contributed page as the generic tree host draws it, each node under its id: the entry
+//! whose text and press reach the session, the anchored buttons, a refusal said inline with
+//! the text kept and the focus back in the entry, and the listener line the page follows.
+//!
+//! The section is registered for the whole process, so each test runs in a child of its own.
+
+use std::sync::Arc;
+
+use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::{self, rerun};
+use tessera_i18n::{Localizer, ids};
+use tessera_ui::extension::SectionContribution;
+use tessera_ui::preferences::McpListenerState;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui_test_support::test_support::extension::{
+    FAKE_CHOOSE, FAKE_SECTION, FAKE_SECTIONS, FAKE_SUBMIT, FakeSection, fake_entry_id,
+    fake_folder_id, fake_listener_id, fake_page_id, fake_reason_id, fake_submit_id,
+    fake_text_change,
+};
+
+const CHILD: &str = "TESSERA_QT_FAKE_SECTION_CHILD";
+
+/// Whether this is the child run of `test`; the parent starts it and asserts it passed.
+fn in_the_child(test: &str) -> bool {
+    if std::env::var_os(CHILD).is_some() {
+        return true;
+    }
+    let name = format!("{}::{test}", module_path!());
+    let status = rerun::rerun_with_env(&["--exact", &name], &[(CHILD, "1".as_ref())], &[]);
+    assert!(status.success(), "{name} failed in its child run: {status}");
+    false
+}
+
+fn page() -> NodeId {
+    fake_page_id(
+        &NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content"),
+    )
+}
+
+/// The object name of the node `at` names on the fake page.
+fn node(at: impl Fn(&NodeId) -> NodeId) -> String {
+    at(&page()).to_string()
+}
+
+/// Whether the window draws the node `object` now; a node the tree leaves out is not drawn.
+fn drawn(open: &OpenWindow, object: &str) -> bool {
+    open.root.text_of(object, "visible").as_deref() == Some("true")
+}
+
+fn sections() -> Vec<Arc<dyn SectionContribution>> {
+    tessera_ui::register_sections(&FAKE_SECTIONS).expect("the child registers the section once");
+    vec![Arc::new(FakeSection)]
+}
+
+/// The window built by `builder`, shown on the fake page.
+fn shown(open: OpenWindow) -> OpenWindow {
+    open.show(FAKE_SECTION);
+    assert!(
+        support::until(|| open
+            .panel()
+            .is_some_and(|panel| panel.contains("SettingsPanel"))),
+        "the fake page never loaded"
+    );
+    assert!(
+        support::until(|| drawn(&open, &node(fake_entry_id))),
+        "the fake page never drew its entry"
+    );
+    open
+}
+
+crate::support::qt_tests! {
+    fn a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words() {
+        if !in_the_child("a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words") {
+            return;
+        }
+        let sections = sections();
+        for locale in ["en", "pt-BR"] {
+            let localizer = Localizer::with_locale(locale);
+            let open = shown(OpenWindow::builder().locale(locale).sections(sections.clone()).open());
+            assert_eq!(
+                open.text("page-title", "text"),
+                localizer.text(ids::UI_TAB_APPLICATION),
+                "{locale}"
+            );
+            assert_eq!(open.text(&node(fake_submit_id), "text"), FAKE_SUBMIT, "{locale}");
+            assert_eq!(open.text(&node(fake_folder_id), "text"), FAKE_CHOOSE, "{locale}");
+            assert!(!drawn(&open, &node(fake_reason_id)), "{locale}");
+        }
+    }
+
+    fn a_typed_text_and_the_press_reach_the_session() {
+        if !in_the_child("a_typed_text_and_the_press_reach_the_session") {
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).open());
+        assert!(open.root.set_text(&node(fake_entry_id), "text", "draft"));
+        assert!(open.root.emit(&node(fake_entry_id), "textEdited"));
+        support::settle();
+        open.click(&node(fake_submit_id), "the fake page has its Apply button");
+        assert!(
+            support::until(|| open.sent().contains(&fake_text_change("draft"))),
+            "the text reaches the session: {:?}",
+            open.sent()
+        );
+    }
+
+    fn a_refused_text_is_said_inline_and_the_entry_keeps_it() {
+        if !in_the_child("a_refused_text_is_said_inline_and_the_entry_keeps_it") {
+            return;
+        }
+        let open = shown(
+            OpenWindow::builder()
+                .refuse(Some("The text was refused."))
+                .sections(sections())
+                .open(),
+        );
+        open.root.set_text(&node(fake_entry_id), "text", "bogus");
+        open.root.emit(&node(fake_entry_id), "textEdited");
+        support::settle();
+        open.click(&node(fake_submit_id), "apply a typed text");
+        assert!(
+            support::until(|| drawn(&open, &node(fake_reason_id))
+                && open.text(&node(fake_reason_id), "text") == "The text was refused."),
+            "the refused text never said why inline"
+        );
+        assert_eq!(open.text(&node(fake_entry_id), "text"), "bogus");
+    }
+
+    fn a_refused_text_returns_the_focus_to_the_entry_and_is_heard() {
+        if !in_the_child("a_refused_text_returns_the_focus_to_the_entry_and_is_heard") {
+            return;
+        }
+        let open = shown(
+            OpenWindow::builder()
+                .refuse(Some("The text was refused."))
+                .sections(sections())
+                .open(),
+        );
+        open.root.set_text(&node(fake_entry_id), "text", "bogus");
+        open.root.emit(&node(fake_entry_id), "textEdited");
+        support::settle();
+        let before = open.app().heard().seq;
+        open.click(&node(fake_submit_id), "apply a typed text");
+        let entry = node(fake_entry_id);
+        assert!(
+            support::until(|| open.app().heard().focus == entry),
+            "the focus never returned to the entry: {:?}",
+            open.app().heard()
+        );
+        assert!(open.app().heard().seq > before);
+    }
+
+    fn an_accepted_text_leaves_no_refusal() {
+        if !in_the_child("an_accepted_text_leaves_no_refusal") {
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).open());
+        open.root.set_text(&node(fake_entry_id), "text", "fine");
+        open.root.emit(&node(fake_entry_id), "textEdited");
+        support::settle();
+        open.click(&node(fake_submit_id), "apply a typed text");
+        assert!(support::until(|| open.sent().contains(&fake_text_change("fine"))));
+        support::settle();
+        assert!(!drawn(&open, &node(fake_reason_id)));
+        assert_eq!(open.text(&node(fake_entry_id), "text"), "fine");
+    }
+
+    fn the_listener_line_follows_the_session_while_the_page_is_shown() {
+        if !in_the_child("the_listener_line_follows_the_session_while_the_page_is_shown") {
+            return;
+        }
+        let running = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let read = Arc::clone(&running);
+        let open = shown(
+            OpenWindow::builder()
+                .live(move |model| {
+                    if read.load(std::sync::atomic::Ordering::SeqCst) {
+                        model.general.mcp_listener = McpListenerState::Running;
+                    }
+                })
+                .sections(sections())
+                .open(),
+        );
+        assert!(!drawn(&open, &node(fake_listener_id)));
+        running.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            support::until(|| drawn(&open, &node(fake_listener_id))),
+            "the page never followed the running listener"
+        );
+    }
+}

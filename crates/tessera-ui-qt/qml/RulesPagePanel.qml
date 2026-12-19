@@ -1,0 +1,486 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// RulesPagePanel.qml
+// The "Rules" page: the tree `tessera_ui` declares for it (`pages::rules`), drawn, and the rule
+// editor of `pages::rule_editor` inline in the list. The button that adds a rule, the test of a
+// window against the rules, the two lists of rules, the default for the windows no rule names.
+// Every decision is `RulesController`'s: this file draws the nodes it is given and tells the
+// controller what the reader did to one. The row of a list, the tester and the editor
+// are components of their own.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+
+QQC2.ScrollView {
+    id: root
+    objectName: "rules-page"
+
+    property var model: ({ tree: null, dialog: null, drawn: null, notice: null, heard: ({ seq: 0, text: "", focus: "" }), orderHint: [] })
+
+    // The compact window has no room for the wide form of the page: its lines stack.
+    readonly property bool compact: Ui.compact
+    // The window the page floats its notices through, read from the root: an attached property
+    // belongs to the scope object, and a handler's scope object is not an item.
+    readonly property var host: QQC2.ApplicationWindow.window
+
+    readonly property var page: model.tree
+    readonly property var editor: model.dialog
+    readonly property var drawn: model.drawn
+    readonly property var pageHead: Ui.part(page, "page-head")
+    readonly property var pageHeadLine: Ui.part(pageHead, "line")
+    readonly property var newRule: Ui.part(pageHeadLine, "new") ?? Ui.part(page, "new")
+    // The title row's slot the New rule button moves into (set by the window).
+    property Item headerSlot: null
+    readonly property var tester: Ui.part(page, "test")
+    readonly property var others: Ui.part(page, "others")
+    readonly property var othersCard: Ui.part(others, "card")
+    readonly property var lists: page ? page.children.filter(child => child.name === "areas" || child.name === "exceptions") : []
+
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    contentWidth: availableWidth
+    // The rows scrolled past the top stop at the header: the page does not draw over it.
+    clip: true
+
+    function reload() {
+        rules.load();
+    }
+
+    function press(id) {
+        rules.press(id);
+    }
+
+    // The control of the page that stands for the node `id`: the one that names it in `nodeId`.
+    function nodeItem(item, id) {
+        if (item.nodeId === id && item.visible)
+            return item;
+        for (const child of item.children) {
+            const found = root.nodeItem(child, id);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    // What the last input said, for the screen reader, and where it sent the focus: the page
+    // is drawn again first, so the control exists when the focus goes to it.
+    property string spoken: ""
+    function hear(heard) {
+        root.spoken = heard.text;
+        if (heard.focus === "")
+            return;
+        Qt.callLater(() => {
+            const item = root.nodeItem(body, heard.focus);
+            if (item)
+                item.forceActiveFocus();
+        });
+    }
+
+    RulesController {
+        id: rules
+        objectName: "rules-controller"
+        onDataChanged: {
+            const next = JSON.parse(data);
+            // A page notice floats once, when the core gives it another identity; one the core
+            // expired leaves the window with it.
+            const shown = root.model.notice;
+            const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
+            const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
+            root.model = next;
+            if (heard)
+                root.hear(heard);
+            const window = root.host;
+            if (noticed && window && window.say) {
+                const undoId = next.notice.undoId;
+                window.say(next.notice, undoId === "" ? null : () => root.press(undoId), "rules-undo", next.notice.id);
+            } else if (next.notice === null && shown !== null && window && window.closePageToast) {
+                window.closePageToast();
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        // The scrolling view answers to a name, as the About page's does (evidence scrolls it).
+        contentItem.objectName = "rules-view";
+        Ui.host = QQC2.ApplicationWindow.window;
+        Bus.attach();
+        reload();
+    }
+
+    Connections {
+        target: Bus
+        function onRefresh() { root.reload(); }
+        function onRendered() { rules.render(); }
+        // A window opened or closed on its own: the windows the editor and the test offer are read again.
+        function onSession() { root.reload(); }
+    }
+
+    ColumnLayout {
+        id: body
+        width: root.availableWidth
+        spacing: Ui.space(root.page ? root.page.gap : null)
+
+        // What the last input said (saved, removed, moved, brought back), for the screen reader.
+        QQC2.Label {
+            objectName: "rules-announcement"
+            Layout.fillWidth: true
+            visible: root.spoken !== ""
+            text: root.spoken
+            wrapMode: Text.Wrap
+            color: Ui.mutedText
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
+        }
+
+        // The filled accent button of the title row (`.btn.primary`): tinted blue, with its plus.
+        QQC2.Button {
+            id: newButton
+            objectName: "rules-new"
+            readonly property string nodeId: root.newRule ? root.newRule.id : ""
+            Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
+            Layout.preferredHeight: Translation.controlRegular
+            // Right of the title in the wide window: the title row's slot holds it, so the
+            // button leaves the scrolling body; the compact window keeps it under the text.
+            parent: !root.compact && root.headerSlot ? root.headerSlot : body
+            visible: root.newRule !== null
+            icon.name: "list-add-symbolic"
+            icon.color: Ui.textColor
+            text: Ui.text(root.newRule)
+            // The core marks the call to action of the surface (`prominent`): the button
+            // draws that emphasis instead of highlighting every button by default.
+            highlighted: root.newRule ? root.newRule.prominent === true : false
+            Accessible.name: text
+            background: Rectangle {
+                radius: Translation.measureControlRadius
+                color: Qt.alpha(Ui.accentColor, newButton.down ? Translation.opacitySelection * 2 : Translation.opacitySelection)
+                border.width: Translation.measureCardBorder
+                border.color: Ui.accentColor
+            }
+            onClicked: root.press(root.newRule.id)
+        }
+
+        // Which rule does what to a window: the first open window is tested until another is
+        // picked, and the verdict says what the rules do to it.
+        RuleTester {
+            node: root.tester
+            drawn: root.drawn
+            controller: rules
+        }
+
+        // The rule editor `pages::rule_editor` declares, inline in the list as the prototype
+        // draws it on KDE: no header, Cancel and Save at its foot.
+        RuleEditor {
+            node: root.editor
+            controller: rules
+        }
+
+        // The workspace rules, then the exceptions: a title, what the list is, its rows in one
+        // card, or what an empty list says.
+        Repeater {
+            model: root.lists
+            ColumnLayout {
+                id: block
+                required property var modelData
+                readonly property var listNode: Ui.part(modelData, "list")
+                readonly property var rows: Ui.parts(listNode, "row")
+                readonly property var empty: Ui.part(listNode, "empty") ?? Ui.part(modelData, "empty")
+                readonly property var headingNode: Ui.part(modelData, "heading")
+                readonly property var hintGroup: Ui.part(modelData, "hint")
+                readonly property var hintSentence: Ui.part(hintGroup, "sentence")
+                readonly property var hintMore: Ui.part(hintGroup, "more")
+                readonly property string hintText: hintSentence ? (Ui.text(hintSentence) + (hintMore ? " " + Ui.text(hintMore) : "")).trim() : Ui.text(hintGroup)
+                objectName: "rules-" + modelData.name
+                Layout.fillWidth: true
+                spacing: Ui.space(modelData.gap)
+
+                // The title with the rule that runs from it to the right edge (`.group>h3`).
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingRelated
+                    Kirigami.Heading {
+                        objectName: "rules-" + block.modelData.name + "-title"
+                        Layout.fillWidth: false
+                        Layout.maximumWidth: block.width
+                        level: Ui.heading(block.headingNode)
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        text: Ui.text(block.headingNode)
+                    }
+                    Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.measureHairline; color: Ui.borderColor }
+                }
+                Flow {
+                    id: hint
+                    objectName: "rules-" + block.modelData.name + "-hint"
+                    readonly property string text: block.hintText
+                    readonly property bool usesKeycaps: block.modelData.name === "areas" && root.model.orderHint && root.model.orderHint.length > 0
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingTight
+
+                    Repeater {
+                        model: parent.usesKeycaps ? root.model.orderHint : []
+                        Loader {
+                            required property var modelData
+                            sourceComponent: modelData.key ? keycapComponent : proseComponent
+                        }
+                    }
+
+                    QQC2.Label {
+                        visible: !parent.usesKeycaps
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: block.hintText
+                    }
+
+                    // The words of a keycap and of the prose around it share one baseline: each
+                    // part is lowered by what its own ascent leaves short of the other's.
+                    FontMetrics { id: keyMetrics; font: Kirigami.Theme.smallFont }
+                    FontMetrics { id: proseMetrics; font: Kirigami.Theme.defaultFont }
+                    readonly property real keyBase: Translation.measureKeyHintBlockInset + keyMetrics.ascent
+
+                    Component {
+                        id: keycapComponent
+                        QQC2.Label {
+                            text: modelData.text
+                            font: Kirigami.Theme.smallFont
+                            color: Kirigami.Theme.textColor
+                            leftPadding: Translation.measureKeyHintInlineInset
+                            rightPadding: Translation.measureKeyHintInlineInset
+                            topPadding: Translation.measureKeyHintBlockInset + Math.max(0, proseMetrics.ascent - hint.keyBase)
+                            bottomPadding: Translation.measureKeyHintBlockInset
+                            background: Rectangle {
+                                radius: Translation.measureKeyHintRadius
+                                color: Translation.colorField
+                                border.width: Translation.measureCardBorder
+                                border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHint)
+                            }
+                        }
+                    }
+
+                    Component {
+                        id: proseComponent
+                        QQC2.Label {
+                            text: modelData.text.trim()
+                            color: Ui.mutedText
+                            visible: text !== ""
+                            topPadding: Math.max(0, hint.keyBase - proseMetrics.ascent)
+                        }
+                    }
+                }
+                ColumnLayout {
+                    objectName: "rules-" + block.modelData.name + "-list"
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingNone
+                    Repeater {
+                        model: block.rows
+                        RuleRow {
+                            // The drawn values arrive with the model; before that the rows
+                            // measure nothing instead of reading past a null.
+                            Layout.minimumHeight: root.drawn ? root.drawn.ruleRow.minHeight : 0
+                            group: block.modelData.name
+                            drawn: root.drawn
+                            compact: root.compact
+                            controller: rules
+                        }
+                    }
+                }
+                // An empty list says so, centred, with what to do.
+                ColumnLayout {
+                    objectName: "rules-" + block.modelData.name + "-empty"
+                    Layout.fillWidth: true
+                    Layout.margins: Translation.spacingSection
+                    visible: block.empty !== null
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        font.weight: Font.DemiBold
+                        text: Ui.text(Ui.part(block.empty, "title")) || Ui.text(block.empty)
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: Ui.text(Ui.part(block.empty, "hint"))
+                    }
+                    QQC2.Button {
+                        objectName: "rules-" + block.modelData.name + "-empty-action"
+                        Layout.alignment: Qt.AlignHCenter
+                        readonly property var actionNode: Ui.part(block.empty, "action")
+                        readonly property string nodeId: actionNode ? actionNode.id : ""
+                        visible: actionNode !== null
+                        text: Ui.text(actionNode)
+                        onClicked: root.press(actionNode.id)
+                    }
+                }
+            }
+        }
+
+        // The default for the windows no rule names: one radio each, with its help, and what the
+        // default makes of the exceptions.
+        ColumnLayout {
+            id: othersBlock
+            objectName: "rules-others"
+            Layout.fillWidth: true
+            visible: root.others !== null
+            spacing: Ui.space(root.others ? root.others.gap : null)
+
+            // The title with the rule that runs from it to the right edge (`.group>h3`).
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Translation.spacingRelated
+                Kirigami.Heading {
+                    objectName: "rules-others-title"
+                    Layout.fillWidth: false
+                    Layout.maximumWidth: othersBlock.width
+                    level: Ui.heading(root.others)
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                    text: Ui.text(root.others)
+                }
+                Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.measureHairline; color: Ui.borderColor }
+            }
+            FormListCard {
+                id: settingsCard
+                Layout.fillWidth: true
+                visible: root.othersCard !== null
+                readonly property var mode: Ui.part(root.othersCard, "mode")
+                readonly property var defaultNote: Ui.part(mode, "default-note") ?? Ui.part(root.others, "default-note")
+
+                // The windows below a size float, as Plasma form row: the label, closed
+                // by its colon and aligned right, takes the left 40 %; the size with its unit and the
+                // switch, then the help. The compact window stacks them: label, help, control.
+                GridLayout {
+                    id: small
+                    objectName: "rules-small-windows"
+                    readonly property var group: Ui.part(root.othersCard, "small-windows")
+                    readonly property var switchNode: Ui.part(group, "switch")
+                    readonly property var thresholdNode: Ui.part(group, "threshold")
+                    readonly property bool stacked: root.compact && group !== null && group.stack
+                    Layout.fillWidth: true
+                    visible: group !== null
+                    columns: stacked ? 1 : 3
+                    columnSpacing: Translation.spacingRelated
+                    rowSpacing: Translation.spacingTight
+                    QQC2.Label {
+                        objectName: "rules-small-windows-label"
+                        Layout.row: 0
+                        Layout.column: 0
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillWidth: small.stacked
+                        Layout.preferredWidth: small.stacked ? -1 : Math.floor(small.width * Translation.measureFormLabelPercent / 100)
+                        Layout.maximumWidth: small.stacked ? Number.POSITIVE_INFINITY : Layout.preferredWidth
+                        horizontalAlignment: small.stacked ? Text.AlignLeft : Text.AlignRight
+                        wrapMode: Text.Wrap
+                        text: (Bus.revision, TextCatalog.trFormLabel(Ui.text(small.group)))
+                        Accessible.ignored: true
+                    }
+                    RowLayout {
+                        Layout.row: small.stacked ? 2 : 0
+                        Layout.column: small.stacked ? 0 : 1
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                        spacing: Ui.space(small.group ? small.group.gap : null)
+                        QQC2.SpinBox {
+                            id: threshold
+                            objectName: "rules-small-windows-threshold"
+                            readonly property var number: small.thresholdNode ? small.thresholdNode.number : null
+                            enabled: small.thresholdNode ? small.thresholdNode.enabled : false
+                            // QML's `int` ends below the core's u32 range: the range is cut to what the control holds.
+                            from: number ? Math.max(number.low, -2147483648) : 0
+                            to: number ? Math.min(number.high, 2147483647) : 0
+                            stepSize: number ? number.step : 1
+                            editable: true
+                            Accessible.name: Ui.text(small.thresholdNode)
+                            onValueModified: if (small.thresholdNode) rules.number(small.thresholdNode.id, value)
+                            // Any text is typed: the page decides, and the box shows its draft until
+                            // the reader corrects it or leaves with Escape.
+                            validator: null
+                            valueFromText: (text, locale) => value
+                            function showPage() {
+                                contentItem.text = number ? (number.draft !== null ? number.draft : String(number.value)) : "";
+                            }
+                            onNumberChanged: showPage()
+                            // Escape goes to the page with no node; one the page does not take closes the window.
+                            Keys.onEscapePressed: {
+                                if (!rules.escape())
+                                    root.host.close();
+                                showPage();
+                            }
+                            Connections {
+                                target: threshold.contentItem
+                                function onEditingFinished() {
+                                    if (small.thresholdNode)
+                                        rules.edit(small.thresholdNode.id, threshold.contentItem.text);
+                                }
+                            }
+                            // The value is the page's once the range holds it: a value set before the
+                            // range arrived would be clamped to it.
+                            Binding on value {
+                                value: threshold.number ? threshold.number.value : 0
+                                when: threshold.number !== null && threshold.to >= threshold.number.value && threshold.from <= threshold.number.value
+                                restoreMode: Binding.RestoreNone
+                            }
+                        }
+                        QQC2.Label {
+                            objectName: "rules-small-windows-unit"
+                            text: Ui.text(Ui.part(small.group, "unit"))
+                        }
+                        PillSwitch {
+                            id: floatSmall
+                            objectName: "rules-small-windows-switch"
+                            Accessible.name: Ui.text(small.switchNode)
+                            onCheckedChanged: {
+                                const node = small.switchNode;
+                                if (node && checked !== (node.checked === true))
+                                    rules.toggle(node.id, checked);
+                                checked = Qt.binding(() => small.switchNode && small.switchNode.checked === true);
+                            }
+                            Binding on checked {
+                                value: small.switchNode ? small.switchNode.checked === true : false
+                                restoreMode: Binding.RestoreNone
+                            }
+                        }
+                    }
+                    QQC2.Label {
+                        objectName: "rules-small-windows-help"
+                        Layout.row: small.stacked ? 1 : 0
+                        Layout.column: small.stacked ? 0 : 2
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: Ui.text(Ui.part(small.group, "description"))
+                    }
+                }
+
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Ui.text(settingsCard.mode)
+                    Accessible.ignored: true
+                }
+                RadioRow {
+                    id: modes
+                    objectName: "rules-mode"
+                    Layout.fillWidth: true
+                    readonly property var parts: Ui.parts(settingsCard.mode, "option")
+                    options: parts.map(part => part.text)
+                    optionNames: parts.map(part => "rules-mode-" + part.key)
+                    descriptions: parts.map(part => Ui.text(Ui.part(part, "hint")))
+                    selected: parts.findIndex(part => part.checked === true)
+                    // Choosing a radio sets it; the page decides what the other one becomes.
+                    onChosen: position => rules.toggle(parts[position].id, true)
+                }
+                QQC2.Label {
+                    objectName: "rules-default-note"
+                    Layout.fillWidth: true
+                    visible: settingsCard.defaultNote !== null
+                    wrapMode: Text.Wrap
+                    text: Ui.text(settingsCard.defaultNote)
+                }
+            }
+        }
+    }
+}

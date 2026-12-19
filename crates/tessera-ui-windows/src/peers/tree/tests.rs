@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::labels::keycap_frame;
+use super::*;
+use tessera_ui::toolkit::component::TextRef;
+use tessera_ui::toolkit::id::Surface;
+use tessera_ui::toolkit::names::Text;
+
+#[test]
+fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
+    assert_eq!(
+        [HeadingLevel::One, HeadingLevel::Two, HeadingLevel::Three].map(automation_heading_level),
+        [
+            AutomationHeadingLevel::Level1,
+            AutomationHeadingLevel::Level2,
+            AutomationHeadingLevel::Level3,
+        ]
+    );
+}
+
+#[test]
+fn each_kind_of_application_has_its_own_glyph() {
+    let kinds = [
+        AppGlyph::Browser,
+        AppGlyph::Terminal,
+        AppGlyph::Editor,
+        AppGlyph::Calculator,
+        AppGlyph::Folder,
+        AppGlyph::Music,
+        AppGlyph::Window,
+    ];
+    let mut glyphs: Vec<_> = kinds
+        .map(|kind| glyph(Some(Symbol::Application(kind))).expect("a glyph"))
+        .into();
+    glyphs.sort_unstable();
+    glyphs.dedup();
+    assert_eq!(glyphs.len(), kinds.len());
+}
+
+#[test]
+fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
+    let mut group = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("group"),
+        NodeKind::Group,
+    );
+    group.frame = GroupFrame::Framed;
+    assert!(frames_rows(&group, false, Axis::Vertical));
+    assert!(!frames_rows(&group, true, Axis::Vertical));
+    group.frame = GroupFrame::Bare;
+    assert!(!frames_rows(&group, false, Axis::Vertical));
+}
+
+#[test]
+fn a_text_role_scales_the_body_font_by_its_em() {
+    let mut node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("title"),
+        NodeKind::Group,
+    );
+    let body = f64::from(Win32Translation::FONT_PIXELS);
+    assert_eq!(text_size(&node), body);
+    node.layout.text = Some(Text::Title);
+    assert_eq!(text_size(&node), body * f64::from(Text::TITLE_EM) / 1000.0);
+    assert!(text_size(&node) > body);
+}
+
+#[test]
+fn a_switch_row_is_a_card_and_a_list_is_not() {
+    assert!(is_row_card(NodeKind::Switch));
+    assert!(is_row_card(NodeKind::Fold));
+    assert!(!is_row_card(NodeKind::List));
+    assert!(!is_row_card(NodeKind::Banner));
+}
+
+#[test]
+fn spacing_uses_core_translation_and_unset_means_zero() {
+    let table = WinUiTranslation::default();
+    assert_eq!(spacing(&table, None), 0.0);
+    assert_eq!(
+        spacing(&table, Some(Spacing::Related)),
+        f64::from(table.spacing(Spacing::Related))
+    );
+}
+
+#[test]
+fn a_row_description_stands_the_row_description_gap_under_its_title() {
+    let table = WinUiTranslation::default();
+    let gap = row_description_gap(&table);
+    assert_eq!(gap, 2.0, "the row-description gap is 2 px");
+    let column = row_description_column(
+        vec![
+            KeyedView::new("title", TextBlock::new().text("Margin")),
+            KeyedView::new("description", TextBlock::new().text("Between windows")),
+        ],
+        gap,
+    );
+    let expected = StackPanel::new()
+        .orientation(Orientation::Vertical)
+        .spacing(2.0)
+        .keyed_children([
+            KeyedView::new("title", TextBlock::new().text("Margin")),
+            KeyedView::new("description", TextBlock::new().text("Between windows")),
+        ]);
+    assert_eq!(
+        column, expected,
+        "the description stands 2 px under the title"
+    );
+}
+
+#[test]
+fn a_text_that_wraps_at_a_measure_shares_the_row_and_the_action_beside_it_keeps_its_width() {
+    let line = NodeId::root(Surface::Preferences).child("line");
+    let description = TreeNode::new(line.child("description"), NodeKind::Note)
+        .with_layout(tessera_ui::toolkit::layout::LayoutSpec::description());
+    let action = TreeNode::new(line.child("action"), NodeKind::Button);
+    assert!(
+        takes_the_room(&description),
+        "a description that wraps at a measure takes a star column, or a long language pushes the action off the page"
+    );
+    assert!(
+        !takes_the_room(&action),
+        "the action keeps the width it asks for"
+    );
+}
+
+#[test]
+fn cross_vertical_maps_core_alignment_and_full_span() {
+    assert_eq!(
+        cross_vertical(Align::Start, Span::Content),
+        VerticalAlignment::Top
+    );
+    assert_eq!(
+        cross_vertical(Align::Center, Span::Content),
+        VerticalAlignment::Center
+    );
+    assert_eq!(
+        cross_vertical(Align::End, Span::Content),
+        VerticalAlignment::Bottom
+    );
+    assert_eq!(
+        cross_vertical(Align::Stretch, Span::Content),
+        VerticalAlignment::Stretch
+    );
+    assert_eq!(
+        cross_vertical(Align::Center, Span::Full),
+        VerticalAlignment::Stretch
+    );
+}
+
+#[test]
+fn cross_horizontal_maps_core_alignment_and_full_span() {
+    assert_eq!(
+        cross_horizontal(Align::Start, Span::Content),
+        HorizontalAlignment::Left
+    );
+    assert_eq!(
+        cross_horizontal(Align::Center, Span::Content),
+        HorizontalAlignment::Center
+    );
+    assert_eq!(
+        cross_horizontal(Align::End, Span::Content),
+        HorizontalAlignment::Right
+    );
+    assert_eq!(
+        cross_horizontal(Align::Stretch, Span::Content),
+        HorizontalAlignment::Stretch
+    );
+    assert_eq!(
+        cross_horizontal(Align::Start, Span::Full),
+        HorizontalAlignment::Stretch
+    );
+}
+
+fn recorder(accelerator: &str, recording: bool) -> TreeNode {
+    TreeNode::new(
+        NodeId::root(Surface::Preferences).child("recorder"),
+        NodeKind::ShortcutRecorder,
+    )
+    .with_text(TextRef::verbatim("Press the combination"))
+    .with_state(NodeState::Text(accelerator.to_owned()))
+    .with_recording(recording)
+}
+
+#[test]
+fn a_resting_recorder_shows_a_key_cap_per_key_and_only_a_recording_one_shows_the_prompt() {
+    let localizer = Localizer::with_locale("en");
+    assert_eq!(
+        recorder_keys(&recorder("<Alt><Shift>space", false), &localizer),
+        ["Alt", "Shift", "Space"]
+    );
+    assert!(recorder_keys(&recorder("<Alt><Shift>space", true), &localizer).is_empty());
+    assert!(recorder_keys(&recorder("", false), &localizer).is_empty());
+    assert_eq!(
+        recorder_caption(&recorder("<Alt><Shift>space", true), &localizer),
+        "Press the combination"
+    );
+    assert_eq!(
+        recorder_caption(&recorder("", false), &localizer),
+        localizer.text("ui-shortcut-disabled")
+    );
+}
+
+#[test]
+fn a_prominent_button_takes_the_accent_fill_an_icon_button_the_flat_one_and_any_other_the_default()
+{
+    assert_eq!(button_style(true, false), ButtonStyle::Accent);
+    assert_eq!(button_style(false, false), ButtonStyle::Default);
+    assert_eq!(button_style(true, true), ButtonStyle::Subtle);
+    assert_eq!(button_style(false, true), ButtonStyle::Subtle);
+}
+
+#[test]
+fn the_ink_on_the_accent_fill_reaches_four_point_five_to_one() {
+    use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
+    for accent in [
+        tessera_ui::preview::PreviewColor(0xc2, 0x41, 0x0f), // orange: neither light nor dark
+        tessera_ui::preview::PreviewColor(0xff, 0xcd, 0x60), // the dark theme's gold
+        tessera_ui::preview::PreviewColor(0x00, 0x5f, 0xb8), // the light theme's blue
+        tessera_ui::preview::PreviewColor(0xff, 0xff, 0xff),
+        tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00),
+    ] {
+        let ink = on_accent_ink(accent);
+        let ratio = contrast_ratio(
+            [f64::from(ink.0), f64::from(ink.1), f64::from(ink.2)],
+            [
+                f64::from(accent.0),
+                f64::from(accent.1),
+                f64::from(accent.2),
+            ],
+        );
+        assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{accent:?} takes {ink:?}");
+    }
+}
+
+#[test]
+fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_take_one() {
+    for dark in [false, true] {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let scheme = if dark { drawn.dark } else { drawn.light };
+        let fx = tag_paint(Look::Effect, dark);
+        assert_eq!(fx.border_width, 0);
+        assert_eq!(
+            fx.fill,
+            Some(rgb(Win32Translation::color(scheme.accent_soft, dark)))
+        );
+        // The pill is a tint, not the flat accent of the call to action's fill.
+        assert_ne!(
+            fx.fill,
+            Some(rgb(Win32Translation::role(Role::Accent, dark)))
+        );
+        assert_eq!(
+            fx.ink,
+            rgb(Win32Translation::color(scheme.accent_soft_ink, dark))
+        );
+        let tag = tag_paint(Look::Tag(TagTone::Muted), dark);
+        assert_eq!(tag.border_width, 1);
+        assert_eq!(tag.fill, None);
+        assert_eq!(tag_paint(Look::Here, dark).fill, None);
+    }
+}
+
+#[test]
+fn title_bar_layout_mark_follows_system_accent() {
+    use tessera_ui::preview::PreviewColor;
+    // Synthetic non-teal accents: the mark takes each one and never a brand teal.
+    for accent in [
+        PreviewColor(0xc2, 0x41, 0x0f),
+        PreviewColor(0x7a, 0x2f, 0xd0),
+        tessera_ui_platform_windows::system_accent(),
+    ] {
+        let (glyph, ink) = title_bar_mark(accent);
+        assert!(!glyph.is_empty());
+        assert_eq!(ink, brand_color(accent));
+        for teal in [(0x0f, 0x76, 0x6e), (0x5f, 0xd6, 0xc8)] {
+            assert_ne!(ink, Color::rgb(teal.0, teal.1, teal.2));
+        }
+    }
+}
+
+#[test]
+fn a_card_has_a_one_pixel_border_rounded_corners_and_no_soft_shadow() {
+    // `.list>.row`: `border: 1px solid var(--line)`, `border-radius: var(--r-list)`,
+    // `box-shadow: none`. The reactor `Border` has no shadow property and `card_frame` sets
+    // none, so a card is exactly this border and radius, in both schemes.
+    let card = DrawnValues::for_design(Design::Windows).card;
+    assert_eq!(card.border_width, 1);
+    assert!(card.radius > 0);
+}
+
+#[test]
+fn a_banner_button_stands_at_the_end_the_core_names_and_never_stretches() {
+    let banner = tessera_ui::preferences::pages::notices::banner(
+        &NodeId::root(Surface::Preferences).child("application"),
+        "relaunch",
+        Level::Info,
+        [TextRef::verbatim("Takes effect at the next start")],
+        Some(TextRef::verbatim("Restart now")),
+    );
+    assert_eq!(
+        action_alignment(banner.layout.buttons),
+        HorizontalAlignment::Right
+    );
+    assert_eq!(action_alignment(None), HorizontalAlignment::Left);
+}
+
+#[test]
+fn take_toasts_lifts_a_nested_toast_out_of_the_page_and_leaves_the_rest() {
+    let root = NodeId::root(Surface::Preferences).child("page");
+    let toast = TreeNode::new(root.child("toast"), NodeKind::Toast);
+    let note = TreeNode::new(root.child("note"), NodeKind::Note);
+    let mut page = TreeNode::new(root.clone(), NodeKind::Group).with_child(note.clone());
+    page = page
+        .with_child(TreeNode::new(root.child("inner"), NodeKind::Group).with_child(toast.clone()));
+    let taken = take_toasts(&mut page);
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].id, toast.id);
+    assert_eq!(page.children[0].id, note.id);
+    assert!(page.children[1].children.is_empty());
+}
+#[test]
+fn the_verdict_fills_with_the_accent_soft_fill_at_every_level() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    for (scheme, dark) in [(&drawn.light, false), (&drawn.dark, true)] {
+        for level in [Level::Success, Level::Failure, Level::Info] {
+            assert_eq!(
+                verdict_fill(level, dark),
+                Win32Translation::color(scheme.accent_soft, dark),
+                "{level:?} fills accent-soft",
+            );
+        }
+        assert_eq!(scheme.accent_soft.role, Role::Accent);
+    }
+}
+#[test]
+fn verdict_fill_uses_the_core_accent_soft_fill_in_both_themes() {
+    // The core decides the fill: `SchemeValues::verdict_fill` ignores the level and
+    // returns `accent_soft`. The provider reproduces it, never a success/danger role.
+    let drawn = DrawnValues::for_design(Design::Windows);
+    for dark in [false, true] {
+        let expected = Win32Translation::color(
+            if dark {
+                drawn.dark.accent_soft
+            } else {
+                drawn.light.accent_soft
+            },
+            dark,
+        );
+        assert_eq!(verdict_fill(Level::Success, dark), expected);
+        assert_eq!(verdict_fill(Level::Failure, dark), expected);
+    }
+}
+#[test]
+fn the_fold_chevron_points_down_closed_and_up_open() {
+    assert_eq!(
+        fold_chevron(false),
+        "\u{E70D}",
+        "a shut base group points down"
+    );
+    assert_eq!(
+        fold_chevron(true),
+        "\u{E70E}",
+        "an open base group points up"
+    );
+}
+
+#[test]
+fn the_fold_chevron_is_the_thin_expander_glyph_of_the_table() {
+    assert_eq!(
+        fold_chevron_size(),
+        12.0,
+        "the WinUI expander chevron is 12 px"
+    );
+    assert!(
+        fold_chevron_size() < f64::from(Win32Translation::FONT_PIXELS),
+        "the chevron stands thinner than the 14 px title beside it"
+    );
+}
+
+#[test]
+fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
+    let mut keycap = DrawnValues::DEFAULT.keycap;
+    keycap.shape.radius = 9;
+    keycap.shape.padding_inline = 13;
+    keycap.shape.padding_block = 5;
+    keycap.shape.border_width = 2;
+    keycap.bottom_border_width = 7;
+    assert_eq!(
+        keycap_frame(keycap),
+        (
+            Thickness::xy(13.0, 5.0),
+            9.0,
+            Thickness::new(2.0, 2.0, 2.0, 7.0)
+        )
+    );
+}

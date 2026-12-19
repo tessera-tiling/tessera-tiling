@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The rows the prototype draws in a list (`.list`) and the lines between them, on the pages
+//! that draw their own groups (Areas, Layouts, Rules): each row and each separator lies in
+//! a card, as the parity gate reads the window's tree.
+
+use super::areas_common;
+use crate::support;
+use crate::support::fixtures::{OpenWindow, PANEL};
+use tessera_ui::SectionId;
+use tessera_ui_qt::platform::shim::Root;
+
+/// One visible item of the window's tree.
+struct Node {
+    depth: usize,
+    class: String,
+    name: String,
+    width: f64,
+}
+
+/// The visible items of `root`, depth first.
+fn nodes(root: Root) -> Vec<Node> {
+    let dump = root.tree_dump().expect("the window's tree");
+    dump.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            Some(Node {
+                depth: fields.first()?.parse().ok()?,
+                class: (*fields.get(1)?).to_owned(),
+                name: (*fields.get(2)?).to_owned(),
+                width: fields.get(5)?.parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+/// Whether `node` is a card as the parity gate reads it: a card class or a settings block.
+fn is_card(node: &Node) -> bool {
+    node.class.contains("Card")
+        || node
+            .name
+            .strip_prefix("settings-block-")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The positions of the items that hold the item at `index`, nearest first.
+fn ancestors(nodes: &[Node], index: usize) -> impl Iterator<Item = usize> + '_ {
+    let mut depth = nodes[index].depth;
+    (0..index).rev().filter(move |&i| {
+        let holds = nodes[i].depth < depth;
+        if holds {
+            depth = nodes[i].depth;
+        }
+        holds
+    })
+}
+
+fn in_card(nodes: &[Node], index: usize) -> bool {
+    ancestors(nodes, index).any(|i| is_card(&nodes[i]))
+}
+
+/// Checks the rows named with `rows` (a name or a name prefix ending in `-`) and every
+/// separator under `scope` (the whole window when `None`); the faults, one per line.
+fn faults(root: Root, scope: Option<&str>, rows: &[&str]) -> Vec<String> {
+    let nodes = nodes(root);
+    let inside = |index: usize| match scope {
+        None => true,
+        Some(scope) => ancestors(&nodes, index).any(|i| nodes[i].name == scope),
+    };
+    let mut faults = Vec::new();
+    for row in rows {
+        let hits: Vec<usize> = (0..nodes.len())
+            .filter(|&i| {
+                let name = &nodes[i].name;
+                if row.ends_with('-') {
+                    name.starts_with(row)
+                } else {
+                    name == row
+                }
+            })
+            .collect();
+        if hits.is_empty() {
+            faults.push(format!("no row named {row}"));
+        }
+        for i in hits.into_iter().filter(|&i| !in_card(&nodes, i)) {
+            faults.push(format!("row {} lies outside a card", nodes[i].name));
+        }
+    }
+    for (i, node) in nodes.iter().enumerate() {
+        if node.class.contains("Separator") && node.width > 8.0 && inside(i) && !in_card(&nodes, i)
+        {
+            faults.push(format!("separator {} lies outside a card", node.class));
+        }
+    }
+    faults
+}
+
+/// A window open on `section`, its panel loaded.
+fn shown(section: SectionId, panel: &str) -> OpenWindow {
+    let open = OpenWindow::builder()
+        .edit(|model| model.custom_layouts = tessera_ui::extension::FeatureGate::Locked)
+        .open();
+    open.show(section);
+    assert!(
+        support::until(|| open
+            .panel()
+            .is_some_and(|type_name| type_name.contains(panel))),
+        "the {section:?} page never loaded"
+    );
+    support::settle();
+    open
+}
+
+crate::support::qt_tests! {
+    fn areas_rows_and_separators_lie_in_cards() {
+        let open = OpenWindow::builder()
+            .model(areas_common::model())
+            .windows(areas_common::windows())
+            .open();
+        open.show(SectionId::Session);
+        assert!(
+            support::until(|| open.panel().is_some_and(|type_name| type_name.contains("AreasPanel"))),
+            "the Areas page never loaded"
+        );
+        support::settle();
+        let faults = faults(open.root, Some(PANEL), &["areas-follow-"]);
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    fn layouts_rows_and_separators_lie_in_cards() {
+        let open = shown(SectionId::Layouts, "LayoutGalleryPanel");
+        let faults = faults(
+            open.root,
+            Some(PANEL),
+            &["layouts-switch-row-", "layouts-rows", "layouts-custom-folder"],
+        );
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    fn rules_rows_and_separators_lie_in_cards() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let faults = faults(open.root, Some(PANEL), &["rules-small-windows"]);
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+}

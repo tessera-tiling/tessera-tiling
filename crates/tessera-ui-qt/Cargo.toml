@@ -1,0 +1,74 @@
+[package]
+name = "tessera-ui-qt"
+description = "Qt 6 / Kirigami UI provider for Tessera on KDE Plasma: preferences window and HUD in QML; tessera-ui-plugin-qt exports it as the run-time plugin libtessera_ui_plugin_qt.so."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+# Gives the build script's `qt_available` metadata to dependents (`DEP_TESSERA_UI_QT_*`): the
+# plugin library `tessera-ui-plugin-qt` builds empty when this crate is the stub without Qt.
+links = "tessera_ui_qt"
+
+[lints]
+workspace = true
+
+# The QML test driver of the C++ shim (`cpp/shim_probe.cpp`, `src/shim/probe.rs`). Off in the
+# shipped plugin; the tests turn it on through the self dev-dependency below.
+[features]
+probe = []
+
+# Qt exists only on Linux here: on every other target the crate is empty, so the
+# cross-lints (Windows, macOS) never need Qt or a C++ toolchain.
+[target.'cfg(target_os = "linux")'.dependencies]
+cxx = "1.0.205"
+cxx-qt = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_qml", "qt_quickcontrols"] }
+percent-encoding.workspace = true
+serde = { workspace = true }
+serde_json = { workspace = true }
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-settings = { workspace = true }
+tessera-ui = { workspace = true }
+tessera-ui-platform-freedesktop = { workspace = true }
+thiserror = { workspace = true }
+zbus = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.build-dependencies]
+cxx-qt-build = "0.10.0"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tessera-ui-test-support.workspace = true
+tempfile = { workspace = true }
+# shortcut_x11 holds a chord on the root window the way the window manager does.
+x11rb = { workspace = true }
+# Enables the `probe` feature for the tests only, so `cargo build` leaves the test driver out.
+tessera-ui-qt = { path = ".", features = ["probe"] }
+
+# The tests that start Qt own the process's main thread, which libtest does not give them, and
+# Qt runs once per process: one binary per kind of environment, not one per file.
+# `qt_ui`: the offscreen platform (the QML controls, the window, the pages, the provider, the HUD).
+[[test]]
+name = "qt_ui"
+harness = false
+test = false
+
+# `x11`: the xcb platform on the private X server of the `x11` live session.
+[[test]]
+name = "x11"
+harness = false
+# Only the qt-x11 stage runs it, so `--all-targets` does not build and run it a second time.
+test = false
+
+# `runtime`: the tests that start Qt through `QtRuntime` itself, the way the composition root does.
+[[test]]
+name = "runtime"
+harness = false
+test = false
+
+# `provider_core_values`: what the live cells hold of the factory's nodes, against the core.
+[[test]]
+name = "provider_core_values"
+harness = false
+test = false

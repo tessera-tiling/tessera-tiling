@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Behavior changes from the preferences window: commands, the mouse, window moves, the
+//! overflow rule and the MCP listener.
+
+use super::*;
+use crate::wiring::frame_conciliation::trace::RelayoutCause;
+use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+
+/// Applies a change to what Tessera does with windows, the mouse and its integrations.
+pub(super) fn apply(
+    session: &mut App,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    match change {
+        // `tessera-ui` presents the window itself before reporting this.
+        PreferencesChange::OpenPreferences => Ok(None),
+        PreferencesChange::FocusMain => {
+            dispatch(session, Command::FocusMain)?;
+            Ok(None)
+        }
+        // Core owns the default direction for this undirected UI command.
+        PreferencesChange::SwapFocused => {
+            dispatch(
+                session,
+                Command::Swap(tessera_core::commands::DEFAULT_SWAP_DIRECTION),
+            )?;
+            Ok(None)
+        }
+        // The same command the tray's toggle runs.
+        PreferencesChange::SetTilingEnabled(on) => {
+            dispatch(
+                session,
+                if on {
+                    Command::EnableTiling
+                } else {
+                    Command::DisableTiling
+                },
+            )?;
+            Ok(None)
+        }
+        PreferencesChange::Relaunch => {
+            dispatch(session, Command::Relaunch)?;
+            Ok(None)
+        }
+        // The poll loop sees the flag and stops the controller as it does for the tray's Quit.
+        // The snapshot lives with the MCP host: the poll loop restores it once it sees the flag.
+        PreferencesChange::UndoLastAgentAction => {
+            session
+                .process_requests
+                .insert(ProcessRequest::UndoAgentAction);
+            Ok(None)
+        }
+        PreferencesChange::Quit => {
+            session.process_requests.insert(ProcessRequest::Quit);
+            Ok(None)
+        }
+        PreferencesChange::SetMouseFollowsFocus(val) => {
+            session
+                .store
+                .update_prefs(|p| p.mouse_follows_focus = val)?;
+            Ok(None)
+        }
+        PreferencesChange::SetFocusFollowsMouse(val) => {
+            session
+                .store
+                .update_prefs(|p| p.focus_follows_mouse = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        PreferencesChange::SetMouseSwapsWindows(val) => {
+            session
+                .store
+                .update_prefs(|p| p.mouse_swaps_windows = val)?;
+            Ok(None)
+        }
+        PreferencesChange::SetMouseResizesWindows(val) => {
+            session
+                .store
+                .update_prefs(|p| p.mouse_resizes_windows = val)?;
+            Ok(None)
+        }
+        PreferencesChange::SetWindowMaxCount(count) => {
+            session.store.config.window_max_count = count;
+            session.save()?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        PreferencesChange::SetNewWindowsToMain(val) => {
+            session
+                .store
+                .update_prefs(|p| p.new_windows_to_main = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        PreferencesChange::SetFollowSpaceThrownWindows(val) => {
+            session
+                .store
+                .update_prefs(|p| p.follow_space_thrown_windows = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        PreferencesChange::SetWorkspaceAutoBackAndForth(val) => {
+            session
+                .store
+                .update_prefs(|p| p.workspace_auto_back_and_forth = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        // The core's per-window move: it refuses a window or an area it does
+        // not know, and decides whether the view follows from the
+        // `follow-space-thrown-windows` preference.
+        PreferencesChange::MoveWindowToArea { window, area } => {
+            use tessera_backend::BackendOperation;
+            if !session
+                .backend
+                .capabilities()
+                .is_available(BackendOperation::WindowWorkspaceMove)
+            {
+                return Err(AppError::with_detail(
+                    AppError::operation_diagnostic_message_id(
+                        tessera_backend::DiagnosticCode::OperationAbsent,
+                    ),
+                    BackendOperation::WindowWorkspaceMove.as_str(),
+                ));
+            }
+            dispatch(
+                session,
+                Command::MoveWindowToWorkspace {
+                    window,
+                    workspace: CoreWorkspaceId::new(area),
+                },
+            )?;
+            if session.state.policy.follow_space_thrown_windows {
+                follow_with_own_windows(session, window, area);
+            }
+            Ok(None)
+        }
+        // The alternative to the area move: the core's per-window output move. An adapter
+        // without the window move refuses it instead of reporting success.
+        PreferencesChange::MoveWindowToMonitor { window, output } => {
+            use tessera_backend::BackendOperation;
+            if !session
+                .backend
+                .capabilities()
+                .is_available(BackendOperation::WindowMove)
+            {
+                return Err(unsupported("areas.monitor-move"));
+            }
+            dispatch(
+                session,
+                Command::MoveWindowToOutput {
+                    window,
+                    output: OutputId::new(output),
+                },
+            )?;
+            Ok(None)
+        }
+        PreferencesChange::SetOverflowPolicy(policy) => {
+            session.store.update_prefs(|p| p.overflow_policy = policy)?;
+            // The policy changed, so the windows that were learned against the
+            // old one are re-tiled under the new one.
+            session.retile_all(RelayoutCause::Preferences)?;
+            Ok(None)
+        }
+        PreferencesChange::SetOverflowHudWarning(enabled) => {
+            session
+                .store
+                .update_prefs(|p| p.overflow_hud_warning = enabled)?;
+            Ok(None)
+        }
+        PreferencesChange::SetMcpEnabled(val) => {
+            session.store.update_prefs(|p| p.mcp_enabled = val)?;
+            Ok(None)
+        }
+        PreferencesChange::SetMcpMode(mode) => {
+            session.store.update_prefs(|p| p.mcp_mode = mode)?;
+            Ok(None)
+        }
+        PreferencesChange::SetMcpAllowedTools(tools) => {
+            let offered = session.extensions().mcp_tools();
+            if tools
+                .iter()
+                .any(|name| !offered.iter().any(|tool| tool.name == *name))
+            {
+                return Err(unsupported("mcp-allowed-tools"));
+            }
+            session
+                .store
+                .update_prefs(|p| p.mcp_allowed_tools = tools)?;
+            Ok(None)
+        }
+        _ => Err(misrouted()),
+    }
+}
+
+/// The lookup of Tessera's own windows failed after the move had landed.
+const LOG_OWN_WINDOWS_LOOKUP_FAILED: &str = "log-warning-open-windows-snapshot-failed";
+
+/// Takes Tessera's own windows (the Preferences, with its destination card and
+/// undo toast) to `area` after the user's move, which already succeeded. This
+/// is best effort: a failure is logged and never undoes or fails that move.
+fn follow_with_own_windows(session: &mut App, moved: WindowId, area: u32) {
+    let own = session.backend.inspection().and_then(|inspection| {
+        inspection.windows(
+            InspectionRequest {
+                scope: InspectionScope::ManagedOnly,
+                titles: TitleVisibility::Redacted,
+            },
+            &session.store.config.rule_set(),
+        )
+    });
+    let own = match own {
+        Ok(windows) => windows,
+        Err(error) => {
+            tracing::warn!(%error, "{}", session.localizer().text(LOG_OWN_WINDOWS_LOOKUP_FAILED));
+            return;
+        }
+    };
+    for window in own
+        .into_iter()
+        .filter(super::placement::open_windows::is_tessera_window)
+        .filter(|window| WindowId::new(window.id) != moved)
+    {
+        if let Err(error) = dispatch(
+            session,
+            Command::MoveWindowToWorkspace {
+                window: WindowId::new(window.id),
+                workspace: CoreWorkspaceId::new(area),
+            },
+        ) {
+            tracing::warn!(
+                code = %error.message_id(),
+                "{}",
+                error.render(session.localizer())
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_ui::preferences::{McpToolRow, PreferencesChange};
+
+    use crate::wiring::preferences::apply_change;
+    use crate::wiring::session_helpers::session_with_config;
+
+    /// Only a tool the extensions of the build contribute can be allowed; the
+    /// core build contributes none, so it refuses every name and keeps the file.
+    #[test]
+    fn only_a_contributed_mcp_tool_can_be_allowed() {
+        let allow = |name: &str| PreferencesChange::SetMcpAllowedTools(vec![name.to_owned()]);
+        let (_dir, mut session) = session_with_config("");
+        session.extensions = crate::Extensions::none();
+        let error = apply_change(&mut session, allow("list_windows")).unwrap_err();
+        assert_eq!(error.message_id(), crate::message_ids::PREFERENCES_CHANGE);
+        assert!(session.config().mcp_allowed_tools().is_empty());
+
+        session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
+            name: "list_windows".to_owned(),
+            mutates: false,
+        }]);
+        apply_change(&mut session, allow("list_windows")).unwrap();
+        assert_eq!(session.config().mcp_allowed_tools(), ["list_windows"]);
+        apply_change(&mut session, allow("focus_window")).unwrap_err();
+    }
+}

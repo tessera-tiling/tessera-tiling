@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The structure of a surface and the pure resolver that turns it into frames.
+//!
+//! A node declares order (its place among its siblings), region, axis, alignment, spacing
+//! and size rule, all as names: no number of design lives here. A library gives each name
+//! its native value with one [`TranslationTable`] and the single fact it measures itself,
+//! the intrinsic size of a control (E3). GTK, Qt and AppKit hand the structure to their
+//! native container ([`container_hints`], [`child_hints`]); WinUI 3 builds its own panels
+//! from the same hints; iced places each node at its [`Frame`] from [`solve`].
+//!
+//! Widths are cut at the edge of the parent. A page taller than its window scrolls in its peer,
+//! so heights are never cut, except a dialog's: an overlay is never taller than the area it
+//! sits over ([`dialog_size_within`] gives the same rule to a library that opens a window).
+
+use std::num::{NonZeroU8, NonZeroU16};
+use std::ops::Range;
+
+use tessera_core::geometry::{Point, Rect as ScreenRect};
+
+use super::component::{Look, NodeKind, NodeState, Tree, TreeNode};
+use super::design_values::DesignValues;
+use super::drawn::{CardValues, DrawnValues};
+use super::id::{NodeId, Surface};
+use super::names::{Color, ControlSize, Measure, Spacing, Text, Tint};
+
+mod anchor;
+mod flow;
+mod frame;
+mod grid;
+mod hints;
+mod measure;
+mod solver;
+mod spec;
+mod types;
+pub use anchor::*;
+pub use flow::*;
+pub use frame::*;
+pub use grid::*;
+pub use hints::*;
+pub use measure::*;
+use solver::*;
+pub use spec::*;
+pub use types::*;
+/// Minimum characters reserved for chosen values that must wrap without collapsing.
+pub const VALUE_TEXT_MIN_CHARS: i32 = 12;
+/// Maximum width of the search entry, in characters.
+pub const SEARCH_ENTRY_MAX_CHARS: i32 = 12;
+/// Maximum minimum height of the preferences sidebar, in logical pixels.
+pub const SIDEBAR_MAX_MINIMUM_HEIGHT: i32 = 200;
+
+#[cfg(test)]
+mod tests;

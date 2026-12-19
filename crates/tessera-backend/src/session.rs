@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The session contract: the driver an adapter implements and the selected
+//! session the application talks to.
+
+mod facets;
+mod lifecycle;
+
+use facets::driver_accessors;
+pub(crate) use facets::for_each_facet;
+pub(crate) use facets::session_accessors;
+pub use facets::{FACET_OPERATIONS, Facet};
+pub use lifecycle::{BackendSession, BackendTick, ObservationFailure, ObservationStage};
+
+#[cfg(windows)]
+pub use crate::wake::descriptor::WakeDescriptor;
+use std::collections::HashSet;
+#[cfg(unix)]
+use std::os::fd::BorrowedFd;
+use std::time::Instant;
+
+use strum::VariantArray;
+use tessera_core::layout::WindowId;
+
+use crate::capabilities::{BackendOperation, OperationSet, WindowFactSet};
+use crate::error::BackendError;
+use crate::events::BackendEvent;
+use crate::facets::{
+    ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
+    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
+    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
+    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+};
+use crate::inspection::InspectionFacet;
+///
+/// The OS's own wait object, borrowed: a file descriptor on Unix, a kernel
+/// wait object (an event a client already owns) on Windows, where the
+/// `WakeDescriptor` struct of the `wake::descriptor` module wraps the borrowed
+/// handle, so the `SessionDriver` signature names a neutral type. A target with
+/// neither has no readiness surface here, and the caller polls at a fixed
+/// rate instead of sleeping on a descriptor.
+#[cfg(unix)]
+pub type WakeDescriptor<'a> = BorrowedFd<'a>;
+
+impl BackendSession {
+    /// The descriptor the adapter wakes the caller on, when it has one.
+    #[cfg(any(unix, windows))]
+    pub fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
+        self.driver().wake_fd()
+    }
+}
+
+/// Observation and optional operation facets of one selected session.
+///
+/// Adapters implement this on the same object they use for the facet traits;
+/// the default `None` accessors are what make a facet absent, and the
+/// session's `CapabilityReport` is derived from the facets these accessors
+/// hand out.
+pub trait SessionDriver {
+    /// Clock domain used by this backend's geometry timestamps.
+    fn trace_clock(&self) -> std::sync::Arc<dyn crate::operation::Clock> {
+        std::sync::Arc::new(crate::operation::SystemClock)
+    }
+
+    fn snapshot(&self) -> Result<Snapshot, BackendError>;
+    /// A snapshot for a caller that already reads the inventory often and needs no heal:
+    /// an adapter that keeps a fresh observed inventory may serve it. The default reads
+    /// like [`snapshot`](Self::snapshot).
+    fn snapshot_reusing_inventory(&self) -> Result<Snapshot, BackendError> {
+        self.snapshot()
+    }
+
+    /// Drains pending changes. Never blocks.
+    fn events(&self) -> Result<Vec<BackendEvent>, BackendError>;
+
+    /// One polling transaction: drain semantic events and capture one inventory.
+    ///
+    /// A drained event is delivered, never dropped. The default holds no
+    /// state, so when the inventory read fails it still returns the drained
+    /// events, with no snapshot and an [`ObservationStage::Snapshot`] failure;
+    /// the caller applies them and skips that tick's observation. What those
+    /// events implied for the inventory (a new window, a moved output) is then
+    /// not observed by that tick, and the events are not repeated: the caller
+    /// owes the next observed tick the relayout they asked for. An adapter
+    /// that keeps state may instead hold the events for its next tick and
+    /// return the error, so every tick it delivers has its inventory. `Err`
+    /// therefore means this tick delivered no event.
+    fn tick(&self) -> Result<BackendTick, BackendError> {
+        let events = self.events()?;
+        Ok(BackendTick::from_read(events, self.snapshot()))
+    }
+
+    /// A [`tick`](Self::tick) that reads the inventory even when an adapter would serve a
+    /// remembered one: the caller has an order whose deadline is due and must judge it
+    /// against what the system holds now. The default already reads every tick.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
+    }
+
+    /// None explicitly means this adapter cannot discover classification metadata.
+    fn window_metadata(
+        &self,
+        _window: WindowId,
+        _own_pid: Option<u32>,
+    ) -> Result<Option<crate::WindowMetadata>, BackendError> {
+        Ok(None)
+    }
+
+    /// The output that drives the display built into the machine, when the
+    /// adapter can tell one.
+    ///
+    /// `None` means the adapter does not know: the built-in display is then
+    /// never identified, and a preference that depends on it changes nothing.
+    /// The identity is the adapter's own stable output identity, never an
+    /// enumeration index.
+    fn builtin_output(&self) -> Option<OutputId> {
+        None
+    }
+
+    /// The key under which files that outlive the session record `output`, when the adapter
+    /// has an identity steadier than its output id and name.
+    ///
+    /// `None` keeps the output's name as the key (a connector name is usually stable).
+    fn output_storage_key(&self, _output: OutputId) -> Option<OutputStorageKey> {
+        None
+    }
+
+    /// The coordinate space of every frame this session reports and accepts:
+    /// the snapshot's `screen`, output, window and client rectangles, the
+    /// frames of geometry requests and [`DropTarget::Position`](crate::DropTarget::Position).
+    ///
+    /// Required, with no default: an adapter that does not say would inherit
+    /// another adapter's space without noticing (ADR arquitetura-v2, D9). The
+    /// root-window adapter declares [`ScreenSpace::Root`](crate::facets::ScreenSpace::Root),
+    /// and a wrapper around another driver forwards the wrapped driver's value.
+    fn screen_space(&self) -> crate::facets::ScreenSpace;
+
+    /// The windows a pointer drag (move or resize) holds right now.
+    ///
+    /// A held window belongs to the user's pointer: a geometry request for it
+    /// would fight the drag, and an adapter may not even send one. The
+    /// default is empty: an adapter that sees no drags holds nothing.
+    fn held_windows(&self) -> HashSet<WindowId> {
+        HashSet::new()
+    }
+
+    /// Whether the system tiles a window by itself after a drag.
+    ///
+    /// The adapter reports the drop at the release either way; `true` tells
+    /// the caller to hold the drop while the system places the window. The
+    /// default `false`: no system tiler follows a drop.
+    fn native_drag_tiling(&self) -> bool {
+        false
+    }
+
+    /// A descriptor that becomes readable when this session has events to
+    /// drain, so the caller can sleep on it instead of polling.
+    ///
+    /// The caller only watches a duplicate of it; draining is still
+    /// [`Self::events`] or [`Self::tick`]. The default `None` keeps the
+    /// caller's fixed poll, so a backend without a descriptor loses nothing.
+    #[cfg(any(unix, windows))]
+    fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
+        None
+    }
+
+    /// The earliest instant at which this session has work that no new
+    /// readiness of `wake_fd` announces: a debounce that ends, an
+    /// answer that becomes due, or events already read off the descriptor
+    /// (an instant not after now).
+    ///
+    /// A deadline that the latest drain already saw pass changes nothing.
+    /// The default `None` means no
+    /// such work.
+    fn next_deadline(&self) -> Option<Instant> {
+        None
+    }
+
+    /// Operations this session satisfies through its own contract — the
+    /// inventory and the event stream — instead of through a separate handle.
+    ///
+    /// The default covers the operations every session has: listing the
+    /// windows, reading their frames and announcing their changes. An adapter
+    /// that also pushes output changes into the event stream declares
+    /// `OutputObserve` here.
+    fn session_operations(&self) -> OperationSet {
+        OperationSet::from_slice(&[
+            BackendOperation::WindowEnumerate,
+            BackendOperation::WindowGeometryRead,
+            BackendOperation::WindowObserve,
+        ])
+    }
+
+    /// The window facts this session ever reports `Known`; it reports every other fact
+    /// `Unknown(Unsupported)`. A wrapper forwards the wrapped session's; the default makes
+    /// no promise.
+    fn observable_facts(&self) -> WindowFactSet {
+        self.wrapped()
+            .map_or_else(WindowFactSet::all, SessionDriver::observable_facts)
+    }
+
+    /// The session this one decorates, when it is a wrapper.
+    ///
+    /// Every facet accessor below answers this session's own facet, or else
+    /// the wrapped one's, so a wrapper that implements only `wrapped` hands
+    /// out every facet of the driver it wraps, including facets added later.
+    /// A wrapper that overrides an accessor takes that facet over; one that
+    /// forgets a facet it means to forward is caught by [`Self::hidden_facets`].
+    ///
+    /// The session it returns must be another one: a wrapper that returns
+    /// itself forwards to itself forever.
+    fn wrapped(&self) -> Option<&dyn SessionDriver> {
+        None
+    }
+
+    /// The platform mechanism that resolves a window's application and executable names.
+    ///
+    /// Wrappers forward this provider unless they implement their own.
+    fn application_name_provider(&self) -> Option<&dyn ApplicationName> {
+        self.wrapped()
+            .and_then(SessionDriver::application_name_provider)
+    }
+
+    /// The facets the wrapped session exposes and this one does not.
+    ///
+    /// A wrapper that drops a facet makes the session refuse an operation
+    /// the driver it wraps supports. The facets are the ones a caller needs
+    /// to fix the wrapper.
+    fn hidden_facets(&self) -> Vec<Facet> {
+        let Some(inner) = self.wrapped() else {
+            return Vec::new();
+        };
+        let outer = Facet::VARIANTS.iter().map(|f| f.present(self));
+        let inner = Facet::VARIANTS.iter().map(|f| f.present(inner));
+        Facet::VARIANTS
+            .iter()
+            .zip(inner.zip(outer))
+            .filter(|(_, (had, has))| *had && !*has)
+            .map(|(&facet, _)| facet)
+            .collect()
+    }
+
+    for_each_facet!(driver_accessors);
+}

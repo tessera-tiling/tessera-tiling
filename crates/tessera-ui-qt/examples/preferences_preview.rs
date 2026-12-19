@@ -1,0 +1,908 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Qt/KDE preferences preview for capture evidence: opens the real Preferences
+//! window on one page and hands its window id to the capture script.
+//!
+//! Build with `--features probe` (the harness does) so the event loop settles.
+//!
+//! Env:
+//!   TESSERA_PREVIEW_PAGE=areas|layouts|rules|appearance|shortcuts|mouse|application|about
+//!   TESSERA_PREVIEW_SIZE=<w>x<h>       content size in px (default 1120x780)
+//!   TESSERA_PREVIEW_WID=<file>         written as "<frame xid> <client xid>" once the window maps
+//!   TESSERA_PREVIEW_DONE=<file>        the script touches it after the grab; the preview then exits
+//!   TESSERA_PREVIEW_HOLD=<secs>        how long the window stays open without DONE (default 30)
+//!   TESSERA_PREVIEW_GRAB=<png>         write the window's own render there and exit (offscreen)
+//!   TESSERA_PREVIEW_SEARCH=<text>      typed in the sidebar search (probe feature)
+//!   TESSERA_PREVIEW_SCROLL=<px>        Rules page scrolled by <px> (probe feature)
+//!   TESSERA_PREVIEW_SWITCH_TO=<page>   page scrolled to its end, then a switch to <page>
+//!                                      (probe feature)
+//!   TESSERA_PREVIEW_DUMP=<file>        visible item tree, tab-separated (probe feature)
+//!   TESSERA_PREVIEW_APPEARANCE=light|dark  drawn with the KDE colour scheme of that appearance
+//!                                      over the platform theme (dark falls back to the dark
+//!                                      Adwaita palette), unless QT_QPA_PLATFORMTHEME is set
+//!   TESSERA_PREVIEW_STATE=<name>       a state below, or one of the shared capture table that
+//!                                      drives no control (its facts and its page)
+//!   TESSERA_LANG=<tag>                 model language (default pt-BR)
+//!
+//! The preview accepts no edit and keeps the window up until `TESSERA_PREVIEW_DONE`
+//! appears or 30 seconds pass, so the script can photograph it.
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+pub(crate) mod imp {
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    use tessera_core::actions::ConfigurableAction;
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::preferences::{
+        AboutPaneModel, DiagnosticSummary, DisplayServer, Margins, OpenWindowRow, OpenWindows,
+        SessionKind, ShortcutCollisionRow, ShortcutRegistration, WindowManagerId, WindowPlacement,
+        WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    };
+    use tessera_ui::preferences::{ArrangementChoice, PreferencesChange};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::view_model::{UiModel, UiStyleChoice};
+    use tessera_ui::{ChangeFailure, Design, SectionId};
+    use tessera_ui_qt::platform::bridge;
+    use tessera_ui_qt::platform::shim;
+    use tessera_ui_qt::preferences::window::Services;
+    use tessera_ui_qt::runtime::PREFERENCES_URL;
+
+    struct PreviewPicker(OpenWindowRow);
+
+    impl tessera_ui::preferences::WindowPicker for PreviewPicker {
+        fn begin(
+            &self,
+            done: Box<dyn FnOnce(tessera_ui::preferences::ClickPickOutcome)>,
+        ) -> Result<(), tessera_ui::preferences::PickStartError> {
+            done(tessera_ui::preferences::ClickPickOutcome::Picked(Box::new(
+                self.0.clone(),
+            )));
+            Ok(())
+        }
+
+        fn cancel(&self) {}
+    }
+
+    fn sample_windows() -> Vec<OpenWindowRow> {
+        let row = |app_id: &str,
+                   name: &str,
+                   title: Option<&str>,
+                   window: u64,
+                   area: u32,
+                   output: u32,
+                   floating: bool| OpenWindowRow {
+            identity: tessera_core::model::ApplicationIdentity::from_wm_class(app_id),
+            app_name: Some(name.to_owned()),
+            size: None,
+            app: app_id.to_owned(),
+            instance: app_id.to_lowercase(),
+            title: title.map(str::to_owned),
+            placement: Some(WindowPlacement {
+                output: Some(output),
+                state: if floating {
+                    tessera_ui::preferences::PlacementState::Floating
+                } else {
+                    tessera_ui::preferences::PlacementState::Tiled
+                },
+                scratchpad: app_id == "org.kde.kcalc",
+                ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
+            }),
+            workspace: Some(area),
+        };
+        vec![
+            row(
+                "org.mozilla.firefox",
+                "Firefox",
+                Some("Caixa de entrada"),
+                7,
+                2,
+                1,
+                false,
+            ),
+            row(
+                "org.mozilla.firefox",
+                "Firefox",
+                Some("Documentação do projeto"),
+                1,
+                0,
+                1,
+                false,
+            ),
+            row(
+                "org.kde.konsole",
+                "Terminal",
+                Some("tessera — desenvolvimento"),
+                2,
+                0,
+                1,
+                false,
+            ),
+            row(
+                "org.kde.kate",
+                "Editor",
+                Some("Preferências — desenho"),
+                3,
+                0,
+                1,
+                false,
+            ),
+            row(
+                "org.kde.kcalc",
+                "Calculadora",
+                Some("Calculadora"),
+                4,
+                0,
+                1,
+                true,
+            ),
+            row(
+                "org.kde.kate",
+                "Editor",
+                Some("tessera-ui — navigation.rs"),
+                5,
+                1,
+                1,
+                false,
+            ),
+            row(
+                "org.kde.dolphin",
+                "Arquivos",
+                Some("Downloads"),
+                6,
+                1,
+                1,
+                false,
+            ),
+            row(
+                "org.gimp.GIMP",
+                "Gimp",
+                Some("Caixa de ferramentas"),
+                8,
+                2,
+                2,
+                false,
+            ),
+        ]
+    }
+
+    fn page(name: &str) -> SectionId {
+        match name {
+            "application" | "aplicativo" => SectionId::Application,
+            "areas" | "session" => SectionId::Session,
+            "layouts" => SectionId::Layouts,
+            "rules" | "regras" => SectionId::Rules,
+            "spacing" | "aparencia" => SectionId::Spacing,
+            "shortcuts" | "atalhos" => SectionId::Shortcuts,
+            "mouse" => SectionId::Mouse,
+            "about" | "sobre" => SectionId::About,
+            other => SectionId::from_id(other).unwrap_or_else(|| panic!("unknown page {other}")),
+        }
+    }
+
+    /// The frame (window-manager parent) of the X11 window `client`, or `client` itself.
+    fn frame_of(client: u64) -> u64 {
+        std::process::Command::new("xwininfo")
+            .args(["-id", &client.to_string()])
+            .output()
+            .ok()
+            .and_then(|out| {
+                let text = String::from_utf8_lossy(&out.stdout);
+                text.lines()
+                    .find_map(|line| line.trim().strip_prefix("Parent window id: "))
+                    .and_then(|rest| rest.trim().strip_prefix("0x"))
+                    .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+            })
+            .filter(|&parent| parent != 0)
+            .unwrap_or(client)
+    }
+
+    fn settle() {
+        #[cfg(feature = "probe")]
+        shim::process_events(Duration::from_millis(200));
+        #[cfg(not(feature = "probe"))]
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    /// Tries `step` until it works: the page's panel loads a moment after the section opens.
+    fn retry(step: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(10);
+        while !step() {
+            if Instant::now() >= until {
+                return false;
+            }
+            settle();
+        }
+        true
+    }
+
+    /// How the window takes the scheme `appearance` names when the caller chose no platform
+    /// theme. The preview keeps the platform theme, so its fonts and control sizes are the same in
+    /// both schemes, and swaps only the colours: to the KDE colour scheme `colors` of that
+    /// appearance when the system ships one (the session's own scheme may be either).
+    #[derive(Debug, PartialEq)]
+    enum Scheme {
+        /// The platform as it is.
+        Platform,
+        /// The platform theme with the colours of this colour scheme file.
+        KdeColors(std::path::PathBuf),
+        /// shortcut: the dark Adwaita palette (`gtk3` platform theme) changes the fonts and the
+        /// control sizes too; it only serves a host without the KDE colour schemes.
+        Adwaita,
+    }
+
+    fn scheme(
+        appearance: Option<&str>,
+        platform_theme: Option<&str>,
+        colors: Option<std::path::PathBuf>,
+    ) -> Scheme {
+        match (appearance, platform_theme, colors) {
+            (Some("light" | "dark"), None, Some(colors)) => Scheme::KdeColors(colors),
+            (Some("dark"), None, None) => Scheme::Adwaita,
+            _ => Scheme::Platform,
+        }
+    }
+
+    /// The KDE colour scheme file of `appearance` the system ships, if any.
+    fn breeze(appearance: &str) -> Option<std::path::PathBuf> {
+        let file = match appearance {
+            "light" => "BreezeLight.colors",
+            "dark" => "BreezeDark.colors",
+            _ => return None,
+        };
+        let dirs = std::env::var("XDG_DATA_DIRS")
+            .ok()
+            .filter(|dirs| !dirs.is_empty())
+            .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
+        std::env::split_paths(&dirs)
+            .map(|dir| dir.join("color-schemes").join(file))
+            .find(|path| path.exists())
+    }
+
+    /// Sets the environment Qt starts with for `scheme`. The KDE platform theme reads its colours
+    /// from `kdeglobals`, so a private configuration home holds the user's `kdeglobals` with the
+    /// colour groups of the scheme over it.
+    fn apply(scheme: Scheme) {
+        let vars: Vec<(&str, std::ffi::OsString)> = match scheme {
+            Scheme::Platform => Vec::new(),
+            Scheme::Adwaita => vec![
+                ("QT_QPA_PLATFORMTHEME", "gtk3".into()),
+                ("GTK_THEME", "Adwaita:dark".into()),
+            ],
+            Scheme::KdeColors(colors) => {
+                let home = std::env::var_os("XDG_CONFIG_HOME")
+                    .map(std::path::PathBuf::from)
+                    .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+                    .unwrap_or_default();
+                let mut globals =
+                    std::fs::read_to_string(home.join("kdeglobals")).unwrap_or_default();
+                globals.push('\n');
+                globals.push_str(
+                    &std::fs::read_to_string(&colors).expect("the colour scheme file is readable"),
+                );
+                let config = std::env::temp_dir()
+                    .join(format!("tessera-preview-colors-{}", std::process::id()));
+                std::fs::create_dir_all(&config).expect("the private configuration home is made");
+                std::fs::write(config.join("kdeglobals"), globals)
+                    .expect("the private kdeglobals is written");
+                vec![("XDG_CONFIG_HOME", config.into_os_string())]
+            }
+        };
+        for (key, value) in vars {
+            // SAFETY: the preview has started no thread yet; Qt reads these when it starts below.
+            unsafe { std::env::set_var(key, value) };
+        }
+    }
+
+    /// Opens the window with the sections of `extension`, in the state it leaves.
+    pub fn main(
+        tessera_ui_test_support::test_support::extension::PreviewExtension {
+            sections: extension,
+            reference,
+        }: tessera_ui_test_support::test_support::extension::PreviewExtension,
+    ) {
+        let appearance = std::env::var("TESSERA_PREVIEW_APPEARANCE").ok();
+        let platform_theme = std::env::var("QT_QPA_PLATFORMTHEME").ok();
+        apply(scheme(
+            appearance.as_deref(),
+            platform_theme.as_deref(),
+            appearance.as_deref().and_then(breeze),
+        ));
+        let page = page(&std::env::var("TESSERA_PREVIEW_PAGE").unwrap_or_else(|_| "areas".into()));
+        let lang = std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".to_owned());
+        let (mut width, mut height) = (1120i32, 780i32);
+        if let Some((w, h)) = std::env::var("TESSERA_PREVIEW_SIZE").ok().and_then(|size| {
+            size.split_once('x')
+                .map(|(w, h)| (w.to_owned(), h.to_owned()))
+        }) {
+            width = w.parse().expect("TESSERA_PREVIEW_SIZE width is a number");
+            height = h.parse().expect("TESSERA_PREVIEW_SIZE height is a number");
+        }
+
+        tessera_ui_qt::init();
+        let args = vec!["tessera-preferences-preview".to_owned()];
+        assert!(
+            shim::app_new(&args, tessera_ui::APPLICATION_ID),
+            "the Qt application starts"
+        );
+
+        let localizer = tessera_i18n::Localizer::with_locale(&lang);
+        let mut prefs = UiModel::for_locale(&lang).preferences;
+        prefs.drawn = DrawnValues::for_design(Design::Kde);
+        tessera_ui::preferences::preview_monitors(&mut prefs);
+        tessera_ui::preferences::capture::reference(&mut prefs);
+        reference(&mut prefs);
+        // A state of the shared capture table that drives no control: its facts and its page.
+        let shared = std::env::var("TESSERA_PREVIEW_STATE")
+            .ok()
+            .and_then(|name| tessera_ui::preferences::capture::find(&name))
+            .filter(|state| state.steps.is_empty());
+        if let Some(state) = shared {
+            (state.prepare)(&mut prefs);
+        }
+        let page = shared.map_or(page, |state| state.page);
+        prefs.general.language = None;
+        prefs.general.ui_styles = vec![
+            UiStyleChoice::AUTO,
+            UiStyleChoice {
+                style: tessera_settings::UiStyle::new("adwaita"),
+                label_id: tessera_i18n::ids::UI_UI_STYLE_ADWAITA,
+            },
+            UiStyleChoice {
+                style: tessera_settings::UiStyle::new("gtk"),
+                label_id: tessera_i18n::ids::UI_UI_STYLE_GTK,
+            },
+            UiStyleChoice {
+                style: tessera_settings::UiStyle::new("qt"),
+                label_id: tessera_i18n::ids::UI_UI_STYLE_QT,
+            },
+        ];
+        // Application page: the autostart on and the overlay notices.
+        prefs.general.notification_style = tessera_settings::NotificationStyle::Hud;
+        prefs.application.autostart = tessera_ui::autostart::AutostartState::Enabled;
+        prefs.general.window_margins = true;
+        // KWin hides decorations, so the Spacing page offers the title-bars section.
+        prefs.general.decorations_support =
+            tessera_ui::preferences::DecorationsSupport::Supported {
+                refusals: Vec::new(),
+            };
+        prefs.general.window_margin_size = 10;
+        // Appearance captures: 12 from the screen edges.
+        prefs.general.screen_padding = Margins {
+            top: 12,
+            right: 12,
+            bottom: 12,
+            left: 12,
+        };
+        prefs.mouse.mouse_swaps_windows = true;
+        prefs.mouse.mouse_resizes_windows = true;
+        // Shortcuts page: one combination the system already uses, which the
+        // "Conflitos (1)" chip and the banner show.
+        let colliding = ConfigurableAction::ALL[0].action_id().to_owned();
+        prefs.shortcuts.registration = ShortcutRegistration::Registered;
+        prefs.shortcuts.collisions = vec![ShortcutCollisionRow {
+            accelerator: prefs.shortcuts.command_accelerators[&colliding].clone(),
+            command: colliding,
+            owner: "org.kde.kglobalaccel".to_owned(),
+        }];
+        prefs.layouts.active_cycle = vec![
+            LayoutId::Tall,
+            LayoutId::Wide,
+            LayoutId::Column,
+            LayoutId::Maximized,
+        ];
+        prefs.workspace_layout_rows = vec![
+            WorkspaceLayoutRow {
+                workspace: 0,
+                name: "Work".to_owned(),
+                layout: LayoutId::Tall,
+            },
+            WorkspaceLayoutRow {
+                workspace: 1,
+                name: "Development".to_owned(),
+                layout: LayoutId::Wide,
+            },
+            WorkspaceLayoutRow {
+                workspace: 2,
+                name: "Personal".to_owned(),
+                layout: LayoutId::Column,
+            },
+        ];
+        prefs.workspace_assignment_rows = vec![
+            WorkspaceAssignmentRow {
+                id: "org.mozilla.firefox".to_owned(),
+                window_titles: vec!["Caixa de entrada".to_owned()],
+                workspace: 2,
+                enabled: true,
+            },
+            WorkspaceAssignmentRow {
+                id: "org.mozilla.firefox".to_owned(),
+                window_titles: Vec::new(),
+                workspace: 0,
+                enabled: true,
+            },
+            WorkspaceAssignmentRow {
+                id: "org.kde.konsole".to_owned(),
+                window_titles: Vec::new(),
+                workspace: 1,
+                enabled: true,
+            },
+        ];
+        prefs.floating.add_application("org.kde.kcalc");
+        prefs.floating.add_application("org.gimp.GIMP");
+        let _ = prefs
+            .floating
+            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+        prefs.about = AboutPaneModel {
+            ui_provider: localizer.text("ui-ui-style-qt"),
+            toolkit_version: String::new(),
+            session: SessionKind::Desktop {
+                desktop: Some(vec!["Plasma".to_owned()]),
+                display: Some(DisplayServer::Wayland),
+            },
+            window_manager: WindowManagerId::KWin,
+            language: tessera_i18n::language_name(localizer.locale()),
+        };
+        // The desktop a Plasma session reports in `XDG_CURRENT_DESKTOP`, as the app reads it.
+        prefs.fill_desktop_copy(tessera_ui::Desktop::named_by("KDE"));
+        prefs.debug.diagnostic_summary = Some(DiagnosticSummary {
+            outputs: prefs.outputs.clone(),
+            window_count: 9,
+            managed_window_count: 9,
+            ..tessera_ui_test_support::adapters::quiet_summary()
+        });
+        let write_fails =
+            std::env::var("TESSERA_PREVIEW_STATE").is_ok_and(|s| s == "aparencia-falha-ao-salvar");
+        let pick_window = std::env::var("TESSERA_PREVIEW_STATE")
+            .is_ok_and(|s| s == "regras-editor-escolher-janela-com-clique");
+        if write_fails {
+            // The page offers the four edges once they differ; the failing edit is on one of them.
+            prefs.general.screen_padding.top += 4;
+        }
+        // The runtime hands the window the accent the platform theme has now; so does the preview.
+        let (red, green, blue) = shim::highlight();
+        prefs.drawn = prefs
+            .drawn
+            .with_accent(tessera_ui::preview::PreviewColor(red, green, blue));
+        let drawn = prefs.drawn;
+        let model = Rc::new(prefs);
+        let held = Rc::clone(&model);
+        let windows = Rc::new(sample_windows());
+        let click_picker = pick_window.then(|| {
+            Rc::new(PreviewPicker(windows[0].clone()))
+                as Rc<dyn tessera_ui::preferences::WindowPicker>
+        });
+        // The state that shows a failed save makes every edit fail to write; the others accept it.
+        let apply = Rc::new(move |_| {
+            if write_fails {
+                Err(ChangeFailure::NotSaved {
+                    message: "O disco está cheio.".to_owned(),
+                    detail: "no space left on device".to_owned(),
+                })
+            } else {
+                Ok(())
+            }
+        });
+        let services = Services::new(drawn, Rc::new(move || (*held).clone()), apply)
+            .with_open_windows(Rc::new(move || OpenWindows::Listed((*windows).clone())))
+            .with_click_picker(click_picker)
+            .with_sections(extension);
+        let model = (services.snapshot)();
+        bridge::open_window(&services, &localizer, &model);
+        let sections = bridge::app().expect("the window").sections();
+        let root = shim::load_with(
+            PREFERENCES_URL,
+            &[
+                ("fixedWidth", width),
+                ("openHeight", height),
+                ("minHeight", height),
+                (
+                    "compactWidth",
+                    tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.compact_width() as i32,
+                ),
+            ],
+        )
+        .unwrap_or_else(|error| panic!("{PREFERENCES_URL} does not load: {error}"));
+        assert!(root.invoke("present"));
+        settle();
+
+        // Navigate to the requested page by its sidebar index.
+        let target = page;
+        let index = sections
+            .iter()
+            .position(|p| *p == target)
+            .unwrap_or_else(|| panic!("no {target:?} page"));
+        assert!(
+            root.invoke_text("selectSection", "", i32::try_from(index).unwrap()),
+            "selectSection({index}) runs"
+        );
+        settle();
+
+        // The states the pages can show besides their resting look, as when their buttons were
+        // pressed or an edit was made.
+        if let Ok(which) = std::env::var("TESSERA_PREVIEW_STATE") {
+            #[cfg(feature = "probe")]
+            match which.as_str() {
+                "regras-editor-regra-nova" => {
+                    assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
+                    assert!(
+                        root.emit("rules-new", "clicked"),
+                        "the new-rule button is pressed"
+                    );
+                }
+                "regras-editor-editar-regra" => {
+                    assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
+                    assert!(
+                        retry(|| root.emit("rules-exceptions-edit-0", "clicked")),
+                        "the first exception opens in the rule editor"
+                    );
+                }
+                "regras-editor-escolher-janela-com-clique" => {
+                    assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
+                    assert!(
+                        root.emit("rules-new", "clicked"),
+                        "the new-rule button is pressed"
+                    );
+                    assert!(
+                        retry(|| root.emit("rules-pick", "clicked")),
+                        "the preview picker chooses the first open window"
+                    );
+                }
+                "atalhos-gravando" => {
+                    assert_eq!(target, SectionId::Shortcuts, "{which} is a Shortcuts state");
+                    let first = tessera_ui::preferences::sections::describe_shortcuts(&localizer)
+                        .first()
+                        .expect("a shortcut row")
+                        .key
+                        .clone();
+                    let command = first.strip_prefix("shortcuts.").unwrap_or(&first);
+                    assert!(
+                        root.emit(&format!("shortcuts-recorder-{command}"), "startCapturing"),
+                        "the first recorder starts listening"
+                    );
+                }
+                "layouts-adicionar-ao-ciclo" => {
+                    assert_eq!(target, SectionId::Layouts, "{which} is a Layouts state");
+                    assert!(
+                        root.emit("layouts-add", "clicked"),
+                        "the add button is pressed"
+                    );
+                }
+                // The notices the window floats: "Saved.", a removed rule with its Undo, and a
+                // failed write (the toast and the banner of the page).
+                "aplicativo-salvo" => {
+                    bridge::app().expect("the window").post(
+                        tessera_ui::preferences::window_controller::WindowInput::Submit(
+                            PreferencesChange::SetArrangement(
+                                ArrangementChoice::IndependentPerOutput,
+                            ),
+                        ),
+                    );
+                }
+                "regras-removida-com-desfazer" => {
+                    assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
+                    assert!(
+                        retry(|| root.emit("rules-exceptions-remove-0", "clicked")),
+                        "the first exception is removed"
+                    );
+                }
+                "aparencia-falha-ao-salvar" => {
+                    assert_eq!(target, SectionId::Spacing, "{which} is an Appearance state");
+                    let field = "settings-row-spacing.padding-top-field";
+                    assert!(retry(|| root.set_text(field, "value", "12")));
+                    assert!(root.emit(field, "valueModified"));
+                }
+                "sobre-restaurar-layouts-confirmar" => {
+                    assert_eq!(target, SectionId::About, "{which} is an About state");
+                    assert!(
+                        root.emit("diag-recovery", "clicked"),
+                        "the recovery fold opens"
+                    );
+                    assert!(
+                        retry(|| root.emit("diag-reset-layouts", "clicked")),
+                        "the restore-layouts question opens"
+                    );
+                }
+                _ if shared.is_some() => {}
+                _ => panic!("unknown TESSERA_PREVIEW_STATE {which}"),
+            }
+            #[cfg(feature = "probe")]
+            settle();
+            #[cfg(not(feature = "probe"))]
+            panic!("{which} needs the probe feature");
+        }
+
+        // The sidebar's search with an answer or none, and a page scrolled under its header.
+        #[cfg(feature = "probe")]
+        if let Ok(text) = std::env::var("TESSERA_PREVIEW_SEARCH") {
+            assert!(
+                root.set_text("search", "text", &text),
+                "the search field takes the text"
+            );
+            settle();
+        }
+        #[cfg(feature = "probe")]
+        if let Ok(px) = std::env::var("TESSERA_PREVIEW_SCROLL") {
+            assert!(
+                root.set_text("rules-view", "contentY", &px),
+                "the rules page scrolls"
+            );
+            settle();
+        }
+        // A page switch from a page scrolled to its end, then the item tree the switch left.
+        #[cfg(feature = "probe")]
+        if let Ok(name) = std::env::var("TESSERA_PREVIEW_SWITCH_TO") {
+            assert!(root.scroll_to_end(), "the page scrolls to its end");
+            settle();
+            let to = self::page(&name);
+            let index = sections
+                .iter()
+                .position(|p| *p == to)
+                .unwrap_or_else(|| panic!("no {to:?} page"));
+            assert!(
+                root.invoke_text("selectSection", "", i32::try_from(index).unwrap()),
+                "selectSection({index}) runs"
+            );
+            settle();
+        }
+        #[cfg(feature = "probe")]
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
+            let tree = root.tree_dump().expect("the preview root is a window");
+            std::fs::write(&path, tree).expect("the tree dump is written");
+        }
+
+        // Measure export: the sizes and colours the live window reports, written as DTCG tokens.
+        #[cfg(feature = "probe")]
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_TOKENS") {
+            use serde_json::{Value, json};
+            let go = |section: SectionId| {
+                let index = sections
+                    .iter()
+                    .position(|p| *p == section)
+                    .unwrap_or_else(|| panic!("no {section:?} page"));
+                assert!(root.invoke_text("selectSection", "", i32::try_from(index).unwrap()));
+                settle();
+            };
+            let text = |object: &str, property: &str| -> String {
+                root.text_of(object, property)
+                    .unwrap_or_else(|| panic!("{object}.{property} is not readable"))
+            };
+            let number = |object: &str, property: &str| -> f64 {
+                let value = text(object, property);
+                value
+                    .parse::<f64>()
+                    .unwrap_or_else(|_| panic!("{object}.{property} is {value:?}, not a number"))
+            };
+            let px = |value: f64| ((value * 100.0).round()) / 100.0;
+            let meta = |selector: &str| json!({"tessera.medida": {"selector": selector, "nivel": "metrica"}});
+            let dim = |value: f64, selector: &str| json!({"$type": "dimension", "$value": {"value": px(value), "unit": "px"}, "$extensions": meta(selector)});
+            let size = |object: &str, property: &str, selector: &str| {
+                dim(number(object, property), selector)
+            };
+            let radius = |object: &str, selector: &str| {
+                let own = format!("{object}.radius");
+                let value = ["radius", "background.radius"]
+                    .iter()
+                    .find_map(|property| {
+                        root.text_of(object, property)
+                            .and_then(|v| v.parse::<f64>().ok())
+                    })
+                    .unwrap_or_else(|| panic!("{own} is not readable"));
+                dim(value, selector)
+            };
+            let color = |object: &str, property: &str, selector: &str| -> Value {
+                let raw = text(object, property);
+                let digits = raw.trim_start_matches('#');
+                let digits = if digits.len() == 8 {
+                    &digits[2..]
+                } else {
+                    digits
+                };
+                assert!(
+                    digits.len() == 6 && digits.chars().all(|c| c.is_ascii_hexdigit()),
+                    "{object}.{property} is {raw:?}, not a colour"
+                );
+                let channel =
+                    |at: usize| f64::from(u8::from_str_radix(&digits[at..at + 2], 16).unwrap());
+                let unit = |value: f64| (value / 255.0 * 10000.0).round() / 10000.0;
+                json!({
+                    "$type": "color",
+                    "$value": {
+                        "colorSpace": "srgb",
+                        "components": [unit(channel(0)), unit(channel(2)), unit(channel(4))],
+                        "alpha": 1,
+                        "hex": format!("#{}", digits.to_lowercase()),
+                    },
+                    "$extensions": meta(selector),
+                })
+            };
+
+            let janela = json!({
+                "largura": size("preferences", "width", ".window"),
+                "altura": size("preferences", "height", ".window"),
+                "cor-fundo": color("preferences", "color", ".window"),
+            });
+            let barra = json!({
+                "largura": size("sidebar", "width", ".sidebar"),
+                "cor-fundo": color("sidebar", "color", ".sidebar"),
+            });
+            // The delegate includes its group caption; measure the painted row background itself.
+            let item = json!({
+                "altura": dim(
+                    number("section-0-row", "height"),
+                    ".nav-item",
+                ),
+                "fonte": size("section-0-title", "font.pixelSize", ".nav-item"),
+            });
+
+            go(SectionId::Application);
+            let group = "settings-group-ui-section-application-language-look";
+            let titulo = json!({
+                "altura": size(&format!("{group}-title"), "height", ".group>h3"),
+                "fonte": size(&format!("{group}-title"), "font.pixelSize", ".group>h3"),
+                "cor-texto": color(&format!("{group}-title"), "color", ".group>h3"),
+            });
+            let row = "settings-row-application.language";
+            let linha = json!({
+                "altura": size(row, "height", ".group .row"),
+                "fonte": size(&format!("{row}-label"), "font.pixelSize", ".group .row"),
+            });
+            let switch = "settings-row-application.autostart-switch";
+            let interruptor = json!({
+                "largura": size(switch, "width", ".group .sw"),
+                "altura": size(switch, "height", ".group .sw"),
+            });
+            let button = "settings-row-application.test-notification.button";
+            let botao = json!({
+                "altura": size(button, "height", ".group .btn"),
+                "raio": radius(button, ".group .btn"),
+                "fonte": size(button, "font.pixelSize", ".group .btn"),
+            });
+
+            go(SectionId::Layouts);
+            let ciclo = json!({
+                "largura": size("layouts-gallery", "width", ".cycle-box"),
+                "altura": size("layouts-gallery", "height", ".cycle-box"),
+            });
+            let detalhe = json!({
+                "largura": size("layouts-detail", "width", ".split>.detail"),
+                "altura": size("layouts-detail", "height", ".split>.detail"),
+            });
+
+            go(SectionId::Rules);
+            let regra = json!({"altura": size("rules-areas-line-0", "height", ".group .row")});
+
+            go(SectionId::Spacing);
+            let field = "settings-row-tiling.gap-field";
+            let slider = "settings-row-tiling.gap-slider";
+            let campo = json!({
+                "largura": size(field, "width", "input[type=number]"),
+                "altura": size(field, "height", "input[type=number]"),
+                "raio": radius(field, "input[type=number]"),
+            });
+            let escala = json!({
+                "largura": size(slider, "width", "input[type=range]"),
+                "altura": size(slider, "height", "input[type=range]"),
+            });
+
+            // The live Plasma theme names the measurements: nothing pins a scheme here.
+            let tema = if root
+                .text_of("preferences", "dark")
+                .is_some_and(|v| v == "true")
+            {
+                "escuro"
+            } else {
+                "claro"
+            };
+            let doc = json!({
+                "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+                "$description": format!("Medidas vivas da janela de Preferências em Qt, tema {tema}."),
+                "$extensions": {"tessera.medida": {"sistema": "kde", "tema": tema, "lado": "implementado", "unidade": "px lógico", "escala": 1}},
+                "01-areas-e-janelas": {"janela": janela, "barra-lateral": barra, "item-da-barra-lateral": item},
+                "07-aplicativo": {"titulo-de-grupo": titulo, "linha": linha, "interruptor": interruptor, "botao": botao},
+                "02-layouts": {"coluna-do-ciclo": ciclo, "coluna-do-detalhe": detalhe},
+                "03-regras": {"linha-de-regra": regra},
+                "04-aparencia": {"campo-numerico": campo, "barra-de-escala": escala},
+            });
+            std::fs::write(&path, serde_json::to_string_pretty(&doc).unwrap() + "\n")
+                .expect("the token file is written");
+            return;
+        }
+
+        // Offscreen evidence: the window's own render, no X server and no window manager.
+        #[cfg(feature = "probe")]
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_GRAB") {
+            assert!(
+                root.grab_png(std::path::Path::new(&path)),
+                "the window renders"
+            );
+            return;
+        }
+
+        let client = root.window_id();
+        let frame = frame_of(client);
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_WID") {
+            std::fs::write(path, format!("{frame} {client}\n")).expect("the wid file is written");
+        }
+
+        let done = std::env::var_os("TESSERA_PREVIEW_DONE");
+        let hold = std::env::var("TESSERA_PREVIEW_HOLD")
+            .ok()
+            .and_then(|secs| secs.parse().ok())
+            .unwrap_or(30);
+        let until = Instant::now() + Duration::from_secs(hold);
+        while Instant::now() < until {
+            settle();
+            if done
+                .as_ref()
+                .is_some_and(|path| std::path::Path::new(path).exists())
+            {
+                break;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use tessera_ui::view_model::UiModel;
+
+        /// Both schemes keep the platform theme, and with it the same fonts and control sizes:
+        /// each swaps only the colours to the KDE scheme of its appearance. The dark Adwaita
+        /// palette serves only a system without one; no appearance, or a platform theme the
+        /// caller chose, leaves the platform alone.
+        #[test]
+        fn a_preview_keeps_the_platform_theme_and_swaps_the_colours() {
+            use super::Scheme;
+            let dark = std::path::PathBuf::from("/usr/share/color-schemes/BreezeDark.colors");
+            let light = std::path::PathBuf::from("/usr/share/color-schemes/BreezeLight.colors");
+            assert_eq!(
+                super::scheme(Some("dark"), None, Some(dark.clone())),
+                Scheme::KdeColors(dark.clone())
+            );
+            assert_eq!(
+                super::scheme(Some("light"), None, Some(light.clone())),
+                Scheme::KdeColors(light)
+            );
+            assert_eq!(super::scheme(Some("dark"), None, None), Scheme::Adwaita);
+            assert_eq!(super::scheme(Some("light"), None, None), Scheme::Platform);
+            assert_eq!(super::scheme(None, None, None), Scheme::Platform);
+            assert_eq!(
+                super::scheme(Some("dark"), Some("kde"), Some(dark)),
+                Scheme::Platform
+            );
+        }
+
+        #[test]
+        fn the_window_lists_every_page_the_capture_names() {
+            let mut prefs = UiModel::for_locale("pt-BR").preferences;
+            tessera_ui::preferences::preview_monitors(&mut prefs);
+            tessera_ui::preferences::capture::reference(&mut prefs);
+            for name in [
+                "areas",
+                "layouts",
+                "rules",
+                "spacing",
+                "shortcuts",
+                "mouse",
+                "application",
+                "about",
+            ] {
+                let section = super::page(name);
+                assert!(
+                    section.offered(&prefs),
+                    "{name} ({section:?}) is not listed"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+fn main() {
+    // The fake extension stands in for any extension: its section joins the core ones.
+    imp::main(tessera_ui_test_support::test_support::extension::PreviewExtension::fake());
+}
+
+#[cfg(not(all(target_os = "linux", tessera_qt_available)))]
+fn main() {
+    eprintln!("preferences_preview: Linux with Qt only");
+}

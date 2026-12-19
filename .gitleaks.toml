@@ -1,0 +1,7 @@
+# Gitleaks configuration: the default rules plus reasoned exceptions.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vendored generated WinRT bindings: type names such as KeyEventHandler_Vtbl match generic-api-key, they are not secrets."
+paths = ['''crates/tessera-ui-platform-windows/vendor/windows-reactor-pre/src/native/bindings\.rs$''']

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(target_os = "linux")]
+//! Contract tests for the KWin script IPC over a real D-Bus: the daemon serves
+//! `app.tesseratiling.Tessera.KWin` and a fake script drives it the way KWin's `callDBus` would.
+//!
+//! The tests claim the well-known name on the session bus, so they run only inside the private
+//! bus of the `all` live session.
+
+#[path = "support/test_env.rs"]
+mod test_env;
+
+#[path = "support/origin.rs"]
+mod origin;
+
+#[path = "support/fake_script.rs"]
+mod fake_script;
+
+#[path = "kwin_contracts/events.rs"]
+mod events;
+#[path = "kwin_contracts/geometry.rs"]
+mod geometry;
+#[path = "kwin_contracts/handshake.rs"]
+mod handshake;
+#[path = "kwin_contracts/hotkeys.rs"]
+mod hotkeys;
+#[path = "kwin_contracts/operations.rs"]
+mod operations;
+#[path = "kwin_contracts/probe.rs"]
+mod probe;
+#[path = "kwin_contracts/snapshot.rs"]
+mod snapshot;
+
+use crate::fake_script::{Script, answer, page, window};
+use crate::origin::AdmitOwnerOrigin;
+use std::sync::Arc;
+use tessera_backend::operation::OperationResult;
+use tessera_backend_kwin::protocol::{KWinEvent, KWinReply, KWinResponse, OperationReply};
+use tessera_backend_kwin::{KWinIpcClient, KWinWaylandAdapter, Timeouts};
+
+/// The reason of a refusal; any other reply fails the test.
+pub(crate) fn refused(reply: KWinReply) -> String {
+    match reply {
+        KWinReply::Refused { reason } => reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// An adapter whose serving client admits the compositor connection: for the protocol
+/// contracts, which need a session to talk to. The production gate is tested on its own.
+pub(crate) fn admitting_adapter() -> KWinWaylandAdapter {
+    KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
+        Timeouts::default(),
+        Arc::new(AdmitOwnerOrigin),
+    )))
+}
+
+pub(crate) fn outcome(result: OperationReply) -> KWinResponse {
+    KWinResponse::OperationOutcome(result)
+}
+
+pub(crate) fn appeared(seq: u64, epoch: u64, window_id: u64) -> KWinEvent {
+    KWinEvent::WindowAppeared {
+        seq,
+        epoch,
+        window_id,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+    }
+}
+
+/// The value of an `Applied` result; any other result is `None`.
+pub(crate) fn applied<T: Copy>(result: &OperationResult<T>) -> Option<T> {
+    result
+        .is_applied()
+        .then(|| result.observed().copied())
+        .flatten()
+}
+
+/// One snapshot of the current session: what a `Hello` demands before any mutation.
+pub(crate) fn resync(client: &KWinIpcClient, script: &Script, epoch: u64) {
+    let thread = answer(script, epoch, 1, move |_| {
+        KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(7)]))
+    });
+    client.fetch_snapshot().expect("a snapshot of the session");
+    thread.join().expect("the script thread ends");
+}
+
+/// The identity of the output the script calls `name`: the connector, never the positional wire id.
+pub(crate) fn connector(name: &str) -> tessera_backend::facets::OutputId {
+    tessera_backend::facets::OutputId::from_stable_key(name)
+}

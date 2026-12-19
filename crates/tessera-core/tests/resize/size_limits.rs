@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A pointer drag beside a window with a fixed width: the free edge moves, the
+//! fixed window keeps its width, and a drag that runs into a limit is named.
+
+use crate::resize::rects::rect;
+use crate::resize::windows::window_on;
+
+use tessera_core::commands::{Command, apply_command};
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::overflow::{LearnedMaximum, LearnedMinimum};
+
+const OUTPUT: OutputId = OutputId::new(0);
+const FIXED: u32 = 525;
+
+/// `count` windows on a 2000 px area; window 0 cannot change width.
+fn state(layout: LayoutId, count: u64) -> Session {
+    let mut state = Session::default();
+    state.set_work_area(OUTPUT, rect(0, 0, 2000, 1000));
+    state.set_output_layout(OUTPUT, layout);
+    for id in 0..count {
+        let mut window = window_on(id, OUTPUT, WorkspaceId::new(0));
+        window.observed.client = Rect::new(0, 0, 100, 100);
+        apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    }
+    state.set_declared_minimum(
+        WindowId::new(0),
+        LearnedMinimum {
+            width: FIXED,
+            height: 0,
+        },
+    );
+    state.set_declared_maximum(
+        WindowId::new(0),
+        LearnedMaximum {
+            width: FIXED,
+            height: 0,
+        },
+    );
+    state
+}
+
+fn frame_of(state: &Session, id: u64) -> Rect {
+    state
+        .placements_for_output(OUTPUT)
+        .unwrap()
+        .iter()
+        .find(|placement| placement.window == WindowId::new(id))
+        .unwrap()
+        .frame
+}
+
+#[test]
+fn dragging_the_free_edge_beside_a_fixed_window_moves_it_and_keeps_the_fixed_width() {
+    let mut state = state(LayoutId::Column, 3);
+    assert_eq!(frame_of(&state, 0).width(), FIXED);
+    let before = frame_of(&state, 1);
+    let target = rect(
+        before.x(),
+        before.y(),
+        before.width() + 200,
+        before.height(),
+    );
+    assert!(state.resize_line_weights(WindowId::new(1), target));
+    assert_eq!(frame_of(&state, 0).width(), FIXED);
+    assert!(frame_of(&state, 1).width().abs_diff(target.width()) <= 2);
+    assert_eq!(state.resize_clamp(WindowId::new(1), target), None);
+}
+
+#[test]
+fn dragging_a_tall_main_pane_into_a_fixed_neighbour_clamps_at_its_width_and_names_it() {
+    let mut state = state(LayoutId::Tall, 2);
+    // The fixed window is the main pane here: ask for much more than it can take.
+    let target = rect(0, 0, 1700, 1000);
+    if let Some(ratio) = state.recommend_main_pane_ratio(WindowId::new(0), target) {
+        apply_command(&mut state, Command::SetMainPaneRatio(ratio)).unwrap();
+    }
+    assert_eq!(frame_of(&state, 0).width(), FIXED);
+    assert_eq!(
+        state.resize_clamp(WindowId::new(0), target),
+        Some(WindowId::new(0))
+    );
+}
+
+#[test]
+fn a_drag_the_layout_reproduces_names_no_limit() {
+    let state = state(LayoutId::Column, 3);
+    let frame = frame_of(&state, 1);
+    assert_eq!(state.resize_clamp(WindowId::new(1), frame), None);
+}

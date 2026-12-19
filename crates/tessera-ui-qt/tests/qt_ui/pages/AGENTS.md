@@ -1,0 +1,33 @@
+# crates/tessera-ui-qt/tests/qt_ui/pages
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+Pages of the Preferences window that own their own bridge: areas, layouts, shortcuts, save toast.
+
+## Key Files
+| File | Description |
+|---|---|
+| `mod.rs` | Module list |
+| `areas_board.rs, areas_layout.rs, areas_common.rs` | Areas page board and layout |
+| `layouts.rs, shortcuts.rs, save_toast.rs` | Layouts and Shortcuts pages and toast |
+| `prototype_lists.rs` | The rows and separators of the Areas, Layouts and Rules lists lie in cards |
+| `sample_rows.rs` | The reference sample rows of the Layouts page show their texts |
+
+## For AI Agents
+
+### Working In This Directory
+Register a new module in `mod.rs`. Modules run inside the single `qt_ui` process on the offscreen platform and use the shared helpers in `../../support/`.
+
+### Testing Requirements
+`env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui`
+
+## Dependencies
+
+### Internal
+`../../support/`, `tessera-ui-qt` crate internals, `tessera-ui-test-support`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

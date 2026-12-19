@@ -1,0 +1,140 @@
+[package]
+name = "tessera-ui-iced"
+description = "Experimental iced UI provider for Tessera: realizes the neutral tree on Linux (GNOME, KDE Plasma, Xfce), macOS and Windows through one mirror store. Opt-in; native providers stay default."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tessera-ui = { workspace = true }
+# `HudSurface::place_within` names `tessera_core::geometry::Rect`; `Localizer`
+# appears in the tray/notification backend signatures.
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+# The preferences window places the neutral tree with the iced translation table.
+tessera-ui-tables = { workspace = true }
+# wgpu draws where there is a GPU; tiny-skia is the software fallback.
+iced = { workspace = true, features = [
+  "wgpu",
+  "tiny-skia",
+  "canvas",
+  "tokio",
+  "advanced",
+] }
+# The text measurer shapes strings with the font system the painter draws with.
+iced_graphics = "0.14"
+accesskit = "0.25.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The tray delegates to the StatusNotifierItem and the notifier to the session
+# bus notifications; the crate is empty off Linux, like the Qt provider's.
+tessera-ui-platform-freedesktop = { workspace = true }
+# The HUD dresses its X11 window: empty input shape and override-redirect.
+x11rb = { workspace = true, features = ["shape"] }
+# The Wayland session mounts the HUD card as a click-through layer-shell
+# surface; the daemon entry point is Linux-only.
+iced_layershell = { workspace = true }
+# Serves the pane windows' accessibility tree over AT-SPI; tokio is already in the tree
+# through iced, so the adapter takes it instead of a second executor.
+accesskit_unix = { version = "0.24.2", default-features = false, features = [
+  "tokio",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The tray delegates to the status item and the notifier to the user
+# notification centre.
+tessera-ui-platform-macos = { workspace = true }
+# The HUD dresses its NSWindow: mouse pass-through and non-activating.
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, features = [
+  "NSApplication",
+  "NSOpenPanel",
+  "NSPanel",
+  "NSSavePanel",
+  "NSWindow",
+  "block2",
+  "std",
+] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSURL",
+  "NSString",
+  "block2",
+  "std",
+] }
+block2 = { workspace = true }
+# Serves the pane windows' accessibility tree to NSAccessibility (objc2 0.5 beside 0.6).
+accesskit_macos = "0.27.3"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# The tray and the notifier share the notification-area icon host.
+tessera-ui-platform-windows = { workspace = true }
+# The HUD dresses its window: WS_EX_TRANSPARENT and kin.
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+# Serves the pane windows' accessibility tree to UI Automation (windows 0.62 beside 0.101).
+accesskit_windows = "0.35.3"
+
+[dev-dependencies]
+# The rows conformance (C1–C3) and the layout invariants drive the page states and read their models.
+rstest.workspace = true
+strum.workspace = true
+tessera-settings = { workspace = true }
+tessera-ui-test-support.workspace = true
+
+# The live accessibility check reads the tree through each OS's own client API.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { workspace = true, features = [
+  "NSApplication",
+  "NSResponder",
+] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSString"] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+windows = { workspace = true, features = [
+  "Win32_System_Com",
+  "Win32_UI_Accessibility",
+] }
+
+# winit wants the main thread, which libtest does not give: the live HUD check is its own main.
+# `test = false` keeps the custom harness out of a default nextest/libtest run, the way the Qt
+# crate keeps its harness targets; the contract runs it explicitly.
+[[test]]
+name = "smoke_hud_live"
+harness = false
+test = false
+
+# AppKit wants the main thread too: the live tray and notifier check is its own main.
+[[test]]
+name = "smoke_tray_live"
+harness = false
+test = false
+
+# The live preferences window is its own main for the same reason.
+[[test]]
+name = "preferences_tour"
+harness = false
+test = false
+
+[[test]]
+name = "preferences_live"
+harness = false
+test = false
+
+# The live accessibility check drives the real window through the OS accessibility API.
+[[test]]
+name = "a11y_live"
+harness = false
+test = false

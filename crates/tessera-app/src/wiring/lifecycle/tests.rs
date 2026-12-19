@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::wiring::StartupConfig;
+use crate::wiring::diagnostics::CONFIG_RULE_SELECTOR_UNSUPPORTED;
+use crate::wiring::session_helpers::*;
+
+#[test]
+fn session_uses_the_config_read_for_provider_selection() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "window-margins: true\n").unwrap();
+    let overrides = ConfigOverrides::default();
+    let startup = StartupConfig::load(path.clone(), &overrides).unwrap();
+    assert!(startup.config().window_margins);
+
+    std::fs::write(&path, "window-margins: false\n").unwrap();
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (session, _) =
+        App::load_from_startup_config(startup, "en", &registry, false, StartupEnv::hermetic())
+            .unwrap();
+
+    assert!(session.config().window_margins);
+}
+
+#[test]
+fn startup_discovery_reads_the_native_config_and_preserves_bad_source_error() {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let config_home = dir.path().join("xdg");
+    let native = config_home.join("tessera/tessera.yml");
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let defaults = ConfigOverrides::default();
+    std::fs::write(&native, "window-margins: true\n").unwrap();
+    let (session, _) = App::load_with_overrides(
+        native.clone(),
+        "en",
+        &defaults,
+        &registry,
+        StartupEnv::hermetic(),
+    )
+    .expect("load native configuration");
+    assert!(session.config().window_margins);
+
+    std::fs::write(&native, "window-margins: false\n").unwrap();
+    let (session, _) = App::load_with_overrides(
+        native.clone(),
+        "en",
+        &defaults,
+        &registry,
+        StartupEnv::hermetic(),
+    )
+    .expect("native config is read on every start");
+    assert!(!session.config().window_margins);
+
+    std::fs::write(&native, "window-margins: [invalid]\n").unwrap();
+    assert!(
+        App::load_with_overrides(native, "en", &defaults, &registry, StartupEnv::hermetic())
+            .is_err()
+    );
+}
+
+/// Startup and reload read the configuration through one resolver:
+/// a configuration directory holding only custom layouts and no
+/// `tessera.yml` is a missing file, never an error, in both.
+#[test]
+fn startup_and_reload_read_the_configuration_the_same_way() {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let config_home = dir.path().join("xdg");
+    let native = config_home.join("tessera/tessera.yml");
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    std::fs::write(native.with_file_name("columns.js"), "").unwrap();
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+
+    let (mut session, at_startup) = App::load_with_overrides(
+        native,
+        "en",
+        &ConfigOverrides::default(),
+        &registry,
+        StartupEnv::hermetic(),
+    )
+    .expect("a missing file is never an error at startup");
+    let on_reload = session.reload_config().expect("reload");
+
+    let codes = |diagnostics: &[ConfigDiagnostic]| {
+        diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes(&at_startup), codes(&on_reload));
+    assert_eq!(codes(&at_startup), [message_ids::CONFIG_DEFAULTS.as_str()]);
+}
+
+/// A command-line override governs the run but is never written into the
+/// file, and a reload keeps it.
+#[test]
+fn a_command_line_override_is_never_saved_and_survives_a_reload() {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let config_home = dir.path().join("xdg");
+    let native = config_home.join("tessera/tessera.yml");
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    std::fs::write(&native, "window-max-count: 9\ntiling-enabled: true\n").unwrap();
+    let overrides = ConfigOverrides {
+        window_max_count: Some(3),
+        tiling_enabled: Some(false),
+        ..ConfigOverrides::default()
+    };
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (mut session, _) = App::load_with_overrides(
+        native.clone(),
+        "en",
+        &overrides,
+        &registry,
+        StartupEnv::hermetic(),
+    )
+    .expect("load with overrides");
+    assert_eq!(session.config().window_max_count, 3);
+
+    session.save().expect("save");
+    let (on_disk, _) = tessera_config::load_config(&native).expect("read back");
+    assert_eq!(on_disk.window_max_count, 9, "the override was written");
+    assert!(on_disk.tiling_enabled, "the override was written");
+
+    session.reload_config().expect("reload");
+    assert_eq!(
+        session.config().window_max_count,
+        3,
+        "the reload dropped the override"
+    );
+    assert!(
+        !session.config().tiling_enabled,
+        "the reload dropped the override"
+    );
+    assert_eq!(session.state().policy.window_max_count, 3);
+}
+
+/// The unsupported-selector diagnostics among `diagnostics`.
+fn selector_diagnostics(diagnostics: &[ConfigDiagnostic]) -> Vec<&ConfigDiagnostic> {
+    diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == CONFIG_RULE_SELECTOR_UNSUPPORTED.as_str())
+        .collect()
+}
+
+/// Loads `yaml` over `factory` and reloads it once, returning the backend
+/// name and the diagnostics each step returned.
+fn load_then_reload(
+    yaml: &str,
+    factory: &'static dyn tessera_backend::BackendFactory,
+) -> (&'static str, Vec<ConfigDiagnostic>, Vec<ConfigDiagnostic>) {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, yaml).unwrap();
+    let registry = BackendRegistry::new().register(factory);
+    let (mut session, on_load) = App::load_with_registry(path, "en", &registry).expect("load");
+    let on_reload = session.reload_config().expect("reload");
+    (session.backend.id().as_str(), on_load, on_reload)
+}
+
+/// The rendered text names the selector field and the backend, in the
+/// English and the Brazilian Portuguese catalogs.
+fn assert_names_field_and_backend(diagnostic: &ConfigDiagnostic, field: &str, backend: &str) {
+    for locale in ["en", "pt-BR"] {
+        let text = diagnostic.text(&Localizer::with_locale(locale));
+        assert!(
+            text.contains(field) && text.contains(backend),
+            "{locale}: {text}"
+        );
+    }
+}
+
+#[test]
+fn a_bundle_id_rule_on_an_x11_backend_is_reported_once_across_a_reload() {
+    let (backend, on_load, on_reload) = load_then_reload(
+        "floating:\n  - bundle_id: org.example.App\n",
+        &ISOLATED_FACTORY,
+    );
+    let [diagnostic] = selector_diagnostics(&on_load)[..] else {
+        panic!("one selector diagnostic expected on load: {on_load:?}");
+    };
+    assert_names_field_and_backend(diagnostic, "bundle_id", backend);
+    assert_eq!(
+        selector_diagnostics(&on_reload),
+        Vec::<&ConfigDiagnostic>::new(),
+        "the same rule warned again"
+    );
+}
+
+#[test]
+fn a_wm_class_rule_on_the_macos_backend_is_reported() {
+    let (backend, on_load, _) = load_then_reload(
+        "floating:\n  - identity:\n      wm_class: Terminal\n",
+        &MACOS_LIKE_FACTORY,
+    );
+    let [diagnostic] = selector_diagnostics(&on_load)[..] else {
+        panic!("one selector diagnostic expected on load: {on_load:?}");
+    };
+    assert_names_field_and_backend(diagnostic, "wm_class", backend);
+}
+
+#[test]
+fn a_selector_the_backend_produces_or_a_legacy_id_is_not_reported() {
+    for (yaml, factory) in [
+        (
+            "floating:\n  - identity:\n      wm_class: Terminal\n",
+            &ISOLATED_FACTORY as &'static dyn tessera_backend::BackendFactory,
+        ),
+        (
+            "floating:\n  - bundle_id: org.example.App\n",
+            &MACOS_LIKE_FACTORY,
+        ),
+        // Red if WindowRule::new/with_titles (core rules.rs:127/141) set a ProcessName selector.
+        ("floating:\n  - id: Terminal\n", &ISOLATED_FACTORY),
+        ("floating:\n  - Terminal\n", &MACOS_LIKE_FACTORY),
+    ] {
+        let (_, on_load, _) = load_then_reload(yaml, factory);
+        assert_eq!(
+            selector_diagnostics(&on_load),
+            Vec::<&ConfigDiagnostic>::new(),
+            "{yaml}"
+        );
+    }
+}
+
+#[test]
+fn a_selector_no_backend_produces_is_reported_everywhere() {
+    let (_, on_load, _) = load_then_reload(
+        "floating:\n  - process_name: notepad.exe\n",
+        &MACOS_LIKE_FACTORY,
+    );
+    assert_eq!(selector_diagnostics(&on_load).len(), 1, "{on_load:?}");
+}
+
+const PORTABLE_ENTRY: &str =
+    "  - identity:\n      wm_class: Firefox\n      bundle_id: org.mozilla.firefox\n";
+
+/// One entry with several selectors matches as alternatives: it is
+/// portable when the backend fills any of them, so no selector of it warns.
+#[test]
+fn a_portable_entry_the_backend_can_match_by_one_selector_is_not_reported() {
+    for factory in [
+        &ISOLATED_FACTORY as &'static dyn tessera_backend::BackendFactory,
+        &MACOS_LIKE_FACTORY,
+    ] {
+        let yaml = format!("floating:\n{PORTABLE_ENTRY}");
+        let (_, on_load, on_reload) = load_then_reload(&yaml, factory);
+        assert_eq!(
+            selector_diagnostics(&on_load),
+            Vec::<&ConfigDiagnostic>::new(),
+            "load"
+        );
+        assert_eq!(
+            selector_diagnostics(&on_reload),
+            Vec::<&ConfigDiagnostic>::new(),
+            "reload"
+        );
+    }
+}
+
+#[test]
+fn an_entry_whose_only_selector_the_backend_never_fills_is_reported_once() {
+    let (backend, on_load, _) = load_then_reload(
+        "floating:\n  - identity:\n      bundle_id: org.mozilla.firefox\n",
+        &ISOLATED_FACTORY,
+    );
+    let [diagnostic] = selector_diagnostics(&on_load)[..] else {
+        panic!("one selector diagnostic expected: {on_load:?}");
+    };
+    assert_names_field_and_backend(diagnostic, "bundle_id", backend);
+}
+
+/// Entries are judged independently: a portable neighbour does not hide an
+/// unreachable entry, and an unreachable one does not taint a portable one.
+#[test]
+fn entries_are_judged_independently() {
+    let yaml = format!(
+        "floating:\n{PORTABLE_ENTRY}  - bundle_id: org.example.App\n  - identity:\n      process_name: notepad.exe\n      bundle_id: org.example.Other\n"
+    );
+    let (_, on_load, _) = load_then_reload(&yaml, &ISOLATED_FACTORY);
+    let details: Vec<&str> = selector_diagnostics(&on_load)
+        .iter()
+        .map(|diagnostic| diagnostic.detail.as_str())
+        .collect();
+    assert_eq!(
+        details,
+        ["org.example.App", "org.example.Other", "notepad.exe"],
+        "{on_load:?}"
+    );
+}
+
+#[test]
+fn a_rule_added_by_a_reload_is_reported_once() {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "floating:\n  - id: Terminal\n").unwrap();
+    let mut session = isolated_session(path.clone());
+    std::fs::write(&path, "floating:\n  - bundle_id: org.example.App\n").unwrap();
+    let first = session.reload_config().expect("reload");
+    assert_eq!(selector_diagnostics(&first).len(), 1, "{first:?}");
+    let second = session.reload_config().expect("reload");
+    assert_eq!(selector_diagnostics(&second).len(), 0, "{second:?}");
+}
+
+/// The Debug tab lists the selector a rule uses and the backend never
+/// fills, for as long as the rule stays in the configuration.
+#[test]
+fn the_debug_tab_lists_the_unsupported_selector_in_every_locale() {
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "floating:\n  - bundle_id: org.example.App\n").unwrap();
+    let session = isolated_session(path);
+    let summary = crate::wiring::preferences_model(&session)
+        .debug
+        .diagnostic_summary
+        .expect("the session reports a diagnostic summary");
+    let [row] = summary.config_warnings.as_slice() else {
+        panic!("one config warning expected: {:?}", summary.config_warnings);
+    };
+    assert_eq!(row.message_id, CONFIG_RULE_SELECTOR_UNSUPPORTED);
+    for locale in tessera_i18n::shipped_locales() {
+        let text = tessera_ui::preferences::diagnostic_text(row, &Localizer::with_locale(locale));
+        assert!(
+            text.contains("bundle_id") && text.contains(session.backend.id().as_str()),
+            "{locale}: {text}"
+        );
+    }
+}

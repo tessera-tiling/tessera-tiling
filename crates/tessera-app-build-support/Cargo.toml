@@ -1,0 +1,15 @@
+[package]
+name = "tessera-app-build-support"
+description = "Build-time helpers of tessera-app, shared by its build script and its tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Embeds the icon, data/tessera.manifest (per-monitor-v2 DPI) and VERSIONINFO in the Windows binary.
+winresource = "0.1.34"

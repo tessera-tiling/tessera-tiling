@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! How the window handles a reactor message, an external ask and a key of the shortcut recorder: each becomes a neutral input of the core.
+
+use super::*;
+use tessera_ui::preferences::pages::areas::drop_edit;
+
+impl PreferencesWindow {
+    pub(super) fn handle_message(&mut self, message: Message) {
+        match message {
+            Message::WindowWidth(width) => {
+                self.app.post(WindowInput::Width(width));
+            }
+            Message::Section(Some(slug)) => {
+                if let Some(section) = SectionId::from_id(&slug)
+                    && section != self.app.shown()
+                {
+                    self.app.post(WindowInput::SectionPicked(section));
+                }
+            }
+            Message::Section(None) => {}
+            // The narrow selector's options are the core's sections, keyed by their slug: a
+            // pick opens that page as a sidebar row does.
+            Message::Control(node, Edit::Choice(index))
+                if node == tessera_ui::preferences::pages::nav::selector_id() =>
+            {
+                let slug = self.app.shell_tree().get(&node).and_then(|selector| {
+                    selector.options.get(index).map(|option| option.key.clone())
+                });
+                self.handle_message(Message::Section(slug));
+            }
+            Message::Search(text) => {
+                if text == self.app.search_query() {
+                    return;
+                }
+                let chosen = self
+                    .app
+                    .search_suggestions()
+                    .into_iter()
+                    .find(|hit| hit.label == text);
+                self.app.post(WindowInput::Search(text));
+                if let Some(hit) = chosen {
+                    self.app.post(WindowInput::SearchHit {
+                        section: hit.section,
+                        anchor: hit.anchor,
+                    });
+                }
+            }
+            Message::Control(node, edit) => {
+                self.app.post(WindowInput::Edit(node, edit));
+            }
+            Message::Drop(card, dragged) => {
+                if let Some((node, edit)) = self.app.page_tree().and_then(|root| {
+                    let tree = Tree::new(root).ok()?;
+                    drop_edit(&dragged, &card, tree.nodes())
+                }) {
+                    self.app.post(WindowInput::Edit(node, edit));
+                }
+            }
+            Message::Reorder(from, to) => {
+                self.app.post(WindowInput::MoveItem { from, to });
+            }
+            Message::Order(node, arrow) => {
+                self.app.post(WindowInput::Reorder { node, arrow });
+            }
+            Message::RecorderStep(id, edit) => {
+                if let Some(edit) = edit {
+                    self.app.post(WindowInput::Edit(id, edit));
+                }
+            }
+            Message::FocusNav => {
+                if self.app.has_modal() {
+                    return;
+                }
+                // The row holds the focus of this generation: a later focus in the page is the
+                // reader's own (a pop-up opening, a click), not one to reclaim.
+                if let Some(item) = self.nav_item.borrow().clone()
+                    && item.request_focus()
+                {
+                    self.pending.nav_placed.set(self.app.host().focus_seq());
+                }
+            }
+            Message::ReclaimNav => {
+                // The reclaim also fires on the recorder button's own GotFocus, before its Invoke
+                // starts recording: yanking back to the row eats the first chord the core records.
+                let recorder_shown = self
+                    .app
+                    .page_tree()
+                    .as_ref()
+                    .is_some_and(super::page_has_recorder);
+                if recorder_shown || self.app.has_modal() {
+                    return;
+                }
+                let seq = self.app.host().focus_seq();
+                let wants_row = self.app.host().focused().is_some_and(|id| {
+                    SectionId::all().iter().any(|section| {
+                        tessera_ui::preferences::pages::shell::nav_item_id(*section) == *id
+                    })
+                });
+                if wants_row
+                    && self.pending.nav_placed.get() != seq
+                    && let Some(item) = self.nav_item.borrow().clone()
+                    && item.request_focus()
+                {
+                    self.pending.nav_placed.set(seq);
+                }
+            }
+            Message::ShellChord(event) => {
+                let Some(id) = self
+                    .app
+                    .page_tree()
+                    .as_ref()
+                    .and_then(super::recording_recorder)
+                else {
+                    return;
+                };
+                let transition = self.recording.borrow_mut().step(&id, &event);
+                if let Some(edit) =
+                    crate::preferences::window::recorder::edit_of(transition, &event)
+                {
+                    self.app.post(WindowInput::Edit(id, edit));
+                }
+            }
+            Message::Timer(id) => {
+                self.timers.retain(|(armed, _)| *armed != id);
+                self.app.post(WindowInput::Timer(id));
+            }
+            Message::ChangeReplied(id, response) => {
+                self.app.complete_change(id, *response);
+            }
+            Message::PickEnded(outcome) => {
+                if matches!(outcome, ClickPickOutcome::Picked(_)) {
+                    self.pick_seq = self.pick_seq.wrapping_add(1);
+                }
+                self.app.finish_pick(outcome);
+            }
+            Message::TargetOpened(id, outcome) => {
+                self.app.post(WindowInput::PageTargetOpened(id, outcome));
+            }
+            Message::QuestionClosed(generation, result) => {
+                if generation != self.app.host().question_gen() || !self.app.host().question_open()
+                {
+                    return;
+                }
+                if let Some(ask) = self.external_ask.take() {
+                    let _ = ask.reply.send(ask.question.node_of(result));
+                    self.app.post(WindowInput::QuestionClosed);
+                    return;
+                }
+                if result == ContentDialogResult::Primary
+                    && let Some(tree) = self.app.question()
+                    && let Some(confirm) = ConfirmDialog::of(tree.root(), &self.app.localizer())
+                {
+                    self.app
+                        .post(WindowInput::Edit(confirm.node_of(result), Edit::Press));
+                    return;
+                }
+                self.app.post(WindowInput::QuestionClosed);
+            }
+            Message::PageDialogClosed(generation) => {
+                if generation == self.page_dialog_gen && self.app.page_dialog().is_some() {
+                    self.app.post(WindowInput::Escape);
+                }
+            }
+            Message::Remote(RemoteEvent::Scheme(choice)) => {
+                self.scheme = choice;
+                self.app.post(WindowInput::SchemeChanged);
+            }
+            Message::Remote(RemoteEvent::AskFrom {
+                request,
+                focus_return,
+            }) => {
+                self.app.post(WindowInput::Ask {
+                    request,
+                    focus_return,
+                });
+            }
+            Message::Remote(RemoteEvent::Accent) => {
+                self.app.post(WindowInput::ModelChanged);
+            }
+            Message::Remote(RemoteEvent::Open {
+                page,
+                model,
+                open_windows,
+                channel,
+            }) => {
+                if let Some(window) = preferences_window() {
+                    apply_preferences_size(window, false);
+                }
+                self.app.open_page(page, *model, open_windows, channel);
+            }
+            Message::Remote(RemoteEvent::Reload {
+                model,
+                open_windows,
+                channel,
+            }) => {
+                self.app.reload(*model, open_windows, channel);
+            }
+            Message::Remote(RemoteEvent::Follow {
+                model,
+                open_windows,
+                channel,
+            }) => {
+                self.app.follow(*model, open_windows, channel);
+            }
+            Message::Remote(RemoteEvent::Ask { question, reply }) => {
+                self.handle_external_ask(question, reply);
+            }
+            Message::Remote(RemoteEvent::Closed) => {
+                self.timers.clear();
+                if let Some(ask) = self.external_ask.take() {
+                    let _ = ask.reply.send(ask.question.cancel.0);
+                }
+                self.app.post(WindowInput::Closed);
+            }
+        }
+    }
+
+    pub(super) fn handle_external_ask(&mut self, question: ConfirmDialog, reply: Sender<NodeId>) {
+        if self.external_ask.is_some() || self.app.host().question_open() {
+            // One question at a time: a second one is answered as cancelled.
+            let _ = reply.send(question.cancel.0);
+            return;
+        }
+        self.external_ask = Some(ExternalAsk { question, reply });
+        self.app.post(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+    }
+}

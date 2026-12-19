@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(target_os = "linux")]
+//! Tier 4: the shipped GNOME Shell extension and the real `tessera` binary in a headless GNOME Wayland session (`gnome-wayland` live session; `wayland_maximized_live` also runs under `kwin-wayland`). Every test is `#[ignore]`d and guarded by the live-session harness.
+
+#[allow(unused_imports)]
+use tessera_app_test_support::harness as common;
+
+#[cfg(target_os = "linux")]
+use tessera_app_test_support::harness::gnome_live as live_harness;
+
+#[cfg(target_os = "linux")]
+use tessera_backend_gnome::doubles::gnome_live;
+
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_autostart_default_live.rs"]
+mod gnome_autostart_default_live;
+#[path = "smoke_gnome/gnome_drag_retile_live.rs"]
+mod gnome_drag_retile_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_extension_live.rs"]
+mod gnome_extension_live;
+#[path = "smoke_gnome/gnome_multi_output_live.rs"]
+mod gnome_multi_output_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_preferences_degraded_live.rs"]
+mod gnome_preferences_degraded_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_shell_death_live.rs"]
+mod gnome_shell_death_live;
+#[path = "smoke_gnome/gnome_signal_trace_live.rs"]
+mod gnome_signal_trace_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_surfaces_live.rs"]
+mod gnome_surfaces_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_tessera_live.rs"]
+mod gnome_tessera_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_tessera_reconnect_live.rs"]
+mod gnome_tessera_reconnect_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/prefs_main_pane_live.rs"]
+mod prefs_main_pane_live;
+#[path = "smoke_gnome/wayland_maximized_live.rs"]
+mod wayland_maximized_live;
+
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_adwaita_integration.rs"]
+mod gnome_adwaita_integration;
+#[cfg(target_os = "linux")]
+#[allow(unused_imports)]
+use tessera_app_test_support::harness::adwaita as support;
+#[cfg(target_os = "linux")]
+#[allow(unused_imports)]
+use tessera_app_test_support::harness::shell_control;

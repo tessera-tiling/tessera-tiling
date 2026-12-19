@@ -1,0 +1,14 @@
+[package]
+name = "tessera-ui-tables"
+description = "Per-system design value tables (GNOME HIG, Xfce Greybird, libadwaita, AppKit, Win32) for the names tessera-ui declares."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tessera-ui = { workspace = true }

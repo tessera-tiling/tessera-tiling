@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The GTK surface of the heads-up display: one undecorated window that
+//! hides itself after a short timeout.
+//!
+//! [`GtkHud`] is what the composition root holds. It hands the tree of each
+//! announcement to the factory of the peers (the same one the Preferences
+//! window uses), which realizes the card, its thumbnail and its lines inside
+//! the window; the window is measured against its card on every announcement.
+//! [`hud_stylesheet`] renders the card from the drawn values and keeps it
+//! legible on a display without a compositor, where the translucent design
+//! cannot be blended against the desktop. The text and the facade the
+//! composition root holds live in `tessera_ui::hud`.
+
+pub mod paint;
+pub use paint::CairoVectorPainter;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use crate::preferences::style::GtkThemePalette;
+use gtk4::glib;
+use gtk4::prelude::*;
+use tessera_core::geometry::Rect;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{
+    HUD_CARD, HUD_TIMEOUT, Hud, HudCard, HudColor, HudDriver, HudNotice, HudPlacement, HudSurface,
+    HudWindowLayer, NativeWindow, fit_card, spoken_text,
+};
+use tessera_ui::stacking::{WindowBackground, WindowStacking};
+use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::event::EventSink;
+use tessera_ui::toolkit::hud::HudParts;
+use tessera_ui::toolkit::id::Surface;
+use tessera_ui::toolkit::names::{ColorScheme, ColorSpec};
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
+
+use crate::peers::GtkFactory;
+use crate::preferences::GtkEnvironmentAppearance;
+
+mod style;
+mod window;
+pub use style::*;
+pub use window::RcHudWindow;
+pub(crate) use window::*;
+
+/// Where the provider keeps the [`WindowBackground`] its HUD asks, shared between the runtime
+/// adapter (which the root fills) and the HUD (which asks).
+pub type BackgroundSlot = Rc<RefCell<Option<Rc<dyn WindowBackground>>>>;
+
+/// Where the provider keeps the [`WindowStacking`] its HUD realizes its declared stacking
+/// through, shared like [`BackgroundSlot`].
+pub type StackingSlot = Rc<RefCell<Option<Rc<dyn WindowStacking>>>>;
+
+/// The CSS classes of the entrance: the same keyframes under two names,
+/// swapped on every announcement, so a new name restarts the animation
+/// without a frame between removing and adding a class.
+const ENTRANCE: [&str; 2] = ["tessera-hud-in-0", "tessera-hud-in-1"];
+
+// The window of the HUD: the live seam the card and its thumbnail read the theme from. Its
+// style context is asked when a role is resolved, so a theme change needs neither a listener of
+// its own nor a probe widget of its own. The window is weak: a surface that outlives it falls
+// back to the core table instead of reading a destroyed widget.
+thread_local! {
+    static HUD_WINDOW: RefCell<Option<glib::WeakRef<gtk4::Window>>> = const { RefCell::new(None) };
+}
+
+/// The HUD the composition root holds: a self-hiding window whose card is realized from the
+/// tree of each announcement.
+///
+/// The tree goes through the same factory of peers as the Preferences window: the window, the
+/// thumbnail and the lines are the peers of its nodes, and the factory holds the table from
+/// each semantic name to the native value. The surface keeps no text, no order and no rule of
+/// its own.
+pub struct GtkHud {
+    realizer: RefCell<Realizer<GtkFactory>>,
+    window: Rc<HudWindow>,
+    driver: HudDriver<RcHudWindow>,
+    drawn: DrawnValues,
+    localizer: Rc<Localizer>,
+}
+
+impl GtkHud {
+    /// Creates the HUD window with an explicit timeout duration; it stays
+    /// hidden until a notice is shown. Must run on the GTK main thread of a
+    /// live session. `drawn` holds the card the HUD is drawn with.
+    ///
+    /// The window is built from the tree of a notice with no text, so it exists, empty, before
+    /// the first announcement.
+    pub fn with_options(
+        app: &gtk4::Application,
+        drawn: DrawnValues,
+        timeout: Duration,
+        localizer: &Localizer,
+    ) -> Self {
+        let localizer = Rc::new(Localizer::with_locale(localizer.locale()));
+        // The HUD has no control: no peer reports an event, so nothing reaches the sink.
+        let sink: EventSink = Rc::new(|_| {});
+        let mut realizer = Realizer::new(GtkFactory::new(app, Rc::clone(&localizer), sink));
+        realize(
+            &mut realizer,
+            &Hud::tree(&HudNotice::from(String::new())),
+            &drawn,
+            &localizer,
+        );
+        let window = realizer
+            .factory()
+            .hud_window()
+            .expect("the tree of a notice holds the HUD node");
+        window.set_timeout(timeout);
+        let driver = HudDriver::new(RcHudWindow(Rc::clone(&window)), HUD_CARD, timeout);
+        Self {
+            realizer: RefCell::new(realizer),
+            window,
+            driver,
+            drawn,
+            localizer,
+        }
+    }
+
+    /// The HUD window, for callers that need to position it themselves.
+    pub fn window(&self) -> &gtk4::Window {
+        self.window.window()
+    }
+
+    /// The driver that plays the core timeline on the HUD window.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn driver(&self) -> &HudDriver<RcHudWindow> {
+        &self.driver
+    }
+
+    /// Returns the active timeout duration.
+    pub fn timeout(&self) -> Duration {
+        self.window.timeout()
+    }
+
+    /// Shares the slot the provider fills with the composition root's [`WindowBackground`]:
+    /// the HUD may be built before the root hands the port over.
+    pub fn set_background_slot(&self, slot: BackgroundSlot) {
+        self.window.set_background_slot(slot);
+    }
+
+    /// Shares the slot the provider fills with the composition root's [`WindowStacking`], the
+    /// counterpart of [`Self::set_background_slot`].
+    pub fn set_stacking_slot(&self, slot: StackingSlot) {
+        self.window.set_stacking_slot(slot);
+    }
+
+    /// Destroys the HUD window and takes its stylesheet and compositing
+    /// listener off the display. Calling it again does nothing.
+    pub fn destroy(&self) {
+        HudSurface::destroy(self);
+    }
+}
+
+fn realize(
+    realizer: &mut Realizer<GtkFactory>,
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+) {
+    realizer
+        .realize(tree, drawn, localizer, Placement::Containers)
+        .expect("a container places every node of the HUD tree");
+    realizer.factory().show_miniatures(tree);
+}
+
+impl HudSurface for GtkHud {
+    /// Realizes `tree` in the card, then shows the window and schedules the auto-hide after the
+    /// configured timeout.
+    fn show(&self, tree: &Tree) {
+        realize(
+            &mut self.realizer.borrow_mut(),
+            tree,
+            &self.drawn,
+            &self.localizer,
+        );
+        let Some(work) = self.window.work.get() else {
+            self.driver.hide();
+            return;
+        };
+        self.window
+            .thumbnail
+            .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
+        self.window
+            .announce_spoken(&spoken_text(tree, &self.localizer));
+        self.window.announced.set(true);
+        self.driver
+            .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
+    }
+    fn destroy(&self) {
+        self.driver.destroy();
+    }
+    fn set_timeout(&self, timeout: Duration) {
+        self.window.set_timeout(timeout);
+        self.driver.set_hold_duration(timeout);
+    }
+    fn placement(&self) -> HudPlacement {
+        self.window.placement()
+    }
+    fn place_within(&self, area: Rect) {
+        self.window.place_within(area);
+    }
+}
+
+#[cfg(test)]
+mod tests;

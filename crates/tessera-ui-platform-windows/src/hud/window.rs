@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD card as a second window of the WinUI shell: borderless, click-through, topmost
+//! (`WindowVisuals::overlay`), shown without taking the focus and closed when its time is up.
+//! The core decides where it goes (`fit_card` on the work area the root hands over); this module
+//! turns that into a window position and size and draws the card with the core's metrics.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use tessera_core::geometry::Rect;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::HudParts;
+use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec};
+use windows::Win32::Foundation::{LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+use windows::core::BOOL;
+use windows_reactor::{
+    Border, Color, Component, ComponentContext, ComponentTimer, CornerRadius, EncodedImage,
+    FontWeight, HorizontalAlignment, Image, KeyedView, Orientation, StackPanel, Stretch, TextBlock,
+    Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+};
+
+use super::stage::{Monitor, Stage};
+use crate::render::miniature_svg;
+
+/// What one card shows and where it goes, resolved on the owner thread.
+pub(crate) struct HudShow {
+    name: String,
+    title: String,
+    detail: Option<String>,
+    /// The miniature of the layout the card shows, drawn as an SVG image.
+    thumbnail: Option<String>,
+    card: HudCard,
+    /// The card on the desktop: left, top, width, height in device pixels.
+    bounds: (i32, i32, i32, i32),
+    timeout: Duration,
+    /// Tells two cards apart: a window compares inputs by it.
+    seq: u64,
+    /// The layered alpha of the card's latest frame, applied once the window exists.
+    pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
+}
+
+/// The input of the HUD window: the card on screen.
+#[derive(Clone)]
+pub(crate) struct HudInput(pub(crate) Option<Arc<HudShow>>);
+
+impl PartialEq for HudInput {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_ref().map(|show| show.seq) == other.0.as_ref().map(|show| show.seq)
+    }
+}
+
+/// The card `parts` declare, placed on the monitor that holds `area`. `None` when there is no
+/// area (the surface picks no screen of its own) or the core finds the card does not fit.
+pub(crate) fn plan_show(
+    parts: &HudParts<'_>,
+    name: String,
+    localizer: &Localizer,
+    drawn: &DrawnValues,
+    area: Option<Rect>,
+    timeout: Duration,
+    seq: u64,
+) -> Option<HudShow> {
+    let card = drawn.hud;
+    let say = |node: &tessera_ui::toolkit::component::TreeNode| {
+        node.text
+            .as_ref()
+            .map(|text| text.resolve(localizer))
+            .unwrap_or_default()
+    };
+    let title = say(parts.title);
+    let detail = parts.detail.map(say);
+    let stage = pick_stage(area?)?;
+    let thumbnail = parts
+        .thumbnail
+        .and_then(|node| node.miniature.as_ref())
+        .and_then(|miniature| {
+            miniature_svg(
+                miniature,
+                drawn,
+                ColorScheme::Dark,
+                f64::from(card.thumbnail_width),
+                f64::from(card.thumbnail_height()),
+            )
+        });
+    // The text is measured by an estimate of the average glyph: the window wraps what the
+    // estimate leaves out, and the core's room is the longest a line may get.
+    let room = stage.text_room(&card, thumbnail.is_some());
+    let estimate = |text: &str, size: u32| {
+        let wide = (text.chars().count() as f32 * size as f32 * 0.56).ceil() as i32;
+        let lines = (wide + room.max(1) - 1) / room.max(1);
+        (
+            wide.min(room),
+            lines.max(1) * (size as f32 * 1.4).ceil() as i32,
+        )
+    };
+    let (title_w, title_h) = estimate(&title, card.title_font_size);
+    let (detail_w, detail_h) = detail
+        .as_deref()
+        .map_or((0, 0), |text| estimate(text, card.detail_font_size));
+    let frame = stage.card(
+        &card,
+        thumbnail.is_some(),
+        (title_w.max(detail_w), title_h + detail_h),
+    )?;
+    Some(HudShow {
+        name,
+        title,
+        detail,
+        thumbnail,
+        card,
+        bounds: (
+            frame.left,
+            frame.top,
+            frame.right - frame.left,
+            frame.bottom - frame.top,
+        ),
+        timeout,
+        seq,
+        alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
+    })
+}
+
+/// Composes the shown card window titled `title` at `opacity` (`0.0..=1.0`) through its layered
+/// alpha. Nothing happens while no such window is on screen.
+pub(crate) fn set_opacity(title: &str, opacity: f64) {
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW,
+        WS_EX_LAYERED,
+    };
+    let Some(hwnd) = card_window(title) else {
+        return;
+    };
+    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+    // SAFETY: `hwnd` is this process's card window; the style and alpha calls only change how
+    // the desktop composes it.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if style & WS_EX_LAYERED.0 as isize == 0 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
+        }
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+    }
+}
+
+/// The visible window of this process titled `title`: the card on screen.
+fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
+    };
+    struct Search<'a> {
+        title: &'a str,
+        found: Option<HWND>,
+    }
+    unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
+        // SAFETY: `param` carries the `Search` of `card_window`, alive through the call.
+        let search = unsafe { &mut *(param.0 as *mut Search<'_>) };
+        // SAFETY: plain queries about the window being enumerated.
+        let matches = unsafe {
+            let mut process = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&raw mut process));
+            let mut text = [0u16; 512];
+            // Read without a message: `GetWindowTextW` waits on the thread of a window of this
+            // process, which may itself be waiting on this one.
+            let len = InternalGetWindowText(hwnd, &mut text).max(0) as usize;
+            process == GetCurrentProcessId()
+                && IsWindowVisible(hwnd).as_bool()
+                && String::from_utf16_lossy(&text[..len]) == search.title
+        };
+        if matches {
+            search.found = Some(hwnd);
+            false.into()
+        } else {
+            true.into()
+        }
+    }
+    if title.is_empty() {
+        return None;
+    }
+    let mut search = Search { title, found: None };
+    // SAFETY: `visit` only touches the `Search` behind `lparam`, which outlives the enumeration.
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM((&raw mut search) as isize));
+    }
+    search.found
+}
+
+/// The monitor stage of the work `area`.
+fn pick_stage(work_area: Rect) -> Option<Stage> {
+    let mut monitors: Vec<Monitor> = Vec::new();
+    // SAFETY: `collect_monitor` only pushes into `monitors`, which outlives the enumeration.
+    unsafe {
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect_monitor),
+            LPARAM(&raw mut monitors as isize),
+        );
+    }
+    Stage::within(work_area, &monitors)
+}
+
+unsafe extern "system" fn collect_monitor(
+    monitor: HMONITOR,
+    _dc: HDC,
+    _clip: *mut RECT,
+    list: LPARAM,
+) -> BOOL {
+    if let Some(found) = report(monitor) {
+        // SAFETY: `list` is the `&mut Vec<Monitor>` `pick_stage` passes, alive for the call.
+        let list = unsafe { &mut *(list.0 as *mut Vec<Monitor>) };
+        list.push(found);
+    }
+    true.into()
+}
+
+/// `monitor` as the stage sees it; `None` when the system cannot report it.
+fn report(monitor: HMONITOR) -> Option<Monitor> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a valid out-pointer with `cbSize` set.
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.ok().ok()?;
+    let (mut dpi_x, mut dpi_y) = (0, 0);
+    // SAFETY: out-pointers.
+    let dpi = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
+        .map_or(0, |()| dpi_x);
+    let screen = Rect::new(
+        info.rcMonitor.left,
+        info.rcMonitor.top,
+        u32::try_from(info.rcMonitor.right - info.rcMonitor.left).ok()?,
+        u32::try_from(info.rcMonitor.bottom - info.rcMonitor.top).ok()?,
+    )?;
+    Some(Monitor {
+        screen,
+        dpi,
+        primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
+    })
+}
+
+/// The colour a role of the card names, in the HUD's dark palette.
+fn hud_color(spec: ColorSpec) -> HudColor {
+    if !matches!(
+        spec.role,
+        Role::Overlay | Role::OnOverlay | Role::OverlayAccent | Role::Accent
+    ) {
+        unreachable!("the HUD does not name {:?}", spec.role);
+    }
+    let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
+    HudColor {
+        red: (bgr & 0xff) as u8,
+        green: (bgr >> 8 & 0xff) as u8,
+        blue: (bgr >> 16 & 0xff) as u8,
+        alpha_percent: spec.alpha,
+    }
+}
+
+fn brush(color: HudColor) -> Color {
+    let alpha = (u32::from(color.alpha_percent.min(100)) * 255 + 50) / 100;
+    Color::argb(alpha as u8, color.red, color.green, color.blue)
+}
+
+/// The timer that closes the window when the card's time is up; an empty input has none.
+fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> ComponentTimer {
+    let timeout = input
+        .0
+        .as_ref()
+        .map_or(Duration::from_millis(1), |show| show.timeout);
+    context.set_timeout(timeout, Message::Expired)
+}
+
+/// The window of one card.
+pub(crate) struct HudWindow {
+    shown: Option<Arc<HudShow>>,
+    /// The time left on the card; dropping it cancels the close.
+    _timer: ComponentTimer,
+    /// Applies the card's alpha right after the window opens.
+    _present: ComponentTimer,
+}
+
+pub(crate) enum Message {
+    /// The card's time is up.
+    Expired,
+    /// The card's window is open: compose it with the latest alpha.
+    Present,
+}
+
+impl Component for HudWindow {
+    type Input = HudInput;
+    type Message = Message;
+
+    fn create(input: &HudInput, context: &ComponentContext<Self>) -> Self {
+        Self {
+            shown: input.0.clone(),
+            _timer: expiry(input, context),
+            _present: context.set_timeout(Duration::ZERO, Message::Present),
+        }
+    }
+
+    fn input_changed(&mut self, input: &HudInput, context: &ComponentContext<Self>) {
+        self.shown = input.0.clone();
+        self._timer = expiry(input, context);
+        self._present = context.set_timeout(Duration::ZERO, Message::Present);
+        if input.0.is_none() {
+            // The card was taken down: the window goes with it.
+            let _ = context.close_window();
+        }
+    }
+
+    fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
+        match message {
+            Message::Expired => {
+                let _ = context.close_window();
+            }
+            // The window now exists: compose it with the frame the fade reached meanwhile.
+            Message::Present => {
+                if let Some(show) = &self.shown {
+                    let alpha = show.alpha.load(std::sync::atomic::Ordering::SeqCst);
+                    set_opacity(&show.name, f64::from(alpha) / 255.0);
+                }
+            }
+        }
+    }
+
+    fn view(&self, _input: &HudInput, context: &mut ViewContext<Self>) -> View {
+        let Some(show) = &self.shown else {
+            return StackPanel::new().into();
+        };
+        let card = &show.card;
+        context.window_title(show.name.clone());
+        context.window_visuals(
+            WindowVisuals::new()
+                .overlay(show.bounds.0, show.bounds.1, show.bounds.2, show.bounds.3)
+                .always_on_top(true)
+                .minimizable(false),
+        );
+        let text = hud_color(card.text);
+        let detail = hud_color(card.detail);
+        let mut lines = vec![KeyedView::new(
+            "title",
+            TextBlock::new()
+                .text(show.title.clone())
+                .font_size(f64::from(card.title_font_size))
+                .font_weight(
+                    FontWeight::new(card.title_font_weight.css()).unwrap_or(FontWeight::NORMAL),
+                )
+                .foreground(brush(text)),
+        )];
+        if let Some(line) = &show.detail {
+            lines.push(KeyedView::new(
+                "detail",
+                TextBlock::new()
+                    .text(line.clone())
+                    .font_size(f64::from(card.detail_font_size))
+                    .font_weight(
+                        FontWeight::new(card.detail_font_weight.css())
+                            .unwrap_or(FontWeight::NORMAL),
+                    )
+                    .foreground(brush(detail)),
+            ));
+        }
+        let mut row = vec![];
+        if let Some(svg) = &show.thumbnail {
+            row.push(KeyedView::new(
+                "thumbnail",
+                Image::new()
+                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .width(f64::from(card.thumbnail_width))
+                    .height(f64::from(card.thumbnail_height()))
+                    .stretch(Stretch::Uniform)
+                    .vertical_alignment(VerticalAlignment::Center),
+            ));
+        }
+        row.push(KeyedView::new(
+            "lines",
+            StackPanel::new()
+                .vertical_alignment(VerticalAlignment::Center)
+                .keyed_children(lines),
+        ));
+        Border::new()
+            .horizontal_alignment(HorizontalAlignment::Stretch)
+            .vertical_alignment(VerticalAlignment::Stretch)
+            .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
+            .background(brush(hud_color(card.background)))
+            .padding(Thickness::new(
+                f64::from(card.padding_left),
+                f64::from(card.padding_top),
+                f64::from(card.padding_right),
+                f64::from(card.padding_bottom),
+            ))
+            .content(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(card.spacing))
+                    .keyed_children(row),
+            )
+            .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
+        WS_OVERLAPPED,
+    };
+    use windows::core::w;
+
+    #[test]
+    fn finding_the_card_waits_on_no_thread_of_this_process() {
+        let (made, window_made) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        // A top-level window whose thread waits without pumping messages.
+        let owner = std::thread::spawn(move || {
+            // SAFETY: a plain top-level `STATIC` window owned by this thread.
+            let window = unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!("busy"),
+                    WS_OVERLAPPED,
+                    0,
+                    0,
+                    10,
+                    10,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .expect("a window of this thread");
+            made.send(()).expect("the test waits");
+            let _ = released.recv();
+            let mut message = MSG::default();
+            // SAFETY: drains this thread's queue (and a message another thread sent) into `message`.
+            while unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {}
+            // SAFETY: the window belongs to this thread.
+            let _ = unsafe { DestroyWindow(window) };
+        });
+        window_made.recv().expect("the window is made");
+
+        let (done, finished) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(super::card_window("card").is_some());
+        });
+        let answered = finished.recv_timeout(Duration::from_secs(5));
+        release.send(()).expect("the owner waits");
+        owner.join().expect("the owner ends");
+        assert!(
+            answered.is_ok(),
+            "the search waited on the thread of a window it read"
+        );
+    }
+}

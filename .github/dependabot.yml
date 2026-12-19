@@ -1,0 +1,44 @@
+version: 2
+updates:
+  # Rust dependencies (Cargo workspace)
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  # Digest-pinned base images of the CI and release containers; ci.yml and the public release.yml
+  # read the `FROM` line, so this is the only copy of each digest.
+  - package-ecosystem: "docker"
+    directories:
+      - "/.github/workflows/containers/base-debian-trixie"
+      - "/.github/workflows/containers/base-fedora-43"
+      - "/.github/workflows/containers/base-archlinux"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"

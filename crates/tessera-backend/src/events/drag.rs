@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Following the pointer: which window a drag holds and when it ends, and whether a hovered
+//! window may take focus.
+//!
+//! An adapter that reads the pointer and the left button, and hears of frame changes it did
+//! not cause, feeds them here and reports what comes out: the state machines hold no clock,
+//! no pointer and no window system, so every transition is decided from what they are told.
+
+use std::collections::{HashMap, HashSet};
+use std::time::Instant;
+
+use tessera_core::geometry::Rect;
+use tessera_core::layout::WindowId;
+use tessera_core::observed::ParentRelation;
+
+use crate::events::{BackendEvent, DropTarget};
+use crate::facets::WindowState;
+
+use tessera_core::ops::{GRAB_MARGIN, LATE_MOVE_GRACE, MOVE_MIN_DELTA, RESIZE_MIN_DELTA};
+
+pub use tessera_core::ops::DRAG_POLL;
+
+/// What a drag asks the adapter to report.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DragStep {
+    /// The held window is moving: its frame, for a live preview.
+    Moving { window: WindowId, frame: Rect },
+    /// The held window is being resized: its frame, so the neighbours adapt while the button
+    /// is down.
+    Resizing { window: WindowId, frame: Rect },
+    /// The held window was moved and released at `at` (`None` when the pointer is unreadable).
+    Dropped {
+        window: WindowId,
+        at: Option<(i32, i32)>,
+    },
+    /// The held window was resized and released. `notified` is the last frame heard of it,
+    /// which can trail the live resize: the frame the window has at the release is the user's,
+    /// so the adapter reads it and falls back to this one.
+    ResizeEnded { window: WindowId, notified: Rect },
+}
+
+/// A left-button press: which windows it could be dragging, and when it was seen released.
+#[derive(Clone, Debug)]
+struct Press {
+    /// Windows whose frame (plus margin) held the pointer at the press; `None` when the pointer
+    /// was unreadable, which excludes no window.
+    over: Option<Vec<WindowId>>,
+    released_at: Option<Instant>,
+    /// `Some` for a press heard from the mouse-down notification, `Some(true)` once the
+    /// mouse-up notification came: such a press ends there, not on a polled button state.
+    notified_up: Option<bool>,
+}
+
+/// A pointer drag, from the press to the end of the drag.
+///
+/// Pattern: state machine. Only a window under the pointer at the press can be the dragged one
+/// (an app moving another window meanwhile is not the user), and the first one held stays
+/// held. A frame change can be heard after the release (a fast drag), so a release with
+/// nothing held waits [`LATE_MOVE_GRACE`] for it before the press is forgotten.
+#[derive(Debug, Default)]
+pub struct DragTracker {
+    /// The latest change no request explains, and whether it kept the size (a move).
+    user_change: Option<(WindowId, bool)>,
+    /// The window the pointer drags, and whether every change so far was a move.
+    held: Option<(WindowId, bool)>,
+    /// The frame of the held window last reported, live or final.
+    reported: Option<Rect>,
+    press: Option<Press>,
+}
+
+/// The windows whose frame, grown by [`GRAB_MARGIN`], contains `(x, y)`.
+fn windows_at(frames: &HashMap<WindowId, Rect>, (x, y): (i32, i32)) -> Vec<WindowId> {
+    frames
+        .iter()
+        .filter(|(_, frame)| {
+            x >= frame.x() - GRAB_MARGIN
+                && y >= frame.y() - GRAB_MARGIN
+                && i64::from(x)
+                    < i64::from(frame.x()) + i64::from(frame.width()) + i64::from(GRAB_MARGIN)
+                && i64::from(y)
+                    < i64::from(frame.y()) + i64::from(frame.height()) + i64::from(GRAB_MARGIN)
+        })
+        .map(|(&id, _)| id)
+        .collect()
+}
+
+impl DragTracker {
+    /// The window the pointer is dragging, if one is held.
+    pub fn held_window(&self) -> Option<WindowId> {
+        self.held.map(|(window, _)| window)
+    }
+
+    /// The button went down at `point` (`None` when unreadable); `frames` are the frames the
+    /// windows last had.
+    pub fn press(&mut self, point: Option<(i32, i32)>, frames: &HashMap<WindowId, Rect>) {
+        let over = point.map(|point| windows_at(frames, point));
+        tracing::debug!(?point, ?over, "drag: press seen by mouse-down notification");
+        self.press = Some(Press {
+            over,
+            released_at: None,
+            notified_up: Some(false),
+        });
+    }
+
+    /// The button went up, as the mouse-up notification reports it: a press heard from the
+    /// mouse-down notification ends at the next poll.
+    pub fn release(&mut self) {
+        if let Some(Press {
+            notified_up: Some(up),
+            ..
+        }) = &mut self.press
+        {
+            *up = true;
+        }
+    }
+
+    /// `window` changed from `previous` (`None` when never seen) to `frame`, and no request of
+    /// the adapter explains it: a candidate for what the pointer drags.
+    pub fn external_change(&mut self, window: WindowId, previous: Option<Rect>, frame: Rect) {
+        let kept_size =
+            previous.is_none_or(|p| p.width() == frame.width() && p.height() == frame.height());
+        if !self.could_be_dragged(window) {
+            return;
+        }
+        // A resize followed by a same-size move in one batch is still a resize: a change that
+        // altered the size is never forgotten.
+        let kept_size = match self.user_change {
+            Some((pending, kept)) if pending == window => kept && kept_size,
+            _ => kept_size,
+        };
+        self.user_change = Some((window, kept_size));
+    }
+
+    /// Advances the drag with the button state read now; a press heard from the mouse-down
+    /// notification follows the mouse-up notification instead. `frames` are the frames the windows
+    /// last had; `pointer` reads the pointer, only when the answer needs it.
+    pub fn poll(
+        &mut self,
+        button_down: bool,
+        pointer: impl Fn() -> Option<(i32, i32)>,
+        frames: &HashMap<WindowId, Rect>,
+        now: Instant,
+    ) -> Option<DragStep> {
+        if button_down && self.press.is_none() {
+            // No mouse-down notification (polling fallback): the pointer now is the best guess.
+            let point = pointer();
+            let over = point.map(|point| windows_at(frames, point));
+            tracing::debug!(?point, ?over, "drag: press seen by polling");
+            self.press = Some(Press {
+                over,
+                released_at: None,
+                notified_up: None,
+            });
+        }
+        let button_down = match self.press.as_ref().and_then(|press| press.notified_up) {
+            Some(up) => !up,
+            None => button_down,
+        };
+        self.hold_user_change();
+        if button_down {
+            return self.live(frames);
+        }
+        if self.held.is_none()
+            && let Some(press) = &mut self.press
+        {
+            let released = *press.released_at.get_or_insert(now);
+            if now.saturating_duration_since(released) < LATE_MOVE_GRACE {
+                return None;
+            }
+        }
+        let was_pressed = self.press.take().is_some();
+        self.reported = None;
+        self.user_change = None;
+        let Some((window, moving)) = self.held.take() else {
+            if was_pressed {
+                tracing::debug!("drag: button released with no window held");
+            }
+            return None;
+        };
+        tracing::debug!(?window, moving, "drag: release, held window taken");
+        if moving {
+            let at = pointer();
+            tracing::debug!(?window, ?at, "drag: reporting a drop");
+            return Some(DragStep::Dropped { window, at });
+        }
+        let Some(notified) = frames.get(&window).copied() else {
+            tracing::debug!(
+                ?window,
+                "drag: resized window has no last frame, nothing reported"
+            );
+            return None;
+        };
+        // Always sent, even when the live reports already carried this frame: the held window
+        // was not written during the drag, and this re-tiles it.
+        Some(DragStep::ResizeEnded { window, notified })
+    }
+
+    /// The live report while the button is down: a move is previewed, a resize is followed,
+    /// each frame once.
+    fn live(&mut self, frames: &HashMap<WindowId, Rect>) -> Option<DragStep> {
+        let (window, moving) = self.held?;
+        let &frame = frames.get(&window)?;
+        if self.reported == Some(frame) {
+            return None;
+        }
+        self.reported = Some(frame);
+        Some(if moving {
+            DragStep::Moving { window, frame }
+        } else {
+            DragStep::Resizing { window, frame }
+        })
+    }
+
+    /// Whether a window can be the one the pointer drags: it was under the press, or the press
+    /// is unknown.
+    fn could_be_dragged(&self, window: WindowId) -> bool {
+        self.press
+            .as_ref()
+            .and_then(|press| press.over.as_ref())
+            .is_none_or(|over| over.contains(&window))
+    }
+
+    /// Holds the window of the latest candidate change.
+    fn hold_user_change(&mut self) {
+        let Some((window, kept_size)) = self.user_change.take() else {
+            return;
+        };
+        if self.press.is_none() {
+            return;
+        }
+        let held = match self.held {
+            Some((held, moving)) if held == window => (held, moving && kept_size),
+            Some(other) => other,
+            None => (window, kept_size),
+        };
+        tracing::debug!(
+            candidate = ?window,
+            kept_size,
+            held = ?held.0,
+            moving = held.1,
+            previous_held = ?self.held,
+            "drag: holding window for the latest unexplained change"
+        );
+        self.held = Some(held);
+    }
+}
+
+/// Whether `frame` is a resize of a drag that started at `start`: either side differs by at
+/// least [`RESIZE_MIN_DELTA`], so one pixel of jitter never turns a move into a resize.
+pub fn resized_from(start: Rect, frame: Rect) -> bool {
+    frame.width().abs_diff(start.width()) >= RESIZE_MIN_DELTA
+        || frame.height().abs_diff(start.height()) >= RESIZE_MIN_DELTA
+}
+
+/// Whether the size of `a` differs from the size of `b` at all (a drag's resize evidence).
+pub fn size_differs(a: Rect, b: Rect) -> bool {
+    a.width() != b.width() || a.height() != b.height()
+}
+
+/// Whether the origin moved from `before` to `after` by at least [`MOVE_MIN_DELTA`] on an axis.
+pub fn moved_between(before: Rect, after: Rect) -> bool {
+    before.x().abs_diff(after.x()) >= MOVE_MIN_DELTA
+        || before.y().abs_diff(after.y()) >= MOVE_MIN_DELTA
+}
+
+/// Whether a modal window that is on screen keeps hover from moving focus: a window reported
+/// modal blocks unless it is reported minimized.
+pub const fn modal_blocks_hover(state: WindowState) -> bool {
+    state.modal.is_known_true() && !state.iconic.is_known_true()
+}
+
+/// The windows a drag the window system reports holds, from its start to its end.
+///
+/// For an adapter whose window system announces the start and the end of a move (a compositor
+/// extension, a move-size loop): a frame change of a held window is a live drag, and only a held
+/// window reports a drop.
+#[derive(Clone, Debug, Default)]
+pub struct HeldDrags {
+    held: HashSet<WindowId>,
+}
+
+impl HeldDrags {
+    /// A drag of `window` started; with its frame (when known) it is reported as dragged.
+    pub fn began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
+        self.held.insert(window);
+        frame.map(|frame| BackendEvent::WindowDragged { window, frame })
+    }
+
+    /// `window` now has `frame`: a live drag while it is held, a frame change otherwise.
+    pub fn moved(&self, window: WindowId, frame: Rect) -> BackendEvent {
+        if self.held.contains(&window) {
+            BackendEvent::WindowDragged { window, frame }
+        } else {
+            BackendEvent::WindowFrameChanged { window, frame }
+        }
+    }
+
+    /// The drag of `window` ended with the pointer at `at` (`None` when unread, which drops on
+    /// an unknown target); a window no drag held reports nothing.
+    pub fn ended(&mut self, window: WindowId, at: Option<(i32, i32)>) -> Option<BackendEvent> {
+        self.held
+            .remove(&window)
+            .then(|| BackendEvent::WindowDropped {
+                window,
+                target: at.map_or(DropTarget::Unknown, |(x, y)| DropTarget::Position { x, y }),
+            })
+    }
+
+    /// `window` is gone: no drag of it can end any more.
+    pub fn forget(&mut self, window: WindowId) {
+        self.held.remove(&window);
+    }
+
+    /// The session that reported the drags is gone: no held drag can end any more.
+    pub fn clear(&mut self) {
+        self.held.clear();
+    }
+
+    /// The windows held now.
+    pub fn windows(&self) -> HashSet<WindowId> {
+        self.held.clone()
+    }
+}
+
+/// Whether a hovered window may be considered for focus at all: no modal window blocks, no
+/// button is held (a drag is not a hover) and the window is one the session observes.
+pub const fn hover_may_be_considered(
+    modal_blocks: bool,
+    button_held: bool,
+    observed: bool,
+) -> bool {
+    !modal_blocks && !button_held && observed
+}
+
+/// Whether a hovered window may take focus: a transient window (a dialog of another) never
+/// takes focus from its parent by hover. A parent relation that was not observed does not
+/// block hover focus.
+pub const fn hover_may_focus(parent: ParentRelation) -> bool {
+    !parent.is_transient()
+}

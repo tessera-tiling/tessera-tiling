@@ -1,0 +1,32 @@
+[package]
+name = "tessera-ui"
+description = "Toolkit-neutral preferences model, UI provider registry, HUD text, tray, and notifications for Tessera."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+percent-encoding.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tessera-settings = { workspace = true }
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+thiserror = { workspace = true }
+strum.workspace = true
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+tessera-ui-tables = { workspace = true }
+insta = { workspace = true }
+rstest = { workspace = true }
+tempfile = { workspace = true }
+# The integration tests consume shared contracts from the dedicated crate.
+tessera-ui-test-support.workspace = true
+# Fluent parser used to verify localized variable references in the test common module.
+fluent-syntax = "0.12.0"

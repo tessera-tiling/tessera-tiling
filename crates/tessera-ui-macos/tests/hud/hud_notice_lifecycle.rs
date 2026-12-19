@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The on-screen notice as a person meets it: it never takes the focus, VoiceOver hears the
+//! summary once, it goes away after its timeout, and an earlier notice's timer never
+//! hides a later one.
+//!
+//! `harness = false`: the panel only exists on the process main thread. Needs a macOS
+//! session with a window server.
+
+#[cfg(target_os = "macos")]
+mod native {
+    use crate::common::spin_for;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSScreen, NSWindow};
+
+    use tessera_core::geometry::Rect as Area;
+
+    use tessera_i18n::Localizer;
+    use tessera_ui::hud::{Hud, HudNotice};
+    use tessera_ui::{HudHost, HudSurface};
+    use tessera_ui_macos::{AppKitHudSurface, AppKitRuntimeAdapter};
+
+    fn notice(text: &str) -> HudNotice {
+        HudNotice::from(text.to_owned())
+    }
+
+    fn surface(timeout: Duration) -> AppKitHudSurface {
+        AppKitHudSurface::new(
+            timeout,
+            Arc::new(Localizer::with_locale("en")),
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        )
+    }
+
+    fn panels(app: &NSApplication) -> Vec<objc2::rc::Retained<NSWindow>> {
+        app.windows()
+            .into_iter()
+            .filter(|window| window.isVisible())
+            .collect()
+    }
+
+    /// Shows `notice` on the main screen. The core hands the area over; the library picks none.
+    fn show(hud: &dyn HudSurface, notice: &HudNotice) {
+        let mtm = MainThreadMarker::new().expect("the test owns the main thread");
+        let primary = NSScreen::screens(mtm).iter().next().expect("a screen");
+        let view = NSScreen::mainScreen(mtm)
+            .expect("a main screen")
+            .visibleFrame();
+        // Screen-root space: origin at the top-left of the primary screen, y down.
+        let area = Area::new(
+            view.origin.x.round() as i32,
+            (primary.frame().size.height - view.origin.y - view.size.height).round() as i32,
+            view.size.width.round() as u32,
+            view.size.height.round() as u32,
+        )
+        .expect("a screen has an area");
+        hud.place_within(area);
+        hud.show(&Hud::tree(notice));
+    }
+
+    /// VoiceOver reads the summary once, and the panel never becomes key, so the
+    /// focus stays where it was.
+    fn the_notice_is_announced_once_and_never_takes_the_focus(app: &NSApplication) {
+        let hud = surface(tessera_ui::preferences::HUD_TIMEOUT);
+        let _ = crate::common::take_posted();
+        let announced = notice("Layout: Tall");
+        show(&hud, &announced);
+        spin_for(0.05);
+        assert_eq!(crate::common::take_posted(), vec![announced.text]);
+        let shown = panels(app);
+        assert_eq!(shown.len(), 1, "one panel on screen");
+        assert!(!shown[0].isKeyWindow(), "the notice took the key focus");
+        assert!(
+            !shown[0].canBecomeKeyWindow(),
+            "the notice may take the key focus"
+        );
+        assert!(
+            !shown[0].canBecomeMainWindow(),
+            "the notice may become main"
+        );
+        hud.destroy();
+    }
+
+    /// The notice hides by itself at the timeout the test sets, and not before it.
+    fn a_notice_hides_after_its_timeout(app: &NSApplication) {
+        let timeout = Duration::from_millis(400);
+        let hud = surface(timeout);
+        let start = Instant::now();
+        show(&hud, &notice("Short"));
+        assert_eq!(panels(app).len(), 1, "shown at once");
+        while !panels(app).is_empty() && start.elapsed() < timeout * 5 {
+            spin_for(0.01);
+        }
+        let hidden = start.elapsed();
+        assert!(
+            hidden >= timeout,
+            "hidden after {hidden:?}, before {timeout:?}"
+        );
+        // The run loop fires a timer a few turns late, never hundreds of ms.
+        assert!(
+            hidden < timeout + Duration::from_millis(300),
+            "still on screen {hidden:?} after a {timeout:?} timeout"
+        );
+    }
+
+    /// Showing again before the first timer fires keeps the second notice for its own
+    /// whole timeout.
+    fn an_earlier_timer_does_not_hide_a_later_notice(app: &NSApplication) {
+        let hud = surface(Duration::from_millis(300));
+        show(&hud, &notice("First"));
+        spin_for(0.2);
+        show(&hud, &notice("Second"));
+        spin_for(0.2); // past the first timer (0.3 s), before the second (0.5 s)
+        assert_eq!(
+            panels(app).len(),
+            1,
+            "the first timer hid the second notice"
+        );
+        spin_for(0.5);
+        assert!(panels(app).is_empty(), "the second notice never left");
+    }
+
+    /// A HUD the AppKit host creates resolves its announcement with the supplied localizer.
+    fn a_factory_created_notice_uses_its_localizer(app: &NSApplication) {
+        let localizer = Arc::new(Localizer::with_locale("pt-BR"));
+        let hud = AppKitRuntimeAdapter::new().create_hud(
+            tessera_ui::preferences::HUD_TIMEOUT,
+            Arc::clone(&localizer),
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        );
+        let notice =
+            HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &localizer);
+
+        let _ = crate::common::take_posted();
+        show(hud.as_ref(), &notice);
+        spin_for(0.05);
+
+        assert_eq!(
+            crate::common::take_posted(),
+            vec!["Layout: Principal à esquerda"]
+        );
+        hud.destroy();
+        assert!(panels(app).is_empty());
+    }
+
+    pub fn main() {
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        the_notice_is_announced_once_and_never_takes_the_focus(&app);
+        println!("test the_notice_is_announced_once_and_never_takes_the_focus ... ok");
+        a_factory_created_notice_uses_its_localizer(&app);
+        println!("test a_factory_created_notice_uses_its_localizer ... ok");
+        a_notice_hides_after_its_timeout(&app);
+        println!("test a_notice_hides_after_its_timeout ... ok");
+        an_earlier_timer_does_not_hide_a_later_notice(&app);
+        println!("test an_earlier_timer_does_not_hide_a_later_notice ... ok");
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn run() {
+    native::main();
+}

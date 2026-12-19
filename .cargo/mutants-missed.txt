@@ -1,0 +1,453 @@
+# Missed (or timed-out) mutants of the pure crates; `<count> <file>: <replacement>`.
+# The scheduled job fails on a mutant not listed here and on an entry that no longer
+# occurs: fix the test, then delete the entry. Never add an entry for a new mutant.
+1 crates/tessera-config/src/bindings.rs: delete match arm Some(RawValue::Bool(false)) in command_from_raw
+1 crates/tessera-config/src/bindings.rs: delete match arm Some(RawValue::Bool(true)) in command_from_raw
+2 crates/tessera-config/src/bindings.rs: replace && with || in AppConfig::set_bindings
+1 crates/tessera-config/src/bindings.rs: replace <impl From<&Bindings> for SettingsBindings>::from -> Self with Default::default()
+1 crates/tessera-config/src/bindings.rs: replace == with != in Bindings::modifier_group_for_shortcut
+1 crates/tessera-config/src/bindings.rs: replace || with && in command_from_raw
+1 crates/tessera-config/src/bindings.rs: replace || with && in command_to_raw
+1 crates/tessera-config/src/codec/encode.rs: delete match arm Event::SequenceEnd in recover_literal_keys
+1 crates/tessera-config/src/codec/encode.rs: delete match arm Event::SequenceStart(..) in recover_literal_keys
+1 crates/tessera-config/src/codec/visitors.rs: replace && with || in <impl Visitor<'_> for SmallWindowSizeVisitor>::visit_f64
+1 crates/tessera-config/src/codec/visitors.rs: replace <impl Visitor<'_> for PixelVisitor>::expecting -> std::fmt::Result with Ok(Default::default())
+1 crates/tessera-config/src/codec/visitors.rs: replace <impl Visitor<'_> for SmallWindowSizeVisitor>::expecting -> std::fmt::Result with Ok(Default::default())
+1 crates/tessera-config/src/error.rs: delete match arm Self::ChordUnknownGroup{group} | Self::ChordDuplicateGroup{group} in InvalidReason::arguments
+1 crates/tessera-config/src/error.rs: delete match arm Self::ChordUnknownKey{key} in InvalidReason::arguments
+1 crates/tessera-config/src/error.rs: delete match arm Self::PercentageOutOfRange{min, max} in InvalidReason::arguments
+1 crates/tessera-config/src/error.rs: delete match arm Self::PreferencesUnreadable{detail} in InvalidReason::arguments
+1 crates/tessera-config/src/error.rs: delete match arm Self::UnrecognizedIdentityKeys{found, accepted} in InvalidReason::arguments
+1 crates/tessera-config/src/error.rs: replace InvalidReason::arguments -> Vec<(&'static str, String)> with vec![]
+1 crates/tessera-config/src/error.rs: replace match guard group.is_empty() with false in <impl From<ChordError> for InvalidReason>::from
+1 crates/tessera-config/src/error.rs: replace match guard key.is_empty() with false in <impl From<ChordError> for InvalidReason>::from
+1 crates/tessera-config/src/error.rs: replace match guard key.is_empty() with true in <impl From<ChordError> for InvalidReason>::from
+1 crates/tessera-config/src/error.rs: replace shown -> String with "xyzzy".into()
+1 crates/tessera-config/src/error.rs: replace shown -> String with String::new()
+1 crates/tessera-config/src/layouts/presets.rs: replace AppConfig::delete_preset -> bool with false
+1 crates/tessera-config/src/layouts/presets.rs: replace AppConfig::delete_preset -> bool with true
+1 crates/tessera-config/src/layouts/workspace_layouts/bsp.rs: delete match arm RawValue::Unsigned(milli) in raw_split_ratio
+1 crates/tessera-config/src/layouts/workspace_layouts/decode.rs: delete match arm RawValue::Unsigned(count) in raw_count
+1 crates/tessera-config/src/layouts/workspace_layouts/validate.rs: replace || with && in unsupported_fields
+1 crates/tessera-config/src/preferences.rs: delete match arm RawValue::Unsigned(u64) in raw_u32
+1 crates/tessera-config/src/preferences.rs: replace AppConfig::disable_padding_on_builtin_display -> bool with false
+1 crates/tessera-config/src/preferences.rs: replace AppConfig::disable_padding_on_builtin_display -> bool with true
+1 crates/tessera-config/src/preferences.rs: replace AppConfig::mouse_resizes_windows -> bool with true
+1 crates/tessera-config/src/preferences.rs: replace AppConfig::mouse_swaps_windows -> bool with true
+1 crates/tessera-config/src/preferences.rs: replace match guard variants.contains(&"off") with true in is_unknown_choice
+1 crates/tessera-config/src/schema.rs: replace && with || in has_raw_type_of
+1 crates/tessera-config/src/schema.rs: replace is_retired_key -> bool with false
+1 crates/tessera-config/src/schema/json.rs: delete match arm "tessera-output-layouts" in map_property
+1 crates/tessera-config/src/schema/json.rs: delete match arm "tessera-workspace-layouts" in map_property
+1 crates/tessera-config/src/schema/json.rs: delete match arm "workspace-assignments" in list_property
+1 crates/tessera-config/src/schema/json.rs: delete match arm Some("false") in bool_property
+1 crates/tessera-config/src/schema/json.rs: replace == with != in binding_property
+1 crates/tessera-config/src/schema/json.rs: replace == with != in map_property
+1 crates/tessera-config/src/schema/json.rs: replace binding_property with ()
+1 crates/tessera-config/src/schema/json.rs: replace insert_bounds with ()
+1 crates/tessera-config/src/schema/json.rs: replace map_property with ()
+1 crates/tessera-config/src/schema/json.rs: replace workspace_assignment_items -> JsonValue with Default::default()
+1 crates/tessera-config/src/schema/json.rs: replace workspace_layouts_entry -> JsonValue with Default::default()
+1 crates/tessera-config/src/schema/validate.rs: delete match arm RawValue::Integer(i) in validate_raw_value
+1 crates/tessera-config/src/schema/validate.rs: delete match arm RawValue::Unsigned(u) in validate_raw_value
+1 crates/tessera-config/src/schema/validate.rs: replace match guard *i >= 0 with true in validate_raw_value
+1 crates/tessera-config/src/schema/validate.rs: replace match guard entry.kind == KeyKind::Binding with true in validate_raw_value
+1 crates/tessera-config/src/schema/validate.rs: replace match guard variants.contains(&"off") with true in validate_raw_value
+1 crates/tessera-config/src/store/paths.rs: replace match guard error.kind() == ErrorKind::NotFound with true in load_native_config
+1 crates/tessera-config/src/store/persistence.rs: replace += with *= in SessionSave<'_>::save_observing
+1 crates/tessera-config/src/store/persistence.rs: replace == with != in SessionSave<'_>::save_observing
+1 crates/tessera-config/src/store/persistence.rs: replace match guard !parent.as_os_str().is_empty() with true in write_atomically
+1 crates/tessera-config/src/store/persistence.rs: replace match guard attempt < SAVE_ATTEMPTS with true in SessionSave<'_>::save_observing
+1 crates/tessera-config/src/store/persistence.rs: replace match guard error.kind() == ErrorKind::NotFound with false in SessionSave<'_>::save_observing
+1 crates/tessera-config/src/store/persistence.rs: replace match guard error.kind() == ErrorKind::NotFound with true in SessionSave<'_>::save_observing
+1 crates/tessera-config/src/store/persistence.rs: replace match guard error.kind() == ErrorKind::NotFound with true in ensure_unchanged_since
+1 crates/tessera-config/src/store/persistence.rs: replace match guard error.kind() == ErrorKind::NotFound with true in save_config
+1 crates/tessera-config/src/store/persistence.rs: replace match guard error.kind() == ErrorKind::NotFound with true in write_atomically
+1 crates/tessera-config/src/store/preserve/carry.rs: replace && with || in with_floating_source
+1 crates/tessera-config/src/store/preserve/find.rs: delete match arm Ok(Found::ByText(entry)) in remove_entry
+1 crates/tessera-config/src/windows_rules/floating.rs: delete ! in encode
+1 crates/tessera-config/src/windows_rules/floating.rs: delete ! in template_of
+1 crates/tessera-config/src/windows_rules/floating.rs: replace == with != in match_candidate
+1 crates/tessera-config/src/windows_rules/floating.rs: replace window_titles_of -> Result<Vec<String>, ConfigError> with Ok(vec!["xyzzy".into()])
+1 crates/tessera-config/src/windows_rules/floating.rs: replace window_titles_of -> Result<Vec<String>, ConfigError> with Ok(vec![String::new()])
+1 crates/tessera-config/src/windows_rules/floating.rs: replace || with && in capture
+1 crates/tessera-config/src/windows_rules/floating.rs: replace || with && in encode
+2 crates/tessera-config/src/windows_rules/workspace_assignments.rs: delete ! in AppConfig::set_window_workspaces
+3 crates/tessera-config/src/windows_rules/workspace_assignments.rs: replace && with || in AppConfig::set_window_workspaces
+3 crates/tessera-config/src/windows_rules/workspace_assignments.rs: replace == with != in AppConfig::set_window_workspaces
+2 crates/tessera-core/src/actions.rs: delete ! in action_command_for
+1 crates/tessera-core/src/actions.rs: replace indexed_family -> Option<IndexedFamily> with None
+1 crates/tessera-core/src/actions/chord.rs: delete ! in parse_chord_parts
+2 crates/tessera-core/src/actions/chord.rs: replace && with || in parse_chord_parts
+2 crates/tessera-core/src/actions/chord.rs: replace == with != in parse_shortcut_accelerator
+1 crates/tessera-core/src/actions/chord.rs: replace ModifierGroup::base -> Option<BaseModifier> with None
+1 crates/tessera-core/src/actions/chord.rs: replace chord_modifier_name -> &'static str with ""
+1 crates/tessera-core/src/actions/chord.rs: replace chord_modifier_name -> &'static str with "xyzzy"
+1 crates/tessera-core/src/actions/chord.rs: replace modifier_name -> &'static str with ""
+1 crates/tessera-core/src/actions/chord.rs: replace modifier_name -> &'static str with "xyzzy"
+2 crates/tessera-core/src/actions/chord.rs: replace || with && in parse_shortcut_accelerator
+1 crates/tessera-core/src/actions/shortcut.rs: replace == with != in ShortcutAction::fixed_id
+1 crates/tessera-core/src/actions/shortcut.rs: replace match guard (1..=MAX_SPACE_ACTION).contains(&u32::from(index)) with false in ShortcutAction::from_key
+1 crates/tessera-core/src/actions/shortcut.rs: replace match guard (1..=MAX_SPACE_ACTION).contains(&u32::from(index)) with true in ShortcutAction::from_key
+1 crates/tessera-core/src/commands.rs: delete ! in reclaim_effect_outputs
+1 crates/tessera-core/src/commands.rs: delete match arm Effect::ApplyFrames{output, placements} in reclaim_effect_outputs
+1 crates/tessera-core/src/commands.rs: delete match arm Effect::Retile{output} in reclaim_effect_outputs
+2 crates/tessera-core/src/commands.rs: replace && with || in target_effects
+2 crates/tessera-core/src/commands.rs: replace * with + in toggle_scratchpad
+2 crates/tessera-core/src/commands.rs: replace * with / in toggle_scratchpad
+2 crates/tessera-core/src/commands.rs: replace + with * in toggle_scratchpad
+2 crates/tessera-core/src/commands.rs: replace + with - in toggle_scratchpad
+4 crates/tessera-core/src/commands.rs: replace / with % in toggle_scratchpad
+4 crates/tessera-core/src/commands.rs: replace / with * in toggle_scratchpad
+1 crates/tessera-core/src/commands.rs: replace <impl AsRef<str> for ForwardedCommand>::as_ref -> &str with ""
+1 crates/tessera-core/src/commands.rs: replace <impl AsRef<str> for ForwardedCommand>::as_ref -> &str with "xyzzy"
+1 crates/tessera-core/src/commands.rs: replace command_may_free_space -> bool with false
+1 crates/tessera-core/src/commands.rs: replace command_may_free_space -> bool with true
+1 crates/tessera-core/src/commands.rs: replace reclaim_effect_outputs -> Result<(), CoreError> with Ok(())
+2 crates/tessera-core/src/commands/layouts.rs: delete ! in apply_preset
+1 crates/tessera-core/src/commands/layouts.rs: delete field margins from struct LayoutOptions expression in switch_layout
+1 crates/tessera-core/src/commands/layouts.rs: replace && with || in set_layout_memory
+2 crates/tessera-core/src/commands/layouts.rs: replace || with && in resize_main
+1 crates/tessera-core/src/commands/navigation.rs: replace && with || in focus_next_same_app
+1 crates/tessera-core/src/commands/navigation.rs: replace && with || in focus_previous_window
+1 crates/tessera-core/src/commands/navigation.rs: replace && with || in focus_screen
+2 crates/tessera-core/src/commands/navigation.rs: replace && with || in focus_window_on_output
+1 crates/tessera-core/src/commands/navigation.rs: replace && with || in swap_main
+1 crates/tessera-core/src/commands/navigation.rs: replace && with || in swap_window_order
+1 crates/tessera-core/src/commands/navigation.rs: replace * with + in focus_window_on_output
+2 crates/tessera-core/src/commands/navigation.rs: replace + with * in center
+2 crates/tessera-core/src/commands/navigation.rs: replace + with - in center
+1 crates/tessera-core/src/commands/navigation.rs: replace + with - in focus_window_on_output
+1 crates/tessera-core/src/commands/navigation.rs: replace - with + in focus_window_on_output
+1 crates/tessera-core/src/commands/navigation.rs: replace - with + in neighbor_in_direction
+8 crates/tessera-core/src/commands/navigation.rs: replace - with + in neighbor_output_in_direction
+1 crates/tessera-core/src/commands/navigation.rs: replace - with / in focus_window_on_output
+1 crates/tessera-core/src/commands/navigation.rs: replace - with / in neighbor_in_direction
+8 crates/tessera-core/src/commands/navigation.rs: replace - with / in neighbor_output_in_direction
+2 crates/tessera-core/src/commands/navigation.rs: replace / with % in center
+2 crates/tessera-core/src/commands/navigation.rs: replace / with * in center
+1 crates/tessera-core/src/commands/navigation.rs: replace < with <= in neighbor_in_direction
+1 crates/tessera-core/src/commands/navigation.rs: replace < with <= in neighbor_output_in_direction
+1 crates/tessera-core/src/commands/navigation.rs: replace < with == in neighbor_output_in_direction
+1 crates/tessera-core/src/commands/navigation.rs: replace < with > in neighbor_output_in_direction
+1 crates/tessera-core/src/commands/navigation.rs: replace == with != in bsp_navigation_order
+1 crates/tessera-core/src/commands/navigation.rs: replace == with != in focus_cardinal
+2 crates/tessera-core/src/commands/navigation.rs: replace == with != in focus_window_on_output
+1 crates/tessera-core/src/commands/navigation.rs: replace == with != in resolve_screen
+1 crates/tessera-core/src/commands/navigation.rs: replace == with != in swap_window_order
+1 crates/tessera-core/src/commands/navigation.rs: replace || with && in neighbor_output_in_direction
+1 crates/tessera-core/src/commands/session.rs: replace && with || in toggle_presentation_mode
+1 crates/tessera-core/src/commands/session.rs: replace == with != in select_arrangement
+1 crates/tessera-core/src/commands/transfer.rs: replace && with || in move_window
+1 crates/tessera-core/src/commands/windows.rs: replace != with == in remove_window
+1 crates/tessera-core/src/commands/windows.rs: replace && with || in add_window
+1 crates/tessera-core/src/commands/windows.rs: replace && with || in remove_window
+1 crates/tessera-core/src/commands/windows.rs: replace && with || in set_active_window
+1 crates/tessera-core/src/commands/windows.rs: replace && with || in set_window_floating
+2 crates/tessera-core/src/commands/windows.rs: replace == with != in remove_window
+1 crates/tessera-core/src/commands/windows.rs: replace || with && in set_active_window
+1 crates/tessera-core/src/conciliation/conciliator.rs: replace < with <= in Tick<'_>::judge
+1 crates/tessera-core/src/conciliation/conciliator.rs: replace LayoutConciliator::renew_frames with ()
+1 crates/tessera-core/src/conciliation/ledger.rs: replace && with || in FrameLedger::reopen
+1 crates/tessera-core/src/conciliation/ledger.rs: replace Ledger::is_given_up -> bool with false
+1 crates/tessera-core/src/conciliation/ledger.rs: replace Ledger::outcome -> Option<SettleOutcome> with None
+1 crates/tessera-core/src/conciliation/ledger.rs: replace Ledger::park_rearm with ()
+2 crates/tessera-core/src/conciliation/verdict.rs: replace && with || in AxisFloor::observe
+1 crates/tessera-core/src/conciliation/verdict.rs: replace && with || in AxisWitness::observe
+1 crates/tessera-core/src/conciliation/verdict.rs: replace < with <= in learned_maximum
+1 crates/tessera-core/src/conciliation/verdict.rs: replace > with < in learned_minimum
+1 crates/tessera-core/src/conciliation/verdict.rs: replace > with >= in AxisFloor::observe
+1 crates/tessera-core/src/conciliation/verdict.rs: replace > with >= in learned_minimum
+1 crates/tessera-core/src/geometry.rs: replace && with || in shares_corner
+1 crates/tessera-core/src/geometry.rs: replace * with + in area
+1 crates/tessera-core/src/geometry.rs: replace * with + in translate_frame
+1 crates/tessera-core/src/geometry.rs: replace * with / in translate_frame
+1 crates/tessera-core/src/geometry.rs: replace + with * in attach
+2 crates/tessera-core/src/geometry.rs: replace + with * in monitor_for_observed
+1 crates/tessera-core/src/geometry.rs: replace + with - in CoordinateSpace::to_global_rect
+2 crates/tessera-core/src/geometry.rs: replace + with - in attach
+2 crates/tessera-core/src/geometry.rs: replace + with - in monitor_for_observed
+1 crates/tessera-core/src/geometry.rs: replace - with + in CoordinateSpace::to_local_rect
+2 crates/tessera-core/src/geometry.rs: replace - with + in attach
+2 crates/tessera-core/src/geometry.rs: replace - with + in work_area
+1 crates/tessera-core/src/geometry.rs: replace - with / in attach
+2 crates/tessera-core/src/geometry.rs: replace - with / in work_area
+1 crates/tessera-core/src/geometry.rs: replace / with % in RationalScale::as_f64
+2 crates/tessera-core/src/geometry.rs: replace / with % in hud_origin
+1 crates/tessera-core/src/geometry.rs: replace / with % in monitor_for_observed
+2 crates/tessera-core/src/geometry.rs: replace / with % in output_for_frame
+1 crates/tessera-core/src/geometry.rs: replace / with * in RationalScale::as_f64
+2 crates/tessera-core/src/geometry.rs: replace / with * in hud_origin
+2 crates/tessera-core/src/geometry.rs: replace / with * in monitor_for_observed
+1 crates/tessera-core/src/geometry.rs: replace < with <= in RationalScale::from_factor
+2 crates/tessera-core/src/geometry.rs: replace < with <= in Rect::contains_point
+1 crates/tessera-core/src/geometry.rs: replace < with <= in rounded_coordinate
+1 crates/tessera-core/src/geometry.rs: replace < with == in rounded_coordinate
+2 crates/tessera-core/src/geometry.rs: replace == with != in shares_corner
+1 crates/tessera-core/src/geometry.rs: replace > with == in rounded_coordinate
+1 crates/tessera-core/src/geometry.rs: replace > with == in rounded_dimension
+1 crates/tessera-core/src/geometry.rs: replace > with >= in FractionalFrame::is_finite_and_positive
+1 crates/tessera-core/src/geometry.rs: replace > with >= in RationalScale::from_factor
+1 crates/tessera-core/src/geometry.rs: replace > with >= in rounded_coordinate
+1 crates/tessera-core/src/geometry.rs: replace > with >= in rounded_dimension
+1 crates/tessera-core/src/geometry.rs: replace > with >= in work_area
+1 crates/tessera-core/src/geometry.rs: replace Edges::to_rect -> Option<Rect> with None
+1 crates/tessera-core/src/geometry.rs: replace RationalScale::as_f64 -> f64 with -1.0
+1 crates/tessera-core/src/geometry.rs: replace RationalScale::as_f64 -> f64 with 0.0
+1 crates/tessera-core/src/geometry.rs: replace RationalScale::as_f64 -> f64 with 1.0
+1 crates/tessera-core/src/geometry.rs: replace Rotation::degrees -> u16 with 0
+1 crates/tessera-core/src/geometry.rs: replace Rotation::degrees -> u16 with 1
+1 crates/tessera-core/src/geometry.rs: replace || with && in CoordinateSpace::to_global_rect
+1 crates/tessera-core/src/geometry.rs: replace || with && in CoordinateSpace::to_local_rect
+1 crates/tessera-core/src/geometry.rs: replace || with && in RationalScale::from_factor
+1 crates/tessera-core/src/geometry.rs: replace || with && in rounded_coordinate
+1 crates/tessera-core/src/geometry_policy.rs: replace - with + in MonitorSpace::logical_point
+1 crates/tessera-core/src/geometry_policy.rs: replace - with / in MonitorSpace::logical_point
+1 crates/tessera-core/src/handle.rs: replace > with >= in SessionEpoch::next_after
+1 crates/tessera-core/src/layout/bsp.rs: delete ! in BspTree::flip_split
+1 crates/tessera-core/src/layout/bsp.rs: delete ! in BspTree::insert
+1 crates/tessera-core/src/layout/bsp.rs: replace < with <= in BspTree::flip_split
+1 crates/tessera-core/src/layout/bsp.rs: replace > with >= in BspTree::apply_remembered
+1 crates/tessera-core/src/layout/bsp.rs: replace BspTree::equalize with ()
+1 crates/tessera-core/src/layout/bsp.rs: replace BspTree::flip_split -> bool with true
+1 crates/tessera-core/src/layout/bsp.rs: replace ^ with | in split_bsp
+1 crates/tessera-core/src/layout/compute.rs: replace + with * in centre_capped
+1 crates/tessera-core/src/layout/compute.rs: replace + with - in centre_capped
+1 crates/tessera-core/src/layout/compute.rs: replace <= with > in centre_capped
+1 crates/tessera-core/src/layout/compute.rs: replace > with >= in centre_capped
+1 crates/tessera-core/src/layout/compute.rs: replace LayoutError::is_refusal -> bool with true
+1 crates/tessera-core/src/layout/compute.rs: replace LayoutId::honours_height_floors -> bool with false
+1 crates/tessera-core/src/layout/compute.rs: replace LayoutId::honours_width_floors -> bool with false
+1 crates/tessera-core/src/layout/floating.rs: replace floating -> Result<Vec<Placement>, LayoutError> with Ok(vec![])
+3 crates/tessera-core/src/layout/four_column.rs: replace + with * in four_column
+1 crates/tessera-core/src/layout/four_column.rs: replace += with *= in four_column
+4 crates/tessera-core/src/layout/grid.rs: replace + with * in grid
+2 crates/tessera-core/src/layout/grid.rs: replace += with *= in grid
+1 crates/tessera-core/src/layout/margins.rs: replace + with * in finish_placements
+4 crates/tessera-core/src/layout/margins.rs: replace + with * in margin_plan
+1 crates/tessera-core/src/layout/margins.rs: replace - with + in apply_minimum_size
+2 crates/tessera-core/src/layout/margins.rs: replace - with / in apply_minimum_size
+2 crates/tessera-core/src/layout/margins.rs: replace / with % in apply_minimum_size
+1 crates/tessera-core/src/layout/margins.rs: replace / with % in frame_margin_insets
+1 crates/tessera-core/src/layout/margins.rs: replace / with * in apply_minimum_size
+2 crates/tessera-core/src/layout/margins.rs: replace > with >= in finish_placements
+1 crates/tessera-core/src/layout/margins.rs: replace || with && in bsp_tree_frames
+1 crates/tessera-core/src/layout/margins.rs: replace || with && in margin_plan
+1 crates/tessera-core/src/layout/split.rs: replace * with + in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace * with / in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace += with *= in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace += with -= in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace - with + in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace - with / in split_at_ratio
+1 crates/tessera-core/src/layout/split.rs: replace -= with /= in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace / with % in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace / with * in apply_ceilings
+4 crates/tessera-core/src/layout/split.rs: replace == with != in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace == with != in restack
+2 crates/tessera-core/src/layout/split.rs: replace > with < in apply_floors
+1 crates/tessera-core/src/layout/split.rs: replace > with == in apply_floors
+1 crates/tessera-core/src/layout/split.rs: replace > with == in edges
+1 crates/tessera-core/src/layout/split.rs: replace > with >= in apply_ceilings
+2 crates/tessera-core/src/layout/split.rs: replace > with >= in apply_floors
+1 crates/tessera-core/src/layout/split.rs: replace > with >= in divide_at
+1 crates/tessera-core/src/layout/split.rs: replace > with >= in edges
+1 crates/tessera-core/src/layout/split.rs: replace || with && in apply_ceilings
+1 crates/tessera-core/src/layout/split.rs: replace || with && in edges
+1 crates/tessera-core/src/layout/three_column.rs: replace && with || in three_column
+4 crates/tessera-core/src/layout/three_column.rs: replace + with * in three_column
+1 crates/tessera-core/src/layout/three_column.rs: replace += with *= in three_column
+1 crates/tessera-core/src/layout/three_column.rs: replace > with >= in three_column
+1 crates/tessera-core/src/layout/weights.rs: replace * with + in scan_weights
+1 crates/tessera-core/src/layout/weights.rs: replace * with / in scan_weights
+1 crates/tessera-core/src/layout/weights.rs: replace + with * in scan_weights
+1 crates/tessera-core/src/layout/weights.rs: replace + with - in scan_weights
+1 crates/tessera-core/src/mcp.rs: replace * with + in Bucket::take
+1 crates/tessera-core/src/mcp.rs: replace -= with += in Bucket::take
+1 crates/tessera-core/src/mcp.rs: replace -= with /= in Bucket::take
+1 crates/tessera-core/src/mcp.rs: replace Bucket::take -> bool with true
+1 crates/tessera-core/src/mcp.rs: replace TokenBucket::take -> bool with true
+1 crates/tessera-core/src/model.rs: delete ! in Session::raise_learned_maximum
+1 crates/tessera-core/src/model.rs: replace != with == in Session::learn_floor
+1 crates/tessera-core/src/model.rs: replace != with == in Session::move_window_to_output
+1 crates/tessera-core/src/model.rs: replace != with == in Session::move_window_to_workspace
+1 crates/tessera-core/src/model.rs: replace != with == in Session::remove_output_geometry
+1 crates/tessera-core/src/model.rs: replace <impl fmt::Display for DisplayId>::fmt -> fmt::Result with Ok(Default::default())
+1 crates/tessera-core/src/model.rs: replace <impl fmt::Display for OutputId>::fmt -> fmt::Result with Ok(Default::default())
+1 crates/tessera-core/src/model.rs: replace <impl fmt::Display for OutputKey>::fmt -> fmt::Result with Ok(Default::default())
+1 crates/tessera-core/src/model.rs: replace <impl fmt::Display for WorkspaceId>::fmt -> fmt::Result with Ok(Default::default())
+3 crates/tessera-core/src/model.rs: replace == with != in Session::forget_window_focus
+1 crates/tessera-core/src/model.rs: replace == with != in Session::observe_clamp
+2 crates/tessera-core/src/model.rs: replace == with != in Session::record_learned_maximum
+1 crates/tessera-core/src/model.rs: replace == with != in Session::workspace_layout
+1 crates/tessera-core/src/model.rs: replace > with < in Session::note_mru
+1 crates/tessera-core/src/model.rs: replace > with == in Session::note_mru
+1 crates/tessera-core/src/model.rs: replace > with >= in Session::note_mru
+1 crates/tessera-core/src/model.rs: replace DisplayId::raw -> u32 with 0
+1 crates/tessera-core/src/model.rs: replace DisplayId::raw -> u32 with 1
+1 crates/tessera-core/src/model.rs: replace OutputId::raw -> u32 with 0
+1 crates/tessera-core/src/model.rs: replace OutputId::raw -> u32 with 1
+1 crates/tessera-core/src/model.rs: replace Policy::layout_memory -> LayoutMemory with Default::default()
+1 crates/tessera-core/src/model.rs: replace PresetStore::clear with ()
+1 crates/tessera-core/src/model.rs: replace PresetStore::is_empty -> bool with false
+1 crates/tessera-core/src/model.rs: replace PresetStore::is_empty -> bool with true
+1 crates/tessera-core/src/model.rs: replace PresetStore::iter -> impl Iterator<Item =(&str, &LayoutPreset)> with ::std::iter::empty()
+1 crates/tessera-core/src/model.rs: replace PresetStore::len -> usize with 0
+1 crates/tessera-core/src/model.rs: replace PresetStore::len -> usize with 1
+1 crates/tessera-core/src/model.rs: replace PresetStore::names -> impl Iterator<Item =&str> with ::std::iter::empty()
+1 crates/tessera-core/src/model.rs: replace PresetStore::names -> impl Iterator<Item =&str> with ::std::iter::once("")
+1 crates/tessera-core/src/model.rs: replace PresetStore::names -> impl Iterator<Item =&str> with ::std::iter::once("xyzzy")
+1 crates/tessera-core/src/model.rs: replace PreviousLayouts::clear with ()
+1 crates/tessera-core/src/model.rs: replace Session::focused_layout -> OutputLayout with Default::default()
+1 crates/tessera-core/src/model.rs: replace Session::forget_window_focus with ()
+1 crates/tessera-core/src/model.rs: replace Session::layout_choice -> &LayoutChoice with Box::leak(Box::new(Default::default()))
+1 crates/tessera-core/src/model.rs: replace Session::learned_maximum -> Option<crate::overflow::LearnedMaximum> with None
+1 crates/tessera-core/src/model.rs: replace Session::learned_maximum -> Option<crate::overflow::LearnedMaximum> with Some(Default::default())
+1 crates/tessera-core/src/model.rs: replace Session::raise_learned_maximum with ()
+1 crates/tessera-core/src/model.rs: replace Session::request_minimized with ()
+1 crates/tessera-core/src/model.rs: replace Session::set_layout_choice with ()
+1 crates/tessera-core/src/model.rs: replace || with && in Session::window_participates_in_tiling
+1 crates/tessera-core/src/model/identity.rs: replace IdentityField::as_str -> &'static str with ""
+1 crates/tessera-core/src/model/identity.rs: replace IdentityField::as_str -> &'static str with "xyzzy"
+2 crates/tessera-core/src/model/identity.rs: replace || with && in ApplicationIdentity::matches_identity
+1 crates/tessera-core/src/model/placement.rs: replace != with == in Session::sync_bsp_trees
+1 crates/tessera-core/src/model/placement.rs: replace > with < in Session::placements_for_output
+1 crates/tessera-core/src/model/placement.rs: replace > with == in Session::placements_for_output
+1 crates/tessera-core/src/model/placement.rs: replace > with >= in Session::placements_for_output
+1 crates/tessera-core/src/model/placement.rs: replace Session::sync_bsp_trees with ()
+4 crates/tessera-core/src/model/resize.rs: replace != with == in Session::recommend_main_pane_ratio
+1 crates/tessera-core/src/model/resize.rs: replace != with == in Session::resize_clamp
+4 crates/tessera-core/src/model/resize.rs: replace != with == in best_value
+2 crates/tessera-core/src/model/resize.rs: replace && with || in Drag::adjustable_edge_moved
+4 crates/tessera-core/src/model/resize.rs: replace && with || in Session::resize_clamp
+2 crates/tessera-core/src/model/resize.rs: replace && with || in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace + with * in Session::recommend_main_pane_ratio
+1 crates/tessera-core/src/model/resize.rs: replace + with * in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace + with - in Session::recommend_main_pane_ratio
+1 crates/tessera-core/src/model/resize.rs: replace + with - in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace - with / in Drag::slid
+1 crates/tessera-core/src/model/resize.rs: replace / with % in Session::recommend_main_pane_ratio
+1 crates/tessera-core/src/model/resize.rs: replace / with % in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace / with * in Session::recommend_main_pane_ratio
+1 crates/tessera-core/src/model/resize.rs: replace < with <= in Session::resize_clamp
+1 crates/tessera-core/src/model/resize.rs: replace < with <= in best_ratio_plateau
+1 crates/tessera-core/src/model/resize.rs: replace < with <= in best_value
+1 crates/tessera-core/src/model/resize.rs: replace < with == in Session::resize_clamp
+1 crates/tessera-core/src/model/resize.rs: replace < with > in Session::resize_clamp
+2 crates/tessera-core/src/model/resize.rs: replace == with != in Session::resize_clamp
+2 crates/tessera-core/src/model/resize.rs: replace == with != in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace > with < in Session::resize_bsp_split
+3 crates/tessera-core/src/model/resize.rs: replace > with < in Session::resize_clamp
+1 crates/tessera-core/src/model/resize.rs: replace > with < in Session::resize_line_weights
+2 crates/tessera-core/src/model/resize.rs: replace > with == in Drag::slid
+4 crates/tessera-core/src/model/resize.rs: replace > with == in Session::resize_clamp
+2 crates/tessera-core/src/model/resize.rs: replace > with == in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace > with >= in Drag::moved
+2 crates/tessera-core/src/model/resize.rs: replace > with >= in Drag::slid
+5 crates/tessera-core/src/model/resize.rs: replace > with >= in Session::resize_clamp
+2 crates/tessera-core/src/model/resize.rs: replace > with >= in Session::resize_line_weights
+1 crates/tessera-core/src/model/resize.rs: replace > with >= in best_value
+1 crates/tessera-core/src/model/resize.rs: replace Drag::adjustable_edge_moved -> bool with true
+1 crates/tessera-core/src/model/resize.rs: replace Drag::slid -> bool with false
+1 crates/tessera-core/src/model/resize.rs: replace || with && in Drag::slid
+1 crates/tessera-core/src/model/resize.rs: replace || with && in Session::resize_clamp
+1 crates/tessera-core/src/model/resize.rs: replace || with && in Session::resize_line_weights
+1 crates/tessera-core/src/model/topology.rs: replace TopologyProfileStore::is_empty -> bool with false
+1 crates/tessera-core/src/model/topology.rs: replace TopologyProfileStore::is_empty -> bool with true
+1 crates/tessera-core/src/model/topology.rs: replace TopologyProfileStore::iter -> impl Iterator<Item =(&TopologyKey, &TopologyProfile)> with ::std::iter::empty()
+1 crates/tessera-core/src/model/topology.rs: replace TopologyProfileStore::len -> usize with 0
+1 crates/tessera-core/src/model/topology.rs: replace TopologyProfileStore::len -> usize with 1
+1 crates/tessera-core/src/natural_size.rs: replace == with != in Session::natural_size
+1 crates/tessera-core/src/natural_size.rs: replace > with < in NaturalSizes::retain_alive
+1 crates/tessera-core/src/natural_size.rs: replace Session::freeze_natural_size with ()
+1 crates/tessera-core/src/natural_size.rs: replace Session::natural_size -> (u32, u32) with (0, 0)
+1 crates/tessera-core/src/natural_size.rs: replace Session::natural_size -> (u32, u32) with (0, 1)
+1 crates/tessera-core/src/natural_size.rs: replace Session::natural_size -> (u32, u32) with (1, 0)
+1 crates/tessera-core/src/natural_size.rs: replace Session::natural_size -> (u32, u32) with (1, 1)
+1 crates/tessera-core/src/natural_size.rs: replace match guard entry.frozen with false in Session::natural_size
+1 crates/tessera-core/src/natural_size.rs: replace match guard entry.frozen with true in Session::natural_size
+1 crates/tessera-core/src/observed.rs: delete ! in Session::apply_rebuild
+1 crates/tessera-core/src/observed.rs: delete field invalidated from struct ObservedDelta expression in Session::observe
+1 crates/tessera-core/src/observed.rs: delete match arm [only] in WindowMembership::set
+3 crates/tessera-core/src/observed.rs: replace != with == in Session::apply_rebuild
+1 crates/tessera-core/src/observed.rs: replace <impl fmt::Display for ObsSeq>::fmt -> fmt::Result with Ok(Default::default())
+1 crates/tessera-core/src/observed.rs: replace > with >= in Intent<T>::is_confirmed_by
+1 crates/tessera-core/src/observed.rs: replace ObsSeq::raw -> u64 with 0
+1 crates/tessera-core/src/observed.rs: replace ObsSeq::raw -> u64 with 1
+1 crates/tessera-core/src/observed.rs: replace Session::clear_deferred_rules with ()
+1 crates/tessera-core/src/observed.rs: replace WindowTitle::as_str -> &str with ""
+1 crates/tessera-core/src/observed.rs: replace WindowTitle::as_str -> &str with "xyzzy"
+1 crates/tessera-core/src/observed.rs: replace match guard members.contains(&active) with false in WindowMembership::workspace_or
+1 crates/tessera-core/src/observed.rs: replace match guard members.contains(&active) with true in WindowMembership::workspace_or
+1 crates/tessera-core/src/overflow.rs: delete ! in OverflowDrain::sync_reclaimed
+1 crates/tessera-core/src/overflow.rs: replace + with * in widest_offer
+2 crates/tessera-core/src/overflow.rs: replace - with + in widest_offer
+1 crates/tessera-core/src/overflow.rs: replace / with % in widest_offer
+1 crates/tessera-core/src/overflow.rs: replace == with != in natural_slot_fits_floor
+1 crates/tessera-core/src/overflow.rs: replace == with != in resolve_for_window
+1 crates/tessera-core/src/overflow.rs: replace > with >= in widest_offer
+1 crates/tessera-core/src/overflow.rs: replace >= with < in natural_slot_fits_floor
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::arm_reclaim with ()
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::disarm_reclaim with ()
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::is_reclaim_armed -> bool with false
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::is_reclaim_armed -> bool with true
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::note_floated with ()
+1 crates/tessera-core/src/overflow.rs: replace OverflowDrain::sync_reclaimed with ()
+1 crates/tessera-core/src/overflow.rs: replace natural_slot_fits_floor -> bool with false
+2 crates/tessera-core/src/overflow.rs: replace || with && in reclaim_overflow_windows_for_policy
+1 crates/tessera-core/src/rules.rs: delete ! in WindowType::is_pickable
+1 crates/tessera-core/src/rules.rs: delete match arm Self::Dialog in WindowType::kind
+1 crates/tessera-core/src/rules.rs: delete match arm Self::Normal in WindowType::kind
+1 crates/tessera-core/src/rules.rs: delete match arm Self::Unknown in WindowType::kind
+1 crates/tessera-core/src/rules.rs: delete match arm Self::Utility in WindowType::kind
+1 crates/tessera-core/src/rules.rs: replace && with || in WindowRule::is_ambiguous
+4 crates/tessera-core/src/rules.rs: replace / with % in FloatPlacement::from_frame
+1 crates/tessera-core/src/rules.rs: replace < with <= in should_float_with_title_and_size
+1 crates/tessera-core/src/rules.rs: replace >= with < in compiled_title_pattern
+1 crates/tessera-core/src/rules.rs: replace WindowRule::is_ambiguous -> bool with true
+1 crates/tessera-core/src/rules.rs: replace WindowType::is_pickable -> bool with false
+1 crates/tessera-core/src/rules.rs: replace WindowType::is_pickable -> bool with true
+1 crates/tessera-core/src/rules.rs: replace WindowType::kind -> Option<WindowKind> with None
+1 crates/tessera-core/src/rules.rs: replace matching_window_rule -> Option<&'a WindowRule> with None
+1 crates/tessera-core/src/rules.rs: replace || with && in FloatPlacement::from_frame
+1 crates/tessera-core/src/timing.rs: replace * with / in decoration_retry_backoff
+1 crates/tessera-core/src/timing.rs: replace << with >> in decoration_retry_backoff
+1 crates/tessera-core/src/timing.rs: replace decoration_retry_backoff -> Duration with Default::default()
+2 crates/tessera-core/src/window_limit.rs: replace && with || in windows_to_minimize_for_output
+1 crates/tessera-core/src/window_limit.rs: replace > with >= in window_limit_range
+1 crates/tessera-core/src/workspace.rs: replace < with <= in pad_workspace_names
+2 crates/tessera-i18n/src/lib.rs: delete ! in explicit_override
+1 crates/tessera-i18n/src/lib.rs: delete field tessera_lang from struct LocaleSources expression in resolve_locale
+1 crates/tessera-i18n/src/lib.rs: replace && with || in explicit_override
+1 crates/tessera-i18n/src/lib.rs: replace + with * in Localizer::load
+1 crates/tessera-i18n/src/lib.rs: replace <impl AsRef<str> for Message>::as_ref -> &str with ""
+1 crates/tessera-i18n/src/lib.rs: replace <impl AsRef<str> for Message>::as_ref -> &str with "xyzzy"
+1 crates/tessera-i18n/src/lib.rs: replace <impl std::fmt::Display for Message>::fmt -> std::fmt::Result with Ok(Default::default())
+1 crates/tessera-i18n/src/lib.rs: replace Message::text -> String with "xyzzy".into()
+1 crates/tessera-i18n/src/lib.rs: replace Message::text -> String with String::new()
+1 crates/tessera-i18n/src/lib.rs: replace catalog_loads_on_this_thread -> usize with 0
+1 crates/tessera-i18n/src/lib.rs: replace catalog_loads_on_this_thread -> usize with 1
+1 crates/tessera-i18n/src/lib.rs: replace explicit_override -> Option<&str> with Some("xyzzy")
+1 crates/tessera-i18n/src/lib.rs: replace is_language_id -> bool with true
+1 crates/tessera-i18n/src/manifest.rs: delete ! in validate_ids
+1 crates/tessera-i18n/src/manifest.rs: replace catalog_ids_with_prefix -> Vec<&'static str> with vec![""]
+1 crates/tessera-i18n/src/manifest.rs: replace catalog_ids_with_prefix -> Vec<&'static str> with vec!["xyzzy"]
+1 crates/tessera-i18n/src/manifest.rs: replace catalog_ids_with_prefix -> Vec<&'static str> with vec![]
+1 crates/tessera-i18n/src/manifest.rs: replace interned_catalog_ids -> &'static[&'static str] with Vec::leak(Vec::new())
+1 crates/tessera-i18n/src/manifest.rs: replace interned_catalog_ids -> &'static[&'static str] with Vec::leak(vec![""])
+1 crates/tessera-i18n/src/manifest.rs: replace interned_catalog_ids -> &'static[&'static str] with Vec::leak(vec!["xyzzy"])
+1 crates/tessera-i18n/src/manifest.rs: replace validate_ids -> Result<(), Vec<&'a str>> with Ok(())
+1 crates/tessera-settings/src/preferences/choices.rs: replace != with == in UiStyle::provider
+1 crates/tessera-settings/src/preferences/choices.rs: replace UiStyle::as_str -> &str with ""
+1 crates/tessera-settings/src/preferences/choices.rs: replace UiStyle::as_str -> &str with "xyzzy"
+1 crates/tessera-settings/src/preferences/choices.rs: replace UiStyle::provider -> Option<&str> with None
+1 crates/tessera-settings/src/preferences/choices.rs: replace UiStyle::provider -> Option<&str> with Some("")
+1 crates/tessera-settings/src/preferences/choices.rs: replace UiStyle::provider -> Option<&str> with Some("xyzzy")
+1 crates/tessera-settings/src/preferences/mod.rs: replace / with % in Preferences::resize_ratio_step
+1 crates/tessera-settings/src/preferences/mod.rs: replace / with * in Preferences::resize_ratio_step
+1 crates/tessera-settings/src/preferences/mod.rs: replace Preferences::resize_ratio_step -> f64 with -1.0
+1 crates/tessera-settings/src/preferences/mod.rs: replace Preferences::resize_ratio_step -> f64 with 0.0
+1 crates/tessera-settings/src/preferences/mod.rs: replace Preferences::resize_ratio_step -> f64 with 1.0
+1 crates/tessera-settings/src/preferences/overflow_policy.rs: replace as_key::deserialize -> Result<OverflowPolicy, D::Error> with Ok(Default::default())
+1 crates/tessera-settings/src/shortcuts.rs: replace Bindings::resolved_chord -> Option<(BTreeSet<ModifierGroup>, String)> with None
+1 crates/tessera-settings/src/shortcuts.rs: replace Bindings::resolved_chord -> Option<(BTreeSet<ModifierGroup>, String)> with Some((BTreeSet::new(), "xyzzy".into()))
+1 crates/tessera-settings/src/shortcuts.rs: replace Bindings::resolved_chord -> Option<(BTreeSet<ModifierGroup>, String)> with Some((BTreeSet::new(), String::new()))

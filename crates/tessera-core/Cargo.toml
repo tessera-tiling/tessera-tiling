@@ -1,0 +1,37 @@
+[package]
+name = "tessera-core"
+description = "Protocol-neutral tiling policy: geometry, layouts, state, rules, and commands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[[test]]
+name = "core_behavior"
+path = "tests/core_behavior.rs"
+
+[[test]]
+name = "core_geometry"
+path = "tests/core_geometry.rs"
+
+[[test]]
+name = "profiles"
+path = "tests/profiles.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+glob-match = "0.2.1"
+regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+strum.workspace = true
+unicode-segmentation = "1.13.3"
+
+[dev-dependencies]
+serde_json.workspace = true
+proptest = "1.9"

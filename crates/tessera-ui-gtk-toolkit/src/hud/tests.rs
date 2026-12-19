@@ -1,0 +1,666 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::paint::{device_px, paint_thumbnail};
+use super::*;
+use crate::preferences::{display_available, pump_until};
+use tessera_ui::preview::PreviewRect;
+
+#[test]
+fn device_px_multiplies_by_scale_and_clamps() {
+    assert_eq!(device_px(200, 2), 400);
+    assert_eq!(device_px(200, 1), 200);
+    assert_eq!(device_px(-5, 2), 0);
+    assert_eq!(device_px(200, 0), 200);
+}
+
+#[test]
+fn hud_stylesheet_without_compositor_has_no_shadow_and_no_alpha() {
+    let css = hud_stylesheet(HUD_CARD, false);
+    let card_section = css.split(".tessera-hud-title").next().unwrap_or(&css);
+    assert!(
+        !card_section.contains("rgba("),
+        "without a compositor the card alpha cannot be composed: {css}"
+    );
+    assert!(
+        !css.contains("box-shadow: 0"),
+        "an uncomposited shadow paints an opaque halo around the card: {css}"
+    );
+}
+
+#[test]
+fn hud_stylesheet_with_compositor_has_transparent_window_margin() {
+    let css = hud_stylesheet(HUD_CARD, true);
+    assert!(
+        css.contains("background-color: transparent"),
+        "the window stays transparent so the rounded corners show: {css}"
+    );
+    assert!(
+        css.contains("margin:"),
+        "the shadow sits in a transparent margin the window holds: {css}"
+    );
+}
+
+struct HudStyleGuard {
+    display: gtk4::gdk::Display,
+    provider: gtk4::CssProvider,
+}
+
+impl HudStyleGuard {
+    fn install(card: HudCard, composited: bool) -> Self {
+        let display = gtk4::gdk::Display::default().expect("a display");
+        let provider = gtk4::CssProvider::new();
+        provider.load_from_string(&hud_stylesheet(card, composited));
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        Self { display, provider }
+    }
+}
+
+impl Drop for HudStyleGuard {
+    fn drop(&mut self) {
+        gtk4::style_context_remove_provider_for_display(&self.display, &self.provider);
+    }
+}
+
+struct HudHarness {
+    window: gtk4::Window,
+    card: gtk4::Box,
+    title: gtk4::Label,
+    detail: gtk4::Label,
+    _style: HudStyleGuard,
+    _theme: ThemeGuard,
+}
+
+impl HudHarness {
+    fn new(card_style: HudCard, composited: bool) -> Self {
+        gtk4::init().expect("GTK display required");
+        let style = HudStyleGuard::install(card_style, composited);
+        let theme = ThemeGuard::install(&hud_test_theme(), gtk4::STYLE_PROVIDER_PRIORITY_USER);
+        let title = gtk4::Label::new(Some("Tall Layout"));
+        title.add_css_class("tessera-hud-title");
+        let detail = gtk4::Label::new(Some("Output HDMI-1"));
+        detail.add_css_class("tessera-hud-detail");
+
+        let text_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        text_box.append(&title);
+        text_box.append(&detail);
+
+        let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        card.add_css_class("tessera-hud-card");
+        card.append(&text_box);
+
+        let window = gtk4::Window::builder()
+            .decorated(false)
+            .resizable(false)
+            .build();
+        window.add_css_class("tessera-hud-window");
+        window.set_child(Some(&card));
+        set_hud_context(&window);
+
+        Self {
+            window,
+            card,
+            title,
+            detail,
+            _style: style,
+            _theme: theme,
+        }
+    }
+
+    fn present_and_settle(&self) {
+        self.window.present();
+        pump_until("the HUD window to map and size", || {
+            self.window.is_mapped() && self.window.width() > 0
+        });
+        let context = gtk4::glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+    }
+
+    fn paint_window(&self) -> (Vec<u8>, usize, usize) {
+        use gtk4::gdk::prelude::PaintableExt;
+        let (w, h) = (self.window.width(), self.window.height());
+        let paintable = gtk4::WidgetPaintable::new(Some(&self.window));
+        let mut node = None;
+        self.window.queue_draw();
+        pump_until("the HUD window to draw a render node", || {
+            let snapshot = gtk4::Snapshot::new();
+            paintable.snapshot(&snapshot, f64::from(w), f64::from(h));
+            node = snapshot.to_node();
+            node.is_some()
+        });
+        let node = node.expect("HUD window drew a render node");
+        let texture = self
+            .window
+            .native()
+            .and_then(|native| native.renderer())
+            .expect("a renderer")
+            .render_texture(
+                &node,
+                Some(&gtk4::graphene::Rect::new(0.0, 0.0, w as f32, h as f32)),
+            );
+        let (tw, th) = (texture.width() as usize, texture.height() as usize);
+        let mut bytes = vec![0u8; tw * th * 4];
+        texture.download(&mut bytes, tw * 4);
+        (bytes, tw, th)
+    }
+}
+
+impl Drop for HudHarness {
+    fn drop(&mut self) {
+        clear_hud_context();
+        self.window.destroy();
+        let context = gtk4::glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+    }
+}
+
+fn custom_card() -> HudCard {
+    let mut card = DrawnValues::DEFAULT.hud;
+    card.padding_top = 19;
+    card.padding_right = 27;
+    card.padding_bottom = 23;
+    card.padding_left = 31;
+    card.title_font_size = 24;
+    card.detail_font_size = 14;
+    card.shadow_offset_y = 7;
+    card.shadow_blur = 19;
+    card.background = ColorSpec::role(tessera_ui::toolkit::names::Color::Overlay).alpha(80);
+    card.text = ColorSpec::role(tessera_ui::toolkit::names::Color::OnOverlay);
+    card.detail = ColorSpec::role(tessera_ui::toolkit::names::Color::OnOverlay).alpha(90);
+    card
+}
+
+fn assert_rgba_near(actual: gtk4::gdk::RGBA, expected: HudColor) {
+    let to_u8 = |v: f32| (v * 255.0).round() as i16;
+    assert!(
+        (to_u8(actual.red()) - i16::from(expected.red)).abs() <= 2
+            && (to_u8(actual.green()) - i16::from(expected.green)).abs() <= 2
+            && (to_u8(actual.blue()) - i16::from(expected.blue)).abs() <= 2,
+        "expected ({}, {}, {}), got ({}, {}, {})",
+        expected.red,
+        expected.green,
+        expected.blue,
+        to_u8(actual.red()),
+        to_u8(actual.green()),
+        to_u8(actual.blue()),
+    );
+    let expected_alpha = f32::from(expected.alpha_percent) / 100.0;
+    assert!(
+        (actual.alpha() - expected_alpha).abs() <= 0.02,
+        "expected alpha {expected_alpha}, got {}",
+        actual.alpha()
+    );
+}
+
+/// A test theme provider: the HUD reads these named roles while the test runs.
+struct ThemeGuard {
+    display: gtk4::gdk::Display,
+    provider: gtk4::CssProvider,
+}
+
+impl ThemeGuard {
+    fn install(css: &str, priority: u32) -> Self {
+        let display = gtk4::gdk::Display::default().expect("a display");
+        let provider = gtk4::CssProvider::new();
+        provider.load_from_string(css);
+        gtk4::style_context_add_provider_for_display(&display, &provider, priority);
+        Self { display, provider }
+    }
+}
+
+impl Drop for ThemeGuard {
+    fn drop(&mut self) {
+        gtk4::style_context_remove_provider_for_display(&self.display, &self.provider);
+    }
+}
+
+/// The core table as the named roles of a test theme: the HUD pixel tests then run with
+/// the values the core declares, independent of the session's theme.
+fn hud_test_theme() -> String {
+    let hex = |role: tessera_ui::toolkit::names::Color| {
+        let [red, green, blue] = role.srgb(false);
+        format!("#{red:02x}{green:02x}{blue:02x}")
+    };
+    format!(
+        "@define-color theme_bg_color {};\n\
+         @define-color theme_fg_color {};\n\
+         @define-color theme_selected_bg_color {};\n",
+        hex(tessera_ui::toolkit::names::Color::Overlay),
+        hex(tessera_ui::toolkit::names::Color::OnOverlay),
+        hex(tessera_ui::toolkit::names::Color::Accent),
+    )
+}
+
+fn assert_pixel_near(pixel: [u8; 4], rgb: [u8; 3], what: &str) {
+    assert!(
+        pixel[2].abs_diff(rgb[0]) <= 2
+            && pixel[1].abs_diff(rgb[1]) <= 2
+            && pixel[0].abs_diff(rgb[2]) <= 2,
+        "{what}: got BGRA {pixel:?}, expected RGB {rgb:?}"
+    );
+}
+
+/// The middle of a thumbnail whose whole canvas is one main tile: the theme
+/// accent the tile reads.
+fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
+    use gtk4::cairo::{Context, Format, ImageSurface};
+
+    let (width, height) = (
+        i32::try_from(drawn.hud.thumbnail_width).expect("thumbnail width"),
+        i32::try_from(drawn.hud.thumbnail_height()).expect("thumbnail height"),
+    );
+    let mut surface = ImageSurface::create(Format::ARgb32, width, height).expect("a surface");
+    let cr = Context::new(&surface).expect("a Cairo context");
+    let canvas = drawn.preview.area;
+    let whole = PreviewRect {
+        x: 0.0,
+        y: 0.0,
+        width: f64::from(canvas.width()),
+        height: f64::from(canvas.height()),
+    };
+    paint_thumbnail(
+        &cr,
+        f64::from(width),
+        f64::from(height),
+        drawn,
+        [(whole, true, false)],
+    );
+    drop(cr);
+    let data = surface.data().expect("the pixels").to_vec();
+    let stride = surface.stride() as usize;
+    let (x, y) = (width as usize / 2, height as usize / 2);
+    let at = y * stride + x * 4;
+    [data[at], data[at + 1], data[at + 2], data[at + 3]]
+}
+
+#[test]
+fn hud_stylesheet_keeps_the_card_values() {
+    let css = hud_stylesheet(HUD_CARD, true);
+    assert!(
+        css.contains("background-color: rgba(28, 28, 31, 0.9)"),
+        "the card is the core's overlay at the declared opacity: {css}"
+    );
+    assert!(
+        css.contains("color: #ffffff;"),
+        "the title is white in every scheme: {css}"
+    );
+    assert!(
+        !css.contains("@theme_bg_color") && !css.contains("@theme_fg_color"),
+        "the card names no theme colour (D-TOKENS): {css}"
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn hud_thumbnail_follows_the_theme_accent() {
+    if !display_available("hud_thumbnail_follows_the_theme_accent") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        const FIRST: &str = "\
+@define-color theme_bg_color #102030;
+@define-color theme_fg_color #f0e0d0;
+@define-color theme_selected_bg_color #00aa55;
+";
+        const SECOND: &str = "\
+@define-color theme_bg_color #203040;
+@define-color theme_fg_color #e0f0d0;
+@define-color theme_selected_bg_color #aa0055;
+";
+        let first = ThemeGuard::install(FIRST, gtk4::STYLE_PROVIDER_PRIORITY_USER + 1);
+        let h = HudHarness::new(HUD_CARD, false);
+        h.present_and_settle();
+        assert_rgba_near(
+            h.title.color(),
+            HudColor {
+                red: 0xff,
+                green: 0xff,
+                blue: 0xff,
+                alpha_percent: 100,
+            },
+        );
+        assert_pixel_near(
+            thumbnail_centre(&DrawnValues::DEFAULT),
+            [0x00, 0xaa, 0x55],
+            "the thumbnail reads the theme accent under the first theme",
+        );
+
+        let second = ThemeGuard::install(SECOND, gtk4::STYLE_PROVIDER_PRIORITY_USER + 2);
+        h.window.queue_draw();
+        let context = gtk4::glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+        assert_eq!(
+            h.title.color().red(),
+            1.0,
+            "the card text does not follow the theme"
+        );
+        assert_pixel_near(
+            thumbnail_centre(&DrawnValues::DEFAULT),
+            [0xaa, 0x00, 0x55],
+            "the thumbnail reads the theme accent under the second theme",
+        );
+
+        drop(second);
+        drop(first);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn custom_card_padding_margin_and_font_sizes_grow_measured_widgets() {
+    if !display_available("custom_card_padding_margin_and_font_sizes_grow_measured_widgets") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let mut base = custom_card();
+        base.padding_top = 0;
+        base.padding_right = 0;
+        base.padding_bottom = 0;
+        base.padding_left = 0;
+        base.shadow_offset_y = 0;
+        base.shadow_blur = 0;
+
+        let (base_w, base_h, base_title_h, base_detail_h) = {
+            let h = HudHarness::new(base, true);
+            (
+                h.card.measure(gtk4::Orientation::Horizontal, -1).1,
+                h.card.measure(gtk4::Orientation::Vertical, -1).1,
+                h.title.measure(gtk4::Orientation::Vertical, -1).1,
+                h.detail.measure(gtk4::Orientation::Vertical, -1).1,
+            )
+        };
+
+        let mut padded = custom_card();
+        padded.title_font_size = base.title_font_size * 2;
+        padded.detail_font_size = base.detail_font_size * 2;
+        let h = HudHarness::new(padded, true);
+
+        // The shadow margin lives in the stylesheet, not in the widget's margin
+        // properties (GTK keeps those for code-set values), so the declaration
+        // is asserted on the rendered stylesheet while the measured growth below
+        // proves the realized widget honors margin and padding.
+        let expected_margin = hud_shadow_margin(padded) as i32;
+        assert!(
+            hud_stylesheet(padded, true).contains(&format!("margin: {expected_margin}px")),
+            "the card margin stays one symmetric rule"
+        );
+
+        let padded_w = h.card.measure(gtk4::Orientation::Horizontal, -1).1;
+        let padded_h = h.card.measure(gtk4::Orientation::Vertical, -1).1;
+        let pad_x =
+            (padded.padding_left + padded.padding_right + 2 * hud_shadow_margin(padded)) as i32;
+        let pad_y =
+            (padded.padding_top + padded.padding_bottom + 2 * hud_shadow_margin(padded)) as i32;
+        assert!(
+            padded_w >= base_w + pad_x,
+            "padded width {padded_w} should exceed base {base_w} by at least {pad_x}"
+        );
+        assert!(
+            padded_h >= base_h + pad_y,
+            "padded height {padded_h} should exceed base {base_h} by at least {pad_y}"
+        );
+        assert!(
+            h.title.measure(gtk4::Orientation::Vertical, -1).1 > base_title_h,
+            "doubled title font size must grow title height"
+        );
+        assert!(
+            h.detail.measure(gtk4::Orientation::Vertical, -1).1 > base_detail_h,
+            "doubled detail font size must grow detail height"
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn opaque_hud_drops_shadow_margin_and_renders_opaque_corners() {
+    if !display_available("opaque_hud_drops_shadow_margin_and_renders_opaque_corners") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let card = custom_card();
+        let h = HudHarness::new(card, false);
+        h.present_and_settle();
+
+        assert!(
+            hud_stylesheet(card, false).contains("margin: 0px"),
+            "no compositor means no shadow margin to paint a halo with"
+        );
+
+        let (bytes, _tw, _th) = h.paint_window();
+        let corner = &bytes[0..4];
+        let opaque = hud_color(card.background).opaque();
+        assert_eq!(corner[3], 255, "non-composited corner must stay opaque");
+        assert!(
+            corner[2].abs_diff(opaque.red) <= 2
+                && corner[1].abs_diff(opaque.green) <= 2
+                && corner[0].abs_diff(opaque.blue) <= 2,
+            "corner pixel {:?} should match opaque card fill ({}, {}, {})",
+            corner,
+            opaque.red,
+            opaque.green,
+            opaque.blue,
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn composited_hud_applies_text_colors_and_meets_contrast() {
+    if !display_available("composited_hud_applies_text_colors_and_meets_contrast") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        for card in [DrawnValues::DEFAULT.hud, custom_card()] {
+            let h = HudHarness::new(card, true);
+            h.present_and_settle();
+
+            let title_color = h.title.color();
+            let detail_color = h.detail.color();
+            assert_rgba_near(title_color, hud_color(card.text));
+            assert_rgba_near(detail_color, hud_color(card.detail));
+
+            let bg = hud_color(card.background).opaque();
+            let title_contrast = tessera_ui::wcag::contrast_ratio(
+                [
+                    f64::from(title_color.red()) * 255.0,
+                    f64::from(title_color.green()) * 255.0,
+                    f64::from(title_color.blue()) * 255.0,
+                ],
+                [f64::from(bg.red), f64::from(bg.green), f64::from(bg.blue)],
+            );
+            assert!(
+                title_contrast >= 4.5,
+                "title contrast {title_contrast:.2}:1 must meet WCAG AA"
+            );
+        }
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
+    if !display_available("gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display required");
+        let card = custom_card();
+        let drawn = DrawnValues {
+            hud: card,
+            ..DrawnValues::DEFAULT
+        };
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.test.hud_custom_drawn")
+            .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        let hud = GtkHud::with_options(
+            &app,
+            drawn,
+            Duration::from_secs(60),
+            &Localizer::with_locale("en"),
+        );
+        let work = Rect::new(0, 0, 1280, 720).expect("valid work area");
+        hud.place_within(work);
+        let tree = Hud::tree(&HudNotice::from("Layout: Tall".to_owned()));
+        hud.show(&tree);
+        let context = gtk4::glib::MainContext::default();
+        while context.pending() {
+            context.iteration(false);
+        }
+
+        let card_widget = hud.window.card();
+        // The card's padding reaches the widget through the stylesheet: the
+        // declaration carries every side from the drawn values, and the
+        // measured growth in `custom_card_padding_margin_and_font_sizes`
+        // proves the realized widget honors it.
+        let css = hud_stylesheet(card, true);
+        assert!(
+            css.contains(&format!(
+                "padding: {}px {}px {}px {}px;",
+                card.padding_top, card.padding_right, card.padding_bottom, card.padding_left
+            )),
+            "the card padding comes from the drawn values: {css}"
+        );
+
+        let first_has_0 = card_widget.has_css_class(ENTRANCE[0]);
+        let first_has_1 = card_widget.has_css_class(ENTRANCE[1]);
+        assert_ne!(first_has_0, first_has_1);
+
+        hud.show(&tree);
+        assert_eq!(card_widget.has_css_class(ENTRANCE[0]), first_has_1);
+        assert_eq!(card_widget.has_css_class(ENTRANCE[1]), first_has_0);
+
+        hud.destroy();
+    });
+}
+
+/// A HUD on its own application, as the composition root builds one.
+fn hud_on(id: &str) -> GtkHud {
+    gtk4::init().expect("GTK display required");
+    let app = gtk4::Application::builder()
+        .application_id(format!("app.tesseratiling.test.hud_display_style.{id}"))
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+
+    GtkHud::with_options(
+        &app,
+        DrawnValues::DEFAULT,
+        Duration::from_secs(60),
+        &tessera_i18n::Localizer::with_locale("en"),
+    )
+}
+
+/// The display and the stylesheet `hud` put on it.
+fn display_style_of(hud: &GtkHud) -> (gtk4::gdk::Display, gtk4::CssProvider) {
+    let style = hud.window.display_style.borrow();
+    let style = style.as_ref().expect("a HUD on a live display styles it");
+
+    (style.display.clone(), style.provider.clone())
+}
+
+/// The composition root builds a new HUD on every language switch, so what
+/// the old one added to the display has to go with it: a listener left
+/// behind reloads a dead stylesheet on every compositing change.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn destroy_stops_following_the_compositing_of_the_display() {
+    if !display_available("destroy_stops_following_the_compositing_of_the_display") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("compositing");
+        let (display, provider) = display_style_of(&hud);
+        let replaced = ".replaced { color: red; }";
+
+        // The probe works: a live HUD reloads its stylesheet.
+        provider.load_from_string(replaced);
+        display.notify("composited");
+        assert!(
+            provider.to_str().contains("tessera-hud-card"),
+            "a live HUD follows the compositing of its display"
+        );
+
+        hud.destroy();
+        provider.load_from_string(replaced);
+        display.notify("composited");
+        assert!(
+            !provider.to_str().contains("tessera-hud-card"),
+            "a destroyed HUD reloaded its stylesheet on a compositing change"
+        );
+    })
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn destroy_takes_the_stylesheet_off_the_display() {
+    if !display_available("destroy_takes_the_stylesheet_off_the_display") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("stylesheet");
+        let (_, provider) = display_style_of(&hud);
+        let weak = provider.downgrade();
+
+        hud.destroy();
+        drop(provider);
+
+        assert!(
+            weak.upgrade().is_none(),
+            "the display still holds the stylesheet of a destroyed HUD"
+        );
+    })
+}
+
+/// The display's handles are released once: a second `destroy` has nothing
+/// left to disconnect or remove.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn destroy_releases_the_display_style_once() {
+    if !display_available("destroy_releases_the_display_style_once") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("twice");
+
+        hud.destroy();
+        assert!(
+            hud.window.display_style.borrow().is_none(),
+            "destroy kept what it took off the display"
+        );
+        hud.destroy();
+    })
+}
+
+/// The core names the work area before every show; with none named, the card has no screen
+/// to be fitted to, and the library puts nothing on screen.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_show_with_no_area_named_shows_nothing() {
+    if !display_available("a_show_with_no_area_named_shows_nothing") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("no_area");
+        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::from(
+            "Layout: Tall".to_owned(),
+        ));
+
+        hud.show(&tree);
+        let context = gtk4::glib::MainContext::default();
+        while context.iteration(false) {}
+
+        assert!(
+            !hud.window().is_visible(),
+            "a card with no work area named was shown"
+        );
+        hud.destroy();
+    })
+}

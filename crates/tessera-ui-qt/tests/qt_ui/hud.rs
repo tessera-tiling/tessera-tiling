@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What no offscreen run proves: a layer-shell surface on a live Wayland compositor, and the
+//! placement of the window by the X11 composition root. The X window (id, size,
+//! frameless, kept above) is
+//! checked by `hud_x11` on a private X server.
+
+use crate::support;
+use crate::support::fixtures::Probe;
+use std::rc::Rc;
+use tessera_core::geometry::Rect;
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{HudColor, HudMessage, HudNotice, HudSurface, fit_card};
+use tessera_ui::toolkit::component::NodeKind;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::hud;
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+pub(crate) use tessera_ui_qt::hud::qml_color;
+use tessera_ui_qt::hud::{
+    CardContent, HUD_LAYER_URL, HUD_URL, card_content, card_style_json, layout_frames_json, load,
+    miniature_frames_json, show_card,
+};
+use tessera_ui_qt::palette;
+use tessera_ui_qt::peers::factory::QtFactory;
+use tessera_ui_qt::platform::shim::Root;
+
+fn load_hud() -> Root {
+    support::track(load(HUD_URL, &DrawnValues::DEFAULT))
+        .unwrap_or_else(|| panic!("{HUD_URL} does not load"))
+}
+
+/// `#aarrggbb`, how Qt writes a colour that is not opaque (`#rrggbb` when it is).
+fn qt_color(color: HudColor) -> String {
+    let alpha = (f64::from(color.alpha_percent) * 2.55).round() as u8;
+    let rgb = format!("{:02x}{:02x}{:02x}", color.red, color.green, color.blue);
+    if alpha == 255 {
+        format!("#{rgb}")
+    } else {
+        format!("#{alpha:02x}{rgb}")
+    }
+}
+
+/// The colour as Qt reads it back: an opaque colour loses its alpha.
+fn as_qt_reads(colour: &str) -> String {
+    match colour.strip_prefix("#ff") {
+        Some(rest) if rest.len() == 6 => format!("#{rest}"),
+        _ => colour.to_owned(),
+    }
+}
+
+/// `(pixel size, weight)` of the font of `object`, from Qt's `QFont::toString`
+/// (`family,pointSize,pixelSize,styleHint,weight,...`).
+fn font(root: Root, object: &str) -> (f64, u32) {
+    let font = root.text(object, "font");
+    let fields: Vec<&str> = font.split(',').collect();
+    let field = |index: usize| fields.get(index).copied().unwrap_or("");
+    (
+        field(2)
+            .parse()
+            .unwrap_or_else(|_| panic!("no pixel size in {font}")),
+        field(4)
+            .parse()
+            .unwrap_or_else(|_| panic!("no weight in {font}")),
+    )
+}
+
+/// What `present` takes: the JSON the surface builds from a notice.
+fn content_json(message: &str, detail: &str, summary: &str, frames: &str) -> String {
+    CardContent {
+        title: message.to_owned(),
+        detail: detail.to_owned(),
+        summary: summary.to_owned(),
+        frames: frames.to_owned(),
+    }
+    .json()
+}
+
+/// Shows the notice of the tall layout with `title` and `detail` and returns the window.
+fn present_layout(title: &str, detail: &str) -> Root {
+    let root = load_hud();
+    let content = content_json(
+        title,
+        detail,
+        "",
+        &layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall),
+    );
+    assert!(root.invoke_text("present", &content, 5000));
+    support::settle();
+    root
+}
+
+/// The area the core fits the card to in these tests: inside the one screen of the offscreen
+/// platform, which starts at the origin.
+fn work_area() -> Rect {
+    Rect::new(0, 0, 400, 300).expect("a work area")
+}
+
+/// The text block the card shows, as the core is told it: the widest line, the lines stacked.
+fn measured_text(root: Root) -> (u32, u32) {
+    let width = root
+        .number("message", "contentWidth")
+        .max(root.number("detail", "contentWidth"));
+    let height = root.number("message", "contentHeight") + root.number("detail", "contentHeight");
+    (width.ceil() as u32, height.ceil() as u32)
+}
+
+crate::support::qt_tests! {
+    fn the_overlay_sheet_loads_from_its_qrc_url() {
+        let url = "qrc:/qt/qml/app/tesseratiling/tessera/qml/OverlaySheet.qml";
+        assert!(support::track(tessera_ui_qt::platform::shim::load(url)).is_some(), "{url} does not load");
+    }
+
+    fn a_card_the_core_has_not_drawn_yet_holds_no_fade_and_valid_font_weights() {
+        let root = support::track(tessera_ui_qt::platform::shim::load(HUD_URL))
+            .unwrap_or_else(|| panic!("{HUD_URL} does not load"));
+        assert_eq!(root.number("fadeIn", "duration"), 0.0, "no motion declared, no fade");
+        for weight in ["titleWeight", "detailWeight"] {
+            assert!(
+                root.number("card", weight) >= 1.0,
+                "card.{weight} is not a weight Qt accepts"
+            );
+        }
+    }
+
+    fn the_hud_window_loads_from_its_qrc_url_with_the_catalog_title() {
+        let root = load_hud();
+        let title = root.text("hud", "title");
+        assert!(!title.is_empty(), "the window has no title");
+        assert_ne!(
+            title, "hud-window-title",
+            "the title is the catalog id, not its text"
+        );
+        assert_eq!(
+            title,
+            tessera_i18n::Localizer::with_locale("en").text("hud-window-title")
+        );
+    }
+
+    fn present_shows_the_line_and_dismiss_takes_the_card_away() {
+        let root = load_hud();
+        let content = content_json("Layout: columns", "", "", "");
+        assert!(root.invoke_text("present", &content, 5000));
+        support::settle();
+        assert_eq!(root.text("message", "text"), "Layout: columns");
+        assert_eq!(root.text("hud", "visible"), "true");
+        assert_ne!(
+            root.window_id(),
+            0,
+            "a shown window has a platform id the composition root can place"
+        );
+        assert!(root.text("hud", "pixelWidth").parse::<f64>().unwrap() > 0.0);
+        assert!(root.text("hud", "pixelHeight").parse::<f64>().unwrap() > 0.0);
+
+        assert!(root.invoke("dismiss"));
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "false");
+    }
+
+    fn the_notice_draws_the_layout_thumbnail_beside_its_name() {
+        let root = load_hud();
+        let frames = layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall);
+        assert!(
+            frames.starts_with("[{") && frames.ends_with("}]"),
+            "{frames}"
+        );
+        let content = content_json(
+            "Main on left",
+            "Work · 2 windows",
+            "Layout: Main on left (Work · 2 windows)",
+            &frames,
+        );
+        assert!(root.invoke_text("present", &content, 5000));
+        support::settle();
+        assert_eq!(root.text("thumbnail", "visible"), "true");
+        assert_eq!(root.text("thumbnail", "frames"), frames);
+        assert_eq!(root.text("message", "text"), "Main on left");
+        // The second line sits under the name.
+        assert_eq!(root.text("detail", "text"), "Work · 2 windows");
+        assert_eq!(root.text("detail", "visible"), "true");
+
+        let content = content_json("Bye", "", "Bye", "");
+        assert!(root.invoke_text("present", &content, 5000));
+        support::settle();
+        assert_eq!(
+            root.text("thumbnail", "visible"),
+            "false",
+            "no layout, no drawing"
+        );
+        assert_eq!(root.text("detail", "visible"), "false", "no second line");
+    }
+
+    fn the_line_hides_itself_after_its_timeout() {
+        let root = load_hud();
+        assert!(root.invoke_text("present", &content_json("Bye", "", "", ""), 60));
+        support::settle();
+        support::settle();
+        assert_eq!(
+            root.text("hud", "visible"),
+            "false",
+            "the card outlived its timeout"
+        );
+    }
+
+    fn the_card_takes_the_look_of_the_neutral_card() {
+        let root = present_layout("Main on left", "Work");
+        assert_eq!(root.number("card", "radius"), f64::from(DrawnValues::DEFAULT.hud.radius));
+        assert_eq!(root.text("card", "color"), qt_color(palette::resolve(DrawnValues::DEFAULT.hud.background, true)));
+        assert_eq!(root.text("message", "color"), qt_color(palette::resolve(DrawnValues::DEFAULT.hud.text, true)));
+        assert_eq!(root.text("detail", "color"), qt_color(palette::resolve(DrawnValues::DEFAULT.hud.detail, true)));
+        assert_eq!(
+            root.number("thumbnail", "width"),
+            f64::from(DrawnValues::DEFAULT.hud.thumbnail_width)
+        );
+        assert_eq!(
+            root.number("fadeIn", "duration"),
+            f64::from(DrawnValues::DEFAULT.hud.fade_in_ms)
+        );
+        // Two lines with fonts of their own: the name larger and heavier than the detail.
+        assert_eq!(
+            font(root, "message"),
+            (
+                f64::from(DrawnValues::DEFAULT.hud.title_font_size),
+                u32::from(DrawnValues::DEFAULT.hud.title_font_weight.css())
+            )
+        );
+        assert_eq!(
+            font(root, "detail"),
+            (
+                f64::from(DrawnValues::DEFAULT.hud.detail_font_size),
+                u32::from(DrawnValues::DEFAULT.hud.detail_font_weight.css())
+            )
+        );
+        assert_ne!(font(root, "message"), font(root, "detail"));
+        // Faded in once its animation ends.
+        assert!(
+            support::until(|| root.number("card", "opacity") == 1.0),
+            "the card never faded in"
+        );
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join("hud-qt.png");
+            assert!(root.grab_png(&path), "the card renders to {path:?}");
+        }
+    }
+
+    /// The card kept as evidence when `TESSERA_QML_SCREENSHOT_DIR` is set, in the form it takes
+    /// for a notice without a layout: one line, no thumbnail, the narrowest the card is.
+    fn the_card_is_kept_in_its_narrow_form() {
+        let root = load_hud();
+        let content = content_json("Main on left", "", "Main on left", "");
+        assert!(root.invoke_text("present", &content, 5000));
+        support::settle();
+        assert_eq!(root.text("message", "text"), "Main on left");
+        assert_eq!(root.text("detail", "visible"), "false", "a title alone");
+        assert_eq!(root.text("thumbnail", "visible"), "false", "no layout");
+        assert!(
+            support::until(|| root.number("card", "opacity") == 1.0),
+            "the card never faded in"
+        );
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join("hud-qt-compact.png");
+            assert!(root.grab_png(&path), "the card renders to {path:?}");
+        }
+    }
+
+    /// Every key of the card's style reaches the card: the QML holds no measure or colour of
+    /// its own, so a key the style names and the card does not carry shows here.
+    fn the_hud_window_card_takes_every_style_key_from_hud_card() {
+        let root = load_hud();
+        let style = card_style_json(&DrawnValues::DEFAULT);
+        let keys: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&style).expect("the card style is a JSON object");
+        assert!(!keys.is_empty(), "the card style names no property");
+        for (property, value) in &keys {
+            let shown = root.text("card", property);
+            match value {
+                serde_json::Value::Number(number) => assert_eq!(
+                    shown
+                        .parse::<f64>()
+                        .unwrap_or_else(|_| panic!("card.{property} is not a number")),
+                    number.as_f64().unwrap_or_default(),
+                    "card.{property}"
+                ),
+                serde_json::Value::String(colour) => {
+                    assert_eq!(shown, as_qt_reads(colour), "card.{property}");
+                }
+                other => panic!("the card style holds {other} for {property}"),
+            }
+        }
+    }
+
+    /// Every layout, visual, and timing value on the live HUD window and card comes from
+    /// `DrawnValues::hud`: loading with `tessera_ui_test_support::test_support::DRAWN_PROBE` changes every card property,
+    /// shadow room, text font, and fade-in motion parameter away from the defaults.
+    fn the_hud_reads_every_layout_visual_and_timing_value_from_drawn_values() {
+        let probe = tessera_ui_test_support::test_support::DRAWN_PROBE;
+        let root = support::track(load(HUD_URL, &probe)).unwrap_or_else(|| panic!("{HUD_URL} does not load"));
+
+        let style = card_style_json(&probe);
+        let keys: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&style).expect("the probe card style is a JSON object");
+        assert!(!keys.is_empty(), "the probe card style names no property");
+        for (property, value) in &keys {
+            let shown = root.text("card", property);
+            match value {
+                serde_json::Value::Number(number) => assert_eq!(
+                    shown
+                        .parse::<f64>()
+                        .unwrap_or_else(|_| panic!("card.{property} is not a number")),
+                    number.as_f64().unwrap_or_default(),
+                    "card.{property}"
+                ),
+                serde_json::Value::String(colour) => {
+                    assert_eq!(shown, as_qt_reads(colour), "card.{property}");
+                }
+                other => panic!("the probe card style holds {other} for {property}"),
+            }
+        }
+
+        let motion: serde_json::Value =
+            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
+        assert_eq!(
+            motion["fadeInMs"].as_f64(),
+            Some(f64::from(probe.hud.fade_in_ms))
+        );
+        assert_eq!(
+            motion["fadeInScale"].as_f64(),
+            Some(f64::from(probe.hud.fade_in_scale_percent) / 100.0)
+        );
+        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
+            .expect("the motion names the fade-in curve");
+        assert_eq!(curve, probe.hud.fade_in_points());
+        assert_eq!(
+            root.number("fadeIn", "duration"),
+            f64::from(probe.hud.fade_in_ms)
+        );
+        assert_eq!(
+            root.number("hud", "shadowRoom"),
+            f64::from(probe.hud.shadow_blur + probe.hud.shadow_offset_y)
+        );
+        assert_eq!(
+            font(root, "message"),
+            (
+                f64::from(probe.hud.title_font_size),
+                u32::from(probe.hud.title_font_weight.css())
+            )
+        );
+        assert_eq!(
+            font(root, "detail"),
+            (
+                f64::from(probe.hud.detail_font_size),
+                u32::from(probe.hud.detail_font_weight.css())
+            )
+        );
+    }
+
+    /// The fade-in's easing is the card's own curve, not one the QML picks.
+    fn the_fade_in_takes_its_curve_from_hud_card() {
+        let root = load_hud();
+        let motion: serde_json::Value =
+            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
+        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
+            .expect("the motion names the fade-in curve");
+        assert_eq!(curve, DrawnValues::DEFAULT.hud.fade_in_points());
+    }
+
+    /// The card's own border is the core's `border_width`, 0 by default and the declared width
+    /// when the core declares another: the QML holds no width of its own.
+    fn the_card_border_takes_its_width_from_hud_card() {
+        let root = load_hud();
+        assert_eq!(root.number("card", "border.width"), 0.0);
+        let mut drawn = DrawnValues::DEFAULT;
+        drawn.hud.border_width = 3;
+        let root = support::track(load(HUD_URL, &drawn)).unwrap_or_else(|| panic!("{HUD_URL} does not load"));
+        assert_eq!(root.number("card", "borderWidth"), 3.0);
+        assert_eq!(root.number("card", "border.width"), 3.0);
+    }
+
+    /// Whether the HUD stays above other windows is the core's stacking of its surface, set on
+    /// the window as a property (`x11/hud.rs` reads the window manager's side of it).
+    fn the_window_stays_above_as_the_core_stacks_the_hud() {
+        let root = load_hud();
+        assert_eq!(
+            tessera_ui::toolkit::id::Surface::Hud.stacking(),
+            tessera_ui::stacking::Stacking::Above
+        );
+        assert_eq!(root.text("hud", "above"), "true");
+    }
+
+    fn the_window_is_a_tool_window() {
+        assert_eq!(load_hud().text("hud", "toolWindow"), "true");
+    }
+
+    fn the_card_is_as_wide_as_what_it_holds() {
+        let root = present_layout("Main on left", "Primary (DP-2)");
+        let (left, right) = (
+            f64::from(DrawnValues::DEFAULT.hud.padding_left),
+            f64::from(DrawnValues::DEFAULT.hud.padding_right),
+        );
+        let gap = f64::from(DrawnValues::DEFAULT.hud.spacing);
+        let thumbnail = root.number("thumbnail", "width");
+        let lines = root.number("lines", "width");
+        assert_eq!(
+            root.number("card", "width"),
+            left + thumbnail + gap + lines + right
+        );
+        let short = root.number("card", "width");
+        assert!(root.invoke_text("present", &content_json("Main on left with a much longer name", "Work · 5 windows", "", &layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall)), 5000));
+        support::settle();
+        assert!(
+            root.number("card", "width") > short,
+            "the card kept its width"
+        );
+
+        // A notice without a layout: the same card, no thumbnail and no gap.
+        assert!(root.invoke_text("present", &content_json("Bye", "", "", ""), 5000));
+        support::settle();
+        assert_eq!(
+            root.number("card", "width"),
+            left + root.number("lines", "width") + right
+        );
+        // The window leaves the same room for the shadow on every side, in whole pixels.
+        let room = root.number("hud", "shadowRoom");
+        assert!(room > 0.0);
+        assert_eq!(
+            root.number("hud", "width"),
+            (root.number("card", "width") + 2.0 * room).ceil()
+        );
+    }
+
+    /// The core says how wide a line may be: a long announcement wraps there, and the card
+    /// never grows past the area it was fitted to.
+    fn a_long_announcement_wraps_at_the_text_room_the_core_gives() {
+        let root = load_hud();
+        let area = work_area();
+        let room = fit_card(&DrawnValues::DEFAULT.hud, area, false, None).text_room;
+        let content = CardContent {
+            title: "word ".repeat(20),
+            ..CardContent::default()
+        };
+        show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
+        support::settle();
+        assert!(
+            root.number("message", "lineCount") > 1.0,
+            "the line did not wrap: room {room}, content {}, width {}, card {}",
+            root.number("message", "contentWidth"),
+            root.number("message", "width"),
+            root.number("card", "width")
+        );
+        assert!(
+            root.number("message", "contentWidth") <= f64::from(room),
+            "a line is wider than the room {room} the core gave"
+        );
+        assert!(root.number("card", "width") <= f64::from(area.width()));
+    }
+
+    /// The card is the rectangle the core fits around the text it measured, and the window is
+    /// placed so the card sits there, the shadow's room around it.
+    fn the_card_sits_at_the_rect_the_core_fits() {
+        let root = load_hud();
+        let area = Rect::new(100, 50, 400, 300).expect("a work area");
+        let content = CardContent {
+            title: "Main on left".to_owned(),
+            detail: "Work · 5 windows".to_owned(),
+            summary: String::new(),
+            frames: layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall),
+        };
+        show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
+        support::settle();
+        let card = fit_card(&DrawnValues::DEFAULT.hud, area, true, Some(measured_text(root)))
+            .card
+            .expect("the card fits the area");
+        assert_eq!(root.number("card", "width"), f64::from(card.width()));
+        assert_eq!(root.number("card", "height"), f64::from(card.height()));
+        let room = root.number("hud", "shadowRoom");
+        assert_eq!(root.number("hud", "placeLeft"), f64::from(card.x()) - room);
+        assert_eq!(root.number("hud", "placeTop"), f64::from(card.y()) - room);
+    }
+
+    /// The composition root names the area before every show: a card handed no area is not
+    /// shown, with no size or place of its own, and a card still up is taken away.
+    fn a_card_handed_no_area_is_not_shown() {
+        let root = load_hud();
+        let content = CardContent {
+            title: "Main on left".to_owned(),
+            ..CardContent::default()
+        };
+        show_card(root, &content, &DrawnValues::DEFAULT, None, 5000);
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "false", "a fresh HUD");
+
+        show_card(root, &content, &DrawnValues::DEFAULT, Some(work_area()), 5000);
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "true", "the probe: an area shows it");
+        show_card(root, &content, &DrawnValues::DEFAULT, None, 5000);
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "false", "a card still up");
+    }
+
+    /// Qt reports its screens as rectangles; which one the card appears on is the core's call.
+    fn the_window_reports_the_screens_it_knows() {
+        let screens: serde_json::Value =
+            serde_json::from_str(&load_hud().text("hud", "screenRects")).expect("JSON rects");
+        let first = screens.get(0).expect("the platform has a screen");
+        assert!(first["w"].as_u64().unwrap_or(0) > 0 && first["h"].as_u64().unwrap_or(0) > 0);
+    }
+
+    fn the_plain_window_carries_no_layer_shell_surface() {
+        assert!(!load_hud().has_layer_shell());
+    }
+
+    fn the_layer_window_loads_and_carries_the_overlay_surface() {
+        if !support::module_installed("org/kde/layershell") {
+            support::skip_test(
+                "the_layer_window_loads_and_carries_the_overlay_surface",
+                "the QML module org/kde/layershell (layer-shell-qt) is not installed",
+            );
+            return;
+        }
+        let root = support::track(load(HUD_LAYER_URL, &DrawnValues::DEFAULT)).unwrap_or_else(|| panic!("{HUD_LAYER_URL} does not load"));
+        assert!(
+            root.has_layer_shell(),
+            "no LayerShellQt::Window is attached"
+        );
+        assert!(root.invoke_text("present", &content_json("Layer", "", "", ""), 5000));
+        support::settle();
+        assert_eq!(root.text("message", "text"), "Layer");
+    }
+
+    /// The HUD's preview is a node the factory realizes with the miniature the core declared:
+    /// the lib draws its tiles from that, not from a layout table of its own.
+    fn the_hud_preview_keeps_the_miniature_of_the_core() {
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Tall, Some("DP-1"), Some(3), &localizer));
+        let mut realizer = Realizer::new(QtFactory::new(Rc::new(|_| {})));
+        realizer
+            .realize(&tree, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
+            .expect("the HUD realizes with container placement");
+        let inventory = realizer.factory().inventory();
+        let preview = inventory
+            .values()
+            .find(|record| record.kind == NodeKind::Preview)
+            .expect("a layout card has a preview");
+        assert!(preview.miniature.is_some(), "the preview keeps the core's miniature");
+    }
+
+    /// The card's lines are the text of the nodes drawn in the two HUD styles, the summary is the
+    /// root's, and the thumbnail draws the pieces of the core's miniature: the lib decides none.
+    fn the_card_shows_the_lines_the_core_declared() {
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Tall, Some("DP-1"), Some(3), &localizer));
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        assert_eq!(content.title, "Main on left");
+        assert!(content.detail.contains('3'), "{:?}", content.detail);
+        assert!(content.summary.contains("Main on left"), "{:?}", content.summary);
+        let miniature = tree
+            .nodes()
+            .find_map(|node| node.miniature.as_ref())
+            .expect("a layout card has a miniature");
+        assert_eq!(content.frames, miniature_frames_json(&DrawnValues::DEFAULT, miniature));
+        assert_eq!(content.frames.matches(r#""w":"#).count(), 4, "{}", content.frames);
+    }
+
+    /// The floating layout's windows are the miniature's floating pieces: every frame is dashed
+    /// and none is a main pane.
+    fn a_floating_card_draws_every_window_dashed() {
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Floating, None, Some(3), &localizer));
+        let miniature = tree
+            .nodes()
+            .find_map(|node| node.miniature.as_ref())
+            .expect("a layout card has a miniature");
+        assert_eq!(
+            miniature.floating.len(),
+            DrawnValues::DEFAULT.thumbnail.floating_max,
+            "the thumbnail draws the configured number of floating windows"
+        );
+        let frames = card_content(&tree, &localizer, &DrawnValues::DEFAULT).frames;
+        assert_eq!(frames, miniature_frames_json(&DrawnValues::DEFAULT, miniature));
+        assert_eq!(
+            frames.matches(r#""float":true"#).count(),
+            DrawnValues::DEFAULT.thumbnail.floating_max,
+            "{frames}"
+        );
+        assert!(!frames.contains(r#""main":true"#), "{frames}");
+    }
+
+    /// A notice without a layout is one line: no second line, no thumbnail.
+    fn a_plain_notice_is_a_title_alone() {
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::new(HudMessage::ScopeChanged("Work"), &localizer));
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        assert!(!content.title.is_empty());
+        assert_eq!(content.summary, content.title);
+        assert_eq!(content.detail, "");
+        assert_eq!(content.frames, "");
+    }
+
+    /// The tree holds `TextRef`s: a language switch resolves the same tree again.
+    fn the_same_tree_is_worded_by_the_localizer_it_is_given() {
+        let en = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Tall, None, None, &en));
+        assert_eq!(card_content(&tree, &en, &DrawnValues::DEFAULT).title, "Main on left");
+        let de = Localizer::with_locale("de");
+        assert_eq!(card_content(&tree, &de, &DrawnValues::DEFAULT).title, "Hauptbereich links");
+    }
+
+    /// The peer shows the HUD of the tree it is handed: the line the card shows is that tree's
+    /// title, and the tiles it draws are the miniature of that tree's thumbnail. A notice that
+    /// names no layout draws no tiles, so the content follows the tree and never a path of its
+    /// own.
+    fn the_peer_realizes_the_tree_it_is_handed() {
+        let localizer = Localizer::with_locale("en");
+        let factory = QtFactory::new(Rc::new(|_| {}));
+        let mut realizer = Realizer::new(factory.clone());
+
+        // A layout card: its title is the line and its thumbnail is the tiles.
+        let card = hud(&HudNotice::layout_card(LayoutId::Tall, Some("DP-1"), Some(3), &localizer));
+        realizer
+            .realize(&card, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
+            .expect("the HUD realizes with container placement");
+        let peer = factory.peer(&card.root().id).expect("the HUD has a peer");
+        peer.show(&card);
+        let record = factory
+            .record(&card.root().id)
+            .expect("the HUD keeps a record");
+        assert_eq!(
+            record.text.as_deref(),
+            Some("Main on left"),
+            "the card shows the title of the tree it was handed"
+        );
+        assert!(
+            record.miniature.is_some(),
+            "the card draws the miniature of the tree it was handed"
+        );
+        assert!(record.open, "the HUD is shown");
+
+        // A notice with no layout has no thumbnail: the card draws no tiles.
+        let plain = hud(&HudNotice::new(HudMessage::ScopeChanged("Work"), &localizer));
+        realizer
+            .realize(&plain, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
+            .expect("the HUD realizes with container placement");
+        let peer = factory.peer(&plain.root().id).expect("the HUD has a peer");
+        peer.show(&plain);
+        let record = factory
+            .record(&plain.root().id)
+            .expect("the HUD keeps a record");
+        assert!(
+            record.miniature.is_none(),
+            "a notice that names no layout draws no tiles"
+        );
+        assert!(record.open, "the HUD is shown");
+    }
+}

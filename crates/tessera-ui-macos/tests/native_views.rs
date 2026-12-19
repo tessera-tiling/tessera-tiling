@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The AppKit view tests, run one after another on the process main thread (`harness = false`:
+//! the views only exist there, which libtest never gives a test). Each case is a module that
+//! opens its windows, checks them and closes them; a failing case fails the run and the rest still run.
+//! Needs a logged-in macOS session with a window server.
+#![allow(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+#[path = "common/mod.rs"]
+mod common;
+
+#[cfg(target_os = "macos")]
+#[path = "common/new_pages.rs"]
+mod new_pages;
+
+#[cfg(target_os = "macos")]
+#[path = "common/narrow_form.rs"]
+mod narrow_form;
+
+#[cfg(target_os = "macos")]
+#[path = "common/sheet_windows.rs"]
+mod sheet_windows;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/pages.rs"]
+mod pages;
+
+#[cfg(target_os = "macos")]
+#[path = "window/accent_well_click.rs"]
+mod accent_well_click;
+
+#[cfg(target_os = "macos")]
+#[path = "areas/areas_card_alignment.rs"]
+mod areas_card_alignment;
+#[cfg(target_os = "macos")]
+#[path = "areas/areas_floating_tag.rs"]
+mod areas_floating_tag;
+#[cfg(target_os = "macos")]
+#[path = "areas/areas_live_refresh.rs"]
+mod areas_live_refresh;
+#[cfg(target_os = "macos")]
+#[path = "areas/areas_resolution_refresh.rs"]
+mod areas_resolution_refresh;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/chip_fill_appearance.rs"]
+mod chip_fill_appearance;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/chips_wrap.rs"]
+mod chips_wrap;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/choice_width_from_core.rs"]
+mod choice_width_from_core;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/decorative_images_ax.rs"]
+mod decorative_images_ax;
+
+#[cfg(target_os = "macos")]
+#[path = "window/dock_while_prefs.rs"]
+mod dock_while_prefs;
+
+#[cfg(target_os = "macos")]
+#[path = "escape/preferences_escape.rs"]
+mod escape;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/focus_ring_contrast.rs"]
+mod focus_ring_contrast;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/contributed_page.rs"]
+mod contributed_page;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/fold_header_from_core.rs"]
+mod fold_header_from_core;
+
+#[cfg(target_os = "macos")]
+#[path = "window/header_unreadable_refresh.rs"]
+mod header_unreadable_refresh;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/headings_ax.rs"]
+mod headings_ax;
+
+#[cfg(target_os = "macos")]
+#[path = "hud/hud_card_native.rs"]
+mod hud_card_native;
+
+#[cfg(target_os = "macos")]
+#[path = "hud/hud_icon_unbundled.rs"]
+mod hud_icon_unbundled;
+
+#[cfg(target_os = "macos")]
+#[path = "hud/hud_notice_lifecycle.rs"]
+mod hud_notice_lifecycle;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_cycle_drag.rs"]
+mod layouts_cycle_drag;
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_cycle_row_cjk.rs"]
+mod layouts_cycle_row_cjk;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_cycle_row_columns.rs"]
+mod layouts_cycle_row_columns;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_frames_solve.rs"]
+mod layouts_frames_solve;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_matrix_popups.rs"]
+mod layouts_matrix_popups;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/menu_accelerator.rs"]
+mod menu_accelerator;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/menubar_parity.rs"]
+mod menubar_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/mouse_diagram_color.rs"]
+mod mouse_diagram_color;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/native_failure_text.rs"]
+mod native_failure_text;
+
+#[cfg(target_os = "macos")]
+#[path = "notices/notices.rs"]
+mod notices;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/peer_factory.rs"]
+mod peer_factory;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/peer_factory_controls.rs"]
+mod peer_factory_controls;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/peer_factory_layout.rs"]
+mod peer_factory_layout;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/peer_factory_rows.rs"]
+mod peer_factory_rows;
+
+#[cfg(target_os = "macos")]
+#[path = "factory/peer_factory_shell.rs"]
+mod peer_factory_shell;
+
+#[cfg(target_os = "macos")]
+#[path = "permission/permission_page.rs"]
+mod permission;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/permission_description_fits.rs"]
+mod permission_description_fits;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/permission_pill_announces.rs"]
+mod permission_pill_announces;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_about_parity.rs"]
+mod preferences_about_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_areas_parity.rs"]
+mod preferences_areas_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "dialogs/preferences_dialogs.rs"]
+mod preferences_dialogs;
+#[cfg(target_os = "macos")]
+#[path = "dialogs/sync_folder_panel.rs"]
+mod sync_folder_panel;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_layouts_parity.rs"]
+mod preferences_layouts_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_mouse_parity.rs"]
+mod preferences_mouse_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_areas.rs"]
+mod preferences_narrow_areas;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_form.rs"]
+mod preferences_narrow_form;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_mouse.rs"]
+mod preferences_narrow_mouse;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_rules.rs"]
+mod preferences_narrow_rules;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_shortcuts.rs"]
+mod preferences_narrow_shortcuts;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_spacing.rs"]
+mod preferences_narrow_spacing;
+
+#[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_wide.rs"]
+mod preferences_narrow_wide;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_new_pages.rs"]
+mod preferences_new_pages;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_about.rs"]
+mod preferences_pages_about;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_application.rs"]
+mod preferences_pages_application;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_areas.rs"]
+mod preferences_pages_areas;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_layouts.rs"]
+mod preferences_pages_layouts;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_mouse.rs"]
+mod preferences_pages_mouse;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_rules.rs"]
+mod preferences_pages_rules;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_search.rs"]
+mod preferences_pages_search;
+
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_pages_spacing.rs"]
+mod preferences_pages_spacing;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_radio_slider_parity.rs"]
+mod preferences_radio_slider_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_rebuild_collapse.rs"]
+mod preferences_rebuild_collapse;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/preferences_rule_editor_focus.rs"]
+mod preferences_rule_editor_focus;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/preferences_rule_editor_sheet.rs"]
+mod preferences_rule_editor_sheet;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_rules_parity.rs"]
+mod preferences_rules_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/preferences_rules_sheet.rs"]
+mod preferences_rules_sheet;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_scroll_overflow.rs"]
+mod preferences_scroll_overflow;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_sheet_reload.rs"]
+mod preferences_sheet_reload;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_shell_parity.rs"]
+mod preferences_shell_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "shortcuts/preferences_shortcuts_focus.rs"]
+mod preferences_shortcuts_focus;
+
+#[cfg(target_os = "macos")]
+#[path = "shortcuts/preferences_shortcuts_page.rs"]
+mod preferences_shortcuts_page;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_shortcuts_parity.rs"]
+mod preferences_shortcuts_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/preferences_spacing.rs"]
+mod preferences_spacing;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preferences_spacing_parity.rs"]
+mod preferences_spacing_parity;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_surface.rs"]
+mod preferences_surface;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_window_frame.rs"]
+mod preferences_window_frame;
+
+#[cfg(target_os = "macos")]
+#[path = "window/preferences_window_stacking.rs"]
+mod preferences_window_stacking;
+
+#[cfg(target_os = "macos")]
+#[path = "window/prefs_idle_layout.rs"]
+mod prefs_idle_layout;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/prefs_rules_window_pick.rs"]
+mod prefs_rules_window_pick;
+
+#[cfg(target_os = "macos")]
+#[path = "window/prefs_single_window.rs"]
+mod prefs_single_window;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/preview_plan.rs"]
+mod preview_plan;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/preview_accent.rs"]
+mod preview_accent;
+
+#[cfg(target_os = "macos")]
+#[path = "parts/probe.rs"]
+mod probe;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/radio_group_ax.rs"]
+mod radio_group_ax;
+
+#[cfg(target_os = "macos")]
+#[path = "rows/row_update.rs"]
+mod row_update;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/rules_looks.rs"]
+mod rules_looks;
+
+#[cfg(target_os = "macos")]
+#[path = "rules/rules_verdict_fits.rs"]
+mod rules_verdict_fits;
+
+#[cfg(target_os = "macos")]
+#[path = "window/shell_from_core_tree.rs"]
+mod shell_from_core_tree;
+
+#[cfg(target_os = "macos")]
+#[path = "shortcuts/shortcut_chip_ax.rs"]
+mod shortcut_chip_ax;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_language_switch.rs"]
+mod sidebar_language_switch;
+
+#[cfg(target_os = "macos")]
+#[path = "a11y/sidebar_no_focus_ring.rs"]
+mod sidebar_no_focus_ring;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_selected_line.rs"]
+mod sidebar_selected_line;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_selection_fits.rs"]
+mod sidebar_selection_fits;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_single_line.rs"]
+mod sidebar_single_line;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/spacing_rects.rs"]
+mod spacing_rects;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/spacing_units_fit.rs"]
+mod spacing_units_fit;
+
+#[cfg(target_os = "macos")]
+#[path = "toast/toast.rs"]
+mod toast;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/units_column.rs"]
+mod units_column;
+
+#[cfg(target_os = "macos")]
+#[path = "window/window_contract.rs"]
+mod window_contract;
+
+#[cfg(target_os = "macos")]
+fn main() -> std::process::ExitCode {
+    // An unbundled test process that turns regular gets a Dock tile, and macOS can leave it
+    // behind when the process is killed: only the cases that check the Dock opt back in.
+    tessera_ui_macos::set_shown_window_policy(
+        objc2_app_kit::NSApplicationActivationPolicy::Accessory,
+    );
+    tessera_backend_test_support::runner::run_cases(
+        "native_views",
+        &[
+            ("accent_well_click", accent_well_click::run),
+            ("areas_card_alignment", areas_card_alignment::run),
+            ("areas_floating_tag", areas_floating_tag::run),
+            ("areas_resolution_refresh", areas_resolution_refresh::run),
+            ("areas_live_refresh", areas_live_refresh::run),
+            ("chip_fill_appearance", chip_fill_appearance::run),
+            ("chips_wrap", chips_wrap::run),
+            ("choice_width_from_core", choice_width_from_core::run),
+            ("contributed_page", contributed_page::run),
+            ("decorative_images_ax", decorative_images_ax::run),
+            ("dock_while_prefs", dock_while_prefs::run),
+            ("escape", escape::run),
+            ("focus_ring_contrast", focus_ring_contrast::run),
+            ("fold_header_from_core", fold_header_from_core::run),
+            ("header_unreadable_refresh", header_unreadable_refresh::run),
+            ("headings_ax", headings_ax::run),
+            ("hud_card_native", hud_card_native::run),
+            ("hud_icon_unbundled", hud_icon_unbundled::run),
+            ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("layouts_cycle_drag", layouts_cycle_drag::run),
+            ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
+            ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
+            ("layouts_frames_solve", layouts_frames_solve::run),
+            ("layouts_matrix_popups", layouts_matrix_popups::run),
+            ("menu_accelerator", menu_accelerator::run),
+            ("menubar_parity", menubar_parity::run),
+            ("mouse_diagram_color", mouse_diagram_color::run),
+            ("native_failure_text", native_failure_text::run),
+            ("notices", notices::run),
+            ("peer_factory", peer_factory::run),
+            ("peer_factory_controls", peer_factory_controls::run),
+            ("peer_factory_layout", peer_factory_layout::run),
+            ("peer_factory_rows", peer_factory_rows::run),
+            ("peer_factory_shell", peer_factory_shell::run),
+            ("permission", permission::run),
+            (
+                "permission_description_fits",
+                permission_description_fits::run,
+            ),
+            ("permission_pill_announces", permission_pill_announces::run),
+            ("preferences_about_parity", preferences_about_parity::run),
+            ("preferences_areas_parity", preferences_areas_parity::run),
+            ("preferences_dialogs", preferences_dialogs::run),
+            (
+                "preferences_layouts_parity",
+                preferences_layouts_parity::run,
+            ),
+            ("preferences_mouse_parity", preferences_mouse_parity::run),
+            ("preferences_narrow_areas", preferences_narrow_areas::run),
+            ("preferences_narrow_form", preferences_narrow_form::run),
+            ("preferences_narrow_mouse", preferences_narrow_mouse::run),
+            ("preferences_narrow_rules", preferences_narrow_rules::run),
+            (
+                "preferences_narrow_shortcuts",
+                preferences_narrow_shortcuts::run,
+            ),
+            (
+                "preferences_narrow_spacing",
+                preferences_narrow_spacing::run,
+            ),
+            ("preferences_narrow_wide", preferences_narrow_wide::run),
+            ("preferences_new_pages", preferences_new_pages::run),
+            ("preferences_pages_about", preferences_pages_about::run),
+            (
+                "preferences_pages_application",
+                preferences_pages_application::run,
+            ),
+            ("preferences_pages_areas", preferences_pages_areas::run),
+            ("preferences_pages_layouts", preferences_pages_layouts::run),
+            ("preferences_pages_mouse", preferences_pages_mouse::run),
+            ("preferences_pages_rules", preferences_pages_rules::run),
+            ("preferences_pages_search", preferences_pages_search::run),
+            ("preferences_pages_spacing", preferences_pages_spacing::run),
+            (
+                "preferences_radio_slider_parity",
+                preferences_radio_slider_parity::run,
+            ),
+            (
+                "preferences_rebuild_collapse",
+                preferences_rebuild_collapse::run,
+            ),
+            (
+                "preferences_rule_editor_focus",
+                preferences_rule_editor_focus::run,
+            ),
+            (
+                "preferences_rule_editor_sheet",
+                preferences_rule_editor_sheet::run,
+            ),
+            ("preferences_rules_parity", preferences_rules_parity::run),
+            ("preferences_rules_sheet", preferences_rules_sheet::run),
+            (
+                "preferences_scroll_overflow",
+                preferences_scroll_overflow::run,
+            ),
+            ("preferences_sheet_reload", preferences_sheet_reload::run),
+            ("preferences_shell_parity", preferences_shell_parity::run),
+            (
+                "preferences_shortcuts_focus",
+                preferences_shortcuts_focus::run,
+            ),
+            (
+                "preferences_shortcuts_page",
+                preferences_shortcuts_page::run,
+            ),
+            (
+                "preferences_shortcuts_parity",
+                preferences_shortcuts_parity::run,
+            ),
+            ("preferences_spacing", preferences_spacing::run),
+            (
+                "preferences_spacing_parity",
+                preferences_spacing_parity::run,
+            ),
+            ("preferences_surface", preferences_surface::run),
+            ("preferences_window_frame", preferences_window_frame::run),
+            (
+                "preferences_window_widths",
+                preferences_window_frame::run_widths,
+            ),
+            (
+                "preferences_window_stacking",
+                preferences_window_stacking::run,
+            ),
+            ("prefs_idle_layout", prefs_idle_layout::run),
+            ("prefs_rules_window_pick", prefs_rules_window_pick::run),
+            ("prefs_single_window", prefs_single_window::run),
+            ("preview_accent", preview_accent::run),
+            ("preview_plan", preview_plan::run),
+            ("probe", probe::run),
+            ("radio_group_ax", radio_group_ax::run),
+            ("row_update", row_update::run),
+            ("rules_looks", rules_looks::run),
+            ("rules_verdict_fits", rules_verdict_fits::run),
+            ("shell_from_core_tree", shell_from_core_tree::run),
+            ("shortcut_chip_ax", shortcut_chip_ax::run),
+            ("sidebar_language_switch", sidebar_language_switch::run),
+            ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
+            ("sidebar_selected_line", sidebar_selected_line::run),
+            ("sidebar_selection_fits", sidebar_selection_fits::run),
+            ("sidebar_single_line", sidebar_single_line::run),
+            ("spacing_rects", spacing_rects::run),
+            ("spacing_units_fit", spacing_units_fit::run),
+            ("sync_folder_panel", sync_folder_panel::run),
+            ("toast", toast::run),
+            ("units_column", units_column::run),
+            ("window_contract", window_contract::run),
+        ],
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    tessera_backend_test_support::live_session::unrun(
+        "native_views",
+        "macOS",
+        "the AppKit runners need macOS",
+    );
+}

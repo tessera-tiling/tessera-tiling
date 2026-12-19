@@ -1,0 +1,727 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ShortcutsPanel.qml
+// The "Shortcuts" page: the tree `tessera_ui` declares for it (`pages::shortcuts`), drawn. The
+// filters, the search, one row per command with a recorder and its "More" menu, what holds a
+// combination and why the last one was refused, and the base combinations. Every decision is
+// `ShortcutsController`'s: this file draws the nodes it is given and tells the controller what
+// the reader did to one. The keys in flight of a recording stay in KDE's own
+// `KeySequenceItem` until it hands the combination over as the row's text; the entry keeps its
+// caret and its selection.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import QtQuick.Shapes
+import org.kde.kirigami as Kirigami
+import org.kde.kquickcontrols as KQuickControls
+import app.tesseratiling.tessera
+
+QQC2.ScrollView {
+    id: root
+    objectName: "shortcuts-page"
+
+    property var model: ({ tree: null, drawn: null, heard: ({ seq: 0, text: "", focus: "" }) })
+
+    // The window the page floats its notices through, read from the root: an attached property
+    // belongs to the scope object, and a handler's scope object is not an item.
+    readonly property var host: QQC2.ApplicationWindow.window
+    // The compact window has no room for the wide form of the page: its rows stack.
+    readonly property bool compact: !!(host && host.compact)
+
+    readonly property var page: model.tree
+    readonly property var drawn: model.drawn
+    readonly property var pageHead: Ui.part(page, "page-head")
+    readonly property var pageHeadLine: Ui.part(pageHead, "line")
+    readonly property var cheatSheet: Ui.part(pageHeadLine, "cheat-sheet")
+    // The title row's slot the guide button moves into (set by the window).
+    property Item headerSlot: null
+    readonly property var filterRow: Ui.part(page, "filter-row")
+    readonly property var filters: Ui.part(filterRow, "filters")
+    readonly property var search: Ui.part(filterRow, "search")
+    readonly property var conflicts: Ui.part(page, "banner")
+    readonly property var commands: Ui.part(page, "list")
+    readonly property var empty: Ui.part(page, "empty")
+    readonly property var bases: Ui.part(page, "bases")
+    // The notice the core raises while a row records ("Recording. Press the combination."): the
+    // window floats it, as it does for a saved edit.
+    readonly property var recordingNotice: Ui.part(page, "toast")
+    readonly property bool recordingNoticed: recordingNotice !== null
+    function noticeRecording() {
+        if (recordingNoticed && host)
+            host.say({ text: Ui.text(recordingNotice), undo: "", failure: false, undoId: "" }, null, "");
+    }
+    onRecordingNoticedChanged: noticeRecording()
+
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    contentWidth: availableWidth
+
+    function reload() {
+        shortcuts.load();
+    }
+
+    function press(id) {
+        shortcuts.press(id);
+    }
+
+    // A search answer names `anchor`: the core opens the fold that holds it.
+    function reveal(anchor) {
+        shortcuts.reveal(anchor);
+    }
+
+    // The control of the page that stands for the node `id`: the one that names it in `nodeId`.
+    function nodeItem(item, id) {
+        if (item.nodeId === id && item.visible)
+            return item;
+        for (const child of item.children) {
+            const found = root.nodeItem(child, id);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    // What the last input said, for the screen reader, and where it sent the focus: the page is
+    // drawn again first, so the control exists when the focus goes to it.
+    property string spoken: ""
+    function hear(heard) {
+        root.spoken = heard.text;
+        if (heard.focus === "")
+            return;
+        Qt.callLater(() => {
+            const item = root.nodeItem(body, heard.focus);
+            if (item)
+                item.forceActiveFocus();
+        });
+    }
+
+    function choose(id, index) {
+        shortcuts.choose(id, index);
+    }
+
+    // The combination as `KeySequenceItem` reads it (`TextCatalog.sequence`); what it records goes back
+    // as the row's text (`TextCatalog.accelerator`), the same a typed combination would send.
+    function sequenceOf(node) {
+        return TextCatalog.sequence(node && node.value ? node.value : "");
+    }
+
+    function keycapsOf(sequence) {
+        const value = String(sequence || "");
+        const accelerator = value === "" ? "" : TextCatalog.accelerator(value);
+        return TextCatalog.keycapTitles(accelerator);
+    }
+
+    // The change a recording hands over: the combination, or nothing for a press that is no
+    // combination (the control shows the row's combination again). The empty text is the
+    // control's clear button: the shortcut is off.
+    function recorded(id, sequence) {
+        const accelerator = sequence === "" ? "" : TextCatalog.accelerator(String(sequence));
+        if (sequence !== "" && accelerator === "")
+            return;
+        shortcuts.edit(id, accelerator);
+    }
+
+    ShortcutsController {
+        id: shortcuts
+        objectName: "shortcuts-controller"
+        onDataChanged: {
+            const next = JSON.parse(data);
+            const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
+            root.model = next;
+            if (heard)
+                root.hear(heard);
+        }
+    }
+
+    Component.onCompleted: {
+        Bus.attach();
+        reload();
+        noticeRecording();
+    }
+
+    Connections {
+        target: Bus
+        function onRefresh() { root.reload(); }
+        function onRendered() { shortcuts.render(); }
+        // A window opened or closed on its own: the conflicts the page names are read again.
+        function onSession() { root.reload(); }
+    }
+
+    // One command: its name, the recorder, the menu, who holds its combination and why the last
+    // one was refused.
+    component CommandRow: Item {
+        id: row
+        required property int index
+        readonly property var modelData: root.commands && root.commands.children && index >= 0 && index < root.commands.children.length ? root.commands.children[index] : ({ key: "", text: "", position: 0, stack: false })
+        readonly property var controlsNode: Ui.part(modelData, "controls")
+        readonly property var recorder: Ui.part(controlsNode, "recorder")
+        readonly property var more: Ui.part(controlsNode, "more")
+        readonly property var change: Ui.part(controlsNode, "change")
+        readonly property var cancel: Ui.part(controlsNode, "cancel")
+        readonly property var conflict: Ui.part(modelData, "conflict")
+        readonly property var refusal: Ui.part(modelData, "refusal")
+        objectName: "shortcuts-row-" + modelData.key
+        Layout.fillWidth: true
+        // `.sc-row` and `kbd`: the core declares their padding, gap, least height and shape.
+        readonly property var look: root.drawn.shortcutRow
+        readonly property var cap: root.drawn.keycap
+        implicitHeight: Math.max(grid.implicitHeight + 2 * look.paddingBlock, look.minHeight ?? 0)
+
+        // the rows of the list are one card, drawn with the card values of tessera-ui.
+        CardSegment {
+            position: row.modelData.position
+            card: root.drawn.card
+            // `.sc-row.rec`: the row that records wears the accent over its card (9%).
+            tint: recorder.recording ? Qt.alpha(Translation.colorAccent, Translation.opacityRecordingTint) : "transparent"
+        }
+
+        GridLayout {
+            id: grid
+            anchors.fill: parent
+            anchors.leftMargin: row.look.paddingInline
+            anchors.rightMargin: row.look.paddingInline
+            anchors.topMargin: row.look.paddingBlock
+            anchors.bottomMargin: row.look.paddingBlock
+            readonly property bool narrow: root.compact && row.modelData.stack
+            columns: narrow ? 1 : 2
+            columnSpacing: row.look.gap ?? Translation.spacingTight
+            rowSpacing: row.look.gap ?? Translation.spacingTight
+
+            ColumnLayout {
+                objectName: "shortcuts-names-" + row.modelData.key
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: Translation.spacingTight
+                QQC2.Label {
+                    id: nameLabel
+                    objectName: "shortcuts-name-" + row.modelData.key
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                    font.weight: Font.Normal
+                    text: Ui.text(row.modelData)
+                    Accessible.ignored: true
+                }
+                QQC2.Label {
+                    objectName: "shortcuts-conflict-" + row.modelData.key
+                    Layout.fillWidth: true
+                    // `.sc-row.rec` shows no conflict (the prototype swaps it for the recording error).
+                    visible: row.conflict !== null && !recorder.recording
+                    wrapMode: Text.Wrap
+                    color: Kirigami.Theme.negativeTextColor
+                    text: Ui.text(row.conflict)
+                    Accessible.name: text
+                    Accessible.role: Accessible.AlertMessage
+                }
+                QQC2.Label {
+                    objectName: "shortcuts-refusal-" + row.modelData.key
+                    Layout.fillWidth: true
+                    visible: row.refusal !== null
+                    wrapMode: Text.Wrap
+                    color: Kirigami.Theme.negativeTextColor
+                    text: Ui.text(row.refusal)
+                    Accessible.name: text
+                    Accessible.role: Accessible.AlertMessage
+                }
+            }
+
+            // The recorder and the menu share a line; the menu goes under the recorder when the
+            // line is full.
+            Flow {
+                id: controls
+                objectName: "shortcuts-controls-" + row.modelData.key
+                    readonly property real recorderWidth: recorder.recording ? recorderWrap.implicitWidth : keycapsRow.implicitWidth
+                    readonly property real singleLine: recorderWidth + (alterButton.visible ? spacing + alterButton.implicitWidth : 0) + (cancelButton.visible ? spacing + cancelButton.implicitWidth : 0) + (more.visible ? spacing + more.implicitWidth : 0)
+                    Layout.fillWidth: grid.columns === 1
+                    Layout.preferredWidth: grid.columns === 1 ? -1 : singleLine
+                    Layout.alignment: grid.columns === 1 ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
+                    spacing: Translation.spacingTight
+
+                    Item {
+                        id: recorderWrap
+                        objectName: "shortcuts-keycaps-" + row.modelData.key
+                        // The box of a recording is its prompt: the recorder's own width is the
+                        // combination the row shows at rest, and it can be shorter than the prompt.
+                        implicitWidth: recorder.recording ? Math.max(recorder.implicitWidth, recField.askWidth) : keycapsRow.implicitWidth
+                        implicitHeight: Math.max(recorder.implicitHeight, keycapsRow.implicitHeight, Translation.measureControlHeight)
+                        // A `Flow` reads the width of its children, not their implicit width: the
+                        // wrap takes the width the box of a recording needs.
+                        width: implicitWidth
+
+                        // The recorder's combination in `PortableText`: String(keySequence) is the
+                        // native text, which Qt's own catalog translates ("Espaço"), and the core reads
+                        // the portable names.
+                        Shortcut {
+                            id: portable
+                            enabled: false
+                            sequence: recorder.keySequence
+                        }
+
+                        // KDE's recorder: stays enabled so focus and keyboard grab keep working; it is drawn invisible.
+                        KQuickControls.KeySequenceItem {
+                            id: recorder
+                            objectName: "shortcuts-recorder-" + row.modelData.key
+                            readonly property var node: row.recorder
+                            readonly property string nodeId: node ? node.id : ""
+                            readonly property bool recording: !!(helper && helper.isRecording)
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            enabled: node ? node.enabled : false
+                            showClearButton: false
+                            showCancelButton: false
+                            opacity: 0
+                            readonly property string desiredSequence: root.sequenceOf(node)
+                            checkForConflictsAgainst: KQuickControls.ShortcutType.None
+                            multiKeyShortcutsAllowed: false
+                            // The name the core gives the recorder when the action changes; the text
+                            // is the prompt the recorder shows while it listens.
+                            Accessible.name: node && node.accessibleName ? node.accessibleName : Ui.text(node)
+                            Accessible.description: row.modelData.text
+                            // KDE keeps the recording in a private helper it does not expose; the page
+                            // only needs to hear when it starts and stops (the core answers Escape).
+                            // Read once, not bound: `data` has no change signal, and a binding over
+                            // it warns on every read ("depends on non-bindable properties").
+                            property var helper: null
+                            function findHelper() {
+                                for (let i = 0; i < data.length; ++i) {
+                                    if (data[i].isRecording !== undefined)
+                                        return data[i];
+                                }
+                                return null;
+                            }
+                            onDesiredSequenceChanged: if (!helper || !helper.isRecording) keySequence = desiredSequence
+                            Component.onCompleted: {
+                                helper = findHelper();
+                                keySequence = desiredSequence;
+                            }
+                            // The press a recording hears means what the core's grammar says, not
+                            // KDE's: the shim hands each press here before KDE's own filter, and
+                            // KDE keeps only the drawing and the keyboard grab.
+                            function captureKey(key, modifiers) {
+                                if (!recording)
+                                    return false;
+                                const next = shortcuts.capture(nodeId, key, modifiers);
+                                if (next === "listen")
+                                    return true;
+                                let button = null;
+                                for (let i = 0; i < data.length && !button; ++i) {
+                                    if (data[i].checkable === true)
+                                        button = data[i];
+                                }
+                                if (next === "leave") {
+                                    const forward = (modifiers & Qt.ShiftModifier) === 0;
+                                    button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+                                } else {
+                                    forceActiveFocus();
+                                }
+                                // KDE's button ends its recording when it loses the focus; it may keep it.
+                                button.checked = false;
+                                keySequence = desiredSequence;
+                                return true;
+                            }
+                            Connections {
+                                target: recorder.helper
+                                function onRecordingChanged() {
+                                    shortcuts.toggle(recorder.nodeId, recorder.helper.isRecording);
+                                }
+                            }
+                            onKeySequenceModified: {
+                                // KDE's recorder last announced the chord with the still-held modifiers
+                                // appended ("Ctrl+T, Ctrl+") and ends without announcing the clean one
+                                // (it is already the stored value), so `portable` is stale: bind it again.
+                                portable.sequence = Qt.binding(() => recorder.keySequence);
+                                root.recorded(node.id, portable.portableText);
+                                // The recording replaced the binding: the control shows the row's combination.
+                                keySequence = desiredSequence;
+                            }
+                        }
+
+                        // `.rec-field`: a dashed accent rule round the prompt. The native recorder
+                        // above stays under it, invisible, and keeps the focus and the keys.
+                        Item {
+                            id: recField
+                            objectName: "shortcuts-recfield-" + row.modelData.key
+                            visible: recorder.recording
+                            anchors.fill: parent
+                            // `.rec-field` keeps its room: the dashed box around the prompt is as
+                            // wide as the prompt, never narrower than the recorder under it.
+                            readonly property real askWidth: promptLabel.implicitWidth + 2 * Translation.spacingControlPadH
+                            Shape {
+                                anchors.fill: parent
+                                ShapePath {
+                                    strokeColor: Translation.colorAccent
+                                    strokeWidth: Translation.measureRecordStroke
+                                    strokeStyle: ShapePath.DashLine
+                                    dashPattern: Translation.measureRecordDash
+                                    fillColor: Ui.surfaceBackground
+                                    PathRectangle {
+                                        x: Translation.measureHairline
+                                        y: Translation.measureHairline
+                                        width: recField.width - 2 * Translation.measureHairline
+                                        height: recField.height - 2 * Translation.measureHairline
+                                        radius: Translation.measureControlRadius
+                                    }
+                                }
+                            }
+                            QQC2.Label {
+                                id: promptLabel
+                                objectName: "shortcuts-recprompt-" + row.modelData.key
+                                anchors.centerIn: parent
+                                text: Ui.text(row.recorder)
+                                font.weight: Font.DemiBold
+                                color: Translation.colorAccent
+                            }
+                        }
+
+                        Row {
+                            id: keycapsRow
+                            visible: !recorder.recording
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Translation.spacingTight
+                            readonly property var keys: root.keycapsOf(portable.portableText)
+                            Repeater {
+                                model: keycapsRow.keys
+                                Row {
+                                    required property int index
+                                    required property string modelData
+                                    spacing: Translation.spacingTight
+                                    QQC2.Label {
+                                        visible: index > 0
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "+"
+                                        font.pointSize: Translation.fontPointSizeBody
+                                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                                    }
+                                    Keycap {
+                                        objectName: "shortcuts-keycap-" + row.modelData.key + "-" + index
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData
+                                        cap: row.cap
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    QQC2.Button {
+                        id: alterButton
+                        objectName: "shortcuts-alter-" + row.modelData.key
+                        visible: !recorder.recording
+                        enabled: row.change ? row.change.enabled : (row.recorder ? row.recorder.enabled : false)
+                        text: row.change ? Ui.text(row.change) : Ui.tr("ui-shortcut-change")
+                        implicitHeight: Translation.measureControlHeight
+                        leftPadding: Translation.spacingControlPadH
+                        rightPadding: Translation.spacingControlPadH
+                        font.weight: Font.Medium
+                        background: Rectangle {
+                            radius: Translation.measureControlRadius
+                            color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
+                            border.width: alterButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                            border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+                        }
+                        Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
+                        onClicked: recorder.startCapturing()
+                    }
+
+                    QQC2.Button {
+                        id: cancelButton
+                        objectName: "shortcuts-cancel-" + row.modelData.key
+                        visible: recorder.recording && row.cancel !== null
+                        enabled: row.cancel ? row.cancel.enabled : false
+                        flat: true
+                        text: row.cancel ? Ui.text(row.cancel) : ""
+                        implicitHeight: Translation.measureControlHeight
+                        Accessible.name: row.cancel && row.cancel.accessibleName ? row.cancel.accessibleName : text
+                        onClicked: shortcuts.press(row.cancel.id)
+                    }
+
+                    // Restore and Disable; the box keeps showing "More…", never a choice.
+                    ChoiceBox {
+                        id: more
+                        objectName: "shortcuts-more-" + row.modelData.key
+                        visible: row.more !== null
+                        // `.sc-row .ctl` wraps: the menu keeps its own width, shares the line of the
+                        // keys while it fits and goes under it when it does not.
+                        enabled: row.more ? row.more.enabled : false
+                        implicitHeight: Translation.measureControlHeight
+                        displayText: Ui.text(row.more)
+                        // A sentence names the command, else the text the box shows.
+                        Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
+                        model: row.more ? row.more.options.map(option => option.text) : []
+                        currentIndex: -1
+                        onActivated: index => {
+                            root.choose(row.more.id, index);
+                            currentIndex = -1;
+                        }
+                    }
+            }
+        }
+    }
+
+    // One box of a base combination.
+    component BaseKey: QQC2.CheckBox {
+        required property var node
+        objectName: "shortcuts-combination-key-" + node.key
+        text: node.text
+        checked: node.checked === true
+        Accessible.name: text
+        onCheckedChanged: {
+            if (checked !== (node.checked === true))
+                shortcuts.toggle(node.id, checked);
+            checked = Qt.binding(() => node && node.checked === true);
+        }
+    }
+
+    // Escape from the filter or a recorder goes up to the page with no node: it drops a
+    // refused combination, then the search. One the page does not take closes the window.
+    Keys.onEscapePressed: if (!shortcuts.escape()) root.host.close()
+
+    ColumnLayout {
+        id: body
+        width: root.availableWidth
+        spacing: Ui.space(root.page ? root.page.gap : null)
+
+        // What the last input said (a recorded combination, a restored default), for the screen
+        // reader.
+        QQC2.Label {
+            objectName: "shortcuts-announcement"
+            Layout.fillWidth: true
+            visible: root.spoken !== ""
+            text: root.spoken
+            wrapMode: Text.Wrap
+            color: Ui.mutedText
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
+        }
+
+        // The guide of the head line (`.btn`): right of the title in the wide window, where the
+        // title row's slot holds it; the compact window keeps it under the description.
+        QQC2.Button {
+            id: cheatSheetButton
+            objectName: "shortcuts-cheat-sheet"
+            readonly property string nodeId: root.cheatSheet ? root.cheatSheet.id : ""
+            Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
+            // `.page-head` leaves 16px under the description: the window's band gap and this.
+            Layout.topMargin: root.compact ? Translation.spacingRelated : 0
+            Layout.preferredHeight: Translation.measureControlHeight
+            parent: !root.compact && root.headerSlot ? root.headerSlot : body
+            visible: root.cheatSheet !== null
+            text: root.cheatSheet ? Ui.text(root.cheatSheet) : ""
+            leftPadding: Translation.spacingControlPadH
+            rightPadding: Translation.spacingControlPadH
+            font.weight: Font.Medium
+            background: Rectangle {
+                radius: Translation.measureControlRadius
+                color: cheatSheetButton.down ? Ui.hoverColor : Ui.surfaceBackground
+                border.width: cheatSheetButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                border.color: cheatSheetButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+            }
+            Accessible.name: text
+            onClicked: root.press(root.cheatSheet.id)
+        }
+
+        // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
+        Kirigami.InlineMessage {
+            objectName: "shortcuts-conflicts"
+            Layout.fillWidth: true
+            Layout.topMargin: Ui.lead(root.conflicts, root.page ? root.page.gap : null)
+            visible: root.conflicts !== null
+            type: Kirigami.MessageType.Information
+            text: root.conflicts ? (root.conflicts.accessibleName ?? "") : ""
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+
+        // The filter of the page: the field that narrows the list, and the button that clears
+        // it.
+        ShortcutsHeader {
+            search: root.search
+            page: root.filterRow
+            controller: shortcuts
+        }
+
+        // The filter of the page as `.segc`: a field that frames buttons which
+        // wrap to another line when a translation is wider than the page.
+        Rectangle {
+            objectName: "shortcuts-groups-box"
+            // `.sc-filter`: the field and the tabs are one wrapping line with the gap the tree
+            // names, not the page's section gap.
+            Layout.topMargin: Ui.space(root.filterRow ? root.filterRow.gap : null) - body.spacing
+            Layout.fillWidth: true
+            implicitHeight: groupFlow.implicitHeight + 2 * Translation.spacingHairline
+            radius: Translation.measureControlRadius
+            color: Ui.surfaceBackground
+            border.width: Translation.measureCardBorder
+            border.color: Ui.borderColor
+
+            Flow {
+                id: groupFlow
+                objectName: "shortcuts-group"
+                Accessible.role: Accessible.Grouping
+                Accessible.name: root.filters && root.filters.accessibleName ? root.filters.accessibleName : Ui.text(root.filters)
+                anchors.fill: parent
+                anchors.margins: Translation.spacingHairline
+                spacing: Translation.spacingHairline
+                Repeater {
+                    model: root.filters ? root.filters.children : []
+                    // A native button: its style draws the focus mark. It is not checkable, so a
+                    // click never flips it ahead of the page's own answer.
+                    QQC2.Button {
+                        id: chip
+                        required property var modelData
+                        required property int index
+                        readonly property bool selected: modelData.checked === true
+                        objectName: "shortcuts-group-" + modelData.key
+                        leftPadding: Translation.spacingControlPadH
+                        rightPadding: Translation.spacingControlPadH
+                        topPadding: Translation.spacingTight
+                        bottomPadding: Translation.spacingTight
+                        implicitHeight: Translation.measureSegmentHeight
+                        font.pointSize: Translation.fontPointSizeBody
+                        checked: selected
+                        Accessible.checked: selected
+                        text: modelData.text
+                        Accessible.name: modelData.text
+                        onClicked: root.press(modelData.id)
+                        contentItem: QQC2.Label {
+                            text: chip.text
+                            font.family: chip.font.family
+                            font.pointSize: chip.font.pointSize
+                            font.weight: chip.selected ? Font.DemiBold : Font.Normal
+                            color: Ui.textColor
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: Translation.measureKeyHintRadius
+                            color: chip.selected ? Ui.selectionColor : chip.down || chip.hovered ? Ui.hoverColor : "transparent"
+                            border.width: chip.selected ? Translation.measureCardBorder : 0
+                            border.color: Ui.accentColor
+                        }
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            objectName: "shortcuts-list"
+            Layout.fillWidth: true
+            Layout.topMargin: Ui.lead(root.commands, root.page ? root.page.gap : null)
+            visible: root.commands !== null
+            spacing: Translation.spacingNone
+            Repeater {
+                model: root.commands ? root.commands.children.length : 0
+                CommandRow {}
+            }
+        }
+
+        // No command matches what was asked: say so, with what to do.
+        ColumnLayout {
+            objectName: "shortcuts-no-match"
+            Layout.fillWidth: true
+            Layout.margins: Translation.spacingSection
+            visible: root.empty !== null
+            QQC2.Label {
+                objectName: "shortcuts-empty-title"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                font.weight: Font.DemiBold
+                text: Ui.text(Ui.part(root.empty, "title"))
+            }
+            QQC2.Label {
+                objectName: "shortcuts-empty-hint"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: Ui.mutedText
+                text: Ui.text(Ui.part(root.empty, "hint"))
+            }
+        }
+
+        // The base combinations: a fold the page opens and closes; the header says what is
+        // inside, and the body holds the hint and the four combinations.
+        FormDelegateCollapsible {
+            objectName: "shortcuts-bases"
+            Layout.fillWidth: true
+            visible: root.bases !== null
+            // A card like the list above, not the delegate's filled band: the heading and its
+            // summary sit on the page's background.
+            background: Rectangle {
+                Kirigami.Theme.colorSet: Kirigami.Theme.View
+                Kirigami.Theme.inherit: false
+                radius: root.drawn && root.drawn.card ? root.drawn.card.radius : Translation.measureCardRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: root.drawn && root.drawn.card ? root.drawn.card.borderWidth : Translation.measureCardBorder
+                border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
+            }
+            label: Ui.text(root.bases)
+            summary: root.bases ? (root.bases.summary ?? "") : ""
+            // The click turns it over; the page decides what it becomes.
+            selfToggle: false
+            collapsed: !(root.bases !== null && root.bases.checked === true)
+            onClicked: root.press(root.bases.id)
+            ColumnLayout {
+                objectName: "shortcuts-bases-body"
+                width: parent.width
+                spacing: Ui.space(root.bases ? root.bases.gap : null)
+                QQC2.Label {
+                    objectName: "shortcuts-bases-hint"
+                    Layout.fillWidth: true
+                    visible: Ui.part(root.bases, "hint") !== null
+                    wrapMode: Text.Wrap
+                    color: Ui.mutedText
+                    text: Ui.text(Ui.part(root.bases, "hint"))
+                }
+                Repeater {
+                    model: Ui.parts(root.bases, "group")
+                    ColumnLayout {
+                        required property var modelData
+                        objectName: "shortcuts-combination-" + modelData.key
+                        Layout.fillWidth: true
+                        spacing: Ui.space(modelData.gap)
+                        QQC2.Label {
+                            objectName: "shortcuts-combination-title-" + modelData.key
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            font.weight: Font.DemiBold
+                            text: modelData.text || Ui.text(Ui.part(modelData, "title"))
+                        }
+                        QQC2.Label {
+                            objectName: "shortcuts-combination-uses-" + modelData.key
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: Ui.mutedText
+                            text: Ui.text(Ui.part(modelData, "uses"))
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: Translation.spacingTight
+                            Repeater {
+                                model: {
+                                    const keysGroup = Ui.part(modelData, "keys");
+                                    return keysGroup ? Ui.parts(keysGroup, "key") : Ui.parts(modelData, "key");
+                                }
+                                BaseKey {
+                                    required property var modelData
+                                    node: modelData
+                                }
+                            }
+                        }
+                        QQC2.Label {
+                            objectName: "shortcuts-combination-refusal-" + modelData.key
+                            Layout.fillWidth: true
+                            visible: Ui.part(modelData, "refusal") !== null
+                            wrapMode: Text.Wrap
+                            color: Kirigami.Theme.negativeTextColor
+                            text: Ui.text(Ui.part(modelData, "refusal"))
+                            Accessible.name: text
+                            Accessible.role: Accessible.AlertMessage
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

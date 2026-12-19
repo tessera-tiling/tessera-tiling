@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// AreaCard.qml
+// One card of the board: the miniature of the area, its name, what it says and the layout it
+// uses. The node of the card, the values the page drew the cards with and the scheme the
+// window is in are the ones the page hands over; the press and the drop go back to the page.
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+
+QQC2.ItemDelegate {
+    id: card
+
+    required property var modelData
+    // The values the page drew the cards with, the scheme the window is in and the controller
+    // that carries what the reader did back.
+    required property var drawn
+    required property var scheme
+    required property var controller
+    // The row the reader is dragging, "" while none is.
+    required property string dragRow
+
+    // The card was pressed.
+    signal cardPressed(string id)
+    // The dragged row was dropped on the card.
+    signal dropped(string row, string key)
+
+    readonly property var head: part(modelData, "head")
+    readonly property var here: part(head, "here")
+    readonly property var caption: part(modelData, "caption")
+    readonly property var thumbnail: part(modelData, "thumbnail")
+    readonly property var layoutChoice: part(modelData, "layout")
+
+    objectName: "areas-card-" + modelData.key
+    Layout.fillWidth: true
+    Layout.preferredWidth: Translation.measureAreaCardMinWidth
+    // The cards of a row stand as tall as the tallest of them (`.board` grid, `align-items: stretch`).
+    Layout.fillHeight: true
+    // The card is drawn with the values of the realization: the chosen one with
+    // the accent outline, not filled. The button is not checkable, so a click
+    // never flips it ahead of the page's own answer.
+    focusPolicy: Qt.StrongFocus
+    checked: modelData.checked
+    leftPadding: card.drawn && card.drawn.areas ? card.drawn.areas.cardPadding : 0
+    rightPadding: card.drawn && card.drawn.areas ? card.drawn.areas.cardPadding : 0
+    topPadding: card.drawn && card.drawn.areas ? card.drawn.areas.cardPadding : 0
+    bottomPadding: card.drawn && card.drawn.areas ? card.drawn.areas.cardPadding : 0
+    Accessible.name: Ui.text(modelData)
+    onClicked: card.cardPressed(modelData.id)
+
+    // The child of `node` the tree calls `name`, `null` when it has none.
+    function part(node, name) {
+        return node ? (node.children.find(child => child.name === name) ?? null) : null;
+    }
+
+    // Every child of `node` the tree calls `name`, in tree order.
+    function parts(node, name) {
+        return node ? node.children.filter(child => child.name === name) : [];
+    }
+
+
+    // one card node, drawn with the card values of tessera-ui.
+    background: Rectangle {
+        readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus
+        radius: Translation.measureCardRadius
+        color: Kirigami.Theme.backgroundColor
+        // The card takes the live theme surface and ink; the pane chooses the roles.
+        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.measureCardBorder)
+        border.color: activeOutline ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
+    }
+    DropArea {
+        id: drop
+        objectName: "areas-card-drop-" + card.modelData.key
+        anchors.fill: parent
+        onDropped: card.dropped(card.dragRow, card.modelData.key)
+    }
+    contentItem: ColumnLayout {
+        Kirigami.Theme.colorSet: Kirigami.Theme.View
+        spacing: Ui.space(card.modelData.gap)
+        Canvas {
+            id: canvas
+            objectName: "areas-card-preview-" + card.modelData.key
+            Layout.fillWidth: true
+            // The canvas is the screen plus the padding the core names on every side.
+            readonly property real pad: card.drawn.canvasPadding ?? 0
+            Layout.preferredHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
+            Accessible.ignored: true
+            readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Connections {
+                target: card
+                function onModelDataChanged() { canvas.requestPaint(); }
+                function onSchemeChanged() { canvas.requestPaint(); }
+            }
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const miniature = card.thumbnail ? card.thumbnail.miniature : null;
+                if (!miniature || !card.scheme) {
+                    return;
+                }
+                const kx = width / (card.drawn.area[0] + 2 * pad);
+                const ky = height / (card.drawn.area[1] + 2 * pad);
+                const k = Math.min(kx, ky);
+                const r = (card.drawn.windowRadius ?? card.drawn.card.radius) * k;
+                const centre = piece => ctx.fillText(piece.letter, (pad + piece.rect[0] + piece.rect[2] / 2) * kx, (pad + piece.rect[1] + piece.rect[3] / 2) * ky);
+                const frame = piece => [(pad + piece.rect[0]) * kx, (pad + piece.rect[1]) * ky, piece.rect[2] * kx, piece.rect[3] * ky];
+                const tile = piece => {
+                    ctx.fillStyle = piece.main ? card.scheme.accent.fill : card.scheme.window.fill;
+                    ctx.beginPath();
+                    ctx.roundedRect(...frame(piece), r, r);
+                    ctx.fill();
+                    ctx.stroke();
+                };
+                const letter = piece => {
+                    ctx.fillStyle = piece.main ? card.scheme.window.fill : cell;
+                    centre(piece);
+                };
+                // The grey canvas the windows lie on.
+                ctx.fillStyle = Qt.alpha(Ui.textColor, Translation.opacityHover).toString();
+                ctx.beginPath();
+                ctx.roundedRect(0, 0, width, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
+                ctx.fill();
+                ctx.font = "600 " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.lineWidth = card.drawn.stroke;
+                ctx.strokeStyle = cell;
+                miniature.tiled.forEach(tile);
+                ctx.setLineDash(card.drawn.dash);
+                miniature.tiled.forEach(letter);
+                miniature.floating.forEach(piece => {
+                    // A floating piece is opaque, rounded and shadowed (`.lv i.float`): it
+                    // covers the tiled letter under it, corners and all. The shadow is the
+                    // thumbnail's (DrawnValues): its layers, offset, growth, alpha and colour.
+                    const [x, y, w, h] = frame(piece);
+                    for (let layer = 0; layer < card.drawn.shadowLayers; ++layer) {
+                        const grow = layer * card.drawn.shadowGrowth;
+                        ctx.globalAlpha = card.drawn.shadowAlpha;
+                        ctx.fillStyle = card.drawn.shadowColor;
+                        ctx.beginPath();
+                        ctx.roundedRect(x - grow, y + card.drawn.shadowOffset - grow, w + 2 * grow, h + 2 * grow, r + grow, r + grow);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1;
+                    ctx.fillStyle = card.background.color;
+                    ctx.beginPath();
+                    ctx.roundedRect(...frame(piece), r, r);
+                    ctx.fill();
+                    ctx.strokeStyle = cell;
+                    ctx.stroke();
+                    ctx.fillStyle = cell;
+                    centre(piece);
+                });
+            }
+        }
+        GridLayout {
+            objectName: "areas-card-head-" + card.modelData.key
+            Layout.fillWidth: true
+            // The mark moves under the name when the longest word of the name does not fit
+            // beside it, so the name never breaks inside a word.
+            columns: !headMark.visible || width >= longestWord() + columnSpacing + headMark.implicitWidth ? 2 : 1
+            columnSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
+            rowSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
+            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.lead)
+            function longestWord() {
+                return Math.max(0, ...headName.text.split(/\s+/).map(word => nameMetrics.advanceWidth(word)));
+            }
+            FontMetrics {
+                id: nameMetrics
+                font: headName.font
+            }
+            QQC2.Label {
+                id: headName
+                objectName: "areas-card-name-" + card.modelData.key
+                Layout.fillWidth: true
+                // `.nm` does not clip: a name that does not fit beside the mark wraps.
+                wrapMode: Text.Wrap
+                font.pointSize: Translation.fontPointSizeBody
+                font.weight: Font.DemiBold
+                lineHeightMode: Text.FixedHeight
+                lineHeight: Ui.groupTitleLine
+                color: Ui.textColor
+                text: Ui.text(card.head)
+                Accessible.ignored: true
+            }
+            Pill {
+                id: headMark
+                objectName: "areas-card-here-" + card.modelData.key
+                visible: card.here !== null
+                tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
+                text: Ui.text(card.here)
+            }
+        }
+        QQC2.Label {
+            objectName: "areas-card-caption-" + card.modelData.key
+            Layout.fillWidth: true
+            visible: card.caption !== null
+            wrapMode: Text.Wrap
+            text: Ui.text(card.caption)
+            font: Kirigami.Theme.smallFont
+            color: Ui.mutedText
+            Accessible.ignored: true
+        }
+        ChoiceBox {
+            id: layoutBox
+            objectName: "areas-card-layout-" + card.modelData.key
+            font.pointSize: Translation.fontPointSizeBody
+            background: Rectangle {
+                implicitWidth: Translation.measureFieldWidth
+                implicitHeight: Translation.measureControlHeight
+                radius: Translation.measureControlRadius
+                color: Ui.surfaceBackground
+                border.width: Translation.measureCardBorder
+                border.color: layoutBox.activeFocus || layoutBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
+            }
+            Layout.fillWidth: true
+            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.layoutChoice ? card.layoutChoice.lead : null)
+            visible: card.layoutChoice !== null
+            Accessible.name: card.layoutChoice ? card.layoutChoice.text : ""
+            model: card.layoutChoice ? card.layoutChoice.options.map(option => option.text) : []
+            currentIndex: card.layoutChoice ? (card.layoutChoice.selected ?? -1) : -1
+            onActivated: index => card.controller.choose(card.layoutChoice.id, index)
+        }
+    }
+}

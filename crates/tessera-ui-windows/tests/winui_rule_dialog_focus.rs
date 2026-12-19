@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The new rule dialog gives keyboard focus to the application field.
+#![cfg(windows)]
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::{
+    ClickPickOutcome, OpenWindows, PickStartError, PreferencesModel, WindowPicker,
+};
+use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui_windows::{Win32RuntimeAdapter, platform};
+use windows::Win32::UI::Accessibility::{
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_EditControlTypeId, UIA_ValuePatternId,
+};
+use windows::core::Interface;
+
+mod common;
+
+#[test]
+fn the_new_rule_dialog_focuses_the_application_field() {
+    let localizer = Localizer::with_locale("en");
+    let new_rule = localizer.text("ui-rules-new");
+    let field = localizer.text("ui-label-assignment-id");
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let timeout = Duration::from_secs(10);
+    let window = wait_until(timeout, process_window).expect("the Rules window appears");
+    wait_until(timeout, || {
+        has_named_element(window, &new_rule).then_some(())
+    })
+    .expect("the New rule action appears");
+    assert!(invoke_named(window, &new_rule), "open the rule editor");
+    wait_until(timeout, || has_named_element(window, &field).then_some(()))
+        .expect("the application field appears");
+    let is_focused = || {
+        with_uia(window, |automation, _| {
+            // SAFETY: with_uia initializes COM for these read-only UI Automation queries.
+            unsafe {
+                let focused = automation.GetFocusedElement()?;
+                Ok(focused.CurrentControlType()? == UIA_EditControlTypeId
+                    && focused.CurrentName()? == field.as_str())
+            }
+        })
+        .unwrap_or(false)
+    };
+    assert!(
+        wait_until(timeout, || is_focused().then_some(())).is_some(),
+        "the application field receives keyboard focus when the editor opens"
+    );
+}
+
+type Pending = RefCell<Option<Box<dyn FnOnce(ClickPickOutcome)>>>;
+
+/// The session's picker, held by the owner thread: a pick stays pending until the test ends it.
+#[derive(Default)]
+struct FakePicker {
+    begun: Cell<u32>,
+    cancelled: Cell<u32>,
+    done: Pending,
+}
+
+impl WindowPicker for FakePicker {
+    fn begin(&self, done: Box<dyn FnOnce(ClickPickOutcome)>) -> Result<(), PickStartError> {
+        self.begun.set(self.begun.get() + 1);
+        *self.done.borrow_mut() = Some(done);
+        Ok(())
+    }
+
+    fn cancel(&self) {
+        self.cancelled.set(self.cancelled.get() + 1);
+        if let Some(done) = self.done.borrow_mut().take() {
+            done(ClickPickOutcome::Cancelled);
+        }
+    }
+}
+
+fn application_value(window: windows::Win32::Foundation::HWND, field: &str) -> Option<String> {
+    with_uia(window, |automation, root| {
+        // SAFETY: the element and its value pattern are read from the live UIA tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if element.CurrentName()? == field
+                    && element.CurrentControlType()? == UIA_EditControlTypeId
+                {
+                    return Ok(element
+                        .GetCurrentPattern(UIA_ValuePatternId)?
+                        .cast::<IUIAutomationValuePattern>()?
+                        .CurrentValue()?
+                        .display()
+                        .to_string());
+                }
+            }
+        }
+        Err(windows::core::Error::empty())
+    })
+}
+
+/// Pick by click goes through the application's picker on the owner thread: Pick calls `begin`
+/// once, a picked window fills the application and returns focus to it, a cancelled pick
+/// changes nothing, and closing the editor mid-pick cancels it without touching the field.
+#[test]
+fn pick_by_click_fills_the_application_and_returns_focus() {
+    let localizer = Localizer::with_locale("en");
+    let new_rule = localizer.text("ui-rules-new");
+    let field = localizer.text("ui-label-assignment-id");
+    let pick = localizer.text("ui-button-pick-by-click");
+    let waiting = localizer.text("ui-click-pick-waiting");
+    let cancelled_note = localizer.text("ui-click-pick-cancelled");
+    let picker = Rc::new(FakePicker::default());
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        Some(Rc::clone(&picker) as Rc<dyn WindowPicker>),
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let timeout = Duration::from_secs(20);
+    let window = wait_until(timeout, process_window).expect("the Rules window appears");
+    wait_until(timeout, || {
+        has_named_element(window, &new_rule).then_some(())
+    })
+    .expect("the New rule action appears");
+    assert!(invoke_named(window, &new_rule), "open the rule editor");
+    wait_until(timeout, || has_named_element(window, &pick).then_some(()))
+        .expect("the editor offers the pick by click");
+
+    assert!(invoke_named(window, &pick), "press Pick");
+    wait_until(timeout, || (picker.begun.get() == 1).then_some(()))
+        .expect("Pick reaches the application's picker once");
+    wait_until(timeout, || {
+        has_named_element(window, &waiting).then_some(())
+    })
+    .expect("the editor says it waits for the click");
+    assert_eq!(application_value(window, &field).as_deref(), Some(""));
+
+    let done = picker.done.borrow_mut().take().expect("a pending pick");
+    done(ClickPickOutcome::Picked(Box::new(common::window(
+        7, "notepad", 1,
+    ))));
+    wait_until(timeout, || {
+        (application_value(window, &field).as_deref() == Some("notepad")).then_some(())
+    })
+    .expect("the picked window fills the application field");
+    let focused = || {
+        with_uia(window, |automation, _| {
+            // SAFETY: with_uia initializes COM for these read-only UI Automation queries.
+            unsafe {
+                let focused = automation.GetFocusedElement()?;
+                Ok(focused.CurrentControlType()? == UIA_EditControlTypeId
+                    && focused.CurrentName()? == field.as_str())
+            }
+        })
+        .unwrap_or(false)
+    };
+    assert!(
+        wait_until(timeout, || focused().then_some(())).is_some(),
+        "a picked window returns focus to the application field"
+    );
+
+    assert!(invoke_named(window, &pick), "press Pick again");
+    wait_until(timeout, || (picker.begun.get() == 2).then_some(()))
+        .expect("the second Pick reaches the picker");
+    let done = picker.done.borrow_mut().take().expect("a pending pick");
+    done(ClickPickOutcome::Cancelled);
+    wait_until(timeout, || {
+        has_named_element(window, &cancelled_note).then_some(())
+    })
+    .expect("a cancelled pick says so");
+    assert_eq!(
+        application_value(window, &field).as_deref(),
+        Some("notepad"),
+        "a cancelled pick leaves the application as it was"
+    );
+}

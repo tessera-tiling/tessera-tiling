@@ -1,0 +1,12 @@
+# cargo-mutants for the scheduled mutation gate (.github/workflows/mutation.yml). It runs on the
+# pure crates only (tessera-core, tessera-i18n, tessera-settings,
+# tessera-config), under nextest: `cargo mutants --test-tool nextest -p <crate>`.
+# Missed mutants are a shrinking ratchet in .cargo/mutants-missed.txt (.github/scripts/mutants_ratchet.py).
+
+# Support crates and build scripts hold no behaviour the gate should judge.
+exclude_globs = ["crates/*-test-support/**", "**/build.rs"]
+
+# A mutant that loops or slows a test is caught by the timeout: three times the unmutated
+# baseline run, never below one minute.
+timeout_multiplier = 3.0
+minimum_test_timeout = 60.0

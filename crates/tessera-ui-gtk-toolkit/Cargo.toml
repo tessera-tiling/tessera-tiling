@@ -1,0 +1,41 @@
+[package]
+name = "tessera-ui-gtk-toolkit"
+description = "GTK 4 toolkit shared by the GTK and libadwaita providers: the preferences window, the HUD, the peers and the application runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The crate compiles to nothing off Linux (`#![cfg(target_os = "linux")]`), so every dependency is scoped to it.
+[target.'cfg(target_os = "linux")'.dependencies]
+tessera-settings = { workspace = true }
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+gtk4.workspace = true
+gdk4-x11.workspace = true
+# The StatusNotifierItem tray and the FreeDesktop notification `create_tray` and `create_notifier` use.
+tessera-ui-platform-freedesktop = { workspace = true }
+tracing.workspace = true
+tessera-ui = { workspace = true }
+tessera-ui-tables = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The root-grab regression test takes a key on the root window the way the daemon does.
+x11rb = { workspace = true }
+tempfile = { workspace = true }
+# The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-ui-test-support.workspace = true
+# Shared GTK test support, kept separate from the published GTK API.
+tessera-ui-linux-test-support.workspace = true
+# The AT-SPI tree probe reads the accessibility bus the way a screen reader does.
+zbus = { workspace = true }
+# The preview's step error.
+thiserror = { workspace = true }
+
+[[test]]
+name = "smoke_single_instance"
+test = false

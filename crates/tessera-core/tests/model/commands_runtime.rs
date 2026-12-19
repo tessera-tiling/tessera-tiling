@@ -1,0 +1,617 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::model::commands_support::apply_and_confirm as apply_command;
+use tessera_core::actions::CustomCommand;
+use tessera_core::commands::THROWN_WINDOW_RETURN_DELAY;
+use tessera_core::commands::{Command, Direction, Effect};
+use tessera_core::commands::{CoreError, ScreenTarget, WorkspaceTarget};
+use tessera_core::geometry::Rect;
+use tessera_core::layout::WindowId;
+use tessera_core::layout::{LayoutError, LayoutId};
+use tessera_core::model::{OutputId, Session, WorkspaceId};
+
+use crate::model::commands_support::{assert_atomic, assert_no_write};
+use crate::model::windows::window_on;
+
+fn state() -> Session {
+    let mut state = Session::default();
+    for output in 0..2 {
+        state.set_work_area(
+            OutputId::new(output),
+            Rect::new(output as i32 * 1000, 0, 1000, 800).unwrap(),
+        );
+    }
+    state.windows = (1..=4)
+        .map(|id| {
+            let w = window_on(id, OutputId::new(u32::from(id > 2)), WorkspaceId::new(0));
+            (w.id(), w)
+        })
+        .collect();
+    state
+        .record_focus(Some(WindowId::new(2)))
+        .expect("focus a known window");
+    state
+}
+
+#[test]
+fn focus_main_returns_to_secondary() {
+    let mut state = state();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+}
+
+#[test]
+fn circular_focus_without_focus_starts_at_first_window() {
+    let mut state = state();
+    state.record_focus(None).expect("focus a known window");
+    apply_command(&mut state, Command::Focus(Direction::Clockwise)).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(1)));
+}
+
+#[test]
+fn tiling_pause_and_window_limit_are_enforced_by_placement_policy() {
+    let mut state = state();
+    state.update_policy(|policy| policy.window_max_count = 1);
+    assert_eq!(
+        state.placements_for_output(OutputId::new(0)).unwrap().len(),
+        1
+    );
+    apply_command(&mut state, Command::DisableTiling).unwrap();
+    assert!(
+        state
+            .placements_for_output(OutputId::new(0))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        apply_command(&mut state, Command::ExpandMain)
+            .unwrap()
+            .iter()
+            .all(|effect| !matches!(effect, Effect::ApplyFrames { .. }))
+    );
+}
+
+#[test]
+fn new_windows_to_main_is_consumed_by_add_window() {
+    let mut state = state();
+    state.update_policy(|policy| policy.new_windows_to_main = true);
+    let mut window = state.window(WindowId::new(1)).unwrap().clone();
+    window.observed.id = WindowId::new(5);
+    apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(0))
+            .first()
+            .copied(),
+        Some(WindowId::new(5))
+    );
+}
+
+#[test]
+fn screen_focus_restores_history_and_empty_outputs_remain_navigable() {
+    let mut state = state();
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap();
+    apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(4)))).unwrap();
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Previous)).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(4)));
+    apply_command(&mut state, Command::RemoveWindow(WindowId::new(3))).unwrap();
+    apply_command(&mut state, Command::RemoveWindow(WindowId::new(4))).unwrap();
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Previous)).unwrap();
+    assert_eq!(
+        apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap(),
+        vec![Effect::FocusOutput {
+            output: OutputId::new(1)
+        }]
+    );
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+}
+
+#[test]
+fn screen_order_and_index_are_unambiguous() {
+    let mut state = state();
+    state.outputs.reverse();
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Index(0))).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(3)));
+    assert_atomic(
+        &mut state,
+        Command::FocusScreen(ScreenTarget::Index(2)),
+        CoreError::InvalidScreenIndex(2),
+    );
+}
+
+#[test]
+fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
+    let mut state = state();
+    state
+        .window_mut(WindowId::new(2))
+        .unwrap()
+        .model
+        .floating_by_user = Some(true);
+    let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
+    assert_eq!(
+        effects[0],
+        Effect::MoveWindowToOutput {
+            window: WindowId::new(2),
+            output: OutputId::new(1)
+        }
+    );
+    assert_eq!(
+        effects
+            .iter()
+            .filter(|effect| matches!(effect, Effect::MoveWindowToOutput { .. }))
+            .count(),
+        1,
+        "the throw must not emit the transfer twice"
+    );
+    assert_eq!(
+        effects
+            .iter()
+            .filter(|effect| matches!(effect, Effect::ApplyFrames { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(1))
+            .last()
+            .copied(),
+        Some(WindowId::new(2))
+    );
+    assert_eq!(
+        state.window(WindowId::new(2)).unwrap().output(),
+        OutputId::new(1)
+    );
+}
+
+#[test]
+fn throw_reflows_rollback_atomically_if_destination_geometry_fails() {
+    let mut state = state();
+    state.set_work_area(OutputId::new(1), Rect::new(1000, 0, 1, 1).unwrap());
+    assert_atomic(
+        &mut state,
+        Command::ThrowScreen(ScreenTarget::Next),
+        CoreError::Layout(LayoutError::DegenerateGeometry),
+    );
+}
+
+#[test]
+fn minimum_size_geometry_failure_during_reflow_rolls_back_state() {
+    let mut state = state();
+    state.update_policy(|policy| {
+        policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
+            width: 1200,
+            height: 900,
+        }
+    });
+    assert_atomic(
+        &mut state,
+        Command::ExpandMain,
+        CoreError::Layout(LayoutError::DegenerateGeometry),
+    );
+}
+
+#[test]
+fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
+    let mut state = state();
+    for (index, window) in state.windows.values_mut().enumerate() {
+        window.observed.frame = Some(Rect::new(20 + index as i32 * 30, 20, 200, 100).unwrap());
+    }
+    state.update_policy(|policy| {
+        policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
+            width: 1200,
+            height: 900,
+        }
+    });
+    let frames: Vec<_> = state
+        .windows
+        .values()
+        .map(|window| window.observed.frame)
+        .collect();
+
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Floating)).unwrap();
+    assert_eq!(state.shared_layout().layout, LayoutId::Floating);
+    for (window, frame) in state.windows.values().zip(frames) {
+        assert_eq!(window.observed.frame, frame);
+    }
+}
+
+#[test]
+fn throwing_without_follow_returns_to_source_after_the_upstream_delay() {
+    let mut state = state();
+    crate::model::commands_support::set_workspaces(&mut state, 2);
+    let effects =
+        apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
+    // The window always reaches the destination.
+    assert!(effects.contains(&Effect::SetWindowWorkspace {
+        window: WindowId::new(2),
+        workspace: WorkspaceId::new(1)
+    }));
+    // The active space follows the thrown window there, exactly as macOS does
+    // when a focused window moves to another space.
+    assert!(effects.contains(&Effect::ActivateWorkspace {
+        workspace: WorkspaceId::new(1)
+    }));
+    // The user is brought back to the source one second later.
+    assert!(effects.contains(&Effect::ActivateWorkspaceAfter {
+        workspace: WorkspaceId::new(0),
+        waiting_on: WorkspaceId::new(1),
+        delay: THROWN_WINDOW_RETURN_DELAY,
+    }));
+}
+
+#[test]
+fn throwing_with_follow_requests_destination() {
+    let mut state = state();
+    state.update_policy(|policy| policy.follow_space_thrown_windows = true);
+    crate::model::commands_support::set_workspaces(&mut state, 2);
+    let effects =
+        apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
+    assert!(effects.contains(&Effect::SetWindowWorkspace {
+        window: WindowId::new(2),
+        workspace: WorkspaceId::new(1)
+    }));
+    assert!(effects.contains(&Effect::ActivateWorkspace {
+        workspace: WorkspaceId::new(1)
+    }));
+    // The user stays where the window went: nothing is scheduled.
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }))
+    );
+}
+
+#[test]
+fn moving_to_a_monitor_follows_the_focus_only_when_the_flag_is_set() {
+    // (follow flag, window left focused afterwards)
+    for (follow, active) in [(false, 2), (true, 1)] {
+        let mut state = state();
+        state.update_policy(|policy| policy.follow_monitor_thrown_windows = follow);
+        let command = Command::MoveWindowToOutput {
+            window: WindowId::new(1),
+            output: OutputId::new(1),
+        };
+        let effects = apply_command(&mut state, command).unwrap();
+        let moved = effects
+            .iter()
+            .position(|effect| {
+                *effect
+                    == Effect::MoveWindowToOutput {
+                        window: WindowId::new(1),
+                        output: OutputId::new(1),
+                    }
+            })
+            .unwrap_or_else(|| panic!("follow={follow}: the window reaches the monitor"));
+        let focus = Effect::FocusWindow {
+            window: WindowId::new(1),
+        };
+        let focused = effects.iter().position(|effect| *effect == focus);
+        if follow {
+            let focused = focused.expect("focus follows the window");
+            assert!(moved < focused);
+        } else {
+            assert_eq!(
+                focused, None,
+                "follow=false must not focus the moved window"
+            );
+        }
+        assert_eq!(
+            state.active_window(),
+            Some(WindowId::new(active)),
+            "follow={follow}"
+        );
+    }
+}
+
+#[test]
+fn the_delayed_return_never_precedes_the_immediate_activation() {
+    let mut state = state();
+    crate::model::commands_support::set_workspaces(&mut state, 2);
+    let effects =
+        apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
+    let follow = effects
+        .iter()
+        .position(|effect| matches!(effect, Effect::ActivateWorkspace { .. }))
+        .expect("the active space follows the thrown window");
+    let back = effects
+        .iter()
+        .position(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }))
+        .expect("the user is brought back to the source");
+    assert!(follow < back, "the return must not cancel the follow");
+}
+
+#[test]
+fn workspace_throw_is_global_bounded_and_does_not_switch_workspace() {
+    let mut state = state();
+    assert_atomic(
+        &mut state,
+        Command::ThrowWorkspace(WorkspaceTarget::Right),
+        CoreError::WorkspaceTopologyUnavailable,
+    );
+    crate::model::commands_support::set_workspaces(&mut state, 2);
+    assert_eq!(
+        apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
+        vec![Effect::Noop]
+    );
+    let effects =
+        apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
+    assert_eq!(
+        effects[0],
+        Effect::SetWindowWorkspace {
+            window: WindowId::new(2),
+            workspace: WorkspaceId::new(1)
+        }
+    );
+    assert_eq!(state.workspace, WorkspaceId::new(0));
+    assert_eq!(state.active_window(), None);
+    assert_eq!(
+        state.window(WindowId::new(2)).unwrap().observed.membership,
+        tessera_core::observed::WindowMembership::One(WorkspaceId::new(1))
+    );
+    apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
+    assert_atomic(
+        &mut state,
+        Command::ThrowWorkspace(WorkspaceTarget::Index(2)),
+        CoreError::InvalidWorkspace(2),
+    );
+}
+
+#[test]
+fn transfers_respect_source_and_destination_scope_without_mutation() {
+    use tessera_core::model::TilingScope;
+    let mut state = state();
+    state.update_policy(|policy| policy.scope = TilingScope::Output(OutputId::new(0)));
+    assert_no_write(
+        &mut state,
+        Command::ThrowScreen(ScreenTarget::Next),
+        vec![Effect::LeaveUntouched {
+            output: OutputId::new(1),
+        }],
+    );
+    state.update_policy(|policy| policy.scope = TilingScope::Output(OutputId::new(1)));
+    assert_no_write(
+        &mut state,
+        Command::ThrowWorkspace(WorkspaceTarget::Right),
+        vec![Effect::LeaveUntouched {
+            output: OutputId::new(0),
+        }],
+    );
+}
+
+#[test]
+fn swap_main_remembers_previous_main_not_previous_focus() {
+    let mut state = state();
+    // The initial main has no previous main: do not guess a secondary window.
+    state
+        .record_focus(Some(WindowId::new(1)))
+        .expect("focus a known window");
+    assert_eq!(
+        apply_command(&mut state, Command::SwapMain).unwrap(),
+        vec![Effect::Noop]
+    );
+    apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(2)))).unwrap();
+    apply_command(&mut state, Command::SwapMain).unwrap();
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(0))
+            .first()
+            .copied(),
+        Some(WindowId::new(2))
+    );
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+    apply_command(&mut state, Command::SwapMain).unwrap();
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(0))
+            .first()
+            .copied(),
+        Some(WindowId::new(1))
+    );
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+}
+
+#[test]
+fn focus_memory_is_scoped_and_removed_windows_are_not_resurrected() {
+    let mut state = state();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    apply_command(&mut state, Command::RemoveWindow(WindowId::new(2))).unwrap();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(1)));
+    apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap();
+    apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(4)))).unwrap();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(4)));
+}
+
+#[test]
+fn runtime_toggles_and_forwarding_are_explicit_effects() {
+    let mut state = state();
+    assert_eq!(
+        apply_command(&mut state, Command::ToggleFocusFollowsMouse).unwrap(),
+        vec![Effect::SetFocusFollowsMouse { enabled: true }]
+    );
+    assert_eq!(
+        apply_command(&mut state, Command::ToggleFocusFollowsMouse).unwrap(),
+        vec![Effect::SetFocusFollowsMouse { enabled: false }]
+    );
+    apply_command(&mut state, Command::ToggleNewWindowsToMain).unwrap();
+    assert!(state.policy.new_windows_to_main);
+    assert_eq!(
+        apply_command(&mut state, Command::Relaunch).unwrap(),
+        vec![Effect::Relaunch]
+    );
+    assert_eq!(
+        apply_command(&mut state, Command::ReevaluateWindows).unwrap(),
+        vec![Effect::ReevaluateWindows]
+    );
+    for command in [
+        CustomCommand::Command1,
+        CustomCommand::Command2,
+        CustomCommand::Command3,
+        CustomCommand::Command4,
+    ] {
+        assert_eq!(
+            apply_command(&mut state, Command::CustomLayoutCommand(command)).unwrap(),
+            vec![Effect::ForwardToCustomLayout {
+                command: command.into(),
+                output: OutputId::new(0),
+                workspace: WorkspaceId::new(0)
+            }]
+        );
+    }
+}
+
+#[test]
+fn resize_step_is_configurable_validated_and_layout_options_survive_switching() {
+    let mut state = state();
+    state.set_resize_step(0.12).unwrap();
+    apply_command(&mut state, Command::ExpandMain).unwrap();
+    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    apply_command(&mut state, Command::ShrinkMain).unwrap();
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
+    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.0] {
+        assert_eq!(
+            state.set_resize_step(step),
+            Err(CoreError::InvalidResizeStep)
+        );
+        assert_eq!(state.policy.resize_step, 0.12);
+    }
+}
+
+#[test]
+fn workspace_layout_and_options_survive_round_trip() {
+    let mut state = state();
+    apply_command(&mut state, Command::ExpandMain).unwrap();
+    apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+    assert!((state.shared_layout().options.main_pane_ratio - 0.55).abs() < 1e-9);
+}
+
+#[test]
+fn navigation_still_works_while_tiling_is_paused() {
+    let mut state = state();
+    apply_command(&mut state, Command::DisableTiling).unwrap();
+    apply_command(&mut state, Command::FocusMain).unwrap();
+    apply_command(&mut state, Command::Focus(Direction::Clockwise)).unwrap();
+    assert_eq!(state.active_window(), Some(WindowId::new(2)));
+}
+
+#[test]
+fn previous_main_tracks_other_swap_commands_and_front_insertion() {
+    let mut state = state();
+    apply_command(&mut state, Command::Swap(Direction::Clockwise)).unwrap();
+    apply_command(&mut state, Command::SwapMain).unwrap();
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(0))
+            .first()
+            .copied(),
+        Some(WindowId::new(1))
+    );
+    state.update_policy(|policy| policy.new_windows_to_main = true);
+    let mut new_window = state.window(WindowId::new(1)).unwrap().clone();
+    new_window.observed.id = WindowId::new(5);
+    apply_command(&mut state, Command::AddWindow(Box::new(new_window))).unwrap();
+    apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(5)))).unwrap();
+    apply_command(&mut state, Command::SwapMain).unwrap();
+    assert_eq!(
+        state
+            .area_members(state.workspace, OutputId::new(0))
+            .first()
+            .copied(),
+        Some(WindowId::new(1))
+    );
+}
+
+#[test]
+fn independent_layout_memory_never_leaks_between_outputs() {
+    use tessera_core::model::ArrangementMode;
+    let mut state = state();
+    apply_command(
+        &mut state,
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    )
+    .unwrap();
+    apply_command(&mut state, Command::ExpandMain).unwrap();
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    apply_command(&mut state, Command::ShrinkMain).unwrap();
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
+    assert!(
+        (state
+            .output_layout(OutputId::new(0))
+            .unwrap()
+            .options
+            .main_pane_ratio
+            - 0.55)
+            .abs()
+            < 1e-9
+    );
+    assert_eq!(
+        state
+            .output_layout(OutputId::new(1))
+            .unwrap()
+            .options
+            .main_pane_ratio,
+        0.5
+    );
+}
+
+#[test]
+fn margins_on_negative_origin_outputs_survive_throw_and_layout_switch() {
+    use tessera_core::geometry::Insets;
+    use tessera_core::layout::WindowFrameMargins;
+    let mut state = state();
+    state.set_work_area(OutputId::new(1), Rect::new(-1201, -101, 1201, 901).unwrap());
+    let slot = state.layout_slot(None);
+    {
+        let mut options = state
+            .layouts()
+            .get(&slot)
+            .cloned()
+            .unwrap_or_default()
+            .options;
+        options.margins = Insets {
+            left: 11,
+            top: 3,
+            right: 17,
+            bottom: 5,
+        };
+        tessera_core::commands::apply_command(
+            &mut state,
+            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+        )
+        .unwrap();
+    }
+    state.update_policy(|policy| {
+        policy.window_frame_margins = WindowFrameMargins {
+            enabled: true,
+            smart: false,
+            size: 7,
+        }
+    });
+    apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
+    for layout in [
+        LayoutId::Tall,
+        LayoutId::Wide,
+        LayoutId::Bsp,
+        LayoutId::Maximized,
+    ] {
+        apply_command(&mut state, Command::SelectLayout(layout)).unwrap();
+        for placement in state.placements_for_output(OutputId::new(1)).unwrap() {
+            let area = state
+                .output_work_area(OutputId::new(1))
+                .unwrap()
+                .inset(state.shared_layout().options.margins)
+                .unwrap();
+            assert_eq!(area.intersection(placement.frame), Some(placement.frame));
+        }
+    }
+}

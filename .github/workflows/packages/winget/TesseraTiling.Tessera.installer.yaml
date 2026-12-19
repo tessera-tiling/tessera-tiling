@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+# Template. The .msi is not Authenticode-signed: SmartScreen may warn.
+PackageIdentifier: TesseraTiling.Tessera
+PackageVersion: @VERSION@
+InstallerType: wix
+Scope: machine
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/tessera-tiling/tessera-tiling/releases/download/@VERSION@/tessera-@VERSION@-windows-x86_64.msi
+  InstallerSha256: @MSI_X64_SHA256@
+- Architecture: arm64
+  InstallerUrl: https://github.com/tessera-tiling/tessera-tiling/releases/download/@VERSION@/tessera-@VERSION@-windows-aarch64.msi
+  InstallerSha256: @MSI_ARM64_SHA256@
+ManifestType: installer
+ManifestVersion: 1.12.0

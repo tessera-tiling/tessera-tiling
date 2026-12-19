@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! GtkScreenReaderAnnouncer: screen-reader announcements over AT-SPI that survive a session without an AT bus.
+
+use super::*;
+
+/// Type name of the context GTK falls back to when no backend is available.
+pub(super) const TEST_AT_CONTEXT: &str = "GtkTestATContext";
+
+thread_local! {
+    /// What was spoken, and from where, since the main loop last went idle.
+    static SPOKEN_THIS_TURN: std::cell::RefCell<Vec<(gtk4::Accessible, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// GTK 4 [`ScreenReaderAnnouncer`] targeting a [`gtk4::Accessible`] widget,
+/// skipping announcements when GTK falls back to `GtkTestATContext`.
+pub struct GtkScreenReaderAnnouncer {
+    pub(super) accessible: gtk4::Accessible,
+}
+
+impl GtkScreenReaderAnnouncer {
+    /// Creates an announcer targeting `accessible`.
+    #[must_use]
+    pub fn new(accessible: &impl IsA<gtk4::Accessible>) -> Self {
+        Self {
+            accessible: accessible.upcast_ref::<gtk4::Accessible>().clone(),
+        }
+    }
+}
+
+impl ScreenReaderAnnouncer for GtkScreenReaderAnnouncer {
+    fn announce(&self, text: &str, politeness: Live) {
+        if self.accessible.at_context().type_().name() == TEST_AT_CONTEXT {
+            return;
+        }
+        // A live note that changed and the page's answer can carry the same words in one
+        // turn of the main loop; a screen reader hears them once. The next turn speaks again.
+        let said = (self.accessible.clone(), text.to_owned());
+        if SPOKEN_THIS_TURN.with_borrow(|spoken| spoken.contains(&said)) {
+            return;
+        }
+        if SPOKEN_THIS_TURN.with_borrow_mut(|spoken| {
+            spoken.push(said);
+            spoken.len() == 1
+        }) {
+            glib::idle_add_local_once(|| SPOKEN_THIS_TURN.with_borrow_mut(Vec::clear));
+        }
+        let priority = match politeness {
+            Live::Polite => gtk4::AccessibleAnnouncementPriority::Medium,
+            Live::Assertive => gtk4::AccessibleAnnouncementPriority::High,
+        };
+        self.accessible.announce(text, priority);
+    }
+}
+
+/// A new press of the reader: what it says is spoken even when the last one said the same
+/// words and the main loop has not gone idle since.
+pub fn hear_anew() {
+    SPOKEN_THIS_TURN.with_borrow_mut(Vec::clear);
+}
+
+/// Tells a screen reader `text` politely, from `accessible`, unless the
+/// accessible's context cannot speak.
+pub fn announce(accessible: &impl IsA<gtk4::Accessible>, text: &str) {
+    GtkScreenReaderAnnouncer::new(accessible).announce(text, Live::Polite);
+}

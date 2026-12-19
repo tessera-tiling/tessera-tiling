@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Restoring a saved window session: windows already open are claimed, missing
+//! applications are launched, each window is moved one step at a time and counts
+//! as placed only once the observed state needs no further step.
+
+use std::path::Path;
+
+use crate::extensions::Feature;
+use tessera_backend::BackendOperation;
+use tessera_config::{self as session_files, SessionFileError};
+use tessera_core::observed::WindowTitle;
+use tessera_core::saved_session::{
+    Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport, RestoreRun,
+    SavedSession, SessionName, plan_entry,
+};
+
+use super::*;
+use crate::error::ErrorArg;
+
+/// Where sessions are saved, what launches missing applications, the restore in
+/// progress, if any, and the report of the last one that ended.
+pub(super) struct WindowSessions {
+    dir: Option<PathBuf>,
+    launcher: Rc<dyn Launcher>,
+    active: Option<ActiveRestore>,
+    last: Option<LastRestore>,
+}
+
+/// The last restore that ended: its session, the application of each entry and its report.
+struct LastRestore {
+    name: SessionName,
+    apps: Vec<String>,
+    report: RestoreReport,
+}
+
+impl WindowSessions {
+    pub(super) fn new(dir: Option<PathBuf>, launcher: Rc<dyn Launcher>) -> Self {
+        Self {
+            dir,
+            launcher,
+            active: None,
+            last: None,
+        }
+    }
+}
+
+struct ActiveRestore {
+    name: SessionName,
+    started: Instant,
+    run: RestoreRun,
+    /// Per entry being placed: the outcome its first plan promised, and the step
+    /// last sent for it, which is not sent again while the observation catches up.
+    placing: BTreeMap<usize, (RestoreOutcome, Option<PlacementStep>)>,
+}
+
+impl App {
+    /// Saves the current session as `name` in `dir`; an existing session is replaced
+    /// only with `replace`.
+    pub fn save_window_session(
+        &self,
+        dir: &Path,
+        name: SessionName,
+        replace: bool,
+        saved_at_unix: u64,
+    ) -> Result<(), AppError> {
+        self.require(Feature::WINDOW_SESSIONS)?;
+        if !replace && session_files::session_path(dir, &name).exists() {
+            return Err(session_error(SessionFileError::Exists(dir.into()), &name));
+        }
+        let saved = SavedSession::capture(&self.state, name, saved_at_unix, self.workspace_moves());
+        session_files::write_session(dir, &saved).map_err(|error| session_error(error, &saved.name))
+    }
+
+    /// Reads the session `name` from `dir` and starts restoring it.
+    pub fn restore_window_session(
+        &mut self,
+        dir: &Path,
+        name: &SessionName,
+        launcher: &dyn Launcher,
+        launch: bool,
+    ) -> Result<(), AppError> {
+        self.require(Feature::WINDOW_SESSIONS)?;
+        let saved =
+            session_files::read_session(dir, name).map_err(|error| session_error(error, name))?;
+        self.start_restore(saved, launcher, launch)
+    }
+
+    pub fn rename_window_session(
+        &self,
+        dir: &Path,
+        from: &SessionName,
+        to: &SessionName,
+    ) -> Result<(), AppError> {
+        self.require(Feature::WINDOW_SESSIONS)?;
+        session_files::rename_session(dir, from, to).map_err(|error| match error {
+            SessionFileError::Exists(_) => session_error(error, to),
+            error => session_error(error, from),
+        })
+    }
+
+    /// Deletes the session `name`; free, so a user without Pro can clean up.
+    pub fn delete_window_session(
+        &self,
+        dir: &Path,
+        name: &SessionName,
+        force: bool,
+    ) -> Result<(), AppError> {
+        session_files::delete_session(dir, name, force).map_err(|error| session_error(error, name))
+    }
+
+    /// Starts restoring `saved`. Windows already open are placed; with `launch`, the
+    /// applications of the other entries are launched through `launcher` and their
+    /// windows placed once they appear. Only one restore runs at a time.
+    pub fn start_restore(
+        &mut self,
+        saved: SavedSession,
+        launcher: &dyn Launcher,
+        launch: bool,
+    ) -> Result<(), AppError> {
+        if self.window_sessions.active.is_some() {
+            return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
+        }
+        let mut restore = ActiveRestore {
+            name: saved.name,
+            started: self.clock.now(),
+            run: RestoreRun::new(saved.entries),
+            placing: BTreeMap::new(),
+        };
+        let windows = self.open_windows(&restore.run);
+        restore.run.claim(&windows);
+        for app in restore.run.unmatched_apps() {
+            let launched = launch
+                && match launcher.resolve(&app) {
+                    Resolution::Launchable(handle) => launcher.launch(&handle).is_ok(),
+                    Resolution::NotFound | Resolution::Unsupported => false,
+                };
+            if launched {
+                restore.run.launched(&app, Duration::ZERO);
+            } else {
+                restore
+                    .run
+                    .launch_failed(&app, RestoreOutcome::NotLaunchable);
+            }
+        }
+        self.window_sessions.active = Some(restore);
+        self.advance_restore();
+        Ok(())
+    }
+
+    /// Ends the restore in progress: what is still pending fails with `error-pro-required`,
+    /// windows already placed stay where they are.
+    pub(super) fn cancel_restore(&mut self) {
+        let Some(restore) = self.window_sessions.active.as_mut() else {
+            return;
+        };
+        restore.run.cancel(RestoreOutcome::Failed {
+            error: tessera_i18n::ids::ERROR_PRO_REQUIRED.as_str().to_owned(),
+        });
+        self.advance_restore();
+    }
+
+    /// The sessions folder this session started with.
+    pub fn sessions_dir(&self) -> Result<&Path, AppError> {
+        self.window_sessions
+            .dir
+            .as_deref()
+            .ok_or_else(|| AppError::new(tessera_i18n::ids::ERROR_APP_PLATFORM_UNSUPPORTED))
+    }
+
+    /// The launcher this session started with.
+    pub fn session_launcher(&self) -> Rc<dyn Launcher> {
+        Rc::clone(&self.window_sessions.launcher)
+    }
+
+    /// The saved sessions, each with its time and entry count or the error that kept it
+    /// unread, and whether a restore runs.
+    pub(crate) fn window_sessions_report(&self) -> Result<serde_json::Value, AppError> {
+        let dir = self.sessions_dir()?;
+        // Only the folder itself can fail here: it is unreadable and left as it is.
+        let listed = session_files::list_sessions(dir).map_err(|_| {
+            AppError::with_args(
+                tessera_i18n::ids::ERROR_SESSION_CORRUPT,
+                vec![("path", ErrorArg::Text(dir.display().to_string()))],
+            )
+        })?;
+        let sessions: Vec<_> = listed
+            .into_iter()
+            .map(|(name, read)| match read {
+                Ok(saved) => serde_json::json!({
+                    "name": name.as_str(),
+                    "saved_at_unix": saved.saved_at_unix,
+                    "entries": saved.entries.len(),
+                    "apps": saved.entries.iter().map(|entry| entry.app.value.as_str()).collect::<Vec<_>>(),
+                }),
+                Err(error) => {
+                    let error = session_error(error, &name);
+                    serde_json::json!({
+                        "name": name.as_str(),
+                        "error": error.to_string(),
+                        "error_id": error.message_id().as_str(),
+                    })
+                }
+            })
+            .collect();
+        Ok(serde_json::json!({
+            "sessions": sessions,
+            "restoring": self.restore_in_progress(),
+            "report": self.window_sessions.last.as_ref().map(|last| serde_json::json!({
+                "name": last.name.as_str(),
+                "complete": last.report.is_complete(),
+                "entries": last.apps.iter().zip(&last.report.outcomes).map(|(app, outcome)| {
+                    let mut entry = serde_json::json!(outcome);
+                    entry["app"] = serde_json::json!(app);
+                    entry
+                }).collect::<Vec<_>>(),
+            })),
+        }))
+    }
+
+    /// The sessions that read, whether a restore runs and the last one that ended; `None`
+    /// where sessions have no folder.
+    pub(crate) fn window_session_facts(&self) -> Option<crate::extensions::WindowSessionFacts> {
+        let dir = self.sessions_dir().ok()?;
+        Some(crate::extensions::WindowSessionFacts {
+            saved: session_files::list_sessions(dir)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(_, read)| read.ok())
+                .collect(),
+            restoring: self.restore_in_progress(),
+            last_restore: self.window_sessions.last.as_ref().map(|last| {
+                (
+                    last.name.as_str().to_owned(),
+                    last.apps
+                        .iter()
+                        .cloned()
+                        .zip(last.report.outcomes.iter().cloned())
+                        .collect(),
+                )
+            }),
+        })
+    }
+
+    pub fn restore_in_progress(&self) -> bool {
+        self.window_sessions.active.is_some()
+    }
+
+    /// The report of the last restore that ended.
+    pub fn last_restore_report(&self) -> Option<&RestoreReport> {
+        self.window_sessions.last.as_ref().map(|last| &last.report)
+    }
+
+    /// When the restore in progress gives up on what it still waits for.
+    pub(super) fn restore_deadline(&self) -> Option<Instant> {
+        let restore = self.window_sessions.active.as_ref()?;
+        Some(restore.started + restore.run.next_deadline()?)
+    }
+
+    /// Claims the windows that appeared, sends each window being placed its next
+    /// step, confirms the ones in place, and ends the restore once every entry has
+    /// its outcome.
+    pub(super) fn advance_restore(&mut self) {
+        let Some(mut restore) = self.window_sessions.active.take() else {
+            return;
+        };
+        let windows = self.open_windows(&restore.run);
+        restore.run.claim(&windows);
+        let workspace_moves = self.workspace_moves();
+        for (index, window) in restore.run.placing() {
+            // A window that closed is left to the timeout.
+            let Some(observed) = self.state.windows.get(&window) else {
+                continue;
+            };
+            let plan = plan_entry(
+                &restore.run.entries()[index],
+                observed,
+                &self.state,
+                workspace_moves,
+            );
+            let next = plan
+                .steps
+                .into_iter()
+                .find(|step| !matches!(step, PlacementStep::SlotOrder(order) if self.slot_holder(window, *order).is_none()));
+            let (promised, sent) = restore.placing.entry(index).or_insert((plan.outcome, None));
+            match next {
+                None => restore.run.confirm(index, promised.clone()),
+                Some(step) if sent.as_ref() == Some(&step) => {}
+                Some(step) => {
+                    if let Err(error) = self.place(window, &step) {
+                        restore.run.confirm(index, RestoreOutcome::Failed { error });
+                    }
+                    *sent = Some(step);
+                }
+            }
+        }
+        restore
+            .run
+            .expire(self.clock.now().saturating_duration_since(restore.started));
+        let Some(report) = restore.run.report() else {
+            self.window_sessions.active = Some(restore);
+            return;
+        };
+        self.window_sessions.last = Some(LastRestore {
+            name: restore.name.clone(),
+            apps: restore
+                .run
+                .entries()
+                .iter()
+                .map(|entry| entry.app.value.clone())
+                .collect(),
+            report,
+        });
+        let text = self.localizer.text_with_pairs(
+            tessera_i18n::ids::UI_WINDOW_SESSIONS_RESTORED,
+            &[("name", restore.name.as_str().to_owned())],
+        );
+        self.push_feedback(text);
+    }
+
+    /// The windows a restore may claim, with the titles only when an entry asks for one.
+    fn open_windows(&self, run: &RestoreRun) -> Vec<OpenWindow> {
+        let titles = run
+            .entries()
+            .iter()
+            .any(|entry| entry.title_pattern.is_some());
+        self.state
+            .windows
+            .values()
+            .map(|window| OpenWindow {
+                id: window.id(),
+                // The session keeps no stacking order: ties go to the lowest window id.
+                stacking: 0,
+                identity: window.application_identity(),
+                title: titles
+                    .then(|| self.backend.window_metadata(window.id()).ok().flatten())
+                    .flatten()
+                    .map(|metadata| WindowTitle::new(metadata.title)),
+            })
+            .collect()
+    }
+
+    fn workspace_moves(&self) -> bool {
+        let capabilities = self.backend.capabilities();
+        capabilities.is_available(BackendOperation::WorkspaceEnumerate)
+            && capabilities.is_available(BackendOperation::WindowWorkspaceMove)
+    }
+
+    /// The tiled window `window` swaps with to take position `order` of its area, the
+    /// last one when the area has fewer; `None` when `window` already holds it.
+    fn slot_holder(&self, window: WindowId, order: u16) -> Option<WindowId> {
+        let observed = self.state.windows.get(&window)?;
+        let workspace = observed
+            .observed
+            .membership
+            .workspace_or(self.state.workspace);
+        let tiled: Vec<WindowId> =
+            self.state
+                .area_members(workspace, observed.output())
+                .into_iter()
+                .filter(|id| {
+                    self.state.windows.get(id).is_some_and(|window| {
+                        !window.is_floating() && window.placement().is_tiled()
+                    })
+                })
+                .collect();
+        let holder = *tiled.get(usize::from(order)).or(tiled.last())?;
+        (holder != window).then_some(holder)
+    }
+
+    /// Sends one placement step; the error is the message id of the reason it failed.
+    fn place(&mut self, window: WindowId, step: &PlacementStep) -> Result<(), String> {
+        let unsupported = || {
+            tessera_i18n::ids::ERROR_APP_COMMAND_UNSUPPORTED
+                .as_str()
+                .to_owned()
+        };
+        let command = match *step {
+            PlacementStep::MoveToOutput(output) => Command::MoveWindowToOutput { window, output },
+            PlacementStep::MoveToWorkspace(workspace) => {
+                Command::MoveWindowToWorkspace { window, workspace }
+            }
+            PlacementStep::SetFloating(floating) => Command::SetWindowFloating { window, floating },
+            PlacementStep::SlotOrder(order) => match self.slot_holder(window, order) {
+                Some(right) => Command::SwapWindows {
+                    left: window,
+                    right,
+                },
+                None => return Ok(()),
+            },
+            PlacementStep::SetState(wanted) => {
+                let observed = self.state.windows.get(&window).ok_or_else(unsupported)?;
+                // No command maximizes or fullscreens a window.
+                if wanted.platform_state_differs(observed) {
+                    return Err(unsupported());
+                }
+                Command::SetWindowSticky {
+                    window,
+                    sticky: wanted.sticky,
+                }
+            }
+            PlacementStep::Frame(target) => {
+                let sent = match self
+                    .backend
+                    .geometry_submit()
+                    .and_then(|facet| facet.submit(window, target))
+                {
+                    Ok(()) => true,
+                    Err(BackendError::UnsupportedOperation { .. }) => self
+                        .backend
+                        .geometry_request()
+                        .and_then(|facet| facet.request(window, target))
+                        .is_ok(),
+                    Err(_) => false,
+                };
+                return if sent { Ok(()) } else { Err(unsupported()) };
+            }
+        };
+        self.execute(command)
+            .map_err(|error| error.message_id().as_str().to_owned())
+    }
+}
+
+/// The catalog error of a session file failure; `name` names the session it concerns.
+fn session_error(error: SessionFileError, name: &SessionName) -> AppError {
+    use tessera_i18n::ids;
+    let named =
+        |id| AppError::with_args(id, vec![("name", ErrorArg::Text(name.as_str().to_owned()))]);
+    let at = |id, path: PathBuf| {
+        AppError::with_args(
+            id,
+            vec![("path", ErrorArg::Text(path.display().to_string()))],
+        )
+    };
+    match error {
+        SessionFileError::NotFound(_) => named(ids::ERROR_SESSION_NOT_FOUND),
+        SessionFileError::Exists(_) => named(ids::ERROR_SESSION_EXISTS),
+        SessionFileError::Corrupt(path) => at(ids::ERROR_SESSION_CORRUPT, path),
+        SessionFileError::Version { path, .. } => at(ids::ERROR_SESSION_VERSION, path),
+        SessionFileError::TooLarge(path) => at(ids::ERROR_SESSION_TOO_LARGE, path),
+        SessionFileError::Io { path, .. } => at(ids::ERROR_SESSION_WRITE, path),
+    }
+}

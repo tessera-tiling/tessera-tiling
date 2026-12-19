@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The logical value of every drawn token lives once, in `DrawnValues`. The diagram and
+//! preview geometry stay literals; the preview and picture colours derive from theme roles,
+//! the HUD reads its constants, and the brand tokens stay for the icon only.
+
+use tessera_core::geometry::Rect;
+use tessera_ui::Design;
+use tessera_ui::brand::{DARK, LIGHT};
+use tessera_ui::hud::HUD_CARD;
+use tessera_ui::preferences::diagram::LineEnds;
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::component::Level;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::names::{Color, ColorSpec};
+use tessera_ui::wcag::contrast_ratio;
+
+const TEXT_CONTRAST: f64 = 4.5;
+
+fn channels(color: PreviewColor) -> [f64; 3] {
+    [color.0, color.1, color.2].map(f64::from)
+}
+
+fn assert_readable(text: PreviewColor, background: PreviewColor, what: &str) {
+    let ratio = contrast_ratio(channels(text), channels(background));
+    assert!(ratio >= TEXT_CONTRAST, "{what}: {ratio:.2}");
+}
+
+#[test]
+fn the_default_holds_the_drawn_literals() {
+    let values = DrawnValues::DEFAULT;
+    assert_eq!(values.card.padding_inline, 16);
+    assert_eq!(values.hud, HUD_CARD);
+    assert_eq!(values.diagram.width, 72);
+    assert_eq!(values.diagram.height, 48);
+    assert_eq!(values.diagram.frame_radius, 3.0);
+    assert_eq!(values.diagram.stroke, 1.6);
+    assert_eq!(values.diagram.dash, 3.0);
+    // `.diagram svg`: `stroke-linecap: round; stroke-linejoin: round`.
+    assert_eq!(values.diagram.line_ends, LineEnds::Round);
+    let area = Rect::new(0, 0, 160, 100).expect("a non-empty area");
+    assert_eq!(values.preview.area, area);
+    assert_eq!(values.preview.canvas_padding, 3.5);
+    assert_eq!(values.preview.canvas_radius, 5.0);
+    assert_eq!(values.preview.window_gap, 2.0);
+    assert_eq!(values.preview.window_radius, 2.5);
+    assert_eq!(values.preview.window_stroke, 0.75);
+    assert_eq!(values.tray_thumbnail, area);
+}
+
+#[test]
+fn the_preview_palettes_keep_the_colours_the_roles_resolve() {
+    let values = DrawnValues::DEFAULT;
+    for (scheme, dark) in [(values.dark, true), (values.light, false)] {
+        let role = |color: Color| {
+            let [red, green, blue] = color.srgb(dark);
+            PreviewColor(red, green, blue)
+        };
+        let palette = scheme.preview;
+        assert_eq!(palette.canvas, role(Color::WindowBackground));
+        assert_eq!(palette.canvas_stroke, role(Color::Separator));
+        assert_eq!(palette.accent.fill, role(Color::Accent));
+        assert_eq!(palette.accent.stroke, role(Color::Accent));
+        assert_eq!(palette.accent.dots, role(Color::OnAccent));
+        assert_eq!(palette.window.stroke, role(Color::Accent));
+        assert_eq!(palette.window.dots, role(Color::Accent));
+    }
+}
+
+#[test]
+fn drawn_blocks_hold_roles_not_hex() {
+    let values = DrawnValues::DEFAULT;
+    for (scheme, dark) in [(values.dark, true), (values.light, false)] {
+        let role = |color: Color| {
+            let [red, green, blue] = color.srgb(dark);
+            PreviewColor(red, green, blue)
+        };
+        // The dark and light palettes, the rule fills and the toast pills name roles.
+        assert_eq!(scheme.preview.accent.fill, role(Color::Accent));
+        assert_eq!(scheme.preview.canvas, role(Color::WindowBackground));
+        assert_eq!(scheme.toast.background, ColorSpec::role(Color::ToastFill));
+        assert_eq!(
+            scheme.toast.error_background,
+            ColorSpec::role(Color::ToastErrorFill)
+        );
+        assert_eq!(scheme.field, ColorSpec::role(Color::Field));
+        assert_eq!(scheme.inset_fill, ColorSpec::role(Color::Inset));
+        assert_eq!(scheme.page, Some(ColorSpec::role(Color::WindowBackground)));
+        // The picture backdrop and outline follow roles too.
+        assert_eq!(scheme.picture.outline, role(Color::Separator));
+        assert_eq!(scheme.picture.bar, role(Color::SecondaryText));
+    }
+}
+
+#[test]
+fn field_and_inset_are_roles_with_the_prototype_mix() {
+    let values = DrawnValues::DEFAULT;
+    for scheme in [values.dark, values.light] {
+        // The field the reader types in and the inset well name their roles; the prototype
+        // blend lives in the role the provider resolves, not in a literal here.
+        assert_eq!(scheme.field, ColorSpec::role(Color::Field));
+        assert_eq!(scheme.inset_fill, ColorSpec::role(Color::Inset));
+    }
+}
+
+#[test]
+fn the_brand_pairs_are_readable_in_both_schemes() {
+    for (tokens, name) in [(DARK, "dark"), (LIGHT, "light")] {
+        assert_readable(tokens.ink, tokens.brand, &format!("{name} brand ink"));
+        assert_readable(tokens.brand, tokens.soft, &format!("{name} brand on soft"));
+    }
+}
+
+#[test]
+fn the_toast_is_the_overlay_in_both_schemes() {
+    let values = DrawnValues::DEFAULT;
+    for scheme in [values.dark, values.light] {
+        let overlay = ColorSpec::role(Color::ToastFill);
+        assert_eq!(scheme.toast.background, overlay);
+        assert_eq!(
+            scheme.toast.error_background,
+            ColorSpec::role(Color::ToastErrorFill)
+        );
+        assert_eq!(scheme.toast.text, ColorSpec::role(Color::OnOverlay));
+        // The fill follows the level the node carries; the rule lives in the core.
+        assert_eq!(scheme.toast_fill(Level::Info), scheme.toast.background);
+        assert_eq!(
+            scheme.toast_fill(Level::Failure),
+            scheme.toast.error_background
+        );
+    }
+}
+
+#[test]
+fn the_card_and_the_toast_keep_their_corners_round() {
+    let values = DrawnValues::DEFAULT;
+    assert!(values.toast.pill_radius > values.card.radius);
+    assert!(values.card.radius > values.chip.radius);
+    assert!(values.card.border_width > 0);
+}
+/// The constants a preview painter used to keep for itself: the windows of the spacing picture,
+/// the stroke of the ring of the screen frame and the colour of a floating window's shadow.
+#[test]
+fn the_preview_painter_constants_are_declared_once() {
+    let values = DrawnValues::DEFAULT;
+    assert_eq!(values.preview.spacing_windows, 3);
+    assert_eq!(
+        tessera_ui::preview::spacing_rects(None, tessera_ui::preferences::Margins::default()).len()
+            as u64,
+        values.preview.spacing_windows,
+        "the picture of the spacing arranges the declared count"
+    );
+    assert_eq!(values.screen.ring_stroke, 1.0);
+    assert_eq!(values.thumbnail.shadow_color, PreviewColor(0, 0, 0));
+}
+
+#[test]
+fn the_menu_thumbnail_is_a_smaller_translucent_copy_of_the_picture() {
+    let values = DrawnValues::DEFAULT;
+    let menu = values.menu;
+    assert!(menu.backdrop_alpha > 0.0 && menu.backdrop_alpha < 1.0);
+    assert!(menu.tile_radius < values.picture.small.radius);
+    assert!(menu.badge_text_size < values.picture.badge.text);
+}
+
+#[test]
+fn the_page_and_the_card_are_roles_in_both_schemes() {
+    let values = DrawnValues::DEFAULT;
+    for scheme in [values.dark, values.light] {
+        assert_eq!(scheme.page, Some(ColorSpec::role(Color::WindowBackground)));
+    }
+    assert_eq!(values.card.fill.dark, ColorSpec::role(Color::Card));
+    assert_eq!(values.card.fill.light, ColorSpec::role(Color::Card));
+}
+
+#[test]
+fn the_xfce_toast_is_the_osd_fill_at_four_fifths_in_both_schemes() {
+    let values = DrawnValues::for_design(Design::Xfce);
+    for scheme in [values.dark, values.light] {
+        assert_eq!(
+            scheme.toast_fill(Level::Info),
+            ColorSpec::role(Color::ToastOsdFill).alpha(80)
+        );
+        assert_eq!(
+            scheme.toast_fill(Level::Failure),
+            ColorSpec::role(Color::ToastErrorFill).alpha(80)
+        );
+    }
+    assert_eq!(values.toast.pill_radius, 5);
+}

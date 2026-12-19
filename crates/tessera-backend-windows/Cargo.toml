@@ -1,0 +1,64 @@
+[package]
+name = "tessera-backend-windows"
+description = "Windows Win32/User32/DWM backend adapter for Tessera."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tessera-backend = { workspace = true }
+tessera-core = { workspace = true }
+thiserror = { workspace = true }
+
+# The real `Win32Client` (`src/system.rs`) calls these bindings; nothing else needs them.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Devices_Display",
+  "Foundation",
+  "Wdk_System_SystemServices",
+  "Win32_Devices_Display",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+# The deterministic `Win32Client` double, for tests only; no shipped target enables it.
+test-doubles = []
+
+[dev-dependencies]
+tessera-backend-windows = { workspace = true, features = ["test-doubles"] }
+tessera-backend-test-support.workspace = true
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "windows_behavior"
+path = "tests/windows_behavior.rs"
+
+[[test]]
+name = "smoke_windows"
+path = "tests/smoke_windows.rs"
+
+[[test]]
+name = "smoke_windows_desktop"
+path = "tests/smoke_windows_desktop.rs"

@@ -1,0 +1,20 @@
+[package]
+name = "tessera-ui-plugin-iced"
+description = "The iced UI provider as a run-time plugin (libtessera_ui_plugin_iced.so), loaded through tessera-ui's plugin ABI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# `cdylib` only: no crate depends on this one, and Cargo builds every crate type of a
+# dependency (rust-lang/cargo#11232).
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tessera-ui = { workspace = true }
+tessera-ui-iced = { workspace = true }

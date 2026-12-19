@@ -1,0 +1,57 @@
+name: Set up the pinned Rust toolchain
+description: Installs the project's pinned Rust toolchain and restores the cargo cache.
+
+inputs:
+  targets:
+    description: Comma-separated extra compilation targets.
+    required: false
+    default: ""
+  components:
+    description: Comma-separated toolchain components.
+    required: false
+    default: rustfmt, clippy
+  cache:
+    description: Restore the cargo cache ("false" when the job keys its own).
+    required: false
+    default: "true"
+
+  sccache:
+    description: Cache compiled crates in the GitHub cache with sccache ("false" for release and package builds, which must stay reproducible).
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned Rust toolchain
+      id: pin
+      shell: bash
+      # rust-toolchain.toml is the only place the version lives.
+      run: echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+    - name: Install the pinned Rust toolchain
+      uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # The Rust version is the `toolchain` input below.
+      with:
+        toolchain: ${{ steps.pin.outputs.channel }}
+        targets: ${{ inputs.targets }}
+        components: ${{ inputs.components }}
+
+    - name: Cache cargo artifacts
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        # Only main writes the cache: pull requests and Dependabot branches read it, so they
+        # cannot evict it from the repository's cache quota.
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        cache-on-failure: true
+
+    - name: Install sccache
+      if: inputs.sccache == 'true'
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+
+    - name: Route rustc through sccache
+      if: inputs.sccache == 'true'
+      shell: bash
+      run: |
+        echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
+        echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV" # zizmor: ignore[github-env]

@@ -1,0 +1,51 @@
+# crates/tessera-ui/src/toolkit
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+The neutral node model of every surface: a tree of nodes with stable ids, kinds, roles and catalog text references, the pure layout resolver, the closed set of semantic names, the single logical value of every drawn token, and the factory and peer contract a provider library implements. Pure data; no toolkit, no platform branch.
+
+## Key Files
+| File | Description |
+|---|---|
+| `component.rs` | `Tree`, `TreeNode`, `NodeKind`, `Role`, `Level`, `Look` |
+| `id.rs` | `NodeId`, `Surface`: surface, semantic path and domain key, never a list position |
+| `layout.rs` | `LayoutSpec`, `Frame`, `Rect`, the pure resolver from structure and native values to frames |
+| `names.rs` | Closed semantic names: `Spacing`, `ControlSize`, `Text`, `Color` |
+| `drawn.rs` | `DrawnValues` and the value of every drawn-content token |
+| `design_values.rs`, `paint.rs`, `app_glyph.rs` | Product design values, vector painting contract and painters, application glyph names |
+| `factory.rs`, `peers.rs`, `realize.rs`, `diff.rs`, `profile.rs` | `ToolkitFactory`, `ScreenReaderAnnouncer`, `Peer`/`WindowPeer`/`ListPeer`, `Realizer`, `diff` by node id, `Profile` |
+| `event.rs`, `input.rs`, `recorder.rs`, `fold.rs`, `appearance.rs` | Neutral `UiEvent`, `control_change`, shortcut capture state machine, `FoldState`, appearance classification |
+| `hud.rs`, `tray.rs` | The surfaces that are not a Preferences page, each declared once as a tree: `hud(&HudNotice)` and `HudParts` (the layout thumbnail, then the lines that say it); `tray_menu`, `notification`, `notification_of`. Pinned by `tests/snapshots/` (`surfaces_hud__*`, `surfaces_tray__*`) |
+| `native_exceptions.rs`, `reference.rs` | The closed E1 to E5 list with `PEER_TOLERANCE_CEILING`; reference trees (one node of every `NodeKind`) |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `component/` | `kinds.rs`, `text.rs`, `preview.rs`, `look.rs`, `node.rs` (`TreeNode`), `tree.rs` (`Tree`) |
+| `drawn/` | Value types (`widgets.rs`, `page_values.rs`, `scheme.rs`, `palette.rs`) and one `DrawnValues` constant per design (`default.rs`, `macos.rs`, `gnome.rs`, `windows.rs`, `kde.rs`, `xfce.rs`) |
+| `factory/` | `resolved.rs` (`ResolvedNode`, `Position`, `Ground`) and `equality.rs` (its `PartialEq`) |
+| `layout/` | Resolver parts (`frame.rs`, `grid.rs`, `flow.rs`, `types.rs`, `anchor.rs`, `spec.rs`, `measure.rs`, `solver.rs` + `solver/`) and its unit tests (see `layout/AGENTS.md`) |
+| `names/` | `spacing.rs`, `text.rs`, `color.rs`, `measure.rs` |
+| `paint/` | `primitives.rs`, `previews.rs`, `diagrams.rs`, `display_list.rs` |
+
+## For AI Agents
+
+### Working In This Directory
+The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
+- A new visual value is a semantic name or a `DrawnValues` field here first; every provider table then gets its native entry in the same change. A new colour role goes in `Color` and `Color::ALL`.
+- Only the closed E1 to E5 list may stay in a library; `PEER_TOLERANCE_CEILING` only falls.
+- `layout.rs` and `drawn.rs` are large; add a focused module rather than growing them.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-ui --test toolkit_layout --test toolkit_factory --test toolkit_model --test toolkit_names --test toolkit_diff --test toolkit_input --test toolkit_profile --test native_exceptions --test drawn_tokens --test color_roles`.
+
+## Dependencies
+
+### Internal
+`tessera-core`, `tessera-i18n`, `crate::preferences`, `crate::view_model`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

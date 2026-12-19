@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::rc::Rc;
+
+use accesskit::{Action, Node, NodeId, Rect, Role, Toggled};
+use strum::IntoEnumIterator;
+use tessera_i18n::Localizer;
+use tessera_ui::toolkit::component::{
+    Look, NodeKind, NodeState, Role as CoreRole, TextRef, TreeNode,
+};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+use tessera_ui::toolkit::id::{NodeId as CoreId, Surface};
+use tessera_ui::toolkit::layout::Rect as Frame;
+use tessera_ui::toolkit::peers::Peer;
+use tessera_ui_test_support::{assert_eq, assert_ne};
+
+use super::{ROOT, input, node_id, tree};
+use crate::input::IcedInput;
+use crate::mirror::{IcedPeer, MirrorStore};
+use crate::surface_draw::{Item, Msg, Widget, plan};
+
+const FRAME: Frame = Frame {
+    x: 4,
+    y: 8,
+    width: 120,
+    height: 32,
+};
+
+fn put(store: &MirrorStore, node: &TreeNode) {
+    let resolved = ResolvedNode::of(
+        node,
+        None,
+        0,
+        Position::Frame(FRAME),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut peer = IcedPeer::new(&resolved, store);
+    peer.update(&resolved);
+}
+
+fn root() -> CoreId {
+    CoreId::root(Surface::Preferences)
+}
+
+/// The painted items of the preferences surface for `nodes`.
+fn items(nodes: &[TreeNode]) -> Vec<Item> {
+    let store = MirrorStore::new();
+    for node in nodes {
+        put(&store, node);
+    }
+    plan(&store, Surface::Preferences)
+}
+
+fn node<'a>(update: &'a accesskit::TreeUpdate, id: &CoreId) -> &'a Node {
+    let id = node_id(id);
+    &update
+        .nodes
+        .iter()
+        .find(|(node, _)| *node == id)
+        .expect("a node for the item")
+        .1
+}
+
+fn sample() -> Vec<TreeNode> {
+    let root = root();
+    vec![
+        TreeNode::new(root.child("window"), NodeKind::Window)
+            .with_text(TextRef::verbatim("Tessera Preferences")),
+        TreeNode::new(root.child("gaps"), NodeKind::Switch)
+            .with_text(TextRef::verbatim("Gaps"))
+            .with_state(NodeState::Checked(true)),
+        TreeNode::new(root.child("select"), NodeKind::Switch)
+            .with_look(Look::Checkbox)
+            .with_text(TextRef::verbatim("Select")),
+        TreeNode::new(root.child("reset"), NodeKind::Button)
+            .with_text(TextRef::verbatim("Reset"))
+            .with_accessible_name(TextRef::verbatim("Reset layouts"))
+            .with_enabled(false),
+        TreeNode::new(root.child("apply"), NodeKind::Button).with_text(TextRef::verbatim("Apply")),
+    ]
+}
+
+/// The window node names the root; every other node with a role is one child in paint order
+/// (the mirror's, by node id),
+/// keyed by the core's node id and placed at its frame.
+#[test]
+fn a_pane_is_a_window_of_its_nodes() {
+    let painted = items(&sample());
+    let update = tree(&painted, "fallback", false);
+    let root = root();
+
+    let (id, window) = &update.nodes[0];
+    assert_eq!(*id, ROOT);
+    assert_eq!(window.role(), Role::Window);
+    assert_eq!(window.label(), Some("Tessera Preferences"));
+    let children: Vec<NodeId> = ["apply", "gaps", "reset", "select"]
+        .into_iter()
+        .map(|name| node_id(&root.child(name)))
+        .collect();
+    assert_eq!(window.children(), children.as_slice());
+    assert_eq!(update.focus, ROOT);
+    assert_eq!(update.tree.as_ref().map(|info| info.root), Some(ROOT));
+
+    let gaps = node(&update, &root.child("gaps"));
+    assert_eq!(gaps.role(), Role::Switch);
+    assert_eq!(gaps.label(), Some("Gaps"));
+    assert_eq!(gaps.toggled(), Some(Toggled::True));
+    assert_eq!(
+        gaps.author_id(),
+        Some(root.child("gaps").to_string().as_str())
+    );
+    assert_eq!(gaps.bounds(), Some(Rect::new(4.0, 8.0, 124.0, 40.0)));
+    assert!(gaps.supports_action(Action::Click));
+
+    let select = node(&update, &root.child("select"));
+    assert_eq!(select.role(), Role::CheckBox);
+    assert_eq!(select.toggled(), Some(Toggled::False));
+
+    let reset = node(&update, &root.child("reset"));
+    assert_eq!(reset.role(), Role::Button);
+    assert_eq!(reset.label(), Some("Reset layouts"));
+    assert!(reset.is_disabled());
+    assert!(!reset.supports_action(Action::Click));
+}
+
+/// A pane with a parent is a dialog; with no window node it takes the title it is given.
+#[test]
+fn a_dialog_pane_is_a_dialog_named_by_its_title() {
+    let painted = items(&sample()[1..]);
+    let update = tree(&painted, "Rule", true);
+    assert_eq!(update.nodes[0].1.role(), Role::Dialog);
+    assert_eq!(update.nodes[0].1.label(), Some("Rule"));
+}
+
+/// A repaint keeps every node's identity, so a reader keeps its place.
+#[test]
+fn a_repaint_keeps_the_node_ids() {
+    let first = tree(&items(&sample()), "", false);
+    let second = tree(&items(&sample()), "", false);
+    let ids = |update: &accesskit::TreeUpdate| -> Vec<NodeId> {
+        update.nodes.iter().map(|(id, _)| *id).collect()
+    };
+    assert_eq!(ids(&first), ids(&second));
+}
+
+/// Every node kind the core declares maps to an AccessKit role, and every widget a pointer
+/// presses answers Click.
+#[test]
+fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
+    let root = root();
+    let nodes: Vec<TreeNode> = NodeKind::iter()
+        .enumerate()
+        .map(|(index, kind)| {
+            TreeNode::new(root.keyed("kind", index.to_string()), kind)
+                .with_text(TextRef::verbatim("x"))
+        })
+        .collect();
+    let painted = items(&nodes);
+    let update = tree(&painted, "", false);
+    let window = |item: &&Item| {
+        matches!(
+            item.semantics.role,
+            None | Some(CoreRole::Window | CoreRole::Dialog)
+        )
+    };
+    for item in painted.iter().filter(|item| !window(item)) {
+        let node = node(&update, &item.id);
+        assert!(
+            !matches!(node.role(), Role::Unknown | Role::GenericContainer),
+            "{:?} has no role",
+            item.id
+        );
+        let pressable = matches!(
+            item.widget,
+            Widget::Button(_)
+                | Widget::Tab { .. }
+                | Widget::Switch(_)
+                | Widget::Check(_)
+                | Widget::Radio { .. }
+        );
+        assert_eq!(
+            node.supports_action(Action::Click),
+            pressable && item.enabled,
+            "{:?} draws as {:?}",
+            item.id,
+            item.widget
+        );
+    }
+}
+
+/// Click on a node sends what a pointer press on it sends: a button presses, a switch or a
+/// check box flips, a radio selects.
+#[test]
+fn click_sends_the_press_of_the_widget() {
+    let root = root();
+    let painted = items(&[
+        TreeNode::new(root.child("apply"), NodeKind::Button).with_text(TextRef::verbatim("Apply")),
+        TreeNode::new(root.child("gaps"), NodeKind::Switch).with_state(NodeState::Checked(true)),
+        TreeNode::new(root.child("select"), NodeKind::Switch).with_look(Look::Checkbox),
+        TreeNode::new(root.child("hud"), NodeKind::Radio).with_text(TextRef::verbatim("HUD")),
+    ]);
+    let click = |name: &'static str| input(&painted, node_id(&root.child(name)), Action::Click);
+    assert_eq!(
+        click("apply"),
+        Some(Msg(root.child("apply"), IcedInput::Press))
+    );
+    assert_eq!(
+        click("gaps"),
+        Some(Msg(root.child("gaps"), IcedInput::Toggle(false)))
+    );
+    assert_eq!(
+        click("select"),
+        Some(Msg(root.child("select"), IcedInput::Toggle(true)))
+    );
+    assert_eq!(
+        click("hud"),
+        Some(Msg(root.child("hud"), IcedInput::Toggle(true)))
+    );
+}
+
+/// Focus belongs to the core, and a disabled or unknown node does nothing.
+#[test]
+fn focus_and_a_disabled_or_unknown_target_send_nothing() {
+    let root = root();
+    let painted = items(&[
+        TreeNode::new(root.child("apply"), NodeKind::Button).with_text(TextRef::verbatim("Apply")),
+        TreeNode::new(root.child("reset"), NodeKind::Button)
+            .with_text(TextRef::verbatim("Reset"))
+            .with_enabled(false),
+    ]);
+    let apply = node_id(&root.child("apply"));
+    assert_eq!(input(&painted, apply, Action::Focus), None);
+    assert_eq!(
+        input(&painted, node_id(&root.child("reset")), Action::Click),
+        None
+    );
+    assert_eq!(input(&painted, NodeId(7), Action::Click), None);
+    assert_eq!(input(&painted, ROOT, Action::Click), None);
+}
+
+/// The window's own node never stands for a widget.
+#[test]
+fn the_root_id_is_never_a_node_id() {
+    assert_ne!(node_id(&root()), ROOT);
+}

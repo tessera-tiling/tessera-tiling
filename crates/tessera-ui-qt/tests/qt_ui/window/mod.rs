@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Preferences window as a whole: sidebar, header, pages, shortcut rows and the frame.
+
+mod about_panel;
+mod chrome_parity;
+mod frame;
+mod header_pages;
+mod navigation_common;
+mod new_pages;
+mod page_switch_scroll;
+mod peer_frames;
+mod rules_window;
+mod shortcuts;
+mod sidebar;
+mod spacing;
+mod subtitle_gap;
+mod text_catalog;
+mod window_icon;
+
+/// The tests of this group.
+pub fn tests() -> Vec<(&'static str, fn())> {
+    [
+        about_panel::TESTS,
+        spacing::TESTS,
+        chrome_parity::TESTS,
+        frame::TESTS,
+        header_pages::TESTS,
+        new_pages::TESTS,
+        page_switch_scroll::TESTS,
+        peer_frames::TESTS,
+        rules_window::TESTS,
+        shortcuts::TESTS,
+        sidebar::TESTS,
+        subtitle_gap::TESTS,
+        text_catalog::TESTS,
+        window_icon::TESTS,
+    ]
+    .concat()
+}

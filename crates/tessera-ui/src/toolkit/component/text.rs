@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! TextRef, the state of a node and of a number field.
+
+use super::*;
+
+/// Text as a catalog id plus the arguments that fill it; the realizer resolves it with
+/// the localizer of the moment, so a language switch needs no new tree.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextRef {
+    pub id: String,
+    pub args: Vec<(&'static str, TextArg)>,
+}
+
+impl TextRef {
+    /// Text named by a validated catalog [`Message`]; a bare string id is rejected at compile time.
+    ///
+    /// ```compile_fail
+    /// use tessera_ui::toolkit::TextRef;
+    /// let _ = TextRef::new("ui-button-close");
+    /// ```
+    pub fn new(id: Message) -> Self {
+        Self {
+            id: id.as_str().to_owned(),
+            args: Vec::new(),
+        }
+    }
+
+    /// Text whose id no catalog defines: the empty text of a node that draws none, or a fixture
+    /// that measures its own words. Never a user-facing string.
+    #[doc(hidden)]
+    #[cfg(test)]
+    pub fn unchecked(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            args: Vec::new(),
+        }
+    }
+
+    pub fn arg(mut self, name: &'static str, value: TextArg) -> Self {
+        self.args.push((name, value));
+        self
+    }
+
+    /// A text that is already a finished string (the name of a tool, a place the user
+    /// named, an error): it rides in the tree as the data of the one catalog message that
+    /// carries that data and nothing else.
+    pub fn verbatim(value: impl Into<String>) -> Self {
+        Self::new(tessera_i18n::ids::UI_VERBATIM).arg("value", TextArg::Data(value.into()))
+    }
+
+    /// The given lines joined with a newline: the one accessible name of a container whose
+    /// rows draw their own text.
+    pub fn lines(items: impl IntoIterator<Item = TextRef>) -> Self {
+        Self::new(tessera_i18n::ids::UI_VERBATIM)
+            .arg("value", TextArg::Lines(items.into_iter().collect()))
+    }
+
+    /// The text in the localizer's language, nested messages resolved first.
+    pub fn resolve(&self, localizer: &Localizer) -> String {
+        if self.args.is_empty() {
+            return localizer.text(&self.id);
+        }
+        let mut args = FluentArgs::new();
+        for (name, arg) in &self.args {
+            match arg {
+                TextArg::Count(count) => args.set(*name, *count),
+                TextArg::Text(nested) => args.set(*name, nested.resolve(localizer)),
+                TextArg::Data(data) => args.set(*name, data.as_str()),
+                TextArg::Shortcut(data) => args.set(
+                    *name,
+                    crate::preferences::combination_label(data, localizer)
+                        .unwrap_or_else(|| data.clone()),
+                ),
+                TextArg::Lines(lines) => args.set(
+                    *name,
+                    lines
+                        .iter()
+                        .map(|line| line.resolve(localizer))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+            }
+        }
+        localizer.text_with(&self.id, &args)
+    }
+
+    /// Whether the text shows nothing: no catalog id, a verbatim text that is empty, or
+    /// lines that all resolve blank.
+    pub(crate) fn is_blank(&self) -> bool {
+        self.id.is_empty()
+            || matches!(self.args.as_slice(), [(_, TextArg::Data(data))] if self.id == "ui-verbatim" && data.is_empty())
+            || matches!(self.args.as_slice(), [(_, TextArg::Lines(lines))] if self.id == "ui-verbatim" && lines.iter().all(TextRef::is_blank))
+    }
+}
+
+/// The value a control shows, owned by the state object of its surface in `tessera-ui`; a
+/// peer draws it and sends a neutral event back, it never reads its widget to learn it.
+/// A [`NodeKind::Choice`] keeps its value in [`TreeNode::options`] and [`TreeNode::selected`].
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum NodeState {
+    /// A node with no value of its own.
+    #[default]
+    None,
+    /// A switch, a radio, a chip or a card: on or off, selected or not.
+    Checked(bool),
+    /// A number control.
+    Number(NumberState),
+    /// An entry or a text field: the user's own text, not catalog copy.
+    Text(String),
+}
+
+/// A number row: the value, the range it accepts and the step the knob moves by. The peer
+/// draws a knob over `low..=high` and a box beside it, both showing `value`; the box refuses a
+/// typed value outside the range (see [`control_change`](super::super::input::control_change)). A
+/// value read from the configuration past `high` shows as it is, the knob resting at the end.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NumberState {
+    pub value: u32,
+    pub low: u32,
+    pub high: u32,
+    pub step: u32,
+    /// The text the reader typed into the box that the page did not take: the box shows it in
+    /// place of `value` until the reader corrects it or leaves with Escape. The knob stays at
+    /// `value`. `None`: the box shows `value`.
+    pub draft: Option<String>,
+}
+
+impl NumberState {
+    pub const PAGE_STEPS: u32 = 10;
+
+    /// How many line steps ([`step`](Self::step)) of the knob one page moves it by: a click on
+    /// the track, Page Up, Page Down. The core decides it; a library sets its page size from it.
+    #[must_use]
+    pub const fn page_steps(&self) -> u32 {
+        Self::PAGE_STEPS
+    }
+
+    /// The value the knob rests at: `value` kept within `low..=high`. A value read from the
+    /// configuration past the range shows at the end of the knob and as it is in the box.
+    #[must_use]
+    pub fn knob_value(&self) -> u32 {
+        self.value.clamp(self.low, self.high)
+    }
+
+    /// The text the box beside the knob shows: what the reader typed and the page did not
+    /// take, else the value as it is.
+    #[must_use]
+    pub fn shown_text(&self) -> String {
+        self.draft.clone().unwrap_or_else(|| self.value.to_string())
+    }
+
+    /// The width of the knob in the form (`compact` or wide): what it asks for in a row of its
+    /// own line, the narrow column's in the compact form.
+    #[must_use]
+    pub const fn knob_width(&self, compact: bool) -> Measure {
+        if compact {
+            Measure::SliderNarrowWidth
+        } else {
+            Measure::SliderWidth
+        }
+    }
+
+    /// The width of the box beside the knob: a minimum. The box takes what its native control
+    /// needs, never less than the measure.
+    #[must_use]
+    pub const fn value_width(&self) -> SizeRule {
+        SizeRule::AtLeast(Measure::ValueWidth)
+    }
+
+    /// The width a number that draws its own title asks to keep the title, the knob and the
+    /// box on one line in the wide form: the least width of the title, the knob, the least box
+    /// and the gaps between them. A row in a [`NodeKind::ListRow`] has its title from the row,
+    /// which wraps its parts instead.
+    #[must_use]
+    pub fn side_by_side_width(&self, table: &impl TranslationTable) -> u32 {
+        let gap = table.spacing(Spacing::Related);
+        let value = match self.value_width() {
+            SizeRule::AtLeast(least) | SizeRule::Metric(least) => table.metric(least),
+            _ => 0,
+        };
+        table.metric(Measure::MinTextWidth)
+            + gap
+            + table.metric(self.knob_width(false))
+            + gap
+            + value
+    }
+
+    /// Whether a number that draws its own title puts the title over the knob and the box:
+    /// always in the compact form, in the wide form when `width`, the room of the row, is under
+    /// [`side_by_side_width`](Self::side_by_side_width). A library obeys it and decides no
+    /// width of its own.
+    #[must_use]
+    pub fn stacks(&self, table: &impl TranslationTable, width: u32, compact: bool) -> bool {
+        compact || width < self.side_by_side_width(table)
+    }
+}

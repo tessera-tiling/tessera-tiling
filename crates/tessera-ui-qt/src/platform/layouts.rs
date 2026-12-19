@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Exposes the core's Layouts page peers and forwards input from QML to the window controller.
+//! The controller owns the page (the cycle, the card shown, the "Add to the cycle" question,
+//! the refusal, what it says and where the focus goes) and the notices; this file decides
+//! nothing.
+#![allow(unsafe_code)]
+
+use std::pin::Pin;
+
+use cxx_qt_lib::QString;
+use serde_json::json;
+use tessera_ui::SectionId;
+use tessera_ui::preferences::OrderArrow;
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::window_controller::WindowInput;
+
+use crate::peers::json::{drawn_of, node_json};
+use crate::platform::bridge;
+use crate::preferences::pages::layouts::*;
+use crate::preferences::pages::settings::find;
+use crate::preferences::pictures::{layout_detail_preview_url, layout_preview_url};
+
+#[derive(Default)]
+pub struct LayoutsControllerRust {
+    data: QString,
+}
+
+#[cxx_qt::bridge]
+mod qobject {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qproperty(QString, data)]
+        type LayoutsController = super::LayoutsControllerRust;
+        /// Shows Layouts through the window controller, or reads the session again.
+        #[qinvokable]
+        fn load(self: Pin<&mut LayoutsController>);
+        /// Reads the Layouts peers after the window drew them.
+        #[qinvokable]
+        fn render(self: Pin<&mut LayoutsController>);
+        /// A button or a card of the page was pressed.
+        #[qinvokable]
+        fn press(self: Pin<&mut LayoutsController>, id: &QString);
+        /// A switch of the page was flipped.
+        #[qinvokable]
+        fn toggle(self: Pin<&mut LayoutsController>, id: &QString, on: bool);
+        /// A choice of the page shows another option.
+        #[qinvokable]
+        fn choose(self: Pin<&mut LayoutsController>, id: &QString, index: i32);
+        /// A number field of the page changed.
+        #[qinvokable]
+        fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
+        /// A search answer names `anchor`: the controller shows it.
+        #[qinvokable]
+        fn reveal(self: Pin<&mut LayoutsController>, anchor: &QString);
+        /// The core's Alt+Up key sequence.
+        #[qinvokable]
+        #[cxx_name = "moveOrderUpShortcut"]
+        fn move_order_up_shortcut(self: &LayoutsController) -> QString;
+        /// The core's Alt+Down key sequence.
+        #[qinvokable]
+        #[cxx_name = "moveOrderDownShortcut"]
+        fn move_order_down_shortcut(self: &LayoutsController) -> QString;
+        /// Alt+Up on the cycle row or the card `id`: its layout moves one place earlier.
+        #[qinvokable]
+        #[cxx_name = "moveOrderUp"]
+        fn move_order_up(self: Pin<&mut LayoutsController>, id: &QString);
+        /// Alt+Down on the cycle row or the card `id`: its layout moves one place later.
+        #[qinvokable]
+        #[cxx_name = "moveOrderDown"]
+        fn move_order_down(self: Pin<&mut LayoutsController>, id: &QString);
+        /// The cycle row `id` was dragged and dropped on the row `onto`: it takes its place.
+        #[qinvokable]
+        #[cxx_name = "dropOnto"]
+        fn drop_onto(self: Pin<&mut LayoutsController>, id: &QString, onto: &QString);
+        /// The picture of the layout `key` as a data URI, drawn with the main pane as the
+        /// session holds it, in the `dark` or the light colors; `""` when it has none.
+        #[qinvokable]
+        fn preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
+        /// The picture of the layout `key` for the detail pane: like `preview`, with the gap and
+        /// the screen edges the user set.
+        #[qinvokable]
+        #[cxx_name = "detailPreview"]
+        fn detail_preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
+    }
+}
+
+impl qobject::LayoutsController {
+    fn load(self: Pin<&mut Self>) {
+        if let Some(app) = bridge::app() {
+            let shown = app.controller().shown() == SectionId::Layouts;
+            app.post(if shown {
+                WindowInput::ModelChanged
+            } else {
+                WindowInput::SectionPicked(SectionId::Layouts)
+            });
+        }
+        self.render();
+    }
+
+    fn render(self: Pin<&mut Self>) {
+        let Some(app) = bridge::app() else { return };
+        let controller = app.controller();
+        let Some(page) = controller
+            .page()
+            .filter(|page| page.section() == SectionId::Layouts)
+        else {
+            return;
+        };
+        let factory = app.factory();
+        let heard = app.heard();
+        let data = json!({
+            "tree": node_json(&factory, page.tree().root()),
+            "dialog": app.question_json(),
+            "drawn": drawn_of(&factory),
+            "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
+        });
+        self.set_data(QString::from(data.to_string()));
+    }
+
+    fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = find(&app, &id.to_string())
+        {
+            app.post(WindowInput::Edit(node, edit));
+        }
+        self.render();
+    }
+
+    fn press(self: Pin<&mut Self>, id: &QString) {
+        self.act(id, Edit::Press);
+    }
+
+    fn toggle(self: Pin<&mut Self>, id: &QString, on: bool) {
+        self.act(id, Edit::Toggle(on));
+    }
+
+    fn choose(self: Pin<&mut Self>, id: &QString, index: i32) {
+        if let Ok(index) = usize::try_from(index) {
+            self.act(id, Edit::Choice(index));
+        }
+    }
+
+    fn number(self: Pin<&mut Self>, id: &QString, value: i32) {
+        if let Ok(value) = u32::try_from(value) {
+            self.act(id, Edit::Number(value));
+        }
+    }
+
+    fn reveal(self: Pin<&mut Self>, anchor: &QString) {
+        if let Some(app) = bridge::app() {
+            app.post(WindowInput::SearchHit {
+                section: SectionId::Layouts,
+                anchor: anchor.to_string(),
+            });
+        }
+        self.render();
+    }
+
+    fn move_order_up_shortcut(&self) -> QString {
+        QString::from(OrderArrow::Up.shortcut_sequence())
+    }
+
+    fn move_order_down_shortcut(&self) -> QString {
+        QString::from(OrderArrow::Down.shortcut_sequence())
+    }
+
+    fn move_order(self: Pin<&mut Self>, id: &QString, arrow: OrderArrow) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = find(&app, &id.to_string())
+        {
+            app.post(WindowInput::Reorder { node, arrow });
+        }
+        self.render();
+    }
+
+    fn move_order_up(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Up);
+    }
+
+    fn move_order_down(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Down);
+    }
+
+    fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = find(&app, &id.to_string())
+            && let Some(onto) = find(&app, &onto.to_string())
+        {
+            app.post(WindowInput::Drop { node, onto });
+        }
+        self.render();
+    }
+
+    fn preview(&self, key: &QString, dark: bool) -> QString {
+        picture(key, dark, layout_preview_url)
+    }
+
+    fn detail_preview(&self, key: &QString, dark: bool) -> QString {
+        picture(key, dark, layout_detail_preview_url)
+    }
+}

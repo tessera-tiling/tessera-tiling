@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Test doubles and probes of the HUD.
+
+use std::cell::{Cell, RefCell};
+
+use gtk4::prelude::*;
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{Hud, HudNotice, HudSurface};
+use tessera_ui::preferences::{ClickPickOutcome, WindowPicker};
+use tessera_ui_gtk_toolkit::GtkHud;
+
+/// The callback a started pick waits with.
+pub type Done = Box<dyn FnOnce(ClickPickOutcome)>;
+
+/// A picker the test ends by hand: it keeps the callback of each pick.
+///
+/// Pattern: none; a test double.
+#[derive(Default)]
+pub struct ScriptedPicker {
+    pub begun: Cell<usize>,
+    pub cancelled: Cell<usize>,
+    pub waiting: RefCell<Option<Done>>,
+    pub refuse: RefCell<Option<String>>,
+}
+
+impl WindowPicker for ScriptedPicker {
+    fn begin(&self, done: Done) -> Result<(), tessera_ui::PickStartError> {
+        if let Some(message) = self.refuse.borrow().clone() {
+            return Err(tessera_ui::PickStartError::Failed(message));
+        }
+        self.begun.set(self.begun.get() + 1);
+        *self.waiting.borrow_mut() = Some(done);
+        Ok(())
+    }
+
+    fn cancel(&self) {
+        self.cancelled.set(self.cancelled.get() + 1);
+    }
+}
+
+impl ScriptedPicker {
+    pub fn finish(&self, outcome: ClickPickOutcome) {
+        let done = self.waiting.borrow_mut().take().expect("a pick is waiting");
+        done(outcome);
+    }
+}
+
+/// The primary label: the title on top of the card's text, the card's last child.
+pub fn hud_label(hud: &GtkHud) -> gtk4::Label {
+    hud.window()
+        .child()
+        .and_downcast::<gtk4::Box>()
+        .expect("the HUD window holds its card")
+        .last_child()
+        .and_downcast::<gtk4::Box>()
+        .expect("the card ends with its text")
+        .first_child()
+        .and_downcast::<gtk4::Label>()
+        .expect("the text starts with the title")
+}
+
+/// Shows the plain notice `text`: a finished string that names no layout, as an error does.
+pub fn show_text(hud: &GtkHud, text: &str) {
+    hud.show(&Hud::tree(&HudNotice::from(text.to_owned())));
+}
+
+/// Shows the card of `layout` with `place` under its name, worded in English.
+pub fn show_card(hud: &GtkHud, layout: LayoutId, place: &str) {
+    let card = HudNotice::layout_card(layout, Some(place), None, &Localizer::with_locale("en"));
+    hud.show(&Hud::tree(&card));
+}

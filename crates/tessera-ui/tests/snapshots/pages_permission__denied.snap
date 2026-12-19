@@ -1,0 +1,22 @@
+---
+source: crates/tessera-ui/tests/pages_permission.rs
+expression: "outlined(&tree_of(PermissionState::Denied))"
+---
+preferences/window/content/page:permissions Group Group level=Info symbol=none enabled=true text=ui-permission-accessibility-title name=
+  preferences/window/content/page:permissions/purpose Note Label level=Info symbol=none enabled=true text=ui-permission-accessibility-purpose name=
+  preferences/window/content/page:permissions/banner:status Banner Alert level=Failure symbol=level enabled=true text= name=ui-permission-status
+    preferences/window/content/page:permissions/banner:status/text Group Group level=Info symbol=none enabled=true text= name=
+      preferences/window/content/page:permissions/banner:status/text/line:0 Note Label level=Info symbol=none enabled=true text=ui-permission-status name=ui-permission-status
+      preferences/window/content/page:permissions/banner:status/text/line:1 Note Label level=Info symbol=none enabled=true text=ui-permission-denied-hint name=
+  preferences/window/content/page:permissions/polling Info Label level=Info symbol=none enabled=true text=ui-permission-polling name=
+  preferences/window/content/page:permissions/steps Card Group level=Info symbol=none enabled=true text= name=ui-permission-accessibility-title
+    preferences/window/content/page:permissions/steps/step:1 Info Label level=Info symbol=none enabled=true text=ui-permission-step-1 name=
+    preferences/window/content/page:permissions/steps/step:2 Info Label level=Info symbol=none enabled=true text=ui-permission-step-2 name=
+    preferences/window/content/page:permissions/steps/step:3 Info Label level=Info symbol=none enabled=true text=ui-permission-step-3 name=
+  preferences/window/content/page:permissions/benefits Card Group level=Info symbol=none enabled=true text= name=ui-permission-accessibility-title
+    preferences/window/content/page:permissions/benefits/benefit:ui-permission-benefit-arrange Info Label level=Info symbol=benefit-arrange enabled=true text=ui-permission-benefit-arrange name=
+    preferences/window/content/page:permissions/benefits/benefit:ui-permission-benefit-no-recording Info Label level=Info symbol=benefit-no-recording enabled=true text=ui-permission-benefit-no-recording name=
+    preferences/window/content/page:permissions/benefits/benefit:ui-permission-benefit-local Info Label level=Info symbol=benefit-local enabled=true text=ui-permission-benefit-local name=
+  preferences/window/content/page:permissions/actions Group Group level=Info symbol=none enabled=true text= name=
+    preferences/window/content/page:permissions/actions/request Button Button level=Info symbol=none enabled=true text=ui-permission-request name=
+    preferences/window/content/page:permissions/actions/settings Button Button level=Info symbol=none enabled=true text=ui-permission-open-settings name=

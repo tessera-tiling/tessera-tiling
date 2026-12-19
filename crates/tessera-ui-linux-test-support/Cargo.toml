@@ -1,0 +1,31 @@
+[package]
+name = "tessera-ui-linux-test-support"
+description = "Linux GTK test support shared by GTK-family providers and the app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+[features]
+adwaita = ["dep:tessera-ui-adwaita"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gdk4-x11.workspace = true
+glib.workspace = true
+gtk4.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tessera-ui-adwaita = { workspace = true, optional = true }
+tessera-core.workspace = true
+tessera-i18n.workspace = true
+tessera-settings.workspace = true
+tessera-ui.workspace = true
+tessera-ui-gtk-toolkit.workspace = true
+tessera-ui-platform-freedesktop.workspace = true
+tessera-ui-tables.workspace = true
+tessera-ui-test-support.workspace = true
+x11rb = { workspace = true, features = ["xtest"] }
+zbus.workspace = true

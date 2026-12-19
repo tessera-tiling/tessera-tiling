@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Moving, removing and restoring rules.
+
+use super::*;
+
+impl RulesPageState {
+    /// The row that takes the focus once the rule at `place` of the list of `source` is gone:
+    /// the rule that stands there now, else the last of that list, else the button that makes
+    /// a rule.
+    pub(super) fn row_after_removal(&self, place: usize, source: RuleSource) -> NodeId {
+        let rows = self.state.rows();
+        let page = page_id(&self.content());
+        let same =
+            |row: &RuleRow| std::mem::discriminant(&row.source) == std::mem::discriminant(&source);
+        let kept = (place..rows.len())
+            .find(|&at| same(&rows[at]))
+            .or_else(|| (0..rows.len()).rev().find(|&at| same(&rows[at])));
+        kept.map_or_else(|| self.new_button(), |at| row_node(&page, &rows, at))
+    }
+
+    /// The undo brought the removed rule back: its pencil takes the focus, in the place it
+    /// left.
+    pub(super) fn restored(&mut self) {
+        self.announcement = Some(TextRef::new(tessera_i18n::ids::UI_RULES_RESTORED));
+        let (Some(place), rows) = (self.removed_at.take(), self.state.rows()) else {
+            return;
+        };
+        self.focus_return = rows.len().checked_sub(1).map(|last| {
+            let place = place.min(last);
+            control_id(&row_node(&page_id(&self.content()), &rows, place), "edit")
+        });
+    }
+
+    /// The area rule now at `to` has moved there: it is announced and keeps the focus.
+    pub(super) fn moved(&mut self, to: usize) {
+        let rows = self.state.rows();
+        let Some(place) = rows
+            .iter()
+            .position(|row| row.source == RuleSource::Assignment { index: to })
+        else {
+            return;
+        };
+        self.announcement = Some(
+            TextRef::new(tessera_i18n::ids::UI_RULES_ORDER_MOVED)
+                .arg("rule", TextArg::Data(self.state.row_sentence(&rows[place])))
+                .arg(
+                    "position",
+                    TextArg::Count(crate::preferences::labels::display_ordinal(to)),
+                ),
+        );
+        self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
+    }
+
+    /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at
+    /// a time as the buttons move it, the first refusal stops it, and the row it reached
+    /// takes the focus and is what assistive technology hears.
+    pub fn move_rule_to(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        self.announcement = None;
+        self.focus_return = None;
+        let before = self.state.rows();
+        if !self
+            .state
+            .area_rows()
+            .iter()
+            .any(|row| self.state.area_index(row) == Some(from))
+        {
+            return Vec::new();
+        }
+        self.move_step(from, from, to, before)
+    }
+
+    /// One step of [`move_rule_to`](Self::move_rule_to): the rule now at `at` goes one place
+    /// towards `to`. A refusal after some steps leaves the earlier steps moved: the page
+    /// shows them.
+    pub(super) fn move_step(
+        &mut self,
+        start: usize,
+        at: usize,
+        to: usize,
+        before: Vec<RuleRow>,
+    ) -> Vec<PageEffect> {
+        let earlier = to < at;
+        let ask = if at == to {
+            None
+        } else {
+            self.state.ask_move_area_rule(at, earlier)
+        };
+        let Some(ask) = ask else {
+            if at == start {
+                return Vec::new();
+            }
+            self.moved(at);
+            return self.finished(&before);
+        };
+        let next = if earlier { at - 1 } else { at + 1 };
+        vec![self.awaiting.ask(ask.change.clone(), move |page, outcome| {
+            if page.state.settle(ask, &outcome).is_err() {
+                return page.finished(&before);
+            }
+            page.move_step(start, next, to, before)
+        })]
+    }
+
+    /// What the page shows once an input or an answer is over: an editor of a rule that
+    /// changed closes, the trees are built again and the focus goes somewhere that exists.
+    pub(super) fn finished(&mut self, before: &[RuleRow]) -> Vec<PageEffect> {
+        self.close_stale_editor(before);
+        self.rebuild();
+        if self
+            .focus_return
+            .as_ref()
+            .is_some_and(|id| self.tree.get(id).is_none())
+        {
+            self.focus_return = Some(self.new_button());
+        }
+        vec![PageEffect::Realize]
+    }
+
+    /// Asks the session for `ask`; once it answered, the model of the state settles, `after`
+    /// runs with what the session said, and the page builds its trees again.
+    pub(super) fn ask_rule(
+        &mut self,
+        ask: RuleAsk,
+        after: impl FnOnce(&mut Self, &Result<(), ChangeFailure>) -> Vec<PageEffect> + 'static,
+    ) -> Vec<PageEffect> {
+        let before = self.state.rows();
+        vec![self.awaiting.ask(ask.change.clone(), move |page, outcome| {
+            let settled = page.state.settle(ask, &outcome);
+            let extra = after(page, &settled);
+            let mut effects = page.finished(&before);
+            effects.extend(extra);
+            effects
+        })]
+    }
+}

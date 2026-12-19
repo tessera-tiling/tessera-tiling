@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the reader asks the controller for: edits, questions, copies, runs and links.
+
+use super::*;
+
+impl WindowController {
+    pub(super) fn edit(&mut self, node: &NodeId, edit: Edit, host: &mut dyn WindowHost) {
+        if self.shell.on_edit(node, edit.clone()) {
+            self.show_current(host);
+            return;
+        }
+        if let Some(dialogs) = &mut self.dialogs
+            && dialogs.owns(node)
+        {
+            let result = dialogs.on_event(node, edit);
+            let copy = dialogs.copy_request().cloned();
+            match result {
+                DialogResult::Unchanged => {
+                    if let Some(copy) = copy {
+                        self.copy(copy, host);
+                    }
+                    host.apply(WindowCommand::Render);
+                }
+                result => self.answered(result, true, host),
+            }
+            return;
+        }
+        if let (Some(ControlId::Tiling), None, Edit::Toggle(on)) = (
+            node.key("row").and_then(ControlId::parse),
+            node.key("page"),
+            &edit,
+        ) {
+            // The header's organization switch belongs to the window, not to a page.
+            self.dispatch(
+                WindowInput::Submit(PreferencesChange::SetTilingEnabled(*on)),
+                host,
+            );
+            return;
+        }
+        let notice = self.notices.borrow_mut().on_event(node, edit.clone());
+        if let Some(request) = notice {
+            self.notice(request, host);
+            return;
+        }
+        let effects = self.with_page(|page| page.handle_event(node, edit));
+        self.editing = Some(node.clone());
+        self.run(effects, host);
+        self.editing = None;
+        self.page_feedback(host);
+    }
+
+    /// The reader dropped an item of a reorderable list onto another place. The shown page moves
+    /// it, and not while a question or a dialog holds the window.
+    pub(super) fn move_item(&mut self, from: usize, to: usize, host: &mut dyn WindowHost) {
+        if self.question().is_some() || self.page().is_none_or(|page| page.dialog().is_some()) {
+            return;
+        }
+        let effects = self.with_page(|page| page.move_item(from, to));
+        self.run(effects, host);
+        self.page_feedback(host);
+    }
+
+    /// What the page says and where the focus goes after an input.
+    pub(super) fn page_feedback(&mut self, host: &mut dyn WindowHost) {
+        let Some(page) = &self.page else {
+            return;
+        };
+        let (said, focus) = (page.announcement(), page.focus_return());
+        if let Some(text) = said {
+            host.apply(WindowCommand::Announce(text));
+        }
+        if let Some(node) = focus {
+            self.focus = Some(node.clone());
+            host.apply(WindowCommand::Focus(node));
+        }
+    }
+
+    /// A button of the notices was pressed.
+    pub(super) fn notice(&mut self, request: NoticesRequest, host: &mut dyn WindowHost) {
+        match request {
+            NoticesRequest::Resend(change) => self.dispatch(WindowInput::Submit(change), host),
+            NoticesRequest::OpenPermissions => {
+                self.shell.open_page(PERMISSIONS_PAGE);
+                self.show_current(host);
+            }
+        }
+    }
+
+    pub(super) fn escape(&mut self, host: &mut dyn WindowHost) {
+        if !self.questions.is_empty() {
+            self.dismiss_dialog();
+            self.answered(DialogResult::Closed, true, host);
+            return;
+        }
+        if let Some(page) = &mut self.page {
+            let effects = page.handle_escape();
+            if !effects.contains(&PageEffect::PassEscape) {
+                self.run(effects, host);
+                return;
+            }
+        }
+        if !self.search.is_empty() {
+            self.search.clear();
+            host.apply(WindowCommand::ClearSearch);
+            host.apply(WindowCommand::Render);
+        } else {
+            host.apply(WindowCommand::Close);
+            self.closed();
+        }
+    }
+
+    pub(super) fn ask(
+        &mut self,
+        request: DialogRequest,
+        focus_return: Option<NodeId>,
+        host: &mut dyn WindowHost,
+    ) {
+        self.questions.push_back((request.clone(), focus_return));
+        if self.questions.len() == 1 {
+            self.phase.sheet_opened();
+            self.open_question(request, host);
+        }
+    }
+
+    pub(super) fn open_question(&mut self, request: DialogRequest, host: &mut dyn WindowHost) {
+        if let Some(dialogs) = &mut self.dialogs {
+            // The queue asks one question at a time, so the dialogs are never busy here.
+            let _ = dialogs.open(request.clone());
+        }
+        host.apply(WindowCommand::OpenQuestion(request));
+    }
+
+    /// The open question ended with `result`: the toolkit closes it unless it already did
+    /// (`close`), the page hears it, focus returns, the next question opens, and a held
+    /// language change runs.
+    pub(super) fn answered(
+        &mut self,
+        result: DialogResult,
+        close: bool,
+        host: &mut dyn WindowHost,
+    ) {
+        let Some((_, focus_return)) = self.questions.pop_front() else {
+            return;
+        };
+        let effects = self.with_page(|page| page.question_answered(&result));
+        match result {
+            DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
+            DialogResult::Submit(change) => {
+                // The restore notice waits for the answer of the session.
+                self.restoring = Some(change.clone());
+                self.dispatch(WindowInput::Submit(change), host);
+            }
+            _ => {}
+        }
+        if close {
+            host.apply(WindowCommand::CloseQuestion);
+        }
+        self.run(effects, host);
+        if let Some(node) = focus_return {
+            host.apply(WindowCommand::Focus(node));
+        }
+        if let Some((next, _)) = self.questions.front().cloned() {
+            self.open_question(next, host);
+            return;
+        }
+        self.phase.sheet_closed();
+        if std::mem::take(&mut self.retext_pending) {
+            self.retext(host);
+        }
+    }
+
+    pub(super) fn copy(&mut self, request: CopyRequest, host: &mut dyn WindowHost) {
+        host.apply(WindowCommand::Copy(request.text.clone()));
+        self.copying = Some(Copying::Text(request));
+    }
+
+    /// Carries out what the page asked for.
+    pub(super) fn run(&mut self, effects: Vec<PageEffect>, host: &mut dyn WindowHost) {
+        let mut rendered = false;
+        for effect in effects {
+            match effect {
+                PageEffect::Realize => {
+                    if !std::mem::replace(&mut rendered, true) {
+                        host.apply(WindowCommand::Render);
+                    }
+                }
+                PageEffect::RefreshControl(node) => host.apply(WindowCommand::Refresh(node)),
+                PageEffect::ShowError(message) => self
+                    .notices
+                    .borrow_mut()
+                    .say(Level::Failure, TextRef::verbatim(message)),
+                PageEffect::CloseDialog | PageEffect::PassEscape => {}
+                PageEffect::Navigate(section) => self.navigate(section, host),
+                PageEffect::ShowShortcutConflicts => {
+                    self.navigate(SectionId::Shortcuts, host);
+                    let effects = self.with_page(|page| page.show_conflicts());
+                    self.run(effects, host);
+                }
+                PageEffect::AboutAction(action) => self.about(action, host),
+                PageEffect::Settings(request) => self.settings(request, host),
+                PageEffect::Areas(AreasRequest::CreateRule { app, title }) => {
+                    self.navigate(SectionId::Rules, host);
+                    let effects = self.with_page(|page| page.draft_rule(&app, &title));
+                    self.run(effects, host);
+                }
+                PageEffect::Rules(RulesRequest::PickWindow) => {
+                    let inbox = self.inbox.clone();
+                    let done: Box<dyn FnOnce(ClickPickOutcome)> = Box::new(move |outcome| {
+                        if let Some(inbox) = inbox {
+                            inbox(WindowInput::PickEnded(outcome));
+                        }
+                    });
+                    let effects = self.with_page(|page| page.begin_pick(done));
+                    self.run(effects, host);
+                }
+                PageEffect::Open(target) => self.open_page_target(target, host),
+                PageEffect::ChooseFolder { action, initial } => {
+                    if self.pending_folder.is_none() {
+                        self.open_sequence += 1;
+                        let id = FolderChoiceId(self.open_sequence);
+                        self.pending_folder = Some((id, Some(action)));
+                        host.apply(WindowCommand::ChooseFolder(id, initial));
+                    }
+                }
+                PageEffect::Submit(change) => {
+                    self.dispatch(WindowInput::Submit(change), host);
+                }
+                PageEffect::Copy(request) => self.copy(request, host),
+                PageEffect::Ask(request) => self.ask(request, self.focus.clone(), host),
+            }
+        }
+    }
+
+    pub(super) fn open_page_target(&mut self, target: OpenTarget, host: &mut dyn WindowHost) {
+        self.open_sequence += 1;
+        let id = PageOpenId(self.open_sequence);
+        self.pending_open = Some(id);
+        host.apply(WindowCommand::OpenPageTarget(id, target));
+    }
+
+    pub(super) fn folder_chosen(
+        &mut self,
+        id: FolderChoiceId,
+        choice: FolderChoice,
+        host: &mut dyn WindowHost,
+    ) {
+        let Some((_, Some(action))) = self.pending_folder.take_if(|(pending, _)| *pending == id)
+        else {
+            return;
+        };
+        if !self.folder_action_available(&action) {
+            return;
+        }
+        self.focus = Some(action.clone());
+        host.apply(WindowCommand::Focus(action));
+        let error = match choice {
+            FolderChoice::Cancelled => return,
+            FolderChoice::Failed => tessera_i18n::ids::UI_FOLDER_CHOOSER_FAILED,
+            FolderChoice::Selected(path) => match path.into_os_string().into_string() {
+                Ok(path) => {
+                    let effects = self.with_page(|page| page.folder_chosen(path));
+                    self.run(effects, host);
+                    return;
+                }
+                Err(_) => tessera_i18n::ids::ERROR_SYNC_FOLDER_INVALID,
+            },
+        };
+        self.notices
+            .borrow_mut()
+            .say(Level::Failure, TextRef::new(error));
+    }
+
+    pub(super) fn folder_action_available(&self, action: &NodeId) -> bool {
+        self.page()
+            .and_then(|page| page.tree().get(action))
+            .is_some_and(|node| node.enabled)
+    }
+
+    pub(super) fn about(&mut self, action: AboutAction, host: &mut dyn WindowHost) {
+        match action {
+            AboutAction::Refresh => {
+                let effects = self.with_page(|page| page.session_changed());
+                self.run(effects, host);
+            }
+            AboutAction::ResetLayouts => {
+                self.ask(DialogRequest::ResetLayouts, self.focus.clone(), host);
+            }
+            AboutAction::Relaunch => {
+                self.dispatch(WindowInput::Submit(PreferencesChange::Relaunch), host);
+            }
+            AboutAction::Quit => self.dispatch(WindowInput::Submit(PreferencesChange::Quit), host),
+            AboutAction::ViewLicense => {
+                self.open_page_target(OpenTarget::Url(super::super::LICENSE_URL.to_owned()), host);
+            }
+            AboutAction::ThirdPartyLicenses => {
+                self.open_page_target(OpenTarget::ThirdPartyLicenses, host);
+            }
+            AboutAction::OpenShortcuts => self.run(vec![PageEffect::ShowShortcutConflicts], host),
+            AboutAction::CopyReport => {
+                // The report is the platform's; its copy answers through `Copied` like ours.
+                self.copying = Some(Copying::Platform);
+                host.apply(WindowCommand::About(action));
+            }
+            AboutAction::Copy => host.apply(WindowCommand::About(action)),
+            AboutAction::Install | AboutAction::Remove => {}
+        }
+    }
+
+    pub(super) fn settings(&mut self, request: SettingsRequest, host: &mut dyn WindowHost) {
+        match request {
+            SettingsRequest::Consent { action, status } => {
+                self.ask(
+                    DialogRequest::Consent { action, status },
+                    self.focus.clone(),
+                    host,
+                );
+            }
+            SettingsRequest::OpenSection(section) => self.navigate(section, host),
+            SettingsRequest::Copy(request) => self.copy(request, host),
+            SettingsRequest::Notice(message) => {
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(message));
+            }
+        }
+    }
+}

@@ -1,0 +1,629 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Live accessibility check: the real iced daemon opens Preferences on About, and a client of
+//! the OS accessibility API (AT-SPI on Linux, UI Automation on Windows, NSAccessibility on
+//! macOS) drives it the way a screen reader does: it presses the recovery fold and the
+//! reset-layouts button, finds the question by its dialog role and title, presses cancel and
+//! sees the question go, then opens the advanced fold, toggles its switch and finds the "Saved"
+//! toast by its status role. No harness: winit wants the main thread. Exit 0 PASS, 1 FAIL,
+//! 3 UNRUN (no display, bus or accessibility service); UNRUN is never a pass.
+
+use std::process::ExitCode;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{HudPlacement, NativeWindow};
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::{OpenWindows, WorkspaceLayoutRow};
+use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, PreferencesModel, Timers};
+use tessera_ui_iced::IcedRuntime;
+use tessera_ui_iced::runtime::IcedRenderer;
+
+/// How long one step may wait for the tree to answer.
+const STEP: Duration = Duration::from_secs(20);
+/// How often a waiting step reads the tree again.
+const POLL: Duration = Duration::from_millis(250);
+
+/// The roles the check tells apart; every other node is `Other`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Role {
+    Dialog,
+    Status,
+    Other,
+}
+
+/// One node the client read: its name, its role, and the handle it presses it through.
+struct Found<H> {
+    name: String,
+    role: Role,
+    handle: H,
+}
+
+/// What a platform client does: read every node of this process, press one.
+trait Client {
+    type Handle;
+    fn nodes(&self) -> Vec<Found<Self::Handle>>;
+    /// Presses the node; false when the node has no press (a label of the same name).
+    fn press(&self, handle: &Self::Handle) -> bool;
+    /// Gives the session back what the client changed in it.
+    fn finish(&self) {}
+}
+
+enum Step {
+    Press(String),
+    Shown(Role, String),
+    Gone(Role, String),
+}
+
+impl Step {
+    /// Runs the step once against the current tree; true when it is done.
+    fn attempt<C: Client>(&self, client: &C) -> bool {
+        let nodes = client.nodes();
+        match self {
+            Self::Press(name) => nodes
+                .iter()
+                .filter(|node| node.name == *name)
+                .any(|node| client.press(&node.handle)),
+            Self::Shown(role, name) => nodes
+                .iter()
+                .any(|node| node.role == *role && node.name == *name),
+            Self::Gone(role, name) => !nodes
+                .iter()
+                .any(|node| node.role == *role && node.name == *name),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Self::Press(name) => format!("press {name:?}"),
+            Self::Shown(role, name) => format!("{role:?} {name:?} shown"),
+            Self::Gone(role, name) => format!("{role:?} {name:?} gone"),
+        }
+    }
+}
+
+fn steps(localizer: &Localizer) -> Vec<Step> {
+    let text = |id: &str| localizer.text(id);
+    vec![
+        Step::Press(text("ui-section-debug-recovery")),
+        Step::Press(text("ui-button-reset-layouts")),
+        Step::Shown(Role::Dialog, text("ui-reset-layouts-confirm-title")),
+        Step::Press(text("ui-reset-layouts-cancel")),
+        Step::Gone(Role::Dialog, text("ui-reset-layouts-confirm-title")),
+        Step::Press(text("ui-section-debug-advanced")),
+        Step::Press(text("ui-label-show-debug-info")),
+        Step::Shown(Role::Status, text("ui-feedback-retry-saved")),
+    ]
+}
+
+/// Runs the steps in order on the calling thread and ends the process with the verdict.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn drive<C: Client>(client: &C, steps: &[Step]) -> ! {
+    for step in steps {
+        let deadline = Instant::now() + STEP;
+        while !step.attempt(client) {
+            if Instant::now() > deadline {
+                fail(client, step);
+            }
+            std::thread::sleep(POLL);
+        }
+        println!("PASS a11y_live: {}", step.describe());
+    }
+    pass(client)
+}
+
+fn pass<C: Client>(client: &C) -> ! {
+    client.finish();
+    println!("PASS a11y_live: dialog and toast reached through the accessibility API");
+    std::process::exit(0)
+}
+
+fn fail<C: Client>(client: &C, step: &Step) -> ! {
+    let seen: Vec<_> = client
+        .nodes()
+        .into_iter()
+        .map(|node| format!("{:?} {:?}", node.role, node.name))
+        .collect();
+    client.finish();
+    println!(
+        "FAIL a11y_live: {} not reached in {STEP:?}; tree: {seen:?}",
+        step.describe()
+    );
+    std::process::exit(1)
+}
+
+fn main() -> ExitCode {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(240));
+        println!("FAIL a11y_live: the check did not finish in time");
+        std::process::exit(1);
+    });
+    let client = match platform::connect() {
+        Ok(client) => client,
+        Err(reason) => {
+            println!("UNRUN a11y_live: {reason}");
+            return ExitCode::from(3);
+        }
+    };
+    let localizer = Localizer::with_locale("en");
+    let steps = steps(&localizer);
+    let mut model = PreferencesModel::new(&localizer);
+    model.workspace_layout_rows = vec![WorkspaceLayoutRow {
+        workspace: 0,
+        name: "Main".into(),
+        layout: LayoutId::Floating,
+    }];
+    let runtime = Rc::new(IcedRuntime::new(
+        IcedRenderer::Wgpu,
+        HudPlacement::WindowManager(NativeWindow {
+            id: 0,
+            width: 0,
+            height: 0,
+        }),
+    ));
+    let snapshot = model.clone();
+    runtime.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    let action = preferences_page_action(SectionId::About);
+    {
+        let opener = Rc::clone(&runtime);
+        runtime.once_after(
+            Duration::from_secs(1),
+            Box::new(move || opener.activate_action(&action)),
+        );
+    }
+    platform::start(&runtime, client, steps);
+    let code = runtime.run(&[]);
+    println!("FAIL a11y_live: the daemon exited ({code})");
+    ExitCode::FAILURE
+}
+
+/// AT-SPI over the accessibility bus. The client turns `org.a11y.Status.IsEnabled` on, as a
+/// screen reader does, and gives the old value back when it ends.
+#[cfg(target_os = "linux")]
+mod platform {
+    use std::rc::Rc;
+
+    use tessera_ui_iced::IcedRuntime;
+    use zbus::{Connection, OwnedObjectPath, OwnedVariant, Variant, block_on};
+
+    use super::{Client, Found, Role, Step, drive};
+
+    const REGISTRY: &str = "org.a11y.atspi.Registry";
+    const ROOT: &str = "/org/a11y/atspi/accessible/root";
+    const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
+    /// `AtspiRole` numbers as `GetRole` answers them.
+    const ATSPI_DIALOG: u32 = 16;
+    const ATSPI_STATUS_BAR: u32 = 54;
+
+    pub struct Atspi {
+        session: Connection,
+        bus: Connection,
+        was_enabled: bool,
+    }
+
+    pub struct Node {
+        dest: String,
+        path: OwnedObjectPath,
+    }
+
+    pub fn connect() -> Result<Atspi, String> {
+        let shown = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+        if !shown("DISPLAY") && !shown("WAYLAND_DISPLAY") {
+            return Err("no display session".into());
+        }
+        block_on(async {
+            let session = Connection::session()
+                .await
+                .map_err(|error| format!("no session bus: {error}"))?;
+            let was_enabled = status(&session, None)
+                .await
+                .map_err(|error| format!("no accessibility bus service: {error}"))?;
+            status(&session, Some(true))
+                .await
+                .map_err(|error| format!("IsEnabled not writable: {error}"))?;
+            let address: String = session
+                .call_method(
+                    Some("org.a11y.Bus"),
+                    "/org/a11y/bus",
+                    Some("org.a11y.Bus"),
+                    "GetAddress",
+                    &(),
+                )
+                .await
+                .and_then(|reply| reply.body().deserialize())
+                .map_err(|error| format!("no accessibility bus address: {error}"))?;
+            let bus = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .map_err(|error| format!("accessibility bus refused: {error}"))?;
+            Ok(Atspi {
+                session,
+                bus,
+                was_enabled,
+            })
+        })
+    }
+
+    /// Reads `org.a11y.Status.IsEnabled`, or writes it when `set` holds a value.
+    async fn status(session: &Connection, set: Option<bool>) -> zbus::Result<bool> {
+        let properties = Some("org.freedesktop.DBus.Properties");
+        let (dest, path) = (Some("org.a11y.Bus"), "/org/a11y/bus");
+        if let Some(value) = set {
+            let body = ("org.a11y.Status", "IsEnabled", Variant::from(value));
+            session
+                .call_method(dest, path, properties, "Set", &body)
+                .await?;
+            return Ok(value);
+        }
+        let reply = session
+            .call_method(
+                dest,
+                path,
+                properties,
+                "Get",
+                &("org.a11y.Status", "IsEnabled"),
+            )
+            .await?;
+        let value: OwnedVariant = reply.body().deserialize()?;
+        bool::try_from(value)
+    }
+
+    impl Atspi {
+        async fn call<B, R>(&self, node: &Node, iface: &str, method: &str, body: &B) -> Option<R>
+        where
+            B: zbus::export::serde::Serialize + zbus::DynamicType,
+            R: for<'d> zbus::export::serde::Deserialize<'d> + zbus::Type,
+        {
+            let reply = self
+                .bus
+                .call_method(
+                    Some(node.dest.as_str()),
+                    &node.path,
+                    Some(iface),
+                    method,
+                    body,
+                )
+                .await
+                .ok()?;
+            reply.body().deserialize().ok()
+        }
+
+        /// The applications on the bus that belong to this process.
+        async fn own_applications(&self) -> Vec<Node> {
+            let root = Node {
+                dest: REGISTRY.into(),
+                path: OwnedObjectPath::try_from(ROOT).expect("registry root path"),
+            };
+            let apps: Vec<(String, OwnedObjectPath)> = self
+                .call(&root, ACCESSIBLE, "GetChildren", &())
+                .await
+                .unwrap_or_default();
+            let mut own = Vec::new();
+            for (dest, path) in apps {
+                let pid: Option<u32> = self
+                    .bus
+                    .call_method(
+                        Some("org.freedesktop.DBus"),
+                        "/org/freedesktop/DBus",
+                        Some("org.freedesktop.DBus"),
+                        "GetConnectionUnixProcessID",
+                        &(dest.as_str(),),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|reply| reply.body().deserialize().ok());
+                if pid == Some(std::process::id()) {
+                    own.push(Node { dest, path });
+                }
+            }
+            own
+        }
+
+        async fn walk(&self, node: Node, out: &mut Vec<Found<Node>>) {
+            let mut stack = vec![node];
+            while let Some(node) = stack.pop() {
+                let role: u32 = self
+                    .call(&node, ACCESSIBLE, "GetRole", &())
+                    .await
+                    .unwrap_or_default();
+                let name: Option<OwnedVariant> = self
+                    .call(
+                        &node,
+                        "org.freedesktop.DBus.Properties",
+                        "Get",
+                        &(ACCESSIBLE, "Name"),
+                    )
+                    .await;
+                let children: Vec<(String, OwnedObjectPath)> = self
+                    .call(&node, ACCESSIBLE, "GetChildren", &())
+                    .await
+                    .unwrap_or_default();
+                stack.extend(children.into_iter().map(|(dest, path)| Node { dest, path }));
+                out.push(Found {
+                    name: name
+                        .and_then(|value| String::try_from(value).ok())
+                        .unwrap_or_default(),
+                    role: match role {
+                        ATSPI_DIALOG => Role::Dialog,
+                        ATSPI_STATUS_BAR => Role::Status,
+                        _ => Role::Other,
+                    },
+                    handle: node,
+                });
+            }
+        }
+    }
+
+    impl Client for Atspi {
+        type Handle = Node;
+
+        fn nodes(&self) -> Vec<Found<Node>> {
+            block_on(async {
+                let mut out = Vec::new();
+                for app in self.own_applications().await {
+                    self.walk(app, &mut out).await;
+                }
+                out
+            })
+        }
+
+        fn press(&self, node: &Node) -> bool {
+            block_on(self.call(node, "org.a11y.atspi.Action", "DoAction", &(0_i32,)))
+                .unwrap_or(false)
+        }
+
+        fn finish(&self) {
+            if !self.was_enabled {
+                let _ = block_on(status(&self.session, Some(false)));
+            }
+        }
+    }
+
+    /// The client reads the bus from its own thread; the daemon keeps the main thread.
+    pub fn start(_: &Rc<IcedRuntime>, client: Atspi, steps: Vec<Step>) {
+        std::thread::spawn(move || drive(&client, &steps));
+    }
+}
+
+/// UI Automation from a worker thread (a UIA client must not run on the thread that owns the
+/// windows it reads).
+#[cfg(target_os = "windows")]
+mod platform {
+    use std::rc::Rc;
+
+    use tessera_ui_iced::IcedRuntime;
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    };
+    use windows::Win32::UI::Accessibility::{
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+        IUIAutomationTogglePattern, TreeScope_Children, TreeScope_Descendants, UIA_InvokePatternId,
+        UIA_StatusBarControlTypeId, UIA_TogglePatternId, UIA_WindowControlTypeId,
+    };
+
+    use super::{Client, Found, Role, Step, drive};
+
+    pub struct Uia(IUIAutomation);
+
+    /// Checked on the worker thread, which is where the COM objects live.
+    pub struct Pending;
+
+    fn uia() -> Result<Uia, String> {
+        // SAFETY: COM is initialized once on this thread before any COM call; no pointer is
+        // passed.
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+            .ok()
+            .map_err(|error| format!("COM refused: {error}"))?;
+        // SAFETY: a plain in-process COM activation of the UI Automation client.
+        unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
+            .map(Uia)
+            .map_err(|error| format!("no UI Automation: {error}"))
+    }
+
+    pub fn connect() -> Result<Pending, String> {
+        // Checked on a throwaway thread so the main thread keeps its own COM apartment.
+        std::thread::spawn(|| uia().map(|_| Pending))
+            .join()
+            .map_err(|_| "UI Automation check panicked".to_owned())?
+    }
+
+    impl Uia {
+        fn all(&self) -> windows::core::Result<Vec<IUIAutomationElement>> {
+            // SAFETY: COM calls on the thread that created `self.0`; the returned interfaces
+            // are owned references.
+            unsafe {
+                let condition = self.0.CreateTrueCondition()?;
+                let tops = self
+                    .0
+                    .GetRootElement()?
+                    .FindAll(TreeScope_Children, &condition)?;
+                let mut out = Vec::new();
+                for at in 0..tops.Length()? {
+                    let top = tops.GetElement(at)?;
+                    if top.CurrentProcessId()? as u32 != std::process::id() {
+                        continue;
+                    }
+                    let below = top.FindAll(TreeScope_Descendants, &condition)?;
+                    out.push(top);
+                    for at in 0..below.Length()? {
+                        out.push(below.GetElement(at)?);
+                    }
+                }
+                Ok(out)
+            }
+        }
+    }
+
+    impl Client for Uia {
+        type Handle = IUIAutomationElement;
+
+        fn nodes(&self) -> Vec<Found<IUIAutomationElement>> {
+            self.all()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|element| {
+                    // SAFETY: property reads of an element owned by this thread.
+                    let (name, kind) = unsafe {
+                        (
+                            element.CurrentName().map(|name| name.display().to_string()),
+                            element.CurrentControlType(),
+                        )
+                    };
+                    Found {
+                        name: name.unwrap_or_default(),
+                        role: match kind {
+                            Ok(kind) if kind == UIA_WindowControlTypeId => Role::Dialog,
+                            Ok(kind) if kind == UIA_StatusBarControlTypeId => Role::Status,
+                            _ => Role::Other,
+                        },
+                        handle: element,
+                    }
+                })
+                .collect()
+        }
+
+        fn press(&self, element: &IUIAutomationElement) -> bool {
+            // SAFETY: pattern calls on an element owned by this thread.
+            unsafe {
+                if let Ok(invoke) =
+                    element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                {
+                    return invoke.Invoke().is_ok();
+                }
+                element
+                    .GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+                    .and_then(|toggle| toggle.Toggle())
+                    .is_ok()
+            }
+        }
+    }
+
+    pub fn start(_: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
+        std::thread::spawn(move || match uia() {
+            Ok(client) => drive(&client, &steps),
+            Err(reason) => {
+                println!("UNRUN a11y_live: {reason}");
+                std::process::exit(3);
+            }
+        });
+    }
+}
+
+/// NSAccessibility read in-process on the main thread, the protocol VoiceOver reads through:
+/// it needs no Accessibility permission and leaves no TCC entry. The steps run as timers of the
+/// daemon, so the event loop keeps turning between them.
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::rc::Rc;
+    use std::time::Instant;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{MainThreadMarker, msg_send};
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::{NSArray, NSString};
+    use tessera_ui::Timers;
+    use tessera_ui_iced::IcedRuntime;
+
+    use super::{Client, Found, POLL, Role, STEP, Step, fail, pass};
+
+    pub struct AppKit(MainThreadMarker);
+
+    pub fn connect() -> Result<AppKit, String> {
+        MainThreadMarker::new()
+            .map(AppKit)
+            .ok_or_else(|| "not on the main thread".to_owned())
+    }
+
+    fn text(object: &AnyObject, selector: &str) -> String {
+        // SAFETY: every NSAccessibility element answers these getters with an NSString or nil.
+        let value: Option<Retained<NSString>> = unsafe {
+            match selector {
+                "role" => msg_send![object, accessibilityRole],
+                "subrole" => msg_send![object, accessibilitySubrole],
+                "title" => msg_send![object, accessibilityTitle],
+                _ => msg_send![object, accessibilityLabel],
+            }
+        };
+        value.map(|value| value.to_string()).unwrap_or_default()
+    }
+
+    impl Client for AppKit {
+        type Handle = Retained<AnyObject>;
+
+        fn nodes(&self) -> Vec<Found<Retained<AnyObject>>> {
+            let app: Retained<AnyObject> = NSApplication::sharedApplication(self.0).into();
+            let mut stack = vec![app];
+            let mut out = Vec::new();
+            while let Some(object) = stack.pop() {
+                // SAFETY: `accessibilityChildren` answers an NSArray of elements or nil.
+                let children: Option<Retained<NSArray<AnyObject>>> =
+                    unsafe { msg_send![&*object, accessibilityChildren] };
+                stack.extend(children.into_iter().flat_map(|children| children.to_vec()));
+                let title = text(&object, "title");
+                let subrole = text(&object, "subrole");
+                out.push(Found {
+                    name: if title.is_empty() {
+                        text(&object, "label")
+                    } else {
+                        title
+                    },
+                    role: match (text(&object, "role").as_str(), subrole.as_str()) {
+                        (_, "AXDialog") => Role::Dialog,
+                        (_, "AXApplicationStatus") => Role::Status,
+                        _ => Role::Other,
+                    },
+                    handle: object,
+                });
+            }
+            out
+        }
+
+        fn press(&self, object: &Retained<AnyObject>) -> bool {
+            // SAFETY: `accessibilityPerformPress` takes no argument and answers a BOOL.
+            unsafe { msg_send![&**object, accessibilityPerformPress] }
+        }
+    }
+
+    /// Runs step `at`, then schedules itself again on the daemon's timers until every step
+    /// passed or one ran out of time.
+    fn poll(
+        runtime: Rc<IcedRuntime>,
+        client: Rc<AppKit>,
+        steps: Rc<Vec<Step>>,
+        at: usize,
+        since: Instant,
+    ) {
+        let Some(step) = steps.get(at) else {
+            pass(&*client)
+        };
+        let next = if step.attempt(&*client) {
+            println!("PASS a11y_live: {}", step.describe());
+            (at + 1, Instant::now())
+        } else if since.elapsed() > STEP {
+            fail(&*client, step)
+        } else {
+            (at, since)
+        };
+        let again = Rc::clone(&runtime);
+        runtime.once_after(
+            POLL,
+            Box::new(move || poll(again, client, steps, next.0, next.1)),
+        );
+    }
+
+    pub fn start(runtime: &Rc<IcedRuntime>, client: AppKit, steps: Vec<Step>) {
+        let again = Rc::clone(runtime);
+        runtime.once_after(
+            std::time::Duration::from_secs(2),
+            Box::new(move || poll(again, Rc::new(client), Rc::new(steps), 0, Instant::now())),
+        );
+    }
+}

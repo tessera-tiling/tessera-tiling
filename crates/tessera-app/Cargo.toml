@@ -1,0 +1,175 @@
+[package]
+name = "tessera-app"
+description = "Tessera composition root: application startup and backend wiring."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+# `cargo run -p tessera-app` keeps meaning the console executable.
+default-run = "tessera"
+
+[lints]
+workspace = true
+
+[features]
+default = ["ui-plugins"]
+# `ui-plugins` lets the binary load its UI providers from shared libraries at run
+# time (`platform::ui_plugin`): `libtessera_ui_plugin_<name>.so` from
+# `TESSERA_UI_PLUGIN_DIR`, the build's directory or `/usr/lib/tessera`. GTK and
+# libadwaita come only from `libtessera_ui_plugin_gtk.so`
+# (`tessera-ui-plugin-gtk`): the binary links neither. Without the feature the
+# binary has no provider on Linux, no window, and says so.
+ui-plugins = ["dep:libloading"]
+# `ui-iced` compiles the experimental iced provider in behind `TESSERA_UI=iced`
+# (`platform::macos` and `platform::windows` register it after the native
+# factory): macOS and Windows only, never in `default`, never on Linux (the
+# `tessera` binary links no toolkit there; iced arrives as
+# `libtessera_ui_plugin_iced.so`).
+ui-iced = ["dep:tessera-ui-iced"]
+
+[[bin]]
+name = "tessera"
+path = "src/main.rs"
+
+# The GUI-subsystem executable on Windows (Start Menu shortcut, `Run` value, relaunch): it opens
+# no console window. Built on every OS, where it is the same GUI start as `tessera` with GUI
+# arguments only.
+[[bin]]
+name = "tessera-gui"
+path = "src/bin/tessera-gui.rs"
+
+[dependencies]
+clap = { version = "4.6.7", features = ["derive"] }
+thiserror.workspace = true
+tessera-backend = { workspace = true }
+tessera-config = { workspace = true }
+tessera-settings = { workspace = true }
+tessera-core = { workspace = true }
+tessera-logfile = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-ui = { workspace = true }
+serde.workspace = true
+serde_json.workspace = true
+# The random bits of the sync machine id (`platform/sync_folder.rs`). A direct dep also keeps
+# getrandom 0.3's default runtime backends enabled for targets where none would be selected.
+getrandom = "0.3"
+tessera-control = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "rt", "net", "macros"] }
+tempfile.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+sys-locale = "0.3.2"
+etcetera = "0.11.0"
+# Opens folders and URLs in the desktop's default handlers (`wiring::preferences`).
+open = "5.4.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tessera-backend-x11 = { workspace = true }
+tessera-backend-kwin = { workspace = true }
+tessera-backend-gnome = { workspace = true }
+tessera-ui-platform-freedesktop = { workspace = true }
+# Opens the UI plugin libraries (`platform::ui_plugin`); the one other `dlopen` of the
+# workspace is the libadwaita loader of `tessera-ui-adwaita`, inside the GTK plugin.
+libloading = { workspace = true, optional = true }
+sd-notify = "0.5.0"
+# The KWin script endpoint is served on the session bus (platform/linux.rs).
+zbus.workspace = true
+
+# Signals: signal-hook on unix, ctrlc (console control events) on Windows,
+# which signal-hook does not cover.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.4.6"
+# `AT_SECURE` and the real/effective ids (`platform::trust`): the plugin loader ignores its
+# environment override when the process runs with elevated privileges.
+libc.workspace = true
+# Already in the lock (workspace pin); `fs` opens custom-layout scripts with
+# O_NOFOLLOW|O_NONBLOCK, which `std` does not expose without `libc`.
+rustix = { workspace = true, features = ["fs", "event", "process"] }
+
+# macOS wiring: the AX backend and the AppKit UI provider are the only macOS
+# platform crates; both are unconditionally compiled for the macOS target.
+[target.'cfg(target_os = "macos")'.dependencies]
+tessera-backend-macos = { workspace = true }
+tessera-ui-macos = { workspace = true }
+tessera-ui-platform-macos = { workspace = true }
+# Optional: the experimental iced provider, behind the `ui-iced` feature.
+tessera-ui-iced = { workspace = true, optional = true }
+
+# Windows wiring: the Win32 backend, whose production factory opens `SystemWin32Client`.
+[target.'cfg(windows)'.dependencies]
+tessera-backend-windows = { workspace = true }
+tessera-ui-platform-windows = { workspace = true }
+tessera-ui-windows = { workspace = true }
+# Optional: the experimental iced provider, behind the `ui-iced` feature.
+tessera-ui-iced = { workspace = true, optional = true }
+ctrlc = "3.5.2"
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_Threading",
+] }
+
+# Not target-gated: the `--debug-info` test over `MockAxClient` runs on the Linux gate too.
+[dev-dependencies.tessera-backend-macos]
+workspace = true
+features = ["test-doubles"]
+
+
+[dev-dependencies]
+tessera-app-build-support.workspace = true
+assert_cmd.workspace = true
+rstest.workspace = true
+predicates.workspace = true
+# Shared test doubles (fake backends, recording UI adapter, failing flush double).
+tessera-app-test-support.workspace = true
+# The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-ui-test-support.workspace = true
+clap_complete.workspace = true
+# The passwd entry the XDG fallback test compares against (xdg_config_path.rs).
+libc.workspace = true
+clap_mangen.workspace = true
+# The wiring test fakes and the contract-declaration tests use `tessera-backend-test-support`.
+tessera-backend-test-support.workspace = true
+# The GNOME fake-shell test support (`tessera-backend-gnome/tests/support/dto.rs`) builds wire DTOs.
+tessera-backend-bridge = { workspace = true }
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The GNOME Shell extension doubles (`tessera_backend_gnome::doubles`).
+tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
+# The window-title test maps a bare X11 window with core protocol only.
+x11rb = { workspace = true, features = [] }
+tessera-ui-gtk = { workspace = true }
+tessera-ui-gtk-toolkit = { workspace = true }
+tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
+# The cross-provider equivalence proof drives the real GTK and libadwaita windows.
+tessera-ui-adwaita = { workspace = true }
+tessera-ui-tables = { workspace = true }
+gtk4.workspace = true
+# Shared GTK test support and X11 surface reads for the Linux UI tests.
+gdk4-x11.workspace = true
+# The tray hide/show test serves a fake StatusNotifierWatcher on the private bus.
+futures-lite.workspace = true
+
+# AppKit display reads (`NSScreen`) answer only on the process main thread, which libtest never
+# gives a test: this live check owns its `main`.
+[[test]]
+name = "smoke_macos_live_move"
+path = "tests/smoke_macos_live_move.rs"
+harness = false
+# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_move` in a logged-in session.
+test = false
+
+# The saved-session restore on macOS, for the same main-thread reason.
+[[test]]
+name = "smoke_macos_live_main_pane"
+path = "tests/smoke_macos_live_main_pane.rs"
+harness = false
+# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_main_pane` in a logged-in session.
+test = false
+
+[build-dependencies]
+tessera-app-build-support.workspace = true
+clap = { version = "4.6.7", features = ["derive"] }
+clap_complete.workspace = true
+clap_mangen.workspace = true

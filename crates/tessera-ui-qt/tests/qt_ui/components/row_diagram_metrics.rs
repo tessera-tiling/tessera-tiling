@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The pictures of the core: the diagram beside a Mouse switch and the previews of the pages.
+//! The factory realizes them, and the drawing takes the values of `tessera-ui`: the QML holds
+//! no measure of its own.
+
+use std::rc::Rc;
+
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::PreferencesModel;
+use tessera_ui::preferences::diagram::{DiagramGeometry, RowDiagram, stroke_color};
+use tessera_ui::preferences::pages::previews;
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::profile::Profile;
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui_qt::peers::factory::QtFactory;
+use tessera_ui_qt::preferences::pictures::diagram::shapes_json;
+use tessera_ui_qt::profile::QtProfile;
+
+crate::support::qt_tests! {
+    /// The picture the QML replays is what the core paints: its size is the row column of the
+    /// core and its strokes are drawn in the colour of each scheme, which the QML names nowhere.
+    fn the_diagram_model_carries_what_the_core_paints() {
+        let drawn = DrawnValues::DEFAULT;
+        let geometry = RowDiagram::PointerFollowsFocus.geometry();
+        let json = shapes_json(&drawn, &geometry);
+        let model: serde_json::Value = serde_json::from_str(&json).expect("the model is JSON");
+        assert_eq!(model["width"].as_f64(), Some(f64::from(DiagramGeometry::ROW_COLUMN_WIDTH)));
+        assert_eq!(model["height"].as_f64(), Some(f64::from(drawn.diagram.height)));
+        for (scheme, dark) in [("light", false), ("dark", true)] {
+            let stroke = stroke_color(&drawn, dark);
+            let rgb = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+            let ops = model[scheme].as_array().expect("the ops are a list");
+            assert!(
+                ops.iter()
+                    .filter(|op| op["o"] == "stroke")
+                    .all(|op| op["c"].as_str().is_some_and(|c| c.starts_with(&rgb))),
+                "{scheme}"
+            );
+        }
+    }
+
+    /// The previews and the diagram of the core are nodes the factory realizes: each gets a
+    /// peer of its kind, and the picture is drawn by the component of the profile.
+    fn the_previews_and_the_diagram_of_the_core_are_realized() {
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let page = window.child("page");
+        let model = PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &Localizer::with_locale("en"),
+        );
+        let tree = Tree::new(
+            TreeNode::new(window, NodeKind::Window).with_child(
+                TreeNode::new(page.clone(), NodeKind::Page).with_children([
+                    previews::layout_preview(&page, "tall", LayoutId::Tall, &DrawnValues::DEFAULT),
+                    previews::row_diagram(&page, "mouse", RowDiagram::SwapOnDrag),
+                    previews::spacing_preview(
+                        &page,
+                        previews::spacing_of(&model),
+                        &DrawnValues::DEFAULT,
+                    ),
+                ]),
+            ),
+        )
+        .expect("the ids are unique and nested");
+
+        let mut realizer = Realizer::new(QtFactory::new(Rc::new(|_| {})));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("the previews realize with container placement");
+
+        let inventory = realizer.factory().inventory();
+        for node in tree.nodes() {
+            let peer = inventory
+                .get(&node.id)
+                .unwrap_or_else(|| panic!("the node {:?} has a peer", node.id));
+            assert_eq!(peer.kind, node.kind);
+        }
+        let diagram = &inventory[&page.keyed("diagram", "mouse")];
+        assert_eq!(diagram.kind, NodeKind::Diagram);
+        assert_eq!(diagram.role, QtProfile::role(NodeKind::Diagram));
+        assert_eq!(diagram.role.qml, "RowDiagram");
+        let preview = &inventory[&page.keyed("preview", "tall")];
+        assert_eq!(preview.kind, NodeKind::Preview);
+        assert_eq!(preview.role, QtProfile::role(NodeKind::Preview));
+        assert_eq!(preview.role.qml, "RowDiagram");
+    }
+}

@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The tests that own the `NSApplication` run loop (`AppKitRuntimeAdapter::run`, the status item
+//! loop), run one after another on the process main thread (`harness = false`). Needs a logged-in
+//! macOS session.
+#![allow(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+#[path = "common/mod.rs"]
+mod common;
+
+#[cfg(target_os = "macos")]
+#[path = "common/new_pages.rs"]
+mod new_pages;
+
+#[cfg(target_os = "macos")]
+#[path = "common/narrow_form.rs"]
+mod narrow_form;
+
+#[cfg(target_os = "macos")]
+#[path = "common/sheet_windows.rs"]
+mod sheet_windows;
+
+#[cfg(target_os = "macos")]
+#[path = "appkit/appkit_loop_readable.rs"]
+mod appkit_loop_readable;
+
+#[cfg(target_os = "macos")]
+#[path = "appkit/appkit_loop_timer.rs"]
+mod appkit_loop_timer;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/native_status_item.rs"]
+mod native_status_item;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/native_status_item_backends.rs"]
+mod native_status_item_backends;
+
+#[cfg(target_os = "macos")]
+#[path = "status_item/wake_trigger.rs"]
+mod wake_trigger;
+
+#[cfg(target_os = "macos")]
+fn main() -> std::process::ExitCode {
+    tessera_backend_test_support::runner::run_cases(
+        "native_loop",
+        &[
+            ("appkit_loop_readable", appkit_loop_readable::run),
+            ("appkit_loop_timer", appkit_loop_timer::run),
+            ("native_status_item", native_status_item::run),
+            (
+                "native_status_item_backends",
+                native_status_item_backends::run,
+            ),
+            ("wake_trigger", wake_trigger::run),
+        ],
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    tessera_backend_test_support::live_session::unrun(
+        "native_loop",
+        "macOS",
+        "the AppKit runners need macOS",
+    );
+}

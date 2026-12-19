@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Guards of the Tier 4 live tests (`#[ignore]`d, run with `--ignored` under the live-session harness).
+//!
+//! A live test names the harness profiles it accepts. A run without any harness (`TESSERA_TEST_ENV`
+//! unset) or without a tool the test needs never passes: the guard prints the `UNRUN` line the gate
+//! collects and exits with code 3, the exit code of every route that did not run. A harness of
+//! another profile is the profile matrix working as designed: the line is printed and the caller
+//! returns, because that test belongs to another profile's run.
+#![allow(clippy::disallowed_methods)] // Test-only guards read the harness variables.
+
+use std::io::Write;
+
+/// The exit code of a run that could not start for a missing precondition.
+pub const EXIT_UNRUN: i32 = 3;
+
+/// The line to print when a live test must not run, or `None` when `env` (the value of
+/// `TESSERA_TEST_ENV`, `<profile>:<pid>`) names one of the `profiles` the test accepts.
+#[must_use]
+pub fn unrun_line(test: &str, profiles: &[&str], env: Option<&str>) -> Option<String> {
+    // The harness exports `<profile>:<pid>`; compare the whole profile name, never a prefix.
+    if env.is_some_and(|env| profiles.contains(&env.split(':').next().unwrap_or_default())) {
+        return None;
+    }
+    let seen = env.map_or_else(
+        || "TESSERA_TEST_ENV unset".to_owned(),
+        |env| format!("TESSERA_TEST_ENV={env}"),
+    );
+    Some(format!(
+        "UNRUN: {test} needs the live-session harness {} ({seen})",
+        profiles.join("|")
+    ))
+}
+
+/// Prints `UNRUN <test>: <reason>` through `io::stderr()`: libtest captures only the print macros,
+/// so this line stays visible for a passing test without `--nocapture`.
+pub fn skip(test: &str, reason: &str) {
+    let _ = writeln!(std::io::stderr(), "UNRUN: {test}: {reason}");
+}
+
+/// `true` when the Shell of the profile may be killed: only a throwaway container's, whose PID
+/// namespace and runtime directories are its own. A container marker file alone is not enough
+/// (a copied marker or a shared namespace would pass), so PID 1 must also be the container's
+/// entrypoint, never the init of a real session (the GNOME VM), and the Shell the profile
+/// runs must be this user's. A test that replaces the Shell would leave a real session dead
+/// for every test after it.
+pub fn throwaway_shell(test: &str) -> bool {
+    let marker = ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|marker| std::path::Path::new(marker).exists());
+    let init = std::fs::read_to_string("/proc/1/comm").unwrap_or_default();
+    let own_init = !matches!(init.trim(), "systemd" | "init" | "launchd");
+    let container = marker && own_init;
+    if !container {
+        skip(
+            test,
+            "it kills or removes what the session's Shell runs on, so it runs only in a disposable container with its own PID namespace, never on a real session",
+        );
+    }
+    container
+}
+
+/// `true` when the test runs under one of the `profiles`. Without any harness the run exits 3 after
+/// the `UNRUN` line; under another profile it prints the line and returns `false` (the caller returns).
+pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
+    let env = std::env::var("TESSERA_TEST_ENV").ok();
+    match unrun_line(test, profiles, env.as_deref()) {
+        None => true,
+        Some(line) => {
+            let _ = writeln!(std::io::stderr(), "{line}");
+            if env.is_none() {
+                std::process::exit(EXIT_UNRUN);
+            }
+            false
+        }
+    }
+}
+
+/// A test that needs `tool` (or a service) the host lacks: prints the `UNRUN` line and exits 3, never returns.
+pub fn unrun(test: &str, tool: &str, reason: &str) {
+    skip(test, &format!("{reason} (needs {tool})"));
+    std::process::exit(EXIT_UNRUN);
+}
+
+/// Whether `list` (the value of `TESSERA_REQUIRE_TOOLS`: comma-separated tools, or `all`) names `tool`.
+#[must_use]
+pub fn tool_listed(list: Option<&str>, tool: &str) -> bool {
+    list.is_some_and(|list| {
+        list.split(',')
+            .map(str::trim)
+            .any(|name| name == "all" || name == tool)
+    })
+}
+
+/// Whether CI requires `tool` through `TESSERA_REQUIRE_TOOLS`.
+#[must_use]
+pub fn tool_required(tool: &str) -> bool {
+    tool_listed(std::env::var("TESSERA_REQUIRE_TOOLS").ok().as_deref(), tool)
+}
+
+/// Whether `tool` launches from `PATH`, probed with `--version` (a bare launch would start it).
+#[must_use]
+pub fn tool_installed(tool: &str) -> bool {
+    std::process::Command::new(tool)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok()
+}
+
+/// Whether the live-session harness exported `TESSERA_TEST_ENV` to this process.
+#[must_use]
+pub fn under_test_env() -> bool {
+    std::env::var_os("TESSERA_TEST_ENV").is_some()
+}
+
+const RERUN_MARKER: &str = "TESSERA_TEST_RERUN";
+
+/// `true` in the child process [`rerun_with_env`] started: the test body runs for real there.
+#[must_use]
+pub fn is_rerun() -> bool {
+    std::env::var_os(RERUN_MARKER).is_some()
+}
+
+/// Runs this test binary again with `args`, its environment given as `envs` (set) and `removed`
+/// (unset), and waits for it. A test that needs another process environment never changes its own:
+/// when [`is_rerun`] is false it prepares what the child needs, calls this, asserts the status and
+/// returns; the child runs the body.
+pub fn rerun_with_env(
+    args: &[&str],
+    envs: &[(&str, &std::ffi::OsStr)],
+    removed: &[&str],
+) -> std::process::ExitStatus {
+    let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"));
+    // `--include-ignored`: a quarantined (`#[ignore]`) parent must not filter its own child out.
+    child
+        .arg("--include-ignored")
+        .args(args)
+        .env(RERUN_MARKER, "1");
+    for (key, value) in envs {
+        child.env(key, value);
+    }
+    for key in removed {
+        child.env_remove(key);
+    }
+    child.status().expect("the child run starts")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{tool_listed, unrun_line};
+
+    #[test]
+    fn a_profile_matches_whole_and_a_prefix_does_not() {
+        assert!(
+            unrun_line("x", &["x11"], None)
+                .unwrap()
+                .contains("TESSERA_TEST_ENV unset")
+        );
+        assert_eq!(unrun_line("x", &["x11"], Some("x11:12")), None);
+        assert!(unrun_line("x", &["x11"], Some("x11-extra:12")).is_some());
+    }
+
+    #[test]
+    fn tool_list_accepts_exact_names_or_all() {
+        assert!(tool_listed(Some("python, all"), "zsh"));
+        assert!(tool_listed(Some("python, zsh"), "zsh"));
+        assert!(!tool_listed(Some("python3"), "python"));
+        assert!(!tool_listed(None, "python"));
+    }
+}

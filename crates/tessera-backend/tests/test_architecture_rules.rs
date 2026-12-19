@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Workspace test-architecture ratchet. Existing debt can only shrink; new debt fails at its source.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const TRIPLES: [&str; 3] = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+];
+const FORBIDDEN_FEATURES: [&str; 4] = [
+    "test-support",
+    "test-hooks",
+    "native-test-support",
+    "contract",
+];
+/// Test-authoring crates the workspace rejects: fakes replace `mockall` and removed shared state
+/// replaces `serial_test`. An exception is an allow-list entry with a design note.
+const FORBIDDEN_DEV_DEPENDENCIES: [&str; 2] = ["serial_test", "mockall"];
+
+#[test]
+fn test_architecture_rules_are_on_a_strict_ratchet() {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("workspace root");
+    let mut actual = scan(workspace);
+    for triple in TRIPLES {
+        metadata_features(workspace, triple, &mut actual);
+    }
+
+    let allowlist = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/test_architecture_allowlist.txt"),
+    )
+    .expect("architecture allow-list");
+    let baseline = parse_allowlist(&allowlist);
+    let new_or_increased: Vec<_> = actual
+        .iter()
+        .filter_map(|(key, count)| match baseline.get(key) {
+            Some(limit) if count <= limit => None,
+            _ => Some(format!(
+                "{} ({}; baseline {})",
+                key,
+                count,
+                baseline.get(key).unwrap_or(&0)
+            )),
+        })
+        .collect();
+    let decreased: Vec<_> = baseline
+        .iter()
+        .filter(|(key, count)| actual.get(*key).unwrap_or(&0) < *count)
+        .map(|(key, count)| format!("{key} ({} -> {count})", actual.get(key).unwrap_or(&0)))
+        .collect();
+
+    assert!(
+        new_or_increased.is_empty(),
+        "new or increased test-architecture violations:\n{}",
+        new_or_increased.join("\n")
+    );
+    assert!(
+        decreased.is_empty(),
+        "ratchet allow-list entries must be reduced or removed:\n{}",
+        decreased.join("\n")
+    );
+}
+
+fn parse_allowlist(text: &str) -> BTreeMap<String, usize> {
+    text.lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let (key, count) = line
+                .rsplit_once(' ')
+                .unwrap_or_else(|| panic!("bad allow-list entry: {line}"));
+            (key.to_owned(), count.parse().expect("numeric allowance"))
+        })
+        .collect()
+}
+
+fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, usize>) {
+    let result = Command::new("cargo")
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--filter-platform",
+            triple,
+            "--manifest-path",
+        ])
+        .arg(workspace.join("Cargo.toml"))
+        .output()
+        .unwrap_or_else(|error| panic!("cargo metadata for {triple}: {error}"));
+    assert!(
+        result.status.success(),
+        "cargo metadata for {triple} failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&result.stdout).expect("metadata JSON");
+    for package in metadata["packages"].as_array().expect("packages") {
+        let name = package["name"].as_str().expect("package name");
+        if !name.starts_with("tessera-") {
+            continue;
+        }
+        let manifest = package["manifest_path"].as_str().expect("manifest path");
+        let path = Path::new(manifest)
+            .strip_prefix(workspace)
+            .expect("workspace package")
+            .to_string_lossy()
+            .replace('\\', "/");
+        for feature in FORBIDDEN_FEATURES {
+            if package["features"].get(feature).is_some() {
+                bump(out, &format!("feature:{feature}:{path}"));
+            }
+        }
+        for dependency in package["dependencies"].as_array().expect("dependencies") {
+            let dependency_name = dependency["name"].as_str().expect("dependency name");
+            if dependency["kind"].as_str() == Some("dev")
+                && FORBIDDEN_DEV_DEPENDENCIES.contains(&dependency_name)
+            {
+                bump(out, &format!("dev-dependency:{dependency_name}:{path}"));
+            }
+        }
+    }
+}
+
+fn scan(workspace: &Path) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    let crates = workspace.join("crates");
+    for path in rust_files(&crates) {
+        let relative = path.strip_prefix(workspace).expect("workspace file");
+        let rel = relative.to_string_lossy().replace('\\', "/");
+        if rel.ends_with("/test_architecture_rules.rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).expect("UTF-8 Rust file");
+        let lines: Vec<_> = text.lines().collect();
+        if rel.contains("/src/") {
+            if rel
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| name.ends_with("_tests.rs"))
+            {
+                bump(&mut out, &format!("standalone-tests:{rel}"));
+            }
+            for (index, line) in lines.iter().enumerate() {
+                let trimmed = line.trim();
+                if !is_support_crate(&rel) && is_ungated_test_module(&lines, index) {
+                    bump(&mut out, &format!("ungated-test-module:{rel}"));
+                }
+                if trimmed.starts_with("#[cfg(any(") && trimmed.contains("test") {
+                    bump(&mut out, &format!("cfg-any-test:{rel}"));
+                }
+            }
+            for span in oversized_test_modules(&lines) {
+                bump(&mut out, &format!("oversized-unit:{rel}"));
+                let _ = span;
+            }
+        }
+        if rel.contains("/tests/") {
+            if rel
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| name.starts_with("part_") && name.ends_with(".rs"))
+            {
+                bump(&mut out, &format!("part-file:{rel}"));
+            }
+            for (index, line) in lines.iter().enumerate() {
+                if line.contains("#[path") && line.contains("../..") {
+                    bump(&mut out, &format!("parent-path:{rel}"));
+                }
+                if !is_tier4(&rel) {
+                    if line.contains("sleep(") || line.contains("sleep ( ") {
+                        bump(&mut out, &format!("sleep:{rel}"));
+                    }
+                    if line.contains("UNRUN:") {
+                        bump(&mut out, &format!("unrun:{rel}"));
+                    }
+                }
+                let _ = index;
+            }
+        }
+        // Production retry/poll pacing is not a test sleep. Nested test files were
+        // already counted by the `/tests/` scan above.
+        if rel.contains("/src/")
+            && !rel.contains("/tests/")
+            && !is_tier4(&rel)
+            && !is_support_crate(&rel)
+        {
+            let test_from = if rel.ends_with("/tests.rs") || rel.ends_with("_tests.rs") {
+                0
+            } else {
+                lines
+                    .iter()
+                    .position(|line| line.trim() == "#[cfg(test)]")
+                    .unwrap_or(lines.len())
+            };
+            for line in &lines[test_from..] {
+                if line.contains("sleep(") || line.contains("sleep ( ") {
+                    bump(&mut out, &format!("sleep:{rel}"));
+                }
+            }
+            for line in &lines {
+                if line.contains("UNRUN:") {
+                    bump(&mut out, &format!("unrun:{rel}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Dev-only `*-test-support` crates export the harnesses and the live-session guards that print `UNRUN:`; only production `src/` and the tests are held to the gates.
+fn is_support_crate(rel: &str) -> bool {
+    rel.split('/')
+        .nth(1)
+        .is_some_and(|name| name.ends_with("-test-support"))
+}
+
+/// A `conformance`, `test_support` or `contract*` module declared without a `#[cfg(..)]` gate.
+/// `contracts` is the canonical backend role (the neutral trait impls), production code.
+fn is_ungated_test_module(lines: &[&str], index: usize) -> bool {
+    let Some((_, after)) = lines[index].trim().split_once("mod ") else {
+        return false;
+    };
+    let name: String = after
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    if !(name.starts_with("conformance")
+        || name.starts_with("test_support")
+        || (name.starts_with("contract") && name != "contracts"))
+    {
+        return false;
+    }
+    !lines[index.saturating_sub(5)..index]
+        .iter()
+        .any(|previous| previous.trim().starts_with("#[cfg("))
+}
+
+fn oversized_test_modules(lines: &[&str]) -> Vec<usize> {
+    let mut result = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        if lines[index].trim() != "#[cfg(test)]" {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut braces = 0i32;
+        let mut opened = false;
+        while index < lines.len() {
+            for byte in lines[index].bytes() {
+                match byte {
+                    b'{' => {
+                        braces += 1;
+                        opened = true;
+                    }
+                    b'}' => braces -= 1,
+                    _ => {}
+                }
+            }
+            index += 1;
+            if opened && braces == 0 {
+                break;
+            }
+        }
+        if index - start - 1 > 150 {
+            result.push(start);
+        }
+    }
+    result
+}
+
+fn rust_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(directory).expect("read workspace crate directory") {
+            let path = entry.expect("directory entry").path();
+            if path.is_dir() {
+                if path != root.join("tessera-ui-platform-windows/vendor")
+                    && path.file_name().is_some_and(|name| name != "target")
+                {
+                    pending.push(path);
+                }
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+fn is_tier4(path: &str) -> bool {
+    path.split('/').any(|part| part.starts_with("smoke_"))
+}
+
+fn bump(out: &mut BTreeMap<String, usize>, key: &str) {
+    *out.entry(key.to_owned()).or_default() += 1;
+}

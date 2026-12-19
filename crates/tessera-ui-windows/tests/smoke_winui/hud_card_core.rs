@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD card of Win32 obeys the core: the card sits where `centered_origin` puts it on the
+//! work area, and a long announcement wraps at the room `fit_card` leaves the text instead of
+//! growing past the screen. The screen is the root's (`hud_screen`): the test hands the primary
+//! monitor's work area over with `place_within`, and `hud::paint` converts it. Needs a Windows
+//! desktop; off Windows this file is empty.
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tessera_core::geometry::{Point, Rect};
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::{AppLifecycle, HudHost};
+use tessera_ui_platform_windows::util::{scale_dpi, to_logical};
+use tessera_ui_windows::Win32RuntimeAdapter;
+use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, WS_EX_NOACTIVATE,
+};
+
+/// One HUD window exists at a time: `FindWindowW` must find the card of the running test.
+static DESKTOP: Mutex<()> = Mutex::new(());
+
+/// A card on the desktop, in device pixels.
+struct Shown {
+    card: Rect,
+    work: Rect,
+    dpi: u32,
+}
+
+impl Shown {
+    fn device(&self, logical: u32) -> i32 {
+        scale_dpi(logical, self.dpi)
+    }
+
+    fn logical(&self, device: u32) -> u32 {
+        to_logical(device, self.dpi)
+    }
+}
+
+fn area(rect: RECT) -> Rect {
+    Rect::new(
+        rect.left,
+        rect.top,
+        u32::try_from(rect.right - rect.left).expect("a positive width"),
+        u32::try_from(rect.bottom - rect.top).expect("a positive height"),
+    )
+    .expect("a non-empty rect")
+}
+
+/// Shows `notice`, reads where its card landed and takes the window away.
+fn shown(notice: &HudNotice) -> Shown {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
+    hud.place_within(crate::hud_area::primary_work_area());
+    hud.show(&Hud::tree(notice));
+    let failures = adapter.take_failures();
+    assert!(failures.is_empty(), "the card was shown: {failures:?}");
+
+    let window = crate::hud_area::find_hud();
+    let mut at = RECT::default();
+    // SAFETY: `window` is live and `at` is a valid out-pointer.
+    unsafe { GetWindowRect(window, &raw mut at) }.expect("the window has a rect");
+    // SAFETY: `window` is live.
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a valid out-pointer with `cbSize` set.
+    unsafe { GetMonitorInfoW(monitor, &raw mut info) }
+        .ok()
+        .expect("the monitor has info");
+    let (mut dpi, mut unused) = (0, 0);
+    // SAFETY: both are valid out-pointers.
+    unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut unused) }
+        .expect("the monitor has a dpi");
+    hud.destroy();
+    // The card closes on the shell thread: the next card must not find this one still up.
+    crate::hud_area::wait_for_hud(false);
+
+    // The window is the card itself: the WinUI card draws no shadow room around it.
+    Shown {
+        card: area(at),
+        work: area(info.rcWork),
+        dpi,
+    }
+}
+
+/// Long enough to wrap on any screen up to 17,000 device pixels wide, short enough to stay
+/// within the screen's height: past that the core refuses the card and no window is shown.
+fn long_announcement() -> HudNotice {
+    HudNotice::from("a very long announcement ".repeat(40))
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_card_sits_where_the_core_puts_it_on_the_work_area() {
+    let en = Localizer::with_locale("en");
+    for notice in [
+        HudNotice::new(HudMessage::PermissionRevoked, &en),
+        long_announcement(),
+    ] {
+        let at = shown(&notice);
+        let work = Rect::new(
+            0,
+            0,
+            at.logical(at.work.width()),
+            at.logical(at.work.height()),
+        )
+        .expect("a work area");
+        let middle = Point {
+            x: i32::try_from(work.width() / 2).expect("fits"),
+            y: i32::try_from(work.height() / 2).expect("fits"),
+        };
+        let core = centered_origin(
+            &[work],
+            middle,
+            at.logical(at.card.width()),
+            at.logical(at.card.height()),
+        )
+        .expect("the core finds room for the card");
+        let (left, top) = (
+            at.work.x() + at.device(u32::try_from(core.x).expect("on the area")),
+            at.work.y() + at.device(u32::try_from(core.y).expect("on the area")),
+        );
+        // The core works in 96-dpi lengths: allow the rounding to device pixels.
+        assert!(
+            left.abs_diff(at.card.x()) <= 2,
+            "x {left} vs {}",
+            at.card.x()
+        );
+        assert!(top.abs_diff(at.card.y()) <= 2, "y {top} vs {}", at.card.y());
+    }
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_long_announcement_wraps_at_the_cores_text_room() {
+    let en = Localizer::with_locale("en");
+    let short = shown(&HudNotice::new(HudMessage::PermissionRevoked, &en));
+    let long = shown(&long_announcement());
+    assert!(
+        long.card.width() <= long.work.width() + 2,
+        "the card is wider than the work area: {} > {}",
+        long.card.width(),
+        long.work.width()
+    );
+    assert!(
+        long.card.width() * 4 >= long.work.width() * 3,
+        "the text fills the room the core leaves it: {} of {}",
+        long.card.width(),
+        long.work.width()
+    );
+    assert!(
+        long.card.height() > short.card.height(),
+        "the text wrapped onto more lines"
+    );
+}
+
+/// The card is an overlay that never takes the focus: the window in front stays in front and
+/// the card carries the no-activate style.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_card_never_takes_the_focus() {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
+    hud.place_within(crate::hud_area::primary_work_area());
+    // SAFETY: plain query of the foreground window.
+    let before = unsafe { GetForegroundWindow() };
+    hud.show(&Hud::tree(&HudNotice::from("layout".to_owned())));
+    let window = crate::hud_area::find_hud();
+    std::thread::sleep(Duration::from_millis(500));
+    // SAFETY: plain queries of live windows.
+    let (after, style) = unsafe {
+        (
+            GetForegroundWindow(),
+            GetWindowLongPtrW(window, GWL_EXSTYLE) as u32,
+        )
+    };
+    hud.destroy();
+    assert_eq!(after, before, "the card took the focus");
+    assert_ne!(style & WS_EX_NOACTIVATE.0, 0, "the card can be activated");
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_second_notice_before_the_first_hides_restarts_the_hide_deadline() {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
+    hud.place_within(crate::hud_area::primary_work_area());
+    hud.set_timeout(Duration::from_millis(3_000));
+    hud.show(&Hud::tree(&HudNotice::from("first".to_owned())));
+    crate::hud_area::find_hud();
+    std::thread::sleep(Duration::from_millis(1_500));
+    hud.show(&Hud::tree(&HudNotice::from("second".to_owned())));
+    assert!(adapter.take_failures().is_empty(), "both cards were shown");
+    // Past the first deadline, before the second: the new card is still up.
+    std::thread::sleep(Duration::from_millis(2_000));
+    assert!(
+        !crate::hud_area::hud_windows().is_empty(),
+        "the second notice outlives the first deadline"
+    );
+    // Past the second deadline: the card closed on its own schedule.
+    assert!(
+        crate::hud_area::wait_for_hud(false).is_none(),
+        "the second notice hides on its own deadline"
+    );
+    hud.destroy();
+}
+
+/// A second notice before the first hides reuses the first card's window: that window takes
+/// the second card's size instead of keeping the first one's.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_second_notice_before_the_first_hides_takes_its_own_size() {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(
+        crate::hud_area::HUD_DURATION,
+        Arc::clone(&en),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(crate::hud_area::primary_work_area());
+    let width = |window| {
+        let mut at = RECT::default();
+        // SAFETY: `window` is a live card window and `at` is a valid out-pointer.
+        unsafe { GetWindowRect(window, &raw mut at) }.expect("the window has a rect");
+        at.right - at.left
+    };
+    hud.show(&Hud::tree(&HudNotice::new(
+        HudMessage::PermissionRevoked,
+        &en,
+    )));
+    let short = width(crate::hud_area::find_hud());
+    hud.show(&Hud::tree(&long_announcement()));
+    assert!(adapter.take_failures().is_empty(), "both cards were shown");
+    // The second card lands on the shell thread: poll until its size shows or time runs out.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut long = width(crate::hud_area::find_hud());
+    while long == short && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+        long = width(crate::hud_area::find_hud());
+    }
+    hud.destroy();
+    assert!(
+        long > short,
+        "the second card keeps the first card's width: {long} of {short}"
+    );
+}

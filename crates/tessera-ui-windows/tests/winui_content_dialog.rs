@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The core's reset-layouts question, as a reader meets it on Windows: a WinUI 3 `ContentDialog`
+//! in the live preferences window's UI Automation tree (not a `TeachingTip` or a drawn panel),
+//! with the core's title and buttons; Escape closes it and the action returns
+//! without a change. The dialog shows as a popup named by its title, with the template parts
+//! only a `ContentDialog` has (`ContentScrollViewer`, `PrimaryButton`, `CloseButton`).
+//! The add-to-cycle sheet shows the same way: its own `Sheet` peer hosted in an in-window
+//! `ContentDialog`, never a separate Win32 window.
+//! Needs a Windows desktop session. Off Windows this file is empty (UNRUN).
+#![cfg(windows)]
+
+mod common;
+
+use std::rc::Rc;
+use std::thread;
+use std::time::Duration;
+
+use common::uia::{
+    bring_to_foreground, has_named_element, invoke_named, process_window, wait_until, with_uia,
+};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
+use tessera_ui::{ActionBus, PreferencesHost, RESET_LAYOUTS_ACTION};
+use tessera_ui_windows::Win32RuntimeAdapter;
+use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_ButtonControlTypeId};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    VK_ESCAPE,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+
+const APPEAR: Duration = Duration::from_secs(30);
+
+/// `class|automation id|name` of every element when `title` is present.
+/// The outer `None` means the UI Automation query did not complete.
+fn dialog_snapshot(title: &str) -> Option<Option<Vec<String>>> {
+    let window = process_window()?;
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let everything = automation.CreateTrueCondition()?;
+            let elements = root.FindAll(TreeScope_Descendants, &everything)?;
+            let mut seen = Vec::new();
+            let mut shown = false;
+            for index in 0..elements.Length()? {
+                let element = elements.GetElement(index)?;
+                let name = String::from_utf16_lossy(&element.CurrentName()?);
+                seen.push(format!(
+                    "{}|{}|{}",
+                    String::from_utf16_lossy(&element.CurrentClassName()?),
+                    String::from_utf16_lossy(&element.CurrentAutomationId()?),
+                    name
+                ));
+                shown |= name == title;
+            }
+            Ok(shown.then_some(seen))
+        }
+    })
+}
+
+/// Whether the keyboard focus is on one of the `ContentDialog`'s own buttons.
+fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
+    with_uia(window, |automation, _| {
+        // SAFETY: UI Automation reads the live focus element.
+        let id = unsafe { automation.GetFocusedElement()?.CurrentAutomationId()? };
+        Ok(["PrimaryButton", "SecondaryButton", "CloseButton"]
+            .contains(&String::from_utf16_lossy(&id).as_str()))
+    })
+    .unwrap_or(false)
+}
+
+#[test]
+fn the_reset_layouts_question_is_a_content_dialog() {
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let title = localizer.text("ui-reset-layouts-confirm-title");
+    let confirm = localizer.text("ui-reset-layouts-confirm");
+    let cancel = localizer.text("ui-reset-layouts-cancel");
+
+    // The action blocks until the question is answered, so the reader's side runs on a thread.
+    let reader = {
+        let (title, cancel) = (title.clone(), cancel.clone());
+        thread::spawn(move || {
+            let seen = wait_until(APPEAR, || dialog_snapshot(&title).flatten());
+            eprintln!("reader: dialog seen = {}", seen.is_some());
+            // The question is modal through the ContentDialog alone: the window under it stays
+            // enabled, or no click or Escape reaches the dialog.
+            // SAFETY: a plain query of a window handle of this process.
+            let enabled =
+                process_window().map(|window| unsafe { IsWindowEnabled(window) }.as_bool());
+            // Escape reaches the dialog only as keyboard input: the window must be in front, as a
+            // user's click puts it (Windows' foreground lock may refuse the window's own raise
+            // to a process that does not own the foreground), and the dialog must hold the
+            // focus, which it takes only once it has opened, after it shows in the tree.
+            let dismissed = seen.is_some()
+                && process_window().is_some_and(|window| {
+                    // SAFETY: `GetForegroundWindow` only reads the foreground window handle.
+                    let in_front = unsafe { GetForegroundWindow() } == window;
+                    eprintln!("reader: window in front when the dialog showed = {in_front}");
+                    bring_to_foreground(window)
+                        && wait_until(APPEAR, || dialog_has_focus(window).then_some(())).is_some()
+                        && press_escape()
+                })
+                && wait_until(Duration::from_secs(3), || {
+                    matches!(dialog_snapshot(&title), Some(None)).then_some(())
+                })
+                .is_some();
+            if !dismissed {
+                // Release the blocked action even when the Escape assertion fails.
+                if let Some(window) = process_window() {
+                    invoke_named(window, &cancel);
+                }
+            }
+            (seen, enabled, dismissed)
+        })
+    };
+
+    let adapter = Win32RuntimeAdapter::new();
+    let model = PreferencesModel::new(&localizer);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_: PreferencesChange| Ok(())),
+    );
+    eprintln!("main: asking");
+    adapter.activate_action(RESET_LAYOUTS_ACTION);
+    eprintln!("main: answered");
+
+    let (seen, enabled, closed) = reader.join().expect("the reader thread ends");
+    assert_eq!(
+        enabled,
+        Some(true),
+        "the window stays enabled under the question"
+    );
+    let seen = seen.expect("the question appears in the preferences window");
+    for part in [
+        format!("Popup||{title}"),
+        "ScrollViewer|ContentScrollViewer|".to_owned(),
+        format!("Button|PrimaryButton|{confirm}"),
+        format!("Button|CloseButton|{cancel}"),
+    ] {
+        assert!(
+            seen.contains(&part),
+            "the question is a ContentDialog: no `{part}` in {seen:?}"
+        );
+    }
+    assert!(closed, "Escape dismisses the ContentDialog");
+}
+
+#[test]
+fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
+    let localizer = Localizer::with_locale("en");
+    let title = localizer.text("ui-layouts-add-title");
+    let add = localizer.text("ui-layouts-add-layout");
+
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(tessera_ui_windows::platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_: PreferencesChange| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Layouts));
+
+    let window = wait_until(APPEAR, process_window).expect("the Layouts window appears");
+    wait_until(APPEAR, || has_named_element(window, &add).then_some(()))
+        .expect("the add row is on the Layouts page");
+    assert!(invoke_named(window, &add), "the add row opens the sheet");
+
+    let seen = wait_until(APPEAR, || dialog_snapshot(&title).flatten())
+        .expect("the sheet appears in the preferences window");
+    // The sheet's own `Sheet` peer, hosted in an in-window `ContentDialog`: the popup named by
+    // the sheet's title, and the template part only a `ContentDialog` has — never a Win32
+    // window of its own.
+    for part in [
+        format!("Popup||{title}"),
+        "ScrollViewer|ContentScrollViewer|".to_owned(),
+    ] {
+        assert!(
+            seen.contains(&part),
+            "the sheet is a ContentDialog: no `{part}` in {seen:?}"
+        );
+    }
+    // SAFETY: a plain query of a window handle of this process.
+    let enabled = unsafe { IsWindowEnabled(window) };
+    assert!(
+        enabled.as_bool(),
+        "the window stays enabled under the in-window sheet"
+    );
+
+    // SAFETY: brings `window` to the foreground, then sends Escape to dismiss the sheet.
+    unsafe {
+        let _ = SetForegroundWindow(window);
+    }
+    assert!(press_escape(), "the Escape key is sent");
+    wait_until(Duration::from_secs(3), || {
+        matches!(dialog_snapshot(&title), Some(None)).then_some(())
+    })
+    .expect("Escape dismisses the sheet");
+
+    let focus_restored = wait_until(APPEAR, || {
+        with_uia(window, |automation, _| {
+            // SAFETY: UI Automation reads the live focus element of the open window.
+            unsafe {
+                let focused = automation.GetFocusedElement()?;
+                Ok(focused.CurrentControlType()? == UIA_ButtonControlTypeId
+                    && focused.CurrentName()? == add.as_str())
+            }
+        })
+        .filter(|ok| *ok)
+    });
+    assert!(
+        focus_restored.is_some(),
+        "closing the sheet restores keyboard focus to the add row"
+    );
+}
+
+fn press_escape() -> bool {
+    let key = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_ESCAPE,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let events = [key(Default::default()), key(KEYEVENTF_KEYUP)];
+    // SAFETY: `events` contains two initialized keyboard inputs with the declared ABI size.
+    (unsafe { SendInput(&events, size_of::<INPUT>() as i32) }) == 2
+}

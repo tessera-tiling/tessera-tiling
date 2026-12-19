@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::path::Path;
+
+use gtk4::gdk::prelude::PaintableExt;
+use gtk4::prelude::*;
+
+/// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
+/// each widget's parent, mapped state, icon and scroll offset so a reader can rebuild the tree.
+pub fn dump(root: &gtk4::Widget, path: &Path) {
+    let owner = root
+        .root()
+        .and_then(|root| root.downcast::<gtk4::Window>().ok())
+        .expect("the measured widget has a window root");
+    let width = root.width().max(1);
+    let height = root.height().max(1);
+    let snapshot = gtk4::Snapshot::new();
+    gtk4::WidgetPaintable::new(Some(root)).snapshot(&snapshot, f64::from(width), f64::from(height));
+    let node = snapshot.to_node().expect("the preview has a render node");
+    let texture = owner
+        .native()
+        .and_then(|native| native.renderer())
+        .expect("the preview has a renderer")
+        .render_texture(
+            &node,
+            Some(&gtk4::graphene::Rect::new(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+            )),
+        );
+    let (pixel_width, pixel_height) = (texture.width() as usize, texture.height() as usize);
+    let (scale_x, scale_y) = (
+        pixel_width as f64 / f64::from(width),
+        pixel_height as f64 / f64::from(height),
+    );
+    let mut pixels = vec![0; pixel_width * pixel_height * 4];
+    texture.download(&mut pixels, pixel_width * 4);
+    let rendered = Rendered {
+        pixels: &pixels,
+        width: pixel_width,
+        height: pixel_height,
+        scale_x,
+        scale_y,
+    };
+
+    let dpi = gtk4::Settings::default()
+        .map(|settings| f64::from(settings.gtk_xft_dpi()) / 1024.0)
+        .filter(|dpi| *dpi > 0.0)
+        .unwrap_or(96.0);
+    let mut entries = Vec::new();
+    for (widget, parent) in descendants(root) {
+        let description = widget.pango_context().font_description();
+        let font_px = description.map(|description| {
+            let size = f64::from(description.size()) / f64::from(gtk4::pango::SCALE);
+            if description.is_size_absolute() {
+                size
+            } else {
+                size * dpi / 72.0
+            }
+        });
+        let text = widget
+            .downcast_ref::<gtk4::Label>()
+            .map(|label| label.text().to_string())
+            .or_else(|| {
+                widget
+                    .downcast_ref::<gtk4::Button>()
+                    .and_then(|button| button.label())
+                    .map(Into::into)
+            });
+        let (x, y) = widget
+            .compute_point(root, &gtk4::graphene::Point::new(0.0, 0.0))
+            .map_or((0.0, 0.0), |point| {
+                (f64::from(point.x()), f64::from(point.y()))
+            });
+        let classes: Vec<String> = widget
+            .css_classes()
+            .iter()
+            .map(|class| json_str(class))
+            .collect();
+        let css_name = widget.css_name();
+        let surface = if css_name == "window" {
+            pixel_rgba(
+                &pixels,
+                pixel_width,
+                (f64::from(width) - 2.0) * scale_x,
+                (f64::from(height) - 2.0) * scale_y,
+            )
+        } else if widget.has_css_class("tessera-sidebar") {
+            pixel_rgba(
+                &pixels,
+                pixel_width,
+                (x + 2.0) * scale_x,
+                (y + f64::from(widget.height()) / 2.0) * scale_y,
+            )
+        } else {
+            None
+        };
+        let foreground = widget
+            .has_css_class("tessera-group-title")
+            .then(|| rgba_json(widget.color()));
+        let icon = widget
+            .downcast_ref::<gtk4::Image>()
+            .and_then(|image| image.icon_name())
+            .map(|name| json_str(&name));
+        let scroll = widget
+            .downcast_ref::<gtk4::ScrolledWindow>()
+            .map(|scrolled| scrolled.vadjustment().value());
+        let radius = matches!(css_name.as_str(), "button" | "spinbutton")
+            .then(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+            .flatten();
+        entries.push(format!(
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"scroll\":{}}}",
+            json_str(widget.type_().name()),
+            json_str(&css_name),
+            classes.join(","),
+            widget.width(),
+            widget.height(),
+            font_px.map_or("null".to_owned(), |px| format!("{px:.2}")),
+            text.map_or("null".to_owned(), |text| json_str(&text)),
+            surface.map_or("null".to_owned(), rgba_array),
+            foreground.unwrap_or_else(|| "null".to_owned()),
+            radius.map_or("null".to_owned(), |px| format!("{px:.2}")),
+            parent.map_or("null".to_owned(), |index| index.to_string()),
+            widget.is_mapped(),
+            icon.unwrap_or_else(|| "null".to_owned()),
+            scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
+        ));
+    }
+    std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
+        .expect("the measure file is written");
+}
+
+/// Every widget under `root`, with the index of its parent in the returned list.
+fn descendants(root: &gtk4::Widget) -> Vec<(gtk4::Widget, Option<usize>)> {
+    let mut stack = vec![(root.clone(), None)];
+    let mut entries = Vec::new();
+    while let Some((widget, parent)) = stack.pop() {
+        let index = entries.len();
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push((next, Some(index)));
+        }
+        entries.push((widget, parent));
+    }
+    entries
+}
+
+fn pixel_rgba(pixels: &[u8], width: usize, x: f64, y: f64) -> Option<[u8; 4]> {
+    let x = x.round() as usize;
+    let y = y.round() as usize;
+    if x >= width || (y * width + x) * 4 + 3 >= pixels.len() {
+        return None;
+    }
+    let index = (y * width + x) * 4;
+    Some([
+        pixels[index + 2],
+        pixels[index + 1],
+        pixels[index],
+        pixels[index + 3],
+    ])
+}
+
+/// The rendered surface a radius probe reads: its pixels with their size and scale.
+struct Rendered<'a> {
+    pixels: &'a [u8],
+    width: usize,
+    height: usize,
+    scale_x: f64,
+    scale_y: f64,
+}
+
+impl Rendered<'_> {
+    /// The corner radius at (`x`, `y`) for a widget `widget_width` wide, if the pixels show one.
+    fn border_radius_px(&self, x: f64, y: f64, widget_width: f64) -> Option<f64> {
+        let left = (x * self.scale_x).round() as usize;
+        let top = (y * self.scale_y).round() as usize;
+        let row = (y * self.scale_y).round() as usize;
+        let span = (widget_width * self.scale_x).round() as usize;
+        if left >= self.width || row >= self.height || span < 2 {
+            return None;
+        }
+        let corner = pixel_rgb(self.pixels, self.width, left, top)?;
+        let middle = pixel_rgb(self.pixels, self.width, left + span / 2, row)?;
+        let contrast = color_distance(corner, middle);
+        if contrast < 8 {
+            return None;
+        }
+        let threshold = contrast / 2;
+        (1..span / 2)
+            .find(|offset| {
+                pixel_rgb(self.pixels, self.width, left + offset, row)
+                    .is_some_and(|pixel| color_distance(corner, pixel) >= threshold)
+            })
+            .map(|offset| ((offset as f64 / self.scale_x) * 100.0).round() / 100.0)
+    }
+}
+
+fn pixel_rgb(pixels: &[u8], width: usize, x: usize, y: usize) -> Option<[u8; 3]> {
+    if x >= width || (y * width + x) * 4 + 3 >= pixels.len() {
+        return None;
+    }
+    let index = (y * width + x) * 4;
+    Some([pixels[index + 2], pixels[index + 1], pixels[index]])
+}
+
+fn color_distance(left: [u8; 3], right: [u8; 3]) -> u8 {
+    left.into_iter()
+        .zip(right)
+        .map(|(left, right)| left.abs_diff(right))
+        .max()
+        .unwrap_or(0)
+}
+
+fn rgba_json(color: gtk4::gdk::RGBA) -> String {
+    format!(
+        "[{}, {}, {}, {}]",
+        channel(color.red()),
+        channel(color.green()),
+        channel(color.blue()),
+        channel(color.alpha())
+    )
+}
+
+fn rgba_array(color: [u8; 4]) -> String {
+    format!("[{}, {}, {}, {}]", color[0], color[1], color[2], color[3])
+}
+
+fn channel(value: f32) -> u8 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+fn json_str(text: &str) -> String {
+    let mut out = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '\"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            character if character < ' ' => out.push_str(&format!("\\u{:04x}", character as u32)),
+            character => out.push(character),
+        }
+    }
+    out.push('"');
+    out
+}

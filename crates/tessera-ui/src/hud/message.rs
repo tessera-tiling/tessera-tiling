@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::toolkit::tray::message_text;
+use tessera_core::layout::LayoutId;
+use tessera_core::overflow::OverflowPolicy;
+use tessera_i18n::Localizer;
+
+/// One HUD announcement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HudMessage<'a> {
+    /// A layout was selected or cycled to; its name is translated from the catalog.
+    LayoutChanged(LayoutId),
+    /// [`LayoutChanged`](Self::LayoutChanged) with the second line of its
+    /// card: the whole announcement on one line ([`HudNotice::layout_card`]).
+    LayoutChangedIn { layout: LayoutId, detail: &'a str },
+    /// The second line of a layout card that holds both parts: where the
+    /// layout applies and its window count, already rendered.
+    CardDetail { place: &'a str, windows: &'a str },
+    /// The second line of a layout card that names neither a place nor a count: the word
+    /// "layout".
+    CardLayout,
+    /// The tiling scope changed; the name is already localized.
+    ScopeChanged(&'a str),
+    /// The arrangement mode changed; the name is already localized.
+    ArrangementChanged(&'a str),
+    /// A window manager adjusted a requested frame; both values are formatted for display.
+    GeometryAdjusted {
+        requested: &'a str,
+        effective: &'a str,
+    },
+    /// Xfwm4 refused a geometry request outright.
+    GeometryRejected { layout: LayoutId },
+    /// The number of managed windows on the active workspace.
+    WindowCount(usize),
+    /// Tessera gave up on an order for a window: the retry budget is spent
+    /// and the window stays where the window manager left it. `app` names
+    /// the window (its class, or its id when it publishes none).
+    WindowNotPlaced { app: &'a str },
+    /// The number of AI agents connected to the MCP listener changed.
+    McpAgentsChanged(usize),
+    /// The overflow policy took effect on a window when the window limit was
+    /// reached; the policy's name is translated from the catalog, `window` is
+    /// already localized (its title, or its id when it has none).
+    OverflowApplied {
+        policy: OverflowPolicy,
+        window: &'a str,
+    },
+    /// A window's size limits cannot fit the area, so it left the tiling and floats;
+    /// `window` is already localized (its title, or its id when it has none).
+    SizeLimitFloated { window: &'a str },
+    /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
+    ResizeClamped { window: &'a str },
+    /// The Accessibility permission was withdrawn; tiling stops until it returns.
+    PermissionRevoked,
+    /// The Accessibility permission was granted again; tiling resumes.
+    PermissionGranted,
+    /// A shortcut was pressed while a denied permission withholds window
+    /// mutations: names "Tessera needs Accessibility" and the path to System
+    /// Settings. `path` is the settings URI, or the localized fallback label.
+    ShortcutNeedsAccessibility { path: &'a str },
+    /// The shortcut toggled "activate the window under the pointer"; `true` is the new state.
+    FocusFollowsMouseChanged(bool),
+    /// The shortcut toggled temporary focus zoom; `true` when zoomed.
+    ZoomToggled(bool),
+    /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
+    LayoutSuggestion { output: &'a str, layout: LayoutId },
+    /// A context profile became active (its name), or none did and the base
+    /// configuration applies again (`None`).
+    ProfileSwitched(Option<&'a str>),
+}
+
+impl HudMessage<'_> {
+    /// The catalog id [`hud_text`] renders this message with; [`HUD_IDS`] lists them all.
+    pub const fn message(&self) -> tessera_i18n::Message {
+        match self {
+            Self::LayoutChanged(_) => tessera_i18n::ids::HUD_LAYOUT_CHANGED,
+            Self::LayoutChangedIn { .. } => tessera_i18n::ids::HUD_LAYOUT_CHANGED_IN,
+            Self::CardDetail { .. } => tessera_i18n::ids::HUD_CARD_DETAIL,
+            Self::CardLayout => tessera_i18n::ids::HUD_CARD_DETAIL_LAYOUT,
+            Self::ScopeChanged(_) => tessera_i18n::ids::HUD_SCOPE_CHANGED,
+            Self::ArrangementChanged(_) => tessera_i18n::ids::HUD_ARRANGEMENT_CHANGED,
+            Self::GeometryAdjusted { .. } => tessera_i18n::ids::HUD_GEOMETRY_ADJUSTED,
+            Self::GeometryRejected { .. } => tessera_i18n::ids::HUD_GEOMETRY_REJECTED,
+            Self::WindowCount(_) => tessera_i18n::ids::HUD_WINDOW_COUNT,
+            Self::WindowNotPlaced { .. } => tessera_i18n::ids::HUD_WINDOW_NOT_PLACED,
+            Self::McpAgentsChanged(_) => tessera_i18n::ids::HUD_MCP_AGENT_CHANGED,
+            Self::OverflowApplied { .. } => tessera_i18n::ids::HUD_OVERFLOW_APPLIED,
+            Self::SizeLimitFloated { .. } => tessera_i18n::ids::HUD_SIZE_LIMIT_FLOATED,
+            Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
+            Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
+            Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
+            Self::ShortcutNeedsAccessibility { .. } => {
+                tessera_i18n::ids::HUD_SHORTCUT_NEEDS_ACCESSIBILITY
+            }
+            Self::FocusFollowsMouseChanged(true) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_ON,
+            Self::FocusFollowsMouseChanged(false) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_OFF,
+            Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
+            Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
+            Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
+            Self::ProfileSwitched(Some(_)) => tessera_i18n::ids::HUD_PROFILE_SWITCHED,
+            Self::ProfileSwitched(None) => tessera_i18n::ids::HUD_PROFILE_DEFAULT,
+        }
+    }
+
+    /// The layout this message names, which a provider may draw as a thumbnail.
+    pub const fn layout(&self) -> Option<LayoutId> {
+        match *self {
+            Self::LayoutChanged(layout)
+            | Self::LayoutChangedIn { layout, .. }
+            | Self::GeometryRejected { layout }
+            | Self::LayoutSuggestion { layout, .. } => Some(layout),
+            Self::ScopeChanged(_)
+            | Self::CardDetail { .. }
+            | Self::CardLayout
+            | Self::ArrangementChanged(_)
+            | Self::GeometryAdjusted { .. }
+            | Self::WindowCount(_)
+            | Self::WindowNotPlaced { .. }
+            | Self::McpAgentsChanged(_)
+            | Self::OverflowApplied { .. }
+            | Self::SizeLimitFloated { .. }
+            | Self::ResizeClamped { .. }
+            | Self::PermissionRevoked
+            | Self::PermissionGranted
+            | Self::ShortcutNeedsAccessibility { .. }
+            | Self::FocusFollowsMouseChanged(_)
+            | Self::ZoomToggled(_)
+            | Self::ProfileSwitched(_) => None,
+        }
+    }
+}
+
+/// Renders `message` in the localizer's locale: its catalog text with its arguments, the
+/// one description of a message that the tree of a notice carries too.
+pub fn hud_text(message: HudMessage<'_>, localizer: &Localizer) -> String {
+    message_text(message).resolve(localizer)
+}

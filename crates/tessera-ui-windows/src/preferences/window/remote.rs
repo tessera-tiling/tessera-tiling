@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The live bridge to the running window: remote events sent from other threads, and the asks that open, reload or restyle it.
+
+use super::*;
+use crate::preferences::window::OwnerChannel;
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::toolkit::id::NodeId;
+use windows_reactor::ComponentCompletion;
+
+/// Cross-thread events delivered directly to the live component's [`ComponentCompletion`] mailbox.
+pub(crate) enum RemoteEvent {
+    Scheme(SchemeChoice),
+    /// The core resolved the accent in force again: realize what is open.
+    Accent,
+    Open {
+        page: SectionId,
+        model: Box<PreferencesModel>,
+        open_windows: OpenWindows,
+        channel: OwnerChannel,
+    },
+    Reload {
+        model: Box<PreferencesModel>,
+        open_windows: OpenWindows,
+        channel: OwnerChannel,
+    },
+    /// The session as it is now: the window reads it when the shown page follows it.
+    Follow {
+        model: Box<PreferencesModel>,
+        open_windows: OpenWindows,
+        channel: OwnerChannel,
+    },
+    /// A control of the window asks `request`; the focus returns to `focus_return` after.
+    AskFrom {
+        request: tessera_ui::preferences::pages::dialogs::DialogRequest,
+        focus_return: Option<NodeId>,
+    },
+    Ask {
+        question: ConfirmDialog,
+        reply: Sender<NodeId>,
+    },
+    Closed,
+}
+
+pub(crate) struct LiveBridge {
+    pub(crate) completion: Option<ComponentCompletion<Message>>,
+    pub(crate) pending_asks: Vec<(ConfirmDialog, Sender<NodeId>)>,
+}
+
+pub(crate) static LIVE: Mutex<LiveBridge> = Mutex::new(LiveBridge {
+    completion: None,
+    pending_asks: Vec::new(),
+});
+
+/// Whether a preferences window component is currently mounted.
+pub(crate) fn is_live() -> bool {
+    LIVE.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .completion
+        .is_some()
+}
+
+pub(crate) fn send_remote(event: RemoteEvent) {
+    let completion = {
+        let mut bridge = LIVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(completion) = bridge.completion.clone() {
+            completion
+        } else {
+            if let RemoteEvent::Ask { question, reply } = event {
+                bridge.pending_asks.push((question, reply));
+            }
+            return;
+        }
+    };
+    let _ = completion.complete(Message::Remote(event));
+}
+
+pub(crate) struct ExternalAsk {
+    pub(crate) question: ConfirmDialog,
+    pub(crate) reply: Sender<NodeId>,
+}
+
+/// Asks the running window to read a reloaded model on its current page, without raising it.
+pub(crate) fn request_reload(
+    model: PreferencesModel,
+    open_windows: OpenWindows,
+    channel: OwnerChannel,
+) {
+    send_remote(RemoteEvent::Reload {
+        model: Box::new(model),
+        open_windows,
+        channel,
+    });
+}
+
+/// Hands the running window the session as it is now, for a shown page that follows it.
+pub(crate) fn request_follow(
+    model: PreferencesModel,
+    open_windows: OpenWindows,
+    channel: OwnerChannel,
+) {
+    send_remote(RemoteEvent::Follow {
+        model: Box::new(model),
+        open_windows,
+        channel,
+    });
+}
+
+/// Tells the running window the colour scheme the core chose.
+pub(crate) fn request_scheme(choice: SchemeChoice) {
+    send_remote(RemoteEvent::Scheme(choice));
+}
+
+/// Tells the running window the core resolved the accent in force again.
+pub(crate) fn request_accent() {
+    send_remote(RemoteEvent::Accent);
+}
+
+/// Asks the running window's controller the question `request`, as one of its controls does.
+pub(crate) fn request_ask_from(
+    request: tessera_ui::preferences::pages::dialogs::DialogRequest,
+    focus_return: Option<NodeId>,
+) {
+    send_remote(RemoteEvent::AskFrom {
+        request,
+        focus_return,
+    });
+}
+
+/// Asks the running window to show `question`; the answer arrives on the returned receiver.
+pub(crate) fn ask(question: ConfirmDialog) -> Receiver<NodeId> {
+    let (reply, answer) = channel();
+    send_remote(RemoteEvent::Ask { question, reply });
+    answer
+}
+
+/// Asks the running window to reopen with a fresh model on `page`.
+pub(crate) fn request_open(
+    page: SectionId,
+    model: PreferencesModel,
+    open_windows: OpenWindows,
+    channel: OwnerChannel,
+) {
+    send_remote(RemoteEvent::Open {
+        page,
+        model: Box::new(model),
+        open_windows,
+        channel,
+    });
+}

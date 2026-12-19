@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Integration tests: the Shared-key projection of a configuration for folder
+//! sync, the `shared.yml` codec, and the apply of an imported key set.
+
+use std::collections::BTreeMap;
+
+use tessera_config::persistence::{SaveRequest, save_with};
+use tessera_config::sync::{apply_shared, decode_shared, encode_shared, shared_keys};
+use tessera_config::{AppConfig, RawValue, load_config};
+
+use crate::support::TempConfig;
+
+const LOCAL_FILE: &str = "\
+# my margins
+window-margin-size: 8
+window-max-count: 5
+theme: dark
+mcp-enabled: false
+tessera-output-layouts:
+  HDMI-1: tall
+mod1: [alt]
+my-own-key: kept
+";
+
+fn string(text: &str) -> RawValue {
+    RawValue::String(text.to_owned())
+}
+
+#[test]
+fn the_projection_holds_shared_keys_only() {
+    let file = TempConfig::with(LOCAL_FILE);
+    let (config, _) = file.load();
+
+    let shared = shared_keys(&file.path, &config).unwrap();
+
+    assert_eq!(
+        shared.get("window-margin-size"),
+        Some(&RawValue::Integer(8))
+    );
+    assert_eq!(shared.get("theme"), Some(&string("dark")));
+    assert!(shared.contains_key("mod1"), "binding keys are Shared");
+    for local in ["mcp-enabled", "tessera-output-layouts", "my-own-key"] {
+        assert!(!shared.contains_key(local), "{local} is Local");
+    }
+}
+
+#[test]
+fn pinned_keys_are_not_projected_and_load_without_a_diagnostic() {
+    let file = TempConfig::with(&format!(
+        "{LOCAL_FILE}sync-local-keys: [window-margin-size]\n"
+    ));
+    let (config, diagnostics) = file.load();
+
+    let shared = shared_keys(&file.path, &config).unwrap();
+
+    let about_pins = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.field.as_deref() == Some("sync-local-keys"));
+    assert_eq!(about_pins.count(), 0, "{diagnostics:?}");
+    assert!(!shared.contains_key("window-margin-size"));
+    assert!(!shared.contains_key("sync-local-keys"));
+    assert_eq!(shared.get("theme"), Some(&string("dark")));
+}
+
+#[test]
+fn shared_yml_round_trips_and_drops_local_keys_on_decode() {
+    let file = TempConfig::with(LOCAL_FILE);
+    let (config, _) = file.load();
+    let shared = shared_keys(&file.path, &config).unwrap();
+
+    let text = encode_shared(&shared).unwrap();
+
+    assert_eq!(decode_shared(&text, &file.path).unwrap(), shared);
+    let hostile = format!("{text}mcp-enabled: true\nmy-own-key: remote\n");
+    assert_eq!(decode_shared(&hostile, &file.path).unwrap(), shared);
+}
+
+#[test]
+fn an_import_keeps_comments_unknown_and_local_keys_in_one_save() {
+    let original = format!("{LOCAL_FILE}sync-local-keys: [theme]\n");
+    let file = TempConfig::with(&original);
+    let (config, _) = file.load();
+    let changes = BTreeMap::from([
+        ("window-margin-size".to_owned(), Some(RawValue::Integer(12))),
+        ("window-max-count".to_owned(), None),
+        ("theme".to_owned(), Some(string("light"))),
+        ("mcp-enabled".to_owned(), Some(RawValue::Bool(true))),
+        ("my-own-key".to_owned(), Some(string("remote"))),
+        ("sync-local-keys".to_owned(), None),
+    ]);
+
+    let merged = apply_shared(&file.path, &config, &changes).unwrap();
+    let request = SaveRequest::new(Some(&original), &|_| Ok(()));
+    save_with(&file.path, &merged, &request).unwrap();
+
+    let text = file.text();
+    assert!(text.contains("# my margins"), "{text}");
+    assert!(text.contains("my-own-key: kept"), "{text}");
+    let (saved, _) = load_config(&file.path).unwrap();
+    assert_eq!(saved.window_margin_size, 12);
+    assert_eq!(
+        saved.window_max_count,
+        AppConfig::default().window_max_count
+    );
+    let raw = &saved.extra;
+    assert_eq!(
+        raw.get("theme"),
+        Some(&string("dark")),
+        "pinned theme stays"
+    );
+    assert_eq!(raw.get("mcp-enabled"), Some(&RawValue::Bool(false)));
+    assert_eq!(
+        raw.get("sync-local-keys"),
+        config.extra.get("sync-local-keys")
+    );
+}

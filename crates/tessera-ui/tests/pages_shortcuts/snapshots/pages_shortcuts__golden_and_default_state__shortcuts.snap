@@ -1,0 +1,85 @@
+---
+source: crates/tessera-ui/tests/pages_shortcuts/golden_and_default_state.rs
+expression: outlined(&page)
+---
+preferences/window/content/page:shortcuts Group Info enabled=true None 
+  preferences/window/content/page:shortcuts/page-head Group Info enabled=true None 
+    preferences/window/content/page:shortcuts/page-head/title Info Info enabled=true None ui-tab-shortcuts
+    preferences/window/content/page:shortcuts/page-head/line Group Info enabled=true None 
+      preferences/window/content/page:shortcuts/page-head/line/description Note Info enabled=true None ui-header-desc-shortcuts
+      preferences/window/content/page:shortcuts/page-head/line/cheat-sheet Button Info enabled=true None ui-shortcuts-cheat-sheet
+  preferences/window/content/page:shortcuts/filter-row Group Info enabled=true None 
+    preferences/window/content/page:shortcuts/filter-row/search TextField Info enabled=true Text("") ui-shortcuts-filter-placeholder named=ui-shortcuts-filter
+    preferences/window/content/page:shortcuts/filter-row/filters Group Info enabled=true None  named=ui-shortcuts-group-label
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:primary Chip Info enabled=true Checked(true) ui-shortcuts-filter-primary
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:layouts Chip Info enabled=true Checked(false) ui-shortcuts-group-layouts
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:windows Chip Info enabled=true Checked(false) ui-shortcuts-group-windows
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:monitors Chip Info enabled=true Checked(false) ui-shortcuts-group-monitors
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:areas Chip Info enabled=true Checked(false) ui-shortcuts-group-areas
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:session Chip Info enabled=true Checked(false) ui-shortcuts-group-session
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:all Chip Info enabled=true Checked(false) ui-shortcuts-filter-all
+      preferences/window/content/page:shortcuts/filter-row/filters/chip:conflicts Chip Info enabled=true Checked(false) ui-shortcuts-filter-conflicts count=1
+  preferences/window/content/page:shortcuts/list List Info enabled=true None 
+    preferences/window/content/page:shortcuts/list/row:cycle-layout ListRow Info enabled=true Checked(false) ui-command-cycle-layout
+      preferences/window/content/page:shortcuts/list/row:cycle-layout/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:cycle-layout/controls/recorder ShortcutRecorder Info enabled=true Text("<Alt><Shift>space") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-cycle-layout]
+        preferences/window/content/page:shortcuts/list/row:cycle-layout/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-cycle-layout]
+        preferences/window/content/page:shortcuts/list/row:cycle-layout/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-cycle-layout]
+    preferences/window/content/page:shortcuts/list/row:cycle-layout-backward ListRow Info enabled=true Checked(false) ui-command-cycle-layout-backward
+      preferences/window/content/page:shortcuts/list/row:cycle-layout-backward/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:cycle-layout-backward/controls/recorder ShortcutRecorder Info enabled=true Text("<Control><Alt><Shift>space") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-cycle-layout-backward]
+        preferences/window/content/page:shortcuts/list/row:cycle-layout-backward/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-cycle-layout-backward]
+        preferences/window/content/page:shortcuts/list/row:cycle-layout-backward/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-cycle-layout-backward]
+    preferences/window/content/page:shortcuts/list/row:toggle-float ListRow Info enabled=true Checked(false) ui-command-toggle-float
+      preferences/window/content/page:shortcuts/list/row:toggle-float/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:toggle-float/controls/recorder ShortcutRecorder Info enabled=false Text("<Alt><Shift>t") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-toggle-float]
+        preferences/window/content/page:shortcuts/list/row:toggle-float/controls/change Button Info enabled=false None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-toggle-float]
+        preferences/window/content/page:shortcuts/list/row:toggle-float/controls/more MenuButton Info enabled=false None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-toggle-float]
+    preferences/window/content/page:shortcuts/list/row:focus-main ListRow Info enabled=true Checked(false) ui-command-focus-main
+      preferences/window/content/page:shortcuts/list/row:focus-main/conflict Note Failure enabled=true None ui-shortcut-collision-occupied owner="Some App"
+      preferences/window/content/page:shortcuts/list/row:focus-main/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:focus-main/controls/recorder ShortcutRecorder Info enabled=true Text("<Super>j") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-focus-main]
+        preferences/window/content/page:shortcuts/list/row:focus-main/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-focus-main]
+        preferences/window/content/page:shortcuts/list/row:focus-main/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-focus-main]
+    preferences/window/content/page:shortcuts/list/row:swap-cw ListRow Info enabled=true Checked(false) ui-command-swap-cw
+      preferences/window/content/page:shortcuts/list/row:swap-cw/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:swap-cw/controls/recorder ShortcutRecorder Info enabled=true Text("<Control><Alt><Shift>k") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-swap-cw]
+        preferences/window/content/page:shortcuts/list/row:swap-cw/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-swap-cw]
+        preferences/window/content/page:shortcuts/list/row:swap-cw/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-swap-cw]
+    preferences/window/content/page:shortcuts/list/row:toggle-tiling ListRow Info enabled=true Checked(false) ui-command-toggle-tiling
+      preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/recorder ShortcutRecorder Info enabled=true Text("<Control><Alt><Shift>t") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-toggle-tiling]
+        preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-toggle-tiling]
+        preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-toggle-tiling]
+  preferences/window/content/page:shortcuts/bases Fold Info enabled=true Checked(false) ui-shortcuts-bases-title summary=ui-verbatim value="Mod1: Alt+Shift · Mod2: Alt+Shift+Ctrl"
+    preferences/window/content/page:shortcuts/bases/hint ListRow Info enabled=true None 
+      preferences/window/content/page:shortcuts/bases/hint/text Note Info enabled=true None ui-shortcuts-bases-hint
+    preferences/window/content/page:shortcuts/bases/group:1 ListRow Info enabled=true None ui-shortcuts-base number=1
+      preferences/window/content/page:shortcuts/bases/group:1/description Note Info enabled=true None ui-shortcuts-base-uses count=23
+      preferences/window/content/page:shortcuts/bases/group:1/keys Group Info enabled=true None  named=ui-shortcuts-base number=1
+        preferences/window/content/page:shortcuts/bases/group:1/keys/key:control Switch Info enabled=true Checked(false) ui-key-ctrl named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=1] key=[ui-key-ctrl]
+        preferences/window/content/page:shortcuts/bases/group:1/keys/key:option Switch Info enabled=true Checked(true) ui-key-alt named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=1] key=[ui-key-alt]
+        preferences/window/content/page:shortcuts/bases/group:1/keys/key:shift Switch Info enabled=true Checked(true) ui-key-shift named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=1] key=[ui-key-shift]
+        preferences/window/content/page:shortcuts/bases/group:1/keys/key:command Switch Info enabled=true Checked(false) ui-key-super named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=1] key=[ui-key-super]
+    preferences/window/content/page:shortcuts/bases/group:2 ListRow Info enabled=true None ui-shortcuts-base number=2
+      preferences/window/content/page:shortcuts/bases/group:2/description Note Info enabled=true None ui-shortcuts-base-uses count=25
+      preferences/window/content/page:shortcuts/bases/group:2/keys Group Info enabled=true None  named=ui-shortcuts-base number=2
+        preferences/window/content/page:shortcuts/bases/group:2/keys/key:control Switch Info enabled=true Checked(true) ui-key-ctrl named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=2] key=[ui-key-ctrl]
+        preferences/window/content/page:shortcuts/bases/group:2/keys/key:option Switch Info enabled=true Checked(true) ui-key-alt named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=2] key=[ui-key-alt]
+        preferences/window/content/page:shortcuts/bases/group:2/keys/key:shift Switch Info enabled=true Checked(true) ui-key-shift named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=2] key=[ui-key-shift]
+        preferences/window/content/page:shortcuts/bases/group:2/keys/key:command Switch Info enabled=true Checked(false) ui-key-super named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=2] key=[ui-key-super]
+    preferences/window/content/page:shortcuts/bases/group:3 ListRow Info enabled=true None ui-shortcuts-base number=3
+      preferences/window/content/page:shortcuts/bases/group:3/description Note Info enabled=true None ui-shortcuts-base-unset
+      preferences/window/content/page:shortcuts/bases/group:3/keys Group Info enabled=true None  named=ui-shortcuts-base number=3
+        preferences/window/content/page:shortcuts/bases/group:3/keys/key:control Switch Info enabled=true Checked(false) ui-key-ctrl named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=3] key=[ui-key-ctrl]
+        preferences/window/content/page:shortcuts/bases/group:3/keys/key:option Switch Info enabled=true Checked(false) ui-key-alt named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=3] key=[ui-key-alt]
+        preferences/window/content/page:shortcuts/bases/group:3/keys/key:shift Switch Info enabled=true Checked(false) ui-key-shift named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=3] key=[ui-key-shift]
+        preferences/window/content/page:shortcuts/bases/group:3/keys/key:command Switch Info enabled=true Checked(false) ui-key-super named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=3] key=[ui-key-super]
+    preferences/window/content/page:shortcuts/bases/group:4 ListRow Info enabled=true None ui-shortcuts-base number=4
+      preferences/window/content/page:shortcuts/bases/group:4/description Note Info enabled=true None ui-shortcuts-base-unset
+      preferences/window/content/page:shortcuts/bases/group:4/keys Group Info enabled=true None  named=ui-shortcuts-base number=4
+        preferences/window/content/page:shortcuts/bases/group:4/keys/key:control Switch Info enabled=true Checked(false) ui-key-ctrl named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-ctrl]
+        preferences/window/content/page:shortcuts/bases/group:4/keys/key:option Switch Info enabled=true Checked(false) ui-key-alt named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-alt]
+        preferences/window/content/page:shortcuts/bases/group:4/keys/key:shift Switch Info enabled=true Checked(false) ui-key-shift named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-shift]
+        preferences/window/content/page:shortcuts/bases/group:4/keys/key:command Switch Info enabled=true Checked(false) ui-key-super named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-super]
+  preferences/window/content/page:shortcuts/count Note Info enabled=true None  named=ui-shortcuts-count count=6

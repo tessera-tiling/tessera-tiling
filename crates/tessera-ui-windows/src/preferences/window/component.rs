@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The WinUI 3 Preferences window component: the `windows-reactor` state over [`WinUiApp`](super::WinUiApp), the messages it handles and the effects it drains. Decisions stay in the core.
+
+use super::*;
+use crate::ChangeResponse;
+use crate::peers::tree::{
+    render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
+};
+use crate::platform::theme;
+use crate::platform::window::{apply_preferences_size, preferences_window};
+use crate::preferences::pages;
+use crate::preferences::window::{OwnerChannel, WinUiApp, WinUiPlatform};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+use tessera_i18n::Localizer;
+use tessera_ui::EnvironmentAppearance as _;
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::preferences::chord::ChordMods;
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{NavGroup, SectionId};
+use tessera_ui::preferences::pages::dialogs::{DialogRequest, initial_focus};
+use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::window_controller::{PageOpenId, TimerId, WindowCommand, WindowInput};
+use tessera_ui::preferences::{ClickPickOutcome, OpenWindows, PreferencesModel};
+use tessera_ui::provider::Design;
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
+use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::{OpenError, OpenRequest};
+use tessera_ui_platform_windows::guard::guarded_winui;
+use tessera_ui_platform_windows::{Win32KeyEvent, WindowsEnvironmentAppearance};
+use tessera_ui_tables::windows::Win32Translation;
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOW, ShowWindow};
+use windows_reactor::{
+    AutoSuggestBox, AutomationNotification, AutomationNotificationKind,
+    AutomationNotificationProcessing, Border, Color, Component, ComponentCompletion,
+    ComponentContext, ComponentTimer, ContentDialog, ContentDialogExt, ContentDialogResult,
+    ElementRef, FontWeight, Grid, GridLength, HorizontalAlignment, Icon, InputModifiers,
+    KeyEventInfo, KeyedView, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
+    NavigationViewPaneDisplayMode, Orientation, RoutedCallback, ScrollViewer, StackPanel,
+    TextBlock, TextBox, ThemeBrush, Thickness, TitleBar, VerticalAlignment, View, ViewContext,
+    WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
+};
+
+mod chrome;
+
+mod messages;
+mod shell_chord;
+
+/// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
+#[derive(Clone)]
+pub(crate) struct WinUiInit {
+    model: PreferencesModel,
+    open_windows: OpenWindows,
+    channel: OwnerChannel,
+    first_page: SectionId,
+    custom_trees: Option<Vec<Tree>>,
+    sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+}
+
+impl WinUiInit {
+    pub(crate) fn new(
+        model: PreferencesModel,
+        open_windows: OpenWindows,
+        channel: OwnerChannel,
+        first_page: SectionId,
+    ) -> Self {
+        Self {
+            model,
+            open_windows,
+            channel,
+            first_page,
+            custom_trees: None,
+            sections: Vec::new(),
+        }
+    }
+
+    pub(crate) fn with_sections(
+        mut self,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    ) -> Self {
+        self.sections = sections;
+        self
+    }
+
+    pub(crate) fn with_trees(mut self, trees: Vec<Tree>) -> Self {
+        self.custom_trees = Some(trees);
+        self
+    }
+}
+
+impl PartialEq for WinUiInit {
+    fn eq(&self, other: &Self) -> bool {
+        self.model.locale == other.model.locale
+            && self.open_windows == other.open_windows
+            && self.first_page == other.first_page
+            && self.custom_trees == other.custom_trees
+    }
+}
+
+impl Eq for WinUiInit {}
+
+/// Pending native side effects queued during controller dispatch and executed with `&ComponentContext`.
+#[derive(Default)]
+pub(crate) struct PendingEffects {
+    timers: RefCell<Vec<(TimerId, Duration)>>,
+    present: Cell<bool>,
+    close: Cell<bool>,
+    scheme: Cell<bool>,
+    close_question: Cell<bool>,
+    /// Tab left a recorder: the next view moves focus to the search field.
+    leave_recorder: Cell<bool>,
+    /// The focus generation that already queued its post-activation pass.
+    nav_armed: Cell<u64>,
+    /// The focus generation whose row was focused again after its page was selected.
+    nav_placed: Cell<u64>,
+}
+
+/// The WinUI preferences window component: thin shell over [`WinUiApp`].
+pub(crate) struct PreferencesWindow {
+    app: Rc<WinUiApp>,
+    pending: Rc<PendingEffects>,
+    timers: Vec<(TimerId, ComponentTimer)>,
+    scheme: SchemeChoice,
+    external_ask: Option<ExternalAsk>,
+    /// Tracks native `ContentDialog` key generation for page-owned dialogs (the Rules editor).
+    page_dialog_open: bool,
+    page_dialog_gen: u64,
+    /// Counts picks that named a window so WinUI re-runs focus on the editor's application field.
+    pick_seq: u64,
+    /// Transient chord capture while a shortcut recorder listens (WinUI has no native capture).
+    recording: Rc<RefCell<RecorderCapture>>,
+    /// The shell hook already stepped this press: the WinUI key event must not step it again.
+    shell_key: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The sidebar row the core wants focused, so the post-activation pass can reach it.
+    nav_item: RefCell<Option<ElementRef<NavigationViewItem>>>,
+    /// Posts a swallowed Win chord from the low-level hook's thread.
+    completion: ComponentCompletion<Message>,
+    custom_trees: Option<Vec<Tree>>,
+}
+
+impl Drop for PreferencesWindow {
+    fn drop(&mut self) {
+        let mut bridge = LIVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        bridge.completion = None;
+        if let Some(ask) = self.external_ask.take() {
+            let _ = ask.reply.send(ask.question.cancel.0);
+        }
+        for (question, reply) in bridge.pending_asks.drain(..) {
+            let _ = reply.send(question.cancel.0);
+        }
+    }
+}
+
+/// The listening shortcut recorder under `node`, if any.
+pub(crate) fn recording_recorder(node: &TreeNode) -> Option<NodeId> {
+    if node.kind == NodeKind::ShortcutRecorder && node.recording {
+        return Some(node.id.clone());
+    }
+    node.children.iter().find_map(recording_recorder)
+}
+
+/// Whether `node` holds a shortcut recorder, idle or recording: pulling the focus back to the
+/// sidebar row would eat the chord it is about to read.
+pub(crate) fn page_has_recorder(node: &TreeNode) -> bool {
+    node.kind == NodeKind::ShortcutRecorder || node.children.iter().any(page_has_recorder)
+}
+
+/// Whether `tree` contains a node with `id`.
+pub(crate) fn contains_node(node: &TreeNode, target: &NodeId) -> bool {
+    node.id == *target
+        || node
+            .children
+            .iter()
+            .any(|child| contains_node(child, target))
+}
+
+/// The native title of a page dialog or sheet: the title text declared on its surface root.
+pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
+    dialog
+        .root()
+        .text
+        .as_ref()
+        .map(|text| text.resolve(localizer))
+        .unwrap_or_default()
+}
+
+pub(crate) enum Message {
+    WindowWidth(u32),
+    Section(Option<String>),
+    Search(String),
+    Control(NodeId, Edit),
+    RecorderStep(NodeId, Option<Edit>),
+    /// A Win chord the shell hook swallowed, stepped here on the UI thread.
+    ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
+    /// The opening row asks for focus again, after the row is realized.
+    FocusNav,
+    /// The page content took the focus the core still names as a sidebar row.
+    ReclaimNav,
+    /// The reader dragged the row at place `from` of a reorderable list onto place `to`.
+    Reorder(usize, usize),
+    /// The reader pressed Alt + an arrow on a reorderable list whose row `0` is shown.
+    Order(NodeId, tessera_ui::preferences::OrderArrow),
+    Drop(NodeId, String),
+    Timer(TimerId),
+    ChangeReplied(u64, Box<ChangeResponse>),
+    PickEnded(ClickPickOutcome),
+    TargetOpened(PageOpenId, Result<(), OpenError>),
+    QuestionClosed(u64, ContentDialogResult),
+    PageDialogClosed(u64),
+    Remote(RemoteEvent),
+}
+
+impl Component for PreferencesWindow {
+    type Input = WinUiInit;
+    type Message = Message;
+
+    fn create(input: &WinUiInit, context: &ComponentContext<Self>) -> Self {
+        let completion = context.completion();
+        let queued_asks = {
+            let mut bridge = LIVE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            bridge.completion = Some(completion.clone());
+            std::mem::take(&mut bridge.pending_asks)
+        };
+        let pending = Rc::new(PendingEffects::default());
+        let platform = WinUiPlatform {
+            arm_timer: {
+                let pending = Rc::clone(&pending);
+                Rc::new(move |id, after| pending.timers.borrow_mut().push((id, after)))
+            },
+            copy: Rc::new(|text| {
+                let Some(hwnd) = preferences_window() else {
+                    return Some("window handle unavailable".to_owned());
+                };
+                tessera_ui_platform_windows::clipboard::copy_text(hwnd, text)
+                    .err()
+                    .map(|error| error.to_string())
+            }),
+            open_target: {
+                let completion = completion.clone();
+                Rc::new(move |channel, id, target| {
+                    let receiver = channel.open_target(OpenRequest { target });
+                    if let Some(id) = id {
+                        let completion = completion.clone();
+                        std::thread::spawn(move || {
+                            let outcome = receiver.recv().unwrap_or_else(|_| {
+                                Err(OpenError::Io(std::io::Error::from(
+                                    std::io::ErrorKind::Unsupported,
+                                )))
+                            });
+                            let _ = completion.complete(Message::TargetOpened(id, outcome));
+                        });
+                    }
+                })
+            },
+            wait_change: {
+                let completion = completion.clone();
+                Rc::new(move |id, receiver| {
+                    let completion = completion.clone();
+                    std::thread::spawn(move || {
+                        if let Ok(response) = receiver.recv() {
+                            let _ =
+                                completion.complete(Message::ChangeReplied(id, Box::new(response)));
+                        }
+                    });
+                })
+            },
+            wait_pick: {
+                let completion = completion.clone();
+                Rc::new(move |receiver| {
+                    let completion = completion.clone();
+                    std::thread::spawn(move || {
+                        let outcome = receiver.recv().unwrap_or(ClickPickOutcome::Cancelled);
+                        let _ = completion.complete(Message::PickEnded(outcome));
+                    });
+                })
+            },
+            sections: input.sections.clone(),
+            on_native: {
+                let pending = Rc::clone(&pending);
+                Rc::new(move |command| match command {
+                    WindowCommand::Present => pending.present.set(true),
+                    WindowCommand::Close => pending.close.set(true),
+                    WindowCommand::SetScheme => pending.scheme.set(true),
+                    WindowCommand::CloseQuestion => pending.close_question.set(true),
+                    _ => {}
+                })
+            },
+        };
+        let app = WinUiApp::new(
+            input.model.clone(),
+            input.open_windows.clone(),
+            input.channel.clone(),
+            platform,
+        );
+        app.offer_layout_suggestion();
+        app.post(WindowInput::Open {
+            page: Some(input.first_page.id().to_owned()),
+        });
+        let mut window = Self {
+            app,
+            pending,
+            timers: Vec::new(),
+            scheme: theme::current(),
+            external_ask: None,
+            page_dialog_open: false,
+            page_dialog_gen: 0,
+            pick_seq: 0,
+            recording: Rc::default(),
+            shell_key: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            nav_item: RefCell::new(None),
+            completion: completion.clone(),
+            custom_trees: input.custom_trees.clone(),
+        };
+        for (question, reply) in queued_asks {
+            window.handle_external_ask(question, reply);
+        }
+        window.drain_effects(context);
+        window
+    }
+
+    /// The window is declared again (a new open of a window the close box hid): it takes the
+    /// new trees and model and opens on the new first page, as a fresh window would.
+    fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
+        guarded_winui("winui input", (), || {
+            self.custom_trees = input.custom_trees.clone();
+            self.app.open_page(
+                input.first_page,
+                input.model.clone(),
+                input.open_windows.clone(),
+                input.channel.clone(),
+            );
+            self.drain_effects(context);
+        });
+    }
+
+    fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
+        // The reactor aborts the process on a panic: nothing unwinds into it.
+        guarded_winui("winui update", (), || {
+            self.handle_message(message);
+            self.drain_effects(context);
+        });
+    }
+
+    fn view(&self, _input: &WinUiInit, context: &mut ViewContext<Self>) -> View {
+        guarded_winui("winui view", StackPanel::new().into(), || {
+            self.shell(context)
+        })
+    }
+}
+
+impl PreferencesWindow {
+    fn drain_effects(&mut self, context: &ComponentContext<Self>) {
+        if self.pending.scheme.replace(false) {
+            self.scheme = theme::current();
+        }
+        if self.pending.close_question.replace(false)
+            && let Some(ask) = self.external_ask.take()
+        {
+            let _ = ask.reply.send(ask.question.cancel.0);
+        }
+        let armed: Vec<_> = self.pending.timers.borrow_mut().drain(..).collect();
+        for (id, after) in armed {
+            let timer = context.set_timeout(after, Message::Timer(id));
+            self.timers.push((id, timer));
+        }
+        if self.pending.present.replace(false) {
+            if let Some(hwnd) = preferences_window() {
+                // SAFETY: `hwnd` is this process's live preferences window.
+                let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+            }
+            let _ = context.activate_window();
+        }
+        if self.pending.close.replace(false) {
+            self.timers.clear();
+            if let Some(ask) = self.external_ask.take() {
+                let _ = ask.reply.send(ask.question.cancel.0);
+            }
+            if let Some(hwnd) = preferences_window() {
+                match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
+                    tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
+                        // SAFETY: `hwnd` is this process's live preferences window.
+                        let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
+                    }
+                    tessera_ui_platform_windows::shell::lifetime::Close::Destroy => {
+                        let _ = context.close_window();
+                    }
+                }
+            }
+        }
+        let dialog_now = self.app.page_dialog().is_some();
+        if dialog_now && !self.page_dialog_open {
+            self.page_dialog_gen = self.page_dialog_gen.wrapping_add(1);
+        }
+        self.page_dialog_open = dialog_now;
+    }
+}

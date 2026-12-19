@@ -1,0 +1,12 @@
+# Generated and checked-in text must be byte-identical on every runner: build.rs compares the
+# committed CLI assets (shell completions, man page) byte for byte, so Windows must not check
+# them out with CRLF.
+* text=auto eol=lf
+*.ico binary
+*.icns binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.ttf binary
+*.otf binary
+*.woff2 binary

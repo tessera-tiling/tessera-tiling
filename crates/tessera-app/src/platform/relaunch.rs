@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Starting a fresh copy of the process, same arguments: `exec` on Linux, a new
+//! LaunchServices instance on macOS, a detached child on Windows.
+
+use std::path::{Path, PathBuf};
+
+use crate::AppError;
+#[cfg(all(unix, not(target_os = "macos")))]
+use tessera_core::timing::RELAUNCH_SETTLE;
+
+const RELAUNCH_EXEC: tessera_i18n::Message = tessera_i18n::ids::ERROR_APP_RELAUNCH_EXEC;
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum RelaunchPlan {
+    OpenBundle(PathBuf),
+    Spawn,
+    Exec,
+}
+
+fn relaunch_plan(bundle: Option<PathBuf>, os: tessera_ui::Platform) -> RelaunchPlan {
+    match os {
+        tessera_ui::Platform::Linux => RelaunchPlan::Exec,
+        tessera_ui::Platform::MacOs => bundle.map_or(RelaunchPlan::Spawn, RelaunchPlan::OpenBundle),
+        tessera_ui::Platform::Windows => RelaunchPlan::Spawn,
+        _ => RelaunchPlan::Spawn,
+    }
+}
+
+/// Marks the child as the relaunch of a previous process; `relaunched` reads it back.
+pub(super) const RELAUNCH_ENV: &str = "TESSERA_RELAUNCH";
+
+/// The file name of the Windows executable that owns the windows and the tray.
+#[cfg_attr(not(windows), allow(dead_code))]
+const GUI_EXECUTABLE: &str = "tessera-gui.exe";
+
+/// The GUI executable in the folder of `current`: what the Start Menu shortcut, the `Run`
+/// value and a relaunch start, so none of them opens a console window. Pure, so it holds on
+/// any host.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn gui_executable_beside(current: &Path) -> PathBuf {
+    current.with_file_name(GUI_EXECUTABLE)
+}
+
+/// What `service restart` does once it asked a running instance to relaunch itself.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum RestartPlan {
+    /// The instance with this process id was asked; wait for exactly it to exit.
+    AwaitExit(u32),
+    StartFresh,
+}
+
+/// `asked` is the control port's `(ok, pid)`, `None` when no instance answered.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn restart_plan(asked: Option<(bool, Option<u32>)>) -> RestartPlan {
+    match asked {
+        Some((true, Some(pid))) => RestartPlan::AwaitExit(pid),
+        _ => RestartPlan::StartFresh,
+    }
+}
+
+/// Polls `alive` up to `polls` times, `pause` between; if the process never exits it is
+/// `terminate`d. True when the force was needed.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn await_exit_or_terminate(
+    polls: u32,
+    mut alive: impl FnMut() -> bool,
+    mut pause: impl FnMut(),
+    terminate: impl FnOnce(),
+) -> bool {
+    for _ in 0..polls {
+        if !alive() {
+            return false;
+        }
+        pause();
+    }
+    if !alive() {
+        return false;
+    }
+    terminate();
+    true
+}
+
+/// The executable a relaunch starts: Windows has a console `tessera.exe` beside the GUI one,
+/// and a relaunch always lands in the GUI one.
+#[cfg(windows)]
+pub fn relaunch_target(current: PathBuf) -> PathBuf {
+    gui_executable_beside(&current)
+}
+
+/// The executable a relaunch starts: outside Windows there is one executable.
+#[cfg(not(windows))]
+pub fn relaunch_target(current: PathBuf) -> PathBuf {
+    current
+}
+
+/// Replaces the process with a fresh copy of itself, same arguments.
+///
+/// On unix `exec` only returns on failure; a successful relaunch keeps the PID, so a
+/// service manager sees one uninterrupted service.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+    use std::os::unix::process::CommandExt;
+
+    match relaunch_plan(None, tessera_ui::Platform::Linux) {
+        RelaunchPlan::Exec => {
+            // Give the D-Bus daemon a moment to process disconnection of the previous GApplication.
+            std::thread::sleep(RELAUNCH_SETTLE);
+
+            let error = std::process::Command::new(executable)
+                .args(std::env::args_os().skip(1))
+                .env(RELAUNCH_ENV, "1")
+                .exec();
+
+            // io::Error (exec failure) has no Tessera variant to map; its text is the technical detail.
+            Err(AppError::with_detail(RELAUNCH_EXEC, error.to_string()))
+        }
+        RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => std::process::Command::new(executable)
+            .args(std::env::args_os().skip(1))
+            .env(RELAUNCH_ENV, "1")
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| AppError::with_detail(RELAUNCH_EXEC, error.to_string())),
+    }
+}
+
+/// macOS cannot `exec`: the replaced image keeps a pid LaunchServices and the WindowServer
+/// already registered, so the status item and the Accessibility server never came back.
+/// The bundle is launched as a new process through `open -n` and this one
+/// returns through its normal exit path, which releases the instance lock; an unbundled
+/// binary is spawned.
+#[cfg(target_os = "macos")]
+pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+    let failed = |error: std::io::Error| AppError::with_detail(RELAUNCH_EXEC, error.to_string());
+    let args = std::env::args_os().skip(1);
+    match relaunch_plan(
+        tessera_ui_macos::bundle_of(executable),
+        tessera_ui::Platform::MacOs,
+    ) {
+        RelaunchPlan::OpenBundle(bundle) => {
+            let status = std::process::Command::new("/usr/bin/open")
+                .args(open_arguments(
+                    &bundle,
+                    args,
+                    std::env::vars_os().chain([(RELAUNCH_ENV.into(), "1".into())]),
+                ))
+                .status()
+                .map_err(failed)?;
+            status
+                .success()
+                .then_some(())
+                .ok_or_else(|| AppError::with_detail(RELAUNCH_EXEC, status.to_string()))
+        }
+        RelaunchPlan::Spawn | RelaunchPlan::Exec => std::process::Command::new(executable)
+            .args(args)
+            .env(RELAUNCH_ENV, "1")
+            .spawn()
+            .map(|_| ())
+            .map_err(failed),
+    }
+}
+
+/// Windows has no `exec`: the copy is spawned and this process returns through
+/// its normal exit path, so every `Drop` on the stack runs (signal source,
+/// session, notifier) before the PID changes. The caller already dropped the
+/// application handle and shut the tray down, which releases the single-instance
+/// bus name; the child's `TESSERA_RELAUNCH` wait covers the race. On Windows the child is
+/// detached from this process's console and process group, so closing the terminal that
+/// started `tessera.exe` does not close the relaunched controller.
+/// shortcut: no process-replacement guarantee, a Windows service wrapper needs its own restart policy.
+#[cfg(not(unix))]
+pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+    match relaunch_plan(None, tessera_ui::Platform::Windows) {
+        RelaunchPlan::Spawn => {}
+        RelaunchPlan::OpenBundle(_) | RelaunchPlan::Exec => {
+            unreachable!("Windows relaunch plan must spawn")
+        }
+    }
+
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(std::env::args_os().skip(1))
+        .env(RELAUNCH_ENV, "1");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| AppError::with_detail(RELAUNCH_EXEC, error.to_string()))
+}
+
+/// The arguments of `open` that start a new instance of `bundle` with `args` and `env`.
+///
+/// `-n` makes LaunchServices register a new process of the bundle; the old one is
+/// still alive, and the child's `TESSERA_RELAUNCH` wait covers the instance lock it holds.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn open_arguments(
+    bundle: &Path,
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+    env: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+) -> Vec<std::ffi::OsString> {
+    let mut arguments = vec!["-n".into(), bundle.into()];
+    for (key, value) in env {
+        // launchd owns the XPC_* and `__*` variables of the running process; the new
+        // launch gets its own.
+        let owned = key
+            .to_str()
+            .is_none_or(|key| key.starts_with("XPC_") || key.starts_with("__"));
+        if !owned {
+            let mut pair = key;
+            pair.push("=");
+            pair.push(value);
+            arguments.extend(["--env".into(), pair]);
+        }
+    }
+    arguments.push("--args".into());
+    arguments.extend(args);
+    arguments
+}
+
+#[cfg(test)]
+mod tests;

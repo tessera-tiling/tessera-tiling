@@ -1,0 +1,57 @@
+# Flathub recipe. The EULA forbids redistribution, so Flathub never ships the binary: the
+# release tarball is extra-data, downloaded from the GitHub release at install time and
+# unpacked by apply_extra. `release/fill-manifests.sh` fills in the version, the sha256 and the
+# size of each tarball, and copies the desktop entry, metainfo and icon next to it.
+#
+# Permissions match the bundle recipe in ../flatpak/app.tesseratiling.Tessera.yml; see it for
+# why each one is needed and what does not work inside the sandbox.
+app-id: app.tesseratiling.Tessera
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: tessera
+finish-args:
+  - --socket=x11
+  - --share=ipc
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: tessera
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 apply_extra /app/bin/apply_extra
+      - install -Dm755 tessera.sh /app/bin/tessera
+      - install -Dm644 app.tesseratiling.Tessera.desktop -t /app/share/applications
+      - install -Dm644 app.tesseratiling.Tessera.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 app.tesseratiling.Tessera.svg -t /app/share/icons/hicolor/scalable/apps
+    sources:
+      - type: extra-data
+        filename: tessera.tar.gz
+        only-arches: [x86_64]
+        url: https://github.com/tessera-tiling/tessera-tiling/releases/download/@VERSION@/tessera-@VERSION@-linux-x86_64.tar.gz
+        sha256: "@LINUX_X64_SHA256@"
+        size: "@LINUX_X64_SIZE@"
+      - type: extra-data
+        filename: tessera.tar.gz
+        only-arches: [aarch64]
+        url: https://github.com/tessera-tiling/tessera-tiling/releases/download/@VERSION@/tessera-@VERSION@-linux-aarch64.tar.gz
+        sha256: "@LINUX_ARM64_SHA256@"
+        size: "@LINUX_ARM64_SIZE@"
+      # Runs at install time in /app/extra. The GNOME runtime has no Qt, so the Qt provider
+      # plugin goes, as in the bundle.
+      - type: script
+        dest-filename: apply_extra
+        commands:
+          - tar -xzf tessera.tar.gz --strip-components=1
+          - rm tessera.tar.gz usr/lib/tessera/libtessera_ui_plugin_qt.so
+      # The tarball launcher points the plugin loader at its own usr/lib/tessera.
+      - type: script
+        dest-filename: tessera.sh
+        commands:
+          - exec /app/extra/tessera "$@"
+      - type: file
+        path: app.tesseratiling.Tessera.desktop
+      - type: file
+        path: app.tesseratiling.Tessera.metainfo.xml
+      - type: file
+        path: app.tesseratiling.Tessera.svg

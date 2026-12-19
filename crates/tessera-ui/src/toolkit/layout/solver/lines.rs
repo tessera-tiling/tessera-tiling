@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Flowing children into lines, stacked lines, blocks and shared rows.
+
+use super::*;
+
+impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
+    /// The flow the children of `node` go in, in this form.
+    pub(in crate::toolkit::layout) fn flow(&self, node: &TreeNode) -> Flow {
+        Flow {
+            axis: self.axis(node),
+            // The gap of a status banner's look stands between its glyph, text and button along
+            // the row; the lines of a stacked status banner stand the gap it declares.
+            gap: if node.look == Look::StatusBanner && self.axis(node) == Axis::Vertical {
+                node.layout.gap.map_or(0, |name| self.table.spacing(name))
+            } else {
+                self.gap(node)
+            },
+            align: self.align(node),
+            wrap: wraps(&node.layout, self.compact) && !self.is_turned(node),
+            line_gap: node
+                .layout
+                .line_gap
+                .map_or_else(|| self.gap(node), |name| self.table.spacing(name)),
+            // A row turned vertical at its width stacks its children like the compact form.
+            shares: shares_extent(&node.layout, self.compact) && !self.is_turned(node),
+            grid: node.layout.grid,
+            trail: node.text.is_some()
+                && row_form(self.axis(node), &node.layout, None, 0) == RowForm::Trailing,
+            glyph: if self.compact
+                && self.child(node).compact == Compact::Stack
+                && node.kind == NodeKind::Banner
+                && node.symbol.is_some()
+                && node.text.is_none()
+            {
+                self.table.metric(Measure::IconSide) + self.gap(node)
+            } else {
+                0
+            },
+            full_lines: self.compact && self.child(node).compact == Compact::Wrap,
+            buttons_end: node.layout.buttons == Some(Align::End),
+        }
+    }
+
+    /// The runs of children that share a line. A flow that does not wrap has the one.
+    pub(in crate::toolkit::layout) fn lines(
+        &self,
+        children: &[&TreeNode],
+        sizes: &[Size],
+        flow: Flow,
+        width: u32,
+    ) -> Vec<Range<usize>> {
+        if !flow.wrap {
+            return std::iter::once(0..children.len()).collect();
+        }
+        // `flex: 1 0 100%`: a child that spans the compact line takes one of its own. Only a
+        // compact flow has full lines, and `flow_frames` runs the wide solver over cards whose
+        // layout already says the form: the span is read as the compact one either way.
+        let widths: Vec<u32> = sizes
+            .iter()
+            .zip(children)
+            .map(|(size, child)| {
+                if flow.full_lines && child_form(&child.layout, true).own_line {
+                    width
+                } else {
+                    size.width
+                }
+            })
+            .collect();
+        flow_lines(
+            &widths,
+            width,
+            |index| self.lead(children[index], flow.gap),
+            |index| children[index].layout.keeps_with_previous,
+        )
+    }
+
+    /// The lines of a stacked flow: a child is a line of its own, unless it keeps with the
+    /// previous one, which it then stands beside (the unit of a number in the compact form).
+    pub(in crate::toolkit::layout) fn stacked_lines(children: &[&TreeNode]) -> Vec<Range<usize>> {
+        let mut lines: Vec<Range<usize>> = Vec::new();
+        for (index, child) in children.iter().enumerate() {
+            match lines.last_mut() {
+                Some(line) if child.layout.keeps_with_previous => line.end = index + 1,
+                _ => lines.push(index..index + 1),
+            }
+        }
+        lines
+    }
+
+    /// The size a flow takes when nothing but its own children bound it.
+    pub(in crate::toolkit::layout) fn block(
+        &self,
+        children: &[&TreeNode],
+        flow: Flow,
+        width: u32,
+    ) -> Size {
+        let Flow { axis, gap, .. } = flow;
+        let glyph = children.iter().position(|child| {
+            matches!(
+                child.kind,
+                NodeKind::Group | NodeKind::Info | NodeKind::Note
+            )
+        });
+        let sizes = self.flow_sizes(
+            children,
+            flow,
+            Space {
+                width,
+                height: None,
+            },
+        );
+        if flow.wrap {
+            let mut block = Size {
+                width: 0,
+                height: 0,
+            };
+            for (number, line) in self
+                .lines(children, &sizes, flow, width)
+                .into_iter()
+                .enumerate()
+            {
+                let run = &sizes[line.clone()];
+                let along = run.iter().map(|size| size.width).sum::<u32>()
+                    + self.gaps(&children[line], gap);
+                block.width = block.width.max(along);
+                block.height += run.iter().map(|size| size.height).max().unwrap_or(0)
+                    + if number > 0 { flow.line_gap } else { 0 };
+            }
+            return block;
+        }
+        if axis == Axis::Vertical {
+            // A child that keeps with the previous one stands beside it on its line.
+            let (mut main, mut cross) = (0, 0);
+            for (number, line) in Self::stacked_lines(children).into_iter().enumerate() {
+                if number > 0 {
+                    main += self.lead(children[line.start], gap);
+                }
+                let run = &sizes[line.clone()];
+                main += run.iter().map(|size| size.height).max().unwrap_or(0);
+                cross = cross.max(
+                    run.iter().map(|size| size.width).sum::<u32>()
+                        + self.gaps(&children[line.clone()], gap)
+                        + if glyph.is_some_and(|index| line.contains(&index)) {
+                            flow.glyph
+                        } else {
+                            0
+                        },
+                );
+            }
+            return axis.size(main, cross);
+        }
+        let main =
+            sizes.iter().map(|size| axis.main(*size)).sum::<u32>() + self.gaps(children, gap);
+        let cross = children
+            .iter()
+            .zip(&sizes)
+            .map(|(child, size)| axis.cross(*size) + self.inset(child, axis))
+            .max()
+            .unwrap_or(0);
+        axis.size(main, cross)
+    }
+
+    /// While a row is wider than its space, the widest child that can wrap and is sized by
+    /// its natural width is measured again at the width its siblings leave, or at an equal
+    /// share of what the children that cannot wrap leave, when that is more, so text
+    /// children wrap side by side instead of one vanishing. Each child is measured again
+    /// at most once.
+    pub(in crate::toolkit::layout) fn share_row(
+        &self,
+        children: &[&TreeNode],
+        naturals: &mut [Size],
+        width: u32,
+        gaps: u32,
+    ) {
+        let natural_sized = |child: &TreeNode| {
+            matches!(
+                size_along(child, Axis::Horizontal),
+                SizeRule::Intrinsic | SizeRule::AtLeast(_) | SizeRule::AtMost(_)
+            )
+        };
+        let from_natural = |child: &TreeNode| {
+            natural_sized(child) && (child.layout.text.is_some() || !child.children.is_empty())
+        };
+        let candidates = children.iter().filter(|child| from_natural(child)).count();
+        let mut measured = vec![false; children.len()];
+        loop {
+            let extents: Vec<u32> = children
+                .iter()
+                .zip(naturals.iter())
+                .map(|(child, natural)| {
+                    self.extent(
+                        size_along(child, Axis::Horizontal),
+                        natural.width,
+                        Some(width),
+                    )
+                    // A `Fill` part offers no width of its own: reserve its content's floor so
+                    // the fit check cannot see it as free and hand it nothing.
+                    .unwrap_or_else(|| self.min_content(child, width))
+                })
+                .collect();
+            let total = extents.iter().sum::<u32>() + gaps;
+            if total <= width {
+                return;
+            }
+            // A child that never gives way keeps its size; one that gives way early goes first.
+            let pick = |eligible: &dyn Fn(&TreeNode) -> bool| {
+                (0..children.len())
+                    .filter(|index| {
+                        let child = children[*index];
+                        eligible(child)
+                            && child.layout.give_way != GiveWay::Never
+                            && !measured[*index]
+                    })
+                    .max_by_key(|index| {
+                        (
+                            children[*index].layout.give_way == GiveWay::Early,
+                            extents[*index],
+                        )
+                    })
+            };
+            // Wrapping children give way first; only then do the other natural-width
+            // children shrink to what is left, so the row stays inside its width.
+            let wrapping = pick(&from_natural);
+            let Some(index) = wrapping.or_else(|| pick(&natural_sized)) else {
+                return;
+            };
+            measured[index] = true;
+            if wrapping.is_none() {
+                let left = width.saturating_sub(total - extents[index]);
+                naturals[index] = self.natural(children[index], left);
+                continue;
+            }
+            let left = width.saturating_sub(total - extents[index]);
+            let fixed: u32 = (0..children.len())
+                .filter(|index| !from_natural(children[*index]))
+                .map(|index| extents[index])
+                .sum();
+            let share =
+                width.saturating_sub(gaps + fixed) / u32::try_from(candidates).unwrap_or(1).max(1);
+            naturals[index] = self.natural(children[index], left.max(share));
+        }
+    }
+}

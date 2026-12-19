@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The capture table every provider preview shares: names are unique, a state's page is a real
+//! section, its steps name catalog messages, and the first control a state drives is in the
+//! page tree its prepared model builds.
+
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::capture::{STATES, State, Step, Text, find};
+use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::pages::about;
+use tessera_ui::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
+use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
+use tessera_ui::preferences::pages::rules::RulesPageState;
+use tessera_ui::preferences::pages::settings_state::SettingsState;
+use tessera_ui::preferences::pages::shortcuts::ShortcutsPageState;
+use tessera_ui::preferences::pages::state::Snapshot;
+use tessera_ui::preferences::{AboutState, OpenWindows, PreferencesModel, RulesState, message_ids};
+use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::profile::Profile;
+use tessera_ui::view_model::{PreferencesDraft, UiModel};
+
+struct Plain;
+
+impl Profile for Plain {
+    fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
+        tessera_ui::accent::AccentUptake::SystemAccent
+    }
+    type Role = NodeKind;
+    const FEW_OPTIONS: usize = usize::MAX;
+
+    fn role(kind: NodeKind) -> NodeKind {
+        kind
+    }
+
+    fn sidebar_role() -> NodeKind {
+        NodeKind::Sidebar
+    }
+}
+
+fn window_id() -> NodeId {
+    NodeId::root(Surface::Preferences).child("window")
+}
+
+fn content() -> NodeId {
+    window_id().child("content")
+}
+
+fn localizer() -> Rc<Localizer> {
+    Rc::new(Localizer::with_locale("en"))
+}
+
+fn page_tree(section: SectionId, model: &PreferencesModel) -> Tree {
+    let draft = || -> Snapshot {
+        let model = model.clone();
+        Box::new(move || {
+            let mut ui = UiModel::for_locale(model.locale);
+            ui.preferences = model.clone();
+            PreferencesDraft::from_model(ui)
+        })
+    };
+    let snapshot = || {
+        let model = model.clone();
+        Box::new(move || model.clone()) as Box<dyn Fn() -> PreferencesModel>
+    };
+    match section {
+        SectionId::Application | SectionId::Spacing | SectionId::Mouse => {
+            SettingsState::<Plain>::new(content(), section, localizer(), draft())
+                .expect("settings page builds")
+                .tree()
+                .clone()
+        }
+        SectionId::Session => {
+            let model = model.clone();
+            let snapshot =
+                Box::new(move || (model.clone(), OpenWindows::Listed(Vec::new()))) as AreasSnapshot;
+            AreasPageState::new(content(), snapshot).tree().clone()
+        }
+        SectionId::Rules => {
+            let rules = RulesState::new(
+                model.clone(),
+                localizer(),
+                Rc::new(|| OpenWindows::Listed(Vec::new())),
+                None,
+            );
+            RulesPageState::new(window_id(), rules, snapshot())
+                .tree()
+                .clone()
+        }
+        SectionId::Shortcuts => ShortcutsPageState::new(content(), localizer(), snapshot())
+            .tree()
+            .clone(),
+        SectionId::Layouts => LayoutsPageState::<Plain>::new(content(), localizer(), draft())
+            .expect("layouts page builds")
+            .tree()
+            .clone(),
+        SectionId::About => {
+            let state = AboutState::new(model.clone(), localizer());
+            Tree::new(about::page(&content(), &state, model)).expect("about page builds")
+        }
+        SectionId::Contributed(_) => unreachable!("no section is registered in this test"),
+    }
+}
+
+fn catalog_id(text: &Text) -> Option<&'static str> {
+    match text {
+        Text::Id(id) | Text::Named(id, _) => Some(id),
+        Text::Lit(_) => None,
+    }
+}
+
+fn step_text(step: &Step) -> Option<&Text> {
+    match step {
+        Step::Press(text, _)
+        | Step::Keyboard(text, _)
+        | Step::Flip(text, _)
+        | Step::Choose(text, _)
+        | Step::Segment(text)
+        | Step::Type(text, _) => Some(text),
+        Step::Wait(_) => None,
+    }
+}
+
+fn prepared(state: &State) -> PreferencesModel {
+    // The richest wiring (the Mac's shows the overlay notices the states drive).
+    let mut model = tessera_ui_test_support::test_support::mac_preferences::macos_preferences_model(
+        &Localizer::with_locale("en"),
+    );
+    tessera_ui::preferences::capture::reference(&mut model);
+    (state.prepare)(&mut model);
+    model
+}
+
+#[test]
+fn state_names_are_unique_and_found() {
+    let mut seen = HashSet::new();
+    for state in STATES {
+        assert!(seen.insert(state.name), "duplicate state {}", state.name);
+        assert_eq!(find(state.name).map(|s| s.name), Some(state.name));
+    }
+    assert!(find("no-such-state").is_none());
+}
+
+#[test]
+fn every_state_opens_a_real_page_and_names_catalog_messages() {
+    let ids: HashSet<&str> = message_ids().into_iter().collect();
+    for state in STATES {
+        assert!(
+            SectionId::all().contains(&state.page),
+            "{}: page is no section",
+            state.name
+        );
+        for id in state
+            .steps
+            .iter()
+            .filter_map(step_text)
+            .filter_map(catalog_id)
+        {
+            assert!(ids.contains(id), "{}: `{id}` is no catalog id", state.name);
+        }
+        if let tessera_ui::preferences::capture::Shot::Sheet(title) = state.shot {
+            assert!(ids.contains(title), "{}: sheet `{title}`", state.name);
+        }
+    }
+}
+
+#[test]
+fn the_first_control_of_a_state_is_in_its_prepared_page() {
+    for state in STATES {
+        let Some(
+            Step::Press(text, _)
+            | Step::Keyboard(text, _)
+            | Step::Flip(text, _)
+            | Step::Segment(text)
+            | Step::Type(text, _),
+        ) = state
+            .steps
+            .iter()
+            .find(|step| !matches!(step, Step::Wait(_)))
+        else {
+            continue;
+        };
+        let Some(id) = catalog_id(text) else { continue };
+        // These pages list the windows of the host, which a state does not carry.
+        if matches!(state.page, SectionId::Session | SectionId::Rules) {
+            continue;
+        }
+        let tree = page_tree(state.page, &prepared(state));
+        // A filter chip names its count once it has one: "Conflicts" becomes "Conflicts (1)".
+        let counted = id.replace("-group-", "-filter-");
+        let found = tree.nodes().any(|node| {
+            [&node.text, &node.accessible_name]
+                .into_iter()
+                .flatten()
+                .any(|text| text.id == id || text.id == counted)
+                || node.options.iter().any(|option| option.text.id == id)
+        }) || tree.nodes().any(|node| node.id.to_string().contains(id));
+        assert!(
+            found,
+            "{}: `{id}` is not in the {:?} page",
+            state.name, state.page
+        );
+    }
+}
+
+/// A press goes to something a click activates: a group of the page stands open (a heading over
+/// its rows) and takes no press, so a state that names one drives nothing.
+#[test]
+fn a_press_never_names_an_open_group() {
+    for state in STATES {
+        for step in state.steps {
+            let (Step::Press(text, _) | Step::Keyboard(text, _)) = step else {
+                continue;
+            };
+            let Some(id) = catalog_id(text) else { continue };
+            if matches!(state.page, SectionId::Session | SectionId::Rules) {
+                continue;
+            }
+            let tree = page_tree(state.page, &prepared(state));
+            let kinds: Vec<NodeKind> = tree
+                .nodes()
+                .filter(|node| {
+                    [&node.text, &node.accessible_name]
+                        .into_iter()
+                        .flatten()
+                        .any(|text| text.id == id)
+                })
+                .map(|node| node.kind)
+                .collect();
+            assert!(
+                kinds.iter().any(|kind| *kind != NodeKind::Group),
+                "{}: `{id}` names only an open group ({kinds:?}), which takes no press",
+                state.name
+            );
+        }
+    }
+}
+
+/// The reference model carries one shortcut conflict, as the capture does: the
+/// Shortcuts tab counts it and the About warnings name it with the way to the Shortcuts page.
+#[test]
+fn the_reference_model_shows_one_conflict_on_shortcuts_and_about() {
+    let mut model = tessera_ui_test_support::test_support::mac_preferences::macos_preferences_model(
+        &Localizer::with_locale("en"),
+    );
+    tessera_ui::preferences::capture::reference(&mut model);
+
+    let shortcuts = page_tree(SectionId::Shortcuts, &model);
+    assert!(
+        shortcuts
+            .nodes()
+            .filter_map(|node| node.text.as_ref())
+            .any(|text| text.id == "ui-shortcuts-filter-conflicts"),
+        "the Conflicts tab carries its count"
+    );
+
+    let about = page_tree(SectionId::About, &model);
+    assert!(
+        about
+            .nodes()
+            .filter_map(|node| node.text.as_ref())
+            .any(|text| text.id == "ui-debug-conflicts-count"),
+        "About warns of the conflict"
+    );
+}
+
+/// The reference model carries the prototype's sample data, so every page the prototype draws
+/// is offered and lists the same rows: the Pro pages, the custom scripts, the saved sessions,
+/// and the two monitors by name and connector.
+#[test]
+fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
+    let mut model = tessera_ui_test_support::test_support::mac_preferences::macos_preferences_model(
+        &Localizer::with_locale("en"),
+    );
+    tessera_ui::preferences::preview_monitors(&mut model);
+    tessera_ui::preferences::capture::reference(&mut model);
+
+    assert_eq!(
+        model.custom_layouts,
+        tessera_ui::extension::FeatureGate::Available,
+        "the custom layouts are granted"
+    );
+    let names = |rows: Vec<&str>| rows.join(", ");
+    assert_eq!(
+        names(
+            model
+                .layouts
+                .custom_layouts
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect()
+        ),
+        "foco-central.js, grade-assimetrica.js"
+    );
+    assert_eq!(model.monitors[0].1, "Primary");
+    assert_eq!(
+        names(
+            model
+                .layout_suggestions
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect()
+        ),
+        "Primary (DP-2), Vertical (DP-0)"
+    );
+}

@@ -1,0 +1,53 @@
+# crates/tessera-backend-gnome/src
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-installed extension, the session driver with its facets, hotkeys, the indicator channel and the extension drift check. `lib.rs` is gated by `#![cfg(target_os = "linux")]`.
+
+## Key Files
+| File | Description |
+|---|---|
+| `lib.rs` | Lints, Linux gate, module list |
+| `protocol.rs` | Versioned wire DTOs (`PROTOCOL_VERSION`), `GnomeCommand`, handshake; `protocol/policy.rs` (extension policy) and `protocol/events.rs` (`GnomeEvent`) |
+| `error.rs` | `GnomeIpcError`, `GnomeBridgeError` and their `BackendError` mappings |
+| `adapter.rs` | `GnomeWaylandAdapter`: the `BackendFactory` and its probe |
+| `transport.rs` | `UnixTransport`, `SO_PEERCRED` same-UID check, frame cap |
+| `connector.rs` | One dial: connect, authenticate, first snapshot |
+| `client.rs` | `GnomeIpcClient`: wake pipe, output records, sequence gaps, correlation |
+| `session.rs` | `GnomePlatform`, `GnomeSessionDriver`; `session/platform.rs` holds its `CompositorPlatform` |
+| `contracts.rs` | `tessera-backend` contract implementations |
+| `reads.rs`, `inspection.rs` | Workspace, inspection and pointer reads |
+| `hotkeys.rs` | Global hotkey registration and collision reporting |
+| `indicator.rs` | `GnomeIndicatorChannel` byte-level channel and limits |
+| `extension.rs` | Where the extension files live under the user data directory, how they are written and compared, and the `gnome-extensions` / `gsettings` helpers |
+| `integrity.rs` | Read-only drift check (`ExtensionIntegrity`, `IntegrityFault`) |
+| `doubles/` (declared inline in `lib.rs`) | Extension doubles behind the non-default `test-doubles` feature |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `client/` | Link, snapshot, submission, bridge client, hotkey and indicator exchanges (see `client/AGENTS.md`) |
+
+## For AI Agents
+
+### Working In This Directory
+- Fail closed while the extension is absent, disabled, drifted or disconnected; `Applied` only after the settled observation under the active epoch and token.
+- Never read `std::env` for peer-admission decisions; never install or enable the extension.
+- Reconnect retry lives in `GnomeSessionDriver::tick` over `tessera_core::backoff::Backoff`, not in the connector.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-backend-gnome --lib`; more targets in `../AGENTS.md`.
+
+## Dependencies
+
+### Internal
+`tessera-backend`, `tessera-backend-bridge`, `tessera-core`.
+
+### External
+`rustix`, `serde`, `serde_json`, `thiserror`, `tracing`, `tempfile`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

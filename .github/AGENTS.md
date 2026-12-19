@@ -1,0 +1,37 @@
+# .github
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+GitHub configuration of the repository: CI and release workflows, composite actions, container image recipes, packaging recipes, pre-commit helper scripts, issue and pull request templates, and Dependabot and actionlint configuration. Nothing here is a Rust crate of the workspace.
+
+## Key Files
+| File | Description |
+|---|---|
+| `actionlint.yaml` | Declares `xcode-27` and `xcode-27-xlarge` as self-hosted runner labels until actionlint's built-in list knows them |
+| `dependabot.yml` | Weekly Dependabot updates for `cargo` and `github-actions`, with a 7-day cooldown and `chore(deps)` commit prefix |
+| `PULL_REQUEST_TEMPLATE.md` | Pull request template |
+| `FUNDING.yml` | Funding platforms |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `actions/` | Local composite actions used by workflows (see `actions/AGENTS.md`) |
+| `ISSUE_TEMPLATE/` | Bug report and feature request forms, blank issues disabled (see `ISSUE_TEMPLATE/AGENTS.md`) |
+| `scripts/` | Pre-commit wrappers, architecture lints, third-party license generator (see `scripts/AGENTS.md`) |
+| `workflows/` | GitHub Actions workflows, CI container images and packaging recipes (see `workflows/AGENTS.md`) |
+
+## For AI Agents
+
+### Working In This Directory
+- Workflows pin third-party actions by commit SHA with a version comment (for example `actions/checkout@<sha> # v7.0.1`); keep that form when adding or updating an action.
+- Workflows call the local actions as `./.github/actions/<name>` and mark them with `# zizmor: ignore[self-repository]`.
+- Do not add tests for workflows, scripts or packaging; the repository's test rules exclude them.
+
+### Testing Requirements
+`.github/actionlint.yaml` configures actionlint, and the `lint` job in `workflows/ci.yml` ("deny, typos, actionlint") runs it. Run `actionlint` from the repository root after editing a workflow.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

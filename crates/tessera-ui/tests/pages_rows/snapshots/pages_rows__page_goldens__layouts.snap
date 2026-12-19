@@ -1,0 +1,53 @@
+---
+source: crates/tessera-ui/tests/pages_rows/page_goldens.rs
+assertion_line: 15
+expression: "outlined(&built(SectionId::Layouts))"
+---
+preferences/window/content/group:ui-section-layouts-initial Group ui-section-layouts-initial
+  preferences/window/content/group:ui-section-layouts-initial/card Card 
+    preferences/window/content/group:ui-section-layouts-initial/card/row:tiling.layout ListRow ui-label-initial-layout
+      preferences/window/content/group:ui-section-layouts-initial/card/row:tiling.layout/description Note ui-tooltip-initial-layout
+      preferences/window/content/group:ui-section-layouts-initial/card/row:tiling.layout/control Choice ui-label-initial-layout selected=0
+    preferences/window/content/group:ui-section-layouts-initial/card/row:general.restore-layouts ListRow ui-label-restore-layouts-on-launch
+      preferences/window/content/group:ui-section-layouts-initial/card/row:general.restore-layouts/description Note ui-tooltip-restore-layouts-on-launch
+      preferences/window/content/group:ui-section-layouts-initial/card/row:general.restore-layouts/control Switch ui-label-restore-layouts-on-launch = Checked(true)
+    preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.suggestions-switch ListRow ui-layouts-suggestions-switch
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.suggestions-switch/description Note ui-layouts-suggestions-switch-help
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.suggestions-switch/control Switch ui-layouts-suggestions-switch = Checked(true)
+    preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.centered-max-width ListRow ui-layouts-centered-max-width
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.centered-max-width/description Note ui-layouts-centered-max-width-help
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.centered-max-width/control Number ui-layouts-centered-max-width = Number(NumberState { value: 60, low: 30, high: 100, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.centered-max-width/unit Info ui-unit-percent
+    preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.adaptive-min-column ListRow ui-layouts-adaptive-min-column
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.adaptive-min-column/description Note ui-layouts-adaptive-min-column-help
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.adaptive-min-column/control Number ui-layouts-adaptive-min-column = Number(NumberState { value: 300, low: 150, high: 800, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-initial/card/row:layouts.adaptive-min-column/unit Info ui-unit-millimeters
+preferences/window/content/group:ui-section-layouts-new-windows Group ui-section-layouts-new-windows
+  preferences/window/content/group:ui-section-layouts-new-windows/card Card 
+    preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.new-windows-to-main ListRow ui-label-new-windows-to-main
+      preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.new-windows-to-main/description Note ui-tooltip-new-windows-to-main
+      preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.new-windows-to-main/control Switch ui-label-new-windows-to-main = Checked(false)
+    preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.resize-interval ListRow ui-label-window-resize-interval
+      preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.resize-interval/description Note ui-tooltip-window-resize-interval
+      preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.resize-interval/control Number ui-label-window-resize-interval = Number(NumberState { value: 5, low: 1, high: 100, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-new-windows/card/row:layouts.resize-interval/unit Info ui-unit-percent
+preferences/window/content/group:ui-section-layouts-capacity Group ui-section-layouts-capacity
+  preferences/window/content/group:ui-section-layouts-capacity/card Card 
+    preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-width ListRow ui-label-window-minimum-width
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-width/description Note ui-tooltip-window-minimum-width
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-width/control Number ui-label-window-minimum-width = Number(NumberState { value: 0, low: 0, high: 100000, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-width/unit Info ui-unit-pixels
+    preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-height ListRow ui-label-window-minimum-height
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-height/description Note ui-tooltip-window-minimum-height
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-height/control Number ui-label-window-minimum-height = Number(NumberState { value: 0, low: 0, high: 100000, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.min-height/unit Info ui-unit-pixels
+    preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.max-count ListRow ui-label-window-max-count
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.max-count/description Note ui-tooltip-window-max-count
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.max-count/control Number ui-label-window-max-count = Number(NumberState { value: 0, low: 0, high: 100000, step: 1, draft: None })
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.max-count/unit Info ui-unit-windows
+    preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-policy ListRow ui-overflow-policy-label
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-policy/description Note ui-overflow-policy-help
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-policy/control Choice ui-overflow-policy-label selected=0
+    preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-hud-warning ListRow ui-overflow-hud-warning-label
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-hud-warning/description Note ui-overflow-hud-warning-help
+      preferences/window/content/group:ui-section-layouts-capacity/card/row:layouts.overflow-hud-warning/control Switch ui-overflow-hud-warning-label = Checked(false)

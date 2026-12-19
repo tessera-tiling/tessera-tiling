@@ -1,0 +1,23 @@
+[package]
+name = "tessera-backend-bridge"
+description = "Shared driver of the compositor-extension backends: wire types, session driver, wire policy."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tessera-backend = { workspace = true }
+strum.workspace = true
+tessera-core = { workspace = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+# The backend conformance kit the `contract` target runs over the shared driver.
+tessera-backend-test-support.workspace = true

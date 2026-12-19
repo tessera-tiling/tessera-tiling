@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The real `tessera` binary on a real (headless) GNOME Shell: how the live tests start it and
+//! read what it did. The GTK UI plugin the binary loads is provided here too.
+
+use std::path::Path;
+use std::process::{Child, Command, ExitStatus};
+use std::time::Duration;
+
+use tessera_core::geometry::Rect;
+
+use super::ui_plugin;
+
+/// A child process, killed and reaped on drop (only this child, never by name).
+pub struct Controller(pub Child);
+
+impl Controller {
+    pub fn alive(&mut self) -> bool {
+        matches!(self.0.try_wait(), Ok(None))
+    }
+
+    /// The exit status once the process has ended by itself within `within`: it blocks on the
+    /// process's pidfd, which becomes readable at exit.
+    pub fn exited_within(&mut self, within: Duration) -> Option<ExitStatus> {
+        use rustix::event::{PollFd, PollFlags, poll};
+        use rustix::process::{Pid, PidfdFlags, pidfd_open};
+        use rustix::time::Timespec;
+        let pid = Pid::from_child(&self.0);
+        let pidfd = pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd of the controller");
+        let timeout = Timespec {
+            tv_sec: within.as_secs().try_into().expect("a representable wait"),
+            tv_nsec: within.subsec_nanos().into(),
+        };
+        let mut ready = [PollFd::new(&pidfd, PollFlags::IN)];
+        poll(&mut ready, Some(&timeout)).expect("wait for the controller to exit");
+        self.0.try_wait().expect("the controller's status")
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `binary` (the `tessera` executable under test) with the UI plugin built under
+/// `target_tmpdir`, a private config home and English.
+pub fn tessera(binary: &str, target_tmpdir: &str, config: &Path) -> Command {
+    let mut command = Command::new(binary);
+    ui_plugin::provide(&mut command, target_tmpdir);
+    command
+        .env("XDG_CONFIG_HOME", config)
+        .env("XDG_CURRENT_DESKTOP", "GNOME")
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("TESSERA_LANG", "en")
+        .env_remove("RUST_LOG");
+    command
+}
+
+/// Whether any two of the frames share area.
+pub fn any_overlap(frames: &[Rect]) -> bool {
+    (0..frames.len())
+        .any(|i| (i + 1..frames.len()).any(|j| frames[i].intersection(frames[j]).is_some()))
+}

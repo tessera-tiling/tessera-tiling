@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! HudWindow: the GTK window of the HUD card, where it is placed and how it shows, fits and goes away.
+
+use super::*;
+
+/// The window of the HUD and what it does with it: its stylesheet, its size, where it shows, the
+/// announcement and the timer that hides it. The factory builds it with the HUD node; the card
+/// inside is what the realization fills.
+pub(crate) struct HudWindow {
+    pub(super) window: gtk4::Window,
+    pub(super) card: gtk4::Box,
+    /// The card's size in application pixels, as of the last announcement.
+    /// The surface still has the previous size when `show` returns: GTK
+    /// applies a new default size on the next layout.
+    pub(super) card_size: Cell<(i32, i32)>,
+    /// The drawn card the stylesheet, the shadow margin and the first-frame colour come from.
+    pub(super) style: Cell<HudCard>,
+    /// The work area the core named for the card ([`HudSurface::place_within`]); until then the
+    /// card has no screen to be fitted to and `show` shows nothing.
+    pub(super) work: Cell<Option<Rect>>,
+    /// Whether the tree of the last announcement declares a thumbnail: the core says it, the
+    /// widgets are not asked.
+    pub(super) thumbnail: Cell<bool>,
+    pub(super) generation: Rc<Cell<u64>>,
+    pub(super) timeout: Cell<Duration>,
+    /// Taken off the display by `destroy`.
+    pub(super) display_style: RefCell<Option<DisplayStyle>>,
+    /// Gives the window its first-frame colour before it maps; empty until the root sets it.
+    pub(super) background: RefCell<BackgroundSlot>,
+    /// Realizes the stacking the HUD declares on X11; empty until the root sets it.
+    pub(super) stacking: RefCell<StackingSlot>,
+    /// Localized log line for the background requested before the map.
+    pub(super) background_log: String,
+    /// An announcement waits to be mapped: the driver calls `show_at` on every frame of the
+    /// entrance and the hold, and only the first call after `show` may withdraw and map the
+    /// window; a map per frame flashed the bare window colour and kept the window off screen.
+    pub(super) announced: Cell<bool>,
+    pub(super) localizer: Rc<Localizer>,
+}
+
+impl HudWindow {
+    /// Creates the window, hidden, with its card empty. Must run on the GTK main thread of a
+    /// live session.
+    ///
+    /// An application that is not registered yet is registered first, so its `startup` runs
+    /// before any HUD widget exists: GTK and the toolkit the provider initializes there
+    /// (libadwaita loads its stylesheet) are ready, and the HUD's own stylesheet is added after
+    /// theirs. Should registration fail, GTK refuses to build the widgets below, loudly.
+    pub(crate) fn new(app: &gtk4::Application, style: HudCard, localizer: Rc<Localizer>) -> Self {
+        assert!(
+            gtk4::is_initialized(),
+            "the HUD is created after the toolkit is initialised"
+        );
+        if !app.is_registered() {
+            let _ = app.register(None::<&gtk4::gio::Cancellable>);
+        }
+        // The HUD is the only place the feedback of an action appears, so the card carries the
+        // status role the tree declares for it: a screen reader announces the text that
+        // appears there instead of staying silent (WCAG 4.1.3).
+        let card = gtk4::Box::builder()
+            .orientation(gtk4::Orientation::Horizontal)
+            .accessible_role(gtk4::AccessibleRole::Status)
+            .build();
+        card.add_css_class("tessera-hud-card");
+
+        let window = gtk4::Window::builder()
+            .title(localizer.text("hud-window-title"))
+            .decorated(false)
+            .resizable(false)
+            .build();
+        window.set_can_focus(false);
+        window.add_css_class("tessera-hud-window");
+        window.set_child(Some(&card));
+
+        // The card and its thumbnail read the theme through this window's style context:
+        // install the stylesheet after it, so a fallback value is already themed.
+        set_hud_context(&window);
+        let display_style = DisplayStyle::install(style);
+
+        if let Some(parent) = app.active_window() {
+            window.set_transient_for(Some(&parent));
+        }
+
+        Self {
+            window,
+            card,
+            style: Cell::new(style),
+            work: Cell::new(None),
+            card_size: Cell::new((1, 1)),
+            generation: Rc::new(Cell::new(0)),
+            timeout: Cell::new(HUD_TIMEOUT),
+            display_style: RefCell::new(display_style),
+            thumbnail: Cell::new(false),
+            background: RefCell::default(),
+            stacking: RefCell::default(),
+            background_log: localizer.text("log-debug-hud-background-requested-before-map"),
+            announced: Cell::new(false),
+            localizer,
+        }
+    }
+
+    /// The box the lines and the thumbnail of the notice are realized in.
+    pub(crate) fn card(&self) -> &gtk4::Box {
+        &self.card
+    }
+
+    pub(crate) fn window(&self) -> &gtk4::Window {
+        &self.window
+    }
+
+    /// Draws the window with `style` from now on: the drawn values changed.
+    pub(crate) fn restyle(&self, style: HudCard) {
+        if self.style.replace(style) == style {
+            return;
+        }
+        if let Some(old) = self.display_style.replace(DisplayStyle::install(style)) {
+            old.remove();
+        }
+    }
+
+    /// Destroys the HUD window and takes its stylesheet and compositing
+    /// listener off the display, so a HUD rebuilt on every language switch
+    /// leaves nothing behind. Calling it again does nothing.
+    pub(crate) fn destroy(&self) {
+        self.window.destroy();
+        if let Some(style) = self.display_style.take() {
+            style.remove();
+            clear_hud_context();
+        }
+    }
+
+    /// Sizes the window to the card so an announcement is never clipped.
+    ///
+    /// GTK measures a toplevel once, when it is first shown: changing the card
+    /// afterwards leaves the first frame in place, and the card overflows it.
+    /// Every announcement therefore re-measures the card and asks for a new
+    /// size.
+    ///
+    /// The core decides how wide the text may be and where the card sits ([`fit_card`]): the
+    /// lines are measured against the room it leaves, wrap when they need more, and the window
+    /// takes the card's size from it.
+    pub(super) fn sync_window_size(&self, work: Rect) {
+        let (width, height) = self.fitted_size(work);
+
+        self.card_size.set((width.max(1), height.max(1)));
+        self.card.queue_resize();
+        self.window.set_default_size(width, height.max(1));
+        self.window.queue_resize();
+    }
+
+    /// The window's size in application pixels: the card the core fits to the work area, plus
+    /// the margin the shadow lives in.
+    pub(super) fn fitted_size(&self, work: Rect) -> (i32, i32) {
+        let margin = if WidgetExt::display(&self.window).is_composited() {
+            hud_shadow_margin(self.style.get()) as i32
+        } else {
+            0
+        };
+        // The window is the card plus the margin on every side, and stays inside the work
+        // area: the core fits the card to what is left of it.
+        let reserved = 2 * margin.unsigned_abs();
+        let work = Rect::new(
+            work.x() + margin,
+            work.y() + margin,
+            work.width().saturating_sub(reserved),
+            work.height().saturating_sub(reserved),
+        )
+        .unwrap_or(work);
+        let lines = self.card.last_child().expect("the card holds the lines");
+        let thumbnail = self.thumbnail.get();
+        let room = fit_card(&self.style.get(), work, thumbnail, None).text_room;
+        let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);
+        let text_width = widest.unsigned_abs().min(room);
+        let (_, text_height, _, _) = lines.measure(
+            gtk4::Orientation::Vertical,
+            i32::try_from(text_width).unwrap_or(i32::MAX),
+        );
+        let card = fit_card(
+            &self.style.get(),
+            work,
+            thumbnail,
+            Some((text_width, text_height.unsigned_abs())),
+        )
+        .card
+        .unwrap_or(work);
+        (
+            i32::try_from(card.width())
+                .unwrap_or(i32::MAX)
+                .saturating_add(2 * margin),
+            i32::try_from(card.height())
+                .unwrap_or(i32::MAX)
+                .saturating_add(2 * margin),
+        )
+    }
+
+    /// Fits the next announcements to `area`, the work area of the output the core picked (the
+    /// root hands it over with [`HudSurface::place_within`]). The library never picks a screen:
+    /// until it is given one, `show` shows nothing.
+    ///
+    /// On X11 the area is cut to the work area the window manager reports for that monitor, so
+    /// the card never fits under a panel the core did not subtract.
+    pub(crate) fn place_within(&self, area: Rect) {
+        self.work
+            .set(Some(crate::platform::x11_work_area(area).unwrap_or(area)));
+    }
+
+    pub(crate) fn timeout(&self) -> Duration {
+        self.timeout.get()
+    }
+
+    pub(crate) fn set_timeout(&self, timeout: Duration) {
+        self.timeout.set(timeout);
+    }
+
+    pub(crate) fn set_background_slot(&self, slot: BackgroundSlot) {
+        self.background.replace(slot);
+    }
+
+    /// Shares the slot the provider fills with the composition root's [`WindowStacking`], the
+    /// counterpart of [`Self::set_background_slot`].
+    pub(crate) fn set_stacking_slot(&self, slot: StackingSlot) {
+        self.stacking.replace(slot);
+    }
+
+    pub(super) fn announce_spoken(&self, spoken: &str) {
+        self.card
+            .update_property(&[gtk4::accessible::Property::Label(spoken)]);
+        crate::platform::announce(&self.card, spoken);
+        let expected = self.generation.get().wrapping_add(1);
+        self.generation.set(expected);
+        let parity = (expected % 2) as usize;
+        self.card.remove_css_class(ENTRANCE[1 - parity]);
+        self.card.add_css_class(ENTRANCE[parity]);
+    }
+
+    /// Shows the card the realization of `tree` filled, and schedules the auto-hide after the
+    /// configured timeout. What a screen reader hears is the text of the root of `tree`. With no
+    /// work area named, nothing is shown, and a card still up is withdrawn.
+    #[allow(dead_code)]
+    pub(crate) fn show(&self, tree: &Tree) {
+        let Some(work) = self.work.get() else {
+            self.window.set_visible(false);
+            return;
+        };
+        self.thumbnail
+            .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
+        self.present(&spoken_text(tree, &self.localizer), work);
+    }
+
+    /// Shows the HUD window, without taking the keyboard focus.
+    ///
+    /// The HUD is feedback, not a window the user works in: an announcement
+    /// must leave the focus where the user left it, or the next keystroke
+    /// lands in the HUD instead of the window the user was typing in
+    /// (WCAG 3.2.1, 3.2.2).
+    ///
+    /// Xfwm4 honors a zero user time as a request not to focus a newly
+    /// mapped window (xfwm4 4.20.0, `src/focus.c:164-174`). On that branch
+    /// `prevented` stays FALSE, so the window is raised instead of lowered
+    /// under the focused one (`src/focus.c:237-239`). `present` also requests
+    /// activation, so avoid it on X11.
+    ///
+    /// Wayland keeps `present`: the HUD is an ordinary toplevel there. An
+    /// announcement over a HUD that is still up has a new size, and a mapped
+    /// toplevel that resizes keeps its top-left corner, so the card would sit
+    /// off-centre and visibly resize. It is withdrawn first, like on X11, and
+    /// the compositor places the new map centred at the size it already has.
+    pub(super) fn show_window(&self) {
+        let window = &self.window;
+        // A window that is already on screen is withdrawn first, on both platforms (see above):
+        // on X11 the manager then raises it and maps it on the workspace in use again, which
+        // it does not for a window it already shows.
+        if window.is_visible() {
+            window.set_visible(false);
+        }
+        // The user time lives on the surface, and the window manager reads it
+        // when the window is mapped, so the window is realized first.
+        WidgetExt::realize(window);
+        let surface = window.surface();
+        // The transparent margin around the card holds the shadow and nothing
+        // else: a click there belongs to the window underneath.
+        if let Some(surface) = &surface {
+            let margin = if WidgetExt::display(window).is_composited() {
+                hud_shadow_margin(self.style.get()) as i32
+            } else {
+                0
+            };
+            let (width, height) = self.card_size.get();
+            surface.set_input_region(Some(&gtk4::cairo::Region::create_rectangle(
+                &gtk4::cairo::RectangleInt::new(
+                    margin,
+                    margin,
+                    (width - 2 * margin).max(1),
+                    (height - 2 * margin).max(1),
+                ),
+            )));
+        }
+        if let Some(x11) = surface
+            .as_ref()
+            .and_then(|surface| surface.downcast_ref::<gdk4_x11::X11Surface>())
+        {
+            x11.set_user_time(0);
+            // GDK creates the X window without a background, so a manager that frames it
+            // shows black until the first paint. Without a compositor the card is opaque:
+            // its colour fills the window from the map on. The backend does it, as this
+            // crate speaks no X11 protocol; the window is realized and not yet mapped here.
+            if !WidgetExt::display(window).is_composited() {
+                let background = self.background.borrow().borrow().clone();
+                if let Some(background) = background {
+                    // The backend has its own connection: the server must have the window.
+                    WidgetExt::display(window).sync();
+                    let card = hud_color(self.style.get().background).opaque();
+                    let outcome = background.set_opaque_background(
+                        Some(tessera_core::layout::WindowId::new(x11.xid())),
+                        [card.red, card.green, card.blue],
+                    );
+                    tracing::debug!(?outcome, "{}", self.background_log);
+                }
+            }
+            // The manager raises a window it maps, and maps it on the
+            // workspace in use; a window that is already on screen is left
+            // where it is, hence the withdraw above, which is the path every
+            // announcement already takes after the HUD hides itself.
+            window.set_visible(true);
+            // Wait until the server has the map: the placer moves the HUD on
+            // its own connection right after this returns, and a move that
+            // reaches the manager before the map is lost when the manager
+            // places the window again on mapping it.
+            WidgetExt::display(window).sync();
+            // The window is on the server: realize the stacking the surface declares. The port
+            // answers `Unconfirmed` for a window the manager does not list yet, and the next
+            // announcement, which withdraws and maps the window again, asks once more.
+            let stacking = self.stacking.borrow().borrow().clone();
+            if let Some(stacking) = stacking {
+                stacking.apply(
+                    Surface::Hud,
+                    Some(tessera_core::layout::WindowId::new(x11.xid())),
+                );
+            }
+            return;
+        }
+        window.present();
+    }
+
+    /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules
+    /// auto-hide after the timeout.
+    ///
+    /// Each call bumps a generation counter, so a later announcement cannot be
+    /// hidden early by the timer of an earlier one.
+    pub(super) fn present(&self, spoken: &str, work: Rect) {
+        // The HUD is the only place the feedback appears, so the text is also
+        // its accessible name: the accessibility tree carries what the reader
+        // sees, even without a live region (WCAG 4.1.3).
+        self.card
+            .update_property(&[gtk4::accessible::Property::Label(spoken)]);
+        // The status role alone does not make every reader speak a text that
+        // changes in place; GTK 4.14 announces it explicitly. Medium queues it
+        // after the speech in progress instead of cutting it off.
+        crate::platform::announce(&self.card, spoken);
+
+        let generation = Rc::clone(&self.generation);
+        let expected = generation.get().wrapping_add(1);
+        generation.set(expected);
+        // Every announcement fades in again.
+        // The class goes on before the window maps, so the first frame already
+        // starts the animation instead of showing the finished card first.
+        let parity = (expected % 2) as usize;
+        self.card.remove_css_class(ENTRANCE[1 - parity]);
+        self.card.add_css_class(ENTRANCE[parity]);
+
+        // The new text changes the card's height, so the window has to ask for
+        // that size before it is presented.
+        self.sync_window_size(work);
+        self.show_window();
+
+        let window = self.window.clone();
+        glib::timeout_add_local_once(self.timeout.get(), move || {
+            if generation.get() == expected {
+                window.set_visible(false);
+            }
+        });
+    }
+
+    /// The X11 window the backend moves; off X11 nothing can place a GTK toplevel.
+    /// The size is the one the HUD is about to have, not the surface's, which lags one
+    /// announcement behind (see `card_size`): a card centred with the stale size lands
+    /// off-centre.
+    pub(crate) fn placement(&self) -> HudPlacement {
+        let Some(surface) = self.window.surface() else {
+            return HudPlacement::Unsupported;
+        };
+        let Some(x11) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
+            return HudPlacement::Unsupported;
+        };
+        HudPlacement::WindowManager(NativeWindow {
+            id: x11.xid() as _,
+            width: super::paint::device_px(self.card_size.get().0, surface.scale_factor()),
+            height: super::paint::device_px(self.card_size.get().1, surface.scale_factor()),
+        })
+    }
+}
+
+impl HudWindow {
+    /// Without a compositor the card is opaque and shows at once: GTK would fade the content
+    /// alone over the window's opaque background, the empty card before the text.
+    pub(super) fn set_presentation(&self, opacity: f64, _scale: f64) {
+        let opacity = if WidgetExt::display(&self.window).is_composited() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self.window.set_opacity(opacity);
+    }
+}
+
+impl HudWindowLayer for HudWindow {
+    fn show_at(&mut self, bounds: Rect) {
+        self.sync_window_size(bounds);
+        self.show_window();
+    }
+
+    fn set_presentation(&mut self, opacity: f64, scale: f64) {
+        HudWindow::set_presentation(self, opacity, scale);
+    }
+
+    fn hide(&mut self) {
+        self.window.set_visible(false);
+    }
+
+    fn destroy(&mut self) {
+        HudWindow::destroy(self);
+    }
+}
+
+/// The HUD window as the core's [`HudDriver`](tessera_ui::hud::HudDriver) drives it: it shows
+/// only a card an announcement filled.
+#[doc(hidden)]
+pub struct RcHudWindow(pub(super) Rc<HudWindow>);
+
+impl RcHudWindow {
+    /// The opacity the native window shows, `None` while it is hidden.
+    #[must_use]
+    pub fn shown_opacity(&self) -> Option<f64> {
+        self.0.window.is_visible().then(|| self.0.window.opacity())
+    }
+}
+
+impl HudWindowLayer for RcHudWindow {
+    fn show_at(&mut self, bounds: Rect) {
+        if self.0.announced.take() {
+            self.0.sync_window_size(bounds);
+            self.0.show_window();
+        }
+    }
+
+    fn set_presentation(&mut self, opacity: f64, scale: f64) {
+        self.0.set_presentation(opacity, scale);
+    }
+
+    fn hide(&mut self) {
+        self.0.window.set_visible(false);
+    }
+
+    fn destroy(&mut self) {
+        HudWindow::destroy(&self.0);
+    }
+}
+
+pub(super) struct GtkHudTimers;
+
+impl Timers for GtkHudTimers {
+    fn every(&self, interval: Duration, mut callback: Box<dyn FnMut() -> bool>) {
+        glib::timeout_add_local(interval, move || {
+            if callback() {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
+        });
+    }
+
+    fn register_wake(
+        &self,
+        _callback: Box<dyn FnMut() -> bool>,
+    ) -> Result<(WakeRegistration, WakeTrigger), UiRuntimeError> {
+        Err(UiRuntimeError::Unsupported)
+    }
+
+    fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
+        glib::timeout_add_local_once(delay, callback);
+    }
+}

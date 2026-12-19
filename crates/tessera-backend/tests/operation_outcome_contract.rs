@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Shared operation outcomes: the timed-out and unconfirmed partials, and the
+//! geometry classification every adapter must agree on.
+
+use std::time::Duration;
+
+use tessera_backend::facets::{GeometryOutcome, GeometryStatus};
+use tessera_backend::operation::Clock;
+use tessera_backend::{DiagnosticCode, OperationResult, WindowId};
+use tessera_backend_test_support::FakeClock;
+use tessera_core::geometry::Rect;
+
+fn r(x: i32, y: i32, w: u32, h: u32) -> Rect {
+    Rect::new(x, y, w, h).unwrap()
+}
+
+const WIN: WindowId = WindowId::new(1);
+
+#[test]
+fn timed_out_is_a_partial_with_no_observation() {
+    assert_eq!(
+        OperationResult::<()>::timed_out(),
+        OperationResult::Partial {
+            observed: None,
+            detail: DiagnosticCode::ConfirmationTimeout,
+        }
+    );
+}
+
+#[test]
+fn unconfirmed_is_a_partial_with_no_observation() {
+    assert_eq!(
+        OperationResult::<()>::unconfirmed(),
+        OperationResult::Partial {
+            observed: None,
+            detail: DiagnosticCode::IncompleteObservation,
+        }
+    );
+}
+#[test]
+fn refused_is_a_denial_with_request_failed_diagnostic() {
+    assert_eq!(
+        OperationResult::<()>::refused(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::RequestFailed,
+        }
+    );
+}
+
+#[test]
+fn permission_denial_uses_permission_required_diagnostic() {
+    assert_eq!(
+        OperationResult::<()>::permission_required(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::PermissionRequired,
+        }
+    );
+}
+
+#[test]
+fn classify_exact_target_is_applied_even_when_previous_equals_it() {
+    let t = r(0, 0, 100, 100);
+    assert_eq!(
+        GeometryOutcome::classify(WIN, t, t, Some(t)).status,
+        GeometryStatus::Applied
+    );
+}
+
+#[test]
+fn classify_reread_equal_to_previous_is_rejected() {
+    let held = r(5, 5, 50, 50);
+    assert_eq!(
+        GeometryOutcome::classify(WIN, r(0, 0, 100, 100), held, Some(held)).status,
+        GeometryStatus::Rejected
+    );
+}
+
+#[test]
+fn classify_other_frame_is_clamped() {
+    for previous in [None, Some(r(9, 9, 9, 9))] {
+        assert_eq!(
+            GeometryOutcome::classify(WIN, r(0, 0, 100, 100), r(5, 5, 50, 50), previous).status,
+            GeometryStatus::Clamped
+        );
+    }
+}
+
+#[test]
+fn confirm_stamps_applied_with_the_injected_clock() {
+    let clock = FakeClock::new();
+    clock.advance(Duration::from_secs(7));
+    let t = r(0, 0, 100, 100);
+    let result = GeometryOutcome::confirm(&clock, WIN, t, t, None);
+    assert_eq!(
+        result,
+        OperationResult::Applied {
+            observed: GeometryOutcome::classify(WIN, t, t, None),
+            at: clock.now(),
+        }
+    );
+}
+
+#[test]
+fn confirm_keeps_a_mismatch_as_partial_with_the_classified_observation() {
+    let clock = FakeClock::new();
+    let (t, got) = (r(0, 0, 100, 100), r(5, 5, 50, 50));
+    assert_eq!(
+        GeometryOutcome::confirm(&clock, WIN, t, got, Some(got)),
+        OperationResult::Partial {
+            observed: Some(GeometryOutcome::classify(WIN, t, got, Some(got))),
+            detail: DiagnosticCode::IncompleteObservation,
+        }
+    );
+}
+
+#[test]
+fn error_display_is_code_only() {
+    use tessera_backend::BackendError;
+    use tessera_backend::capabilities::BackendOperation;
+    let op = BackendOperation::WindowMove;
+    let cases = [
+        (
+            BackendError::PermissionRequired { operation: op },
+            DiagnosticCode::PermissionRequired,
+            "requires a user-granted",
+        ),
+        (
+            BackendError::NoInventory,
+            DiagnosticCode::CapabilityUnavailable,
+            "observes no window inventory",
+        ),
+        (
+            BackendError::WindowGone { window: WIN },
+            DiagnosticCode::ExternalChange,
+            "no longer exists",
+        ),
+        (
+            BackendError::protocol(tessera_backend::BackendOperation::WindowMove, "refused"),
+            DiagnosticCode::RequestFailed,
+            "window manager request",
+        ),
+    ];
+    for (error, code, prose) in cases {
+        let text = error.to_string();
+        assert!(text.starts_with(&code.to_string()), "{text}");
+        assert!(!text.contains(prose), "{text}");
+    }
+}

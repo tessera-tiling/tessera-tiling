@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A page switch shows the new page from its top: the settings sections share one panel, and
+//! the offset of a page scrolled down does not carry over to the next one.
+use crate::support;
+use crate::support::fixtures::{OpenWindow, Probe};
+use tessera_ui::SectionId;
+use tessera_ui::toolkit::fold::FoldState;
+
+crate::support::qt_tests! {
+    fn a_settings_page_opened_after_a_scrolled_one_starts_at_its_top() {
+        let open = OpenWindow::open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        support::settle();
+        open.show(SectionId::Application);
+        support::settle();
+        let scroller = "settings-scroller";
+        let bottom = open.number(scroller, "contentHeight") - open.number(scroller, "height");
+        assert!(bottom > 0.0, "the Application page is taller than the window");
+        assert!(open.root.set_text(scroller, "contentY", &bottom.to_string()));
+        support::settle();
+        assert!(open.number(scroller, "contentY") > 0.0);
+
+        open.show(SectionId::Mouse);
+        support::settle();
+        assert_eq!(
+            open.number(scroller, "contentY"),
+            open.number(scroller, "originY"),
+            "the Mouse page opens at its top"
+        );
+    }
+
+    /// A search answer scrolls a settings page to the row it names: the page lands on one
+    /// place for that row, whether the reader had it at its top or at its end.
+    fn a_search_answer_scrolls_the_settings_page_to_its_row() {
+        let open = OpenWindow::open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        support::settle();
+        let model = tessera_ui::view_model::UiModel::for_locale("en").preferences;
+        let index = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
+            .offered(&model);
+        let scroller = "settings-scroller";
+        let mut checked = 0;
+        for entry in index.entries() {
+            let page = open.show(entry.section);
+            if open.panel().as_deref() != Some("SettingsPanel") {
+                continue;
+            }
+            let top = open.number(scroller, "originY");
+            let bottom = top + open.number(scroller, "contentHeight") - open.number(scroller, "height");
+            // A control the panel draws as no row (the switch of the page head) has no row to land
+            // on; a row in a closed fold has one once the answer opens the fold.
+            let row = format!("settings-row-{}", entry.anchor);
+            let tree = open.state.tree(page).expect("a settings page has a tree");
+            let folded = FoldState::fold_of_anchor(&tree, &entry.anchor).is_some();
+            if bottom <= top || (!folded && open.root.type_of(&row).is_none()) {
+                continue;
+            }
+            let mut landed = Vec::new();
+            for start in [top, bottom] {
+                assert!(open.root.set_text(scroller, "contentY", &start.to_string()));
+                support::settle();
+                assert!(open.root.invoke_text("selectSection", &entry.anchor, i32::try_from(page).unwrap()));
+                support::settle();
+                landed.push(open.number(scroller, "contentY"));
+            }
+            assert!(open.root.type_of(&row).is_some(), "{:?} {}: the answer draws its row", entry.section, entry.anchor);
+            assert_eq!(
+                landed[0], landed[1],
+                "{:?} {}: the answer leaves the page where the reader had it (from the top, from the end)",
+                entry.section, entry.anchor
+            );
+            checked += 1;
+        }
+        assert!(checked >= 10, "only {checked} answers on scrolling settings pages were checked");
+    }
+}

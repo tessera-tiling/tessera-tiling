@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The platform adapter that serves a pane window's tree to the OS accessibility API: AT-SPI
+//! (Linux), UI Automation (Windows), NSAccessibility (macOS). One adapter per pane window,
+//! held on the event-loop thread.
+//! shortcut: the window's focus is not reported to the adapter (the core owns focus); report it
+//! when a screen-reader check needs the focused window.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
+use iced::window;
+
+use crate::shell::Shared;
+
+/// The newest tree of a window, served when an assistive technology first asks for it.
+#[derive(Clone)]
+struct Latest(Arc<Mutex<TreeUpdate>>);
+
+impl ActivationHandler for Latest {
+    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+        Some(self.0.lock().expect("tree").clone())
+    }
+}
+
+/// Queues an action for the daemon loop, which maps it against the scene it painted; the
+/// handler may run on another thread and holds no painted item.
+struct Actions {
+    shared: Arc<Shared>,
+    window: window::Id,
+}
+
+impl ActionHandler for Actions {
+    fn do_action(&mut self, request: ActionRequest) {
+        self.shared.send_action(self.window, request);
+    }
+}
+
+#[cfg(target_os = "linux")]
+struct Deactivated;
+
+#[cfg(target_os = "linux")]
+impl accesskit::DeactivationHandler for Deactivated {
+    fn deactivate_accessibility(&mut self) {}
+}
+
+#[cfg(target_os = "linux")]
+type Platform = accesskit_unix::Adapter;
+#[cfg(target_os = "windows")]
+type Platform = accesskit_windows::SubclassingAdapter;
+#[cfg(target_os = "macos")]
+type Platform = accesskit_macos::SubclassingAdapter;
+
+struct Attached {
+    adapter: Platform,
+    latest: Latest,
+}
+
+thread_local! {
+    static ADAPTERS: RefCell<HashMap<window::Id, Attached>> = RefCell::new(HashMap::new());
+}
+
+#[cfg(target_os = "linux")]
+fn platform(_: &dyn window::Window, latest: Latest, actions: Actions) -> Option<Platform> {
+    Some(accesskit_unix::Adapter::new(latest, actions, Deactivated))
+}
+
+#[cfg(target_os = "windows")]
+fn platform(handle: &dyn window::Window, latest: Latest, actions: Actions) -> Option<Platform> {
+    use window::raw_window_handle::RawWindowHandle;
+    let RawWindowHandle::Win32(win32) = handle.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    let hwnd = accesskit_windows::HWND(win32.hwnd.get() as *mut std::ffi::c_void);
+    Some(accesskit_windows::SubclassingAdapter::new(
+        hwnd, latest, actions,
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn platform(handle: &dyn window::Window, latest: Latest, actions: Actions) -> Option<Platform> {
+    use window::raw_window_handle::RawWindowHandle;
+    let RawWindowHandle::AppKit(appkit) = handle.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    // SAFETY: `ns_view` is the content view of the live window `handle` stands for; this runs
+    // inside `window::run` on the event-loop (main) thread, which owns the view.
+    Some(unsafe {
+        accesskit_macos::SubclassingAdapter::new(appkit.ns_view.as_ptr(), latest, actions)
+    })
+}
+
+/// Attaches the adapter of window `id` before it is first shown; runs inside `window::run`, on
+/// the event-loop thread.
+pub(crate) fn attach(
+    handle: &dyn window::Window,
+    id: window::Id,
+    tree: TreeUpdate,
+    shared: Arc<Shared>,
+) {
+    let latest = Latest(Arc::new(Mutex::new(tree)));
+    let actions = Actions { shared, window: id };
+    if let Some(adapter) = platform(handle, latest.clone(), actions) {
+        ADAPTERS.with_borrow_mut(|adapters| adapters.insert(id, Attached { adapter, latest }));
+    }
+}
+
+/// Serves the repainted tree of window `id`, if an assistive technology listens.
+pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
+    let events = ADAPTERS.with_borrow_mut(|adapters| {
+        adapters.get_mut(&id).map(|attached| {
+            tree.clone_into(&mut attached.latest.0.lock().expect("tree"));
+            attached.adapter.update_if_active(|| tree)
+        })
+    });
+    // Raised outside the borrow: an assistive technology may call back in while it reads them.
+    #[cfg(not(target_os = "linux"))]
+    if let Some(Some(events)) = events {
+        events.raise();
+    }
+    #[cfg(target_os = "linux")]
+    let _: Option<()> = events;
+}
+
+/// Drops the adapter of window `id`, before the window closes.
+pub(crate) fn detach(id: window::Id) {
+    ADAPTERS.with_borrow_mut(|adapters| adapters.remove(&id));
+}
+
+#[cfg(test)]
+mod tests {
+    use accesskit::{Action, NodeId, TreeId};
+
+    use super::*;
+    use crate::shell::Queued;
+
+    /// An assistive technology's action leaves the adapter as a queued action of its window,
+    /// for the daemon loop to map against the scene it painted.
+    #[test]
+    fn an_action_is_queued_with_its_window() {
+        let shared = Shared::new();
+        let window = window::Id::unique();
+        let request = ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(7),
+            data: None,
+        };
+        Actions {
+            shared: Arc::clone(&shared),
+            window,
+        }
+        .do_action(request.clone());
+        let queued: Vec<_> = shared.take_queue().into_iter().collect();
+        assert!(
+            matches!(queued.as_slice(), [Queued::Action(at, sent)] if *at == window && *sent == request),
+            "{queued:?}"
+        );
+    }
+}

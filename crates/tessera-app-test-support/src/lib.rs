@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Shared test support for application-level behavior tests.
+
+pub mod context_profiles;
+pub mod custom_layouts;
+pub mod extension;
+pub mod harness;
+pub mod launcher;
+pub mod mcp_listener;
+pub mod native_drag;
+pub mod network_source;
+pub mod recording_adapter;
+pub mod sync_folder;
+pub mod test_env;
+pub mod wall_clock;
+
+pub use context_profiles::FakeContextProfiles;
+pub use custom_layouts::FakeCustomLayouts;
+pub use mcp_listener::FakeMcpListener;
+pub use network_source::FakeNetworkSource;
+pub use pretty_assertions::{assert_eq, assert_ne};
+pub use recording_adapter::RecordingAdapter;
+pub use sync_folder::FakeSyncFolder;
+pub use tessera_backend_test_support::fake_backend::{
+    ISOLATED_FACTORY, IsolatedFactory, KWIN_WAYLAND_SLUG, MACOS_LIKE_FACTORY, MACOS_SLUG,
+    MacOsLikeFactory, NO_WINDOW_MOVE_FACTORY, NO_WORKSPACE_MOVE_FACTORY, NamedFactory,
+    NoWindowMoveFactory, NoWorkspaceMoveFactory, Script, XFWM4_SLUG, identity_field_for_slug,
+};
+pub use wall_clock::FakeWallClock;
+
+/// HUD surface spy that records the last requested timeout without touching a toolkit.
+pub struct SpyHudSurface(pub std::rc::Rc<std::cell::Cell<std::time::Duration>>);
+
+impl tessera_ui::hud::HudSurface for SpyHudSurface {
+    fn place_within(&self, _area: tessera_core::geometry::Rect) {}
+    fn show(&self, _tree: &tessera_ui::toolkit::component::Tree) {}
+    fn destroy(&self) {}
+    fn set_timeout(&self, timeout: std::time::Duration) {
+        self.0.set(timeout);
+    }
+    fn placement(&self) -> tessera_ui::hud::HudPlacement {
+        tessera_ui::hud::HudPlacement::Surface
+    }
+}
+
+/// Installs a global sink tracing subscriber so concurrent log-capturing tests never see
+/// callsites cached as disabled.
+pub fn settle_tracing() {
+    let _ = tracing::subscriber::set_global_default(
+        tracing_subscriber::fmt()
+            .with_writer(std::io::sink)
+            .finish(),
+    );
+}
+
+/// Directory-flush callback double that simulates an fsync failure after an atomic rename.
+pub fn failing_directory_flush(_: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::Error::other("fsync failed"))
+}

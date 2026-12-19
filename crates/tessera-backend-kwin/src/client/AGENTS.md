@@ -1,0 +1,37 @@
+# crates/tessera-backend-kwin/src/client
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-12
+
+## Purpose
+The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembly, operation submission and interactive pick state.
+
+## Key Files
+| File | Description |
+|---|---|
+| `../client.rs` | `KWinIpcClient` |
+| `snapshot.rs` | Page decoding and assembly (256 windows per page), sequence-gap gating, output geometry records |
+| `submit.rs` | Operation submission and outcome decoding |
+| `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline |
+| `pick.rs` | Click-pick state; keeps adapter-owned poll/snapshot-walk budgets |
+| `bridge.rs` | `KwinBridgeClient`: the bridge compositor client and window operations over `KWinIpcClient` |
+
+## For AI Agents
+
+### Working In This Directory
+Commands reach the script only as replies to parked `Poll` calls under the current epoch. `PICK_TICK` and `INTROSPECT_LIMIT` come from `tessera_backend::timing`.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-backend-kwin --test contract --test conformance_contract --test kwin_behavior` (private session bus).
+
+## Dependencies
+
+### Internal
+`tessera-backend`, `tessera-backend-bridge`, `../protocol.rs`, `../service.rs`.
+
+### External
+`zbus`, `serde_json`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

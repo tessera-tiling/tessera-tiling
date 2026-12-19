@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#[test]
+fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
+    let css = super::overrides_css(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT);
+    for placeholder in [
+        "{ACCENT}",
+        "{CARD}",
+        "{SEPARATOR}",
+        "{TITLEBAR_HEIGHT}",
+        "{PAGE_BOTTOM}",
+        "{PAGE_TAIL}",
+        "{BARE_END}",
+        "{ROW_BLOCK}",
+        "{FORM_ROW_BLOCK}",
+    ] {
+        assert!(!css.contains(placeholder), "unfilled {placeholder}");
+    }
+    assert!(
+        css.contains(
+            "background-color: @card_bg_color; box-shadow: 0 1px 2px alpha(@window_fg_color, 0.15)"
+        ),
+        "card/shadow"
+    );
+    assert!(
+        css.contains("border: 1px solid alpha(@window_fg_color, 0.15)"),
+        "separator"
+    );
+    assert!(css.contains("min-height: 47px"), "titlebar");
+    assert!(css.contains("margin-bottom: 112px"), "page tail");
+    assert!(
+        css.contains("preferencespage.tessera-page-bare-end clamp > box { margin-bottom: 90px; }"),
+        "bare end"
+    );
+    assert!(!css.contains("#0003"), "hard-coded shadow colour");
+}
+
+use gtk4::gio;
+use tessera_ui::Design;
+use tessera_ui::preferences::diagram::RowDiagram;
+use tessera_ui::toolkit::component::{ChoiceOption, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::Surface;
+use tessera_ui::toolkit::layout::{Anchor, EdgeGap, LayoutSpec};
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui_gtk_toolkit::preferences::LookFactory;
+
+use super::*;
+
+fn initialized() -> Option<Adw> {
+    gtk4::init().expect("GTK display is available");
+    let adw = crate::test_support::widget_suite_look_or_unrun("peers tests")?.adw();
+    adw.init().expect("libadwaita initializes");
+    Some(adw)
+}
+
+fn test_app(suffix: &str) -> gtk4::Application {
+    gtk4::Application::builder()
+        .application_id(format!("app.tesseratiling.Tessera.AdwPeers.{suffix}"))
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build()
+}
+
+fn resolve(node: &TreeNode, parent: Option<&NodeId>) -> ResolvedNode {
+    ResolvedNode::of(
+        node,
+        parent.cloned(),
+        0,
+        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::for_design(Design::Gnome)),
+    )
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn segmented_chips_exclude_other_selection() {
+    if !crate::test_env::require_profile(
+        "segmented_chips_exclude_other_selection",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let app = test_app("SegmentedChips");
+        let mut factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita initializes");
+        let group_id = NodeId::root(Surface::Preferences).child("tabs");
+        let group = TreeNode::new(group_id.clone(), NodeKind::Group).with_look(Look::Segmented);
+        let _ = factory.group(&resolve(&group, None));
+        let first_id = group_id.child("first");
+        let first = TreeNode::new(first_id.clone(), NodeKind::Chip);
+        let _ = factory.chip(&resolve(&first, Some(&group_id)));
+        let second_id = group_id.child("second");
+        let second = TreeNode::new(second_id.clone(), NodeKind::Chip);
+        let _ = factory.chip(&resolve(&second, Some(&group_id)));
+
+        let first = factory
+            .native(&first_id)
+            .and_downcast::<gtk4::ToggleButton>()
+            .expect("first tab is a toggle button");
+        let second = factory
+            .native(&second_id)
+            .and_downcast::<gtk4::ToggleButton>()
+            .expect("second tab is a toggle button");
+        first.set_active(true);
+        second.set_active(true);
+        assert!(
+            !first.is_active(),
+            "activating another tab deactivates the first"
+        );
+    });
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn set_compact_stacks_and_unstacks_combo_rows() {
+    if !crate::test_env::require_profile(
+        "set_compact_stacks_and_unstacks_combo_rows",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let app = test_app("ComboCompact");
+        let mut factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita initializes");
+        let row_id = NodeId::root(Surface::Preferences)
+            .child("page")
+            .keyed("row", "app.language");
+        let choice_id = row_id.child("control");
+        let node = TreeNode::new(choice_id.clone(), NodeKind::Choice)
+            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_LANGUAGE))
+            .with_options(
+                vec![ChoiceOption {
+                    key: "en".into(),
+                    text: TextRef::new(tessera_i18n::ids::LANGUAGE_NAME),
+                    accessible_name: None,
+                }],
+                Some(0),
+            );
+        let _peer = factory.choice(&resolve(&node, Some(&row_id)));
+        let row = factory.native(&choice_id).expect("combo row exists");
+        let header = find_widget_where::<gtk4::Box>(&row, &|b| b.has_css_class("header"))
+            .expect("combo row has header box");
+        assert!(!row.has_css_class(STACKED_CLASS));
+        assert_eq!(header.orientation(), gtk4::Orientation::Horizontal);
+
+        factory.set_compact(true);
+        assert!(row.has_css_class(STACKED_CLASS));
+        assert_eq!(header.orientation(), gtk4::Orientation::Vertical);
+
+        factory.set_compact(false);
+        assert!(!row.has_css_class(STACKED_CLASS));
+        assert_eq!(header.orientation(), gtk4::Orientation::Horizontal);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn question_only_builds_alert_for_realizable_dialog_declaration() {
+    if !crate::test_env::require_profile(
+        "question_only_builds_alert_for_realizable_dialog_declaration",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let app = test_app("QuestionValidation");
+        let mut factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita initializes");
+
+        let valid_id = NodeId::root(Surface::Preferences).child("valid");
+        let valid = TreeNode::new(valid_id.clone(), NodeKind::Question)
+            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_LANGUAGE))
+            .with_child(TreeNode::new(valid_id.child("cancel"), NodeKind::Button));
+        let _ = factory.question(&resolve(&valid, None));
+        assert!(
+            factory.dialog(&valid_id).is_some(),
+            "centred modal fixed-size question becomes an AdwAlertDialog"
+        );
+
+        let anchored_id = NodeId::root(Surface::Preferences).child("anchored");
+        let anchored = TreeNode::new(anchored_id.clone(), NodeKind::Question)
+            .with_layout(LayoutSpec {
+                anchor: Some(Anchor::BottomCenter(EdgeGap::Toast)),
+                ..LayoutSpec::of(NodeKind::Question)
+            })
+            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_LANGUAGE))
+            .with_child(TreeNode::new(anchored_id.child("cancel"), NodeKind::Button));
+        let _ = factory.question(&resolve(&anchored, None));
+        assert!(
+            factory.dialog(&anchored_id).is_none(),
+            "BottomCenter question falls back to plain GTK window"
+        );
+
+        let no_dialog_id = NodeId::root(Surface::Preferences).child("plain");
+        let no_dialog = TreeNode::new(no_dialog_id.clone(), NodeKind::Question);
+        let mut unresolved = resolve(&no_dialog, None);
+        unresolved.dialog = None;
+        let _ = factory.question(&unresolved);
+        assert!(
+            factory.dialog(&no_dialog_id).is_none(),
+            "question without DialogBehavior falls back to plain GTK window"
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn before_title_diagram_attaches_to_action_row_prefix_when_switch_replaces_row() {
+    if !crate::test_env::require_profile(
+        "before_title_diagram_attaches_to_action_row_prefix_when_switch_replaces_row",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let app = test_app("BeforeTitlePrefix");
+        let factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita initializes");
+        let mut realizer = Realizer::new(factory);
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let list = page.child("list");
+        let row = list.keyed("row", "mouse.focus");
+        let diagram = row.child("diagram");
+        let control = row.child("control");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(list, NodeKind::List).with_child(
+                    TreeNode::new(row, NodeKind::ListRow)
+                        .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_LANGUAGE))
+                        .with_child(
+                            TreeNode::new(diagram.clone(), NodeKind::Diagram)
+                                .with_diagram(RowDiagram::FocusFollowsPointer.geometry())
+                                .with_layout(LayoutSpec {
+                                    before_title: true,
+                                    ..LayoutSpec::of(NodeKind::Diagram)
+                                }),
+                        )
+                        .with_child(
+                            TreeNode::new(control.clone(), NodeKind::Switch)
+                                .with_state(NodeState::Checked(true)),
+                        ),
+                ),
+            ),
+        )
+        .expect("tree builds");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("tree realizes");
+        let switch_row = realizer
+            .factory()
+            .native(&control)
+            .expect("switch row built");
+        let diagram_widget = realizer
+            .factory()
+            .native(&diagram)
+            .expect("diagram widget built");
+        assert!(
+            diagram_widget.is_ancestor(&switch_row),
+            "before_title diagram moves into the replacing AdwSwitchRow prefix"
+        );
+        let prefixes =
+            find_widget_where::<gtk4::Box>(&switch_row, &|b| b.has_css_class("prefixes"))
+                .expect("the row has a prefix box");
+        assert!(
+            prefixes.is_visible(),
+            "a visible diagram keeps the prefix box"
+        );
+        diagram_widget.set_visible(false);
+        assert!(
+            !prefixes.is_visible(),
+            "an empty prefix box takes no header spacing"
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn new_toast_always_disables_libadwaita_timeout() {
+    if !crate::test_env::require_profile(
+        "new_toast_always_disables_libadwaita_timeout",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        if initialized().is_none() {
+            return;
+        }
+        let plain = new_toast("Saved.", None, false);
+        assert_eq!(plain.property::<u32>("timeout"), 0);
+        let with_action = new_toast("Moved.", Some(("Undo", Rc::new(|| {}))), true);
+        assert_eq!(with_action.property::<u32>("timeout"), 0);
+    });
+}

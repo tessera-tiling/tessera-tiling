@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! On Xfce the health-strip grid, an opened fold and the tester's success verdict follow the
+//! core's values at the compact and the wide width, in the light and the dark scheme.
+
+use crate::dialog_fit_430::{SchemeRestore, owner_at, set_scheme};
+use crate::support;
+
+use std::rc::Rc;
+
+use gtk4::prelude::*;
+use tessera_i18n::Localizer;
+use tessera_ui::SectionId;
+use tessera_ui::preferences::{OpenWindowRow, OpenWindows};
+use tessera_ui::toolkit::component::Level;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::layout::{TranslationTable, grid_columns};
+use tessera_ui::toolkit::names::Measure;
+use tessera_ui_gtk_toolkit::preferences::PlainLook;
+use tessera_ui_tables::gtk::XfceGreybird;
+
+/// The most cards the core lets the health strip put on a line.
+const STRIP_MAX: u32 = 4;
+
+fn schemes() -> [(i32, bool); 4] {
+    [(430, false), (430, true), (1120, false), (1120, true)]
+}
+
+fn children(parent: &gtk4::Widget) -> Vec<gtk4::Widget> {
+    let mut found = Vec::new();
+    let mut child = parent.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.push(widget);
+    }
+    found
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_health_strip_wraps_into_the_columns_the_core_declares() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let settings = gtk4::Settings::default().expect("settings");
+        let _restore = SchemeRestore::new(&settings);
+        for (width, dark) in schemes() {
+            set_scheme(&settings, dark);
+            let open = owner_at(
+                SectionId::About.id(),
+                &format!("xfceStrip{width}{dark}"),
+                width,
+            );
+            support::settle();
+            let page = open.page(SectionId::About);
+            support::settle_until("the page to be allocated", || page.width() > 0);
+            support::settle();
+            let strip = support::widgets_under(&page)
+                .into_iter()
+                .find(|w| w.is::<gtk4::FlowBox>() && w.has_css_class("tessera-board"))
+                .expect("the health strip");
+            let flow = strip.downcast_ref::<gtk4::FlowBox>().expect("a flow");
+            let cards = children(&strip);
+            let least = cards
+                .iter()
+                .map(|card| card.measure(gtk4::Orientation::Horizontal, -1).0)
+                .max()
+                .unwrap_or(0)
+                .max(XfceGreybird.metric(Measure::GalleryCardMinWidth) as i32);
+            let want = grid_columns(
+                u32::try_from(strip.width()).unwrap_or(0),
+                flow.column_spacing(),
+                u32::try_from(least).unwrap_or(0),
+                STRIP_MAX,
+                cards.len(),
+            ) as usize;
+            let top = |card: &gtk4::Widget| card.compute_bounds(&strip).expect("bounds").y();
+            let first = top(&cards[0]);
+            let line = cards
+                .iter()
+                .take_while(|c| (top(c) - first).abs() < 1.0)
+                .count();
+            assert_eq!(
+                line, want,
+                "{width}px dark={dark}: the first line holds the core's columns"
+            );
+            for card in &cards {
+                let right = card.compute_bounds(&strip).expect("bounds").x() + card.width() as f32;
+                assert!(
+                    right <= strip.width() as f32 + 1.0,
+                    "{width}px dark={dark}: a card overflows"
+                );
+            }
+            open.window.destroy();
+            support::settle();
+        }
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_opened_fold_has_the_core_header_height_and_its_body_right_below() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let settings = gtk4::Settings::default().expect("settings");
+        let _restore = SchemeRestore::new(&settings);
+        let title = Localizer::with_locale("en").text("ui-section-debug-details");
+        for (width, dark) in schemes() {
+            set_scheme(&settings, dark);
+            let open = owner_at(
+                SectionId::About.id(),
+                &format!("xfceFold{width}{dark}"),
+                width,
+            );
+            support::settle();
+            let page = open.page(SectionId::About);
+            support::settle_until("the page to be allocated", || page.width() > 0);
+            support::settle();
+            let toggle = support::widgets_under(&page)
+                .into_iter()
+                .filter(|w| w.has_css_class("tessera-fold"))
+                .find_map(|w| {
+                    let mut texts = Vec::new();
+                    support::texts_under(&w, &mut texts);
+                    texts.first().is_some_and(|t| *t == title).then_some(w)
+                })
+                .and_downcast::<gtk4::ToggleButton>()
+                .expect("the report fold");
+            let card = toggle.parent().expect("the fold card");
+            let body = toggle.next_sibling().expect("the fold body");
+            let before = toggle.compute_bounds(&card).expect("bounds");
+            toggle.emit_clicked();
+            support::settle_until("the body to open", || {
+                body.is_visible() && body.height() > 0
+            });
+            support::settle();
+            let header = toggle.compute_bounds(&card).expect("bounds");
+            let below = body.compute_bounds(&card).expect("bounds");
+            let label = format!("{width}px dark={dark}");
+            assert_eq!(
+                (header.x(), header.y(), header.width()),
+                (before.x(), before.y(), before.width()),
+                "{label}: the header keeps its place when the fold opens"
+            );
+            assert_eq!(
+                header.height().round() as u32,
+                XfceGreybird.metric(Measure::MinRowHeight),
+                "{label}: the header is as tall as the core's minimum row"
+            );
+            assert!(
+                (below.y() - (header.y() + header.height())).abs() < 1.0,
+                "{label}: the body starts under the header"
+            );
+            open.window.destroy();
+            support::settle();
+        }
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_success_verdict_carries_the_core_role_in_both_schemes() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let settings = gtk4::Settings::default().expect("settings");
+        let _restore = SchemeRestore::new(&settings);
+        for (width, dark) in schemes() {
+            set_scheme(&settings, dark);
+            let open = support::new_pages(Rc::new(PlainLook::xfce()))
+                .id(&format!("xfceVerdict{width}{dark}"))
+                .locale("en")
+                .size(width, 780)
+                .open_windows(OpenWindows::Listed(vec![OpenWindowRow {
+                    identity: Default::default(),
+                    app_name: None,
+                    size: None,
+                    app: "firefox".to_owned(),
+                    instance: "firefox".to_owned(),
+                    title: None,
+                    placement: None,
+                    workspace: None,
+                }]))
+                .open();
+            open.window.present();
+            support::section_stack(open.window.upcast_ref())
+                .set_visible_child_name(SectionId::Rules.id());
+            support::settle();
+            let page = open.page(SectionId::Rules);
+            support::settle_until("the page to be allocated", || page.width() > 0);
+            support::settle();
+            let verdict = support::widgets_under(&page)
+                .into_iter()
+                .find(|w| w.has_css_class("tessera-verdict"))
+                .expect("the verdict");
+            let scheme = if dark {
+                DrawnValues::DEFAULT.dark
+            } else {
+                DrawnValues::DEFAULT.light
+            };
+            assert_eq!(
+                verdict.has_css_class("tessera-verdict-success"),
+                scheme.verdict_fill(Level::Success) == scheme.accent_soft,
+                "{width}px dark={dark}: the verdict carries the role the core resolves"
+            );
+            open.window.destroy();
+            support::settle();
+        }
+    });
+}

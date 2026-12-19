@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The answers the control channel sends back: JSON replies of reads and sync, and the
+//! outcome of a mutation with the state view after it.
+
+use tessera_control::{Response, StateView};
+use tessera_core::mcp::{Outcome, RejectCode};
+use tokio::sync::oneshot;
+
+use crate::wiring::{App, SyncError};
+
+/// A sync request's answer: whether it worked, and the sync state after it.
+pub(super) fn sync_reply(
+    session: &App,
+    result: Result<(), impl std::fmt::Display>,
+) -> serde_json::Value {
+    let mut json = serde_json::json!({ "ok": result.is_ok(), "sync": session.sync_report() });
+    if let Err(error) = result {
+        json["error"] = serde_json::Value::String(error.to_string());
+    }
+    json
+}
+
+/// [`sync_reply`] with the catalog id of a failed sync step.
+pub(super) fn sync_result(session: &App, result: Result<(), SyncError>) -> serde_json::Value {
+    let id = result.as_ref().err().map(SyncError::message_id);
+    let mut json = sync_reply(session, result);
+    if let Some(id) = id {
+        json["error_id"] = id.as_str().into();
+    }
+    json
+}
+
+/// The reply to a failed request, with the exit status an extension gave it, when one did.
+pub(super) fn failure(
+    error: &dyn std::fmt::Display,
+    id: tessera_i18n::Message,
+    status: Option<u8>,
+) -> serde_json::Value {
+    let mut json =
+        serde_json::json!({ "ok": false, "error": error.to_string(), "error_id": id.as_str() });
+    if let Some(status) = status {
+        json["exit_status"] = status.into();
+    }
+    json
+}
+
+/// `name` as a session name, or `error-session-name`.
+pub(super) fn session_name(
+    name: &str,
+) -> Result<tessera_core::saved_session::SessionName, crate::AppError> {
+    tessera_core::saved_session::SessionName::new(name)
+        .map_err(|_| crate::AppError::new(tessera_i18n::ids::ERROR_SESSION_NAME))
+}
+
+/// `{"ok": true}` with the fields of `answer`, or `{"ok": false}` with the error.
+pub(super) fn session_answer(answer: Result<serde_json::Value, crate::AppError>) -> Response {
+    Response::Json(match answer {
+        Ok(mut fields) => {
+            fields["ok"] = serde_json::Value::Bool(true);
+            fields
+        }
+        Err(error) => failure(&error, error.message_id(), error.exit_status()),
+    })
+}
+
+pub(super) fn rejected(code: RejectCode) -> Outcome {
+    Outcome::Rejected { code, detail: None }
+}
+
+fn state_view(session: &App) -> StateView {
+    StateView::new(session.state())
+}
+
+pub(super) fn send_outcome(session: &App, reply: oneshot::Sender<Response>, outcome: Outcome) {
+    let _ = reply.send(Response::Mutation(outcome, state_view(session)));
+}

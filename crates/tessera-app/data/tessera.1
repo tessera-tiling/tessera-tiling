@@ -1,0 +1,152 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH tessera 1  Tessera "User Commands"
+.SH NAME
+tessera \- Tiling application that asks the window manager to arrange windows
+.SH SYNOPSIS
+\fBtessera\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fB\-\-preferences\fR] [\fB\-\-autostart\fR] [\fB\-\-preferences\-window\fR] [\fB\-\-debug\-info\fR] [\fB\-\-include\-apps\fR] [\fB\-\-log\fR] [\fB\-v\fR|\fB\-\-verbose\fR] [\fB\-\-json\fR] [\fB\-\-tiling\-enabled\fR] [\fB\-\-tiling\-disabled\fR] [\fB\-\-window\-margins\fR] [\fB\-\-no\-window\-margins\fR] [\fB\-\-window\-max\-count\fR] [\fB\-\-window\-margin\-size\fR] [\fIsubcommands\fR]
+.SH DESCRIPTION
+Tessera observes the state of your session and asks its window manager or compositor to move and resize windows. It never replaces the window manager.
+.PP
+Without arguments it opens the preferences window. The commands below run without a window and print to standard output.
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print the command\-line help and exit.
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print the version and exit.
+.TP
+\fB\-\-preferences\fR
+Open the preferences window. This is what running `tessera` without arguments does.
+.TP
+\fB\-\-autostart\fR
+Run in the background without opening a window. The autostart entry uses this.
+.TP
+\fB\-\-preferences\-window\fR
+
+.TP
+\fB\-\-debug\-info\fR
+Print diagnostic information and exit.
+.TP
+\fB\-\-include\-apps\fR
+With `\-\-debug\-info`, include the applications the report knows about.
+.TP
+\fB\-\-log\fR
+Enable verbose logging.
+.TP
+\fB\-v\fR, \fB\-\-verbose\fR
+Enable verbose logging.
+.TP
+\fB\-\-json\fR
+Print the `\-\-debug\-info` report as JSON.
+.TP
+\fB\-\-tiling\-enabled\fR
+Turn tiling on for this run, over the configuration file.
+.TP
+\fB\-\-tiling\-disabled\fR
+Turn tiling off for this run, over the configuration file.
+.TP
+\fB\-\-window\-margins\fR
+Use margins between windows for this run, over the configuration file.
+.TP
+\fB\-\-no\-window\-margins\fR
+Use no margins between windows for this run, over the configuration file.
+.TP
+\fB\-\-window\-max\-count\fR \fI<WINDOW_MAX_COUNT>\fR
+Set the `window\-max\-count` setting for this run, over the configuration file.
+.TP
+\fB\-\-window\-margin\-size\fR \fI<WINDOW_MARGIN_SIZE>\fR
+Set the `window\-margin\-size` setting for this run, over the configuration file.
+.SH COMMANDS
+.TP
+\fBservice\fR \fIinstall\fR|\fIuninstall\fR|\fIstatus\fR|\fIstart\fR|\fIstop\fR|\fIenable\fR|\fIdisable\fR|\fIreload\fR|\fIrestart\fR [\fB\-\-json\fR]
+Manage the Tessera background service: a systemd user unit on Linux, a LaunchAgent on macOS.
+.TP
+\fBdebug\fR \fIwindows\fR [\fB\-\-include\-unmanaged\fR] [\fB\-\-redact\-window\-titles\fR] [\fB\-\-json\fR]
+Print the windows the window system reports. Field names and JSON keys are not translated, so bug reports read the same in every language.
+.TP
+\fBdebug\fR \fIapps\fR [\fB\-\-include\-unmanaged\fR] [\fB\-\-json\fR]
+Print the applications the window system reports.
+.TP
+\fBmcp\fR
+Relay the Model Context Protocol between standard input and output and the running daemon, so an agent can read and control Tessera. It needs Tessera Pro; the configuration must have \fBmcp\-enabled: true\fR and the daemon must be running.
+.TP
+\fBgnome\-extension\fR \fIinstall\fR|\fIremove\fR [\fB\-\-yes\fR]
+Install or remove the Tessera extension for GNOME Shell. Nothing changes without your consent: the command asks on the terminal, and \fB\-\-yes\fR gives the consent up front.
+.TP
+\fBgnome\-extension\fR \fIstatus\fR
+Say whether the extension is installed and matches this build.
+.TP
+\fBkwin\-script\fR \fIinstall\fR|\fIremove\fR [\fB\-\-yes\fR]
+Install or remove the Tessera KWin script for KDE Plasma. Like the GNOME extension, it asks first unless \fB\-\-yes\fR is given.
+.TP
+\fBkwin\-script\fR \fIstatus\fR
+Say whether the script is installed.
+.TP
+\fBlayout\fR \fInew\fR \fI<slug>\fR [\fB\-\-json\fR]
+Needs Tessera Pro. Write a documented custom JavaScript layout template named \fI<slug>\fR.js. It never overwrites an existing file. The slug uses lowercase letters, digits, \fB\-\fR and \fB_\fR.
+.TP
+\fBlayout\fR \fIcheck\fR \fI<file>\fR [\fB\-\-json\fR]
+Needs Tessera Pro. Validate a custom layout against 1 to 8 synthetic windows.
+.TP
+\fBlayout\fR \fIwatch\fR \fI<file>\fR [\fB\-\-json\fR]
+Needs Tessera Pro. Check the layout whenever the file changes, and reload the running daemon when the edit is valid.
+.TP
+\fBlayout\fR \fIsuggest\fR [\fB\-\-output\fR \fI<key>\fR] [\fB\-\-apply\fR] [\fB\-\-json\fR]
+Show, for each monitor, its shape, whether its width is measured or estimated, and the layout Tessera suggests for it or why there is none. \fB\-\-apply\fR applies the pending suggestion; nothing changes without it.
+.TP
+\fBconfig\fR \fIdoctor\fR [\fB\-\-json\fR]
+Check the configuration file and report its diagnostics.
+.TP
+\fBconfig\fR \fIdiff\fR [\fB\-\-json\fR]
+List the settings whose value differs from the built\-in default.
+.TP
+\fBlicense\fR \fIactivate\fR \fI<file>\fR|\fB\-\fR
+Store a Tessera Pro licence key read from \fI<file>\fR, or from standard input when it is \fB\-\fR, once it verifies. The running daemon reads it at once.
+.TP
+\fBlicense\fR \fIstatus\fR
+Print whether Tessera Pro is active and which licence file is read. When the daemon runs, it reads the file again and its answer is printed, with a warning when it differs from this command's.
+.TP
+\fBlicense\fR \fIremove\fR
+Delete the licence key. A file that does not hold a valid key is kept.
+.TP
+\fBsync\fR \fIstatus\fR
+Print whether configuration sync is on, the sync folder, this machine, the last export and import, the other machines seen and any conflict. It asks the running daemon.
+.TP
+\fBsync\fR \fIset\-folder\fR \fI<path>\fR
+Needs Tessera Pro. Sync the configuration through \fI<path>\fR, a folder another program, such as Syncthing or a cloud drive client, keeps in step between machines. The path must be absolute.
+.TP
+\fBsync\fR \fIdisable\fR
+Stop syncing. Nothing in the sync folder is deleted.
+.TP
+\fBsync\fR \fInow\fR
+Needs Tessera Pro. Export this machine's configuration and import the other machines' at once.
+.TP
+\fBsync\fR \fIresolve\fR \fI<key>\fR \fB\-\-take\fR \fIlocal\fR|\fIremote\fR
+Needs Tessera Pro. Settle a conflict on a setting or layout file by keeping this machine's value or the other machine's.
+.TP
+\fBdo\fR \fI<action>\fR [\fB\-\-json\fR]
+Run an action, such as \fBcycle\-layout\fR or \fBfocus\-cw\fR, on the running daemon.
+.TP
+\fBprofile\fR \fIlist\fR|\fIstatus\fR [\fB\-\-json\fR]
+List the context profiles of the running daemon, or say which one is active and whether it was chosen by hand.
+.TP
+\fBprofile\fR \fIuse\fR \fI<name>\fR|\fIauto\fR [\fB\-\-json\fR]
+Use the named profile until \fBauto\fR hands the choice back to the profile conditions.
+.TP
+\fBsession\fR \fIlist\fR|\fIshow\fR \fI<name>\fR [\fB\-\-json\fR]
+List the saved window sessions with their window counts, or the applications one session places.
+.TP
+\fBsession\fR \fIsave\fR \fI<name>\fR [\fB\-\-replace\fR] | \fIrestore\fR \fI<name>\fR [\fB\-\-no\-launch\fR] | \fIdelete\fR \fI<name>\fR [\fB\-\-force\fR] | \fIrename\fR \fI<old>\fR \fI<new>\fR
+Save the open windows as a session, put them back, delete or rename one. Saving, restoring and renaming need Pro. A restore prints what happened to each window and exits with status 5 when any window is not in place.
+.SH FILES
+.TP
+\fItessera/tessera.yml\fR
+The configuration file, inside the user configuration directory (\fB$XDG_CONFIG_HOME\fR, by default \fI~/.config\fR, on Linux). \fBtessera config doctor\fR checks it. Settings the program does not know are kept when it saves the file.
+.SH ENVIRONMENT
+.TP
+\fBTESSERA_LANG\fR
+The language of the program's messages. It wins over the \fBlanguage\fR setting and the system language.
+.SH SEE ALSO
+https://tesseratiling.app/

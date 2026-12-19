@@ -1,0 +1,1719 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::preferences::change_port::ANSWER_TIMEOUT;
+use crate::preferences::pages::shell::nav_item_id;
+use crate::preferences::pages::shell_state::OPENING_PAGE;
+use crate::toolkit::id::Surface;
+use std::rc::Rc;
+use tessera_i18n::Localizer;
+
+fn controller() -> WindowController {
+    let window = NodeId::root(Surface::Preferences).child("window");
+    WindowController::new(
+        NoticesState::new(window.clone(), window.child("content"), true, false),
+        SessionTerms::default(),
+        std::rc::Rc::new(tessera_i18n::Localizer::with_locale("en")),
+    )
+}
+
+fn other_section() -> SectionId {
+    *SectionId::all()
+        .iter()
+        .find(|section| **section != OPENING_PAGE)
+        .expect("more than one section")
+}
+
+fn opened() -> (WindowController, Vec<WindowCommand>) {
+    let mut window = controller();
+    let mut host = Vec::new();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    host.clear();
+    (window, host)
+}
+
+#[test]
+fn opening_presents_the_opening_page_and_focuses_its_row() {
+    let mut window = controller();
+    let mut host = Vec::new();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert_eq!(
+        host,
+        vec![
+            WindowCommand::Present,
+            WindowCommand::Show(OPENING_PAGE),
+            WindowCommand::Focus(nav_item_id(OPENING_PAGE)),
+        ]
+    );
+    assert!(window.is_open());
+}
+
+#[test]
+fn opening_an_open_window_only_raises_it() {
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert_eq!(host, vec![WindowCommand::Present]);
+}
+
+#[test]
+fn a_closed_window_reopens_fresh_on_the_opening_page() {
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+    window.handle(WindowInput::Search("gap".into()), &mut host);
+    window.handle(WindowInput::Closed, &mut host);
+    host.clear();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert_eq!(window.shown(), OPENING_PAGE);
+    assert_eq!(window.search(), "");
+    assert!(host.contains(&WindowCommand::Show(OPENING_PAGE)));
+}
+
+#[test]
+fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
+    let (mut window, mut host) = opened();
+    let back = nav_item_id(OPENING_PAGE);
+    window.handle(WindowInput::Search("gap".into()), &mut host);
+    window.handle(
+        WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: Some(back.clone()),
+        },
+        &mut host,
+    );
+    host.clear();
+
+    window.handle(WindowInput::Escape, &mut host);
+    assert_eq!(
+        host,
+        vec![WindowCommand::CloseQuestion, WindowCommand::Focus(back)]
+    );
+    host.clear();
+    window.handle(WindowInput::Escape, &mut host);
+    assert_eq!(host[0], WindowCommand::ClearSearch);
+    host.clear();
+    window.handle(WindowInput::Escape, &mut host);
+    assert_eq!(host, vec![WindowCommand::Close]);
+    assert!(!window.is_open());
+}
+
+#[test]
+fn questions_are_asked_one_at_a_time() {
+    let (mut window, mut host) = opened();
+    for _ in 0..2 {
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+    }
+    assert_eq!(
+        host,
+        vec![WindowCommand::OpenQuestion(DialogRequest::ResetLayouts)]
+    );
+    host.clear();
+    window.handle(WindowInput::QuestionClosed, &mut host);
+    assert_eq!(
+        host,
+        vec![WindowCommand::OpenQuestion(DialogRequest::ResetLayouts)]
+    );
+}
+
+#[test]
+fn a_language_change_waits_for_the_open_question() {
+    let (mut window, mut host) = opened();
+    window.handle(
+        WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        },
+        &mut host,
+    );
+    host.clear();
+    window.handle(
+        WindowInput::LanguageChanged(Rc::new(Localizer::with_locale("en"))),
+        &mut host,
+    );
+    assert!(host.is_empty());
+    window.handle(WindowInput::QuestionClosed, &mut host);
+    assert_eq!(
+        host,
+        vec![
+            WindowCommand::Retext,
+            WindowCommand::Focus(nav_item_id(OPENING_PAGE)),
+        ],
+        "the rebuilt window keeps the focus"
+    );
+}
+
+#[test]
+fn a_saved_change_floats_a_toast_that_its_own_timer_expires() {
+    let (mut window, mut host) = opened();
+    let change = PreferencesChange::SetTilingEnabled(true);
+    window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+    let at = host
+        .iter()
+        .position(|c| matches!(c, WindowCommand::ShowToast(_)))
+        .expect("a toast");
+    let WindowCommand::ShowToast(toast) = &host[at] else {
+        unreachable!()
+    };
+    let WindowCommand::ArmTimer(id, after) = host[at + 1] else {
+        panic!("no timer in {host:?}");
+    };
+    assert_eq!(after, lifetime(toast));
+    host.clear();
+    window.handle(WindowInput::Timer(TimerId(id.0 + 1)), &mut host);
+    assert!(host.is_empty(), "a stale timer hides nothing");
+    window.handle(WindowInput::Timer(id), &mut host);
+    assert_eq!(host, vec![WindowCommand::HideToast]);
+    assert!(window.notices().toast().is_none());
+}
+
+#[test]
+fn the_form_is_reported_only_when_it_flips() {
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::Width(400), &mut host);
+    window.handle(WindowInput::Width(401), &mut host);
+    window.handle(WindowInput::Width(2000), &mut host);
+    assert_eq!(
+        host,
+        vec![
+            WindowCommand::Form { narrow: true },
+            WindowCommand::Form { narrow: false },
+        ]
+    );
+}
+
+#[test]
+fn a_nav_row_press_shows_its_section() {
+    let (mut window, mut host) = opened();
+    let section = other_section();
+    window.handle(
+        WindowInput::Edit(nav_item_id(section), Edit::Press),
+        &mut host,
+    );
+    assert_eq!(window.shown(), section);
+    assert_eq!(host[0], WindowCommand::Show(section));
+}
+
+fn submitted(window: &mut WindowController, host: &mut Vec<WindowCommand>) -> TimerId {
+    let change = PreferencesChange::SetTilingEnabled(true);
+    window.handle(WindowInput::Submit(change.clone()), host);
+    assert_eq!(host[0], WindowCommand::Submit(change));
+    let WindowCommand::ArmTimer(id, after) = host[1] else {
+        panic!("no answer timer in {host:?}");
+    };
+    assert_eq!(after, ANSWER_TIMEOUT);
+    host.clear();
+    id
+}
+
+#[test]
+fn an_answer_in_time_is_recorded_and_its_timer_does_nothing() {
+    let (mut window, mut host) = opened();
+    let id = submitted(&mut window, &mut host);
+    let change = PreferencesChange::SetTilingEnabled(true);
+    window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+    assert!(
+        host.iter()
+            .any(|c| matches!(c, WindowCommand::ShowToast(_)))
+    );
+    host.clear();
+    window.handle(WindowInput::Timer(id), &mut host);
+    assert!(host.is_empty(), "{host:?}");
+}
+
+#[test]
+fn silence_fails_the_change_with_no_answer_and_drops_the_late_answer() {
+    let (mut window, mut host) = opened();
+    let id = submitted(&mut window, &mut host);
+    window.handle(WindowInput::Timer(id), &mut host);
+    assert_eq!(host, vec![WindowCommand::Render]);
+    assert!(window.notices().band().is_some(), "the refusal is kept");
+    host.clear();
+    let change = PreferencesChange::SetTilingEnabled(true);
+    window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+    assert!(host.is_empty(), "a late answer changes nothing: {host:?}");
+}
+
+#[test]
+fn no_answer_reads_from_the_catalog() {
+    let failure = ChangeFailure::no_answer(&Localizer::with_locale("en"));
+    assert!(matches!(failure, ChangeFailure::NoAnswer(_)));
+    assert!(!failure.message().is_empty());
+    assert_ne!(failure.message(), "ui-change-no-answer");
+}
+
+#[test]
+fn a_saved_look_leaves_the_restart_pending_and_a_refused_one_does_not() {
+    let (mut window, mut host) = opened();
+    let look = PreferencesChange::SetUiStyle(tessera_settings::UiStyle::new("gtk"));
+    let refused = Err(ChangeFailure::Rejected("no".into()));
+    window.handle(
+        WindowInput::ChangeAnswered(look.clone(), refused),
+        &mut host,
+    );
+    assert!(!window.notices().restart_pending());
+    window.handle(WindowInput::ChangeAnswered(look, Ok(())), &mut host);
+    assert!(window.notices().restart_pending());
+}
+
+#[test]
+fn a_window_move_announces_nothing_and_a_setting_announces_saved() {
+    let moved = PreferencesChange::MoveWindowToArea {
+        window: tessera_core::layout::WindowId::new(7),
+        area: 1,
+    };
+    assert!(!moved.announces_saved());
+    assert!(!PreferencesChange::RemoveFloatingRule { index: 0 }.announces_saved());
+    assert!(PreferencesChange::SetTilingEnabled(true).announces_saved());
+
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::ChangeAnswered(moved, Ok(())), &mut host);
+    assert!(
+        !host
+            .iter()
+            .any(|c| matches!(c, WindowCommand::ShowToast(_)))
+    );
+}
+
+mod with_pages {
+    use super::*;
+    use crate::preferences::change_port::{ChangePort, Reply};
+    use crate::preferences::pages::cards::card_id;
+    #[derive(Default)]
+    struct DeferredPort(std::cell::RefCell<Option<(PreferencesChange, Reply)>>);
+
+    impl ChangePort for DeferredPort {
+        fn submit(&self, change: PreferencesChange, reply: Reply) {
+            assert!(self.0.borrow_mut().replace((change, reply)).is_none());
+        }
+    }
+
+    fn defer_submit(port: &DeferredPort, host: &[WindowCommand], inbox: Rc<dyn Fn(WindowInput)>) {
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("the page submitted a change");
+        port.submit(
+            change.clone(),
+            Box::new(move |answer| {
+                inbox(WindowInput::ChangeAnswered(change, answer));
+            }),
+        );
+    }
+
+    #[test]
+    fn a_page_waits_for_a_deferred_answer_before_showing_the_accepted_value() {
+        use crate::preferences::pages::spacing;
+        use crate::toolkit::component::NodeState;
+        let (mut window, mut host) = opened_on(SectionId::Spacing);
+        let switch = spacing::sides_id(&content());
+        window.handle(
+            WindowInput::Edit(switch.clone(), Edit::Toggle(true)),
+            &mut host,
+        );
+        let checked = |window: &WindowController| {
+            window
+                .page()
+                .unwrap()
+                .tree()
+                .get(&switch)
+                .unwrap()
+                .state
+                .clone()
+        };
+        assert_eq!(checked(&window), NodeState::Checked(true));
+        host.clear();
+        window.handle(
+            WindowInput::Edit(switch.clone(), Edit::Toggle(false)),
+            &mut host,
+        );
+        assert_eq!(checked(&window), NodeState::Checked(true));
+        let inbox = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let posted = Rc::clone(&inbox);
+        let port = DeferredPort::default();
+        defer_submit(
+            &port,
+            &host,
+            Rc::new(move |input| posted.borrow_mut().push(input)),
+        );
+        assert!(inbox.borrow().is_empty());
+        assert_eq!(checked(&window), NodeState::Checked(true));
+        let (_, reply) = port.0.borrow_mut().take().expect("the port has the change");
+        reply(Ok(()));
+        let input = inbox.borrow_mut().pop().expect("the answer was posted");
+        host.clear();
+        window.handle(input, &mut host);
+        assert_eq!(checked(&window), NodeState::Checked(false));
+        assert!(host.contains(&WindowCommand::Render));
+    }
+
+    #[test]
+    fn a_refused_restore_shows_failure_without_a_success_notice() {
+        use crate::preferences::pages::dialogs::confirm_button_id;
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        let confirm = confirm_button_id(&window.question().expect("restore question").root().id);
+        host.clear();
+        window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+        let inbox = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let posted = Rc::clone(&inbox);
+        let port = DeferredPort::default();
+        defer_submit(
+            &port,
+            &host,
+            Rc::new(move |input| posted.borrow_mut().push(input)),
+        );
+        let (change, reply) = port
+            .0
+            .borrow_mut()
+            .take()
+            .expect("the restore was submitted");
+        assert_eq!(change, PreferencesChange::ResetLayouts);
+        assert!(window.notices().toast().is_none());
+        reply(Err(ChangeFailure::Rejected("restore refused".into())));
+        let input = inbox.borrow_mut().pop().expect("the refusal was posted");
+        host.clear();
+        window.handle(input, &mut host);
+        assert!(window.notices().band().is_some(), "the refusal is surfaced");
+        assert!(
+            window.notices().toast().is_none(),
+            "no restore success notice"
+        );
+        assert!(
+            !host
+                .iter()
+                .any(|command| matches!(command, WindowCommand::ShowToast(_)))
+        );
+    }
+    use crate::preferences::pages::page_set::PageSet;
+    use crate::preferences::{PreferencesModel, WindowSession};
+    use crate::toolkit::component::{NodeKind, TextRef};
+    use crate::toolkit::profile::Profile;
+
+    struct UnitProfile;
+    impl Profile for UnitProfile {
+        fn accent_uptake(_: crate::accent::AccentPart) -> crate::accent::AccentUptake {
+            crate::accent::AccentUptake::SystemAccent
+        }
+        type Role = ();
+        fn role(_kind: NodeKind) -> Self::Role {}
+        fn sidebar_role() -> Self::Role {}
+    }
+
+    fn content() -> NodeId {
+        NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content")
+    }
+
+    fn controller() -> WindowController {
+        controller_with_integration(None)
+    }
+
+    fn controller_with_integration(
+        integration: Option<crate::IntegrationHandle>,
+    ) -> WindowController {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.integration = integration;
+        controller_with_snapshot(localizer, Rc::new(move || model.clone()))
+    }
+
+    fn controller_with_snapshot(
+        localizer: Rc<Localizer>,
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    ) -> WindowController {
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let session = WindowSession::new(
+            Rc::clone(&localizer),
+            Rc::new(|_| Ok(())),
+            snapshot,
+            NoticesState::new(window.clone(), content(), true, false),
+        );
+        let notices = session.shared_notices();
+        WindowController::sharing(notices, SessionTerms::default(), localizer).with_pages(Box::new(
+            PageSet::<UnitProfile>::new(session, window, content()),
+        ))
+    }
+
+    fn opened_on(section: SectionId) -> (WindowController, Vec<WindowCommand>) {
+        let mut window = controller();
+        let mut host = Vec::new();
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.handle(WindowInput::SectionPicked(section), &mut host);
+        host.clear();
+        (window, host)
+    }
+
+    #[test]
+    fn every_section_shown_has_its_page_open() {
+        let (mut window, mut host) = opened_on(OPENING_PAGE);
+        for section in SectionId::all().iter().copied() {
+            window.handle(WindowInput::SectionPicked(section), &mut host);
+            assert_eq!(window.page().map(PreferencesPage::section), Some(section));
+        }
+    }
+
+    fn about_copy() -> NodeId {
+        let page = content().keyed("page", SectionId::About.id());
+        card_id(&page, "identity").child("actions").child("copy")
+    }
+
+    #[test]
+    fn a_copy_goes_to_the_clipboard_and_the_page_confirms_it() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(WindowInput::Edit(about_copy(), Edit::Press), &mut host);
+        assert!(matches!(host.as_slice(), [WindowCommand::Copy(text)] if !text.is_empty()));
+        host.clear();
+        window.handle(WindowInput::Copied(Ok(())), &mut host);
+        assert_eq!(
+            host,
+            vec![
+                WindowCommand::Render,
+                WindowCommand::Announce(TextRef::new(tessera_i18n::ids::UI_ABOUT_COPY_CONFIRMED)),
+            ],
+            "the About status line confirms it, and says so"
+        );
+        host.clear();
+        window.handle(WindowInput::Copied(Ok(())), &mut host);
+        assert!(
+            host.is_empty(),
+            "an answer nobody waits for changes nothing"
+        );
+    }
+
+    #[test]
+    fn escape_the_page_passes_closes_the_window() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(WindowInput::Escape, &mut host);
+        assert_eq!(host, vec![WindowCommand::Close]);
+        assert!(window.page().is_none());
+    }
+
+    #[test]
+    fn a_language_change_reopens_the_page_and_keeps_what_the_window_carries() {
+        let (mut window, mut host) = opened_on(SectionId::Shortcuts);
+        let focus = nav_item_id(SectionId::Shortcuts);
+        window.handle(WindowInput::Focused(focus.clone()), &mut host);
+        window.handle(WindowInput::Search("gap".into()), &mut host);
+        let carried = window.carried();
+        host.clear();
+        let german = Rc::new(Localizer::with_locale("de"));
+        window.handle(WindowInput::LanguageChanged(german), &mut host);
+        assert_eq!(
+            host,
+            vec![WindowCommand::Retext, WindowCommand::Focus(focus)]
+        );
+        assert_eq!(window.carried(), carried);
+        assert_eq!(
+            window.page().map(PreferencesPage::section),
+            Some(SectionId::Shortcuts)
+        );
+    }
+
+    #[test]
+    fn layout_selection_and_focus_survive_live_retext() {
+        use crate::preferences::pages::layouts::gallery_id;
+        use crate::toolkit::component::NodeState;
+
+        for question_open in [false, true] {
+            let (mut window, mut host) = opened_on(SectionId::Layouts);
+            let tree = window.page().unwrap().tree();
+            let gallery = gallery_id(&tree.root().id);
+            let target = tree
+                .get(&gallery)
+                .unwrap()
+                .children
+                .iter()
+                .find(|card| {
+                    card.kind == NodeKind::ListRow && card.state == NodeState::Checked(false)
+                })
+                .expect("an unselected layout card")
+                .id
+                .clone();
+            let selected = |window: &WindowController| {
+                window.page().unwrap().tree().get(&target).unwrap().state
+                    == NodeState::Checked(true)
+            };
+            window.handle(WindowInput::Edit(target.clone(), Edit::Press), &mut host);
+            assert!(selected(&window), "the reader selected the layout card");
+            window.handle(WindowInput::Focused(target.clone()), &mut host);
+            if question_open {
+                window.handle(
+                    WindowInput::Ask {
+                        request: DialogRequest::ResetLayouts,
+                        focus_return: None,
+                    },
+                    &mut host,
+                );
+            }
+            host.clear();
+            window.handle(
+                WindowInput::LanguageChanged(Rc::new(Localizer::with_locale("de"))),
+                &mut host,
+            );
+            if question_open {
+                assert!(!host.contains(&WindowCommand::Retext));
+                window.handle(WindowInput::Escape, &mut host);
+            }
+            assert!(selected(&window), "retext reset the selected layout card");
+            assert!(host.ends_with(&[WindowCommand::Retext, WindowCommand::Focus(target.clone())]));
+            assert_eq!(window.localizer.locale(), "de");
+        }
+    }
+
+    #[test]
+    fn the_reset_question_is_the_core_dialog_and_its_cancel_closes_it() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: Some(about_copy()),
+            },
+            &mut host,
+        );
+        let tree = window.question().expect("the question tree").clone();
+        let close = tree
+            .nodes()
+            .find(|node| node.kind == NodeKind::Button)
+            .expect("a button")
+            .id
+            .clone();
+        host.clear();
+        window.handle(WindowInput::Escape, &mut host);
+        assert_eq!(
+            host,
+            vec![
+                WindowCommand::CloseQuestion,
+                WindowCommand::Focus(about_copy())
+            ]
+        );
+        assert!(window.question().is_none());
+        let _ = close;
+    }
+
+    #[test]
+    fn only_confirming_the_question_sends_one_usable_integration_consent() {
+        use crate::preferences::pages::dialogs::confirm_button_id;
+        use crate::{IntegrationAction, IntegrationKind, IntegrationState, IntegrationStatus};
+        use tessera_i18n::ids::UI_INTEGRATION_STATE_ABSENT;
+
+        let (mut window, mut host) = opened_on(SectionId::Application);
+        let request = DialogRequest::Consent {
+            action: IntegrationAction::Install,
+            status: IntegrationStatus {
+                kind: IntegrationKind::new(
+                    UI_INTEGRATION_STATE_ABSENT,
+                    UI_INTEGRATION_STATE_ABSENT,
+                    UI_INTEGRATION_STATE_ABSENT,
+                ),
+                state: IntegrationState::Absent,
+                location: String::new(),
+            },
+        };
+        window.handle(
+            WindowInput::Ask {
+                request: request.clone(),
+                focus_return: None,
+            },
+            &mut host,
+        );
+        window.handle(WindowInput::Escape, &mut host);
+        assert!(
+            !host
+                .iter()
+                .any(|command| matches!(command, WindowCommand::RunIntegration(_)))
+        );
+
+        window.handle(
+            WindowInput::Ask {
+                request,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        let confirm =
+            confirm_button_id(&window.question().expect("the consent question").root().id);
+        window.handle(WindowInput::Edit(confirm.clone(), Edit::Press), &mut host);
+        window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+        let mut delivered = host.into_iter().filter_map(|command| match command {
+            WindowCommand::RunIntegration(confirmed) => Some(confirmed),
+            _ => None,
+        });
+        let original: Confirmed = delivered.next().expect("the consent reaches the host");
+        assert_eq!(original.action(), IntegrationAction::Install);
+        assert!(delivered.next().is_none());
+    }
+
+    /// An [`IntegrationProvider`] in a fixed state that moves like the real one on apply.
+    pub(super) struct FakeIntegration(std::sync::Mutex<crate::IntegrationState>);
+
+    impl FakeIntegration {
+        fn new(state: crate::IntegrationState) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self(std::sync::Mutex::new(state)))
+        }
+    }
+
+    impl crate::IntegrationProvider for FakeIntegration {
+        fn status(&self) -> crate::IntegrationStatus {
+            crate::IntegrationStatus {
+                kind: crate::IntegrationKind::new(
+                    tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
+                    tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+                    tessera_i18n::ids::UI_SECTION_INTEGRATION,
+                ),
+                state: self.0.lock().unwrap().clone(),
+                location: String::new(),
+            }
+        }
+
+        fn apply(
+            &self,
+            confirmed: crate::Confirmed,
+        ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
+            Ok(match confirmed.action() {
+                crate::IntegrationAction::Install => crate::IntegrationOutcome::Installed {
+                    enable_failure: None,
+                },
+                crate::IntegrationAction::Remove => crate::IntegrationOutcome::Removed {
+                    cleanup_failures: Vec::new(),
+                },
+            })
+        }
+    }
+
+    #[test]
+    fn about_integration_requires_consent_for_the_offered_action() {
+        use crate::preferences::pages::about::{self, Action};
+        use crate::preferences::pages::dialogs::confirm_button_id;
+        use crate::{IntegrationAction, IntegrationHandle, IntegrationState};
+
+        for (state, action, expected) in [
+            (
+                IntegrationState::Absent,
+                Action::Install,
+                IntegrationAction::Install,
+            ),
+            (
+                IntegrationState::Installed,
+                Action::Remove,
+                IntegrationAction::Remove,
+            ),
+        ] {
+            let mut window = controller_with_integration(Some(IntegrationHandle::new(
+                FakeIntegration::new(state),
+            )));
+            let mut host = Vec::new();
+            window.handle(
+                WindowInput::Open {
+                    page: Some(SectionId::About.id().into()),
+                },
+                &mut host,
+            );
+            let page = window.page().expect("About is open").tree();
+            let button = page
+                .nodes()
+                .find(|node| about::action_of(&page.root().id, &node.id) == Some(action))
+                .expect("the integration action is offered")
+                .id
+                .clone();
+            let press = || WindowInput::Edit(button.clone(), Edit::Press);
+
+            host.clear();
+            window.handle(press(), &mut host);
+            assert!(
+                window.question().is_some(),
+                "About must ask before {action:?}"
+            );
+            window.handle(WindowInput::Escape, &mut host);
+            assert!(window.question().is_none());
+            assert!(
+                !host
+                    .iter()
+                    .any(|command| matches!(command, WindowCommand::RunIntegration(_)))
+            );
+
+            window.handle(press(), &mut host);
+            let confirm = confirm_button_id(&window.question().expect("consent is open").root().id);
+            window.handle(WindowInput::Edit(confirm.clone(), Edit::Press), &mut host);
+            window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+            let mut actions = host.iter().filter_map(|command| match command {
+                WindowCommand::RunIntegration(confirmed) => Some(confirmed.action()),
+                _ => None,
+            });
+            assert_eq!(actions.next(), Some(expected));
+            assert_eq!(actions.next(), None);
+
+            let (mut unavailable, mut host) = opened_on(SectionId::About);
+            unavailable.handle(press(), &mut host);
+            assert!(unavailable.question().is_none());
+            assert!(
+                host.is_empty(),
+                "an unavailable action must not be forwarded"
+            );
+        }
+    }
+
+    #[test]
+    fn a_search_hit_opens_its_section_and_focuses_the_anchor() {
+        let (mut window, mut host) = opened_on(OPENING_PAGE);
+        window.handle(WindowInput::SectionPicked(SectionId::Shortcuts), &mut host);
+        let (anchor, id) = window
+            .page()
+            .and_then(|page| {
+                page.tree()
+                    .nodes()
+                    .find_map(|node| node.anchor.clone().map(|anchor| (anchor, node.id.clone())))
+            })
+            .expect("the shortcuts page has an anchor");
+        window.handle(WindowInput::SectionPicked(OPENING_PAGE), &mut host);
+        host.clear();
+        window.handle(
+            WindowInput::SearchHit {
+                section: SectionId::Shortcuts,
+                anchor,
+            },
+            &mut host,
+        );
+        assert_eq!(window.shown(), SectionId::Shortcuts);
+        assert_eq!(host.last(), Some(&WindowCommand::Focus(id)));
+    }
+
+    #[test]
+    fn the_retry_of_the_band_sends_the_refused_change_again() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        let change = PreferencesChange::SetTilingEnabled(true);
+        let refused = Err(ChangeFailure::Rejected("no".into()));
+        window.handle(
+            WindowInput::ChangeAnswered(change.clone(), refused),
+            &mut host,
+        );
+        let band = window.notices().band().expect("the refusal band");
+        let retry = band
+            .children
+            .iter()
+            .find(|node| node.kind == NodeKind::Button)
+            .expect("the retry button")
+            .id
+            .clone();
+        host.clear();
+        window.handle(WindowInput::Edit(retry, Edit::Press), &mut host);
+        assert_eq!(host.first(), Some(&WindowCommand::Submit(change)));
+    }
+
+    #[test]
+    fn an_open_rule_editor_holds_a_language_change_until_it_closes() {
+        let (mut window, mut host) = opened_on(SectionId::Rules);
+        let effects = window
+            .page
+            .as_mut()
+            .expect("rules page")
+            .draft_rule("firefox", "");
+        window.run(effects, &mut host);
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert!(window.page().and_then(PreferencesPage::dialog).is_some());
+        host.clear();
+        window.handle(
+            WindowInput::LanguageChanged(Rc::new(Localizer::with_locale("de"))),
+            &mut host,
+        );
+        assert!(!host.contains(&WindowCommand::Retext), "{host:?}");
+        window.handle(WindowInput::Escape, &mut host);
+        assert!(window.page().and_then(PreferencesPage::dialog).is_none());
+        assert!(host.contains(&WindowCommand::Retext), "{host:?}");
+    }
+
+    /// A Rules page over three area rules; `refuse` makes the session refuse every change.
+    fn rules_controller(refuse: bool) -> WindowController {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.workspace_assignment_rows = ["a.A", "b.B", "c.C"]
+            .iter()
+            .zip(0u32..)
+            .map(
+                |(id, workspace)| crate::preferences::WorkspaceAssignmentRow {
+                    id: (*id).to_owned(),
+                    window_titles: Vec::new(),
+                    workspace,
+                    enabled: true,
+                },
+            )
+            .collect();
+        model.general.workspace_assignments_unsupported = None;
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let session = WindowSession::new(
+            Rc::clone(&localizer),
+            Rc::new(move |_| {
+                if refuse {
+                    Err(ChangeFailure::Rejected("no".into()))
+                } else {
+                    Ok(())
+                }
+            }),
+            Rc::new(move || model.clone()),
+            NoticesState::new(window.clone(), content(), true, false),
+        );
+        let notices = session.shared_notices();
+        WindowController::sharing(notices, SessionTerms::default(), localizer).with_pages(Box::new(
+            PageSet::<UnitProfile>::new(session, window, content()),
+        ))
+    }
+
+    /// What the rule rows show, in order (their ids are positions, not rules).
+    fn rule_rows(window: &WindowController) -> Vec<String> {
+        window
+            .page()
+            .expect("a page")
+            .tree()
+            .nodes()
+            .filter(|node| node.kind == NodeKind::ListRow)
+            .map(|node| format!("{node:?}"))
+            .collect()
+    }
+
+    fn opened_on_rules(refuse: bool) -> (WindowController, Vec<WindowCommand>) {
+        let mut window = rules_controller(refuse);
+        let mut host = Vec::new();
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.handle(WindowInput::SectionPicked(SectionId::Rules), &mut host);
+        host.clear();
+        (window, host)
+    }
+
+    #[test]
+    fn a_dropped_area_rule_moves_renders_says_where_it_landed_and_keeps_the_focus() {
+        let (mut window, mut host) = opened_on_rules(false);
+        let before = rule_rows(&window);
+
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+
+        assert_ne!(rule_rows(&window), before);
+        assert!(host.contains(&WindowCommand::Render), "{host:?}");
+        assert!(
+            host.iter()
+                .any(|command| matches!(command, WindowCommand::Announce(_))),
+            "{host:?}"
+        );
+        assert!(
+            host.iter().any(|command| matches!(command, WindowCommand::Focus(row) if row.to_string().contains("assignment-1"))),
+            "{host:?}"
+        );
+    }
+
+    #[test]
+    fn a_refused_drop_leaves_the_order_and_says_nothing_of_a_move() {
+        let (mut window, mut host) = opened_on_rules(true);
+        let before = rule_rows(&window);
+
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        window.handle(
+            WindowInput::ChangeAnswered(change, Err(ChangeFailure::Rejected("no".into()))),
+            &mut host,
+        );
+
+        assert_eq!(rule_rows(&window), before);
+        assert!(
+            !host
+                .iter()
+                .any(|command| matches!(command, WindowCommand::Announce(_))),
+            "{host:?}"
+        );
+        assert!(window.notices().band().is_some() || host.contains(&WindowCommand::Render));
+    }
+
+    /// The switch of the first area rule, and what its edit asked the session.
+    fn turn_off_first_rule(
+        window: &mut WindowController,
+        host: &mut Vec<WindowCommand>,
+    ) -> (NodeId, PreferencesChange) {
+        let switch = window
+            .page()
+            .expect("a page")
+            .tree()
+            .nodes()
+            .map(|node| node.id.clone())
+            .find(|id| id.to_string().ends_with("enabled"))
+            .expect("a rule switch");
+        window.handle(WindowInput::Edit(switch.clone(), Edit::Toggle(false)), host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("the switch asked the session");
+        (switch, change)
+    }
+
+    #[test]
+    fn a_refused_edit_shows_the_confirmed_value_on_its_control_again() {
+        let (mut window, mut host) = opened_on_rules(true);
+        let (switch, change) = turn_off_first_rule(&mut window, &mut host);
+        host.clear();
+
+        window.handle(
+            WindowInput::ChangeAnswered(change, Err(ChangeFailure::Rejected("no".into()))),
+            &mut host,
+        );
+
+        let render = host.iter().position(|c| *c == WindowCommand::Render);
+        let refresh = host
+            .iter()
+            .position(|c| *c == WindowCommand::Refresh(switch.clone()));
+        assert!(
+            matches!((render, refresh), (Some(render), Some(refresh)) if render < refresh),
+            "the control goes back after the page is drawn: {host:?}"
+        );
+    }
+
+    #[test]
+    fn an_accepted_edit_leaves_its_control_alone() {
+        let (mut window, mut host) = opened_on_rules(false);
+        let (switch, change) = turn_off_first_rule(&mut window, &mut host);
+        host.clear();
+
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+
+        assert!(!host.contains(&WindowCommand::Refresh(switch)), "{host:?}");
+    }
+
+    fn padding(window: &WindowController) -> &crate::toolkit::component::TreeNode {
+        window
+            .page()
+            .expect("a page is shown")
+            .tree()
+            .nodes()
+            .find(|node| {
+                node.kind == NodeKind::Number && node.id.key("row") == Some("tiling.padding")
+            })
+            .expect("the spacing page has the padding box")
+    }
+
+    fn padding_draft(window: &WindowController) -> Option<String> {
+        use crate::toolkit::component::NodeState;
+        match &padding(window).state {
+            NodeState::Number(number) => number.draft.clone(),
+            _ => panic!("the padding box has a number state"),
+        }
+    }
+
+    #[test]
+    fn an_unconfirmed_entry_survives_a_trip_to_another_section() {
+        let (mut window, mut host) = opened_on(SectionId::Spacing);
+        let padding = padding(&window).id.clone();
+        window.handle(
+            WindowInput::Edit(padding, Edit::Text("invalid draft".into())),
+            &mut host,
+        );
+        assert_eq!(padding_draft(&window).as_deref(), Some("invalid draft"));
+
+        window.handle(WindowInput::SectionPicked(SectionId::Layouts), &mut host);
+        window.handle(WindowInput::SectionPicked(SectionId::Spacing), &mut host);
+
+        assert_eq!(padding_draft(&window).as_deref(), Some("invalid draft"));
+    }
+
+    #[test]
+    fn a_closed_window_opens_its_pages_without_the_old_drafts() {
+        let (mut window, mut host) = opened_on(SectionId::Spacing);
+        let padding = padding(&window).id.clone();
+        window.handle(
+            WindowInput::Edit(padding, Edit::Text("invalid draft".into())),
+            &mut host,
+        );
+        window.handle(WindowInput::SectionPicked(SectionId::Layouts), &mut host);
+        window.handle(WindowInput::Closed, &mut host);
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.handle(WindowInput::SectionPicked(SectionId::Spacing), &mut host);
+
+        assert_eq!(padding_draft(&window), None);
+    }
+
+    #[test]
+    fn a_drop_the_window_cannot_apply_is_ignored() {
+        let (mut window, mut host) = opened_on_rules(false);
+        let before = rule_rows(&window);
+        // A place that holds no area rule, and a drop that goes nowhere.
+        window.handle(WindowInput::MoveItem { from: 9, to: 0 }, &mut host);
+        window.handle(WindowInput::MoveItem { from: 1, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        // The editor holds the window.
+        let effects = window
+            .page
+            .as_mut()
+            .expect("rules page")
+            .draft_rule("firefox", "");
+        window.run(effects, &mut host);
+        host.clear();
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        window.handle(WindowInput::Escape, &mut host);
+        assert_eq!(rule_rows(&window), before);
+        // A question holds the window.
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        assert_eq!(rule_rows(&window), before);
+    }
+
+    #[test]
+    fn a_drop_on_another_page_or_without_a_page_is_ignored() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        let mut bare = super::controller();
+        bare.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+    }
+
+    /// The cycle rows of the Layouts page, in order.
+    fn cycle_rows(window: &WindowController) -> Vec<NodeId> {
+        use crate::preferences::pages::layouts::gallery_id;
+        let tree = window.page().expect("a page").tree();
+        tree.get(&gallery_id(&tree.root().id))
+            .expect("the cycle")
+            .children
+            .iter()
+            .filter(|row| row.kind == NodeKind::ListRow)
+            .map(|row| row.id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_dropped_layout_moves_renders_says_where_it_landed_and_keeps_the_focus() {
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        let before = cycle_rows(&window);
+
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        host.clear();
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+
+        let after = cycle_rows(&window);
+        assert_eq!(after[..2], [before[1].clone(), before[0].clone()]);
+        assert!(host.contains(&WindowCommand::Render), "{host:?}");
+        assert!(
+            host.iter()
+                .any(|command| matches!(command, WindowCommand::Announce(_))),
+            "{host:?}"
+        );
+        assert!(
+            host.contains(&WindowCommand::Focus(before[0].clone())),
+            "{host:?}"
+        );
+    }
+
+    #[test]
+    fn alt_arrows_on_a_cycle_row_move_it_through_the_drop_path() {
+        use crate::preferences::OrderArrow;
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        let before = cycle_rows(&window);
+        let submitted = |host: &[WindowCommand]| {
+            host.iter()
+                .find_map(|command| match command {
+                    WindowCommand::Submit(change) => Some(change.clone()),
+                    _ => None,
+                })
+                .expect("move submitted")
+        };
+
+        window.handle(
+            WindowInput::Reorder {
+                node: before[0].clone(),
+                arrow: OrderArrow::Up,
+            },
+            &mut host,
+        );
+        assert!(host.is_empty(), "the first row cannot go earlier: {host:?}");
+
+        window.handle(
+            WindowInput::Reorder {
+                node: before[1].clone(),
+                arrow: OrderArrow::Up,
+            },
+            &mut host,
+        );
+        let up = submitted(&host);
+        host.clear();
+        let (mut dropped, mut dropped_host) = opened_on(SectionId::Layouts);
+        dropped.handle(WindowInput::MoveItem { from: 1, to: 0 }, &mut dropped_host);
+        assert_eq!(up, submitted(&dropped_host));
+    }
+
+    #[test]
+    fn alt_arrows_outside_the_layouts_page_are_ignored() {
+        use crate::preferences::OrderArrow;
+        let (mut window, mut host) = opened_on(SectionId::About);
+        let node = window.page().expect("a page").tree().root().id.clone();
+        window.handle(
+            WindowInput::Reorder {
+                node,
+                arrow: OrderArrow::Down,
+            },
+            &mut host,
+        );
+        assert!(host.is_empty(), "{host:?}");
+    }
+
+    #[test]
+    fn a_row_dropped_onto_another_takes_its_place_through_the_drop_path() {
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        let rows = cycle_rows(&window);
+
+        window.handle(
+            WindowInput::Drop {
+                node: rows[1].clone(),
+                onto: rows[1].clone(),
+            },
+            &mut host,
+        );
+        assert!(host.is_empty(), "a row dropped on itself stays: {host:?}");
+
+        window.handle(
+            WindowInput::Drop {
+                node: rows[0].clone(),
+                onto: rows[2].clone(),
+            },
+            &mut host,
+        );
+        let submitted = |host: &[WindowCommand]| {
+            host.iter()
+                .find_map(|command| match command {
+                    WindowCommand::Submit(change) => Some(change.clone()),
+                    _ => None,
+                })
+                .expect("move submitted")
+        };
+        let (mut moved, mut moved_host) = opened_on(SectionId::Layouts);
+        moved.handle(WindowInput::MoveItem { from: 0, to: 2 }, &mut moved_host);
+        assert_eq!(submitted(&host), submitted(&moved_host));
+    }
+
+    #[test]
+    fn a_drop_outside_the_cycle_or_the_layouts_page_is_ignored() {
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        let rows = cycle_rows(&window);
+        let root = window.page().expect("a page").tree().root().id.clone();
+        window.handle(
+            WindowInput::Drop {
+                node: rows[0].clone(),
+                onto: root,
+            },
+            &mut host,
+        );
+        assert!(host.is_empty(), "{host:?}");
+
+        let (mut about, mut about_host) = opened_on(SectionId::About);
+        about.handle(
+            WindowInput::Drop {
+                node: rows[0].clone(),
+                onto: rows[1].clone(),
+            },
+            &mut about_host,
+        );
+        assert!(about_host.is_empty(), "{about_host:?}");
+    }
+
+    #[test]
+    fn a_layout_drop_the_window_cannot_apply_is_ignored() {
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        let before = cycle_rows(&window);
+        window.handle(WindowInput::MoveItem { from: 9, to: 0 }, &mut host);
+        window.handle(WindowInput::MoveItem { from: 1, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        assert!(host.is_empty(), "{host:?}");
+        assert_eq!(cycle_rows(&window), before);
+    }
+
+    #[test]
+    fn the_order_hint_is_the_rules_page_hint_and_empty_elsewhere() {
+        let (mut window, mut host) = opened_on_rules(false);
+        assert!(!window.order_hint().is_empty());
+        window.handle(WindowInput::SectionPicked(SectionId::About), &mut host);
+        assert!(window.order_hint().is_empty());
+    }
+
+    #[test]
+    fn an_areas_request_for_a_rule_opens_the_rules_editor_for_that_application() {
+        let (mut window, mut host) = opened_on(SectionId::Session);
+        window.run(
+            vec![PageEffect::Areas(AreasRequest::CreateRule {
+                app: "firefox".to_owned(),
+                title: String::new(),
+            })],
+            &mut host,
+        );
+        assert_eq!(window.shown(), SectionId::Rules);
+        assert!(
+            host.contains(&WindowCommand::Show(SectionId::Rules)),
+            "{host:?}"
+        );
+        assert!(host.contains(&WindowCommand::Render), "{host:?}");
+        assert!(window.page().and_then(PreferencesPage::dialog).is_some());
+    }
+
+    #[test]
+    fn an_areas_request_with_a_window_title_drafts_a_rule_that_matches_the_title() {
+        let (mut window, mut host) = opened_on(SectionId::Session);
+        window.run(
+            vec![PageEffect::Areas(AreasRequest::CreateRule {
+                app: "firefox".to_owned(),
+                title: "Docs".to_owned(),
+            })],
+            &mut host,
+        );
+        let editor = window
+            .page()
+            .and_then(PreferencesPage::dialog)
+            .expect("editor");
+        assert!(
+            format!("{editor:?}").contains("Docs"),
+            "the editor carries the window title"
+        );
+    }
+
+    /// A page that counts how often the controller tells it to leave.
+    struct Spy(Rc<std::cell::Cell<u32>>);
+
+    impl PreferencesPage for Spy {
+        fn section(&self) -> SectionId {
+            SectionId::Rules
+        }
+        fn tree(&self) -> &crate::toolkit::component::Tree {
+            unreachable!("the controller tests never read the spy's tree")
+        }
+        fn handle_event(&mut self, _: &NodeId, _: Edit) -> Vec<PageEffect> {
+            Vec::new()
+        }
+        fn handle_escape(&mut self) -> Vec<PageEffect> {
+            Vec::new()
+        }
+        fn session_changed(&mut self) -> Vec<PageEffect> {
+            Vec::new()
+        }
+        fn leave(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    struct SpyPages(Rc<std::cell::Cell<u32>>);
+
+    impl PageOpener for SpyPages {
+        fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+            Ok(Box::new(Spy(Rc::clone(&self.0))))
+        }
+        fn set_localizer(&self, _: Rc<Localizer>) {}
+    }
+
+    fn spied() -> (
+        WindowController,
+        Vec<WindowCommand>,
+        Rc<std::cell::Cell<u32>>,
+    ) {
+        let left = Rc::new(std::cell::Cell::new(0));
+        let mut window = super::controller().with_pages(Box::new(SpyPages(Rc::clone(&left))));
+        let mut host = Vec::new();
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        (window, host, left)
+    }
+
+    #[test]
+    fn navigating_away_tells_the_page_it_is_left() {
+        let (mut window, mut host, left) = spied();
+        let opened = left.get();
+        window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+        assert_eq!(
+            left.get(),
+            opened + 1,
+            "the page that was shown leaves once"
+        );
+    }
+
+    #[test]
+    fn a_rebuild_without_in_place_retext_tells_the_page_it_is_left() {
+        let (mut window, mut host, left) = spied();
+        let before = left.get();
+        window.handle(
+            WindowInput::LanguageChanged(Rc::new(Localizer::with_locale("de"))),
+            &mut host,
+        );
+        assert_eq!(left.get(), before + 1);
+    }
+
+    #[test]
+    fn closing_the_window_tells_the_page_it_is_left_once() {
+        let (mut window, mut host, left) = spied();
+        let before = left.get();
+        window.handle(WindowInput::Closed, &mut host);
+        assert_eq!(left.get(), before + 1);
+        window.handle(WindowInput::Closed, &mut host);
+        assert_eq!(left.get(), before + 1, "no page is left to tell");
+    }
+
+    #[test]
+    fn the_header_tiling_switch_submits_the_change_whatever_page_is_shown() {
+        let (mut window, mut host) = opened_on(SectionId::About);
+        let switch = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("header")
+            .keyed("row", crate::preferences::edit::ControlId::Tiling.id());
+        window.handle(WindowInput::Edit(switch, Edit::Toggle(true)), &mut host);
+        assert_eq!(
+            host.first(),
+            Some(&WindowCommand::Submit(PreferencesChange::SetTilingEnabled(
+                true
+            )))
+        );
+    }
+
+    fn about_button(action: crate::preferences::pages::about::Action) -> NodeId {
+        let page = content().keyed("page", SectionId::About.id());
+        let mut window = controller();
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::About.id().to_owned()),
+            },
+            &mut host,
+        );
+        window
+            .page()
+            .expect("about")
+            .tree()
+            .nodes()
+            .find(|node| {
+                crate::preferences::pages::about::action_of(&page, &node.id) == Some(action)
+            })
+            .expect("the button")
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn refresh_and_report_copy_tell_their_outcome() {
+        use crate::preferences::pages::about::Action;
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(
+            WindowInput::Edit(about_button(Action::Refresh), Edit::Press),
+            &mut host,
+        );
+        assert!(
+            host.iter().any(|c| matches!(c, WindowCommand::Announce(_))),
+            "{host:?}"
+        );
+        let shows = |window: &WindowController, text: TextRef, level| {
+            window
+                .page()
+                .unwrap()
+                .tree()
+                .nodes()
+                .any(|node| node.text.as_ref() == Some(&text) && node.level == level)
+        };
+        assert!(shows(
+            &window,
+            TextRef::new(tessera_i18n::ids::UI_DEBUG_SNAPSHOT_MISSING),
+            Level::Failure
+        ));
+        host.clear();
+        window.handle(
+            WindowInput::Edit(about_button(Action::CopyReport), Edit::Press),
+            &mut host,
+        );
+        assert_eq!(host, vec![WindowCommand::About(Action::CopyReport)]);
+        host.clear();
+        window.handle(WindowInput::Copied(Ok(())), &mut host);
+        assert!(
+            host.contains(&WindowCommand::Announce(TextRef::new(
+                tessera_i18n::ids::UI_DEBUG_COPY_CONFIRMED
+            ))),
+            "{host:?}"
+        );
+        let copied = TextRef::new(tessera_i18n::ids::UI_DEBUG_COPY_CONFIRMED);
+        assert!(shows(&window, copied.clone(), Level::Success));
+        window.handle(
+            WindowInput::Edit(about_button(Action::CopyReport), Edit::Press),
+            &mut host,
+        );
+        window.handle(
+            WindowInput::Copied(Err("clipboard unavailable".into())),
+            &mut host,
+        );
+        let shows_failure = |window: &WindowController| {
+            window.page().unwrap().tree().nodes().any(|node| {
+            node.level == Level::Failure && matches!(&node.state, crate::toolkit::component::NodeState::Text(reason) if reason == "clipboard unavailable")
+        })
+        };
+        assert!(shows_failure(&window));
+        assert!(!shows(&window, copied, Level::Success));
+        window.handle(WindowInput::Closed, &mut host);
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::About.id().into()),
+            },
+            &mut host,
+        );
+        assert!(!shows_failure(&window));
+    }
+
+    #[test]
+    fn about_license_open_refusal_is_cleared_by_success() {
+        use crate::preferences::pages::about::Action;
+
+        let (mut window, mut host) = opened_on(SectionId::About);
+        window.handle(
+            WindowInput::SearchHit {
+                section: SectionId::About,
+                anchor: "about.license-view".into(),
+            },
+            &mut host,
+        );
+        let request = |action, window: &mut WindowController, host: &mut Vec<WindowCommand>| {
+            host.clear();
+            window.handle(WindowInput::Edit(about_button(action), Edit::Press), host);
+            let [WindowCommand::OpenPageTarget(id, target)] = host.as_slice() else {
+                panic!("license request did not ask for an outcome: {host:?}");
+            };
+            let expected = match action {
+                Action::ViewLicense => OpenTarget::Url("https://tesseratiling.app/license/".into()),
+                Action::ThirdPartyLicenses => OpenTarget::ThirdPartyLicenses,
+                _ => unreachable!(),
+            };
+            assert_eq!(target, &expected);
+            *id
+        };
+        let refusal = |window: &WindowController| {
+            window.page().unwrap().tree().nodes().any(|node| {
+                node.id.to_string().ends_with("/license/body/open-failure")
+                    && node.level == Level::Failure
+                    && node.text.as_ref().is_some_and(|text| {
+                        text.resolve(&window.localizer).contains("launcher refused")
+                    })
+            })
+        };
+        for action in [Action::ViewLicense, Action::ThirdPartyLicenses] {
+            let first = request(action, &mut window, &mut host);
+            window.handle(
+                WindowInput::PageTargetOpened(
+                    first,
+                    Err(OpenError::Io(std::io::Error::other("launcher refused"))),
+                ),
+                &mut host,
+            );
+            assert!(refusal(&window));
+            let retry = request(action, &mut window, &mut host);
+            window.handle(WindowInput::PageTargetOpened(retry, Ok(())), &mut host);
+            assert!(!refusal(&window));
+        }
+    }
+
+    #[test]
+    fn an_areas_move_expires_undo_without_reversing_the_move() {
+        use crate::preferences::{OpenWindowRow, OpenWindows, WindowPlacement, WorkspaceLayoutRow};
+        use tessera_core::layout::WindowId;
+
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.workspace_layout_rows = [0, 1]
+            .map(|workspace| WorkspaceLayoutRow {
+                workspace,
+                name: workspace.to_string(),
+                layout: model.selected_layout,
+            })
+            .to_vec();
+        let id = WindowId::new(10);
+        let record = OpenWindowRow {
+            identity: Default::default(),
+            app_name: None,
+            size: None,
+            app: "Firefox".into(),
+            instance: String::new(),
+            title: None,
+            placement: Some(WindowPlacement::new(id, 0)),
+            workspace: Some(0),
+        };
+        let other_id = WindowId::new(11);
+        let other = OpenWindowRow {
+            placement: Some(WindowPlacement::new(other_id, 0)),
+            ..record.clone()
+        };
+        let parent = content();
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let sent = Rc::clone(&changes);
+        let session = WindowSession::new(
+            Rc::clone(&localizer),
+            Rc::new(move |change| {
+                sent.borrow_mut().push(change);
+                Ok(())
+            }),
+            Rc::new(move || model.clone()),
+            NoticesState::new(window.clone(), parent.clone(), true, false),
+        )
+        .with_open_windows(Rc::new(move || {
+            OpenWindows::Listed(vec![record.clone(), other.clone()])
+        }));
+        let mut driver =
+            WindowController::sharing(session.shared_notices(), SessionTerms::default(), localizer)
+                .with_pages(Box::new(PageSet::<UnitProfile>::new(
+                    session, window, parent,
+                )));
+        let mut host = Vec::new();
+        driver.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        let page = driver.page().unwrap().tree().root().id.clone();
+        let move_to_area =
+            |driver: &mut WindowController, host: &mut Vec<WindowCommand>, id: &str| {
+                let move_control = page
+                    .child("windows")
+                    .keyed("row", id)
+                    .child("controls")
+                    .child("move");
+                let tree = driver.page().unwrap().tree();
+                let destination = tree
+                    .get(&move_control)
+                    .unwrap()
+                    .options
+                    .iter()
+                    .position(|option| option.key == "1")
+                    .unwrap();
+                host.clear();
+                driver.handle(
+                    WindowInput::Edit(move_control, Edit::Choice(destination)),
+                    host,
+                );
+                let change = host
+                    .iter()
+                    .find_map(|command| match command {
+                        WindowCommand::Submit(change) => Some(change.clone()),
+                        _ => None,
+                    })
+                    .expect("move submitted");
+                changes.borrow_mut().push(change.clone());
+                driver.handle(WindowInput::ChangeAnswered(change, Ok(())), host);
+            };
+        move_to_area(&mut driver, &mut host, "10");
+        let undo = page.keyed("toast", "moved").child("action");
+        let offers_undo =
+            |driver: &WindowController| driver.page().unwrap().tree().get(&undo).is_some();
+        assert!(offers_undo(&driver));
+        let armed = |host: &[WindowCommand]| {
+            host.iter()
+                .rev()
+                .find_map(|command| match command {
+                    WindowCommand::ArmTimer(id, after) => Some((*id, *after)),
+                    _ => None,
+                })
+                .expect("a move notice must arm its expiry timer")
+        };
+        let (timer, duration) = armed(&host);
+        let toast = driver.page_toast_id().unwrap();
+        driver.handle(WindowInput::PageToastHeld { toast, held: true }, &mut host);
+        driver.handle(WindowInput::Timer(timer), &mut host);
+        assert!(
+            offers_undo(&driver),
+            "the old timer cannot expire held Undo"
+        );
+
+        host.clear();
+        driver.handle(WindowInput::PageToastHeld { toast, held: false }, &mut host);
+        let (resumed, after) = armed(&host);
+        assert_ne!(resumed, timer);
+        assert_eq!(after, duration);
+        driver.handle(WindowInput::Timer(timer), &mut host);
+        assert!(offers_undo(&driver));
+        move_to_area(&mut driver, &mut host, "11");
+        let (replacement, _) = armed(&host);
+        assert_ne!(driver.page_toast_id(), Some(toast));
+        driver.handle(WindowInput::PageToastHeld { toast, held: true }, &mut host);
+        driver.handle(WindowInput::Timer(resumed), &mut host);
+        assert!(
+            offers_undo(&driver),
+            "an expired timer cannot hide its successor"
+        );
+        driver.handle(WindowInput::Timer(replacement), &mut host);
+        assert!(
+            !offers_undo(&driver),
+            "a stale hold cannot keep its successor alive"
+        );
+        assert_eq!(
+            *changes.borrow(),
+            [
+                PreferencesChange::MoveWindowToArea {
+                    window: id,
+                    area: 1
+                },
+                PreferencesChange::MoveWindowToArea {
+                    window: other_id,
+                    area: 1
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reopened_window_keeps_the_width_and_the_permissions_row_the_host_posted() {
+        let mut window = controller();
+        let mut host = Vec::new();
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.handle(WindowInput::Escape, &mut host);
+        window.handle(WindowInput::Width(2000), &mut host);
+        window.set_permission_listed(true, &mut host);
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        assert!(!window.shell().narrow());
+        assert!(window.shell().permission_row().is_some());
+        assert_eq!(window.shown(), OPENING_PAGE);
+    }
+}

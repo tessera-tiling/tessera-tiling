@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The tree every surface builds: nodes with a kind, a catalog text reference and an
+//! accessibility role. A node carries no text of its own.
+
+use std::collections::HashSet;
+
+use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_i18n::{FluentArgs, Localizer, Message};
+
+use super::app_glyph::AppGlyph;
+use super::id::{NodeId, Surface};
+use super::layout::{Align, LayoutSpec, SizeRule, TranslationTable, body_shown, shown};
+use super::names::{Color, ControlSize, DrawnText, Measure, Spacing};
+use crate::preferences::Margins;
+use crate::preferences::diagram::DiagramGeometry;
+use crate::preferences::navigation::SectionId;
+use crate::preview::{PreviewRect, SpacingStyle, main_pane_ratio_fraction};
+
+mod kinds;
+mod look;
+mod node;
+mod preview;
+mod text;
+mod tree;
+pub use kinds::*;
+pub use look::*;
+pub use node::*;
+pub use preview::*;
+pub use text::*;
+pub use tree::*;
+
+#[cfg(test)]
+mod tests {
+    use super::CardPosition;
+    use crate::toolkit::id::{NodeId, Surface};
+
+    /// A row is named by where it sits in the card that holds it, and by nothing else.
+    #[test]
+    fn a_row_is_only_first_middle_or_last_in_the_card_that_holds_it() {
+        let card = NodeId::root(Surface::Secondary);
+        let one = [card.child("a")];
+        let three = [card.child("a"), card.child("b"), card.child("c")];
+        assert_eq!(CardPosition::of(&one, &one[0]), Some(CardPosition::Only));
+        assert_eq!(
+            CardPosition::of(&three, &three[0]),
+            Some(CardPosition::First)
+        );
+        assert_eq!(
+            CardPosition::of(&three, &three[1]),
+            Some(CardPosition::Middle)
+        );
+        assert_eq!(
+            CardPosition::of(&three, &three[2]),
+            Some(CardPosition::Last)
+        );
+        assert_eq!(CardPosition::of(&three, &card.child("elsewhere")), None);
+        assert_eq!(CardPosition::Only.as_str(), "only");
+        assert_eq!(CardPosition::Last.as_str(), "last");
+    }
+}

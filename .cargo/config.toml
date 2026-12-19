@@ -1,0 +1,11 @@
+# Cargo does not resolve a crate release younger than 3 days.
+[registry]
+global-min-publish-age = "3 days"
+
+# Link the C runtime statically: the MSI ships no VC++ redistributable, so a dynamic
+# vcruntime140.dll import fails on a clean Windows with 0xC0000135.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

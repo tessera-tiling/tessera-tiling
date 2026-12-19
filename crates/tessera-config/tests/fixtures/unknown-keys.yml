@@ -1,0 +1,31 @@
+# A real-world document with macOS-only and Tessera-unsupported keys,
+# plus one layout key Tessera does not know. Every unsupported key must survive
+# a load/save cycle and be reported as a diagnostic.
+layouts:
+  - tall
+  - not-a-layout
+mod1:
+  - option
+  - shift
+mod2:
+  - option
+  - shift
+  - control
+cycle-layout:
+  mod: mod1
+  key: space
+window-max-count: 0
+window-resize-step: 5
+mouse-follows-focus: false
+enables-layout-hud: true
+hide-menu-bar-icon: true
+disable-padding-on-builtin-display: false
+future-unknown-key:
+  list:
+    - "a"
+    - 2
+    - 3.5
+    - true
+    - null
+  map:
+    inner: "value"

@@ -1,0 +1,57 @@
+# One profile per execution tier of the test architecture: `cargo nextest run --profile <tier> ...`.
+# The pinned version lives in mise.toml (`cargo:cargo-nextest`); 0.9.75 is the first release
+# with `default-filter`.
+#
+# A tier is a profile (what a run reports and retries) plus a selector (what it runs):
+#   tier1  --lib                                              (`kind(lib)` below)
+#   tier2  --all-targets -E 'binary(~contract)'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
+#   tier3  the default: no selector; Tier 4 stays out because its tests are `#[ignore]`d or
+#          in `test = false` targets, which a default run neither builds nor runs
+#   tier4  --run-ignored only -p <crate> --test 'smoke_*'  (the `smoke_*` binaries of the backend
+#          crates and tessera-app; each runs only inside its own live harness)
+# The selectors that name binaries are Cargo and command-line arguments, not `default-filter`:
+# nextest 0.9.152 rejects a `binary()` predicate that matches no built binary, in every
+# profile of this file, so a run scoped by `-p` to a crate without a `smoke_*` binary
+# could not start.
+nextest-version = "0.9.75"
+
+# Tier 3 (integration) is the default tier: every hermetic test, Tiers 1 to 3.
+[profile.default]
+# Hermetic tiers never retry: a flaky hermetic test is a bug, not a pass. Only tier4 overrides.
+retries = 0
+# Every profile inherits this: target/nextest/<profile>/junit.xml for CI. It keeps the output of
+# passing tests: `UNRUN:` lines (`tessera_backend_test_support::live_session`) bypass libtest's
+# capture, nextest drops the output of passing tests from its own report, and the CI summary
+# reads them back from here.
+[profile.default.junit]
+path = "junit.xml"
+store-success-output = true
+
+[profile.tier1]
+default-filter = "kind(lib)"
+
+[profile.tier2]
+inherits = "default"
+
+[profile.tier3]
+inherits = "default"
+
+# Tier 4: live and native smoke tests. Retries exist only here. A test that passes on a
+# retry is reported as flaky in the run and carries `<flakyFailure>` in the JUnit report,
+# so it never reads as a clean pass.
+[profile.tier4]
+retries = 2
+status-level = "retry"
+final-status-level = "flaky"
+# Live tests share one display, keyboard focus and pointer, and nextest runs each test in its
+# own process, so an in-process lock cannot keep two of them apart: they run one at a time.
+test-threads = 1
+
+# The same holds under every profile: a plain `cargo nextest run --test smoke_*` would otherwise
+# start the live tests side by side, and one test's pick click lands on another's window.
+[test-groups.live-desktop]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary(/^smoke_/)'
+test-group = 'live-desktop'

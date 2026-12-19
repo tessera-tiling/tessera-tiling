@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(unused_imports)]
+use std::time::Duration;
+use tessera_core::geometry::Rect;
+use tessera_ui::hud::HUD_CARD;
+use tessera_ui::toolkit::layout::Weight;
+use tessera_ui::toolkit::names::ColorScheme;
+use tessera_ui::toolkit::names::DefaultThemePalette;
+use tessera_ui::toolkit::paint::PointF;
+use tessera_ui::toolkit::paint::RectF;
+use tessera_ui::toolkit::paint::Rgba;
+use tessera_ui::toolkit::paint::VectorPainter;
+use tessera_ui::*;
+
+#[derive(Default)]
+struct FakeLayer {
+    shown: Vec<Rect>,
+    presentations: Vec<(f64, f64)>,
+    hidden: usize,
+    destroyed: usize,
+}
+
+impl HudWindowLayer for FakeLayer {
+    fn show_at(&mut self, bounds: Rect) {
+        self.shown.push(bounds);
+    }
+
+    fn set_presentation(&mut self, opacity: f64, scale: f64) {
+        self.presentations.push((opacity, scale));
+    }
+
+    fn hide(&mut self) {
+        self.hidden += 1;
+    }
+
+    fn destroy(&mut self) {
+        self.destroyed += 1;
+    }
+}
+
+#[derive(Default)]
+struct RecordingPainter {
+    fills: usize,
+}
+
+impl VectorPainter for RecordingPainter {
+    fn save(&mut self) {}
+    fn restore(&mut self) {}
+    fn translate(&mut self, _dx: f64, _dy: f64) {}
+    fn scale(&mut self, _sx: f64, _sy: f64) {}
+    fn fill_rounded_rect(&mut self, _rect: RectF, _radius: f64, _color: Rgba) {
+        self.fills += 1;
+    }
+    fn stroke_rounded_rect(
+        &mut self,
+        _rect: RectF,
+        _radius: f64,
+        _color: Rgba,
+        _width: f64,
+        _dash: Option<(f64, f64)>,
+    ) {
+    }
+    fn stroke_polyline(&mut self, _points: &[PointF], _color: Rgba, _width: f64, _caps: bool) {}
+    fn fill_polygon(&mut self, _points: &[PointF], _color: Rgba) {}
+    fn draw_centered_text(
+        &mut self,
+        _rect: RectF,
+        _text: &str,
+        _size: f64,
+        _weight: Weight,
+        _color: Rgba,
+    ) {
+    }
+}
+
+#[test]
+fn timeline_fades_in_holds_and_hides() {
+    let mut timeline = HudTimeline::new(HUD_CARD, Duration::from_millis(500));
+    assert!(!timeline.is_visible());
+    assert_eq!(timeline.opacity(), 0.0);
+
+    timeline.trigger();
+    assert!(timeline.is_visible());
+    assert_eq!(timeline.opacity(), 0.0);
+
+    let mid = timeline.advance(Duration::from_millis(80));
+    assert!(matches!(mid.phase, HudPhase::FadingIn { .. }));
+    assert!(mid.opacity > 0.5 && mid.opacity < 1.0);
+    assert!(mid.scale > 0.96 && mid.scale < 1.0);
+    assert!(mid.changed);
+
+    let settled = timeline.advance(Duration::from_millis(80));
+    assert_eq!(
+        settled.phase,
+        HudPhase::Visible {
+            elapsed: Duration::ZERO
+        }
+    );
+    assert_eq!(settled.opacity, 1.0);
+    assert_eq!(settled.scale, 1.0);
+
+    let still_visible = timeline.advance(Duration::from_millis(300));
+    assert!(still_visible.visible);
+
+    let done = timeline.advance(Duration::from_millis(200));
+    assert_eq!(done.phase, HudPhase::Hidden);
+    assert!(!done.visible);
+    assert_eq!(done.opacity, 0.0);
+}
+
+#[test]
+fn reduced_motion_skips_fade_in_and_destroy_is_terminal() {
+    let mut timeline =
+        HudTimeline::new(HUD_CARD, Duration::from_millis(200)).with_reduced_motion(true);
+    timeline.trigger();
+    assert_eq!(
+        timeline.phase(),
+        HudPhase::Visible {
+            elapsed: Duration::ZERO
+        }
+    );
+    assert_eq!(timeline.opacity(), 1.0);
+    assert_eq!(timeline.scale(), 1.0);
+
+    let mut layer = FakeLayer::default();
+    let bounds = Rect::new(10, 20, 200, 80).expect("non-zero rect");
+    timeline.sync_layer(&mut layer, bounds);
+    assert_eq!(layer.shown, vec![bounds]);
+    assert_eq!(layer.presentations, vec![(1.0, 1.0)]);
+
+    timeline.destroy();
+    timeline.trigger();
+    assert_eq!(timeline.phase(), HudPhase::Destroyed);
+    timeline.sync_layer(&mut layer, bounds);
+    assert_eq!(layer.destroyed, 1);
+}
+
+#[test]
+fn paint_delegates_to_paint_hud_card() {
+    let timeline = HudTimeline::new(HUD_CARD, Duration::from_millis(200));
+    let mut painter = RecordingPainter::default();
+    timeline.paint(
+        &mut painter,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 240.0,
+            height: 90.0,
+        },
+        &DefaultThemePalette,
+        ColorScheme::Dark,
+    );
+    assert_eq!(painter.fills, 1);
+}

@@ -1,0 +1,525 @@
+# ==============================================================================
+# Tessera Configuration Example
+# ==============================================================================
+# This file provides a complete, documented default configuration for Tessera,
+# the tiling window manager companion for XFCE on X11 (cooperating with Xfwm4).
+#
+# To use this configuration, copy this file to:
+#   ~/.config/tessera/tessera.yml
+# (or $XDG_CONFIG_HOME/tessera/tessera.yml)
+#
+# To reload the configuration without restarting the session:
+#   systemctl --user reload tessera
+# or:
+#   tessera service reload
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Core Tiling Settings
+# ------------------------------------------------------------------------------
+
+# Maximum number of windows to tile per workspace; 0 means unlimited.
+window-max-count: 0
+
+# Whether automatic window tiling management is active.
+tiling-enabled: true
+
+# Ordered list of layout algorithm keys cycled through by the user.
+# Built-in layouts: tall, tall-right, wide, two-pane, two-pane-right, 3column-left,
+# middle-wide, 3column-right, 4column-left, 4column-right, maximized, column,
+# row, floating, widescreen-tall, widescreen-tall-right, bsp, grid, centered,
+# adaptive-columns.
+# Custom layouts placed in ~/.config/tessera/layouts/<name>.js can also be listed here.
+layouts:
+  - tall
+  - wide
+  - maximized
+  - column
+
+# Whether tiled windows maintain outer margin spacing between them.
+window-margins: false
+
+# Whether window margins only apply when more than one window is visible.
+smart-window-margins: false
+
+# Gap between tiled windows in pixels when window-margins is enabled.
+window-margin-size: 0
+
+# Minimum width for tiled windows in pixels; 0 disables the limit.
+window-minimum-width: 0
+
+# Minimum height for tiled windows in pixels; 0 disables the limit.
+window-minimum-height: 0
+
+# Applications or window title patterns that float instead of tiling.
+# Can be specified as bare application class strings or detailed objects.
+# Example:
+# floating:
+#   - org.gnome.Calculator
+#   - id: org.mozilla.firefox
+#     window-titles:
+#       - "Library"
+#       - "About Mozilla Firefox"
+floating: []
+
+# Whether the floating rules list acts as a blacklist (true) or whitelist (false).
+floating-is-blacklist: true
+
+# Whether windows smaller than small-window-size float automatically. The size
+# judged is the one a window has on its own, never the tile Tessera gave it.
+float-small-windows: true
+
+# Size threshold in pixels for float-small-windows; 0 reads as the default 500.
+small-window-size: 500
+
+# Padding in pixels between the top screen edge and the tiling area.
+screen-padding-top: 0
+
+# Padding in pixels between the right screen edge and the tiling area.
+screen-padding-right: 0
+
+# Padding in pixels between the bottom screen edge and the tiling area.
+screen-padding-bottom: 0
+
+# Padding in pixels between the left screen edge and the tiling area.
+screen-padding-left: 0
+
+# ------------------------------------------------------------------------------
+# Preferences
+# ------------------------------------------------------------------------------
+
+# Percentage step for keyboard window resize operations in 1..=100.
+window-resize-step: 5.0
+
+# Whether the mouse cursor moves to the center of the newly focused window.
+mouse-follows-focus: false
+
+# Whether moving the mouse over a window shifts active focus to it.
+focus-follows-mouse: false
+
+# Whether dragging a window onto another swaps their positions in the layout.
+mouse-swaps-windows: true
+
+# Whether dragging window borders resizes tiled window panes.
+mouse-resizes-windows: true
+
+# Whether the layout HUD overlay appears when cycling or selecting layouts.
+enables-layout-hud: true
+
+# Whether the layout HUD overlay appears when switching workspaces.
+enables-layout-hud-on-space-change: true
+
+# Whether the layout HUD overlay shows the count of managed windows.
+enables-window-count-hud: false
+
+# Whether verbose layout geometry information is logged.
+debug-layout-info: false
+
+# Whether last-used layout assignments per output are restored at startup.
+restore-layouts-on-launch: true
+
+# Whether a layout is suggested, never applied, for an output whose shape suits one.
+layout-suggestions: true
+
+# Layout key in use (for example wide), saved when a layout is selected so the next start resumes on it without reordering the layouts cycle; empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is and leaves the cycle untouched; a key this build does not know is reported, kept in the file and starts on the first layout of the cycle; a value that is not text is reported, kept, and read as empty.
+# active-layout: wide
+
+# Whether newly opened windows are inserted into the main pane.
+new-windows-to-main: false
+
+# Whether workspace focus follows windows sent to another workspace.
+follow-space-thrown-windows: true
+
+# Whether focus follows a window moved to another monitor.
+follow-monitor-thrown-windows: false
+
+# Whether screen padding is skipped on the internal laptop screen.
+disable-padding-on-builtin-display: false
+
+# Whether the StatusNotifier / system tray icon is hidden.
+hide-menu-bar-icon: false
+
+# Whether panels, struts, and docks are ignored during tiling calculation.
+ignore-menu-bar: false
+
+# Interface language: auto follows TESSERA_LANG, then the system's preferred
+# languages. A shipped locale (en, pt-BR, es, fr, de, it, ru, zh-CN, ja, ko)
+# outranks the system locale; TESSERA_LANG still wins. An unknown value is
+# reported, kept, and read as auto.
+language: auto
+
+# Notification mechanism for user feedback (system or hud).
+notification-style: system
+
+# Look of the interface: auto lets the session choose the best available
+# provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or
+# name a provider. TESSERA_UI overrides it; unknown or unavailable values are
+# reported and read as auto. Applied at the next start.
+# Supported options: auto, gtk, adwaita, qt, appkit, win32.
+ui-style: auto
+
+# Window-manager title bars and borders: keep them on every window, or hide them on tiled windows (floating windows keep theirs).
+# Supported options: keep, hide-tiled. Windows that draw their own title bar
+# (client-side decorations), fullscreen and shaped windows keep theirs; without
+# a border the window manager shows no focus, and Alt+drag and the keyboard
+# shortcuts still move and resize windows.
+window-decorations: keep
+
+# Action taken when tiled windows exceed maximum layout capacity.
+# Supported options: move-to-output, float, shrink-neighbors, minimize.
+overflow-policy: move-to-output
+
+# Whether a HUD alert is displayed when the overflow policy triggers.
+overflow-hud-warning: false
+
+# How long the HUD stays on screen, in milliseconds.
+# 600..=5000; an out-of-range value is reported and read as 1200.
+hud-duration-ms: 1200
+# Widest share of the area, in percent, a lone window takes in the centered
+# layout. 30..=100; an out-of-range value is reported and read as 60.
+centered-max-width-percent: 60
+# Narrowest column, in millimetres, the adaptive-columns layout makes.
+# 150..=800; an out-of-range value is reported and read as 300.
+adaptive-column-min-width-mm: 300
+
+# Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.
+mcp-enabled: false
+
+# What an MCP agent may do: read-only inspects windows; control may also move, focus, float and stick them.
+# Supported options: read-only, control.
+mcp-mode: read-only
+
+# MCP tool names to expose; empty means every tool the mode allows. Never enables a tool the mode forbids.
+mcp-allowed-tools: []
+
+# ------------------------------------------------------------------------------
+# Per-Output Layouts
+# ------------------------------------------------------------------------------
+
+# Map of output connector names to layout keys for persistent assignments.
+# The connector names are the RandR names reported by the X server (e.g. HDMI-1, DP-2).
+# tessera-output-layouts:
+#   DP-2: wide
+
+# ------------------------------------------------------------------------------
+# Modifier Groups (Keyboard Shortcuts)
+# ------------------------------------------------------------------------------
+
+# Modifier keys assigned to the primary mod1 chord group.
+# Supported modifiers: option (alt), shift, control (ctrl), command (super).
+mod1:
+  - option
+  - shift
+
+# Modifier keys assigned to the secondary mod2 chord group.
+mod2:
+  - option
+  - shift
+  - control
+
+# Modifier keys assigned to the tertiary mod3 chord group.
+# mod3:
+#   - control
+#   - option
+
+# Modifier keys assigned to the quaternary mod4 chord group.
+# mod4:
+#   - command
+
+# ------------------------------------------------------------------------------
+# Default Command Bindings
+# ------------------------------------------------------------------------------
+
+# Cycle forward to the next configured layout algorithm.
+cycle-layout:
+  mod: mod1
+  key: space
+
+# Cycle backward to the previous configured layout algorithm.
+cycle-layout-backward:
+  mod: mod2
+  key: space
+
+# Switch directly to the tall layout.
+select-tall-layout:
+  mod: mod1
+  key: a
+
+# Switch directly to the wide layout.
+select-wide-layout:
+  mod: mod1
+  key: s
+
+# Switch directly to the maximized layout.
+select-maximized-layout:
+  mod: mod1
+  key: d
+
+# Switch directly to the column layout.
+select-column-layout:
+  mod: mod1
+  key: f
+
+# Move focus to the counter-clockwise screen.
+focus-screen-ccw:
+  mod: mod1
+  key: p
+
+# Move focus to the clockwise screen.
+focus-screen-cw:
+  mod: mod1
+  key: "n"
+
+# Decrease the ratio of the primary layout pane.
+shrink-main:
+  mod: mod1
+  key: h
+
+# Increase the ratio of the primary layout pane.
+expand-main:
+  mod: mod1
+  key: l
+
+# Increase the number of windows placed in the main pane.
+increase-main:
+  mod: mod1
+  key: ","
+
+# Decrease the number of windows placed in the main pane.
+decrease-main:
+  mod: mod1
+  key: "."
+
+# Cycle window focus counter-clockwise within the workspace.
+focus-ccw:
+  mod: mod1
+  key: j
+
+# Cycle window focus clockwise within the workspace.
+focus-cw:
+  mod: mod1
+  key: k
+
+# Focus the window located in the main pane.
+focus-main:
+  mod: mod1
+  key: m
+
+# Move active window to the counter-clockwise screen.
+swap-screen-ccw:
+  mod: mod2
+  key: h
+
+# Move active window to the clockwise screen.
+swap-screen-cw:
+  mod: mod2
+  key: l
+
+# Swap active window with counter-clockwise neighbor.
+swap-ccw:
+  mod: mod2
+  key: j
+
+# Swap active window with clockwise neighbor.
+swap-cw:
+  mod: mod2
+  key: k
+
+# Promote active window into the main layout pane.
+swap-main:
+  mod: mod1
+  key: enter
+
+# Send active window to the previous workspace.
+throw-space-left:
+  mod: mod2
+  key: b
+
+# Send active window to the next workspace.
+throw-space-right:
+  mod: mod2
+  key: f
+
+# Toggle floating state of the active window.
+toggle-float:
+  mod: mod1
+  key: t
+
+# Toggle active tiling management on or off.
+toggle-tiling:
+  mod: mod2
+  key: t
+
+# Trigger the HUD to display the current layout.
+display-current-layout:
+  mod: mod1
+  key: i
+
+# Re-query windows and re-evaluate layout geometry.
+reevaluate-windows:
+  mod: mod1
+  key: z
+
+# Toggle the focus-follows-mouse preference.
+toggle-focus-follows-mouse:
+  mod: mod2
+  key: x
+
+# Relaunch the background controller daemon process.
+relaunch-controller:
+  mod: mod2
+  key: z
+
+# ------------------------------------------------------------------------------
+# Screen Numbered Bindings (1..5)
+# ------------------------------------------------------------------------------
+
+# Focus screen index 1.
+focus-screen-1:
+  mod: mod1
+  key: w
+
+# Focus screen index 2.
+focus-screen-2:
+  mod: mod1
+  key: e
+
+# Focus screen index 3.
+focus-screen-3:
+  mod: mod1
+  key: r
+
+# Focus screen index 4.
+focus-screen-4:
+  mod: mod1
+  key: q
+
+# Focus screen index 5.
+focus-screen-5:
+  mod: mod1
+  key: g
+
+# Send active window to screen index 1.
+throw-screen-1:
+  mod: mod2
+  key: w
+
+# Send active window to screen index 2.
+throw-screen-2:
+  mod: mod2
+  key: e
+
+# Send active window to screen index 3.
+throw-screen-3:
+  mod: mod2
+  key: "y"
+
+# Send active window to screen index 4.
+throw-screen-4:
+  mod: mod2
+  key: q
+
+# Send active window to screen index 5.
+throw-screen-5:
+  mod: mod2
+  key: g
+
+# ------------------------------------------------------------------------------
+# Numbered Screen Swap Bindings (1..5, disabled by default)
+#
+# The numbered swap family has no upstream chord. Set a binding to move the
+# active window to a specific screen by index, for example:
+#   swap-screen-2: {mod: mod2, key: 2}
+# ------------------------------------------------------------------------------
+
+# Move active window to screen index 1; disabled by default.
+swap-screen-1: false
+
+# Move active window to screen index 2; disabled by default.
+swap-screen-2: false
+
+# Move active window to screen index 3; disabled by default.
+swap-screen-3: false
+
+# Move active window to screen index 4; disabled by default.
+swap-screen-4: false
+
+# Move active window to screen index 5; disabled by default.
+swap-screen-5: false
+
+# ------------------------------------------------------------------------------
+# Workspace Numbered Bindings (1..10)
+# ------------------------------------------------------------------------------
+
+# Send active window to workspace 1.
+throw-space-1:
+  mod: mod2
+  key: "1"
+
+# Send active window to workspace 2.
+throw-space-2:
+  mod: mod2
+  key: "2"
+
+# Send active window to workspace 3.
+throw-space-3:
+  mod: mod2
+  key: "3"
+
+# Send active window to workspace 4.
+throw-space-4:
+  mod: mod2
+  key: "4"
+
+# Send active window to workspace 5.
+throw-space-5:
+  mod: mod2
+  key: "5"
+
+# Send active window to workspace 6.
+throw-space-6:
+  mod: mod2
+  key: "6"
+
+# Send active window to workspace 7.
+throw-space-7:
+  mod: mod2
+  key: "7"
+
+# Send active window to workspace 8.
+throw-space-8:
+  mod: mod2
+  key: "8"
+
+# Send active window to workspace 9.
+throw-space-9:
+  mod: mod2
+  key: "9"
+
+# Send active window to workspace 10.
+throw-space-10:
+  mod: mod2
+  key: "0"
+
+# ------------------------------------------------------------------------------
+# Tiling Activation Shortcuts (Disabled by default)
+# ------------------------------------------------------------------------------
+
+# Explicitly enable tiling management; disabled by default.
+enable-tiling: false
+
+# Explicitly disable tiling management; disabled by default.
+disable-tiling: false
+
+# Remember a selected layout for each global workspace. On by default; false
+# keeps one layout for every workspace and leaves tessera-workspace-layouts
+# untouched.
+per-workspace-layouts: true
+
+# Optional saved layout (and main pane ratio/count) by workspace index. A value
+# is a layout key, or a mapping such as {layout: tall, main-pane-ratio: 0.6,
+# main-pane-count: 2}. Quote the index keys ("1": tall).
+# tessera-workspace-layouts: {}
+
+# Optional rules assigning new windows by class or title to a workspace.
+# workspace-assignments: []

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A change of the system accent repaints what is open: the provider binds the platform
+//! notification behind the core port ([`crate::system_appearance`]), the core re-resolves the
+//! accent in force, and the colour read back from the realized previews must be that accent.
+//! A model holding the new colour while a widget still paints the old one fails here.
+
+use std::rc::Rc;
+
+use crate::accent::{AccentPart, AccentUptake, accent_in_force, system_accent_answers};
+use crate::system_appearance::{SystemAppearanceSource, follow_system_appearance};
+use crate::toolkit::native_exceptions::ACCENT_SYSTEM_CEILING;
+use crate::toolkit::profile::Profile;
+
+/// The open Preferences window of a provider, with its layout previews.
+pub trait RealizedAccent {
+    /// Opens the window on the page that shows the layout previews. The core already follows the
+    /// platform appearance the test stands in for.
+    fn open(&mut self);
+    /// Runs the native work queued after a change, so a repaint lands.
+    fn settle(&mut self);
+    /// Whether the window shows the dark scheme.
+    fn dark(&self) -> bool;
+    /// Whether a realized preview paints `rgb`, read back from the native widget (its pixels or
+    /// the native colour it was handed), never from the model.
+    fn preview_paints(&self, rgb: [u8; 3]) -> bool;
+    /// The accent colour one open node showing `part` paints, read back from the native control
+    /// (the tint, CSS colour or palette role it was handed), never from the model; `None` when
+    /// the provider leaves `part` to the system accent or shows no such node.
+    fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]>;
+    /// Closes the window.
+    fn close(&mut self);
+}
+
+/// A custom accent no platform ships, so a part that keeps the system accent cannot match it.
+const SYNTHETIC_ACCENT: [u8; 3] = [0xb0, 0x3a, 0x8c];
+
+/// Opens `surface` following `source` (a platform appearance the test controls), then changes
+/// the platform accent: the realized previews paint the accent in force before and after, and
+/// no longer the first one. Then a custom accent is chosen: one node of every part `P` answers
+/// tinted paints it.
+pub fn assert_accent_refresh_conforms<P: Profile>(
+    surface: &mut impl RealizedAccent,
+    source: Rc<dyn SystemAppearanceSource>,
+    change: impl FnOnce(),
+) {
+    crate::plugin::notify_accent(None);
+    follow_system_appearance(source);
+    surface.open();
+    surface.settle();
+    let before = accent_in_force(surface.dark()).expect("the platform names an accent");
+    assert!(
+        surface.preview_paints(before),
+        "accent conformance: the open previews do not paint the accent in force {before:?}"
+    );
+    change();
+    surface.settle();
+    let after = accent_in_force(surface.dark()).expect("the platform names an accent");
+    assert_ne!(
+        before, after,
+        "accent conformance: the change must move the accent"
+    );
+    assert!(
+        surface.preview_paints(after),
+        "accent conformance: the open previews did not repaint in the new accent {after:?}"
+    );
+    assert!(
+        !surface.preview_paints(before),
+        "accent conformance: a preview still paints the old accent {before:?}"
+    );
+    crate::plugin::notify_accent(Some(SYNTHETIC_ACCENT));
+    surface.settle();
+    let custom = accent_in_force(surface.dark()).expect("the user accent is in force");
+    assert_tinted_parts_paint::<P>(surface, custom);
+    crate::plugin::notify_accent(None);
+    surface.close();
+}
+
+fn assert_tinted_parts_paint<P: Profile>(surface: &impl RealizedAccent, accent: [u8; 3]) {
+    use strum::IntoEnumIterator;
+    for part in AccentPart::iter().filter(|part| P::accent_uptake(*part) == AccentUptake::Tinted) {
+        assert_eq!(
+            surface.part_accent(part),
+            Some(accent),
+            "accent conformance: {part:?} is answered tinted but does not paint the accent in force"
+        );
+    }
+}
+
+/// Panics when `P` leaves more accent-bearing parts to the system accent than the ceiling of
+/// `provider` allows.
+pub fn assert_accent_ceiling<P: Profile>(provider: &str) {
+    let ceiling = ACCENT_SYSTEM_CEILING
+        .iter()
+        .find(|(name, _)| *name == provider)
+        .map(|(_, ceiling)| *ceiling)
+        .unwrap_or_else(|| panic!("{provider} has no accent ceiling"));
+    let answers = system_accent_answers::<P>();
+    assert!(
+        answers <= ceiling,
+        "{provider}: {answers} parts keep the system accent, past its ceiling {ceiling}"
+    );
+}

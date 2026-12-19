@@ -1,0 +1,30 @@
+# .github/scripts
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+Helper scripts for pre-commit hooks, architecture-boundary lints and third-party license generation. The scoped hook scripts are referenced from `.pre-commit-config.yaml` at the repository root.
+
+## Key Files
+| File | Description |
+|---|---|
+| `pre-commit-clippy-scoped.sh` | Runs `cargo clippy -- -D warnings` only for crates with staged changes (`crates/<name>/...` maps to `-p <name>`); a staged root `Cargo.toml` or `Cargo.lock` runs the full workspace |
+| `pre-commit-test-scoped.sh` | Runs `cargo nextest run --profile tier3` for the staged crates, or the whole workspace when `Cargo.toml` or `Cargo.lock` is staged |
+| `tessera_lints.py` | Architecture lints over `crates/`: R1 no `Result<_, String>` in production `src`, R2 platform `cfg` allowlist, R3 environment reads only through the `tessera-app` platform seam or a toolkit's own variables |
+| `mutants_ratchet.py` | `check` or `update` of the missed-mutant ratchet `.cargo/mutants-missed.txt` from the `missed.txt`/`timeout.txt` of a `cargo mutants` run |
+| `spdx-headers.py` | Adds the missing SPDX licence line to every public source file (GPL-2.0-or-later in the GNOME extension and KWin script, GPL-3.0-or-later elsewhere; skips `pro/` and the vendored Windows bindings), or lists them with `--check` |
+| `third-party-licenses.sh` | Regenerates `THIRD_PARTY_LICENSES.txt` with the pinned `cargo-about` (0.9.3), or verifies it with `--check` |
+
+## For AI Agents
+
+### Working In This Directory
+- `tessera_lints.py` encodes the repository rules from the root `AGENTS.md`. Its exception tables (`R1_BASELINE_EXEMPT`, `R2_RECORDED_EXCEPTIONS`, `R3_TOOLKIT_OWN_ENV`) must match the crate charters; an R2 exception needs its reason recorded in the crate's `AGENTS.md`.
+- The scoped scripts map directory names to package names, so crate directory and package name must stay equal.
+
+### Testing Requirements
+`python3 .github/scripts/tessera_lints.py` prints `checked R1/R2/R3: N violations`. `.github/scripts/third-party-licenses.sh --check` verifies the license file.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

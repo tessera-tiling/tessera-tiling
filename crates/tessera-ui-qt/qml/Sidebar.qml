@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The sections of the window, grouped as the other providers group them, under the search field
+// (its answers float over the page in a popup; the sections stay in view while the reader types).
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+
+Rectangle {
+    id: root
+
+    implicitWidth: Translation.measureSidebarWidth
+    Layout.preferredWidth: implicitWidth
+    Layout.minimumWidth: implicitWidth
+    Layout.maximumWidth: implicitWidth
+    color: Ui.sidebarBackground
+
+    // The accent colour of the theme: the open section's border is drawn with it.
+    readonly property color accent: Kirigami.Theme.highlightColor
+
+    // The section the page shows.
+    property int current: 0
+
+    // The reader chose `section`; `anchor` is empty for a plain section.
+    signal opened(int section, string anchor)
+
+    readonly property alias sections: sections
+
+    // The search field at the top of the sidebar (the compact window has no sidebar and no
+    // search, as in the prototype).
+    readonly property alias searchField: field
+
+    // Whether the field holds something to look for.
+    readonly property bool searching: results.searchHasQuery
+
+    // Lists the sections again (the window was rebuilt).
+    function reload() {
+        const current = list.currentIndex;
+        sections.load();
+        list.currentIndex = current;
+        field.Accessible.name = Ui.tr("ui-nav-search-label");
+    }
+
+    // Closes the popup of answers (the window opened a page).
+    function dismissSearch() {
+        resultsPopup.close();
+    }
+
+    // Puts the keyboard on the row at `position`: the list is the focus stop, the row its current one.
+    function focusRow(position) {
+        list.currentIndex = position;
+        list.forceActiveFocus();
+    }
+
+    // Opens the answer the arrows stopped on, or the first one.
+    function openAnswer() {
+        if (!searching || results.count === 0) {
+            return;
+        }
+        if (resultList.currentIndex < 0) {
+            resultList.currentIndex = 0;
+        }
+        resultList.currentItem.clicked();
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: Translation.spacingTight
+
+    SectionsModel {
+        id: sections
+    }
+
+    SectionsModel {
+        id: results
+    }
+
+    Item {
+        id: searchHome
+
+        objectName: "search-home"
+        Layout.fillWidth: true
+        Layout.margins: Translation.measureSidebarInset
+        implicitHeight: Translation.measureSearchHeight
+
+        Item {
+            id: searchBox
+
+            objectName: "search-box"
+            anchors.fill: parent
+            implicitHeight: Translation.measureSearchHeight
+
+                Kirigami.SearchField {
+                    id: field
+
+                    objectName: "search"
+                    anchors.fill: parent
+                    placeholderText: (Bus.revision, sections.searchPlaceholder())
+                    // `accepted` is Enter (it opens an answer), not a pause in typing.
+                    autoAccept: false
+                    Accessible.name: Ui.tr("ui-nav-search-label")
+                    Component.onCompleted: Accessible.name = Ui.tr("ui-nav-search-label")
+                    // Box: the surface fill and a hairline, the accent border while it has focus.
+                    background: Rectangle {
+                        radius: Translation.measureSearchRadius
+                        color: Ui.surfaceBackground
+                        border.width: Translation.measureHairline
+                        border.color: field.activeFocus ? root.accent : Ui.borderColor
+                    }
+                    font.pointSize: Translation.fontPointSizeBody
+                    placeholderTextColor: Ui.mutedText
+                    leftPadding: Translation.spacingComfortable + Translation.measureNavIconSize + Translation.spacingRelated
+                    // The key cap sits inside the field: the text stops before it.
+                    rightPadding: hint.width + 2 * Translation.spacingComfortable
+                    // The theme's own magnifier goes with the background this field replaces, so the field draws its own.
+                    Kirigami.Icon {
+                        objectName: "search-icon"
+                        anchors.left: parent.left
+                        anchors.leftMargin: Translation.spacingComfortable
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: Ui.symbol("search")
+                        color: Ui.mutedText
+                        isMask: true
+                        implicitWidth: Translation.measureNavIconSize
+                        implicitHeight: Translation.measureNavIconSize
+                    }
+                onTextChanged: {
+                    results.search(text);
+                    if (results.searchHasQuery) {
+                        resultList.currentIndex = -1;
+                        resultsPopup.open();
+                    } else {
+                        resultsPopup.close();
+                    }
+                }
+                // A press outside closed the popup: coming back to the field shows it again.
+                onActiveFocusChanged: {
+                    if (activeFocus && root.searching) {
+                        resultsPopup.open();
+                    }
+                }
+                onAccepted: root.openAnswer()
+                // The core answers: a typed query is cleared (it says what the field then shows),
+                // otherwise the Escape goes on and the window closes.
+                Keys.onEscapePressed: {
+                    if (results.escape())
+                        text = results.searchText();
+                    else
+                        QQC2.ApplicationWindow.window.close();
+                }
+                Keys.onDownPressed: {
+                    if (results.count > 0) {
+                        resultList.currentIndex = Math.min(resultList.currentIndex + 1, results.count - 1);
+                    }
+                }
+                Keys.onUpPressed: {
+                    if (results.count > 0) {
+                        resultList.currentIndex = Math.max(resultList.currentIndex - 1, 0);
+                    }
+                }
+
+                // The shortcut key hint stays visible inside the search field.
+                QQC2.Label {
+                    id: hint
+
+                    objectName: "search-hint"
+                    anchors.right: parent.right
+                    anchors.rightMargin: Translation.spacingComfortable
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Ui.tr("ui-nav-search-shortcut")
+                    color: Ui.mutedText
+                    font.pointSize: Translation.fontPointSizeKey
+                    leftPadding: Translation.measureKeyHintInlineInset
+                    rightPadding: Translation.measureKeyHintInlineInset
+                    topPadding: Translation.measureKeyHintBlockInset
+                    bottomPadding: Translation.measureKeyHintBlockInset
+                    Accessible.ignored: true
+                    background: Rectangle {
+                        radius: Translation.measureKeyHintRadius
+                        color: "transparent"
+                        border.width: Translation.measureCardBorder
+                        border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHint)
+                    }
+                }
+            }
+        }
+    }
+
+    // The answers, in a box that floats under the field: it moves neither the sidebar nor the
+    // page. At most eight answers (the shared search stops there); none says so in one paragraph.
+    QQC2.Popup {
+        id: resultsPopup
+
+        objectName: "search-popup"
+        parent: field
+        y: field.height + Translation.spacingBand
+        // A little wider than the field; the compact window has no room to the right.
+        width: Math.min(field.width + Translation.measureSearchPopupExtra, root.Window.width - field.mapToItem(null, Translation.measureOrigin, Translation.measureOrigin).x - Translation.spacingTight)
+        padding: Translation.spacingBand
+        focus: false
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+
+        contentItem: ColumnLayout {
+            spacing: Translation.spacingNone
+
+            // How many answers: said to a screen reader, never drawn. Zero height keeps it in the accessibility tree.
+            QQC2.Label {
+                objectName: "search-count"
+                visible: results.count > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: 0
+                Layout.maximumHeight: 0
+                opacity: 0
+                text: TextCatalog.searchCountText(results.count)
+                Accessible.role: Accessible.StatusBar
+                Accessible.name: text
+            }
+
+            QQC2.Label {
+                objectName: "no-results"
+                visible: results.count === 0
+                Layout.fillWidth: true
+                text: Ui.tr("ui-nav-search-no-results")
+                wrapMode: Text.Wrap
+                color: Ui.mutedText
+                font: Kirigami.Theme.smallFont
+                padding: Translation.measureNoMatchLineInset
+                Accessible.role: Accessible.StatusBar
+            }
+
+            QQC2.Label {
+                objectName: "no-results-hint"
+                visible: results.count === 0
+                Layout.fillWidth: true
+                text: Ui.tr("ui-nav-search-no-results-hint")
+                wrapMode: Text.Wrap
+                color: Ui.mutedText
+                font: Kirigami.Theme.smallFont
+                padding: Translation.measureNoMatchLineInset
+                Accessible.role: Accessible.StatusBar
+            }
+
+            ListView {
+                id: resultList
+
+                objectName: "search-results"
+                visible: results.count > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: contentHeight
+                spacing: Translation.spacingHairline
+                interactive: false
+                currentIndex: -1
+                model: results
+                Accessible.role: Accessible.List
+                Accessible.name: sections.searchLabel()
+
+                delegate: QQC2.ItemDelegate {
+                    id: answer
+
+                    required property var model
+                    required property int index
+
+                    objectName: "search-result-" + index
+                    width: ListView.view.width
+                    highlighted: ListView.isCurrentItem
+                    topPadding: Translation.measureResultBlockInset
+                    bottomPadding: Translation.measureResultBlockInset
+                    leftPadding: Translation.measureResultInlineInset
+                    rightPadding: Translation.measureResultInlineInset
+                    text: model.title
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: model.title
+                    // "In <section>": the row shows the section's bare name.
+                    Accessible.description: model.description
+
+                    contentItem: RowLayout {
+                        spacing: Translation.spacingTight
+
+                        QQC2.Label {
+                            objectName: "search-result-" + answer.index + "-title"
+                            Layout.fillWidth: true
+                            text: answer.model.title
+                            elide: Text.ElideRight
+                        }
+
+                        QQC2.Label {
+                            objectName: "search-result-" + answer.index + "-section"
+                            text: answer.model.subtitle
+                            elide: Text.ElideRight
+                            font: Kirigami.Theme.smallFont
+                            color: answer.highlighted ? Kirigami.Theme.highlightedTextColor : Ui.mutedText
+                        }
+                    }
+
+                    onClicked: root.opened(answer.model.section, answer.model.anchor)
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: list
+
+        objectName: "sections"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        model: sections
+        currentIndex: -1
+        Accessible.role: Accessible.List
+        Accessible.name: Ui.tr("ui-nav-sections-label")
+
+        // One focus stop for the whole list: Tab enters it, the arrows move the current row and
+        // Enter or Space opens it; the rows themselves are not stops.
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        Keys.onReturnPressed: openCurrent()
+        Keys.onEnterPressed: openCurrent()
+        Keys.onSpacePressed: openCurrent()
+
+        // Whether the pointer, not the keyboard, last drove the list; any key clears it.
+        property bool byMouse: false
+        onActiveFocusChanged: if (!activeFocus) byMouse = false
+        Keys.onPressed: event => {
+            byMouse = false;
+            event.accepted = false;
+        }
+
+        // Opens the row the arrows stopped on.
+        function openCurrent() {
+            if (list.currentItem) {
+                list.currentItem.clicked();
+            }
+        }
+
+        // The first row of each group carries its caption; the untitled last group has a line
+        // over it instead, when a group comes before it.
+        section.property: "group"
+
+        delegate: QQC2.ItemDelegate {
+            id: item
+
+            required property var model
+            required property int index
+
+            objectName: "section-" + index
+            activeFocusOnTab: false
+            width: list.width
+
+            // The caption of the group this row opens; the untitled last group has none.
+            readonly property string group: item.ListView.section
+            readonly property bool opensGroup: item.group !== "" && item.group !== item.ListView.previousSection
+            readonly property bool opensUntitled: item.group === "" && item.ListView.previousSection !== ""
+            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? rule.height + 2 * Translation.spacingRelated : 0)
+            implicitHeight: Math.max(Translation.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
+            topPadding: item.captionHeight + item.verticalPadding
+            // The control puts its background below this inset. A style sets the place and size
+            // of the background, so it does not keep a `y` that the background sets.
+            topInset: item.captionHeight
+            highlighted: item.model.section === root.current
+            icon.name: item.model.icon
+            onPressed: list.byMouse = true
+
+
+            text: item.model.title
+            Accessible.role: Accessible.PageTab
+            Accessible.name: item.model.choice
+            Accessible.description: item.model.subtitle
+
+            // `.nav-item[aria-current=page]` on KDE: the accent at the selection opacity with a
+            // 1 px accent outline, square corners; hover is the accent at the hover opacity.
+            background: Rectangle {
+                objectName: "section-" + item.index + "-row"
+                color: Qt.alpha(Kirigami.Theme.highlightColor, item.highlighted ? Translation.opacitySelection : (item.hovered ? Translation.opacityNavHover : 0))
+                border.width: item.highlighted ? Translation.measureHairline : 0
+                border.color: Kirigami.Theme.highlightColor
+            }
+
+            // The caption is written as the catalog does: no capitals, no rule.
+            QQC2.Label {
+                id: caption
+
+                objectName: item.opensGroup ? "group-header-" + item.group : ""
+                visible: item.opensGroup
+                y: 0
+                width: item.width
+                height: item.opensGroup ? implicitHeight : 0
+                text: item.group
+                font.pointSize: Translation.fontPointSizeNavCaption
+                font.weight: Font.DemiBold
+                // The theme's disabled ink is too faint for a caption on the light sidebar.
+                color: Ui.mutedText
+                leftPadding: Translation.spacingRelated
+                topPadding: Translation.spacingRelated
+                bottomPadding: Translation.spacingNavBand
+                // The caption names its group for a screen reader.
+                Accessible.role: Accessible.Heading
+                Accessible.name: item.group
+                Accessible.ignored: !item.opensGroup
+            }
+
+            // The line that sets the untitled last group apart: decorative, never focused or read.
+            Kirigami.Separator {
+                id: rule
+
+                objectName: item.opensUntitled ? "group-separator" : ""
+                visible: item.opensUntitled
+                x: Translation.spacingRelated
+                y: Translation.spacingRelated
+                width: item.width - 2 * Translation.spacingRelated
+                activeFocusOnTab: false
+                Accessible.ignored: true
+            }
+
+            contentItem: RowLayout {
+                spacing: Translation.spacingTight
+
+                Kirigami.Icon {
+                    objectName: "section-" + item.index + "-icon"
+                    visible: item.model.icon !== ""
+                    source: item.model.icon
+                    // The theme's ink goes dark on the sidebar in the dark scheme: the icon is a
+                    // mask painted by the window's own text colour, as the title beside it is.
+                    color: Ui.mutedText
+                    isMask: true
+                    implicitWidth: Translation.measureNavIconSize
+                    implicitHeight: Translation.measureNavIconSize
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingNone
+
+                    QQC2.Label {
+                        objectName: "section-" + item.index + "-title"
+                        Layout.fillWidth: true
+                        text: item.model.title
+                        // A long title (the German tabs) wraps: the sidebar keeps its 214 px
+                        // column, and the row grows with the line instead of cutting the words.
+                        wrapMode: Text.Wrap
+                        font.pointSize: Translation.fontPointSizeNav
+                        font.bold: item.highlighted
+                        color: Ui.textColor
+                    }
+
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: item.model.subtitle !== "" && item.model.anchor !== ""
+                        text: item.model.subtitle
+                        elide: Text.ElideRight
+                        font: Kirigami.Theme.smallFont
+                        color: Ui.mutedText
+                    }
+                }
+
+                // The badge the core declares for the row (shortcut collisions), in the brand tone.
+                Pill {
+                    objectName: "section-" + item.index + "-badge"
+                    visible: item.model.badge !== ""
+                    text: item.model.badge
+                }
+            }
+
+            onClicked: root.opened(item.model.section, item.model.anchor)
+        }
+    }
+    }
+}

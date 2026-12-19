@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::WinUiToolkitFactory;
+
+#[test]
+fn dialog_peer_keeps_name_enabled_state_and_open_lifecycle() {
+    use std::rc::Rc;
+    use tessera_i18n::Localizer;
+    use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::peers::{DialogPeer, Peer};
+
+    let localizer = Localizer::with_locale("en");
+    let drawn = Rc::new(DrawnValues::DEFAULT);
+    let mut factory = WinUiToolkitFactory;
+    let root_id = NodeId::root(Surface::Preferences);
+    let resolve = |node: TreeNode| {
+        let tree = Tree::new(node).expect("valid tree");
+        ResolvedNode::of(
+            tree.root(),
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 480,
+                height: 400,
+            }),
+            &localizer,
+            Rc::clone(&drawn),
+        )
+    };
+
+    let node = TreeNode::new(root_id.keyed("dialog", "confirm"), NodeKind::Dialog)
+        .with_accessible_name(TextRef::verbatim("Discard changes?"));
+    let mut peer = factory.dialog(&resolve(node.clone()));
+    assert!(!peer.is_sheet(), "dialog does not use the sheet peer");
+    assert_eq!(peer.accessible_name(), Some("Discard changes?"));
+    assert!(peer.enabled());
+    assert!(!peer.is_open());
+    peer.present();
+    assert!(peer.is_open());
+
+    let mut updated = node;
+    updated.accessible_name = Some(TextRef::verbatim("Quit without saving?"));
+    updated.enabled = false;
+    peer.update(&resolve(updated));
+    assert_eq!(peer.accessible_name(), Some("Quit without saving?"));
+    assert!(!peer.enabled());
+    assert!(peer.is_open());
+    peer.close();
+    assert!(!peer.is_open());
+}

@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The toast of the preferences window, floated over the sections. The core controller keeps the
+//! state of the notices and says when a toast comes and goes ([`WindowCommand::ShowToast`] and
+//! [`WindowCommand::HideToast`]) and how long it lives; the peers of the look realize the node
+//! (the pill of the GTK look). This file holds the layer the toast floats in and where it
+//! floats. The failure band is part of the page shown
+//! ([`WindowSession::with_band`](tessera_ui::preferences::WindowSession::with_band)).
+//!
+//! [`WindowCommand::ShowToast`]: tessera_ui::preferences::window_controller::WindowCommand::ShowToast
+//! [`WindowCommand::HideToast`]: tessera_ui::preferences::window_controller::WindowCommand::HideToast
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gtk4::glib;
+use gtk4::prelude::*;
+use tessera_ui::preferences::WindowSession;
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::event::EventSink;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::realize::Placement;
+
+use super::chrome::{GtkLook, TreeRealizer};
+use tessera_ui_tables::gtk::TOAST_CLASS;
+
+/// The toast of the window, floated over its sections.
+pub(super) struct Toasts {
+    session: WindowSession,
+    /// The drawn values the toast is drawn with: the window's.
+    drawn: DrawnValues,
+    toast: RefCell<Box<dyn TreeRealizer>>,
+    /// The node the toast hangs from: the layer that holds it.
+    layer: NodeId,
+    /// The sections the toast floats over: their window hears what the toast says.
+    sections: gtk4::Stack,
+    /// The scrolled page the toast floats over.
+    page: gtk4::ScrolledWindow,
+    /// Whether the window is narrow: the toast then takes a strip of the page.
+    narrow: Cell<bool>,
+    /// The toast on screen, so a toast already told is not told again.
+    shown: RefCell<Option<NodeId>>,
+}
+
+impl Toasts {
+    /// The node the notices of a window hang from; the window's notices are made with it.
+    pub(super) fn layer() -> NodeId {
+        NodeId::root(Surface::Preferences).child("notices")
+    }
+
+    /// Wraps the scrolled page that holds `sections` in an overlay, in the place it had, and
+    /// floats the toasts in it: the toast keeps the visible bottom edge, not the content's.
+    /// `None` when that page sits in a parent that is not a box.
+    pub(super) fn install(
+        app: &gtk4::Application,
+        look: &dyn GtkLook,
+        sections: &gtk4::Stack,
+        session: &WindowSession,
+    ) -> Option<Rc<Self>> {
+        let page = sections
+            .ancestor(gtk4::ScrolledWindow::static_type())?
+            .downcast::<gtk4::ScrolledWindow>()
+            .ok()?;
+        let parent = page.parent()?.downcast::<gtk4::Box>().ok()?;
+        let layer = Self::layer();
+        // No toast answers an input: the sink has nothing to hear.
+        let toast_sink: EventSink = Rc::new(|_| {});
+        let toasts = Rc::new(Self {
+            session: session.clone(),
+            drawn: (session.snapshot_provider)().drawn,
+            toast: RefCell::new(look.realizer(app, session.spoken(), toast_sink)),
+            layer,
+            sections: sections.clone(),
+            page: page.clone(),
+            narrow: Cell::new(false),
+            shown: RefCell::default(),
+        });
+        toasts.realize(None);
+        let holder = toasts.toast.borrow().native(&toasts.layer)?;
+        // The layer only carries a toast: the sections under it keep the pointer.
+        // Its place (bottom centre, edge gap) is set by the tree's Anchor::BottomCenter,
+        // realised by the GTK peer; no native alignment or size is declared here.
+        holder.set_can_target(false);
+
+        let before = page.prev_sibling();
+        parent.remove(&page);
+        let overlay = gtk4::Overlay::new();
+        overlay.set_child(Some(&page));
+        overlay.set_vexpand(true);
+        overlay.set_hexpand(true);
+        overlay.add_overlay(&holder);
+        overlay.set_measure_overlay(&holder, false);
+        // The toast keeps the share of the window the core allows and wraps its text past it,
+        // centred across and `edge_gap` above the bottom edge (that gap is its bottom margin).
+        let share = toasts.drawn.toast.max_width_percent;
+        let sizing = Rc::downgrade(&toasts);
+        overlay.connect_get_child_position(move |overlay, child| {
+            if !child.has_css_class(TOAST_CLASS) || overlay.width() <= 0 {
+                return None;
+            }
+            let narrow = sizing.upgrade().is_some_and(|toasts| toasts.narrow.get());
+            let room = toast_room(overlay.width(), share, narrow);
+            let (width, tall) = extent(child, room);
+            if width <= 0 {
+                return None;
+            }
+            // The width is only known once the overlay is allocated: the sections follow it.
+            if let Some(toasts) = sizing.upgrade() {
+                glib::idle_add_local_once(move || toasts.reserve());
+            }
+            // Centred on the window, not on the page beside the sidebar (`.toast { left: 50% }`
+            // of the window).
+            let window = overlay
+                .root()
+                .map(|root| root.upcast::<gtk4::Widget>())
+                .and_then(|window| {
+                    let origin = overlay.compute_point(&window, &gtk4::graphene::Point::zero())?;
+                    Some((window.width() - width) / 2 - origin.x() as i32)
+                });
+            Some(gtk4::gdk::Rectangle::new(
+                window.unwrap_or((overlay.width() - width) / 2),
+                overlay.height() - tall,
+                width,
+                tall,
+            ))
+        });
+        parent.insert_child_after(&overlay, before.as_ref());
+        Some(toasts)
+    }
+
+    /// The controller floats `toast`, or takes the toast away: the peers are brought to what it
+    /// declares and a new toast is heard.
+    pub(super) fn show(&self, toast: Option<&TreeNode>) {
+        self.realize(toast);
+        self.reserve();
+        let Some(toast) = toast else {
+            self.shown.borrow_mut().take();
+            return;
+        };
+        if self.shown.borrow().as_ref() == Some(&toast.id) {
+            return;
+        }
+        self.shown.replace(Some(toast.id.clone()));
+        // A peer that draws no widget of its own (the `AdwToast`) announces itself.
+        if let Some(widget) = self.toast.borrow().native(&toast.id)
+            && widget.is_visible()
+            && let Some(text) = &toast.text
+        {
+            crate::platform::announce(&widget, &text.resolve(&self.session.spoken()));
+        }
+    }
+
+    /// Whether a toast is floating.
+    pub(super) fn is_shown(&self) -> bool {
+        self.shown.borrow().is_some()
+    }
+
+    /// Says `text` from the window the toast floats in, for a screen reader.
+    pub(super) fn announce(&self, text: &str) {
+        if let Some(root) = self.sections.root() {
+            crate::platform::announce(&root, text);
+        }
+    }
+
+    /// The window turned narrow or wide: a narrow window shortens the sections by the strip the
+    /// toast takes, so it never covers the controls of a row; the wide window floats it over
+    /// them.
+    pub(super) fn set_narrow(&self, narrow: bool) {
+        self.narrow.set(narrow);
+        self.reserve();
+    }
+
+    /// Leaves under the sections the strip the toast on screen takes, in a narrow window; the
+    /// wide window floats the toast over them.
+    fn reserve(&self) {
+        let strip = self
+            .page
+            .parent()
+            .and_downcast::<gtk4::Overlay>()
+            .filter(|_| self.narrow.get())
+            .map_or(0, |overlay| {
+                let mut strip = 0;
+                let mut next = overlay.first_child();
+                while let Some(child) = next {
+                    next = child.next_sibling();
+                    if child.has_css_class(TOAST_CLASS) && child.is_visible() {
+                        let room =
+                            toast_room(overlay.width(), self.drawn.toast.max_width_percent, true);
+                        strip = extent(&child, room).1;
+                    }
+                }
+                strip
+            });
+        self.page.set_margin_bottom(strip);
+    }
+
+    /// Brings the peers to `toast`, under the layer.
+    fn realize(&self, toast: Option<&TreeNode>) {
+        let layer =
+            TreeNode::new(self.layer.clone(), NodeKind::Group).with_children(toast.cloned());
+        let tree = Tree::new(layer).expect("the toast hangs from its layer");
+        self.toast
+            .borrow_mut()
+            .realize(
+                &tree,
+                &self.drawn,
+                &self.session.spoken(),
+                Placement::Containers,
+            )
+            .expect("a tree realizes with container placement");
+    }
+}
+
+/// The room a toast takes in an overlay `overlay_width` wide: the window across minus its two
+/// margins when narrow (`.toast` is a flow strip there), the `share` it may grow to otherwise.
+fn toast_room(overlay_width: i32, share: u32, narrow: bool) -> i32 {
+    if narrow {
+        overlay_width - 28
+    } else {
+        overlay_width * i32::try_from(share).unwrap_or(100) / 100
+    }
+}
+
+/// The width of `toast` (its natural width, wrapping its text past `room`) and its height with
+/// the gap under it.
+fn extent(toast: &gtk4::Widget, room: i32) -> (i32, i32) {
+    let width = toast.measure(gtk4::Orientation::Horizontal, -1).1.min(room);
+    (width, toast.measure(gtk4::Orientation::Vertical, width).1)
+}

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A contributed section in a live GTK window, under any look: the fake extension's page mounts
+//! its anchors, a refused text stays in its entry with the focus back in it, the folder button
+//! opens the native chooser, the listener line follows the session and a folder that was not
+//! saved raises the window's failed-save strip.
+// Without a portal GTK's folder chooser is its own `FileChooserDialog`, deprecated since 4.10.
+#![allow(deprecated)]
+
+use std::rc::Rc;
+use std::sync::{Arc, Once};
+use std::time::Duration;
+
+use gtk4::prelude::*;
+use tessera_i18n::Localizer;
+use tessera_ui::extension::SectionContribution;
+use tessera_ui::preferences::McpListenerState;
+use tessera_ui::{ChangeFailure, PreferencesChange};
+use tessera_ui_gtk_toolkit::preferences::GtkLook;
+use tessera_ui_test_support::test_support::extension::{
+    FAKE_ANCHOR, FAKE_FOLDER_ANCHOR, FAKE_SECTION, FAKE_SECTIONS, FakeSection, fake_folder_change,
+};
+
+use super::error_banner::banner;
+use super::{
+    OpenPreferences, find_named_as, find_widget, focus_is_inside, label_showing, pump_for,
+    wait_until, wait_until_within,
+};
+
+/// The text the fake page is refused with.
+const REFUSED: &str = "The text was refused.";
+
+/// Makes this process's GTK open its own folder chooser, the one these scenarios answer.
+///
+/// In a live desktop GTK hands the chooser to the desktop portal, which runs in another process:
+/// the `FileChooserDialog` the scenarios find then stays hidden and its answer never reaches the
+/// window. GDK reads `GDK_DEBUG` once, when GTK starts, so the binary calls this before its first
+/// `synced` and keeps these scenarios in a process of their own.
+pub fn without_portals() {
+    static SET: Once = Once::new();
+    SET.call_once(|| {
+        assert!(
+            !gtk4::is_initialized(),
+            "GTK already started: the portal setting comes too late"
+        );
+        let flags = std::env::var("GDK_DEBUG").map_or_else(
+            |_| "no-portals".to_owned(),
+            |flags| format!("{flags},no-portals"),
+        );
+        // SAFETY: GTK has not started, so no C code reads the environment yet; every test calls
+        // this before its GTK starts, and the `Once` holds the others back until the write ends.
+        unsafe { std::env::set_var("GDK_DEBUG", flags) };
+    });
+}
+
+/// The sections of the fake extension, registered once for the process.
+fn sections() -> Vec<Arc<dyn SectionContribution>> {
+    static REGISTER: Once = Once::new();
+    REGISTER.call_once(|| {
+        tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake section registers once");
+    });
+    vec![Arc::new(FakeSection)]
+}
+
+/// The window of `look` open on the fake page, every change answered with `failure` when given.
+fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> OpenPreferences {
+    let mut builder = OpenPreferences::builder(look)
+        .id(&format!("contributed.{id}"))
+        .size(1280, 900)
+        .sections(sections());
+    if let Some(failure) = failure {
+        builder = builder.refusing(failure);
+    }
+    let open = builder.open();
+    let page = FAKE_SECTION.id();
+    let stack: gtk4::Stack = find_widget(open.window.upcast_ref(), &|widget| {
+        widget
+            .downcast_ref::<gtk4::Stack>()
+            .is_some_and(|stack| stack.child_by_name(page).is_some())
+    })
+    .and_downcast()
+    .expect("the section stack holds the contributed page");
+    stack.set_transition_type(gtk4::StackTransitionType::None);
+    stack.set_visible_child_name(page);
+    assert!(
+        wait_until(|| button(&open, FAKE_ANCHOR).is_mapped()),
+        "the contributed page is shown"
+    );
+    open
+}
+
+fn root(open: &OpenPreferences) -> gtk4::Widget {
+    open.window.clone().upcast()
+}
+
+/// The button the core anchors at `anchor`.
+fn button(open: &OpenPreferences, anchor: &str) -> gtk4::Button {
+    find_named_as(&root(open), anchor).unwrap_or_else(|| panic!("{anchor} is mounted"))
+}
+
+/// The text entry of the fake page.
+fn entry(open: &OpenPreferences) -> gtk4::Entry {
+    find_widget(&root(open), &|widget| {
+        widget.is_mapped() && widget.is::<gtk4::Entry>()
+    })
+    .and_downcast()
+    .expect("the fake page has its entry")
+}
+
+/// The chooser the folder button opened, once it is up.
+fn chooser() -> Option<gtk4::FileChooserDialog> {
+    gtk4::Window::list_toplevels()
+        .into_iter()
+        .find_map(|window| window.downcast::<gtk4::FileChooserDialog>().ok())
+}
+
+/// The contributed page's anchors are mounted under their names, each its own button.
+pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
+    let open = open(look, id, None);
+    for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
+        assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
+    }
+}
+
+/// A refused text says why inline, the entry keeps the text and takes the focus back.
+pub fn a_refused_text_keeps_its_text_and_the_focus(look: Rc<dyn GtkLook>, id: &str) {
+    let open = open(look, id, Some(ChangeFailure::Rejected(REFUSED.to_owned())));
+    let field = entry(&open);
+    field.set_text("bogus");
+    pump_for(Duration::from_millis(100));
+    button(&open, FAKE_ANCHOR).emit_clicked();
+    assert!(
+        wait_until(|| label_showing(&root(&open), REFUSED).is_some_and(|label| label.is_mapped())),
+        "the refusal is said on the page"
+    );
+    let field = entry(&open);
+    assert_eq!(field.text().as_str(), "bogus", "the entry keeps its text");
+    assert!(
+        wait_until(|| focus_is_inside(&open.window, &field)),
+        "the focus returns to the entry"
+    );
+}
+
+/// The folder button opens the toolkit's own folder chooser over the window.
+pub fn the_folder_button_opens_the_native_chooser(look: Rc<dyn GtkLook>, id: &str) {
+    let open = open(look, id, None);
+    button(&open, FAKE_FOLDER_ANCHOR).emit_clicked();
+    assert!(
+        wait_until(|| chooser().is_some()),
+        "the folder button opens a folder chooser"
+    );
+    let dialog = chooser().expect("the chooser");
+    let action = dialog.action();
+    dialog.response(gtk4::ResponseType::Cancel);
+    assert_eq!(action, gtk4::FileChooserAction::SelectFolder);
+}
+
+/// The listener line appears once the session's listener runs, without reopening the page.
+pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
+    let open = open(look, id, None);
+    let running = McpListenerState::Running
+        .status_message_id()
+        .expect("a running listener has a status")
+        .text(&Localizer::with_locale("en"));
+    assert!(label_showing(&root(&open), &running).is_none_or(|label| !label.is_mapped()));
+    open.session.borrow_mut().general.mcp_listener = McpListenerState::Running;
+    assert!(
+        wait_until_within(Duration::from_secs(5), || label_showing(
+            &root(&open),
+            &running
+        )
+        .is_some_and(|label| label.is_mapped())),
+        "the page follows the running listener"
+    );
+}
+
+/// A chosen folder the session did not save raises the window's failed-save strip.
+pub fn a_folder_not_saved_raises_the_failed_save_strip(look: Rc<dyn GtkLook>, id: &str) {
+    let failure = ChangeFailure::NotSaved {
+        message: Localizer::with_locale("en").text("ui-feedback-not-saved"),
+        detail: "permission denied".to_owned(),
+    };
+    let open = open(look, id, Some(failure));
+    assert!(banner(&open.window).is_none(), "no strip before the folder");
+    button(&open, FAKE_FOLDER_ANCHOR).emit_clicked();
+    assert!(wait_until(|| chooser().is_some()), "the chooser opens");
+    let dialog = chooser().expect("the chooser");
+    dialog
+        .set_file(&gtk4::gio::File::for_path(std::env::temp_dir()))
+        .expect("the chooser selects the folder");
+    assert!(
+        wait_until(|| dialog.file().is_some_and(|file| file.path().is_some())),
+        "the chooser holds the folder"
+    );
+    dialog.response(gtk4::ResponseType::Accept);
+    assert!(
+        wait_until(|| open
+            .changes
+            .borrow()
+            .iter()
+            .any(|change| matches!(change, PreferencesChange::Contributed { .. }))),
+        "the chosen folder reaches the session: {:?}",
+        open.changes.borrow()
+    );
+    let sent = open.changes.borrow().last().cloned();
+    let folder = match &sent {
+        Some(PreferencesChange::Contributed { change, .. }) => {
+            change["folder"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    };
+    assert!(
+        folder
+            .as_deref()
+            .is_some_and(|chosen| sent == Some(fake_folder_change(chosen))),
+        "the page sends the chosen folder as its own change: {sent:?}"
+    );
+    assert!(
+        wait_until(|| banner(&open.window).is_some()),
+        "the failed save raises the strip"
+    );
+}

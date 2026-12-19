@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Tier 4: live Windows desktop, WinUI, UIA, HUD, and tray smoke tests (Windows only).
+//!
+//! Run with `cargo nextest run --profile tier4 --run-ignored only -p tessera-ui-windows --test smoke_winui`
+//! and `--test-threads=1` on a Windows desktop session with the Windows App Runtime staged.
+#![cfg(windows)]
+
+mod common;
+
+#[path = "smoke_winui/hud_area.rs"]
+mod hud_area;
+
+#[path = "smoke_winui/hud_card_core.rs"]
+mod hud_card_core;
+#[path = "smoke_winui/narrow_winui.rs"]
+mod narrow_winui;
+#[path = "smoke_winui/surface_hud_stacking.rs"]
+mod surface_hud_stacking;
+#[path = "smoke_winui/tray_accent_capture.rs"]
+mod tray_accent_capture;
+#[path = "smoke_winui/tray_explorer_restart.rs"]
+mod tray_explorer_restart;
+#[path = "smoke_winui/tray_tooltip_locale.rs"]
+mod tray_tooltip_locale;
+#[path = "smoke_winui/winui_about.rs"]
+mod winui_about;
+#[path = "smoke_winui/winui_areas_window_row.rs"]
+mod winui_areas_window_row;
+#[path = "smoke_winui/winui_headings.rs"]
+mod winui_headings;
+#[path = "smoke_winui/winui_layouts_main_size.rs"]
+mod winui_layouts_main_size;
+#[path = "smoke_winui/winui_layouts_matrix.rs"]
+mod winui_layouts_matrix;
+#[path = "smoke_winui/winui_mouse_link.rs"]
+mod winui_mouse_link;
+#[path = "smoke_winui/winui_page_states.rs"]
+mod winui_page_states;
+#[path = "smoke_winui/winui_pages_live.rs"]
+mod winui_pages_live;
+#[path = "smoke_winui/winui_radio_help.rs"]
+mod winui_radio_help;
+#[path = "smoke_winui/winui_reload_live.rs"]
+mod winui_reload_live;
+#[path = "smoke_winui/winui_reorder_live.rs"]
+mod winui_reorder_live;
+#[path = "smoke_winui/winui_rules_no_areas.rs"]
+mod winui_rules_no_areas;
+#[path = "smoke_winui/winui_smoke.rs"]
+mod winui_smoke;

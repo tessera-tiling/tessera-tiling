@@ -1,0 +1,37 @@
+# tessera-frame
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Responsibility
+
+`tessera-frame` is the length-prefixed byte codec of Tessera's Rust IPC channels: a big-endian `u32` length followed by the payload. The largest accepted payload and whether an empty payload is valid are parameters (`FrameLimits`); what a channel does with a clean end of stream and how it maps `FrameError` is left to the caller. It is pure `std::io` bytes: no transport, peer, protocol or tiling type.
+
+## Subdirectories
+
+| Directory | Purpose |
+|---|---|
+| `src/` | `lib.rs`: the codec and its unit tests (see `src/AGENTS.md`) |
+
+## Owns
+
+- `src/lib.rs`: `FrameLimits`, `FrameError` (`TooLarge`, `Empty`, `Header`, `Io`), `read_frame`, `write_frame` and their tests. A declared length is checked against the limits before any payload allocation.
+- **Invariants:** `#![forbid(unsafe_code)]`; `clippy::disallowed_methods` is denied outside tests.
+- **Allowed dependencies:** `thiserror`. No `tessera-*` crate.
+
+## Must not
+
+- Depend on any `tessera-*` crate, name a channel (sidecar, GNOME socket) or hold a channel's limit: each channel states its own `FrameLimits`.
+- Open a socket, read the clock or the environment, or log payload bytes.
+
+## Used by
+
+`tessera-backend-gnome` (the shell-extension socket) and the layout-worker wire contract of the official build.
+
+## Testing
+
+`cargo nextest run --locked -p tessera-frame`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

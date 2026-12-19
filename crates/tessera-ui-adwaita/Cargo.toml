@@ -1,0 +1,64 @@
+[package]
+name = "tessera-ui-adwaita"
+description = "libadwaita provider of Tessera's user interface, loaded at run time."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The crate compiles to nothing off Linux (`#![cfg(target_os = "linux")]`), so every dependency is scoped to it.
+[target.'cfg(target_os = "linux")'.dependencies]
+thiserror.workspace = true
+tessera-i18n = { workspace = true }
+# `v2_74` exposes `glib::SignalGroup`, which `Adw::init` registers (see its comment).
+glib = { workspace = true, features = ["v2_74"] }
+gtk4.workspace = true
+# The `O_NOFOLLOW`/`O_NONBLOCK`/`O_CLOEXEC` flags the library file is opened with
+# (`loader::verify`); the process privilege comes from the composition root.
+libc.workspace = true
+tessera-ui-gtk-toolkit.workspace = true
+libloading.workspace = true
+tessera-ui = { workspace = true }
+tessera-ui-tables = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile = { workspace = true }
+tessera-settings = { workspace = true }
+# Core geometry/layout/identity types (`LayoutId`, `Rect`, `WindowId`, `ApplicationIdentity`) in tests.
+tessera-core = { workspace = true }
+tessera-ui-test-support.workspace = true
+# `preferences_shortcut_capture` opens a second connection to the private X server,
+# and `preferences::chrome::tests` synthesizes XTEST keypresses locally.
+x11rb = { workspace = true, features = ["xtest"] }
+# The AT-SPI tree probe (shared Linux test support) reads the accessibility bus.
+# The shared module also reads the X11 surface, and the reload focus test checks
+# `_NET_WM_USER_TIME` through `X11Display`.
+gdk4-x11.workspace = true
+zbus = { workspace = true }
+tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
+# test target: a `mod` of a group would change the test name the child looks for.
+[[test]]
+name = "elevated_soname"
+path = "tests/loader/elevated_soname.rs"
+
+[[test]]
+name = "preferences_adaptive_width"
+path = "tests/chrome/preferences_adaptive_width.rs"
+
+# Its check reads the theme listeners of the whole process, so it must be the only
+# test in that process: a shared binary would fail it with the listeners its own
+# siblings leave connected.
+[[test]]
+name = "preferences_tab_pages_release"
+path = "tests/chrome/tab_pages_release.rs"
+
+# Its check counts the toplevels of the whole process, so it must be the only
+# test in that process: a shared binary would fail it with the windows its own
+# siblings leave open.
+[[test]]
+name = "reset_layouts_confirmation"
+path = "tests/reset_layouts_confirmation.rs"

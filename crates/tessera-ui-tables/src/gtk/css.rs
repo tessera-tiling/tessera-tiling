@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The CSS rules of the classes the GNOME HIG table draws: cards, the shortcut
+//! controls, the status strip, chips, the toast and the overlay colours.
+
+use tessera_ui::toolkit::component::Level;
+use tessera_ui::toolkit::drawn::{CardValues, DrawnValues, SmallValues};
+use tessera_ui::toolkit::names::{Color, Text};
+
+use super::chrome::*;
+use super::{CHIP_CLASS, DARK_CLASS, FAILURE_CLASS, GnomeHig, TOAST_CLASS};
+
+/// The outline of a layout card, which the selection draws in the accent.
+pub(super) fn layout_card() -> String {
+    format!(
+        "flowboxchild.layout-card {{ border-radius: {RADIUS_LAYOUT}; \
+         outline: {OUTLINE_WIDTH} solid transparent; outline-offset: -{OUTLINE_WIDTH}; }}\n\
+         flowboxchild.layout-card:selected {{ background: transparent; \
+         outline-color: @theme_selected_bg_color; }}\n"
+    )
+}
+
+/// The key cap, the recording look of a row, the segmented filter strip and the boxes of a base
+/// combination.
+pub(super) fn shortcut_controls() -> String {
+    let hairline = hairline();
+    format!(
+        ".keycap {{\
+    padding: {KEYCAP_PADDING};\
+    border: {hairline} solid alpha(currentColor, {TINT_KEY});\
+    border-bottom-width: {KEYCAP_BASE};\
+    border-radius: {RADIUS_KEY};\
+    background-color: alpha(currentColor, {TINT});\
+    font-size: {TEXT_SMALL};\
+    font-weight: {WEIGHT_MEDIUM};\
+}}\
+button.recording {{\
+    box-shadow: none;\
+    border: {RECORDING_BORDER} dashed @theme_selected_bg_color;\
+    border-radius: {RADIUS_BOX};\
+    color: @theme_selected_bg_color;\
+    font-weight: {WEIGHT_SEMIBOLD};\
+}}\
+.tessera-recording-row {{\
+    background-color: alpha(@theme_selected_bg_color, {TINT_RECORDING});\
+}}\
+.tessera-segments {{\
+    padding: {SEGMENT_PADDING};\
+    border: {hairline} solid alpha(currentColor, {TINT_LINE});\
+    border-radius: {RADIUS_BOX};\
+    background-color: alpha(currentColor, {TINT});\
+}}\
+.tessera-segments flowboxchild {{\
+    padding: 0;\
+}}\
+.tessera-segments button {{\
+    min-height: {COMPACT_BUTTON_HEIGHT};\
+    padding: {COMPACT_BUTTON_PADDING};\
+    border-radius: {RADIUS_CONTROL};\
+    font-weight: {WEIGHT_REGULAR};\
+}}\
+.tessera-segments button:checked {{\
+    background-color: @theme_base_color;\
+    box-shadow: {SHADOW_RAISED};\
+    font-weight: {WEIGHT_SEMIBOLD};\
+}}\
+.tessera-segments-idle button:checked {{\
+    background: none;\
+    box-shadow: none;\
+    font-weight: {WEIGHT_REGULAR};\
+}}\
+.tessera-check-chip {{\
+    padding: {CHECK_CHIP_PADDING};\
+    border: {hairline} solid alpha(currentColor, {TINT_LINE});\
+    border-radius: {RADIUS_BOX};\
+    background-color: alpha(currentColor, {TINT});\
+}}\
+row.tessera-conflict .subtitle {{\
+    color: @error_color;\
+    opacity: 1;\
+}}"
+    )
+}
+
+/// The mark of the About card is the real Tessera icon, which brings its own colours: the
+/// rule only rounds it, with no fill behind it.
+pub(super) fn about_mark() -> String {
+    format!(".tessera-about-mark {{ background: none; border-radius: {RADIUS_MARK}; }}\n")
+}
+
+/// The box of the rule editor that says which windows a rule reaches.
+pub(super) fn reach_box() -> String {
+    format!(
+        ".tessera-reach {{\
+    background-color: alpha(currentColor, {TINT});\
+    border-radius: {RADIUS_BOX};\
+    padding: {BLOCK_PADDING};\
+}}"
+    )
+}
+
+/// The status strip, a card whose left bar is green while the thing it reports is on, and the
+/// command box.
+pub(super) fn status_strip() -> String {
+    format!(
+        ".tessera-strip {{ box-shadow: inset {ACCENT_BAR} 0 alpha(currentColor, {TINT_STRIP}); }}\
+.tessera-strip.on {{ box-shadow: inset {ACCENT_BAR} 0 @success_color; }}\
+.tessera-code {{ background-color: alpha(currentColor, {TINT}); border-radius: {RADIUS_BOX}; \
+padding: {CODE_PADDING}; }}\n"
+    )
+}
+
+/// A bordered, rounded block of padded content.
+pub(super) fn framed(class: &str, card: &CardValues, fill: &str, border: &str) -> String {
+    format!(
+        ".{class} {{ background-color: {fill}; border: {}px solid {border}; \
+         border-radius: {}px; padding: {}px {}px; margin: {}px; }}\n",
+        card.border_width, card.radius, card.padding_block, card.padding_inline, card.margin,
+    )
+}
+
+/// The colours of the failure strip: the dark scheme under `prefix`, the light one without.
+pub(super) fn failure_colours(prefix: &str, drawn: &DrawnValues) -> String {
+    let dark = !prefix.is_empty();
+    let scheme = if dark { &drawn.dark } else { &drawn.light };
+    let css = GnomeHig::spec_theme_css;
+    format!(
+        "{prefix}.{FAILURE_CLASS} {{ color: {}; background-color: {}; border-color: {}; }}\n",
+        css(scheme.failure.foreground),
+        css(scheme.failure.background),
+        css(scheme.danger),
+    )
+}
+
+pub(super) fn chip(values: &SmallValues, border: &str) -> String {
+    format!(
+        ".{CHIP_CLASS} {{ border: {}px solid {border}; border-radius: {}px; \
+         padding: {}px {}px; }}\n",
+        values.border_width, values.radius, values.padding_block, values.padding_inline,
+    )
+}
+
+/// The toast: its fill and its ink come from the scheme of the core's drawn values, the
+/// failure toast from the fill of the failure level.
+pub(super) fn toast(drawn: &DrawnValues) -> String {
+    let toast = &drawn.toast;
+    let light = &drawn.light;
+    let dark = &drawn.dark;
+    format!(
+        ".{TOAST_CLASS} {{ color: {text}; background-color: {fill}; border-radius: {}px; \
+         padding: {}px {}px {}px {}px; \
+         box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
+         .{TOAST_CLASS} label {{ font-size: {}%; min-height: {}em; }}\n\
+         .{TOAST_CLASS}.error {{ background-color: {error}; }}\n\
+         .{DARK_CLASS} .{TOAST_CLASS} {{ color: {dark_text}; background-color: {dark_fill}; }}\n\
+         .{DARK_CLASS} .{TOAST_CLASS}.error {{ background-color: {dark_error}; }}\n",
+        toast.pill_radius,
+        toast.padding_block,
+        toast.padding_end,
+        toast.padding_block,
+        toast.padding_start,
+        toast.shadow_offset_y,
+        toast.shadow_blur,
+        toast.shadow_color.0,
+        toast.shadow_color.1,
+        toast.shadow_color.2,
+        f64::from(toast.shadow_alpha_percent) / 100.0,
+        // `.toast { font-size: .93em }`: the size of the note text.
+        f64::from(Text::Note.em_permille()) / 10.0,
+        f64::from(Text::Note.line_height_permille()) / 1000.0,
+        text = GnomeHig::spec_theme_css(light.toast.text),
+        fill = GnomeHig::spec_theme_css(light.toast_fill(Level::Info)),
+        error = GnomeHig::spec_theme_css(light.toast_fill(Level::Failure)),
+        dark_text = GnomeHig::spec_theme_css(dark.toast.text),
+        dark_fill = GnomeHig::spec_theme_css(dark.toast_fill(Level::Info)),
+        dark_error = GnomeHig::spec_theme_css(dark.toast_fill(Level::Failure)),
+    )
+}
+
+/// The named colours of the HUD pair: no theme has them, and they are the same in both schemes.
+pub(super) fn overlay_colors() -> String {
+    format!(
+        "@define-color tessera_overlay {};\n@define-color tessera_on_overlay {};\n@define-color tessera_overlay_accent {};\n@define-color tessera_toast_fill {};\n@define-color tessera_toast_error_fill {};\n@define-color tessera_toast_osd_fill {};\n",
+        hex(Color::Overlay),
+        hex(Color::OnOverlay),
+        hex(Color::OverlayAccent),
+        hex(Color::ToastFill),
+        hex(Color::ToastErrorFill),
+        hex(Color::ToastOsdFill)
+    )
+}
+
+pub(super) fn hex(role: Color) -> String {
+    let [r, g, b] = role.srgb(false);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}

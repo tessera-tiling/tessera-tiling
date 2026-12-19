@@ -1,0 +1,44 @@
+# tessera-ui-gtk
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Responsibility
+
+This crate is the plain GTK 4 provider of `tessera-ui`: `GtkProvider` registers the provider id, probes for a display and opens the application over the plain look. Everything drawn with GTK (preferences window, HUD, peers, runtime, `GtkLook`, `PlainLook`) lives in `tessera-ui-gtk-toolkit`; this crate decides only which provider serves.
+
+## Owns
+
+- `src/lib.rs`: crate root; declares `provider` and re-exports `GtkProvider`.
+- `src/provider.rs`: `GtkProvider` (`UiProviderFactory`): provider id, probe and the application it opens. The runtime, profile, peers, preferences, HUD and platform roles of this provider live in `tessera-ui-gtk-toolkit`, which the module-organization gate reads together with this crate.
+- `tests/provider_probe.rs`: the probe and the runtime version never initialize GTK.
+- `tests/provider_core_values.rs`: the provider repeats no value the core decides; the shared core-value harness of `tessera-ui-test-support` against live `GtkFactory` peers with the `GnomeHig` table.
+- `tests/window_contract.rs`: the window contract; the plain-look Preferences window obeys the core `WindowController` as the reference host does, and a window that restates a core value fails it.
+
+Both conformance targets live here because each provider owns its own conformance (`dependency_rules` requires a `provider_core_values` target in every provider crate); they include the shared GTK test support `tessera-ui-gtk-toolkit/tests/support/mod.rs` through `#[path]`, as `tessera-ui-adwaita` does.
+
+## Must not
+
+- Compile off Linux (`#![cfg(target_os = "linux")]`) or use `unsafe` (`#![forbid(unsafe_code)]`).
+- Depend on `tessera-ui-adwaita` or any other provider (even in `dev-dependencies`): `cargo nextest run --locked -p tessera-backend --test dependency_rules` refuses it.
+- Hold widgets, looks, peers or window behaviour: they go in `tessera-ui-gtk-toolkit`.
+
+## Where new code goes
+
+- Provider id, probe, priority and the application the provider opens: here.
+- GTK widgets, looks, peers, the HUD and the runtime: `tessera-ui-gtk-toolkit`.
+- Libadwaita: `tessera-ui-adwaita`.
+
+## Allowed dependencies
+
+- Target Linux (`cfg(target_os = "linux")`): `gtk4`, `tessera-ui`, `tessera-ui-platform-freedesktop`, `tessera-ui-gtk-toolkit`.
+- Dev (Linux): `tessera-ui-test-support`, `tessera-ui-tables`, `tessera-i18n`, `tessera-settings`, `tessera-core`, `gdk4-x11`, `zbus` (what the conformance targets and the shared GTK test support name).
+
+## Testing & Focal Command
+
+- Focal command: `cargo nextest run --locked -p tessera-ui-gtk --test provider_probe`
+- Conformance (live, private X server and session bus): `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk --test provider_core_values --test window_contract --run-ignored only`
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

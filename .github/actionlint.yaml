@@ -1,0 +1,7 @@
+# actionlint's built-in label list lags the runner-images table: `xcode-27` /
+# `xcode-27-xlarge` are GitHub-hosted (GA macOS 27 image, arm64), declared
+# here only until the tool catches up. [runner-label]
+self-hosted-runner:
+  labels:
+    - xcode-27
+    - xcode-27-xlarge

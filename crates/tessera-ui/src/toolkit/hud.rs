@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD: the thumbnail of the layout a notice names, then the lines that say it.
+//! Every text is a catalog id with its arguments, so a language switch needs no new tree.
+//!
+//! One tree shape serves both kinds of notice. A layout card has a thumbnail, a title (the
+//! layout name) and, when it has one, a detail line. A plain notice (an error, a warning) is a
+//! finished string: its tree has no thumbnail and the string is its title. In both the root
+//! carries the whole announcement on one line, the text a screen reader speaks.
+//!
+//! Neither a size nor a colour is declared here: the card, its padding, its type and the
+//! thumbnail are [`DrawnValues::hud`], which a provider only converts to its unit. The title
+//! and the detail line name their type ([`DrawnText`]).
+//!
+//! [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
+
+use crate::hud::{HudMessage, HudNotice};
+use crate::preferences::{layout_entry, layout_message};
+use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
+use crate::toolkit::component::{Miniature, NodeKind, TextRef, Tree, TreeNode};
+use crate::toolkit::id::{NodeId, Surface};
+use crate::toolkit::layout::{Align, Axis, LayoutSpec};
+use crate::toolkit::names::{DrawnText, Spacing};
+use tessera_core::layout::LayoutId;
+
+/// What the thumbnail of `layout` draws: the `thumb(layoutId, 4)`, four windows
+/// whatever the count the second line says. The windows of a floating layout float: they are
+/// the miniature's floating pieces and nothing is tiled.
+fn miniature(layout: LayoutId) -> Miniature {
+    thumbnail_miniature(layout, HUD_SAMPLE_WINDOWS)
+}
+
+/// One line of the card, in the drawn text `style`: the title and the detail differ in size,
+/// weight and colour, which [`DrawnValues::text`] holds.
+///
+/// [`DrawnValues::text`]: crate::toolkit::drawn::DrawnValues::text
+fn line(lines: &NodeId, name: &'static str, text: TextRef, style: DrawnText) -> TreeNode {
+    TreeNode::new(lines.child(name), NodeKind::Info)
+        .with_text(text)
+        .with_drawn_text(style)
+}
+
+/// The ids of the card's lines under the `lines` group, shared by the tree and [`HudParts`].
+const LINES: &str = "lines";
+const TITLE: &str = "title";
+const DETAIL: &str = "detail";
+
+/// The tree of the HUD `notice` announces. The thumbnail is keyed by the layout it draws and
+/// carries its miniature, so a new layout is a new node; a notice that names no layout has no
+/// thumbnail.
+pub fn hud(notice: &HudNotice) -> Tree {
+    let root = NodeId::root(Surface::Hud).child("hud");
+    let lines_id = root.child(LINES);
+    let refs = &notice.refs;
+
+    let thumbnail = notice.layout.map(|layout| {
+        TreeNode::new(
+            root.keyed("preview", layout_entry(layout).action),
+            NodeKind::Preview,
+        )
+        .with_text(TextRef::new(layout_message(layout)))
+        .with_miniature(miniature(layout))
+    });
+    let title = refs.title.clone().unwrap_or_else(|| refs.summary.clone());
+    // A card under its layout's name always has a second line: without a place or a count it
+    // is the word "layout". The announcement stays as is.
+    let detail = match (&refs.detail, &refs.title) {
+        (None, Some(_)) => Some(TextRef::new(HudMessage::CardLayout.message())),
+        (detail, _) => detail.clone(),
+    };
+    let lines = TreeNode::new(lines_id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            align: Align::Start,
+            gap: Some(Spacing::Tight),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(line(&lines_id, TITLE, title, DrawnText::HudTitle))
+        .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)));
+
+    let card = TreeNode::new(root, NodeKind::Hud)
+        .with_text(refs.summary.clone())
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            text: None,
+            ..LayoutSpec::of(NodeKind::Hud)
+        })
+        .with_children(thumbnail)
+        .with_child(lines);
+    Tree::new(card).expect("the HUD ids are unique and nested")
+}
+
+/// The three nodes of a HUD tree a surface paints: the title, the detail line when the card
+/// has one, and the thumbnail when the notice names a layout. A surface that draws the card
+/// itself in pixels (a layered window) paints exactly these, in this order, from the
+/// geometry [`DrawnValues::hud`] gives; the title and the detail name their type in
+/// [`TreeNode::drawn_text`], and the thumbnail carries its [`Miniature`] in
+/// [`TreeNode::miniature`]. A surface that realizes every node through the factory reaches
+/// the same three nodes.
+///
+/// [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
+#[derive(Clone, Copy, Debug)]
+pub struct HudParts<'a> {
+    pub title: &'a TreeNode,
+    pub detail: Option<&'a TreeNode>,
+    pub thumbnail: Option<&'a TreeNode>,
+}
+
+impl<'a> HudParts<'a> {
+    /// The parts of `tree`, or `None` when it is no HUD tree ([`hud`] builds the ones that are).
+    pub fn of(tree: &'a Tree) -> Option<Self> {
+        let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
+        Some(Self {
+            title: tree.get(&lines.child(TITLE))?,
+            detail: tree.get(&lines.child(DETAIL)),
+            thumbnail: tree
+                .nodes()
+                .find(|node| node.kind == NodeKind::Preview && node.miniature.is_some()),
+        })
+    }
+}

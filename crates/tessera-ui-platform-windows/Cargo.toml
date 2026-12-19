@@ -1,0 +1,45 @@
+[package]
+name = "tessera-ui-platform-windows"
+description = "Windows OS services for Tessera's user interface: notification-area tray, AppNotification toasts, Registry Run autostart, HUD window, clipboard, single-instance mutex, fatal alert and Win32 runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-ui = { workspace = true }
+tessera-ui-tables = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
+windows-registry = { workspace = true }
+winappsdk-notifications = { version = "0.1.0", path = "vendor/winappsdk-notifications" }
+windows = { workspace = true, features = [
+  "ApplicationModel",
+  "Foundation",
+  "Management_Deployment",
+  "UI_ViewManagement",
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_Security",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_StationsAndDesktops",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tessera-ui-test-support = { workspace = true }

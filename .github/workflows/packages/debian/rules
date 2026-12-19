@@ -1,0 +1,80 @@
+#!/usr/bin/make -f
+# Copy or symlink .github/workflows/packages/debian to ./debian at the source root.
+# Builds offline and locked: vendor or pre-fetch the Cargo cache beforehand.
+
+export CARGO_HOME ?= $(CURDIR)/debian/.cargo
+# A caller may build elsewhere (the release workflow keeps its plain
+# target/release/tessera apart from this feature build).
+export CARGO_TARGET_DIR ?= $(CURDIR)/target
+
+# C and C++ built by the crates' build scripts embed assert() __FILE__ paths in .rodata; rustc's
+# remap does not reach cc. += keeps any CFLAGS/CXXFLAGS the caller exports (the cargo lines below
+# do not go through dh_auto_build, so dpkg-buildflags sets none itself).
+export CFLAGS += -ffile-prefix-map=$(CARGO_TARGET_DIR)=/build/tessera/target
+export CXXFLAGS += -ffile-prefix-map=$(CARGO_TARGET_DIR)=/build/tessera/target
+
+# The packages, licence and notices of the official build (release/prepare-official-tree.sh puts
+# Pro at pro/). Without pro/packaging.env this builds the core: tessera-app, the GPL LICENSE, the
+# core notices and no layout worker.
+-include pro/packaging.env
+LICENSE_FILE := $(or $(TESSERA_LICENSE_FILE),$(TESSERA_OFFICIAL_LICENSE),LICENSE)
+NOTICES_FILE := $(or $(TESSERA_OFFICIAL_THIRD_PARTY),THIRD_PARTY_LICENSES.txt)
+
+BIN := $(CARGO_TARGET_DIR)/release
+# The base binary carries no UI toolkit: the providers arrive as the plugin
+# libraries the tessera-ui-gtk and tessera-ui-qt packages ship.
+# The `adwaita` provider loads libadwaita at run time (dlopen): it needs no
+# headers to build and ${shlibs:Depends} does not pull it, so the provider
+# package that carries it declares it in Depends by hand.
+DESTDIR_ROOT := $(CURDIR)/debian/tessera
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+ifdef TESSERA_OFFICIAL_PACKAGE
+	# The worker is built on its own: its `sidecar` default feature is what builds
+	# the tessera-layout-worker binary, and `--no-default-features` would drop it.
+	cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p $(TESSERA_WORKER_PACKAGE)
+	cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p $(TESSERA_OFFICIAL_PACKAGE) \
+		--no-default-features \
+		--features ui-plugins
+else
+	cargo build --release --locked --offline -p tessera-app --no-default-features --features ui-plugins
+endif
+	cargo build --release --locked --offline -p tessera-ui-plugin-gtk -p tessera-ui-plugin-qt
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --locked --offline --workspace --lib --bins
+endif
+
+override_dh_auto_install:
+	install -Dm755 $(BIN)/tessera $(DESTDIR_ROOT)/usr/bin/tessera
+	install -Dm644 $(LICENSE_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/LICENSE
+	install -Dm644 $(NOTICES_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt
+ifdef TESSERA_OFFICIAL_PACKAGE
+	install -Dm755 $(BIN)/tessera-layout-worker $(DESTDIR_ROOT)/usr/bin/tessera-layout-worker
+endif
+	install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.desktop $(DESTDIR_ROOT)/usr/share/applications/app.tesseratiling.Tessera.desktop
+	install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml $(DESTDIR_ROOT)/usr/share/metainfo/app.tesseratiling.Tessera.metainfo.xml
+	install -Dm644 crates/tessera-ui/assets/icons/app.tesseratiling.Tessera.svg $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg
+	install -Dm644 crates/tessera-ui/assets/icons/tessera-window.svg $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/apps/tessera-window.svg
+	for i in crates/tessera-ui/assets/icons/app.tesseratiling.Tessera-*-symbolic.svg crates/tessera-ui/assets/icons/tessera-app-*-symbolic.svg; do \
+		install -Dm644 $$i $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/apps/$$(basename $$i); \
+	done
+	install -Dm644 crates/tessera-ui/assets/icons/tessera-tray.svg $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/status/tessera-tray.svg
+	install -Dm644 crates/tessera-ui/assets/icons/tessera-tray-disabled.svg $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/status/tessera-tray-disabled.svg
+	install -Dm644 crates/tessera-app/data/tessera.service $(DESTDIR_ROOT)/usr/lib/systemd/user/tessera.service
+	install -Dm644 crates/tessera-app/data/tessera.1 $(DESTDIR_ROOT)/usr/share/man/man1/tessera.1
+	install -Dm644 crates/tessera-app/data/completions/tessera.bash $(DESTDIR_ROOT)/usr/share/bash-completion/completions/tessera
+	install -Dm644 crates/tessera-app/data/completions/_tessera $(DESTDIR_ROOT)/usr/share/zsh/vendor-completions/_tessera
+	install -Dm644 crates/tessera-app/data/completions/tessera.fish $(DESTDIR_ROOT)/usr/share/fish/vendor_completions.d/tessera.fish
+	install -Dm755 $(BIN)/libtessera_ui_plugin_gtk.so $(CURDIR)/debian/tessera-ui-gtk/usr/lib/tessera/libtessera_ui_plugin_gtk.so
+	install -Dm755 $(BIN)/libtessera_ui_plugin_qt.so $(CURDIR)/debian/tessera-ui-qt/usr/lib/tessera/libtessera_ui_plugin_qt.so
+
+# The user unit is shipped but must never be enabled or started by the package.
+override_dh_installsystemduser:
+
+override_dh_dwz:

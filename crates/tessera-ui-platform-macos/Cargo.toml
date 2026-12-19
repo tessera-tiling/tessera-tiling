@@ -1,0 +1,152 @@
+[package]
+name = "tessera-ui-platform-macos"
+description = "macOS tray (NSStatusItem), notification, LaunchAgent autostart, run loop and layout thumbnail services of Tessera's user interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+plist = { workspace = true }
+serde = { workspace = true }
+tempfile = { workspace = true }
+tessera-settings = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-ui = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tessera-ui-tables = { workspace = true }
+block2.workspace = true
+dispatch2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+  "block2",
+  "NSAccessibility",
+  "NSAccessibilityConstants",
+  "NSAttributedString",
+  "NSStringDrawing",
+  "std",
+  "NSAccessibilityProtocols",
+  "NSAlert",
+  "NSApplication",
+  "NSAppearance",
+  "NSBezierPath",
+  "NSButton",
+  "NSCell",
+  "NSColor",
+  "NSColorSpace",
+  "NSBitmapImageRep",
+  "NSImageRep",
+  "NSControl",
+  "NSEvent",
+  "NSFont",
+  "NSFontDescriptor",
+  "NSGraphics",
+  "NSGraphicsContext",
+  "NSImage",
+  "NSMenu",
+  "NSMenuItem",
+  "NSPanel",
+  "NSParagraphStyle",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSPasteboard",
+  "NSStatusBar",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSText",
+  "NSTextField",
+  "NSView",
+  "NSWorkspace",
+  "NSWindow",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "objc2-quartz-core",
+] }
+objc2-application-services = { workspace = true, features = [
+  "std",
+  "libc",
+  "HIServices",
+  "AXError",
+  "AXUIElement",
+] }
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFDictionary",
+  "CFFileDescriptor",
+  "CFNumber",
+  "CFRunLoop",
+  "CFString",
+] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSAppleEventManager",
+  "NSArray",
+  "NSAttributedString",
+  "NSBundle",
+  "NSData",
+  "NSError",
+  "NSIndexSet",
+  "NSProcessInfo",
+  "NSDate",
+  "NSDictionary",
+  "NSDistributedNotificationCenter",
+  "NSEnumerator",
+  "NSGeometry",
+  "NSNotification",
+  "NSOperation",
+  "NSObject",
+  "NSObjCRuntime",
+  "NSRange",
+  "NSRunLoop",
+  "NSString",
+  "NSTimer",
+  "NSURL",
+  "NSUserDefaults",
+  "NSValue",
+  "block2",
+  "objc2-core-foundation",
+] }
+objc2-service-management = { workspace = true, features = [
+  "std",
+  "SMAppService",
+  "SMErrors",
+  "objc2",
+  "objc2-foundation",
+] }
+objc2-user-notifications = { workspace = true, features = [
+  "std",
+  "UNNotification",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationSettings",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
+  "block2",
+] }
+
+[dev-dependencies]
+# The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-ui-test-support.workspace = true
+
+[[test]]
+name = "launch_agent_autostart"
+path = "tests/launch/launch_agent_autostart.rs"
+
+[[test]]
+name = "launch_agent_plist"
+path = "tests/launch/launch_agent_plist.rs"
+
+[[test]]
+name = "smoke_launch_service"
+path = "tests/launch/smoke_launch_service.rs"
+
+[[test]]
+name = "src_units"
+path = "tests/src_units/main.rs"

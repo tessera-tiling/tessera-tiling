@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Unit-level behaviour of the backend port types, through the public API.
+
+mod capabilities;
+mod confirm;
+mod error;
+mod event_sink;
+mod events_drag;
+mod events_queue;
+mod operation;
+mod outputs;
+mod physical_size;
+mod queue;
+mod shortcuts;
+mod shortcuts_behavior;
+mod snapshot_cache;
+mod snapshot_cache_behavior;

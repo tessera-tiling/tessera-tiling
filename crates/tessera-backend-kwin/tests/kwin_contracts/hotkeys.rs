@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Global shortcuts: what the script announces, what it is asked to grab, what it answers.
+
+use crate::fake_script::{Daemon, QUICK, Script, answer, serve_on_bus};
+use crate::{admitting_adapter, resync};
+use std::sync::Arc;
+use tessera_backend::facets::{
+    BindingOwner, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, KeyChord, Modifiers,
+    ShortcutAction,
+};
+use tessera_backend::operation::OperationResult;
+use tessera_backend::registry::{BackendEvent, BackendFactory, SessionDriver};
+use tessera_backend_kwin::KWinWaylandAdapter;
+use tessera_backend_kwin::protocol::{
+    KWinCommand, KWinEvent, KWinPush, KWinReply, KWinResponse, WireHotkey,
+};
+
+fn binding(key: &str, action: ShortcutAction) -> KeyBinding {
+    KeyBinding {
+        chord: KeyChord {
+            key: key.to_owned(),
+            modifiers: Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::NONE
+            },
+        },
+        action,
+    }
+}
+
+/// A driver over a connected script that announced the shortcut commands, and that script.
+fn driver_with_script() -> Option<(Daemon, Script, u64, Box<dyn SessionDriver>)> {
+    let daemon = Daemon::start(QUICK)?;
+    let script = Script::connect();
+    let epoch = script.open();
+    resync(&daemon.client, &script, epoch);
+    let adapter = KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
+    let driver = adapter.open_inspection().expect("the session");
+    Some((daemon, script, epoch, driver))
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_announced_hotkey_command_makes_the_driver_serve_both_hotkey_facets() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = Script::connect();
+    script.hello_announcing(&[
+        "request_snapshot_page",
+        "register_hotkeys",
+        "unregister_hotkeys",
+    ]);
+    let driver = adapter.open_inspection().expect("the session");
+    assert!(driver.hotkey_register().is_some(), "register facet");
+    assert!(driver.hotkey_unregister().is_some(), "unregister facet");
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_script_without_the_hotkey_commands_leaves_the_facets_out() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = Script::connect();
+    script.hello_announcing(&["request_snapshot_page"]);
+    let driver = adapter.open_inspection().expect("the session");
+    assert!(driver.hotkey_register().is_none());
+    assert!(driver.hotkey_unregister().is_none());
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn registering_sends_one_sequence_per_chord_and_refuses_a_repeat_before_sending() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    let thread = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    let bindings = [
+        binding("k", ShortcutAction::ToggleFloat),
+        binding("K", ShortcutAction::ToggleSticky),
+        binding("left", ShortcutAction::FocusMain),
+    ];
+    let result = driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&bindings)
+        .expect("the script answers");
+    let OperationResult::Applied {
+        observed: HotkeyRegisterOutcome::Executed { collisions },
+        ..
+    } = result
+    else {
+        panic!("expected Applied, got {result:?}");
+    };
+    assert_eq!(collisions.len(), 1);
+    assert_eq!(collisions[0].binding, bindings[1]);
+    assert_eq!(collisions[0].owner, BindingOwner::Duplicate);
+
+    let sent = thread.join().expect("the script thread ends");
+    let [KWinCommand::RegisterHotkeys { hotkeys, .. }] = sent.as_slice() else {
+        panic!("expected one RegisterHotkeys, got {sent:?}");
+    };
+    let sequences: Vec<_> = hotkeys
+        .iter()
+        .map(|hotkey| hotkey.sequence.as_str())
+        .collect();
+    assert_eq!(sequences, ["Ctrl+Alt+K", "Ctrl+Alt+Left"]);
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_pressed_shortcut_triggers_the_action_it_was_grabbed_for() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    let thread = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    let bindings = [
+        binding("k", ShortcutAction::ToggleFloat),
+        binding("j", ShortcutAction::FocusMain),
+    ];
+    driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&bindings)
+        .expect("the script answers");
+    let sent = thread.join().expect("the script thread ends");
+    let [KWinCommand::RegisterHotkeys { hotkeys, .. }] = sent.as_slice() else {
+        panic!("expected one RegisterHotkeys, got {sent:?}");
+    };
+    let WireHotkey { id: second, .. } = hotkeys[1].clone();
+
+    let pushed = script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+        seq: 1,
+        epoch,
+        hotkey_id: second,
+    }));
+    assert_eq!(pushed, KWinReply::Accepted);
+    // An id nobody grabbed triggers nothing.
+    let stray = script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+        seq: 2,
+        epoch,
+        hotkey_id: 99,
+    }));
+    assert_eq!(stray, KWinReply::Accepted);
+    let events = driver.events().expect("events");
+    assert!(
+        events.contains(&BackendEvent::ShortcutTriggered(ShortcutAction::FocusMain)),
+        "{events:?}"
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, BackendEvent::ShortcutTriggered(_)))
+            .count(),
+        1,
+        "{events:?}"
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn unregistering_releases_the_grabs_and_a_later_press_triggers_nothing() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    let thread = answer(&script, epoch, 2, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        KWinCommand::UnregisterHotkeys { operation_id, .. } => KWinResponse::HotkeysReleased {
+            operation_id: *operation_id,
+            released: 1,
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    let bindings = [binding("k", ShortcutAction::ToggleFloat)];
+    driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&bindings)
+        .expect("registered");
+    let released = driver
+        .hotkey_unregister()
+        .expect("unregister facet")
+        .unregister()
+        .expect("released");
+    assert!(matches!(
+        released,
+        OperationResult::Applied {
+            observed: HotkeyUnregisterOutcome::Executed,
+            ..
+        }
+    ));
+    let sent = thread.join().expect("the script thread ends");
+    let KWinCommand::RegisterHotkeys { hotkeys, .. } = &sent[0] else {
+        panic!("expected RegisterHotkeys first, got {sent:?}");
+    };
+    script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+        seq: 1,
+        epoch,
+        hotkey_id: hotkeys[0].id,
+    }));
+    let events = driver.events().expect("events");
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, BackendEvent::ShortcutTriggered(_))),
+        "{events:?}"
+    );
+}

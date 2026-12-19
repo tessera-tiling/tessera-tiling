@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD: a frameless, always-on-top card that shows one line and goes away by itself.
+//!
+//! On X11 it is a `Tool` window with the stays-on-top hint; on a Wayland compositor a plain
+//! window cannot be placed or kept above, so the HUD is a layer-shell overlay
+//! (`qml/HudLayer.qml`, `org.kde.layershell`), which also takes no keyboard focus. Where the
+//! layer-shell module is not installed the plain window is the fallback.
+//!
+//! The core decides where the card goes and how wide its text may be ([`fit_card`]), and the
+//! composition root picks the screen and hands its work area over ([`HudSurface::place_within`]);
+//! [`show_card`] lets Qt wrap and measure the text, and sets the rectangle the core answers
+//! with. The QML places and wraps nothing, and the library picks no screen.
+
+/// Vector painter recording draw commands for Qt/QML rendering via the shared
+/// [`DisplayListPainter`](tessera_ui::toolkit::paint::DisplayListPainter).
+pub type QtVectorPainter = tessera_ui::toolkit::paint::DisplayListPainter;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tessera_core::geometry::{Point, Rect};
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::HudSurface;
+use tessera_ui::hud::{HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card};
+use tessera_ui::preview::PreviewRect;
+use tessera_ui::preview::tiles::hud_tiles;
+use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::HudParts;
+use tessera_ui::toolkit::names::{ColorSpec, DrawnText};
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
+
+use crate::peers::factory::QtFactory;
+use crate::platform::shim::{self, Root};
+use crate::runtime::Failures;
+
+mod card;
+mod layer;
+pub use card::*;
+pub use layer::*;
+
+/// The plain window, and the layer-shell one built on it.
+pub const HUD_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/HudWindow.qml";
+pub const HUD_LAYER_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/HudLayer.qml";
+
+/// `objectName` of the HUD window, which the shim reads properties through.
+const OBJECT_NAME: &str = "hud";
+/// The card inside the window, which holds the card's style properties.
+const CARD_OBJECT_NAME: &str = "card";
+/// The properties of the card the window itself holds, not the card.
+const WINDOW_PROPERTIES: [&str; 2] = ["fadeInMs", "fadeInScale"];
+
+struct QtTimers;
+
+impl Timers for QtTimers {
+    fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {
+        shim::every(interval, callback);
+    }
+
+    fn register_wake(
+        &self,
+        _callback: Box<dyn FnMut() -> bool>,
+    ) -> Result<(WakeRegistration, WakeTrigger), UiRuntimeError> {
+        Err(UiRuntimeError::Unsupported)
+    }
+
+    fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
+        shim::once(delay, callback);
+    }
+}
+
+/// The Qt HUD surface.
+pub struct QtHud {
+    root: Cell<Option<Root>>,
+    /// The window failed to load once; the HUD stays silent after that, as the failure
+    /// was recorded.
+    broken: Cell<bool>,
+    timeout: RefCell<Duration>,
+    driver: HudDriver<QtHudLayer>,
+    /// The work area [`HudSurface::place_within`] last handed over; none until then.
+    area: Cell<Option<Rect>>,
+    failures: Failures,
+    /// Words the text of the tree the core hands over.
+    localizer: Arc<Localizer>,
+    /// The drawn values the tree is realized with and the window is dressed in.
+    drawn: DrawnValues,
+    /// The peers the tree of the notice makes: the HUD is realized by the factory, like every
+    /// other surface of the library.
+    realizer: RefCell<Realizer<QtFactory>>,
+}
+
+impl QtHud {
+    pub(crate) fn new(
+        timeout: Duration,
+        failures: Failures,
+        localizer: Arc<Localizer>,
+        drawn: DrawnValues,
+    ) -> Self {
+        Self {
+            root: Cell::new(None),
+            broken: Cell::new(false),
+            timeout: RefCell::new(timeout),
+            driver: HudDriver::new(QtHudLayer::headless(), drawn.hud, timeout),
+            area: Cell::new(None),
+            failures,
+            localizer,
+            drawn,
+            realizer: RefCell::new(Realizer::new(QtFactory::new(Rc::new(|_| {})))),
+        }
+    }
+
+    /// A HUD of its own, outside a runtime: what failed is kept by no one.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn detached(timeout: Duration, localizer: Arc<Localizer>, drawn: DrawnValues) -> Self {
+        Self::new(timeout, Failures::default(), localizer, drawn)
+    }
+
+    /// Borrows the neutral [`HudDriver`] driving this surface's fade/hold lifecycle.
+    #[must_use]
+    pub const fn driver(&self) -> &HudDriver<QtHudLayer> {
+        &self.driver
+    }
+
+    /// The content of the card, as the factory realized the tree of the notice; `None` when the
+    /// tree does not realize, which is recorded as a failure of the HUD.
+    fn content(&self, tree: &Tree) -> Option<CardContent> {
+        let mut realizer = self.realizer.borrow_mut();
+        if let Err(error) =
+            realizer.realize(tree, &self.drawn, &self.localizer, Placement::Containers)
+        {
+            self.failures
+                .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, &error.to_string());
+            return None;
+        }
+        Some(card_content_of(realizer.factory(), tree, &self.drawn))
+    }
+
+    /// The window, loaded on first use.
+    fn window(&self) -> Option<Root> {
+        if let Some(root) = self.root.get() {
+            return Some(root);
+        }
+        if self.broken.get() {
+            return None;
+        }
+        let root = load_window(&self.drawn);
+        match root {
+            Some(root) => {
+                self.root.set(Some(root));
+                self.driver.with_layer_mut(|layer| layer.attach(root));
+            }
+            None => {
+                self.broken.set(true);
+                self.failures
+                    .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, HUD_URL);
+            }
+        }
+        root
+    }
+}
+
+impl HudSurface for QtHud {
+    /// Realizes the tree of a notice ([`tessera_ui::Hud::tree`]) in the card: the factory makes
+    /// the peers, each line goes to the text its drawn style names, the root's text is what a
+    /// screen reader hears, and the thumbnail draws the miniature the core declared. Its text is
+    /// resolved here, so a language switch hands over no new tree.
+    fn show(&self, tree: &Tree) {
+        let Some(root) = self.window() else {
+            return;
+        };
+        let Some(content) = self.content(tree) else {
+            return;
+        };
+        let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
+        show_card(root, &content, &self.drawn, self.area.get(), milliseconds);
+        if let Some(bounds) = self.area.get() {
+            self.driver.trigger(
+                bounds,
+                &QtTimers,
+                &crate::platform::QtEnvironmentAppearance::default(),
+            );
+        } else {
+            self.driver.hide();
+        }
+    }
+
+    /// The work area of the output that holds the focus, which the next announcement is fitted
+    /// to and placed on.
+    fn place_within(&self, area: Rect) {
+        self.area.set(Some(area));
+    }
+
+    fn destroy(&self) {
+        self.driver.destroy();
+        if let Some(root) = self.root.get() {
+            root.invoke("dismiss");
+        }
+    }
+
+    fn set_timeout(&self, timeout: Duration) {
+        *self.timeout.borrow_mut() = timeout;
+        self.driver.set_hold_duration(timeout);
+    }
+
+    /// X11: the window the backend moves. Wayland: the layer-shell surface anchors
+    /// itself; without the layer-shell module nothing can place the window.
+    fn placement(&self) -> HudPlacement {
+        let Some(root) = self.root.get() else {
+            return HudPlacement::Unsupported;
+        };
+        if on_wayland() {
+            return if root.has_layer_shell() {
+                HudPlacement::Surface
+            } else {
+                HudPlacement::Unsupported
+            };
+        }
+        let id = root.window_id();
+        if id == 0 {
+            return HudPlacement::Unsupported;
+        }
+        let pixels = |property: &str| {
+            root.text_of(OBJECT_NAME, property)
+                .and_then(|text| text.parse::<f64>().ok())
+                .map_or(0, |value| value.round().max(0.0) as u32)
+        };
+        HudPlacement::WindowManager(NativeWindow {
+            id,
+            width: pixels("pixelWidth"),
+            height: pixels("pixelHeight"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

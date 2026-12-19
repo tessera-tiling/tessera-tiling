@@ -1,0 +1,631 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::ApplicationIdentity;
+use tessera_i18n::Localizer;
+use tessera_ui::PreferencesModel;
+use tessera_ui::preferences::pages::notices::state::NoticesState;
+use tessera_ui::preferences::{OpenWindowRow, OpenWindows, WindowPlacement, WorkspaceLayoutRow};
+use tessera_ui::toolkit::component::Look;
+use tessera_ui::toolkit::layout::TranslationTable as _;
+use tessera_ui::toolkit::names::{Measure, Spacing};
+
+pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.per_workspace_layouts = true;
+    model.shortcuts.registration = tessera_ui::preferences::ShortcutRegistration::Registered;
+    model.workspace_layout_rows = [(0, "Main"), (1, "Code"), (2, "Chat")]
+        .into_iter()
+        .map(|(workspace, name)| WorkspaceLayoutRow {
+            workspace,
+            name: name.into(),
+            layout: LayoutId::Floating,
+        })
+        .collect();
+    let windows = OpenWindows::Listed(
+        [
+            (1, "firefox", "Docs", 0),
+            (2, "alacritty", "shell", 0),
+            (3, "code", "main.rs", 1),
+        ]
+        .into_iter()
+        .map(|(id, app, title, area)| OpenWindowRow {
+            app: app.into(),
+            app_name: None,
+            instance: String::new(),
+            title: Some(title.into()),
+            size: None,
+            placement: Some(WindowPlacement::new(WindowId::new(id), area)),
+            workspace: Some(area),
+            identity: ApplicationIdentity::new(),
+        })
+        .collect(),
+    );
+    let session = WindowSession::new(
+        Rc::new(localizer),
+        Rc::new(|_| Ok(())),
+        Rc::new(move || model.clone()),
+        NoticesState::new(window_id(), content_id(), true, false),
+    )
+    .with_open_windows(Rc::new(move || windows.clone()));
+    Host::new(
+        session,
+        DrawnValues::DEFAULT,
+        Box::new(move |items, _, _| *sink.borrow_mut() = items),
+        Box::new(|| {}),
+        Services {
+            copy: Box::new(|_| {}),
+            run: Box::new(|_| {}),
+            paint_dialog: Rc::new(|_, _| {}),
+            after: Box::new(|_, _| {}),
+        },
+    )
+}
+
+/// A pill is measured as the core draws it: its text at the pill's size, inside the pill's
+/// padding and border, so the painter's text never runs past the tint.
+#[test]
+fn a_pill_is_measured_with_its_padding_and_text_size() {
+    let localizer = Localizer::with_locale("en");
+    let mut here = TreeNode::new(window_id().child("here"), NodeKind::Info)
+        .with_text(TextRef::verbatim("You are here"));
+    here.look = Look::Here;
+    let values = DrawnValues::DEFAULT.areas.here;
+    let size = surface_draw::BODY * values.text_percent as f32 / 100.0;
+    let text = super::measure::shaped("You are here", 1000.0, size, false);
+    let chrome = (values.padding_inline + values.border_width) * 2;
+    assert_eq!(
+        measure(&here, 1000, &localizer).width,
+        text.width.ceil() as u32 + chrome
+    );
+}
+
+/// A key cap is measured as the core draws it: its text at the key cap's size, inside the key
+/// cap's padding and border.
+#[test]
+fn a_key_cap_is_measured_with_its_padding_and_text_size() {
+    let localizer = Localizer::with_locale("en");
+    let mut key = TreeNode::new(window_id().child("key"), NodeKind::Info)
+        .with_text(TextRef::verbatim("Shift"));
+    key.look = Look::Keycap;
+    let values = DrawnValues::DEFAULT.keycap;
+    let size = surface_draw::BODY * values.text_percent as f32 / 100.0;
+    let text = super::measure::shaped("Shift", 1000.0, size, false);
+    let chrome = (values.shape.padding_inline + values.shape.border_width) * 2;
+    assert_eq!(
+        measure(&key, 1000, &localizer).width,
+        text.width.ceil() as u32 + chrome
+    );
+}
+
+/// The keys of the drag modifier are drawn as the key caps the core names.
+#[test]
+fn the_drag_modifier_keys_are_drawn_as_key_caps() {
+    let items = drawn_on(SectionId::Mouse);
+    let keys: Vec<_> = items
+        .iter()
+        .filter(|item| item.id.to_string().contains("/drag-modifier/keys/key:"))
+        .collect();
+    assert!(!keys.is_empty(), "the drag modifier keys are drawn");
+    for key in keys {
+        assert_eq!(
+            key.style.keycap,
+            Some(DrawnValues::DEFAULT.keycap),
+            "{:?}",
+            key.id
+        );
+    }
+}
+
+/// A shortcut recorder draws as a button, so it is measured as one: its text keeps the
+/// button's padding and height instead of being cut.
+#[test]
+fn a_shortcut_recorder_is_measured_as_a_button() {
+    let localizer = Localizer::with_locale("en");
+    let text = TextRef::verbatim("Press the combination");
+    let button = TreeNode::new(window_id().child("b"), NodeKind::Button).with_text(text.clone());
+    let recorder =
+        TreeNode::new(window_id().child("r"), NodeKind::ShortcutRecorder).with_text(text);
+    assert_eq!(
+        measure(&recorder, 1000, &localizer),
+        measure(&button, 1000, &localizer)
+    );
+}
+
+/// The icon of an application is a square of the icon side the core names, whatever the
+/// name of the application, so the names beside it line up from row to row.
+#[test]
+fn an_application_icon_is_measured_as_the_icon_side() {
+    use tessera_ui::toolkit::app_glyph::AppGlyph;
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::layout::TranslationTable as _;
+    let localizer = Localizer::with_locale("en");
+    let icon = |app: &'static str| {
+        TreeNode::new(window_id().child(app), NodeKind::Diagram)
+            .with_text(TextRef::verbatim(app))
+            .with_symbol(Symbol::Application(AppGlyph::of([app, app])))
+    };
+    let side = IcedTable.metric(Measure::IconSide);
+    for app in ["firefox", "alacritty"] {
+        assert_eq!(
+            measure(&icon(app), 1000, &localizer),
+            Size {
+                width: side,
+                height: side
+            }
+        );
+    }
+}
+
+/// The page keeps the page margin the core names from the sidebar and from the window's right
+/// edge, so a trailing control never sits flush with the frame.
+#[test]
+fn the_page_keeps_its_margin_inside_the_window() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(SectionId::all()[0]);
+    let width = 1120;
+    host.resized(width, 780);
+    let margin = IcedTable.spacing(Spacing::Page);
+    let items = sink.borrow();
+    let sidebar = items
+        .iter()
+        .find(|item| item.id == window_id().child("window").child("sidebar"))
+        .expect("the sidebar is drawn");
+    let start = sidebar.frame.0 + sidebar.frame.2;
+    let page: Vec<_> = items
+        .iter()
+        .filter(|item| item.id.is_under(&content_id()) && item.id != content_id())
+        .collect();
+    assert!(!page.is_empty());
+    for item in page {
+        assert!(
+            item.frame.0 >= start + margin,
+            "{} at {:?}",
+            item.id,
+            item.frame
+        );
+        assert!(
+            item.frame.0 + item.frame.2 <= width - margin,
+            "{} at {:?}",
+            item.id,
+            item.frame
+        );
+    }
+}
+
+/// The window draws the shell the core declares: the search field above the section list, the
+/// captions of the section groups and one row per offered section, not a list of its own.
+#[test]
+fn the_window_draws_the_core_shell() {
+    use tessera_ui::preferences::navigation::search_node;
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(SectionId::Spacing);
+    let items = sink.borrow();
+    let drawn = |id: &NodeId| items.iter().any(|item| item.id == *id);
+    assert!(drawn(&search_node()), "the sidebar search is drawn");
+    for section in host.sections() {
+        assert!(drawn(&nav::item_id(section)), "{section:?} has its row");
+    }
+    let captions = items
+        .iter()
+        .filter(|item| item.id.is_child_of(&nav::list_id()))
+        .filter(|item| matches!(item.widget, Widget::Label(_)))
+        .count();
+    assert!(
+        captions >= 3,
+        "the section groups are captioned: {captions}"
+    );
+}
+
+/// A heading keeps the proportional system face in bold: narrow letters take less room than
+/// wide ones, as in the body text, never the fixed advance of a monospace fallback.
+#[test]
+fn a_bold_heading_keeps_a_proportional_face() {
+    let narrow = super::measure::shaped("iiiiiiiiii", 1000.0, 16.0, true).width;
+    let wide = super::measure::shaped("MMMMMMMMMM", 1000.0, 16.0, true).width;
+    assert!(
+        narrow * 2.0 < wide,
+        "bold i×10 {narrow} against M×10 {wide}"
+    );
+}
+
+/// The items of the window open on `section`, 1120 × 780.
+fn drawn_on(section: SectionId) -> Vec<Item> {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(section);
+    host.resized(1120, 780);
+    sink.take()
+}
+
+/// The window's title stands in a bar across the top, as high as the title bar the table names,
+/// and the sidebar starts under it.
+#[test]
+fn the_title_bar_spans_the_window_above_the_sidebar() {
+    let items = drawn_on(SectionId::Spacing);
+    let bar = items
+        .iter()
+        .find(|item| item.id == window_id().child("window").child("header"))
+        .expect("the header is drawn");
+    let high = IcedTable.metric(Measure::TitlebarHeight);
+    assert!(
+        matches!(&bar.widget, Widget::TitleBar { title, .. } if !title.is_empty()),
+        "{:?}",
+        bar.widget
+    );
+    assert_eq!(bar.frame, (0, 0, 1120, high));
+    let sidebar = items
+        .iter()
+        .find(|item| item.id == window_id().child("window").child("sidebar"))
+        .expect("the sidebar is drawn");
+    assert_eq!(sidebar.frame.1, high);
+}
+
+/// A section row shows its section's glyph before its name and is as high as the table's
+/// navigation row.
+#[test]
+fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
+    let items = drawn_on(SectionId::Spacing);
+    for section in SectionId::all().iter().copied() {
+        let Some(row) = items.iter().find(|item| item.id == nav::item_id(section)) else {
+            continue;
+        };
+        assert!(
+            matches!(row.widget, Widget::Tab { icon: Some(glyph), .. } if glyph == section.glyph()),
+            "{section:?}: {:?}",
+            row.widget
+        );
+        assert!(
+            row.frame.3 >= IcedTable.metric(Measure::NavRowHeight),
+            "{section:?} at {:?}",
+            row.frame
+        );
+    }
+}
+
+/// The caption of a group of sections is small, bold and muted, below the rows it names.
+#[test]
+fn the_group_captions_are_small_bold_and_muted() {
+    let items = drawn_on(SectionId::Spacing);
+    let captions: Vec<_> = items
+        .iter()
+        .filter(|item| item.id.is_child_of(&nav::list_id()))
+        .filter(|item| matches!(item.widget, Widget::Label(_)))
+        .collect();
+    assert!(!captions.is_empty());
+    for caption in captions {
+        assert!(caption.style.bold, "{}", caption.id);
+        assert_eq!(
+            caption.style.ink,
+            Some(tessera_ui::toolkit::names::Color::SecondaryText),
+            "{}",
+            caption.id
+        );
+        assert!(
+            caption
+                .style
+                .size
+                .is_some_and(|size| size < surface_draw::BODY),
+            "{}: {:?}",
+            caption.id,
+            caption.style.size
+        );
+    }
+}
+
+/// The sidebar draws the core's navigation rows: each titled group's caption above its
+/// sections, and a line above the untitled last group.
+#[test]
+fn the_sidebar_draws_the_navigation_rows_of_the_core() {
+    use tessera_ui::SectionId;
+    use tessera_ui_test_support::conformance::{RealizedNavRow, assert_navigation_rows_match};
+    let localizer = Localizer::with_locale("en");
+    let model = PreferencesModel::new(&localizer);
+    let offered: Vec<SectionId> = SectionId::all()
+        .iter()
+        .copied()
+        .filter(|section| section.offered(&model))
+        .collect();
+    let items = drawn_on(SectionId::Spacing);
+    let mut rows: Vec<_> = items
+        .iter()
+        .filter(|item| item.id.is_child_of(&nav::list_id()))
+        .collect();
+    rows.sort_by_key(|item| item.frame.1);
+    let realized: Vec<RealizedNavRow> = rows
+        .into_iter()
+        .filter_map(|item| match &item.widget {
+            Widget::Label(text) => Some(RealizedNavRow::Caption(text.clone())),
+            Widget::Rule => Some(RealizedNavRow::Separator),
+            Widget::Tab { .. } => SectionId::all()
+                .iter()
+                .copied()
+                .find(|section| item.id == nav::item_id(*section))
+                .map(RealizedNavRow::Item),
+            _ => None,
+        })
+        .collect();
+    assert_navigation_rows_match(&offered, &localizer, &realized);
+}
+
+/// The search field shows the magnifier and its placeholder, and its shortcut as a key cap.
+#[test]
+fn the_search_shows_its_magnifier_placeholder_and_key_cap() {
+    use tessera_ui::preferences::navigation::search_node;
+    let items = drawn_on(SectionId::Spacing);
+    let search = items
+        .iter()
+        .find(|item| item.id == search_node())
+        .expect("the search is drawn");
+    assert!(
+        matches!(search.widget, Widget::Entry { icon: Some(_), .. }),
+        "{:?}",
+        search.widget
+    );
+    assert!(
+        search
+            .style
+            .placeholder
+            .as_ref()
+            .is_some_and(|hint| !hint.is_empty()),
+        "{:?}",
+        search.style
+    );
+    let hint = items
+        .iter()
+        .find(|item| item.id == search_node().child("hint"))
+        .expect("the shortcut hint is drawn");
+    assert!(hint.style.keycap.is_some(), "{:?}", hint.style);
+}
+
+/// A row's title stands at the start of its text column, on the line above its description:
+/// not at the row's corner.
+#[test]
+fn a_row_title_stands_over_its_description() {
+    use tessera_ui::toolkit::layout::describes_row;
+    let items = drawn_on(SectionId::Spacing);
+    let gap = IcedTable.spacing(Spacing::RowDescription);
+    let mut rows = 0;
+    for row in &items {
+        let Widget::Group { title, at } = &row.widget else {
+            continue;
+        };
+        if title.is_empty() {
+            continue;
+        }
+        let Some(description) = items
+            .iter()
+            .find(|item| describes_row(&row.id, &item.id, NodeKind::Note))
+        else {
+            continue;
+        };
+        let (x, y, room) = at.unwrap_or_else(|| panic!("{} places its title", row.id));
+        assert_eq!(room, description.frame.2, "{}", row.id);
+        let line =
+            super::measure::shaped(title, description.frame.2 as f32, surface_draw::BODY, false)
+                .height
+                .ceil() as u32;
+        assert_eq!(row.frame.0 + x, description.frame.0, "{}", row.id);
+        assert_eq!(
+            row.frame.1 + y + line + gap,
+            description.frame.1,
+            "{}",
+            row.id
+        );
+        rows += 1;
+    }
+    assert!(rows > 0, "the page has described rows");
+}
+
+/// The page title is set in the first heading size, the prototype's 28 px title.
+#[test]
+fn the_page_title_is_a_first_heading() {
+    let items = drawn_on(SectionId::Spacing);
+    let title = items
+        .iter()
+        .find(|item| item.id.to_string().ends_with("page-head/title"))
+        .expect("the page title is drawn");
+    assert_eq!(title.style.size, Some(28.0));
+}
+
+/// A button keeps iced's own padding, so its label never touches its frame.
+#[test]
+fn a_button_is_measured_with_iceds_padding() {
+    let localizer = Localizer::with_locale("en");
+    let button = TreeNode::new(window_id().child("b"), NodeKind::Button)
+        .with_text(TextRef::verbatim("Apply"));
+    let text = super::measure::shaped("Apply", 1000.0, surface_draw::BODY, false);
+    let padding = iced::widget::button::DEFAULT_PADDING;
+    assert_eq!(
+        measure(&button, 1000, &localizer).width,
+        text.width.ceil() as u32 + (padding.left + padding.right) as u32
+    );
+}
+
+/// A row with no description holds its title in the middle of its height, inside its padding,
+/// wrapped before the row's controls.
+#[test]
+fn a_row_title_without_description_is_centred_in_the_row() {
+    use tessera_ui::toolkit::layout::describes_row;
+    let items = drawn_on(SectionId::Shortcuts);
+    let mut rows = 0;
+    for row in items.iter().filter(|item| item.id.name() == Some("row")) {
+        let Widget::Group { title, at } = &row.widget else {
+            continue;
+        };
+        if title.is_empty()
+            || items
+                .iter()
+                .any(|item| describes_row(&row.id, &item.id, NodeKind::Note))
+        {
+            continue;
+        }
+        let (x, y, room) = at.unwrap_or_else(|| panic!("{} places its title", row.id));
+        let line = super::measure::shaped(title, room as f32, surface_draw::BODY, false)
+            .height
+            .ceil() as u32;
+        assert!(x > 0, "{} keeps its padding", row.id);
+        assert!(
+            (row.frame.3 - line) / 2 - y <= 1,
+            "{} at {y} in {}",
+            row.id,
+            row.frame.3
+        );
+        let controls = items
+            .iter()
+            .filter(|item| item.id.is_child_of(&row.id))
+            .map(|item| item.frame.0)
+            .min()
+            .expect("the row holds its controls");
+        assert!(
+            row.frame.0 + x + room < controls,
+            "{} runs into {controls}",
+            row.id
+        );
+        rows += 1;
+    }
+    assert!(rows > 0, "the page has rows without a description");
+}
+
+/// A page whose content fits the window is no taller than the window, so it never scrolls.
+#[test]
+fn a_page_that_fits_is_no_taller_than_the_window() {
+    for section in [SectionId::Mouse, SectionId::Shortcuts] {
+        let items = drawn_on(section);
+        assert!(
+            surface_draw::content_height(&items) <= 780,
+            "{section:?}: {:?}",
+            items
+                .iter()
+                .max_by_key(|item| item.frame.1 + item.frame.3)
+                .map(|item| (&item.id, item.frame))
+        );
+    }
+}
+
+use tessera_ui::extension::FeatureGate;
+use tessera_ui_test_support::adapters::FakeSystemAppearance;
+use tessera_ui_test_support::conformance::{RealizedAccent, assert_accent_refresh_conforms};
+
+fn pro_host(
+    sink: Rc<RefCell<Vec<Item>>>,
+    paints: Rc<std::cell::Cell<u32>>,
+    gate: FeatureGate,
+) -> Host {
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.custom_layouts = gate;
+    let windows = tessera_ui::preferences::OpenWindows::Listed(Vec::new());
+    let session = WindowSession::new(
+        Rc::new(localizer),
+        Rc::new(|_| Ok(())),
+        Rc::new(move || model.clone()),
+        NoticesState::new(window_id(), content_id(), true, false),
+    )
+    .with_open_windows(Rc::new(move || windows.clone()));
+    Host::new(
+        session,
+        DrawnValues::DEFAULT,
+        Box::new(move |items, _, _| {
+            paints.set(paints.get() + 1);
+            *sink.borrow_mut() = items;
+        }),
+        Box::new(|| {}),
+        Services {
+            copy: Box::new(|_| {}),
+            run: Box::new(|_| {}),
+            paint_dialog: Rc::new(|_, _| {}),
+            after: Box::new(|_, _| {}),
+        },
+    )
+}
+
+#[test]
+fn a_system_accent_change_repaints_the_open_page() {
+    struct OpenPage {
+        host: Rc<RefCell<Host>>,
+        sink: Rc<RefCell<Vec<Item>>>,
+    }
+    impl OpenPage {
+        /// Whether the rendered page paints `rgb`, give or take antialiasing, inside the frame of
+        /// an item whose widget `keep` picks.
+        fn paints_in(
+            &self,
+            keep: impl Fn(&crate::surface_draw::Widget) -> bool,
+            rgb: [u8; 3],
+        ) -> bool {
+            let items = self.sink.borrow();
+            let frames: Vec<_> = items
+                .iter()
+                .filter(|item| keep(&item.widget))
+                .map(|item| item.frame)
+                .collect();
+            let rgba = super::snapshot::render(&items, (430, 900), false);
+            frames.iter().any(|&(x, y, w, h)| {
+                (y..y.saturating_add(h).min(900)).any(|yy| {
+                    (x..x.saturating_add(w).min(430)).any(|xx| {
+                        let i = ((yy * 430 + xx) * 4) as usize;
+                        rgba[i].abs_diff(rgb[0]) <= 6
+                            && rgba[i + 1].abs_diff(rgb[1]) <= 6
+                            && rgba[i + 2].abs_diff(rgb[2]) <= 6
+                    })
+                })
+            })
+        }
+    }
+    impl RealizedAccent for OpenPage {
+        fn open(&mut self) {
+            let mut host = self.host.borrow_mut();
+            host.resized(430, 900);
+            host.open(SectionId::Layouts);
+        }
+        fn settle(&mut self) {
+            self.host.borrow_mut().settle();
+        }
+        fn dark(&self) -> bool {
+            false
+        }
+        /// The accent in force, when a checked switch the page realizes paints it; the other
+        /// parts are left to the system accent and not read back.
+        fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
+            if part != tessera_ui::accent::AccentPart::Switch {
+                return None;
+            }
+            let accent = tessera_ui::accent::accent_in_force(self.dark())?;
+            self.paints_in(
+                |widget| matches!(widget, crate::surface_draw::Widget::Switch(true)),
+                accent,
+            )
+            .then_some(accent)
+        }
+
+        /// The accent, read back from the pixels the realized pictures paint in their frames,
+        /// never from the model. The painted accent is the legible one, so antialiased edges
+        /// may land a few values beside it.
+        fn preview_paints(&self, rgb: [u8; 3]) -> bool {
+            self.paints_in(
+                |widget| matches!(widget, crate::surface_draw::Widget::Picture(..)),
+                rgb,
+            )
+        }
+        fn close(&mut self) {}
+    }
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let paints = Rc::new(std::cell::Cell::new(0u32));
+    let host = pro_host(Rc::clone(&sink), paints, FeatureGate::Available);
+    let host = Rc::new(RefCell::new(host));
+    listen_for_accent_changes(&host);
+    let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
+    let platform = Rc::clone(&source);
+    assert_accent_refresh_conforms::<crate::IcedProfile>(
+        &mut OpenPage { host, sink },
+        source,
+        move || platform.change(Some([0xff, 0x80, 0x00])),
+    );
+}

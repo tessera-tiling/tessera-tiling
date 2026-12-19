@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: tessera
+Source: local checkout (no published remote yet)
+Comment: The full licence text is /usr/share/licenses/tessera/LICENSE. Third-party
+ components and their licenses are listed in
+ /usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt.
+
+Files: *
+Copyright: 2026 Fábio Luciano Nogueira de Góis
+License: GPL-3.0-or-later
+ The full text is in /usr/share/licenses/tessera/LICENSE.

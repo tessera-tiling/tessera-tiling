@@ -1,0 +1,34 @@
+# crates/tessera-ui-windows/src/preferences
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+The parts of the WinUI Preferences window. The host-neutral helpers extract the page shell and navigation from the core's tables, lay out three page parts the core declares, and paint the core's pictures as SVG. The painter calls these functions and tests call the same ones, so layout is checked without WinUI. The parent module `../preferences.rs` is `#[doc(hidden)] pub`.
+
+## Key Files
+| File | Description |
+|---|---|
+| `pages.rs` | `NavEntry`, `PageShell`, `RowShell`; `navigation_entries`, `nav_glyph`, `page_shell`: read from `tessera_ui::preferences::navigation`, decide nothing. |
+| `paint.rs` | `PlacedMonitor`, `MonitorPaint`, `monitor_paint`, `description_note`, `is_consumed_description`, `verbatim`, `MONITOR_BORDER_DIP`. |
+| `../preferences.rs` | `WinUiThemePalette`: semantic colour palette for WinUI 3 / Win32 surfaces (tests in `tests.rs`). |
+| `window.rs`, `window/` | `WinUiApp`, the controller-driven coordinator, with `owner.rs`, `change_port.rs`, `host.rs`, `reads.rs` (host-neutral); Windows only: `component.rs` (`PreferencesWindow`, `Message`; `component/chrome.rs`, `component/messages.rs`), `confirm.rs` (`ConfirmDialog`), `remote.rs` (live bridge and asks). |
+| `svg.rs` | `plan_svg`, `preview_svg`, `diagram_svg`, `badge_label`, `BadgeLabel`: a `PicturePlan` or `DiagramPlan` painted through the shared `VectorPainter`; keeps no colour of its own. |
+
+## For AI Agents
+
+### Working In This Directory
+- Every value is read from `tessera-ui`; do not add a table, label or colour that duplicates it.
+- Keep `pages.rs`, `paint.rs`, `svg.rs` and the host-neutral `window/` files free of Win32 types so they compile and test on every host.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-ui-windows --test page_paint --test headings_uia --test winui_pages --test peer_factory`.
+
+## Dependencies
+
+### Internal
+`tessera-ui`, `tessera-i18n`, `tessera-ui-tables`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

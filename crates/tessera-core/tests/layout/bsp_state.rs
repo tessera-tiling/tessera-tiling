@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::layout::commands_support::apply_and_confirm as apply_command;
+use tessera_core::commands::{Command, CoreError, Direction};
+use tessera_core::geometry::Rect;
+use tessera_core::layout::bsp::BspTree;
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::observed::Window;
+
+fn win(id: u64, output: u32, workspace: u32) -> Window {
+    let mut w = Window::new(
+        WindowId::new(id),
+        OutputId::new(output),
+        WorkspaceId::new(workspace),
+    );
+    w.observed.identity.instance = "test".into();
+    w.observed.identity.class = "test".into();
+    w.observed.client = Rect::new(0, 0, 100, 100);
+    w
+}
+
+fn state() -> Session {
+    let mut s = Session::default();
+    s.set_work_area(OutputId::new(0), Rect::new(0, 0, 800, 600).unwrap());
+    s.set_work_area(OutputId::new(1), Rect::new(800, 0, 800, 600).unwrap());
+    s.set_output_layout(OutputId::new(0), LayoutId::Bsp);
+    s
+}
+
+fn add(s: &mut Session, id: u64, output: u32, workspace: u32) {
+    apply_command(s, Command::AddWindow(Box::new(win(id, output, workspace)))).unwrap();
+}
+
+fn order(s: &Session, output: u32) -> Vec<WindowId> {
+    s.placements_for_output(OutputId::new(output))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.window)
+        .collect()
+}
+
+#[test]
+fn bsp_dwindle_insertion_and_workspace_output_trees_are_isolated() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    // The focused window does not decide where the next one goes.
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
+    add(&mut s, 3, 0, 0);
+    add(&mut s, 4, 1, 0);
+    add(&mut s, 5, 0, 1);
+    assert_eq!(
+        order(&s, 0),
+        vec![WindowId::new(1), WindowId::new(2), WindowId::new(3)]
+    );
+    assert_eq!(order(&s, 1), vec![WindowId::new(4)]);
+    apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
+    assert_eq!(order(&s, 0), vec![WindowId::new(5)]);
+    apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
+    assert_eq!(
+        order(&s, 0),
+        vec![WindowId::new(1), WindowId::new(2), WindowId::new(3)]
+    );
+}
+
+#[test]
+fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    s.update_policy(|policy| policy.window_max_count = 2);
+    assert_eq!(s.placements_for_output(OutputId::new(0)).unwrap().len(), 2);
+    s.update_policy(|policy| policy.window_max_count = 0);
+    assert_eq!(s.placements_for_output(OutputId::new(0)).unwrap().len(), 3);
+    s.window_mut(WindowId::new(2))
+        .unwrap()
+        .model
+        .floating_by_rule = true;
+    assert_eq!(
+        s.placements_for_output(OutputId::new(0))
+            .unwrap()
+            .iter()
+            .map(|p| p.window)
+            .collect::<Vec<_>>(),
+        vec![WindowId::new(1), WindowId::new(3)]
+    );
+    s.window_mut(WindowId::new(2))
+        .unwrap()
+        .model
+        .floating_by_rule = false;
+    assert_eq!(s.placements_for_output(OutputId::new(0)).unwrap().len(), 3);
+}
+
+#[test]
+fn failed_bsp_reflow_rolls_back_window_and_tree_state() {
+    let mut s = state();
+    s.set_work_area(OutputId::new(0), Rect::new(0, 0, 1, 1).unwrap());
+    add(&mut s, 1, 0, 0);
+    let before = s.clone();
+    assert!(matches!(
+        apply_command(&mut s, Command::AddWindow(Box::new(win(2, 0, 0)))),
+        Err(CoreError::Layout(_))
+    ));
+    assert_eq!(s, before);
+}
+
+#[test]
+fn bsp_swap_changes_leaf_identities_not_geometry_and_stays_scoped() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    add(&mut s, 4, 1, 0);
+    let before = order(&s, 0);
+    let frames_before: Vec<_> = s
+        .placements_for_output(OutputId::new(0))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.frame)
+        .collect();
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
+    apply_command(&mut s, Command::Swap(Direction::Clockwise)).unwrap();
+    let after = order(&s, 0);
+    let frames_after: Vec<_> = s
+        .placements_for_output(OutputId::new(0))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.frame)
+        .collect();
+    assert_eq!(frames_after, frames_before);
+    assert_ne!(after, before);
+    assert_eq!(order(&s, 1), vec![WindowId::new(4)]);
+}
+
+#[test]
+fn bsp_tree_and_layout_options_survive_workspace_output_and_layout_switches() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    add(&mut s, 4, 1, 0);
+    add(&mut s, 5, 0, 1);
+
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
+    apply_command(&mut s, Command::Swap(Direction::Clockwise)).unwrap();
+    let reordered = order(&s, 0);
+    assert_ne!(
+        reordered,
+        vec![WindowId::new(1), WindowId::new(2), WindowId::new(3)]
+    );
+
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Tall)).unwrap();
+    apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
+    assert_eq!(s.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(order(&s, 0), reordered);
+    assert_eq!(order(&s, 1), vec![WindowId::new(4)]);
+
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Tall)).unwrap();
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
+    assert_eq!(order(&s, 0), reordered);
+    apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
+    assert_eq!(order(&s, 0), vec![WindowId::new(5)]);
+}
+
+#[test]
+fn bsp_tree_serde_round_trip_preserves_topology_and_leaf_order() {
+    let (a, b, c, d) = (
+        WindowId::new(1),
+        WindowId::new(2),
+        WindowId::new(3),
+        WindowId::new(4),
+    );
+    let mut tree = BspTree::new();
+    tree.insert(a);
+    tree.insert(b);
+    tree.insert(c);
+    tree.insert(d);
+    assert!(tree.swap_windows(a, c));
+
+    let json = serde_json::to_string(&tree).unwrap();
+    let restored: BspTree = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(restored, tree);
+    assert_eq!(restored.windows(), tree.windows());
+    assert_eq!(restored.split_ratios(), tree.split_ratios());
+    let area = Rect::new(0, 0, 800, 600).unwrap();
+    assert_eq!(
+        restored.placements(area).unwrap(),
+        tree.placements(area).unwrap()
+    );
+
+    let empty: BspTree =
+        serde_json::from_str(&serde_json::to_string(&BspTree::new()).unwrap()).unwrap();
+    assert_eq!(empty, BspTree::new());
+}
+
+#[test]
+fn bsp_focus_navigation_uses_tree_leaf_order() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
+    apply_command(&mut s, Command::Focus(Direction::Clockwise)).unwrap();
+    assert_eq!(s.active_window(), Some(WindowId::new(2)));
+}
+
+#[test]
+fn capped_reflow_does_not_mutate_the_tree() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(3)))).unwrap();
+
+    let full_before = s.placements_for_output(OutputId::new(0)).unwrap();
+    s.update_policy(|policy| policy.window_max_count = 2);
+    let capped = s.placements_for_output(OutputId::new(0)).unwrap();
+    assert_eq!(capped.len(), 2);
+    s.update_policy(|policy| policy.window_max_count = 0);
+
+    let full_after = s.placements_for_output(OutputId::new(0)).unwrap();
+    assert_eq!(full_after, full_before);
+    assert_eq!(
+        s.areas[&(WorkspaceId::new(0), OutputId::new(0))]
+            .bsp
+            .as_ref()
+            .unwrap()
+            .windows(),
+        vec![WindowId::new(1), WindowId::new(2), WindowId::new(3)]
+    );
+}
+
+#[test]
+fn stateful_bsp_applies_screen_padding_and_frame_margins() {
+    use tessera_core::geometry::Insets;
+    use tessera_core::layout::{
+        LayoutRequest, WindowFrameMargins, WindowTile, compute_layout_with_margins,
+    };
+    let mut s = state();
+    let slot = s.layout_slot(None);
+    {
+        let mut options = s.layouts().get(&slot).cloned().unwrap_or_default().options;
+        options.margins = Insets {
+            top: 20,
+            right: 20,
+            bottom: 20,
+            left: 20,
+        };
+        tessera_core::commands::apply_command(
+            &mut s,
+            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+        )
+        .unwrap();
+    }
+    s.update_policy(|policy| {
+        policy.window_frame_margins = WindowFrameMargins {
+            enabled: true,
+            smart: false,
+            size: 10,
+        }
+    });
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    add(&mut s, 3, 0, 0);
+    assert!(
+        s.areas
+            .get(&(WorkspaceId::new(0), OutputId::new(0)))
+            .and_then(|a| a.bsp.as_ref())
+            .is_some()
+    );
+
+    let frames: Vec<_> = s
+        .placements_for_output(OutputId::new(0))
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.window, p.frame))
+        .collect();
+    // Padding 20 plus a 10px margin: 30px to the edges, 10px between panes.
+    assert_eq!(
+        frames,
+        vec![
+            (WindowId::new(1), Rect::new(30, 30, 365, 540).unwrap()),
+            (WindowId::new(2), Rect::new(405, 30, 365, 265).unwrap()),
+            (WindowId::new(3), Rect::new(405, 305, 365, 265).unwrap()),
+        ]
+    );
+
+    // The stateful tree and the stateless layout agree on the same request.
+    let tiles: Vec<_> = (1..=3)
+        .map(|id| WindowTile {
+            window: WindowId::new(id),
+        })
+        .collect();
+    let stateless = compute_layout_with_margins(LayoutRequest {
+        frame_margins: s.policy.window_frame_margins,
+        global_visible_window_count: 3,
+        ..LayoutRequest::new(
+            LayoutId::Bsp,
+            Rect::new(0, 0, 800, 600).unwrap(),
+            &tiles,
+            &s.shared_layout().options,
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        stateless
+            .iter()
+            .map(|p| (p.window, p.frame))
+            .collect::<Vec<_>>(),
+        frames
+    );
+}
+
+#[test]
+fn stateful_bsp_reports_a_minimum_size_the_tree_cannot_honour() {
+    use tessera_core::layout::{LayoutError, WindowMinimumSize};
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    add(&mut s, 2, 0, 0);
+    s.update_policy(|policy| {
+        policy.window_minimum_size = WindowMinimumSize {
+            width: 500,
+            height: 0,
+        }
+    });
+    assert_eq!(
+        s.placements_for_output(OutputId::new(0)),
+        Err(CoreError::Layout(LayoutError::DegenerateGeometry))
+    );
+}
+
+/// A sticky window floats, so it is outside the active workspace's tree and
+/// a swap from it finds no neighbour and changes nothing.
+#[test]
+fn bsp_swap_with_a_sticky_window_is_refused_and_leaves_the_tree_alone() {
+    let mut s = state();
+    add(&mut s, 1, 0, 0);
+    let mut sticky = win(2, 0, 1);
+    sticky.observed.membership = tessera_core::observed::WindowMembership::All;
+    apply_command(&mut s, Command::AddWindow(Box::new(sticky))).unwrap();
+    s.sync_bsp_trees();
+    apply_command(&mut s, Command::SetActiveWindow(Some(WindowId::new(2)))).unwrap();
+    assert_eq!(
+        apply_command(
+            &mut s,
+            Command::SwapFocused {
+                direction: Direction::Left,
+            },
+        ),
+        Err(CoreError::NoWindowInDirection(Direction::Left))
+    );
+    assert_eq!(order(&s, 0), vec![WindowId::new(1)]);
+}
+
+#[test]
+fn bsp_chain_with_default_ratios_equals_cascade_frames() {
+    use tessera_core::layout::{
+        LayoutOptions, LayoutRequest, WindowTile, compute_layout_with_bsp_tree,
+        compute_layout_with_floors,
+    };
+    let options = LayoutOptions::default();
+    let areas = [
+        Rect::new(0, 0, 800, 600).unwrap(),
+        Rect::new(1080, 30, 2560, 1410).unwrap(),
+        Rect::new(0, 0, 600, 900).unwrap(),
+    ];
+    let floors: [&[u32]; 3] = [&[], &[0, 300, 0, 0, 0], &[200, 0, 150, 0, 0]];
+    for area in areas {
+        for count in 1..=5u64 {
+            let mut tree = BspTree::new();
+            for id in 1..=count {
+                assert!(tree.insert(WindowId::new(id)));
+            }
+            let tiles: Vec<WindowTile> = tree
+                .windows()
+                .into_iter()
+                .map(|window| WindowTile { window })
+                .collect();
+            for widths in floors {
+                for heights in floors {
+                    let request = || LayoutRequest::new(LayoutId::Bsp, area, &tiles, &options);
+                    let stateless = compute_layout_with_floors(request(), widths, heights);
+                    let stateful = compute_layout_with_bsp_tree(request(), &tree, widths, heights);
+                    assert_eq!(stateless, stateful, "{count} windows in {area:?}");
+                }
+            }
+        }
+    }
+}

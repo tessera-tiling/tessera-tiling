@@ -1,0 +1,652 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The state of the window notices: the saved toast, the failure toast, the failure
+//! band with its retry, and what the reader hears after a retry. The library keeps no rule of
+//! its own: it reads the toast and the band here and runs the timer for `lifetime`.
+
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use tessera_i18n::{Localizer, shipped_locales};
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::pages::notices::state::{NoticesRequest, NoticesState};
+use tessera_ui::preferences::pages::notices::{
+    TOAST_ACTION_LIFETIME, TOAST_LIFETIME, lifetime, toast,
+};
+use tessera_ui::preferences::{ChangeFailure, PreferencesChange, RuleSource, SessionTerms};
+use tessera_ui::toolkit::component::{Level, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+
+fn window() -> NodeId {
+    NodeId::root(Surface::Preferences).child("window")
+}
+
+fn content() -> NodeId {
+    window().child("content")
+}
+
+fn action() -> NodeId {
+    content().keyed("banner", "save-failed").child("action")
+}
+
+fn state() -> NoticesState {
+    NoticesState::new(window(), content(), true, true)
+}
+
+fn tiling(on: bool) -> PreferencesChange {
+    PreferencesChange::SetTilingEnabled(on)
+}
+
+fn hud() -> PreferencesChange {
+    PreferencesChange::SetHudDuration(3000)
+}
+
+fn panes() -> PreferencesChange {
+    PreferencesChange::SetMainPaneCount(2)
+}
+
+fn rule() -> PreferencesChange {
+    PreferencesChange::SetRuleEnabled {
+        source: RuleSource::Floating { index: 0 },
+        enabled: true,
+    }
+}
+
+fn saved(notices: &mut NoticesState, change: &PreferencesChange) {
+    notices.record(change, &Ok(()), SessionTerms::default());
+}
+
+fn fail(notices: &mut NoticesState, change: &PreferencesChange, failure: ChangeFailure) {
+    notices.record(change, &Err(failure), SessionTerms::default());
+}
+
+fn not_saved(message: &str) -> ChangeFailure {
+    ChangeFailure::NotSaved {
+        message: message.to_owned(),
+        detail: "EACCES".to_owned(),
+    }
+}
+
+fn id_of(text: Option<&TextRef>) -> Option<&str> {
+    text.map(|text| text.id.as_str())
+}
+
+fn toast_id(notices: &NoticesState) -> Option<String> {
+    notices.toast().map(|toast| toast.id.to_string())
+}
+
+fn toast_text(notices: &NoticesState) -> Option<String> {
+    notices
+        .toast()
+        .and_then(|toast| toast.text.map(|text| text.id))
+}
+
+fn band_lines(notices: &NoticesState) -> Vec<String> {
+    notices.band().map_or_else(Vec::new, |band| {
+        band.children[0]
+            .children
+            .iter()
+            .filter_map(|line| line.text.as_ref().map(|text| text.id.clone()))
+            .collect()
+    })
+}
+
+fn band_action(notices: &NoticesState) -> Option<String> {
+    notices
+        .band()?
+        .children
+        .into_iter()
+        .find(|child| child.id == action())?
+        .text
+        .map(|text| text.id)
+}
+
+#[test]
+fn a_saved_preference_floats_the_saved_toast_for_the_tiling_switch_in_both_states() {
+    let mut notices = state();
+    assert!(notices.toast().is_none() && notices.band().is_none());
+
+    saved(&mut notices, &tiling(true));
+    assert_eq!(toast_text(&notices).as_deref(), Some("ui-toast-tiling-on"));
+    let first = toast_id(&notices);
+
+    saved(&mut notices, &tiling(false));
+    assert_eq!(toast_text(&notices).as_deref(), Some("ui-toast-tiling-off"));
+    assert_ne!(toast_id(&notices), first);
+
+    saved(&mut notices, &hud());
+    assert_eq!(
+        toast_text(&notices).as_deref(),
+        Some("ui-feedback-retry-saved")
+    );
+    assert_eq!(notices.toast().unwrap().level, Level::Info);
+    assert!(notices.band().is_none());
+}
+
+#[test]
+fn a_window_without_the_saved_toast_floats_nothing_for_a_saved_preference() {
+    let mut notices = NoticesState::new(window(), content(), false, true);
+    saved(&mut notices, &tiling(true));
+    saved(&mut notices, &hud());
+    assert!(notices.toast().is_none());
+}
+
+#[test]
+fn a_command_that_writes_nothing_floats_nothing() {
+    let mut notices = state();
+    saved(&mut notices, &PreferencesChange::OpenCustomLayoutsFolder);
+    assert!(notices.toast().is_none());
+}
+
+/// A move of a window has its own toast on the page: the window does not also say "Saved.",
+/// which would stand over it.
+#[test]
+fn a_window_move_does_not_float_the_saved_toast() {
+    let mut notices = state();
+    saved(
+        &mut notices,
+        &PreferencesChange::MoveWindowToArea {
+            window: tessera_core::layout::WindowId::new(1),
+            area: 1,
+        },
+    );
+    saved(
+        &mut notices,
+        &PreferencesChange::MoveWindowToMonitor {
+            window: tessera_core::layout::WindowId::new(1),
+            output: 1,
+        },
+    );
+    assert!(notices.toast().is_none());
+}
+
+/// The removal of a rule has its own toast on the page, with Undo: the window says no "Saved."
+/// over it.
+#[test]
+fn a_rule_removal_does_not_float_the_saved_toast() {
+    let mut notices = state();
+    saved(
+        &mut notices,
+        &PreferencesChange::RemoveFloatingRule { index: 0 },
+    );
+    assert!(notices.toast().is_none());
+}
+
+#[test]
+fn a_second_toast_replaces_the_first_under_a_new_id() {
+    let mut notices = state();
+    saved(&mut notices, &hud());
+    let first = toast_id(&notices).unwrap();
+    saved(&mut notices, &hud());
+    let second = toast_id(&notices).unwrap();
+    assert_ne!(first, second);
+    assert!(second.starts_with("preferences/window/toast:"));
+}
+
+#[test]
+fn a_said_text_floats_and_goes_when_it_expires() {
+    let mut notices = state();
+    notices.say(Level::Info, TextRef::verbatim("window copied"));
+    let toast = notices.toast().expect("the said text floats");
+    assert_eq!(toast.level, Level::Info);
+    let text = toast.text.expect("the said text is the text of the toast");
+    assert_eq!(
+        text.resolve(&Localizer::with_locale("en")),
+        "window copied",
+        "a said text rides as the words the library already has"
+    );
+    notices.expire();
+    assert!(
+        notices.toast().is_none(),
+        "the said text went with its life"
+    );
+}
+
+#[test]
+fn a_toast_goes_when_its_lifetime_ends() {
+    let mut notices = state();
+    saved(&mut notices, &hud());
+    notices.expire();
+    assert!(notices.toast().is_none());
+    notices.expire();
+    assert!(notices.toast().is_none());
+}
+
+#[test]
+fn a_new_failure_floats_once_and_a_repeat_does_not() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let first = toast_id(&notices);
+    assert_eq!(
+        toast_text(&notices).as_deref(),
+        Some("ui-feedback-not-saved-toast")
+    );
+    assert_eq!(notices.toast().unwrap().level, Level::Failure);
+
+    notices.expire();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert!(notices.toast().is_none(), "the same failure is not news");
+
+    fail(&mut notices, &hud(), not_saved("read only"));
+    assert!(
+        notices
+            .toast()
+            .is_some_and(|toast| Some(toast.id.to_string()) != first)
+    );
+
+    notices.expire();
+    fail(&mut notices, &rule(), not_saved("read only"));
+    assert_eq!(
+        toast_text(&notices).as_deref(),
+        Some("ui-feedback-rule-not-saved-toast")
+    );
+}
+
+#[test]
+fn a_write_failure_shows_the_two_lines_and_the_retry_in_the_band() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(
+        band_lines(&notices),
+        ["ui-verbatim", "ui-feedback-not-saved-detail-hint"]
+    );
+    let first = notices.band().unwrap().children[0].children[0]
+        .text
+        .clone()
+        .unwrap();
+    assert!(
+        first
+            .resolve(&Localizer::with_locale("en"))
+            .contains("disk full")
+    );
+    assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
+    assert_eq!(notices.band().unwrap().level, Level::Failure);
+}
+
+/// The band enters the page shown under its description, at the end of the head, and its
+/// retry there asks for the same resend.
+#[test]
+fn the_band_sits_in_the_page_head_under_the_description() {
+    use tessera_ui::preferences::PreferencesModel;
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::notices::with_band;
+    use tessera_ui::preferences::pages::shell::{headed, page_head_id, page_head_line};
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+
+    let page = content().keyed("page", SectionId::Rules.id());
+    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let plain = Tree::new(headed(
+        TreeNode::new(page.clone(), NodeKind::Group),
+        SectionId::Rules,
+        &model,
+        None,
+    ))
+    .expect("the head is nested under the page");
+    let mut notices = state();
+    assert_eq!(with_band(&plain, &notices), plain, "no failure, no band");
+
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let banded = with_band(&plain, &notices);
+    let head = page_head_id(&page);
+    let ids: Vec<&NodeId> = banded
+        .get(&head)
+        .expect("the head")
+        .children
+        .iter()
+        .map(|child| &child.id)
+        .collect();
+    let title = head.child("title");
+    let band = head.keyed("banner", "save-failed");
+    assert_eq!(ids, [&title, &page_head_line(&page), &band]);
+    assert_eq!(
+        notices.on_event(&band.child("action"), Edit::Press),
+        Some(NoticesRequest::Resend(hud()))
+    );
+}
+
+/// The rest of the page stands a banner gap under the band, and a page-head gap under a head
+/// with none.
+#[test]
+fn the_page_stands_a_banner_gap_under_the_band() {
+    use tessera_ui::preferences::PreferencesModel;
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::notices::with_band;
+    use tessera_ui::preferences::pages::shell::headed;
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+    use tessera_ui::toolkit::names::Spacing;
+
+    let page = content().keyed("page", SectionId::Rules.id());
+    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let group = page.child("group");
+    let plain = Tree::new(headed(
+        TreeNode::new(page.clone(), NodeKind::Group)
+            .with_child(TreeNode::new(group.clone(), NodeKind::Group)),
+        SectionId::Rules,
+        &model,
+        None,
+    ))
+    .expect("the head is nested under the page");
+    let lead = |tree: &Tree| tree.get(&group).expect("the group").layout.lead;
+    let mut notices = state();
+    assert_eq!(lead(&with_band(&plain, &notices)), Some(Spacing::Head));
+
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(lead(&with_band(&plain, &notices)), Some(Spacing::Banner));
+}
+
+#[test]
+fn a_session_only_edit_keeps_the_failure_and_its_retry_and_an_edit_of_the_same_control_clears_them()
+{
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+
+    saved(&mut notices, &PreferencesChange::OpenCustomLayoutsFolder);
+    saved(&mut notices, &panes());
+    assert_eq!(band_lines(&notices).len(), 2);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(hud()))
+    );
+
+    saved(&mut notices, &hud());
+    assert!(notices.band().is_none());
+    assert_eq!(notices.on_event(&action(), Edit::Press), None);
+}
+
+#[test]
+fn a_refusal_adds_one_line_per_control_in_control_id_order_and_a_save_removes_it() {
+    let mut notices = state();
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::Rejected("Too many.".into()),
+    );
+    fail(
+        &mut notices,
+        &hud(),
+        ChangeFailure::Rejected("Too short.".into()),
+    );
+    assert_eq!(
+        band_lines(&notices),
+        ["ui-preference-pending", "ui-preference-pending"]
+    );
+    let band = notices.band().unwrap();
+    let first = band.children[0].children[0].text.as_ref().unwrap();
+    assert_eq!(
+        first.args,
+        [
+            (
+                "control",
+                TextArg::Text(TextRef::new(tessera_i18n::ids::UI_LABEL_HUD_DURATION))
+            ),
+            ("reason", TextArg::Data("Too short.".into())),
+        ]
+    );
+    assert!(notices.toast().is_none(), "a refusal floats no toast");
+
+    saved(&mut notices, &hud());
+    assert_eq!(band_lines(&notices).len(), 1);
+    saved(&mut notices, &panes());
+    assert!(notices.band().is_none());
+}
+
+#[test]
+fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_page() {
+    let mut notices = state();
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::NeedsPermission("Grant access.".into()),
+    );
+    assert_eq!(
+        band_action(&notices).as_deref(),
+        Some("ui-feedback-open-permissions")
+    );
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::OpenPermissions)
+    );
+    assert_eq!(notices.announcement(), None);
+
+    // A write failure makes the retry useful again: the permission is not the only obstacle.
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(hud()))
+    );
+
+    // A window without the permissions page keeps the retry.
+    let mut notices = NoticesState::new(window(), content(), true, false);
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::NeedsPermission("Grant access.".into()),
+    );
+    assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(panes()))
+    );
+}
+
+#[test]
+fn a_retry_names_the_refused_change_when_no_write_failed() {
+    let mut notices = state();
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::Rejected("Too many.".into()),
+    );
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(panes()))
+    );
+}
+
+#[test]
+fn another_node_or_another_input_changes_nothing() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let before = notices.band();
+    assert_eq!(
+        notices.on_event(&content().child("other"), Edit::Press),
+        None
+    );
+    assert_eq!(notices.on_event(&action(), Edit::Toggle(true)), None);
+    assert_eq!(notices.on_event(&action(), Edit::Text("x".into())), None);
+    assert_eq!(notices.band(), before);
+    assert_eq!(notices.announcement(), None);
+}
+
+#[test]
+fn a_resend_that_saves_or_fails_is_announced_until_the_next_record() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(id_of(notices.announcement()), None);
+
+    assert!(notices.on_event(&action(), Edit::Press).is_some());
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(
+        id_of(notices.announcement()),
+        Some("ui-feedback-retry-failed")
+    );
+
+    saved(&mut notices, &panes());
+    assert_eq!(id_of(notices.announcement()), None);
+
+    assert!(notices.on_event(&action(), Edit::Press).is_some());
+    saved(&mut notices, &hud());
+    assert_eq!(
+        id_of(notices.announcement()),
+        Some("ui-feedback-retry-saved")
+    );
+
+    saved(&mut notices, &hud());
+    assert_eq!(id_of(notices.announcement()), None);
+}
+
+#[test]
+fn a_record_of_another_change_after_a_resend_is_not_the_retry() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert!(notices.on_event(&action(), Edit::Press).is_some());
+    saved(&mut notices, &panes());
+    assert_eq!(id_of(notices.announcement()), None);
+}
+
+#[test]
+fn a_record_of_another_change_between_the_resend_and_its_result_keeps_the_retry() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert!(notices.on_event(&action(), Edit::Press).is_some());
+
+    saved(&mut notices, &panes());
+    assert_eq!(id_of(notices.announcement()), None);
+
+    saved(&mut notices, &hud());
+    assert_eq!(
+        id_of(notices.announcement()),
+        Some("ui-feedback-retry-saved")
+    );
+}
+
+#[test]
+fn the_toast_lifetime_is_five_seconds_and_nine_with_an_action() {
+    assert_eq!(TOAST_LIFETIME, Duration::from_secs(5));
+    assert_eq!(TOAST_ACTION_LIFETIME, Duration::from_secs(9));
+
+    let mut notices = state();
+    saved(&mut notices, &hud());
+    assert_eq!(lifetime(&notices.toast().unwrap()), TOAST_LIFETIME);
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    assert_eq!(lifetime(&notices.toast().unwrap()), TOAST_LIFETIME);
+
+    let with_action = toast(
+        &window(),
+        "undo",
+        Level::Info,
+        TextRef::new(tessera_i18n::ids::UI_TOAST_TILING_OFF),
+        Some(TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
+    );
+    assert_eq!(lifetime(&with_action), TOAST_ACTION_LIFETIME);
+}
+
+fn outline(node: &TreeNode, depth: usize, out: &mut String) {
+    let text = node.text.as_ref().map_or_else(String::new, |text| {
+        let args: Vec<String> = text
+            .args
+            .iter()
+            .map(|(name, arg)| format!("{name}={arg:?}"))
+            .collect();
+        format!("{} [{}]", text.id, args.join(", "))
+    });
+    writeln!(
+        out,
+        "{}{} {:?} {:?} {:?} {text}",
+        "  ".repeat(depth),
+        node.id,
+        node.kind,
+        node.role,
+        node.level
+    )
+    .unwrap();
+    for child in &node.children {
+        outline(child, depth + 1, out);
+    }
+}
+
+fn outlined(nodes: &[TreeNode]) -> String {
+    let mut out = String::new();
+    for node in nodes {
+        outline(node, 0, &mut out);
+    }
+    out
+}
+
+#[test]
+fn the_toast_golden_covers_the_saved_and_the_failure_toast() {
+    let mut notices = state();
+    saved(&mut notices, &tiling(true));
+    let mut nodes = vec![notices.toast().unwrap()];
+    fail(&mut notices, &rule(), not_saved("disk full"));
+    nodes.push(notices.toast().unwrap());
+    insta::assert_snapshot!("toast", outlined(&nodes));
+}
+
+#[test]
+fn every_state_text_is_in_every_shipped_catalog() {
+    let mut notices = state();
+    let mut texts: Vec<TextRef> = Vec::new();
+    let mut collect = |notices: &NoticesState| {
+        for node in notices.toast().into_iter().chain(notices.band()) {
+            let mut stack = vec![node];
+            while let Some(node) = stack.pop() {
+                texts.extend(node.text);
+                stack.extend(node.children);
+            }
+        }
+        texts.extend(notices.announcement().cloned());
+    };
+    for change in [tiling(true), tiling(false), hud()] {
+        saved(&mut notices, &change);
+        collect(&notices);
+    }
+    fail(&mut notices, &rule(), not_saved("disk full"));
+    collect(&notices);
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    collect(&notices);
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::Rejected("Too many.".into()),
+    );
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::NeedsPermission("Grant.".into()),
+    );
+    collect(&notices);
+    notices.on_event(&action(), Edit::Press);
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    collect(&notices);
+    notices.on_event(&action(), Edit::Press);
+    saved(&mut notices, &hud());
+    collect(&notices);
+    let mut permission = state();
+    fail(
+        &mut permission,
+        &panes(),
+        ChangeFailure::NeedsPermission("Grant.".into()),
+    );
+    collect(&permission);
+    for id in [
+        "ui-toast-tiling-on",
+        "ui-toast-tiling-off",
+        "ui-feedback-retry-saved",
+        "ui-feedback-retry-failed",
+        "ui-feedback-not-saved-toast",
+        "ui-feedback-rule-not-saved-toast",
+        "ui-verbatim",
+        "ui-feedback-not-saved-detail-hint",
+        "ui-feedback-retry",
+        "ui-feedback-open-permissions",
+        "ui-preference-pending",
+    ] {
+        assert!(
+            texts.iter().any(|text| text.id == id),
+            "the state never used {id}"
+        );
+    }
+
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for text in &texts {
+            let shown = text.resolve(&localizer);
+            assert!(
+                !shown.is_empty() && shown != text.id,
+                "{locale} lacks {}: {shown:?}",
+                text.id
+            );
+        }
+    }
+}

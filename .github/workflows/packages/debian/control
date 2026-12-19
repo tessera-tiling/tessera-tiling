@@ -1,0 +1,79 @@
+# Copy or symlink .github/workflows/packages/debian to ./debian at the source root before running
+# dpkg-buildpackage. Replace the Maintainer placeholder with a real identity.
+# cargo and rustc >= 1.100 are declared below; distros that do not carry that version need them provisioned (e.g. rustup) on PATH.
+Source: tessera
+Section: x11
+Priority: optional
+Maintainer: Tessera Maintainers <contact@tesseratiling.app>
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo (>= 1.100),
+ rustc (>= 1.100),
+ pkgconf,
+ libgtk-4-dev (>= 4.18),
+ libxkbcommon-dev,
+ libdbus-1-dev,
+ qt6-base-dev,
+ qt6-declarative-dev,
+ qt6-svg-dev,
+ libkf6i18n-dev (>= 6.8),
+ cmake
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: tessera
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends}
+Recommends: tessera-ui-gtk (= ${binary:Version}) | tessera-ui-qt (= ${binary:Version})
+Suggests: systemd
+Description: Tiling application for Linux desktops
+ Tessera arranges application windows into automatic tiling layouts. The
+ session's window manager or compositor stays in charge: Tessera only asks it to
+ move and resize windows.
+ .
+ It ships eighteen built-in layouts, JavaScript custom layouts run in a
+ sandboxed worker, a YAML configuration file, a preferences window and a
+ system tray menu, in English, Brazilian Portuguese, Spanish, French, German,
+ Italian, Russian, Simplified Chinese, Japanese and Korean.
+ .
+ An optional systemd user service is installed but never enabled or started
+ by the package.
+
+Package: tessera-ui-gtk
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ tessera (= ${binary:Version}),
+ libgtk-4-1 (>= 4.18)
+Recommends: libadwaita-1-0 (>= 1.5)
+Provides: tessera-ui (= ${binary:Version})
+Description: GTK 4 UI provider for Tessera
+ Provides the GTK 4 UI provider plugin for Tessera
+ (libtessera_ui_plugin_gtk.so in /usr/lib/tessera).
+
+Package: tessera-ui-qt
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ tessera (= ${binary:Version}),
+ libqt6core6t64 (>= 6.11.2),
+ libqt6qml6 (>= 6.11.2),
+ libqt6quick6 (>= 6.11.2),
+ libkf6i18n6 (>= 6.29),
+ qml6-module-qtquick,
+ qml6-module-qtquick-layouts,
+ qml6-module-qtquick-controls,
+ qml6-module-org-kde-kirigami (>= 6.29),
+ qml6-module-qt-labs-qmlmodels,
+ qml6-module-org-kde-kirigamiaddons-formcard,
+ qml6-module-org-kde-kquickcontrols,
+ qt6-svg-plugins
+Recommends: qml6-module-org-kde-layershell
+Provides: tessera-ui (= ${binary:Version})
+Description: Qt 6 / Kirigami UI provider for Tessera
+ Provides the Qt 6 and Kirigami UI provider plugin for Tessera
+ (libtessera_ui_plugin_qt.so in /usr/lib/tessera).

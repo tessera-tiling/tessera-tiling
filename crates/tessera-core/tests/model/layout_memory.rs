@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Layout memory across workspace switches.
+//!
+//! `PerWorkspace` (the default) stashes the selected layouts of the workspace
+//! being left and restores the target's; `Global` keeps the current ones.
+//! Switching the policy never changes the current layout.
+
+use std::collections::BTreeMap;
+
+use tessera_core::LayoutMemory;
+use tessera_core::commands::{Command, Effect, apply_command};
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_core::model::{ArrangementMode, OutputId, OutputLayout, Session, WorkspaceId};
+
+const A: OutputId = OutputId::new(0);
+const B: OutputId = OutputId::new(1);
+
+/// Two outputs and three workspaces, starting on workspace 0 with `Tall`.
+fn state() -> Session {
+    let mut state = Session::default();
+    state.set_work_area(A, Rect::new(0, 0, 1000, 800).unwrap());
+    state.set_work_area(B, Rect::new(1000, 0, 1000, 800).unwrap());
+    crate::model::commands_support::set_workspaces(&mut state, 3);
+    state
+}
+
+fn run(state: &mut Session, command: Command) -> Vec<Effect> {
+    apply_command(state, command).unwrap()
+}
+
+fn select_workspace(state: &mut Session, workspace: u32) {
+    crate::model::commands_support::apply_and_confirm(
+        state,
+        Command::SelectWorkspace(WorkspaceId::new(workspace)),
+    )
+    .unwrap();
+}
+
+/// Everything a per-workspace switch stashes and restores.
+fn selected(state: &Session) -> (LayoutId, LayoutOptions, BTreeMap<OutputId, OutputLayout>) {
+    let shared = state.shared_layout();
+    let per_output = state
+        .ordered_outputs()
+        .into_iter()
+        .map(|output| (output, state.output_layout(output).unwrap()))
+        .collect();
+    (shared.layout, shared.options, per_output)
+}
+
+#[test]
+fn global_memory_keeps_the_layout_across_workspace_switches() {
+    let mut state = state();
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+}
+
+#[test]
+fn per_workspace_memory_restores_each_workspace_layout() {
+    let mut state = state();
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+
+    select_workspace(&mut state, 1);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+}
+
+/// The memory leaves `per_output_layouts` and the options (ratio, count) inside the
+/// stash that only `PerWorkspace` swaps, so `Global` keeps all of them.
+#[test]
+fn global_memory_keeps_the_options_and_output_layouts_across_switches() {
+    let mut state = state();
+    // Workspace 1 remembers the defaults before the memory turns off.
+    select_workspace(&mut state, 1);
+    select_workspace(&mut state, 0);
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::IncreaseMainPaneCount);
+    run(
+        &mut state,
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    );
+    state.focus_choice = Some(B);
+    run(&mut state, Command::SelectLayout(LayoutId::Column));
+    run(&mut state, Command::IncreaseMainPaneCount);
+    let current = selected(&state);
+    assert!((current.1.main_pane_ratio - 0.7).abs() < 1e-9);
+    assert_eq!(current.1.main_pane_count, 2);
+    assert_eq!(current.2[&B].layout, LayoutId::Column);
+    assert_eq!(current.2[&B].options.main_pane_count, 3);
+
+    for workspace in [1, 2, 0] {
+        select_workspace(&mut state, workspace);
+        assert_eq!(selected(&state), current, "workspace {workspace}");
+    }
+}
+
+#[test]
+fn turning_per_workspace_on_keeps_the_current_layout() {
+    let mut state = state();
+    // Workspace 0 remembers `Tall` while the memory is per workspace.
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+
+    let effects = run(
+        &mut state,
+        Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
+    );
+
+    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(state.policy.layout_memory, LayoutMemory::PerWorkspace);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    // The kept layout is what workspace 0 remembers from now on.
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Column));
+    select_workspace(&mut state, 0);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    select_workspace(&mut state, 1);
+    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+}
+
+#[test]
+fn turning_per_workspace_off_promotes_the_current_layout_to_global() {
+    let mut state = state();
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+    select_workspace(&mut state, 1);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+
+    let effects = run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+
+    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    for workspace in [0, 2, 1] {
+        select_workspace(&mut state, workspace);
+        assert_eq!(
+            state.shared_layout().layout,
+            LayoutId::Wide,
+            "workspace {workspace}"
+        );
+    }
+}
+
+fn ratio(state: &Session) -> f64 {
+    state.shared_layout().options.main_pane_ratio
+}
+
+/// The options each layout remembers (`Session::layouts`, read by
+/// `switch_layout`) obey the same policy: under `Global` their key ignores the
+/// workspace, so a layout keeps its ratio on every workspace, and a write made
+/// on one workspace is what the next one reads.
+#[test]
+fn global_memory_shares_the_per_layout_options_across_workspaces() {
+    let mut state = state();
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.7).abs() < 1e-9, "{}", ratio(&state));
+
+    // Leaving `Tall` on workspace 1 writes the shared slot, and workspace 0
+    // reads it back instead of keeping the 0.7 it wrote before.
+    run(&mut state, Command::SetMainPaneRatio(0.6));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.6).abs() < 1e-9, "{}", ratio(&state));
+}
+
+/// Entering `Global` carries the current workspace's per-layout options into
+/// the shared memory (the current workspace layout becomes the global one): a ratio set
+/// before the switch is not reset to the default the first time the layout is
+/// selected again.
+#[test]
+fn entering_global_carries_the_per_layout_options_of_the_current_workspace() {
+    let mut state = state();
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    // Another workspace's knobs must not leak into the shared memory.
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    run(&mut state, Command::SetMainPaneRatio(0.6));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+
+    assert!((ratio(&state) - 0.7).abs() < 1e-9, "{}", ratio(&state));
+}
+
+/// The same script under `PerWorkspace` keeps one memory per workspace: a
+/// layout never visited on workspace 1 starts at the default there, and
+/// workspace 0 still has its own ratio.
+#[test]
+fn per_workspace_memory_keeps_the_per_layout_options_per_workspace() {
+    let mut state = state();
+
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 1);
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.5).abs() < 1e-9, "{}", ratio(&state));
+
+    run(&mut state, Command::SetMainPaneRatio(0.6));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    select_workspace(&mut state, 0);
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.7).abs() < 1e-9, "{}", ratio(&state));
+}
+
+/// The shared slots and the per-workspace ones never write into each other:
+/// what a workspace remembered before the memory turned global is back, as it
+/// was, when the memory turns per workspace again.
+#[test]
+fn the_global_options_memory_leaves_the_per_workspace_one_alone() {
+    let mut state = state();
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    run(&mut state, Command::SetMainPaneRatio(0.6));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+
+    run(
+        &mut state,
+        Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
+    );
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.7).abs() < 1e-9, "{}", ratio(&state));
+}
+
+/// Only entering `Global` carries the current workspace's per-layout options
+/// into the shared memory. Setting `Global` again while it is already global
+/// (a reload, the preference saved twice) must not overwrite the shared
+/// options with the ones the workspace remembered before the memory turned
+/// global.
+#[test]
+fn reapplying_global_keeps_the_global_options() {
+    let mut state = state();
+    run(&mut state, Command::SetMainPaneRatio(0.7));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+    assert!((ratio(&state) - 0.7).abs() < 1e-9, "{}", ratio(&state));
+    run(&mut state, Command::SetMainPaneRatio(0.3));
+    run(&mut state, Command::SelectLayout(LayoutId::Wide));
+
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    run(&mut state, Command::SelectLayout(LayoutId::Tall));
+
+    assert!((ratio(&state) - 0.3).abs() < 1e-9, "{}", ratio(&state));
+}
+
+/// Under `Global` there is no layout of a workspace to remember:
+/// choosing one for another workspace changes nothing, and nothing of it
+/// comes back when the memory turns per workspace again.
+#[test]
+fn under_global_a_choice_for_another_workspace_is_not_remembered() {
+    let mut state = state();
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+    let before = state.clone();
+
+    let effects = run(
+        &mut state,
+        Command::SetWorkspaceLayout {
+            workspace: WorkspaceId::new(1),
+            layout: LayoutId::Wide,
+        },
+    );
+
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(state, before);
+    assert_eq!(state.workspace_layout(WorkspaceId::new(1)), None);
+    run(
+        &mut state,
+        Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
+    );
+    select_workspace(&mut state, 1);
+    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+}
+
+/// Under `Global` a choice for the current workspace sets the one layout on
+/// screen, for every workspace, without writing a per-workspace entry.
+#[test]
+fn under_global_a_choice_for_the_current_workspace_sets_the_global_layout() {
+    let mut state = state();
+    run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
+
+    let effects = run(
+        &mut state,
+        Command::SetWorkspaceLayout {
+            workspace: WorkspaceId::new(0),
+            layout: LayoutId::Wide,
+        },
+    );
+
+    assert!(!effects.is_empty());
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    assert_eq!(state.workspace_layout(WorkspaceId::new(0)), None);
+    select_workspace(&mut state, 2);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+}
+
+/// Under `PerWorkspace` the choice is what the workspace remembers.
+#[test]
+fn per_workspace_memory_remembers_a_workspace_layout_choice() {
+    let mut state = state();
+
+    run(
+        &mut state,
+        Command::SetWorkspaceLayout {
+            workspace: WorkspaceId::new(1),
+            layout: LayoutId::Wide,
+        },
+    );
+
+    assert_eq!(
+        state
+            .workspace_layout(WorkspaceId::new(1))
+            .map(|saved| saved.shared.layout),
+        Some(LayoutId::Wide)
+    );
+    select_workspace(&mut state, 1);
+    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+}
+
+/// A monitor's layout turns the arrangement independent and retiles only it.
+#[test]
+fn a_monitor_layout_on_the_active_workspace_is_independent_and_retiles_it() {
+    let mut state = state();
+
+    let effects = run(
+        &mut state,
+        Command::SetWorkspaceOutputLayout {
+            workspace: WorkspaceId::new(0),
+            output: B,
+            layout: LayoutId::Wide,
+        },
+    );
+
+    assert_eq!(effects, vec![Effect::Retile { output: B }]);
+    assert_eq!(
+        state.policy.arrangement,
+        ArrangementMode::IndependentPerOutput
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout,
+        LayoutId::Wide
+    );
+    assert_ne!(
+        state
+            .layouts()
+            .get(&state.layout_slot(Some(A)))
+            .map(|s| s.layout),
+        Some(LayoutId::Wide)
+    );
+}
+
+/// Restoring a slot puts the entry back without effects.
+#[test]
+fn restoring_a_slot_writes_the_entry_and_retiles_only_on_change() {
+    let mut state = state();
+    let slot = state.layout_slot(None);
+    let entry = tessera_core::model::SlotLayout {
+        layout: LayoutId::Grid,
+        ..Default::default()
+    };
+
+    let effects = run(
+        &mut state,
+        Command::RestoreSlot {
+            slot,
+            entry: entry.clone(),
+        },
+    );
+    assert!(!effects.is_empty());
+    assert_eq!(state.layouts()[&slot], entry);
+    let again = run(
+        &mut state,
+        Command::RestoreSlot {
+            slot,
+            entry: entry.clone(),
+        },
+    );
+    assert!(again.is_empty());
+
+    let options = LayoutOptions {
+        main_pane_count: 2,
+        ..LayoutOptions::default()
+    };
+    let effects = run(&mut state, Command::RestoreSlotOptions { slot, options });
+    assert!(effects.is_empty());
+    assert_eq!(state.layouts()[&slot].options, options);
+    assert_eq!(state.layouts()[&slot].layout, LayoutId::Grid);
+}

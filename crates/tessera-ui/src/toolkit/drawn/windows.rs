@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The drawn values of the Windows design.
+
+use super::*;
+
+impl DrawnValues {
+    /// The Windows block.
+    pub(super) const WINDOWS: Self = {
+        const RADIUS: u32 = 4; // --r-ctl, --r-list
+        let base = Self::DEFAULT;
+        // .window: --r-list: 4px, --row-pad: 14px 16px, --card: #fbfbfb / #2b2b2b
+        let card = CardValues {
+            radius: RADIUS,
+            padding_block: 14,
+            padding_inline: 16,
+            fill: CardFill {
+                light: ColorSpec::role(Color::Card),
+                dark: ColorSpec::role(Color::Card),
+            },
+            ..base.card
+        };
+        Self {
+            card,
+            page_padding: 36,         // body[data-platform=windows] .page
+            page_padding_compact: 14, // .page at the compact width
+            page_padding_block: 22,   // .page
+            group_heading_gap: 6,     // body[data-platform=windows] .group>h3
+            banner: CardValues {
+                padding_block: base.banner.padding_block,
+                padding_inline: base.banner.padding_inline,
+                margin: base.banner.margin,
+                ..card
+            },
+            chip: SmallValues {
+                radius: RADIUS,
+                ..base.chip
+            },
+            rules: RulesValues {
+                row_min_height: 89,
+                code: TagValues {
+                    radius: RADIUS,
+                    ..base.rules.code
+                },
+                ..base.rules
+            },
+            well: WellValues {
+                code: TagValues {
+                    radius: RADIUS,
+                    ..base.well.code
+                },
+                ..base.well
+            },
+            control_radius: RADIUS,
+            // .nav-item: min-height: 38px, padding: 6px 10px, border-radius: var(--r-ctl)
+            sidebar_item: SidebarItemValues {
+                min_height: 38,
+                radius: RADIUS,
+                ..base.sidebar_item
+            },
+            // .nav-item[aria-current=page]: left accent bar (3px), --sel (#0000000f / #ffffff14), weight 400
+            sidebar_selection: SidebarSelectionValues {
+                fill_inset_inline: 4,
+                fill_inset_block: 0,
+                bar_width: 3,
+                bar_inset: 10,
+                bar_reference_row: 38,
+                radius: RADIUS,
+                fill: Color::Text,
+                fill_alpha_light: 0x0F,
+                fill_alpha_dark: 0x14,
+                bar: Color::Accent,
+                text: Color::Text,
+                weight: Weight::Regular,
+            },
+            // .toast: border-radius: var(--r-list)
+            toast: ToastValues {
+                pill_radius: RADIUS,
+                ..base.toast
+            },
+            group_heading_weight: Weight::Semibold,
+            page_heading_weight: Weight::Semibold,
+            sidebar_caption_weight: Weight::Semibold,
+            choice_row_min_height: 32,
+            button_min_height: 32,
+            button_radius: 4,
+            // `body[data-platform=windows] .titlebar`: 34px and no line under it.
+            window_bar: WindowBarValues {
+                min_height: 34,
+                ..base.window_bar
+            },
+            ..base
+        }
+    };
+}

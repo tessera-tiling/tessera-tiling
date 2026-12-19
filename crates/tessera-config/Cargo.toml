@@ -1,0 +1,32 @@
+[package]
+name = "tessera-config"
+description = "YAML configuration, diagnostics, and persistence."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[[test]]
+name = "config_behavior"
+path = "tests/config_behavior.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde-saphyr.workspace = true
+serde_json.workspace = true
+strum.workspace = true
+tempfile.workspace = true
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-settings = { workspace = true }
+# A lossless YAML editor: a save changes the entries whose value changed and
+# keeps the comments and layout of the rest (`preserve`). `binary` would only
+# add base64 for `!!binary` tags.
+yaml-edit = { version = "0.3.6", default-features = false }

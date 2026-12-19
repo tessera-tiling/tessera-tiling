@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The GTK UI plugin for the tests that start the real `tessera` binary.
+//!
+//! The binary links no toolkit: its window comes from `libtessera_ui_plugin_gtk.so`, found
+//! through `TESSERA_UI_PLUGIN_DIR`. [`dir`] builds the plugin next to the running test binary
+//! (a nested `cargo build`; without cargo, as in a session container, the one the host already
+//! built there) and installs it where the loader trusts it; [`provide`] hands that directory to
+//! a child process.
+//!
+//! `TESSERA_UI_PLUGIN_PREBUILT=<directory>` names a directory that already holds the library:
+//! nothing is built then. A session container needs it, because there a missing `cargo` does not
+//! always report `NotFound` (a wrapper answers with exit code 127 instead).
+
+use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+const LIBRARY: &str = "libtessera_ui_plugin_gtk.so";
+const PACKAGE: &str = "tessera-ui-plugin-gtk";
+
+/// The directory holding the built plugin, built once per test process. `target_tmpdir` is the
+/// `CARGO_TARGET_TMPDIR` of the test binary.
+pub fn dir(target_tmpdir: &str) -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| install(target_tmpdir, PACKAGE, LIBRARY))
+}
+
+/// The directory holding the built iced plugin, built once per test process.
+pub fn iced_dir(target_tmpdir: &str) -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        install(
+            target_tmpdir,
+            "tessera-ui-plugin-iced",
+            "libtessera_ui_plugin_iced.so",
+        )
+    })
+}
+
+/// Points `command` (a `tessera` process) at the built plugin.
+pub fn provide<'command>(
+    command: &'command mut Command,
+    target_tmpdir: &str,
+) -> &'command mut Command {
+    command.env("TESSERA_UI_PLUGIN_DIR", dir(target_tmpdir))
+}
+
+/// The plugin library inside the directory named by `TESSERA_UI_PLUGIN_PREBUILT`, if set.
+fn prebuilt_library(library: &str) -> Option<PathBuf> {
+    let dir = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT")?;
+    let library = Path::new(&dir).join(library);
+    assert!(
+        library.exists(),
+        "TESSERA_UI_PLUGIN_PREBUILT names no plugin library: {}",
+        library.display()
+    );
+    Some(library)
+}
+
+fn install(target_tmpdir: &str, package: &str, library_name: &str) -> PathBuf {
+    if let Some(library) = prebuilt_library(library_name) {
+        return install_copy(
+            &library,
+            library_name,
+            std::env::temp_dir().join(format!("tessera-ui-plugin-{}", std::process::id())),
+        );
+    }
+    let exe = std::env::current_exe().expect("test binary path");
+    // `CARGO_TARGET_TMPDIR` is `<target-dir>/tmp` whatever the layout. The nested build shares
+    // that target directory, so it reuses the dependencies the test run already built.
+    // `current_exe` resolves symlinks, so the target directory is resolved too.
+    let target_dir = Path::new(target_tmpdir)
+        .parent()
+        .and_then(|dir| dir.canonicalize().ok())
+        .expect("target directory");
+    // The test binary sits in `<target>/<profile>/deps/` or, in the build-directory layout of
+    // newer cargo, in `<target>/<profile>/build/<package>/<hash>/out/`: the profile directory is
+    // the ancestor directly under the target directory.
+    let profile_dir = exe
+        .ancestors()
+        .find(|dir| dir.parent() == Some(target_dir.as_path()))
+        .expect("profile directory");
+    // The profile directory is named after the profile: `debug` is the default, `release` has
+    // its own flag, any other name is a custom profile.
+    let profile = profile_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("profile name");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut build = Command::new(cargo);
+    build
+        .args(["build", "--locked", "-p", package])
+        .arg("--target-dir")
+        .arg(target_dir)
+        .current_dir(env!("CARGO_MANIFEST_DIR"));
+    match profile {
+        "debug" => {}
+        "release" => {
+            build.arg("--release");
+        }
+        other => {
+            build.args(["--profile", other]);
+        }
+    }
+    // A session container has no cargo and mounts the target directory read-only: the plugin
+    // was built on the host in that same directory, and its copy goes to the temp directory.
+    let prebuilt = match build.status() {
+        Ok(status) => {
+            assert!(status.success(), "building the GTK plugin failed");
+            false
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) => panic!("run cargo build: {error}"),
+    };
+    let built = profile_dir.join(library_name);
+    assert!(
+        built.exists(),
+        "no plugin library in {}",
+        profile_dir.display()
+    );
+    // The loader refuses a file or directory others can write, whatever the developer's umask.
+    let dir = if prebuilt {
+        std::env::temp_dir().join(format!("tessera-ui-plugin-{}", std::process::id()))
+    } else {
+        profile_dir.join("ui-plugin-for-tests")
+    };
+    install_copy(&built, library_name, dir)
+}
+
+/// Copies `built` into `dir` where the loader trusts it, and returns `dir`.
+fn install_copy(built: &Path, name: &str, dir: PathBuf) -> PathBuf {
+    std::fs::create_dir_all(&dir).expect("plugin directory");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    // Copied under a private name and renamed in one step: test binaries may run in parallel.
+    let staging = dir.join(format!(".{name}.{}", std::process::id()));
+    std::fs::copy(built, &staging).expect("copy the plugin");
+    std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    std::fs::rename(&staging, dir.join(name)).expect("install the plugin");
+    dir
+}

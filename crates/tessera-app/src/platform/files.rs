@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! File access that differs by operating system.
+
+use std::fs::File;
+use std::path::Path;
+
+/// Opens `path` for reading and refuses anything but a regular file.
+///
+/// Discovery only lists regular files, but the script is re-opened by path
+/// later: on unix `O_NOFOLLOW` refuses a symlink swapped in meanwhile and
+/// `O_NONBLOCK` keeps a swapped-in FIFO from parking the caller in `open`.
+/// shortcut: Windows opens through links; discovery's regular-file filter is the
+/// only guard there, upgrade if a reparse-point check is needed.
+pub fn open_regular_file(path: &Path) -> std::io::Result<File> {
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags};
+        File::from(rustix::fs::open(
+            path,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?)
+    };
+    #[cfg(not(unix))]
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
+/// Flushes the directory holding a file, which holds its rename.
+///
+/// Only Unix has a directory handle to flush. Windows cannot open a
+/// directory as a file without `FILE_FLAG_BACKUP_SEMANTICS`, and
+/// `FlushFileBuffers` needs a handle with write access, so the flush
+/// there always fails and would report a failure after the replacement
+/// already happened. The NTFS journal records the directory change on
+/// its own, so nothing is lost by not flushing it.
+pub fn flush_directory(directory: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        File::open(directory).and_then(|handle| handle.sync_all())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = directory;
+        Ok(())
+    }
+}

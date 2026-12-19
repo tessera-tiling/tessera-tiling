@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Resource bounds shared by the core and its platform adapters.
+
+/// Largest IPC frame payload, in bytes.
+pub const MAX_FRAME_BYTES: usize = 1_048_576;
+/// Maximum number of windows in one backend inventory page.
+pub const MAX_WINDOWS_PER_PAGE: usize = 256;
+
+/// Maximum number of pages in one backend inventory snapshot.
+pub const MAX_SNAPSHOT_PAGES: usize = 1024;
+
+/// Per-peer request budget: requests a peer may send back to back.
+pub const RATE_BURST: f64 = 256.0;
+/// Sustained requests per second before a peer is dropped.
+pub const RATE_PER_SECOND: f64 = 128.0;
+/// Request bytes a peer may send back to back; at least one maximal frame.
+pub const BYTES_BURST: f64 = 2.0 * MAX_FRAME_BYTES as f64;
+/// Sustained request bytes per second.
+pub const BYTES_PER_SECOND: f64 = MAX_FRAME_BYTES as f64;
+
+/// Upper bound on retained operation trace records per session.
+pub const MAX_TRACE_RECORDS: usize = 1024;
+
+/// Upper bound of `read` calls one wake-pipe drain performs.
+pub const MAX_DRAIN_READS: usize = 1024;
+/// Bytes read in each wake-pipe drain call.
+pub const WAKE_DRAIN_BUFFER_BYTES: usize = 64;

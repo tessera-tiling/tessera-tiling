@@ -1,0 +1,120 @@
+# Exact versions, read 2026-11-10 from: crates.io max_stable_version (cargo:*),
+# GitHub releases/latest (typos, actionlint), nodejs.org/dist/index.json first lts
+# entry (node), endoflife.date python latest (python). Bump deliberately.
+# cargo-nextest 0.9.152 (released 2026-11-13) is crates.io's newest stable release, read
+# 2026-12-10; .github/actions/install-nextest installs the version pinned here in CI.
+[tools]
+rust = { version = '{{ read_file(path="rust-toolchain.toml") | split(pat="\"") | nth(n=1) }}', components = "rustfmt,clippy" }
+python = "3.15.2"
+node = "26.13.0"
+"cargo:cargo-deny" = "0.20.2"
+"cargo:cargo-nextest" = "0.9.152"
+"cargo:cross" = "0.2.5"
+"cargo:cargo-mutants" = "27.1.0"
+jq = "1.8.2"
+typos = "1.52.1"
+actionlint = "1.7.12"
+
+[env]
+CARGO_TERM_COLOR = "always"
+
+# System libraries (GTK 4, xkbcommon, pkg-config) cannot be installed by mise.
+# Debian/Ubuntu: sudo apt-get install pkg-config libgtk-4-dev libxkbcommon-dev
+# Fedora:        sudo dnf install pkgconf-pkg-config gtk4-devel libxkbcommon-devel
+# Arch:          sudo pacman -S pkgconf gtk4 libxkbcommon
+
+# fmt, lint and test run the same commands as the Linux job in .github/workflows/ci.yml.
+[tasks.fmt]
+run = "cargo fmt --all --check"
+
+[tasks.lint]
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+# `test` runs the hermetic tiers plus doctests. Filtering alone does not stop nextest from
+# running `--list` on every built binary, so only the tiers whose selector is a Cargo argument
+# or the `kind(lib)` filter are safe here; custom-harness binaries (`harness = false`) stay
+# `test = false` in their manifests and run natively (`test:native`, the macOS job in ci.yml).
+# None of these tasks pass `--no-tests pass`: a tier that selects nothing fails.
+[tasks.test]
+description = "Run hermetic Tiers 1–3 and doctests."
+run = ["mise run test:tier3", "mise run test:doc"]
+
+[tasks."test:tier1"]
+run = "cargo nextest run --profile tier1 --workspace --lib --locked"
+
+[tasks."test:tier2"]
+run = "cargo nextest run --profile tier2 --workspace --all-targets -E 'binary(~contract)' --locked"
+
+[tasks."test:tier3"]
+run = "cargo nextest run --profile tier3 --workspace --all-targets --locked"
+
+[tasks."build:cross-linux-image"]
+description = "Build the shared Linux x86-64 image for Cross and Nextest."
+run = "docker build --platform linux/amd64 -f .github/workflows/containers/test-debian-trixie/Containerfile -t tessera/test-debian-trixie:local ."
+
+[tasks."check:cross-linux"]
+description = "Check Linux x86-64 tests with cross-rs; pass -p to select packages."
+depends = ["build:cross-linux-image"]
+run = '''cross check --locked --tests --target x86_64-unknown-linux-gnu --config 'build.rustc-wrapper=""' '''
+
+[tasks."test:cross-linux"]
+description = "Run scoped Linux x86-64 tests with Nextest; pass -p and target selectors."
+depends = ["build:cross-linux-image"]
+# Cross 0.2.5 runs external Cargo subcommands on the host. Run Nextest in the same image instead.
+run = '''docker run --rm --platform linux/amd64 -v "$PWD:/work:ro" -v tessera-linux-amd64-tests:/work/target tessera/test-debian-trixie:local cargo nextest run --locked --profile tier3 --target x86_64-unknown-linux-gnu'''
+
+# Tier 4 needs a logged-in macOS session with Accessibility trust; it is in no other task.
+# Tier 4 is the isolated real-session smoke target set.
+[tasks."test:tier4"]
+run = "cargo nextest run --profile tier4 --run-ignored only --locked -p tessera-backend-macos --test 'smoke_*'"
+
+[tasks."test:doc"]
+run = "cargo test --workspace --doc --locked"
+
+# Linux only: the Qt offscreen `harness = false` binaries (`test = false`), as in ci.yml.
+[tasks."test:native"]
+run = "cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked"
+
+[tasks.lock]
+run = [
+  "cargo metadata --locked --format-version 1 >/dev/null",
+  "cargo update --workspace --locked",
+]
+
+[tasks.deny]
+run = "cargo deny check advisories bans licenses sources"
+
+[tasks.typos]
+run = "typos"
+
+[tasks.actionlint]
+# Only top-level YAML files are workflows; the packaging manifests are not.
+run = "actionlint .github/workflows/*.yml .github/workflows/*.yaml"
+
+[tasks.arch-lint]
+run = "python3 .github/scripts/tessera_lints.py"
+
+# The scheduled mutation gate (.github/workflows/mutation.yml) on the pure crates. A long run,
+# never part of `ci`. Exit code 2 means mutants were missed; the ratchet judges them.
+[tasks.mutants]
+description = "Mutation gate on the pure crates against the missed-mutant ratchet."
+run = [
+  "cargo mutants --test-tool nextest --no-shuffle -p tessera-core -p tessera-i18n -p tessera-settings -p tessera-config || test $? -eq 2 -o $? -eq 3",
+  "python3 .github/scripts/mutants_ratchet.py check mutants.out/missed.txt mutants.out/timeout.txt",
+]
+
+[tasks.ci]
+description = "Run the local quality gates and packaging checks."
+# A command list keeps the order; `depends` may run tasks in parallel.
+run = [
+  "mise run fmt",
+  "mise run lint",
+  "mise run test:tier3",
+  "mise run test:doc",
+  "mise run lock",
+  "mise run deny",
+  "mise run typos",
+  "mise run actionlint",
+  "python3 .github/workflows/packages/windows/test_package.py",
+  "mise run arch-lint",
+]

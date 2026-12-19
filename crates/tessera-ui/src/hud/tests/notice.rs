@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_core::layout::LayoutId;
+use tessera_i18n::{Localizer, shipped_locales};
+
+use super::super::*;
+use crate::toolkit::component::{NodeKind, Tree};
+
+/// A notice keeps the layout its message names, so the card thumbnail draws that layout.
+#[test]
+fn a_notice_carries_the_layout_its_message_names() {
+    let localizer = Localizer::with_locale("en");
+    for layout in LayoutId::ALL {
+        for message in [
+            HudMessage::LayoutChanged(layout),
+            HudMessage::LayoutChangedIn {
+                layout,
+                detail: "Work",
+            },
+            HudMessage::GeometryRejected { layout },
+        ] {
+            let notice = HudNotice::new(message, &localizer);
+            assert_eq!(notice.layout, Some(layout), "{message:?}");
+            assert_eq!(notice.text, hud_text(message, &localizer), "{message:?}");
+        }
+    }
+    for message in [
+        HudMessage::ScopeChanged("Global"),
+        HudMessage::PermissionGranted,
+    ] {
+        assert_eq!(
+            HudNotice::new(message, &localizer).layout,
+            None,
+            "{message:?}"
+        );
+    }
+    assert_eq!(HudNotice::from("saved".to_owned()).layout, None);
+}
+
+/// The card the tree tests read: a layout, the place it applies to and a window count.
+fn card(localizer: &Localizer) -> HudNotice {
+    HudNotice::layout_card(LayoutId::Grid, Some("DP-1"), Some(3), localizer)
+}
+
+/// The tree's texts by node id, as `localizer` words them.
+fn read(tree: &Tree, localizer: &Localizer) -> std::collections::BTreeMap<String, String> {
+    texts(tree, localizer)
+        .map(|(node, text)| (node.id.to_string(), text))
+        .collect()
+}
+
+/// The core builds the tree a HUD surface receives from the notice alone: the card, the
+/// thumbnail of its layout and the lines under it, in that order.
+#[test]
+fn the_core_builds_the_card_tree_from_the_notice() {
+    let tree = Hud::tree(&card(&Localizer::with_locale("en")));
+    let shown: Vec<(String, NodeKind)> = tree
+        .nodes()
+        .map(|node| (node.id.to_string(), node.kind))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/preview:layout-grid".to_owned(), NodeKind::Preview),
+            ("hud/hud/lines".to_owned(), NodeKind::Group),
+            ("hud/hud/lines/title".to_owned(), NodeKind::Info),
+            ("hud/hud/lines/detail".to_owned(), NodeKind::Info),
+        ]
+    );
+}
+
+/// The root of the tree carries the line a screen reader speaks, and it reads as the summary
+/// of the notice in each language the notice is built in.
+#[test]
+fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
+    for locale in ["en", "pt-BR"] {
+        let localizer = Localizer::with_locale(locale);
+        let notices = [
+            card(&localizer),
+            HudNotice::layout_card(LayoutId::Bsp, Some("Work"), None, &localizer),
+            HudNotice::layout_card(LayoutId::Tall, None, Some(1), &localizer),
+            HudNotice::layout_card(LayoutId::Tall, None, None, &localizer),
+            HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),
+            HudNotice::new(HudMessage::PermissionRevoked, &localizer),
+            HudNotice::from("Could not save the rule".to_owned()),
+        ];
+        for notice in notices {
+            let tree = Hud::tree(&notice);
+            assert_eq!(
+                texts(&tree, &localizer)
+                    .next()
+                    .map(|(node, text)| (node.id.to_string(), text)),
+                Some(("hud/hud".to_owned(), notice.text.clone())),
+                "{locale}: {notice:?}"
+            );
+        }
+    }
+}
+
+/// A plain notice (an error, a warning) is a finished string: its tree has the text as title
+/// and as summary, carries it verbatim, and has no thumbnail.
+#[test]
+fn a_plain_notice_builds_a_tree_with_its_text_and_no_preview() {
+    let notice = HudNotice::from("Não foi possível salvar {a regra}".to_owned());
+    let tree = Hud::tree(&notice);
+    let shown: Vec<(String, NodeKind)> = tree
+        .nodes()
+        .map(|node| (node.id.to_string(), node.kind))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/lines".to_owned(), NodeKind::Group),
+            ("hud/hud/lines/title".to_owned(), NodeKind::Info),
+        ]
+    );
+    assert!(tree.nodes().all(|node| node.miniature.is_none()));
+    for locale in shipped_locales() {
+        let shown = read(&tree, &Localizer::with_locale(locale));
+        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+        assert_eq!(shown["hud/hud/lines/title"], notice.text, "{locale}");
+    }
+}
+
+/// The tree is built once and reads in whatever language the localizer of the moment
+/// speaks: a language switch resolves the same tree again and needs no new one.
+#[test]
+fn the_same_tree_reads_in_the_language_of_the_moment() {
+    let english = Localizer::with_locale("en");
+    let portuguese = Localizer::with_locale("pt-BR");
+    let tree = Hud::tree(&card(&english));
+    let before = tree.clone();
+
+    let in_english = read(&tree, &english);
+    let in_portuguese = read(&tree, &portuguese);
+    assert_ne!(
+        in_english, in_portuguese,
+        "each language words the card itself"
+    );
+    assert_eq!(tree, before, "resolving changed the tree");
+    assert_eq!(
+        tree,
+        Hud::tree(&card(&portuguese)),
+        "the language is not in the tree"
+    );
+
+    let native = card(&portuguese);
+    assert_eq!(in_portuguese["hud/hud"], native.text);
+    assert_eq!(
+        in_portuguese["hud/hud/lines/title"],
+        native.title.as_deref().unwrap()
+    );
+    assert_eq!(
+        Some(&in_portuguese["hud/hud/lines/detail"]),
+        native.detail.as_ref()
+    );
+}
+
+/// No text of the tree is left unresolved in any shipped locale: a message id missing from
+/// a catalog renders as its own id and fails here.
+#[test]
+fn every_text_of_the_tree_reads_in_every_shipped_locale() {
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for notice in [
+            card(&localizer),
+            HudNotice::new(HudMessage::PermissionGranted, &localizer),
+            HudNotice::from("Finished text".to_owned()),
+        ] {
+            let tree = Hud::tree(&notice);
+            for (node, text) in texts(&tree, &localizer) {
+                let id = &node.text.as_ref().expect("the node carries text").id;
+                assert!(!text.is_empty(), "{id} is empty in {locale}");
+                assert_ne!(&text, id, "{id} is not translated in {locale}");
+            }
+        }
+    }
+}
+
+/// The lines of the tree read as what the notice draws, so a surface drawing the tree shows
+/// what the notice says.
+#[test]
+fn the_lines_of_the_tree_read_as_what_the_notice_draws() {
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        let notice = card(&localizer);
+        let shown = read(&Hud::tree(&notice), &localizer);
+        assert_eq!(
+            shown["hud/hud/lines/title"],
+            notice.title.as_deref().unwrap(),
+            "{locale}"
+        );
+        assert_eq!(
+            Some(shown["hud/hud/lines/detail"].as_str()),
+            notice.detail.as_deref(),
+            "{locale}"
+        );
+        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+    }
+}

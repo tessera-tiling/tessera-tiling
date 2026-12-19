@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Saved session files: one JSON file per session in the sessions folder the caller passes.
+//!
+//! A file Tessera cannot read (corrupt, too large, or from a newer version) is never
+//! overwritten; only a forced delete removes it.
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use tessera_core::saved_session::{SESSION_FORMAT_VERSION, SavedSession, SessionName};
+use thiserror::Error;
+
+/// A session file larger than this is refused before it is parsed.
+pub const SESSION_FILE_MAX_BYTES: u64 = 256 * 1024;
+/// A session with more entries than this is neither read nor written.
+pub const SESSION_MAX_ENTRIES: usize = 512;
+
+#[derive(Debug, Error)]
+pub enum SessionFileError {
+    #[error("error-session-not-found")]
+    NotFound(PathBuf),
+    #[error("error-session-corrupt")]
+    Corrupt(PathBuf),
+    #[error("error-session-version")]
+    Version { path: PathBuf, found: u64 },
+    #[error("error-session-too-large")]
+    TooLarge(PathBuf),
+    #[error("error-session-exists")]
+    Exists(PathBuf),
+    #[error("error-session-io")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+#[must_use]
+pub fn session_path(dir: &Path, name: &SessionName) -> PathBuf {
+    dir.join(format!("{}.json", name.as_str()))
+}
+
+/// # Errors
+/// [`SessionFileError`] when the file is missing, unreadable, corrupt, too large or newer.
+pub fn read_session(dir: &Path, name: &SessionName) -> Result<SavedSession, SessionFileError> {
+    let path = session_path(dir, name);
+    let raw = read_raw(&path)?;
+    decode(&path, raw)
+}
+
+/// A listed session file: its name, and its contents or the reason it cannot be read.
+pub type ListedSession = (SessionName, Result<SavedSession, SessionFileError>);
+
+/// Every session file in `dir`, sorted by name, each with its contents or the reason it cannot
+/// be read; a file whose stem is not a session name is skipped. A missing folder lists nothing.
+///
+/// # Errors
+/// [`SessionFileError::Io`] when the folder exists but cannot be listed.
+pub fn list_sessions(dir: &Path) -> Result<Vec<ListedSession>, SessionFileError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(io_error(dir, source)),
+    };
+    let mut names: Vec<SessionName> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            (path.extension()? == "json")
+                .then(|| SessionName::new(path.file_stem()?.to_str()?).ok())
+                .flatten()
+        })
+        .collect();
+    names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    Ok(names
+        .into_iter()
+        .map(|name| {
+            let session = read_session(dir, &name);
+            (name, session)
+        })
+        .collect())
+}
+
+/// Writes atomically with owner-only permissions, refusing to replace a file it cannot read.
+///
+/// # Errors
+/// [`SessionFileError`] when the session is too large, the existing file is unreadable,
+/// or the folder or file cannot be written.
+pub fn write_session(dir: &Path, session: &SavedSession) -> Result<(), SessionFileError> {
+    let path = session_path(dir, &session.name);
+    if session.entries.len() > SESSION_MAX_ENTRIES {
+        return Err(SessionFileError::TooLarge(path));
+    }
+    match read_session(dir, &session.name) {
+        Ok(_) | Err(SessionFileError::NotFound(_)) => {}
+        Err(error) => return Err(error),
+    }
+    let raw = serde_json::to_value(session).map_err(|_| SessionFileError::Corrupt(path.clone()))?;
+    write_raw(&path, &raw, true)
+}
+
+/// Renames a session, keeping every field of its file, including fields this version
+/// does not know.
+///
+/// # Errors
+/// [`SessionFileError::Exists`] when `to` is taken, or the errors of [`read_session`].
+pub fn rename_session(
+    dir: &Path,
+    from: &SessionName,
+    to: &SessionName,
+) -> Result<(), SessionFileError> {
+    let source = session_path(dir, from);
+    let mut raw = read_raw(&source)?;
+    decode(&source, raw.clone())?;
+    if let Value::Object(fields) = &mut raw {
+        fields.insert("name".into(), Value::String(to.as_str().to_owned()));
+    }
+    write_raw(&session_path(dir, to), &raw, false)?;
+    std::fs::remove_file(&source).map_err(|source_error| SessionFileError::Io {
+        path: source,
+        source: source_error,
+    })
+}
+
+/// Deletes a session file; a file that cannot be read is deleted only with `force`.
+///
+/// # Errors
+/// [`SessionFileError::NotFound`], the read errors without `force`, or the removal error.
+pub fn delete_session(dir: &Path, name: &SessionName, force: bool) -> Result<(), SessionFileError> {
+    let path = session_path(dir, name);
+    match read_session(dir, name) {
+        Ok(_) => {}
+        Err(SessionFileError::NotFound(path)) => return Err(SessionFileError::NotFound(path)),
+        Err(_) if force => {}
+        Err(error) => return Err(error),
+    }
+    std::fs::remove_file(&path).map_err(|source| io_error(&path, source))
+}
+
+fn read_raw(path: &Path) -> Result<Value, SessionFileError> {
+    let file = std::fs::File::open(path).map_err(|source| io_error(path, source))?;
+    let mut bytes = Vec::new();
+    file.take(SESSION_FILE_MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|source| io_error(path, source))?;
+    if bytes.len() as u64 > SESSION_FILE_MAX_BYTES {
+        return Err(SessionFileError::TooLarge(path.to_owned()));
+    }
+    serde_json::from_slice(&bytes).map_err(|_| SessionFileError::Corrupt(path.to_owned()))
+}
+
+fn decode(path: &Path, raw: Value) -> Result<SavedSession, SessionFileError> {
+    let version = raw
+        .get("version")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| SessionFileError::Corrupt(path.to_owned()))?;
+    if version > u64::from(SESSION_FORMAT_VERSION) {
+        return Err(SessionFileError::Version {
+            path: path.to_owned(),
+            found: version,
+        });
+    }
+    let session: SavedSession =
+        serde_json::from_value(raw).map_err(|_| SessionFileError::Corrupt(path.to_owned()))?;
+    if session.entries.len() > SESSION_MAX_ENTRIES {
+        return Err(SessionFileError::TooLarge(path.to_owned()));
+    }
+    Ok(session)
+}
+
+/// `tempfile` creates the temporary file with mode 0600 on Unix, so the session keeps it.
+fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), SessionFileError> {
+    let bytes =
+        serde_json::to_vec_pretty(raw).map_err(|_| SessionFileError::Corrupt(path.into()))?;
+    if bytes.len() as u64 > SESSION_FILE_MAX_BYTES {
+        return Err(SessionFileError::TooLarge(path.to_owned()));
+    }
+    let failed = |source| io_error(path, source);
+    let parent = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent).map_err(failed)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(failed)?;
+    temp.write_all(&bytes).map_err(failed)?;
+    temp.as_file().sync_all().map_err(failed)?;
+    let persisted = if replace {
+        temp.persist(path)
+    } else {
+        temp.persist_noclobber(path)
+    };
+    match persisted {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(SessionFileError::Exists(path.to_owned()))
+        }
+        Err(error) => Err(failed(error.error)),
+    }
+}
+
+fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
+    if source.kind() == std::io::ErrorKind::NotFound {
+        SessionFileError::NotFound(path.to_owned())
+    } else {
+        SessionFileError::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
+}

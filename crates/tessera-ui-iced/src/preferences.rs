@@ -1,0 +1,542 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The preferences window of the iced provider: `tessera-ui` declares the pages (a
+//! [`PreferencesPage`] per section) and the [`WindowSession`] keeps the notices; this host
+//! realizes the page tree into the mirror at the frames `layout::solve` gives, hands the
+//! painter the items, and sends what the reader did back to the page.
+//! Page requests the core gives no route for are listed in the change plan (About
+//! install/remove, the add-to-cycle and cheat-sheet requests that a page keeps to itself).
+
+#![cfg_attr(not(windows), allow(dead_code))]
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use tessera_ui::preferences::AboutState;
+use tessera_ui::preferences::WindowSession;
+use tessera_ui::preferences::change_port::ChangePort;
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{
+    NavigationSearch, SectionId, build_search_index, search_node,
+};
+use tessera_ui::preferences::pages::about::Action as AboutAction;
+use tessera_ui::preferences::pages::driver::{PageDriver, PreferencesPage};
+use tessera_ui::preferences::pages::nav;
+use tessera_ui::preferences::pages::page_set::PageSet;
+use tessera_ui::preferences::pages::shell::{
+    ShellOptions, ShellSearch, section_badges, shell_with,
+};
+use tessera_ui::preferences::window_controller::{
+    WindowCommand, WindowController, WindowHost, WindowInput,
+};
+use tessera_ui::toolkit::component::{Level, NodeKind, Symbol, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::event::UiEvent;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{Direction, Size, Viewport, WindowSpec};
+use tessera_ui::tray::TrayShortcut;
+use tessera_ui::{Confirmed, IntegrationJob, PreferencesChange};
+use tessera_ui_tables::iced::IcedTable;
+
+use crate::dialogs;
+use crate::factory::IcedFactory;
+use crate::mirror::MirrorStore;
+use crate::surface_draw::{self, Item, Widget};
+use crate::view;
+use crate::window_state::WindowState;
+
+mod measure;
+pub(crate) use measure::{measure, shaped};
+
+/// The node the preferences pane carries.
+pub(crate) fn window_id() -> NodeId {
+    NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+}
+
+/// The content column of the shell: the page hangs here and the notices sit on it.
+pub(crate) fn content_id() -> NodeId {
+    window_id().child("window").child("content")
+}
+
+/// Hangs `page` as the only child of the node `content` names; `false` when there is none.
+fn graft(node: &mut TreeNode, content: &NodeId, page: &TreeNode) -> bool {
+    if node.id == *content {
+        node.children = vec![page.clone()];
+        return true;
+    }
+    node.children
+        .iter_mut()
+        .any(|child| graft(child, content, page))
+}
+
+/// What the host hands the daemon after each change: the items of the window.
+pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
+
+/// What the provider supplies beyond drawing: the clipboard, the application actions and the
+/// window of the dialog.
+pub(crate) struct Services {
+    pub(crate) copy: Box<dyn Fn(String)>,
+    pub(crate) run: Box<dyn Fn(&str)>,
+    /// Paints (or, with `None`, closes) the dialog window, in the given theme.
+    pub(crate) paint_dialog: Rc<dyn Fn(Option<Vec<Item>>, bool)>,
+    /// Runs the callback after the duration, so timers don't end in the host while it is borrowed.
+    pub(crate) after: Box<dyn Fn(std::time::Duration, After)>,
+}
+
+/// What `Services::after` runs when the duration elapses.
+pub(crate) type After = Box<dyn FnOnce()>;
+
+/// What the controller, the session's hooks and the pages' callbacks hand the host; answered
+/// once the call that caused them returns, so no callback re-enters the host while it is
+/// borrowed.
+type Inbox = Rc<RefCell<VecDeque<WindowInput>>>;
+
+pub(crate) struct Host {
+    session: WindowSession,
+    controller: WindowController,
+    state: WindowState,
+    driver: PageDriver<IcedFactory>,
+    store: MirrorStore,
+    toast: Option<TreeNode>,
+    drawn: DrawnValues,
+    size: (u32, u32),
+    dark: Rc<Cell<bool>>,
+    paint: Paint,
+    close: Box<dyn Fn()>,
+    services: Services,
+    sheet_store: MirrorStore,
+    sheet: tessera_ui::toolkit::realize::Realizer<IcedFactory>,
+    sheet_shown: bool,
+    inbox: Inbox,
+    job: Option<IntegrationJob>,
+}
+
+impl Host {
+    pub(crate) fn new(
+        session: WindowSession,
+        drawn: DrawnValues,
+        paint: Paint,
+        close: Box<dyn Fn()>,
+        services: Services,
+    ) -> Self {
+        let store = MirrorStore::new();
+        let spec = WindowSpec::PREFERENCES;
+        let dark = Rc::new(Cell::new(false));
+        let inbox = Inbox::default();
+        let post: Rc<dyn Fn(WindowInput)> = {
+            let inbox = Rc::clone(&inbox);
+            Rc::new(move |input| inbox.borrow_mut().push_back(input))
+        };
+        let pages =
+            PageSet::<crate::profile::IcedProfile>::new(session.clone(), window_id(), content_id());
+        let controller = WindowController::sharing(
+            session.shared_notices(),
+            (session.snapshot_provider)().general.terms,
+            session.spoken(),
+        )
+        .with_pages(Box::new(pages))
+        .with_inbox(post);
+        let sheet_store = MirrorStore::new();
+        Self {
+            driver: PageDriver::new(IcedFactory::new(store.clone()), drawn, session.spoken()),
+            store,
+            controller,
+            state: WindowState::default(),
+            toast: None,
+            drawn,
+            size: (spec.width(), spec.height()),
+            dark,
+            paint,
+            close,
+            services,
+            sheet: tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(
+                sheet_store.clone(),
+            )),
+            sheet_store,
+            sheet_shown: false,
+            inbox,
+            job: None,
+            session,
+        }
+    }
+
+    /// Shows `section`: the controller builds the page and the window draws it.
+    pub(crate) fn open(&mut self, section: SectionId) {
+        self.handle_input(WindowInput::SectionPicked(section));
+    }
+
+    /// Whether the core put the window in its narrow form: the section list folds into a
+    /// pick list above the page.
+    const fn compact(&self) -> bool {
+        self.state.narrow()
+    }
+
+    /// The window changed size: the page is solved again for the new room.
+    pub(crate) fn resized(&mut self, width: u32, height: u32) {
+        if self.size != (width, height) {
+            self.size = (width, height);
+            self.session.set_window_width(width);
+            self.handle_input(WindowInput::Width(width));
+            self.redraw();
+        }
+    }
+
+    /// Realizes the page at the frames the solver gives and paints the window.
+    pub(crate) fn redraw(&mut self) {
+        let Some(page) = self.controller.page() else {
+            return;
+        };
+        let localizer = self.session.spoken();
+        let page = self.session.with_band(page.tree());
+        let mut root = self.shell_tree().root().clone();
+        let grafted = graft(&mut root, &content_id(), page.root());
+        debug_assert!(grafted, "the shell has a content column");
+        let Ok(tree) = Tree::new(root) else {
+            return;
+        };
+        let compact = self.compact();
+        let size = Size {
+            width: self.size.0,
+            height: self.size.1,
+        };
+        let drawn = self.drawn;
+        let realized = view::draw(
+            self.driver.realizer_mut(),
+            &tree,
+            &IcedTable,
+            Viewport { size, compact },
+            Direction::Ltr,
+            &drawn,
+            &localizer,
+            |node, width| measure(node, width, &localizer),
+        );
+        debug_assert!(realized.is_ok(), "the window realizes: {realized:?}");
+        let mut items = surface_draw::plan(&self.store, Surface::Preferences);
+        if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())
+            && let Some(text) = toast.text.as_ref()
+        {
+            items.push(Item {
+                id: toast.id,
+                frame: (0, self.size.1.saturating_sub(40), self.size.0, 32),
+                semantics: surface_draw::Semantics {
+                    role: Some(toast.role),
+                    name: toast
+                        .accessible_name
+                        .as_ref()
+                        .unwrap_or(text)
+                        .resolve(&localizer),
+                    live: toast.live,
+                },
+                widget: Widget::Label(text.resolve(&localizer)),
+                enabled: true,
+                style: surface_draw::Style::default(),
+            });
+        }
+        (self.paint)(items, self.size, self.dark.get());
+    }
+
+    /// The shell the core declares around the page: the header with the organization switch,
+    /// the sidebar with its search, captions, rows and badges, and the compact selector.
+    fn shell_tree(&self) -> Tree {
+        let model = (self.session.snapshot_provider)();
+        let localizer = self.session.spoken();
+        let mut query = NavigationSearch::default();
+        query.set_query(self.controller.search());
+        let index = build_search_index(&localizer).offered(&model);
+        let options = ShellOptions {
+            badges: section_badges(&model),
+            search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
+                query: &query,
+                index: &index,
+                shortcut,
+            }),
+            ..ShellOptions::default()
+        };
+        shell_with(
+            |section| section.offered(&model),
+            self.controller.shown(),
+            Some(model.tiling_enabled),
+            &options,
+        )
+    }
+
+    /// The sections the sidebar lists, top to bottom, as the shell declares them.
+    fn sections(&self) -> Vec<SectionId> {
+        let shell = self.shell_tree();
+        shell
+            .get(&nav::list_id())
+            .into_iter()
+            .flat_map(|list| &list.children)
+            .filter_map(|row| match (row.kind, row.symbol) {
+                (NodeKind::NavItem, Some(Symbol::Section(section))) => Some(section),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What the reader did: a section, the notices, then the controller routes the rest.
+    pub(crate) fn event(&mut self, event: UiEvent) {
+        let (node, input) = match event {
+            UiEvent::Control { node, input } => (node, input),
+            UiEvent::Drop { node, onto } => {
+                return self.handle_input(WindowInput::Drop { node, onto });
+            }
+            _ => return,
+        };
+        let picked = match &input {
+            Edit::Press => nav::section_of(&node),
+            Edit::Choice(at) if node == nav::selector_id() => self.sections().get(*at).copied(),
+            Edit::Text(text) if node == search_node() => {
+                return self.handle_input(WindowInput::Search(text.clone()));
+            }
+            _ => None,
+        };
+        if let Some(section) = picked {
+            self.open(section);
+            return;
+        }
+        if self.session.on_notice_event(&node, input.clone()) {
+            self.redraw();
+            self.settle();
+            return;
+        }
+        self.handle_input(WindowInput::Edit(node, input));
+    }
+
+    /// Hands `input` to the controller and carries out what it answers.
+    pub(crate) fn handle_input(&mut self, input: WindowInput) {
+        self.inbox.borrow_mut().push_back(input);
+        self.settle();
+    }
+
+    /// Answers what the call that just ended asked, and shows the rule editor's sheet.
+    fn settle(&mut self) {
+        loop {
+            let Some(input) = self.inbox.borrow_mut().pop_front() else {
+                break;
+            };
+            let mut commands: Vec<WindowCommand> = Vec::new();
+            self.controller.handle(input, &mut commands);
+            for command in commands {
+                self.apply(command);
+            }
+        }
+        self.sync_sheet();
+    }
+
+    /// The rule editor is a sheet the Rules page keeps: it gets the dialog window while no
+    /// question of the core is open.
+    fn sync_sheet(&mut self) {
+        let tree = self
+            .controller
+            .question()
+            .or_else(|| self.controller.page().and_then(PreferencesPage::dialog));
+        let dark = self.dark.get();
+        match tree {
+            Some(tree) => {
+                let items = dialogs::paint_tree(
+                    &mut self.sheet,
+                    &self.sheet_store,
+                    tree,
+                    &self.drawn,
+                    &self.session.spoken(),
+                );
+                (self.services.paint_dialog)(Some(items), dark);
+                self.sheet_shown = true;
+            }
+            None if self.sheet_shown => {
+                self.sheet = tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(
+                    self.sheet_store.clone(),
+                ));
+                (self.services.paint_dialog)(None, dark);
+                self.sheet_shown = false;
+            }
+            None => {}
+        }
+    }
+
+    /// The confirmed integration change runs on a worker thread; `tick` reads it.
+    fn start_integration(&mut self, confirmed: Confirmed) {
+        let Some(handle) = (self.session.snapshot_provider)().debug.integration else {
+            return;
+        };
+        self.job = Some(handle.spawn(confirmed));
+        self.inbox
+            .borrow_mut()
+            .push_back(WindowInput::IntegrationStarted);
+        self.redraw();
+    }
+
+    /// The periodic tick: a running integration change, and anything a callback asked since.
+    pub(crate) fn tick(&mut self) {
+        if let Some(result) = self.job.as_ref().and_then(IntegrationJob::poll) {
+            self.job = None;
+            self.inbox
+                .borrow_mut()
+                .push_back(WindowInput::IntegrationEnded(result));
+        }
+        self.settle();
+    }
+
+    /// The reader closed the question's window (or the rule editor's): the question's cancel.
+    pub(crate) fn dialog_closed(&mut self) {
+        if self.controller.question().is_some() {
+            self.handle_input(WindowInput::QuestionClosed);
+        } else {
+            self.handle_input(WindowInput::Escape);
+        }
+    }
+
+    /// The reader closed the window: the page goes, the next open builds a fresh one.
+    pub(crate) fn closed(&mut self) {
+        self.handle_input(WindowInput::Closed);
+    }
+
+    /// The system theme turned dark or light.
+    pub(crate) fn set_dark(&mut self, dark: bool) {
+        if self.dark.replace(dark) != dark {
+            self.redraw();
+            self.sheet_shown = false;
+            self.sync_sheet();
+        }
+    }
+
+    /// Escape on the page; a page with nothing to drop closes the window.
+    pub(crate) fn escape(&mut self) {
+        self.handle_input(WindowInput::Escape);
+    }
+
+    /// The session changed outside the window: the controller has the page read it again.
+    pub(crate) fn session_changed(&mut self) {
+        self.handle_input(WindowInput::ModelChanged);
+    }
+
+    fn refresh(&mut self, id: &NodeId) {
+        self.driver.realizer_mut().refresh(id);
+    }
+}
+
+/// Carries out what the controller commands with the platform services.
+impl WindowHost for Host {
+    fn apply(&mut self, command: WindowCommand) {
+        self.state.record(&command);
+        match command {
+            WindowCommand::RunIntegration(confirmed) => self.start_integration(confirmed),
+            WindowCommand::Present
+            | WindowCommand::Show(_)
+            | WindowCommand::ShowPermissions
+            | WindowCommand::Render
+            | WindowCommand::Retext
+            | WindowCommand::SetScheme => self.redraw(),
+            WindowCommand::ShowToast(toast) => {
+                self.toast = Some(*toast);
+                self.redraw();
+            }
+            WindowCommand::HideToast => {
+                self.toast = None;
+                self.redraw();
+            }
+            WindowCommand::ArmTimer(id, after) => {
+                let inbox = Rc::clone(&self.inbox);
+                (self.services.after)(
+                    after,
+                    Box::new(move || {
+                        inbox.borrow_mut().push_back(WindowInput::Timer(id));
+                    }),
+                );
+            }
+            WindowCommand::OpenQuestion(_) | WindowCommand::CloseQuestion => self.sync_sheet(),
+            WindowCommand::Close => (self.close)(),
+            WindowCommand::Refresh(node) => self.refresh(&node),
+            WindowCommand::Submit(change) => {
+                let inbox = Rc::clone(&self.inbox);
+                let sent = change.clone();
+                self.session.submit(
+                    sent,
+                    Box::new(move |outcome| {
+                        inbox
+                            .borrow_mut()
+                            .push_back(WindowInput::ChangeAnswered(change, outcome));
+                    }),
+                );
+            }
+            WindowCommand::Copy(text) => {
+                (self.services.copy)(text);
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::Copied(Ok(())));
+            }
+            // The diagnostic report is the one About action needing a platform service beyond
+            // the session's own flows.
+            WindowCommand::About(AboutAction::CopyReport) => {
+                let report =
+                    AboutState::new((self.session.snapshot_provider)(), self.session.spoken())
+                        .report();
+                (self.services.copy)(report);
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::Copied(Ok(())));
+            }
+            WindowCommand::About(AboutAction::Relaunch) => {
+                (self.services.run)(tessera_core::actions::ids::RELAUNCH_CONTROLLER);
+            }
+            WindowCommand::About(AboutAction::Quit) => {
+                if let Err(failure) = self.session.emit(PreferencesChange::Quit) {
+                    self.session.say(
+                        Level::Failure,
+                        TextRef::verbatim(failure.message().to_owned()),
+                    );
+                }
+            }
+            WindowCommand::About(AboutAction::ViewLicense) => {
+                if let Err(error) = self.session.opener.open(tessera_ui::OpenRequest {
+                    target: tessera_ui::OpenTarget::Url(
+                        tessera_ui::preferences::LICENSE_URL.to_owned(),
+                    ),
+                }) {
+                    self.session
+                        .say(Level::Failure, TextRef::verbatim(error.to_string()));
+                }
+            }
+            WindowCommand::OpenUrl(url) => {
+                let _ = self.session.opener.open(tessera_ui::OpenRequest {
+                    target: tessera_ui::OpenTarget::Url(url),
+                });
+            }
+            WindowCommand::OpenPageTarget(id, target) => {
+                let result = self.session.opener.open(tessera_ui::OpenRequest { target });
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::PageTargetOpened(id, result));
+            }
+            WindowCommand::ChooseFolder(id, initial) => {
+                crate::folder::choose(id, initial, &self.inbox);
+            }
+            WindowCommand::Focus(_)
+            | WindowCommand::Announce(_)
+            | WindowCommand::ClearSearch
+            | WindowCommand::About(_)
+            | WindowCommand::Form { .. } => {}
+        }
+    }
+}
+
+/// The host as the runtime shares it between the action, the timer and the section opener.
+/// Listens for accent changes so a change repaints the open page instead of leaving it painted
+/// in the accent of its last redraw: the announcement is a repaint, not a new value in a model.
+pub(crate) fn listen_for_accent_changes(host: &Shared) {
+    let weak = Rc::downgrade(host);
+    tessera_ui::plugin::connect_accent_changed(move |_| {
+        if let Some(host) = weak.upgrade() {
+            host.borrow_mut().redraw();
+        }
+    });
+}
+
+pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod snapshot;

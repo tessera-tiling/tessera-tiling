@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The layout gallery: the cycle, its rows and the main pane options.
+
+use super::*;
+
+/// Quick main-pane ratio percentage presets shown under the ratio slider.
+pub const RATIO_PRESETS: [u32; 4] = [33, 50, 60, 67];
+
+/// The heading of the main pane and its two controls, in the card of the layout shown: its
+/// count and its size, the size with its unit. A layout with no main pane has the line that
+/// says so instead of the controls.
+pub(super) fn main_pane(
+    knobs: &NodeId,
+    shown: LayoutId,
+    model: &PreferencesModel,
+) -> Vec<TreeNode> {
+    let heading = TreeNode::new(knobs.child("heading"), NodeKind::Info)
+        .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_MAIN_AREA))
+        .with_heading(HeadingLevel::Three)
+        // Small, semibold and muted (`.knobs h4`).
+        .with_look(Look::Muted)
+        .with_layout(LayoutSpec {
+            text: Some(Text::Subhead),
+            weight: Weight::Semibold,
+            ..LayoutSpec::of(NodeKind::Info)
+        });
+    if !shown.is_paned() {
+        return vec![
+            heading,
+            TreeNode::new(knobs.child("no-main-pane"), NodeKind::Note)
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_NO_MAIN_PANE)),
+        ];
+    }
+    // Keyed like the row of any page, so the one rule that reads a number reads these.
+    let number = |control: ControlId, value: u32| {
+        let state = slider_bounds(control.id()).map_or(NodeState::None, |(low, high)| {
+            NodeState::Number(NumberState {
+                value,
+                low,
+                high,
+                step: 1,
+                draft: None,
+            })
+        });
+        TreeNode::new(knobs.keyed("row", control.id()), NodeKind::Number)
+            .with_text(TextRef::new(control.label_id()))
+            .with_state(state)
+            .with_anchor(control.id())
+    };
+    vec![
+        heading,
+        number(ControlId::MainPaneCount, model.main_pane_count)
+            .with_stepper()
+            .with_look(Look::Knob),
+        number(ControlId::MainPaneRatio, model.main_pane_ratio_percent)
+            .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
+            .with_look(Look::KnobLine)
+            .with_layout(LayoutSpec {
+                span: Span::Full,
+                ..LayoutSpec::of(NodeKind::Number)
+            }),
+        TreeNode::new(knobs.child("ratio-presets"), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                gap: Some(Spacing::Tight),
+                wrap: true,
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_children(RATIO_PRESETS.into_iter().map(|preset| {
+                TreeNode::new(
+                    knobs
+                        .child("ratio-presets")
+                        .keyed("chip", preset.to_string()),
+                    NodeKind::Chip,
+                )
+                .with_text(TextRef::verbatim(format!("{preset}%")))
+                .with_state(NodeState::Checked(model.main_pane_ratio_percent == preset))
+            })),
+    ]
+}
+
+/// One row of the cycle: the layout at `place`, the handle it is dragged by, its picture, its name and, while it
+/// is in use, where. The row of the layout the card shows is the selected one.
+pub(super) fn cycle_row(
+    gallery: &NodeId,
+    state: &CycleState,
+    model: &PreferencesModel,
+    place: usize,
+    layout: LayoutId,
+) -> TreeNode {
+    let id = cards::card_id(gallery, layout.key());
+    let name = TextRef::new(layout_message(layout));
+    let copy_id = id.child("copy");
+    let in_use = state.in_use_text(layout).map(|text| {
+        TreeNode::new(copy_id.child("in-use"), NodeKind::Info)
+            .with_text(text)
+            .with_level(Level::Success)
+            .with_live(crate::toolkit::component::Live::Polite)
+            .with_layout(LayoutSpec {
+                // `.cycle-pick small`: the status line under the name.
+                text: Some(Text::Status),
+                // One line, cut at its tail; the whole text is the accessible name.
+                lines: Some(std::num::NonZeroU8::MIN),
+                size: SizeRule::Fill,
+                ..LayoutSpec::of(NodeKind::Info)
+            })
+    });
+    let described: Vec<NodeId> = in_use.iter().map(|line| line.id.clone()).collect();
+    // The handle the row is dragged by; the row's name says its place.
+    let grip = TreeNode::new(id.child("grip"), NodeKind::Diagram)
+        .with_symbol(Symbol::Grip)
+        .with_decorative(true);
+    let copy = TreeNode::new(copy_id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            gap: None,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(
+            TreeNode::new(copy_id.child("name"), NodeKind::Info)
+                .with_text(name.clone())
+                .with_layout(LayoutSpec {
+                    weight: Weight::Semibold,
+                    ..LayoutSpec::of(NodeKind::Info)
+                }),
+        )
+        .with_children(in_use);
+    TreeNode::new(id.clone(), NodeKind::ListRow)
+        .with_accessible_name(
+            TextRef::new(tessera_i18n::ids::UI_LAYOUTS_ROW_LABEL)
+                .arg(
+                    "position",
+                    TextArg::Count(crate::preferences::labels::display_ordinal(place)),
+                )
+                .arg("name", TextArg::Text(name)),
+        )
+        .with_described_by(described)
+        .with_state(NodeState::Checked(state.shown() == layout))
+        .with_look(Look::CycleRow)
+        .with_layout(LayoutSpec {
+            compact: Compact::Keep,
+            divider: true,
+            // `.cycle-row` has no `min-height`: the picture and the padding set its height.
+            size: SizeRule::Intrinsic,
+            selected_fill: Some(model.drawn.selected_fill()),
+            ..LayoutSpec::of(NodeKind::ListRow)
+        })
+        .with_child(grip)
+        .with_child(previews::thumbnail_preview(
+            &id,
+            layout.key(),
+            layout,
+            &model.drawn,
+            f64::from(model.drawn.layouts.row_thumbnail_width),
+        ))
+        .with_child(copy)
+}
+
+/// The heading over the cycle (`.list-head h3`), the title that names the boxed list.
+pub(super) const CYCLE_TITLE: tessera_i18n::Message = tessera_i18n::ids::UI_SECTION_LAYOUTS_CYCLE;
+
+/// The cycle column, with the reorder hint next to the title above the list.
+pub(super) fn cycle(page: &NodeId, state: &CycleState, model: &PreferencesModel) -> TreeNode {
+    let head = head_row_id(page);
+    TreeNode::new(cycle_id(page), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            size: SizeRule::Fill,
+            gap: Some(Spacing::Related),
+            flush: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(
+            TreeNode::new(head.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    axis: Axis::Horizontal,
+                    align: Align::Center,
+                    gap: Some(Spacing::Related),
+                    compact: Compact::Stack,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(heading(page))
+                .with_child(reorder_hint(head.child("reorder-hint"), model)),
+        )
+        .with_child(gallery(page, state, model))
+}
+
+fn reorder_hint(id: NodeId, model: &PreferencesModel) -> TreeNode {
+    use tessera_i18n::ids::{
+        UI_LAYOUTS_REORDER_HINT, UI_LAYOUTS_REORDER_HINT_AFTER_DOWN,
+        UI_LAYOUTS_REORDER_HINT_BEFORE_ALT, UI_LAYOUTS_REORDER_HINT_BEFORE_DOWN,
+    };
+
+    let alt = crate::preferences::shortcuts::base_key_text(
+        tessera_i18n::ids::UI_KEY_ALT,
+        model.general.terms.modifier_names,
+    );
+    let prose = |name, message| {
+        TreeNode::new(id.child(name), NodeKind::Info)
+            .with_text(TextRef::new(message))
+            .with_look(Look::Help)
+    };
+    let keycap = |name, text| {
+        TreeNode::new(id.child(name), NodeKind::Info)
+            .with_text(text)
+            .with_look(Look::Keycap)
+    };
+    TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            size: SizeRule::Fill,
+            gap: None,
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_accessible_name(
+            TextRef::new(UI_LAYOUTS_REORDER_HINT).arg("alt", TextArg::Text(alt.clone())),
+        )
+        .with_children([
+            prose("before-alt", UI_LAYOUTS_REORDER_HINT_BEFORE_ALT),
+            keycap("alt", alt),
+            TreeNode::new(id.child("plus"), NodeKind::Info)
+                .with_text(TextRef::verbatim(" + "))
+                .with_look(Look::Help),
+            keycap("up", TextRef::verbatim("↑")),
+            prose("before-down", UI_LAYOUTS_REORDER_HINT_BEFORE_DOWN),
+            keycap("down", TextRef::verbatim("↓")),
+            prose("after-down", UI_LAYOUTS_REORDER_HINT_AFTER_DOWN),
+        ])
+}
+
+/// The heading over the cycle, the title that names the boxed list.
+pub(super) fn heading(page: &NodeId) -> TreeNode {
+    TreeNode::new(head_row_id(page).child("heading"), NodeKind::Group)
+        .with_text(TextRef::new(CYCLE_TITLE))
+        .with_heading(HeadingLevel::Two)
+        // Bare: the heading stands over the boxed list, and the list carries the border.
+        .with_look(Look::Headed)
+}
+
+/// The line of the heading over the cycle (`.list-head`).
+pub(super) fn head_row_id(page: &NodeId) -> NodeId {
+    cycle_id(page).child("head")
+}
+
+/// The tallest the box of the cycle grows in the narrow form before its list scrolls.
+pub(super) const CYCLE_COMPACT_MAX_HEIGHT: u32 = 320;
+
+/// The cycle: one row per layout, in cycle order, and in the same list the row that adds one.
+/// It takes the height its column has left beside the card.
+pub(super) fn gallery(page: &NodeId, state: &CycleState, model: &PreferencesModel) -> TreeNode {
+    let id = gallery_id(page);
+    TreeNode::new(id.clone(), NodeKind::List)
+        .with_look(Look::Boxed)
+        .with_anchor("layouts.gallery")
+        .with_reorderable(true)
+        // The heading over the list names it (`aria-labelledby`).
+        .with_accessible_name(TextRef::new(CYCLE_TITLE))
+        .with_layout(LayoutSpec {
+            // `.cycle-box`: the room of the column under the header.
+            size: SizeRule::Fill,
+            // The rows touch: the dividers set them apart.
+            gap: None,
+            // Narrow, the list stops growing and scrolls inside its frame.
+            compact_max_height: Some(CYCLE_COMPACT_MAX_HEIGHT),
+            flush: true,
+            scrolls: true,
+            ..LayoutSpec::of(NodeKind::List)
+        })
+        .with_children(
+            state
+                .cycle()
+                .iter()
+                .enumerate()
+                .map(|(place, layout)| cycle_row(&id, state, model, place, *layout)),
+        )
+        .with_child(
+            TreeNode::new(add_id(page), NodeKind::Button)
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_ADD_LAYOUT))
+                .with_symbol(Symbol::Plus)
+                .with_look(Look::AddRow)
+                .with_layout(LayoutSpec {
+                    sticky: true,
+                    divider: true,
+                    ..LayoutSpec::of(NodeKind::Button)
+                }),
+        )
+}
+
+/// The id the pictures and parts of the card shown hang under.
+pub(super) fn id_of(page: &NodeId) -> NodeId {
+    detail_id(page)
+}
+
+#[cfg(test)]
+mod reorder_hint_tests {
+    use super::*;
+
+    #[test]
+    fn reorder_hint_has_keycaps_in_every_locale() {
+        for locale in tessera_i18n::shipped_locales() {
+            let localizer = tessera_i18n::Localizer::with_locale(locale);
+            let model = PreferencesModel::new(&localizer);
+            let state = CycleState::new(&model, &localizer);
+            let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+            let cycle = cycle(&page, &state, &model);
+            let head = &cycle.children[0];
+            tessera_ui_test_support::assert_eq!(head.id, head_row_id(&page));
+            tessera_ui_test_support::assert_eq!(cycle.children[1].id, gallery_id(&page));
+            let hint = &head.children[1];
+            let resolved =
+                |part: &TreeNode| part.text.as_ref().expect("hint text").resolve(&localizer);
+            let caps: Vec<_> = hint
+                .children
+                .iter()
+                .filter(|node| node.look == Look::Keycap)
+                .map(resolved)
+                .collect();
+            let alt = crate::preferences::shortcuts::base_key_text(
+                tessera_i18n::ids::UI_KEY_ALT,
+                model.general.terms.modifier_names,
+            )
+            .resolve(&localizer);
+            tessera_ui_test_support::assert_eq!(caps, [alt, "↑".into(), "↓".into()], "{locale}");
+            let sentence: String = hint.children.iter().map(resolved).collect();
+            let spoken = hint
+                .accessible_name
+                .as_ref()
+                .expect("hint name")
+                .resolve(&localizer);
+            tessera_ui_test_support::assert_eq!(sentence, spoken, "{locale}");
+        }
+    }
+}

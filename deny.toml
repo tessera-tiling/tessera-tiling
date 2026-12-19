@@ -1,0 +1,251 @@
+[advisories]
+yanked = "deny"
+# Unmaintained-crate notices (informational, no vulnerability) with no upgrade
+# path today. Each exception names the parent that pulls the crate in; remove it
+# when that parent moves on. Checked 2026-11-02: `ksni` 0.3.7 and `i18n-embed`
+# 0.16.0 are the latest releases, and `ksni` still depends on `zbus` 5.
+ignore = [
+  { id = "RUSTSEC-2026-0374", reason = "basic-toml is archived. It is pulled in by i18n-config 0.4.8 (i18n-embed-impl 0.8.4, i18n-embed 0.16.0), which only parses i18n.toml at build time. No newer i18n-embed exists, and the project mandates i18n-embed for localization." },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant 5.x was merged into zbus 6. It is pulled in by zbus 5.19.0 through ksni 0.3.7 (the StatusNotifierItem tray the project mandates). ksni has no release on zbus 6 yet." },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.x was merged into zbus 6. Same path as RUSTSEC-2026-0370: zbus 5.19.0 through ksni 0.3.7." },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.x was merged into zbus 6. Same path as RUSTSEC-2026-0370: zbus 5.19.0 through ksni 0.3.7." },
+  { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained. It is pulled in by wgpu-hal 27.0.4 through iced_wgpu (iced 0.14). No security vulnerability exists; the exception stays until the iced/wgpu stack drops paste." },
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained with no safe upgrade. It is pulled in by the font stack under iced 0.14 (ab_glyph through iced_tiny_skia/winit). No security vulnerability exists; re-evaluate on each iced upgrade." },
+]
+
+[licenses]
+# Workspace crates are publish = false and carry no license field; they are not
+# third-party code, so cargo-deny skips them instead of requiring a license.
+private = { ignore = true }
+# Permissive licenses plus MPL-2.0 (file-level copyleft, linked unmodified) and ISC.
+# GPL/LGPL appear only inside OR expressions that offer a permissive option
+# (self_cell, r-efi), so they are intentionally not listed.
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+# target-lexicon is Apache-2.0 WITH LLVM-exception (permissive); scoped to that crate.
+# webpki-root-certs is the Mozilla root list under CDLA-Permissive-2.0 (permissive data
+# licence); rustls-platform-verifier pulls it in on wasm32 only, which Tessera never builds.
+exceptions = [
+  { crate = "target-lexicon", allow = [
+    "Apache-2.0 WITH LLVM-exception",
+  ] },
+  { crate = "webpki-root-certs", allow = [
+    "CDLA-Permissive-2.0",
+  ] },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# bitflags 1.x survives only on winit's macOS/redox path (core-graphics 0.23.2,
+# redox_syscall 0.4.1 under iced 0.14 / winit 0.30); everything else uses 2.x.
+# Re-evaluate on each iced/winit upgrade.
+skip = [
+  { crate = "bitflags", version = "=1.3.2", reason = "Pulled in by winit 0.30.13 (core-graphics 0.23.2, redox_syscall 0.4.1) under iced 0.14; the rest of the tree uses bitflags 2.x. Re-evaluate on each iced/winit upgrade." },
+]
+deny = [
+  { crate = "serde_yaml", reason = "Use the maintained serde-saphyr YAML implementation instead." },
+  { crate = "global-hotkey", reason = "Use platform-native hotkey integration instead of an unmaintained dependency." },
+  { crate = "tessera-app", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+    "tessera-backend-bridge",
+    "tessera-backend-gnome",
+    "tessera-backend-kwin",
+    "tessera-backend-macos",
+    "tessera-backend-test-support",
+    "tessera-backend-windows",
+    "tessera-backend-x11",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-core", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+    "tessera-backend",
+    "tessera-backend-bridge",
+    "tessera-backend-gnome",
+    "tessera-backend-kwin",
+    "tessera-backend-macos",
+    "tessera-backend-test-support",
+    "tessera-backend-windows",
+    "tessera-backend-x11",
+    "tessera-config",
+    "tessera-control",
+    "tessera-i18n",
+    "tessera-settings",
+    "tessera-ui",
+    "tessera-ui-adwaita",
+    "tessera-ui-platform-freedesktop",
+    "tessera-ui-gtk",
+    "tessera-ui-gtk-toolkit",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-iced",
+    "tessera-ui-macos",
+    "tessera-ui-platform-windows",
+    "tessera-ui-qt",
+    "tessera-ui-test-support",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-config", wrappers = [
+    "tessera-app",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-i18n", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+    "tessera-config",
+    "tessera-settings",
+    "tessera-ui",
+    "tessera-ui-adwaita",
+    "tessera-ui-platform-freedesktop",
+    "tessera-ui-gtk",
+    "tessera-ui-gtk-toolkit",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-iced",
+    "tessera-ui-macos",
+    "tessera-ui-platform-macos",
+    "tessera-ui-platform-windows",
+    "tessera-ui-qt",
+    "tessera-ui-test-support",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-settings", wrappers = [
+    "tessera-app",
+    "tessera-config",
+    "tessera-ui",
+    "tessera-ui-adwaita",
+    "tessera-ui-platform-freedesktop",
+    "tessera-ui-gtk",
+    "tessera-ui-gtk-toolkit",
+    "tessera-ui-iced",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-macos",
+    "tessera-ui-platform-macos",
+    "tessera-ui-qt",
+    "tessera-ui-test-support",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-control", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+
+  { crate = "tessera-frame", wrappers = [
+    "tessera-backend-gnome",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-logfile", wrappers = [
+    "tessera-app",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+    "tessera-ui-test-support",
+    "tessera-ui-adwaita",
+    "tessera-ui-platform-freedesktop",
+    "tessera-ui-gtk",
+    "tessera-ui-gtk-toolkit",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-iced",
+    "tessera-ui-macos",
+    "tessera-ui-platform-macos",
+    "tessera-ui-platform-windows",
+    "tessera-ui-plugin-gtk",
+    "tessera-ui-plugin-iced",
+    "tessera-ui-plugin-qt",
+    "tessera-ui-qt",
+    "tessera-ui-tables",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-macos", wrappers = [
+    "tessera-app",
+    "tessera-app-test-support",
+    "tessera-backend-macos",
+    "tessera-ui-macos",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-bridge", wrappers = [
+    "tessera-app",
+    "tessera-backend-gnome",
+    "tessera-backend-kwin",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-gnome", wrappers = [
+    "tessera-app",
+ "tessera-app-test-support",
+ "tessera-backend-gnome",
+    "tessera-ui-platform-freedesktop",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-kwin", wrappers = [
+    "tessera-app",
+    "tessera-backend-kwin",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-x11", wrappers = [
+    "tessera-app",
+    "tessera-backend-x11",
+    "tessera-ui-adwaita",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-platform-freedesktop", wrappers = [
+    "tessera-app",
+    "tessera-ui-gtk",
+    "tessera-ui-gtk-toolkit",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-iced",
+    "tessera-ui-qt",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-adwaita", wrappers = [
+    "tessera-app",
+    "tessera-ui-adwaita",
+    "tessera-ui-linux-test-support",
+    "tessera-ui-plugin-gtk",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-gtk", wrappers = [
+    "tessera-app",
+    "tessera-ui-plugin-gtk",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-gtk-toolkit", wrappers = [
+    "tessera-app",
+    "tessera-ui-adwaita",
+    "tessera-ui-gtk",
+    "tessera-ui-linux-test-support",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-macos", wrappers = [
+    "tessera-app",
+    "tessera-ui-macos",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-platform-macos", wrappers = [
+    "tessera-app",
+    "tessera-ui-iced",
+    "tessera-ui-macos",
+    "tessera-ui-platform-macos",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-backend-windows", wrappers = [
+    "tessera-app",
+    "tessera-backend-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-platform-windows", wrappers = [
+    "tessera-app",
+    "tessera-ui-iced",
+    "tessera-ui-platform-windows",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+  { crate = "tessera-ui-windows", wrappers = [
+    "tessera-app",
+    "tessera-ui-windows",
+  ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

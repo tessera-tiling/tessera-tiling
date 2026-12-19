@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use tessera_ui::preferences::diagram::RowDiagram;
+use tessera_ui::toolkit::component::{NodeState, TextRef};
+use tessera_ui::toolkit::layout::Compact;
+use tessera_ui::toolkit::realize::{Placement, Realizer};
+
+#[test]
+fn dark_pill_rules_are_well_formed_selectors() {
+    let css = pill_rules(&DrawnValues::DEFAULT);
+    assert!(css.contains(".tessera-dark .tessera-pill-muted {"));
+    assert!(!css.contains(".."));
+}
+
+#[test]
+fn the_desktop_button_layout_loses_only_its_icon_button() {
+    assert_eq!(
+        without_icon_button("icon,menu:minimize,maximize,close"),
+        "menu:minimize,maximize,close"
+    );
+    assert_eq!(without_icon_button("appmenu:close"), "appmenu:close");
+    assert_eq!(without_icon_button(":close,icon"), ":close");
+    assert_eq!(without_icon_button(""), "");
+}
+
+fn test_app() -> gtk4::Application {
+    gtk4::Application::builder()
+        .application_id("app.tesseratiling.Tessera.PeersFactoryUnit")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build()
+}
+
+fn line_children(row_widget: &gtk4::Widget) -> Vec<gtk4::Widget> {
+    let line = row_widget
+        .first_child()
+        .and_downcast::<gtk4::Box>()
+        .expect("list row starts with its line box");
+    let mut children = Vec::new();
+    let mut next = line.first_child();
+    while let Some(child) = next {
+        next = child.next_sibling();
+        children.push(child);
+    }
+    children
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn list_row_places_before_title_diagram_before_the_title_label() {
+    if !crate::preferences::display_available(
+        "list_row_places_before_title_diagram_before_the_title_label",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = test_app();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let page = NodeId::root(TreeSurface::Preferences).child("page");
+        let row_id = page.keyed("row", "mouse.focus-follows-mouse");
+        let diagram_id = row_id.child("diagram");
+        let control_id = row_id.child("control");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(row_id.clone(), NodeKind::ListRow)
+                    .with_text(TextRef::new(
+                        tessera_i18n::ids::UI_LABEL_FOCUS_FOLLOWS_MOUSE,
+                    ))
+                    .with_child(
+                        TreeNode::new(control_id.clone(), NodeKind::Switch)
+                            .with_text(TextRef::new(
+                                tessera_i18n::ids::UI_LABEL_FOCUS_FOLLOWS_MOUSE,
+                            ))
+                            .with_state(NodeState::Checked(false)),
+                    )
+                    .with_child(
+                        TreeNode::new(diagram_id.clone(), NodeKind::Diagram)
+                            .with_text(TextRef::new(
+                                tessera_i18n::ids::UI_LABEL_FOCUS_FOLLOWS_MOUSE,
+                            ))
+                            .with_diagram(RowDiagram::FocusFollowsPointer.geometry())
+                            .with_layout(LayoutSpec {
+                                compact: Compact::Hide,
+                                before_title: true,
+                                ..LayoutSpec::of(NodeKind::Diagram)
+                            }),
+                    ),
+            ),
+        )
+        .expect("unique ids");
+
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &app,
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+
+        let row_widget = realizer.factory().native(&row_id).expect("row peer");
+        let children = line_children(&row_widget);
+        assert_eq!(
+            children.len(),
+            3,
+            "line holds diagram, title, and control flow"
+        );
+        assert!(
+            children[0].is::<gtk4::DrawingArea>(),
+            "before_title diagram sits first"
+        );
+        assert!(
+            children[1]
+                .downcast_ref::<gtk4::Box>()
+                .and_then(|texts| texts.first_child())
+                .is_some_and(|w| w.is::<gtk4::Label>()),
+            "row title sits after the before_title diagram"
+        );
+        assert!(
+            children[2].is::<gtk4::Box>(),
+            "control flow sits after the title"
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn sidebar_applies_core_sidebar_width_floor_and_max_percent_cap() {
+    use tessera_ui::toolkit::names::ControlSize;
+
+    if !crate::preferences::display_available(
+        "sidebar_applies_core_sidebar_width_floor_and_max_percent_cap",
+    ) {
+        return;
+    }
+    struct CustomSidebarTable;
+    impl TranslationTable for CustomSidebarTable {
+        fn spacing(&self, name: Spacing) -> u32 {
+            GnomeHig.spacing(name)
+        }
+        fn control_size(&self, name: ControlSize) -> u32 {
+            GnomeHig.control_size(name)
+        }
+        fn text(&self, name: Text) -> u32 {
+            GnomeHig.text(name)
+        }
+        fn metric(&self, name: Measure) -> u32 {
+            match name {
+                Measure::SidebarWidth => 150,
+                Measure::SidebarMaxPercent => 120,
+                _ => GnomeHig.metric(name),
+            }
+        }
+
+        fn rule_row_step(&self) -> u32 {
+            self.metric(tessera_ui::toolkit::names::Measure::RuleRowMinHeight)
+                + self.metric(tessera_ui::toolkit::names::Measure::Hairline)
+        }
+        fn one_control(&self, _look: tessera_ui::toolkit::component::Look) -> bool {
+            false
+        }
+        fn row_cards(&self) -> bool {
+            false
+        }
+        fn page_head_in_list(&self) -> bool {
+            true
+        }
+        fn shell_frame(&self, role: tessera_ui::toolkit::layout::ShellFrame) -> u32 {
+            match role {
+                tessera_ui::toolkit::layout::ShellFrame::PageBlock => 22,
+                tessera_ui::toolkit::layout::ShellFrame::TreeGap => {
+                    self.spacing(tessera_ui::toolkit::names::Spacing::Tight)
+                }
+                tessera_ui::toolkit::layout::ShellFrame::SelectorMargin
+                | tessera_ui::toolkit::layout::ShellFrame::SelectorHeight => 0,
+            }
+        }
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = test_app();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let window_id = NodeId::root(TreeSurface::Preferences).child("window");
+        let sidebar_id = window_id.child("sidebar");
+        let tree = Tree::new(
+            TreeNode::new(window_id, NodeKind::Window)
+                .with_child(TreeNode::new(sidebar_id.clone(), NodeKind::Sidebar)),
+        )
+        .expect("unique ids");
+
+        let factory = GtkFactory::new(&app, Rc::clone(&localizer), Rc::new(|_| {}))
+            .with_table(CustomSidebarTable);
+        let mut realizer = Realizer::new(factory);
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+
+        let sidebar_widget = realizer
+            .factory()
+            .native(&sidebar_id)
+            .expect("sidebar peer");
+        let scroller = sidebar_widget
+            .first_child()
+            .and_downcast::<gtk4::ScrolledWindow>()
+            .expect("sidebar root holds its width-clamping ScrolledWindow");
+        assert!(!scroller.propagates_natural_width());
+        assert_eq!(scroller.min_content_width(), 150);
+        assert_eq!(scroller.max_content_width(), 180);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn unnamed_card_is_an_unfocusable_group_and_cycle_row_is_a_focusable_row() {
+    use tessera_ui::toolkit::component::{Look, NodeState, TextRef};
+
+    if !crate::preferences::display_available(
+        "unnamed_card_is_an_unfocusable_group_and_cycle_row_is_a_focusable_row",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = test_app();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let window = NodeId::root(TreeSurface::Preferences).child("window");
+        let page = window.child("content");
+        let plain_card = page.child("container-card");
+        let list = page.child("cycle");
+        let row_id = list.keyed("card", "tall");
+        let nodes = [
+            TreeNode::new(plain_card.clone(), NodeKind::Card),
+            TreeNode::new(list, NodeKind::List).with_child(
+                TreeNode::new(row_id.clone(), NodeKind::ListRow)
+                    .with_look(Look::CycleRow)
+                    .with_accessible_name(TextRef::verbatim("1. Tall"))
+                    .with_state(NodeState::Checked(true)),
+            ),
+        ];
+        let tree = Tree::new(
+            TreeNode::new(window, NodeKind::Window)
+                .with_child(TreeNode::new(page, NodeKind::Page).with_children(nodes)),
+        )
+        .expect("unique ids");
+        let events: Rc<RefCell<Vec<UiEvent>>> = Rc::default();
+        let sink: EventSink = {
+            let events = Rc::clone(&events);
+            Rc::new(move |event| events.borrow_mut().push(event))
+        };
+        let mut realizer = Realizer::new(GtkFactory::new(&app, Rc::clone(&localizer), sink));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+
+        let card_widget = realizer
+            .factory()
+            .native(&plain_card)
+            .expect("container card");
+        assert!(!card_widget.is_focusable());
+        assert_eq!(card_widget.accessible_role(), gtk4::AccessibleRole::Group);
+
+        let row_widget = realizer.factory().native(&row_id).expect("cycle row");
+        assert!(row_widget.is::<gtk4::ListBoxRow>());
+        assert!(row_widget.is_focusable());
+        assert!(row_widget.has_css_class("tessera-area-current"));
+        let release = row_widget
+            .observe_controllers()
+            .into_iter()
+            .flatten()
+            .find_map(|controller| controller.downcast::<gtk4::GestureClick>().ok())
+            .expect("cycle row carries a click gesture");
+        release.emit_by_name::<()>("released", &[&1_i32, &0.0_f64, &0.0_f64]);
+        assert!(events.borrow().iter().any(
+            |event| matches!(event, UiEvent::Control { node, input: Edit::Press } if *node == row_id)
+        ));
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_cycle_row_dragged_onto_another_reports_the_drop_and_marks_where_it_lands() {
+    use tessera_ui::toolkit::component::Look;
+
+    if !crate::preferences::display_available(
+        "a_cycle_row_dragged_onto_another_reports_the_drop_and_marks_where_it_lands",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = test_app();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let window = NodeId::root(TreeSurface::Preferences).child("window");
+        let page = window.child("content");
+        let list = page.child("cycle");
+        let ids: Vec<NodeId> = ["tall", "wide", "grid"]
+            .iter()
+            .map(|key| list.keyed("card", *key))
+            .collect();
+        let tree = Tree::new(TreeNode::new(window, NodeKind::Window).with_child(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(list, NodeKind::List).with_children(ids.iter().map(|id| {
+                    TreeNode::new(id.clone(), NodeKind::ListRow).with_look(Look::CycleRow)
+                })),
+            ),
+        ))
+        .expect("unique ids");
+        let events: Rc<RefCell<Vec<UiEvent>>> = Rc::default();
+        let sink: EventSink = {
+            let events = Rc::clone(&events);
+            Rc::new(move |event| events.borrow_mut().push(event))
+        };
+        let mut realizer = Realizer::new(GtkFactory::new(&app, Rc::clone(&localizer), sink));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let rows: Vec<gtk4::Widget> = ids
+            .iter()
+            .map(|id| realizer.factory().native(id).expect("cycle row"))
+            .collect();
+        let controller = |row: &gtk4::Widget, kind: gtk4::glib::Type| {
+            row.observe_controllers()
+                .into_iter()
+                .flatten()
+                .find(|controller| controller.type_().is_a(kind))
+                .expect("the row carries the controller")
+        };
+        let dragged = controller(&rows[1], gtk4::DragSource::static_type())
+            .emit_by_name::<Option<gtk4::gdk::ContentProvider>>("prepare", &[&0.0_f64, &0.0_f64])
+            .expect("the row offers itself to drag");
+        // "drop" takes the carried value boxed in a `GValue`.
+        let value = gtk4::glib::BoxedValue(
+            dragged
+                .value(gtk4::glib::BoxedAnyObject::static_type())
+                .expect("the drag carries the row"),
+        );
+
+        // A row under the pointer shows the line before its drop target has read the carried
+        // value, which a native drag loads only after the pointer enters the row.
+        controller(&rows[2], gtk4::DropTarget::static_type())
+            .emit_by_name::<gtk4::gdk::DragAction>("motion", &[&0.0_f64, &0.0_f64]);
+        assert!(
+            rows[2].has_css_class(DROP_BELOW),
+            "the row under the pointer marks where the dragged row lands"
+        );
+
+        // The row above the dragged one marks its top edge; the row below, its bottom edge.
+        mark_drop(&rows[0], &rows[1]);
+        mark_drop(&rows[2], &rows[1]);
+        mark_drop(&rows[1], &rows[1]);
+        assert!(rows[0].has_css_class(DROP_ABOVE) && !rows[0].has_css_class(DROP_BELOW));
+        assert!(rows[2].has_css_class(DROP_BELOW) && !rows[2].has_css_class(DROP_ABOVE));
+        assert!(!rows[1].has_css_class(DROP_ABOVE) && !rows[1].has_css_class(DROP_BELOW));
+
+        let target = controller(&rows[2], gtk4::DropTarget::static_type());
+        assert!(target.emit_by_name::<bool>("drop", &[&value, &0.0_f64, &0.0_f64]));
+        assert!(
+            events.borrow().iter().any(|event| matches!(
+                event,
+                UiEvent::Drop { node, onto } if *node == ids[1] && *onto == ids[2]
+            )),
+            "the drop reports the dragged row and the row it lands on"
+        );
+        assert!(
+            !rows[2].has_css_class(DROP_BELOW),
+            "the drop clears the line"
+        );
+
+        let own = controller(&rows[1], gtk4::DropTarget::static_type());
+        let before = events.borrow().len();
+        assert!(!own.emit_by_name::<bool>("drop", &[&value, &0.0_f64, &0.0_f64]));
+        assert_eq!(
+            events.borrow().len(),
+            before,
+            "a row dropped on itself moves nothing"
+        );
+
+        controller(&rows[1], gtk4::DragSource::static_type())
+            .emit_by_name::<Option<gtk4::gdk::ContentProvider>>("prepare", &[&0.0_f64, &0.0_f64])
+            .expect("the row offers itself to drag again");
+        assert!(super::cancel_row_drag(), "a row drag is in progress");
+        assert!(
+            !target.emit_by_name::<bool>("drop", &[&value, &0.0_f64, &0.0_f64]),
+            "a cancelled drag is not dropped"
+        );
+        assert_eq!(
+            events.borrow().len(),
+            before,
+            "a cancelled drag moves nothing"
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_navigation_row_is_at_least_the_table_row_height_whatever_the_font() {
+    if !crate::preferences::display_available(
+        "a_navigation_row_is_at_least_the_table_row_height_whatever_the_font",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = test_app();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let window_id = NodeId::root(TreeSurface::Preferences).child("window");
+        let sidebar_id = window_id.child("sidebar");
+        let item_id = sidebar_id.child("nav-item");
+        let tree = Tree::new(
+            TreeNode::new(window_id, NodeKind::Window).with_child(
+                TreeNode::new(sidebar_id, NodeKind::Sidebar).with_child(
+                    TreeNode::new(item_id.clone(), NodeKind::NavItem)
+                        .with_text(TextRef::new(tessera_i18n::ids::UI_NAV_LABEL_GENERAL)),
+                ),
+            ),
+        )
+        .expect("unique ids");
+        let mut realizer = Realizer::new(
+            GtkFactory::new(&app, Rc::clone(&localizer), Rc::new(|_| {})).with_table(GnomeHig),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+
+        let row = realizer
+            .factory()
+            .native(&item_id)
+            .expect("navigation row peer");
+        let least = i32::try_from(GnomeHig.metric(Measure::NavRowHeight)).expect("fits");
+        let height = row.measure(gtk4::Orientation::Vertical, -1).0;
+        assert!(
+            height >= least,
+            "a navigation row is {height} px, under the table's {least} px"
+        );
+    });
+}

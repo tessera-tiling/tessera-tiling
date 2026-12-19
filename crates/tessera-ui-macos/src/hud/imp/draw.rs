@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Drawing the HUD card: realizing its tree, painting its picture and miniature, and laying out and masking its text.
+
+use super::*;
+
+pub(super) fn realize(
+    realizer: &mut Realizer<AppKitFactory>,
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+    mtm: MainThreadMarker,
+) {
+    realizer
+        .realize(tree, drawn, localizer, Placement::Containers)
+        .expect("a container places every node of the HUD tree");
+    paint(realizer.factory(), tree, drawn, mtm);
+}
+
+/// Gives the parts of the realized card what the generic peers do not: the lines their
+/// drawn text (size, weight, colour) and the thumbnail its picture.
+pub(super) fn paint(
+    factory: &AppKitFactory,
+    tree: &Tree,
+    drawn: &DrawnValues,
+    mtm: MainThreadMarker,
+) {
+    let Some(parts) = HudParts::of(tree) else {
+        return;
+    };
+    for line in std::iter::once(parts.title).chain(parts.detail) {
+        let (Some(style), Some(view)) = (line.drawn_text, factory.view_of(&line.id)) else {
+            continue;
+        };
+        if let Some(label) = view.downcast_ref::<NSTextField>() {
+            let text = drawn.text(style);
+            label.setFont(Some(&weighted_font(
+                f64::from(text.size),
+                text.weight.css().into(),
+            )));
+            label.setTextColor(Some(&thumbnail::color(text.color)));
+        }
+    }
+    let Some(node) = parts.thumbnail else {
+        return;
+    };
+    let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
+        return;
+    };
+    if let Some(holder) = view.downcast_ref::<NSStackView>() {
+        // The title names the layout: the picture is decoration, and so is its holder.
+        view.setAccessibilityElement(false);
+        let picture = holder
+            .arrangedSubviews()
+            .iter()
+            .find_map(|view| view.downcast::<NSImageView>().ok())
+            .unwrap_or_else(|| {
+                let picture = picture(mtm);
+                holder.addArrangedSubview(&picture);
+                picture
+            });
+        picture.setImage(miniature_image(miniature, drawn).as_deref());
+    }
+}
+
+/// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
+/// pressure.
+pub(super) fn picture(mtm: MainThreadMarker) -> Retained<NSImageView> {
+    let picture = NSImageView::new(mtm);
+    decorative(&picture);
+    for orientation in [
+        NSLayoutConstraintOrientation::Horizontal,
+        NSLayoutConstraintOrientation::Vertical,
+    ] {
+        picture.setContentCompressionResistancePriority_forOrientation(1000.0, orientation);
+    }
+    picture
+}
+
+/// The notice's thumbnail of `miniature` as the core plans it for `drawn`; none when the
+/// miniature has no window.
+pub(super) fn miniature_image(
+    miniature: &Miniature,
+    drawn: &DrawnValues,
+) -> Option<Retained<NSImage>> {
+    let plan = tessera_ui::preview::tiles::hud_thumbnail_plan(miniature, drawn)?;
+    Some(thumbnail::notice(&plan))
+}
+
+/// Bounds the wrapping text of `view` at `width` points; zero leaves it unbounded.
+pub(super) fn wrap_text_at(view: &NSView, width: f64) {
+    for child in view.subviews().iter() {
+        if let Some(label) = child.downcast_ref::<NSTextField>() {
+            label.setPreferredMaxLayoutWidth(width);
+        }
+        wrap_text_at(&child, width);
+    }
+}
+
+/// The design draws the title and its detail as one block centered in the card's room.
+/// The stack that arranges them packs them at its top, so they move into its center
+/// gravity, where the stack stands the block the way the design draws it.
+pub(super) fn center_text_block(view: &NSView) {
+    if let Some(stack) = view.downcast_ref::<NSStackView>() {
+        let mut fields: Vec<Retained<NSView>> = Vec::new();
+        for child in stack.arrangedSubviews().iter() {
+            if child.downcast_ref::<NSTextField>().is_some() {
+                fields.push(child.clone());
+            }
+        }
+        if fields.len() > 1 {
+            for field in &fields {
+                stack.addView_inGravity(field, NSStackViewGravity::Center);
+            }
+            return;
+        }
+    }
+    for child in view.subviews().iter() {
+        center_text_block(&child);
+    }
+}
+
+/// The laid-out size of the visible lines under `view`: the widest line, and the height
+/// from the top of the first to the bottom of the last. What the core measures its card
+/// against.
+pub(super) fn text_block(view: &NSView) -> (f64, f64) {
+    fn lines(root: &NSView, view: &NSView, found: &mut Vec<NSRect>) {
+        for child in view.subviews().iter() {
+            if child.isHidden() {
+                continue;
+            }
+            if let Some(label) = child.downcast_ref::<NSTextField>() {
+                // The stack lays a line out by its alignment rect, not its frame.
+                let own = label.alignmentRectForFrame(label.bounds());
+                found.push(label.convertRect_toView(own, Some(root)));
+            }
+            lines(root, &child, found);
+        }
+    }
+    let mut found = Vec::new();
+    lines(view, view, &mut found);
+    let width = found.iter().map(|line| line.size.width).fold(0.0, f64::max);
+    let low = found
+        .iter()
+        .map(|line| line.origin.y)
+        .fold(f64::MAX, f64::min);
+    let high = found
+        .iter()
+        .map(|line| line.origin.y + line.size.height)
+        .fold(f64::MIN, f64::max);
+    (width, if found.is_empty() { 0.0 } else { high - low })
+}
+
+/// A mask whose alpha channel defines the rounded material shape; its RGB colour is unused.
+pub(super) fn rounded_mask(radius: f64) -> Retained<NSImage> {
+    let side = 2.0 * radius + 1.0;
+    let mask = thumbnail::drawn((side, side), false, move |rect| {
+        // AppKit masks the material by alpha; the RGB value carries no design colour.
+        crate::peers::system_color(tessera_ui::toolkit::names::Color::OnOverlay).setFill();
+        objc2_app_kit::NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
+            rect, radius, radius,
+        )
+        .fill();
+    });
+    mask.setCapInsets(NSEdgeInsets {
+        top: radius,
+        left: radius,
+        bottom: radius,
+        right: radius,
+    });
+    // objc2-app-kit 0.3.2 swaps `Stretch` and `Tile` (src/image.rs against the SDK's
+    // NSImage.h: Stretch is 0 on x86_64, 1 where the ABI uses iOS values), and a window
+    // refuses a mask that does not stretch; the raw value follows the header.
+    mask.setResizingMode(NSImageResizingMode(if cfg!(target_arch = "x86_64") {
+        0
+    } else {
+        1
+    }));
+    mask
+}
+
+/// Fades the card in from transparent and from its entry scale, around its
+/// centre (a layer-backed view's anchor is its bottom-left corner), easing out.
+pub(super) fn enter(layer: &CALayer, size: (f64, f64), card: &HudCard) {
+    let duration = f64::from(card.fade_in_ms) / 1000.0;
+    let scale = f64::from(card.fade_in_scale_percent) / 100.0;
+    let mut from = CATransform3D::new_scale(scale, scale, 1.0);
+    from.m41 = size.0 * (1.0 - scale) / 2.0;
+    from.m42 = size.1 * (1.0 - scale) / 2.0;
+    let [x1, y1, x2, y2] = card.fade_in_points().map(|v| v as f32);
+    let ease = CAMediaTimingFunction::functionWithControlPoints(x1, y1, x2, y2);
+    let fade = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str("opacity")));
+    let grow = CABasicAnimation::animationWithKeyPath(Some(&NSString::from_str("transform")));
+    // SAFETY: `opacity` animates `NSNumber`s and `transform` `NSValue`-wrapped
+    // `CATransform3D`s, the types handed over here.
+    unsafe {
+        fade.setFromValue(Some(&NSNumber::new_f64(0.0)));
+        fade.setToValue(Some(&NSNumber::new_f64(1.0)));
+        grow.setFromValue(Some(&objc2_foundation::NSValue::valueWithCATransform3D(
+            from,
+        )));
+    }
+    // Keyed, so a layer lists them in `animationKeys` and a second show replaces them.
+    for (key, animation) in [("fade", &fade), ("grow", &grow)] {
+        animation.setDuration(duration);
+        animation.setTimingFunction(Some(&ease));
+        layer.addAnimation_forKey(animation, Some(&NSString::from_str(key)));
+    }
+}

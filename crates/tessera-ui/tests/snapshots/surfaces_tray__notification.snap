@@ -1,0 +1,49 @@
+---
+source: crates/tessera-ui/tests/surfaces_tray.rs
+expression: outlined(&trees)
+---
+# hud-layout-changed
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-layout-changed name=<ui-layout-grid>
+# hud-layout-changed-in
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-layout-changed-in name=<ui-layout-grid> detail="Mail · 3 windows"
+# hud-card-detail
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-card-detail place="Mail" windows="3 windows"
+# hud-scope-changed
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-scope-changed name="Mail"
+# hud-arrangement-changed
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-arrangement-changed name="Manual"
+# hud-geometry-adjusted
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-geometry-adjusted requested="1280x800" effective="1276x796"
+# hud-geometry-rejected
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-geometry-rejected layout=<ui-layout-bsp>
+# hud-window-count
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-window-count count=3
+# hud-window-not-placed
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-window-not-placed app="Firefox"
+# hud-mcp-agent-changed
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-mcp-agent-changed count=2
+# hud-overflow-applied
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-overflow-applied policy=<ui-overflow-policy-float> window="Files"
+# hud-permission-revoked
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-permission-revoked
+# hud-permission-granted
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-permission-granted
+# hud-focus-follows-mouse-on
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-focus-follows-mouse-on
+# hud-focus-follows-mouse-off
+notification/notification Notification Alert ui-nav-brand
+  notification/notification/body Info Label hud-focus-follows-mouse-off

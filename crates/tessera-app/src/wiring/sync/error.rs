@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Why a sync step failed, and the catalog id the user reads for it.
+
+use std::path::{Path, PathBuf};
+
+use tessera_config::ConfigError;
+use tessera_config::sync_state::SyncStateError;
+use tessera_core::sync::folder::SyncFolderError;
+
+use crate::{AppError, message_ids};
+
+/// Why a sync step failed. The step is retried at the next poll.
+#[derive(Debug, thiserror::Error)]
+pub enum SyncError {
+    /// Sync is off or has no folder.
+    #[error("error-sync-off")]
+    Off,
+    /// The sync folder refused an operation.
+    #[error("error-sync-folder: {0}")]
+    Folder(#[from] SyncFolderError),
+    /// The local sync state could not be read or written.
+    #[error("error-sync-state: {0}")]
+    State(#[from] SyncStateError),
+    /// The configuration could not be projected or applied.
+    #[error("error-sync-config: {0}")]
+    Config(#[from] ConfigError),
+    /// The configuration could not be saved or reloaded.
+    #[error("error-sync-config: {0}")]
+    App(#[from] AppError),
+    /// A layout file could not be read or written.
+    #[error("error-sync-file: {}: {kind}", path.display())]
+    File {
+        path: PathBuf,
+        kind: std::io::ErrorKind,
+    },
+    /// No conflict is recorded under that key.
+    #[error("error-sync-conflict-not-found: {0}")]
+    NoConflict(String),
+}
+
+impl SyncError {
+    /// The catalog id the user reads for this failure.
+    pub fn message_id(&self) -> tessera_i18n::Message {
+        use tessera_i18n::ids;
+        match self {
+            Self::Off => ids::ERROR_SYNC_OFF,
+            Self::Folder(SyncFolderError::Symlink(_)) => ids::ERROR_SYNC_SYMLINK,
+            Self::Folder(SyncFolderError::InsideOwnFolder(_)) => {
+                ids::ERROR_SYNC_FOLDER_INSIDE_TESSERA
+            }
+            Self::Folder(SyncFolderError::Io { .. }) => ids::ERROR_SYNC_FOLDER_UNWRITABLE,
+            Self::Folder(
+                SyncFolderError::UnsafePath(_)
+                | SyncFolderError::NotAbsolute(_)
+                | SyncFolderError::NotADirectory(_),
+            ) => ids::ERROR_SYNC_FOLDER_INVALID,
+            Self::NoConflict(_) => ids::ERROR_SYNC_CONFLICT_NOT_FOUND,
+            Self::App(error) => error.message_id(),
+            Self::State(_) | Self::Config(_) | Self::File { .. } => message_ids::COMMAND,
+        }
+    }
+}
+
+impl From<SyncError> for AppError {
+    fn from(error: SyncError) -> Self {
+        match error {
+            SyncError::App(error) => error,
+            other => AppError::with_detail(other.message_id(), other.to_string()),
+        }
+    }
+}
+
+pub(super) fn file_error(path: &Path) -> impl FnOnce(std::io::Error) -> SyncError + '_ {
+    |error| SyncError::File {
+        path: path.to_path_buf(),
+        kind: error.kind(),
+    }
+}

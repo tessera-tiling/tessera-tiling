@@ -1,0 +1,221 @@
+[package]
+name = "tessera-ui-macos"
+description = "AppKit UI provider for Tessera on macOS: preferences window, HUD panel, and status item."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[test]]
+name = "native_views"
+path = "tests/native_views.rs"
+harness = false
+test = false                   # Tier 4: run it with `--test <name>` in a logged-in session (see AGENTS.md).
+
+[[test]]
+name = "native_loop"
+path = "tests/native_loop.rs"
+harness = false
+test = false                  # Tier 4: run it with `--test <name>` in a logged-in session (see AGENTS.md).
+
+[[test]]
+name = "hud_accent_color"
+path = "tests/hud/hud_accent_color.rs"
+
+[[test]]
+name = "rule_editor_save"
+path = "tests/rules/rule_editor_save.rs"
+
+[dependencies]
+tessera-settings = { workspace = true }
+tessera-core = { workspace = true }
+tessera-i18n = { workspace = true }
+tessera-ui = { workspace = true }
+tessera-ui-platform-macos = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tessera-ui-tables = { workspace = true }
+objc2-application-services = { workspace = true, features = [
+  "std",
+  "libc",
+  "HIServices",
+  "AXError",
+  "AXUIElement",
+] }
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+  "block2",
+  "NSAccessibility",
+  "NSAccessibilityConstants",
+  "NSAttributedString",
+  "NSStringDrawing",
+  "std",
+  "NSAccessibilityProtocols",
+  "NSApplication",
+  "NSAppearance",
+  "NSBezierPath",
+  "NSBox",
+  "NSCollectionView",
+  "NSCollectionViewLayout",
+  "NSCollectionViewCompositionalLayout",
+  "NSButton",
+  "NSButtonCell",
+  "NSCell",
+  "NSColor",
+  "NSColorList",
+  "NSColorPanel",
+  "NSColorWell",
+  "NSColorSpace",
+  "NSBitmapImageRep",
+  "NSImageRep",
+  "NSControl",
+  "NSDragging",
+  "NSDraggingItem",
+  "NSDraggingSession",
+  "NSEvent",
+  "NSFont",
+  "NSFontDescriptor",
+  "NSGraphics",
+  "NSGraphicsContext",
+  "NSGradient",
+  "NSImage",
+  "NSImageView",
+  "NSSwitch",
+  "NSTitlebarAccessoryViewController",
+  "NSMenu",
+  "NSMenuItem",
+  "NSMenuItemCell",
+  "NSOpenPanel",
+  "NSSavePanel",
+  "NSPanel",
+  "NSParagraphStyle",
+  "NSPopUpButton",
+  "NSPopUpButtonCell",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSLayoutConstraint",
+  "NSLayoutManager",
+  "NSLayoutAnchor",
+  "NSScreen",
+  "NSScrollView",
+  "NSScroller",
+  "NSTableRowView",
+  "NSSearchField",
+  "NSSearchFieldCell",
+  "NSSegmentedControl",
+  "NSClipView",
+  "NSSlider",
+  "NSStackView",
+  "NSStepper",
+  "NSPasteboard",
+  "NSPasteboardItem",
+  "NSSplitView",
+  "NSSplitViewController",
+  "NSSplitViewItem",
+  "NSTableView",
+  "NSTableColumn",
+  "NSUserInterfaceItemIdentification",
+  "NSTableCellView",
+  "NSTableHeaderView",
+  "NSToolbar",
+  "NSGlassEffectView",
+  "NSLayoutGuide",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSText",
+  "NSTextContainer",
+  "NSTextField",
+  "NSTextFieldCell",
+  "NSTextView",
+  "NSActionCell",
+  "NSView",
+  "NSViewController",
+  "NSWorkspace",
+  "NSUserInterfaceLayout",
+  "NSVisualEffectView",
+  "NSWindow",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "objc2-quartz-core",
+] }
+objc2-core-graphics = { workspace = true, features = [
+  "std",
+  "CGColor",
+  "CGEvent",
+  "CGEventTypes",
+  "CGEventSource",
+  "CGDirectDisplay",
+] }
+objc2-quartz-core = { workspace = true, features = [
+  "std",
+  "CALayer",
+  "CAAnimation",
+  "CAMediaTiming",
+  "CAMediaTimingFunction",
+  "CATransaction",
+  "CATransform3D",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+] }
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFDictionary",
+  "CFNumber",
+  "CFString",
+] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSArray",
+  "NSAttributedString",
+  "NSBundle",
+  "NSData",
+  "NSIndexSet",
+  "NSProcessInfo",
+  "NSDate",
+  "NSDictionary",
+  "NSEnumerator",
+  "NSGeometry",
+  "NSNotification",
+  "NSOperation",
+  "NSObject",
+  "NSObjCRuntime",
+  "NSRange",
+  "NSRunLoop",
+  "NSString",
+  "NSTimer",
+  "NSURL",
+  "NSValue",
+  "block2",
+  "objc2-core-foundation",
+] }
+
+[dev-dependencies]
+# The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-ui-test-support.workspace = true
+tessera-backend-test-support.workspace = true
+insta = { workspace = true }
+
+[[test]]
+name = "provider_core_values"
+path = "tests/provider_core_values.rs"
+test = false                           # Tier 4: run it with `--test <name>` in a logged-in session (see AGENTS.md).
+harness = false
+
+[[test]]
+name = "rows_conform"
+path = "tests/rows/rows_conform.rs"
+
+[[test]]
+name = "preferences_open_failures"
+path = "tests/window/preferences_open_failures.rs"
+
+
+[[example]]
+name = "status_menu_preview"
+path = "examples/status_menu_preview/main.rs"

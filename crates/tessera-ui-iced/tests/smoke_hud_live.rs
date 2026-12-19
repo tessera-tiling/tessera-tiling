@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Live HUD acceptance (iced task 3.3): the real iced daemon shows one card, and after a few
+//! seconds, on the daemon's own thread, the window the session gave it is inspected: no
+//! frame, above the other windows, never focused, click-through. No harness: winit wants the
+//! main thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
+
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tessera_core::geometry::Rect;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{HudMessage, HudNotice, HudPlacement, NativeWindow};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::hud;
+use tessera_ui::{AppLifecycle, HudHost, Timers};
+use tessera_ui_iced::IcedRuntime;
+use tessera_ui_iced::runtime::IcedRenderer;
+
+/// How long the card shows before the check runs: enough for the window to open and be dressed.
+const SETTLE: Duration = Duration::from_secs(5);
+
+fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if wayland::session() {
+        return wayland::main();
+    }
+    let Some(before) = session::before() else {
+        println!("UNRUN hud_live: no display session");
+        return ExitCode::SUCCESS;
+    };
+    let placement = HudPlacement::WindowManager(NativeWindow {
+        id: 0,
+        width: 0,
+        height: 0,
+    });
+    show(
+        placement,
+        Box::new(move || {
+            std::process::exit(report(&session::checks(&before)));
+        }),
+    )
+}
+
+/// Shows one card through the real daemon and runs `after` on the daemon's thread once the
+/// window had time to open and be dressed. Only returns when the daemon fails.
+fn show(placement: HudPlacement, after: Box<dyn FnOnce()>) -> ExitCode {
+    let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
+    let localizer = Arc::new(Localizer::with_locale("en"));
+    let surface = runtime.create_hud(
+        Duration::from_secs(60),
+        Arc::clone(&localizer),
+        DrawnValues::DEFAULT,
+    );
+    let notice = HudNotice::new(HudMessage::WindowCount(3), &localizer);
+    surface.show(&hud(&notice));
+    surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
+    runtime.once_after(SETTLE, after);
+    let code = runtime.run(&[]);
+    println!("FAIL hud_live: the daemon exited ({code}) before the check ran");
+    ExitCode::FAILURE
+}
+
+/// Prints one line per check and the exit code the run ends with.
+fn report(checks: &[(&str, bool)]) -> i32 {
+    let failed = checks.iter().filter(|(_, ok)| !ok).count();
+    for (name, ok) in checks {
+        println!("{} hud_live: {name}", if *ok { "PASS" } else { "FAIL" });
+    }
+    println!("hud_live: {} checks, {failed} failed", checks.len());
+    i32::from(failed != 0)
+}
+
+/// The Wayland session: the card is a wlr-layer-shell surface (placement `Surface`). A client
+/// cannot list another client's surfaces, so the run is judged from the protocol traffic the
+/// card's own process exchanged with the compositor (`WAYLAND_DEBUG`).
+#[cfg(target_os = "linux")]
+mod wayland {
+    use std::process::{Command, ExitCode};
+
+    use tessera_ui::hud::HudPlacement;
+    use tessera_ui::{Platform, UiSessionFacts};
+    use tessera_ui_iced::placement_for;
+
+    pub fn session() -> bool {
+        std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
+            && std::env::var("XDG_SESSION_TYPE")
+                .ok()
+                .is_none_or(|kind| kind != "x11")
+    }
+
+    /// Where the HUD goes on this session, by the provider's own rule.
+    fn placement() -> HudPlacement {
+        // The runner names the desktop its compositor belongs to (`--desktop=KDE`); a login
+        // session has it in `XDG_CURRENT_DESKTOP`.
+        let desktop = std::env::args()
+            .find_map(|arg| arg.strip_prefix("--desktop=").map(str::to_owned))
+            .or_else(|| std::env::var("XDG_CURRENT_DESKTOP").ok());
+        placement_for(
+            &UiSessionFacts::new(Platform::Linux)
+                .with_desktop(desktop.as_deref())
+                .with_session_type(Some("wayland")),
+        )
+    }
+
+    pub fn main() -> ExitCode {
+        if std::env::var_os("WAYLAND_DEBUG").is_some() {
+            // The traced child: show the card, then leave.
+            return super::show(placement(), Box::new(|| std::process::exit(0)));
+        }
+        let exe = std::env::current_exe().expect("this test binary");
+        let child = Command::new(exe)
+            .args(std::env::args().skip(1))
+            .env("WAYLAND_DEBUG", "1")
+            .output()
+            .expect("the traced child starts");
+        let trace = String::from_utf8_lossy(&child.stderr);
+        let code = super::report(&checks(&trace, child.status.success(), placement()));
+        ExitCode::from(code as u8)
+    }
+
+    /// The first line at or after `from` holding every one of `needles`.
+    fn find(lines: &[&str], from: usize, needles: &[&str]) -> Option<usize> {
+        (from..lines.len()).find(|&at| needles.iter().all(|needle| lines[at].contains(needle)))
+    }
+
+    pub fn checks(
+        trace: &str,
+        clean_exit: bool,
+        placement: HudPlacement,
+    ) -> Vec<(&'static str, bool)> {
+        let lines: Vec<&str> = trace.lines().collect();
+        if placement != HudPlacement::Surface {
+            // GNOME Wayland: no wlr-layer-shell, so `Unsupported` is the honest placement.
+            let advertised = find(
+                &lines,
+                0,
+                &["wl_registry", ".global(", "zwlr_layer_shell_v1"],
+            );
+            return vec![
+                (
+                    "the HUD placement is Unsupported and the compositor offers no wlr-layer-shell",
+                    placement == HudPlacement::Unsupported && advertised.is_none(),
+                ),
+                ("the traced run ended cleanly", clean_exit),
+            ];
+        }
+        let get = find(
+            &lines,
+            0,
+            &["-> zwlr_layer_shell_v1", ".get_layer_surface("],
+        );
+        let configured =
+            get.and_then(|at| find(&lines, at, &["zwlr_layer_surface_v1", ".configure("]));
+        let acked = configured
+            .and_then(|at| find(&lines, at, &["-> zwlr_layer_surface_v1", ".ack_configure("]));
+        let drawn = acked.and_then(|at| find(&lines, at, &["-> wl_surface", ".attach("]));
+        vec![
+            (
+                "the compositor offers wlr-layer-shell and the card asks for a layer surface",
+                get.is_some(),
+            ),
+            (
+                "the surface is on the overlay layer, named tessera-hud",
+                get.is_some_and(|at| lines[at].contains(", 3, \"tessera-hud\")")),
+            ),
+            ("the compositor configured it", configured.is_some()),
+            ("the card acknowledged the configure", acked.is_some()),
+            (
+                "the card drew a buffer after the configure",
+                drawn.is_some(),
+            ),
+            (
+                "it never asks for the keyboard: interactivity none",
+                lines
+                    .iter()
+                    .filter(|line| line.contains(".set_keyboard_interactivity("))
+                    .all(|line| line.contains("(0)")),
+            ),
+            (
+                "it never got the keyboard focus",
+                find(&lines, 0, &["wl_keyboard", ".enter("]).is_none(),
+            ),
+            (
+                "its input region is set (empty: click-through)",
+                find(&lines, 0, &["-> wl_surface", ".set_input_region("]).is_some(),
+            ),
+            ("the traced run ended cleanly", clean_exit),
+        ]
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod session {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::shape::{ConnectionExt as _, SK};
+    use x11rb::protocol::xproto::{
+        ConnectionExt as _, CreateWindowAux, MapState, Window, WindowClass,
+    };
+    use x11rb::rust_connection::RustConnection;
+
+    /// An ordinary client window the card must stay above, and the input focus with it open.
+    pub struct Before {
+        /// Held open: the client window dies with its connection.
+        _conn: RustConnection,
+        client: Window,
+        focus: Window,
+    }
+
+    pub fn before() -> Option<Before> {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots[screen].root;
+        let client = conn.generate_id().ok()?;
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            client,
+            root,
+            40,
+            40,
+            300,
+            200,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            0,
+            &CreateWindowAux::new(),
+        )
+        .ok()?;
+        conn.map_window(client).ok()?;
+        conn.flush().ok()?;
+        // The window manager frames and focuses the client; the baseline is what it settled on.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+        Some(Before {
+            _conn: conn,
+            client,
+            focus,
+        })
+    }
+
+    fn find(conn: &RustConnection, parent: Window, net_name: u32, utf8: u32) -> Option<Window> {
+        for child in conn.query_tree(parent).ok()?.reply().ok()?.children {
+            let name = conn
+                .get_property(false, child, net_name, utf8, 0, 64)
+                .ok()
+                .and_then(|reply| reply.reply().ok());
+            if name.is_some_and(|reply| reply.value == b"Tessera HUD") {
+                return Some(child);
+            }
+            if let Some(found) = find(conn, child, net_name, utf8) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    pub fn checks(before: &Before) -> Vec<(&'static str, bool)> {
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            return vec![("the X server answers", false)];
+        };
+        let root = conn.setup().roots[screen].root;
+        let atom = |name: &[u8]| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
+        let (net_name, utf8) = (atom(b"_NET_WM_NAME"), atom(b"UTF8_STRING"));
+        let Some(hud) = find(&conn, root, net_name, utf8) else {
+            return vec![("a window titled \"Tessera HUD\" exists", false)];
+        };
+        let attributes = conn.get_window_attributes(hud).unwrap().reply().unwrap();
+        let input_shape = conn
+            .shape_get_rectangles(hud, SK::INPUT)
+            .unwrap()
+            .reply()
+            .unwrap();
+        let top_level = conn.query_tree(root).unwrap().reply().unwrap().children;
+        // The client sits in a frame the window manager made: the frame is the root's child.
+        let frame = conn
+            .query_tree(before.client)
+            .unwrap()
+            .reply()
+            .unwrap()
+            .parent;
+        let rank = |window: Window| top_level.iter().position(|w| *w == window);
+        // A managed window sits in a frame the window manager made: its parent is not the root.
+        let parent = conn.query_tree(hud).unwrap().reply().unwrap().parent;
+        let focus = conn.get_input_focus().unwrap().reply().unwrap().focus;
+        println!(
+            "DETAIL hud_live: input shape {:?} ordering {:?}",
+            input_shape.rectangles, input_shape.ordering
+        );
+        vec![
+            ("a window titled \"Tessera HUD\" exists", true),
+            ("it is mapped", attributes.map_state == MapState::VIEWABLE),
+            (
+                "the window manager does not manage it: override-redirect, no frame, no focus",
+                attributes.override_redirect && parent == root,
+            ),
+            (
+                "its input shape is empty: a click reaches the window below",
+                input_shape.rectangles.is_empty(),
+            ),
+            (
+                "it is stacked above an ordinary client window",
+                rank(hud) > rank(frame),
+            ),
+            (
+                "the input focus did not move",
+                focus == before.focus && focus != hud,
+            ),
+        ]
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod session {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetWindowLongPtrW,
+        IsWindowVisible, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT,
+    };
+    use windows::core::PCWSTR;
+
+    /// The foreground window before the card shows.
+    pub struct Before(isize);
+
+    pub fn before() -> Option<Before> {
+        // SAFETY: no argument; the call only reads the session's foreground window.
+        Some(Before(unsafe { GetForegroundWindow() }.0 as isize))
+    }
+
+    pub fn checks(before: &Before) -> Vec<(&'static str, bool)> {
+        let title: Vec<u16> = "Tessera HUD\0".encode_utf16().collect();
+        // SAFETY: `title` is valid NUL-terminated UTF-16 and no other pointer is passed.
+        let Ok(hud) = (unsafe { FindWindowW(None, PCWSTR(title.as_ptr())) }) else {
+            return vec![("a window titled \"Tessera HUD\" exists", false)];
+        };
+        // SAFETY: `hud` is the window `FindWindowW` just returned.
+        let (style, ex_style, visible, foreground) = unsafe {
+            (
+                GetWindowLongPtrW(hud, GWL_STYLE) as u32,
+                GetWindowLongPtrW(hud, GWL_EXSTYLE) as u32,
+                IsWindowVisible(hud).as_bool(),
+                GetForegroundWindow(),
+            )
+        };
+        println!(
+            "DETAIL hud_live: style={style:#x} ex_style={ex_style:#x} foreground={:#x} before={:#x} hud={:#x}",
+            foreground.0 as isize, before.0, hud.0 as isize
+        );
+        let has = |bit: u32| ex_style & bit != 0;
+        vec![
+            ("a window titled \"Tessera HUD\" exists", true),
+            ("it is visible", visible),
+            (
+                "it has no title bar or frame",
+                style & WS_CAPTION.0 != WS_CAPTION.0,
+            ),
+            (
+                "it never activates (WS_EX_NOACTIVATE)",
+                has(WS_EX_NOACTIVATE.0),
+            ),
+            (
+                "it is click-through (WS_EX_TRANSPARENT)",
+                has(WS_EX_TRANSPARENT.0),
+            ),
+            (
+                "it stays out of the taskbar (WS_EX_TOOLWINDOW)",
+                has(WS_EX_TOOLWINDOW.0),
+            ),
+            ("it is topmost (WS_EX_TOPMOST)", has(WS_EX_TOPMOST.0)),
+            (
+                "the foreground window did not move to it",
+                foreground != hud && foreground.0 as isize == before.0,
+            ),
+        ]
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod session {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSWindowStyleMask};
+
+    pub struct Before;
+
+    pub fn before() -> Option<Before> {
+        Some(Before)
+    }
+
+    /// Runs on the daemon's thread, the main thread, so AppKit may be asked.
+    pub fn checks(_before: &Before) -> Vec<(&'static str, bool)> {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return vec![("the check runs on the main thread", false)];
+        };
+        let windows = NSApplication::sharedApplication(mtm).windows();
+        let Some(hud) = windows
+            .iter()
+            .find(|w| w.title().to_string() == "Tessera HUD")
+        else {
+            return vec![("a window titled \"Tessera HUD\" exists", false)];
+        };
+        vec![
+            ("a window titled \"Tessera HUD\" exists", true),
+            ("it is visible", hud.isVisible()),
+            (
+                "it has no title bar",
+                !hud.styleMask().contains(NSWindowStyleMask::Titled),
+            ),
+            (
+                "it is click-through (ignores mouse events)",
+                hud.ignoresMouseEvents(),
+            ),
+            (
+                "the application is not active: the keyboard stays where it was",
+                !NSApplication::sharedApplication(mtm).isActive(),
+            ),
+            (
+                "it is above normal windows",
+                hud.level() >= NSFloatingWindowLevel,
+            ),
+            ("it is not the key window", !hud.isKeyWindow()),
+        ]
+    }
+}

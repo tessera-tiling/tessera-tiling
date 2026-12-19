@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The structure of the libadwaita frame; every text and part is set in chrome.rs. Two bars: the sidebar's own (the product name) and the content's (the open section,
+     the organization switch). -->
+<interface>
+  <object class="AdwApplicationWindow" id="window">
+    <property name="content">
+      <!-- The Areas page shows its move notice as a toast over the sections. -->
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwOverlaySplitView" id="split">
+            <property name="show-sidebar">True</property>
+            <property name="sidebar">
+              <object class="AdwToolbarView">
+                <property name="name">sidebar-view</property>
+                <!-- The sidebar bar is flat: one surface with the list below it. -->
+                <property name="top-bar-style">flat</property>
+                <child type="top">
+                  <object class="AdwHeaderBar" id="sidebar-header">
+                    <property name="name">sidebar-header</property>
+                    <!-- The window buttons are on the content's bar, at the far end. -->
+                    <property name="show-end-title-buttons">False</property>
+                    <property name="title-widget">
+                      <object class="AdwWindowTitle" id="brand">
+                        <property name="name">brand-title</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <property name="content">
+                  <object class="GtkBox" id="sidebar">
+                    <property name="orientation">vertical</property>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <property name="content">
+              <object class="AdwToolbarView">
+                <property name="name">content-view</property>
+                <child type="top">
+                  <object class="AdwHeaderBar" id="header">
+                    <property name="name">content-header</property>
+                    <!-- With the sidebar beside it the sidebar's bar holds the start buttons. -->
+                    <property name="show-start-title-buttons">False</property>
+                    <child type="end">
+                      <object class="GtkBox" id="header-end"/>
+                    </child>
+                    <property name="title-widget">
+                      <object class="AdwWindowTitle" id="title">
+                        <property name="name">section-title</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <property name="content">
+                  <object class="GtkBox" id="section">
+                    <property name="orientation">vertical</property>
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <child>
+                      <!-- The band of the compact form: the label "Section" over the selector;
+                           the breakpoints show it, chrome.rs sets the texts. -->
+                      <object class="GtkBox" id="compact-nav">
+                        <property name="orientation">vertical</property>
+                        <!-- The spacing is set in chrome.rs from the table. -->
+                        <property name="visible">false</property>
+                        <child>
+                          <object class="GtkLabel" id="compact-nav-label">
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkDropDown" id="compact-selector">
+                            <property name="hexpand">true</property>
+                            <!-- The drop-down filters its model from its search without checking that it has one. -->
+                            <property name="model">
+                              <object class="GtkStringList"/>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <!-- Separator is a sibling of the compact-nav group. -->
+                      <object class="GtkSeparator" id="compact-nav-separator">
+                        <property name="orientation">horizontal</property>
+                        <property name="hexpand">true</property>
+                        <property name="css-classes">tessera-compact-nav-separator</property>
+                        <property name="visible">false</property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+    <child>
+      <object class="AdwBreakpoint" id="narrow">
+        <condition>max-width: @compact@sp</condition>
+        <setter object="split" property="show-sidebar">False</setter>
+        <setter object="split" property="collapsed">True</setter>
+        <setter object="compact-nav" property="visible">True</setter>
+        <setter object="compact-nav-separator" property="visible">True</setter>
+        <setter object="sidebar-header" property="visible">False</setter>
+        <!-- The sidebar's bar is gone: the content's carries every window button. -->
+        <setter object="header" property="show-start-title-buttons">True</setter>
+      </object>
+    </child>
+    <child>
+      <!-- Kept apart from "narrow" below the tight width: a breakpoint sizes the window by its
+           own setters alone, so this one repeats those of "narrow". -->
+      <object class="AdwBreakpoint" id="tight">
+        <condition>max-width: @tight@sp</condition>
+        <setter object="split" property="show-sidebar">False</setter>
+        <setter object="split" property="collapsed">True</setter>
+        <setter object="compact-nav" property="visible">True</setter>
+        <setter object="compact-nav-separator" property="visible">True</setter>
+        <setter object="sidebar-header" property="visible">False</setter>
+        <setter object="header" property="show-start-title-buttons">True</setter>
+      </object>
+    </child>
+  </object>
+</interface>

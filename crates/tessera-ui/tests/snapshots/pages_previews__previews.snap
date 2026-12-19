@@ -1,0 +1,14 @@
+---
+source: crates/tessera-ui/tests/pages_previews.rs
+expression: out
+---
+# layout previews
+preferences/window/content/preview:tall Preview Image ui-layout-tall
+preferences/window/content/preview:bsp Preview Image ui-layout-bsp
+# row diagrams
+preferences/window/content/diagram:general.pointer-warp Diagram Image ui-diagram-mouse-follows-focus
+preferences/window/content/diagram:general.focus-follows-mouse Diagram Image ui-diagram-focus-follows-mouse
+preferences/window/content/diagram:mouse.swaps-windows Diagram Image ui-diagram-mouse-swaps-windows
+preferences/window/content/diagram:mouse.resizes-windows Diagram Image ui-diagram-mouse-resizes-windows
+# spacing preview
+preferences/window/content/spacing-preview Preview Image ui-spacing-preview-description

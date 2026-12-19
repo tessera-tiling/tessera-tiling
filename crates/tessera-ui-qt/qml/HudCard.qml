@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The HUD card: the layout drawn as tiles beside its name in bold and a smaller second line, on a
+// translucent shadowed card as wide as what it holds. `HudWindow.qml` shows it in the HUD
+// window; the Application page draws it as the preview of the notice. Every measure and colour
+// is a property set from the card the core declares (`DrawnValues.hud`); this file holds none of
+// its own.
+import QtQuick
+import org.kde.kirigami as Kirigami
+
+Kirigami.ShadowedRectangle {
+    id: card
+
+    // The line the card shows, in bold.
+    property string message: ""
+    // The smaller line under it; empty shows none.
+    property string detail: ""
+    // The whole announcement on one line, what a screen reader hears; empty means `message`.
+    property string summary: ""
+    // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
+    // own pixels; empty draws none.
+    property string frames: ""
+    // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
+    property bool announces: true
+    // What the core fits the card to (`hud.rs`): the widest a line of text may be, then the
+    // card's own size. `fitted` means the core returned a rectangle; otherwise, the card uses
+    // what it holds.
+    property real textRoom: -1
+    property bool fitted: false
+    property real fittedWidth: 0
+    property real fittedHeight: 0
+    // What the parts are named after: "thumbnail", "lines", "message" and "detail" behind it.
+    property string namePrefix: ""
+
+    property real borderWidth
+    property real cardRadius
+    property real paddingTop
+    property real paddingRight
+    property real paddingBottom
+    property real paddingLeft
+    property real spacing
+    property color background
+    property real shadowOffsetY
+    property real shadowBlur
+    property color shadowColor
+    property color titleColor
+    property real titleSize
+    property int titleWeight: Font.Normal
+    property color detailColor
+    property real detailSize
+    property int detailWeight: Font.Normal
+    property real thumbnailWidth
+    property real thumbnailHeight
+    property real thumbnailRadius
+    property color thumbnailBackground
+    property color tileBorder
+    property real tileBorderWidth
+    property real tileRadius
+    // Dash and gap of the outline of a floating window.
+    property real tileDash
+    property real tileDashGap
+    property color tileFill
+    property color mainTile
+
+    // Text and positioners lay out on the next polish; the window is sized by `width` at once.
+    function layoutNow() {
+        titleText.forceLayout();
+        detailText.forceLayout();
+        lines.forceLayout();
+        row.forceLayout();
+    }
+
+    width: fitted ? fittedWidth : paddingLeft + row.implicitWidth + paddingRight
+    height: fitted ? fittedHeight : paddingTop + row.implicitHeight + paddingBottom
+    radius: cardRadius
+    color: background
+    border.width: borderWidth
+    shadow.size: shadowBlur
+    shadow.yOffset: shadowOffsetY
+    shadow.color: shadowColor
+
+    Row {
+        id: row
+
+        x: card.paddingLeft
+        y: card.paddingTop
+        spacing: card.spacing
+
+        // The layout drawn as its windows, the main one filled; absent without a layout.
+        Canvas {
+            id: thumbnail
+
+            objectName: card.namePrefix + "thumbnail"
+            readonly property string frames: card.frames
+
+            visible: frames !== ""
+            width: card.thumbnailWidth
+            height: card.thumbnailHeight
+            anchors.verticalCenter: parent.verticalCenter
+            // Decorative: the name beside it already says which layout.
+            Accessible.ignored: true
+            onFramesChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                if (frames === "") {
+                    return;
+                }
+                ctx.fillStyle = card.thumbnailBackground;
+                ctx.beginPath();
+                ctx.roundedRect(0, 0, width, height, card.thumbnailRadius, card.thumbnailRadius);
+                ctx.fill();
+                const inset = card.tileBorderWidth / 2;
+                ctx.lineWidth = card.tileBorderWidth;
+                ctx.strokeStyle = card.tileBorder;
+                for (const f of JSON.parse(frames)) {
+                    ctx.setLineDash(f.float ? [card.tileDash, card.tileDashGap] : []);
+                    ctx.fillStyle = f.main ? card.mainTile : card.tileFill;
+                    ctx.beginPath();
+                    ctx.roundedRect(f.x + inset, f.y + inset, f.w - 2 * inset,
+                                    f.h - 2 * inset, card.tileRadius, card.tileRadius);
+                    ctx.fill();
+                    if (card.tileBorderWidth > 0) {
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        Column {
+            id: lines
+
+            objectName: card.namePrefix + "lines"
+            anchors.verticalCenter: parent.verticalCenter
+
+            Text {
+                id: titleText
+
+                objectName: card.namePrefix + "message"
+                text: card.message
+                textFormat: Text.PlainText
+                wrapMode: card.textRoom >= 0 ? Text.Wrap : Text.NoWrap
+                width: card.textRoom >= 0 ? card.textRoom : implicitWidth
+                color: card.titleColor
+                font.pixelSize: card.titleSize
+                font.weight: card.titleWeight
+                Accessible.ignored: !card.announces
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: card.summary !== "" ? card.summary : card.message
+            }
+
+            Text {
+                id: detailText
+
+                objectName: card.namePrefix + "detail"
+                visible: text !== ""
+                text: card.detail
+                textFormat: Text.PlainText
+                wrapMode: card.textRoom >= 0 ? Text.Wrap : Text.NoWrap
+                width: card.textRoom >= 0 ? card.textRoom : implicitWidth
+                color: card.detailColor
+                font.pixelSize: card.detailSize
+                font.weight: card.detailWeight
+                // The alert above already says the whole line.
+                Accessible.ignored: true
+            }
+        }
+    }
+}

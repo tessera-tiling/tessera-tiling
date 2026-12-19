@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+
+/// The bar of `look` in English, over one section label.
+fn bar_title(
+    app: &gtk4::Application,
+    look: &dyn GtkLook,
+    section: &str,
+    localizer: &Rc<Localizer>,
+) -> (
+    String,
+    Option<gtk4::pango::EllipsizeMode>,
+    Option<String>,
+    Option<String>,
+) {
+    let label = |text: &str| gtk4::Label::new(Some(text)).upcast::<gtk4::Widget>();
+    let window = look
+        .chrome()
+        .build(
+            app,
+            ChromeParts {
+                title: localizer.text("ui-preferences-title"),
+                localizer: Rc::clone(localizer),
+                size: (1200, 800),
+                modal: false,
+                forward: false,
+                navigation: label("navigation"),
+                search: label("search"),
+                section_header: label("header"),
+                section_title: gtk4::Label::new(Some(section)),
+                body: gtk4::Stack::new().upcast(),
+                tiling: None,
+                report_width: Rc::new(|width| WindowSpec::PREFERENCES.is_compact(width)),
+                drawn: tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+            },
+        )
+        .window;
+    let window_title = window.title().map(|title| title.to_string());
+    let titlebar = window.titlebar().and_downcast::<gtk4::HeaderBar>();
+    let decoration_layout = titlebar
+        .as_ref()
+        .map(|bar| bar.property::<String>("decoration-layout"));
+    let bar_label = titlebar
+        .as_ref()
+        .and_then(|bar| bar.title_widget())
+        .and_downcast::<gtk4::Label>();
+    let named = match &bar_label {
+        Some(label) => (
+            label.text().to_string(),
+            Some(label.ellipsize()),
+            decoration_layout,
+            window_title,
+        ),
+        None => (
+            window_title.clone().unwrap_or_default(),
+            None,
+            decoration_layout,
+            window_title,
+        ),
+    };
+    window.destroy();
+    named
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_bar_titles_the_page_and_the_application_whole() {
+    use crate::preferences::test_support::display_available;
+    if !display_available("the_xfce_bar_titles_the_page_and_the_application_whole") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = gtk4::Application::builder()
+            .application_id("app.tessera.test.barTitle")
+            .build();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut args = tessera_i18n::FluentArgs::new();
+        args.set("page", "Appearance");
+        let expected = localizer.text_with("ui-preferences-window-title", &args);
+        let (title, ellipsize, decoration_layout, window_title) =
+            bar_title(&app, &PlainLook::xfce(), "Appearance", &localizer);
+        assert_eq!(
+            title, expected,
+            "the XFCE client title bar names the page and the application"
+        );
+        assert_eq!(
+            ellipsize,
+            Some(gtk4::pango::EllipsizeMode::End),
+            "the XFCE page title is ellipsized"
+        );
+        assert_eq!(
+            decoration_layout.as_deref(),
+            Some(":close"),
+            "the XFCE client title bar offers no maximize control"
+        );
+        assert_eq!(
+            window_title.as_deref(),
+            Some(expected.as_str()),
+            "the window title keeps the page and application"
+        );
+        let (title, _, _, _) = bar_title(&app, &PlainLook, "Appearance", &localizer);
+        assert_eq!(title, "Appearance", "the GNOME bar names the page alone");
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn plain_look_provides_page_and_chrome() {
+    use crate::preferences::test_support::display_available;
+    if !display_available("plain_look_provides_page_and_chrome") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let look = PlainLook;
+        let _page = look.page();
+        let _chrome = look.chrome();
+    });
+}

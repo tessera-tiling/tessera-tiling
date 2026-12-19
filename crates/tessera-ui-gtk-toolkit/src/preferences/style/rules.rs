@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The CSS of one scheme of the preferences window.
+
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
+use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure};
+
+use super::palette::Palette;
+use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
+use tessera_ui_tables::gtk::chrome::*;
+use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
+
+/// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
+pub const XFCE_DESCRIPTION_FONT: &str = "90%";
+
+/// The CSS of one scheme; `scope` is empty for the light one and
+/// `.tessera-dark ` for the dark one, `window` the selector of the window in that scheme.
+/// The neutral colours are named colours of the theme and tints of its text colour; the
+/// teal, the tint behind a seal and the failure border are the core's, per scheme.
+/// The ring ink of the light scheme: `accent` darkened 30 % toward black.
+pub fn text_safe_ring(accent: &str) -> String {
+    format!("color-mix(in srgb, {accent} 70%, black)")
+}
+
+pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
+    let is_dark = !scope.is_empty();
+    let p = Palette::new(scheme, is_dark);
+    // The text-safe system accent: the plain accent reads 2.8:1 on the selected row in light.
+    // The dark selected row is dark: the light scheme's ring reads 1.85:1 on it, so the dark
+    // scheme lightens the accent with white (`FOCUS_DARK`) to keep 3:1 on both.
+    let focus = if is_dark {
+        FOCUS_DARK
+    } else {
+        &GnomeHig.color(Color::Focus)
+    };
+    // A ring of the light scheme is the accent darkened to a text-safe ink: the plain accent reads
+    // 2.4:1 on the selected row with an orange system accent, under the 3:1 of WCAG 1.4.11.
+    let ring = if is_dark {
+        focus.to_string()
+    } else {
+        text_safe_ring(focus)
+    };
+    let card_fill = if is_dark { &p.raised } else { &p.surface };
+    // libadwaita paints its own selection pill: the row colours are ours only off `tessera-adw`.
+    let plain_rows =
+        format!("{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row");
+    let (hairline, ring_hairline) = (hairline(), ring_hairline());
+    let segc = AREA_SEGMENT_STYLE;
+    let card_radius = format!("{}px", GnomeHig.metric(Measure::CardRadius));
+    let outline = GnomeHig.color(Color::Outline);
+    let row_height = format!("{}px", GnomeHig.control_size(ControlSize::Regular));
+    let target_size = format!("{}px", GnomeHig.control_size(ControlSize::Compact));
+    let fold_height = format!("{}px", GnomeHig.metric(Measure::MinRowHeight));
+    let drop_line = format!("{}px", GnomeHig.metric(Measure::DropLine));
+    let areas = &drawn.areas;
+    let card_border = areas.selected_border_width;
+    let bulk_shadow = drop_shadow(
+        areas.bar_shadow_offset_y,
+        areas.bar_shadow_blur,
+        areas.bar_shadow_color,
+        areas.bar_shadow_alpha_percent,
+    );
+    let toast_values = &drawn.toast;
+    let toast_shadow = drop_shadow(
+        toast_values.shadow_offset_y,
+        toast_values.shadow_blur,
+        toast_values.shadow_color,
+        toast_values.shadow_alpha_percent,
+    );
+    format!(
+        "\
+{window} button {{ min-width: {target_size}; min-height: {target_size}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar {{ background-color: {sidebar}; \
+ border-right: {hairline} solid {line}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar.tessera-stacked {{ border-right: none; \
+ border-bottom: {hairline} solid {line}; }}
+{scope}.tessera-statusbar {{ background-color: {sidebar}; color: {muted}; }}
+{scope}headerbar.tessera-sidebar .title {{ color: {ink}; }}
+{scope}.tessera-search-bar {{ background-color: {sidebar}; padding: {SEARCH_BAR_PADDING}; }}
+{scope}.tessera-search-bar entry > text {{ padding-right: {SEARCH_TEXT_END}; }}
+{scope}popover.tessera-search-results > contents {{ border-radius: {card_radius}; \
+ padding: {POPOVER_PADDING}; box-shadow: {SHADOW_POPOVER}; }}
+{scope}.tessera-compact-nav {{ background-color: {sidebar}; border-bottom: {hairline} solid {line}; \
+ padding: {BLOCK_PADDING}; }}
+{scope}.tessera-compact-nav-label {{ color: {muted}; font-size: {TEXT_LABEL}; }}
+{scope}.tessera-compact-nav dropdown > button {{ font-weight: {WEIGHT_REGULAR}; }}
+{window} .tessera-row dropdown > button {{ font-weight: {WEIGHT_REGULAR}; }}
+{scope}.tessera-sidebar .navigation-sidebar {{ background-color: transparent; }}
+{scope}.tessera-sidebar .navigation-sidebar row {{ border-radius: {RADIUS_BOX}; \
+ min-height: {row_height}; margin: {NAV_ROW_MARGIN}; outline: none; }}
+{plain_rows} {{ background-color: transparent; color: {ink}; box-shadow: none; }}
+{plain_rows} image {{ color: {muted}; }}
+{plain_rows}:hover {{ background-color: {raised}; color: {ink}; }}
+{plain_rows}:selected {{ background-color: {active}; color: {ink}; font-weight: {WEIGHT_SEMIBOLD}; \
+ box-shadow: none; }}
+{plain_rows}:selected image {{ color: {muted}; }}
+{plain_rows}:selected label {{ color: {ink}; }}
+{scope}.tessera-group-title {{ color: {muted}; font-size: {TEXT_GROUP_TITLE}; \
+ font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
+{scope}.tessera-kbd {{ color: {muted}; border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
+ padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
+{window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
+ border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; \
+ padding: {BANNER_PADDING}; margin: {BANNER_MARGIN}; }}
+{window} .tessera-banner.tessera-drawn-failure {{ background-color: {failure_fill}; border-color: {danger}; border-left-width: {ACCENT_BAR}; }}
+{window} .tessera-banner.tessera-banner-warning {{ border-color: @warning_color; border-left-width: {ACCENT_BAR}; }}
+{window} .tessera-banner.tessera-banner-success {{ border-color: @success_color; border-left-width: {ACCENT_BAR}; }}
+{window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {muted}; border-left-width: {ACCENT_BAR}; }}
+{window} .tessera-banner label {{ color: {ink}; font-weight: {WEIGHT_REGULAR}; }}
+{window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-banner.tessera-drawn-failure > box > label:first-child {{ color: {danger}; }}
+{window} .tessera-banner > box > box label {{ color: {muted}; font-size: {TEXT_BANNER_NOTE}; }}
+{window} .tessera-banner > box > box button label {{ color: {ink}; font-size: 1em; }}
+{window} .tessera-banner label.tessera-banner-title {{ color: {ink}; font-size: 1em; font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-banner.tessera-drawn-failure label.tessera-banner-title {{ color: {danger}; }}
+{window} .tessera-banner.tessera-banner-inset {{ margin: {BANNER_INSET_MARGIN}; }}
+{window} .tessera-health-card.tessera-level-success image, \
+{window} .tessera-health-card.tessera-level-success drawingarea {{ color: @success_color; }}
+{window} .tessera-health-card.tessera-level-warning image, \
+{window} .tessera-health-card.tessera-level-warning drawingarea {{ color: @warning_color; }}
+{window} .tessera-health-card.tessera-level-failure image, \
+{window} .tessera-health-card.tessera-level-failure drawingarea {{ color: {danger}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline: {OUTLINE_WIDTH} solid {focus}; outline-offset: {FOCUS_OFFSET}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible:not(:focus):not(entry):not(spinbutton) \
+ {{ outline: none; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
+ {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) switch:checked, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) scale > trough > highlight, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) scale > trough > slider \
+ {{ background-color: {accent}; border-color: {accent}; }}
+{window} .tessera-seal {{ background-color: {selected}; color: {selected_ink}; border-radius: {RADIUS_PILL}; \
+ padding: {BADGE_PADDING}; font-size: {TEXT_BADGE}; font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-tag {{ border: {hairline} solid {line}; border-radius: {RADIUS_PILL}; \
+ padding: {BADGE_PADDING}; font-size: {TEXT_BADGE}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-current {{ background-color: {active}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {accent}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-current:focus-visible {{ box-shadow: {RING_OUTLINE} {accent}; }}
+{window} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 {accent}; }}
+{window} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {accent}; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 @accent_bg_color; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 @accent_bg_color; }}
+{window} .tessera-area-brand {{ background-color: transparent; color: {accent}; \
+ border: {hairline} solid {accent}; }}
+{window} .tessera-area-selected {{ background-color: {active}; }}
+{window} list.tessera-window-list > row {{ padding: {NO_PADDING}; border: none; }}
+{window} .tessera-area-icon {{ background-color: {selected}; color: {accent}; border-radius: {RADIUS_BOX}; \
+ min-width: {AREA_ICON_SIZE}; min-height: {AREA_ICON_SIZE}; }}
+{window} .tessera-icon-button {{ background: none; border: none; box-shadow: none; padding: {ICON_BUTTON_PADDING}; \
+ min-width: {CONTROL_ICON_SIZE}; min-height: {CONTROL_ICON_SIZE}; }}
+{window} .tessera-icon-button:hover {{ background-color: {raised}; }}
+{window} .tessera-area-bulk {{ border-radius: {card_radius}; padding: {BULK_PADDING}; \
+box-shadow: {ring_hairline} {accent}, {bulk_shadow}; }}
+{window}:not(.{XFCE_CLASS}) {segc} {{ padding: {SEGMENT_PADDING}; background-color: {sidebar}; \
+ border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; }}
+{window}:not(.{XFCE_CLASS}) {segc} flowboxchild {{ padding: {NO_PADDING}; }}
+{window}:not(.{XFCE_CLASS}) {segc} button.toggle {{ border: none; border-radius: {RADIUS_CONTROL}; \
+ background: none; box-shadow: none; min-height: {COMPACT_BUTTON_HEIGHT}; \
+ padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_REGULAR}; }}
+{window}:not(.{XFCE_CLASS}) {segc} button.toggle:checked {{ background-color: {surface}; \
+ box-shadow: {SHADOW_RAISED}; font-weight: {WEIGHT_SEMIBOLD}; \
+ outline: {hairline} solid {accent}; outline-offset: -{hairline}; }}
+{window} flowboxchild.layout-card:selected {{ outline-color: {accent}; background-color: {selected}; }}
+{window} flowboxchild.layout-card:selected label {{ color: {ink}; }}
+{window} flowboxchild.layout-card:selected label.tessera-seal {{ background-color: {surface}; color: {accent}; }}
+{window} .tessera-tag-brand {{ background-color: {selected}; border-color: {accent}; color: {accent}; }}
+{window} .tessera-brand-small {{ color: {accent}; font-size: {TEXT_SMALL}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.link, {window}:not(.{SYSTEM_ACCENT_CLASS}) button.link label {{ color: {accent}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.toggle.tessera-fold {{ min-height: {fold_height}; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; font-weight: {WEIGHT_MEDIUM}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.toggle.tessera-fold:checked {{ background: none; }}
+{window} .tessera-toast {{ background-color: {toast}; color: {toast_ink}; border-radius: {RADIUS_PILL}; \
+padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
+{window} .tessera-toast.error {{ background-color: {toast_error}; }}
+{window} label.error {{ background: none; text-shadow: none; }}
+{window} .tessera-toast button {{ color: {toast_ink}; \
+ border-radius: {RADIUS_PILL}; padding: {COMPACT_BUTTON_PADDING}; min-height: {COMPACT_BUTTON_HEIGHT}; \
+ font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-verdict {{ background-color: {verdict_danger}; color: {verdict_ink}; border-radius: {RADIUS_BOX}; padding: {VERDICT_PADDING}; }}
+{window} .tessera-verdict label:not(.error) {{ color: {verdict_ink}; }}
+{window} .tessera-verdict.tessera-verdict-success {{ background-color: {verdict_success}; }}
+{window} .tessera-tester dropdown button, {window} .tessera-tester dropdown label {{ font-weight: {WEIGHT_REGULAR}; }}
+{window} button.tessera-add-row {{ background: transparent; border: none; border-radius: {SQUARE_RADIUS}; \
+ box-shadow: none; color: {accent}; font-weight: {WEIGHT_SEMIBOLD}; padding: {FRAME_ROW_PADDING}; }}
+{window} button.tessera-add-row:hover {{ background-color: {raised}; }}
+{window} button.tessera-add-row:link, {window} button.tessera-add-row:visited, \
+{window} button.tessera-add-row label, {window} button.tessera-add-row image {{ color: {accent}; }}
+{window}.{SYSTEM_ACCENT_CLASS} .tessera-seal, {window}.{SYSTEM_ACCENT_CLASS} .tessera-area-brand, \
+{window}.{SYSTEM_ACCENT_CLASS} button.tessera-add-row, {window}.{SYSTEM_ACCENT_CLASS} button.tessera-add-row label, \
+{window}.{SYSTEM_ACCENT_CLASS} button.tessera-add-row image {{ color: @accent_bg_color; }}
+{window}.{SYSTEM_ACCENT_CLASS} .tessera-area-brand {{ border-color: @accent_bg_color; }}
+{window} button.tessera-disclosure-button {{ background: none; border: none; box-shadow: none; \
+ color: {ink}; font-weight: {WEIGHT_MEDIUM}; }}
+{window} button.tessera-disclosure-button:hover {{ background-color: {raised}; }}
+{window} .tessera-stepper-value {{ padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-stepper-button {{ min-width: {CONTROL_ICON_SIZE}; min-height: {CONTROL_ICON_SIZE}; }}
+{window} .tessera-catalog-card {{ border-radius: {card_radius}; }}
+{window} .tessera-catalog {{ border-radius: {card_radius}; }}
+{window} .tessera-identity {{ border-radius: {card_radius}; }}
+{window} .tessera-area-card {{ border: {hairline} solid {outline}; border-radius: {card_radius}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current \
+{{ border: {card_border}px solid @theme_selected_bg_color; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-drawn-card {{ background-color: {card_fill}; }}
+{window} .tessera-mon-scope {{ padding: {NO_PADDING}; border: {hairline} solid {line}; border-radius: {card_radius}; }}
+{window} .tessera-mon-scope > box {{ padding: {NO_PADDING}; }}
+{window} .tessera-mon-nodes {{ padding: {MON_NODES_PADDING}; }}
+{window} .tessera-mon-nodes button.tessera-drawn-chip {{ min-width: {MON_NODE_WIDTH}; min-height: {MON_NODE_HEIGHT}; \
+ padding: {MON_NODE_PADDING}; border: {MON_NODE_BORDER} solid {line}; border-radius: {RADIUS_CONTROL}; \
+ background-image: none; background-color: {line_tint}; box-shadow: none; font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-mon-nodes button.tessera-drawn-chip:checked {{ border-color: {accent}; background-color: {selected}; }}
+{window} .tessera-mon-head {{ padding: {MON_HEAD_PADDING}; border-top: {hairline} solid {line}; background-color: {sidebar}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {card_fill}; border: {hairline} solid {line}; border-radius: {card_radius}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame > list {{ background-color: transparent; padding: {NO_PADDING}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame > list > row {{ border: none; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: 0 -{hairline} 0 0 {line}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}
+",
+        card_fill = card_fill,
+        card_border = card_border,
+        outline = outline,
+        surface = p.surface,
+        ink = p.ink,
+        muted = p.muted,
+        line = p.line,
+        line_tint = p.sidebar,
+        sidebar = p.sidebar,
+        raised = p.raised,
+        active = p.active,
+        accent = p.accent,
+        selected = p.selected,
+        selected_ink = p.selected_ink,
+        verdict_success = p.verdict_success,
+        verdict_danger = p.verdict_danger,
+        verdict_ink = p.verdict_ink,
+        danger = p.danger,
+        failure_fill = p.failure_fill,
+        toast = p.toast,
+        toast_ink = p.toast_ink,
+        toast_error = p.toast_error,
+    )
+}
+
+/// Drop shadow from a drawn offset, blur, colour and opacity.
+pub fn drop_shadow(offset_y: u32, blur: u32, color: PreviewColor, alpha_percent: u8) -> String {
+    let alpha = alpha_css(alpha_percent);
+    format!(
+        "0 {offset_y}px {blur}px alpha(rgb({}, {}, {}), {alpha})",
+        color.0, color.1, color.2
+    )
+}
+
+pub fn alpha_css(percent: u8) -> String {
+    let percent = u32::from(percent.min(100));
+    if percent == 100 {
+        return "1".to_owned();
+    }
+    if percent % 10 == 0 {
+        format!("0.{}", percent / 10)
+    } else {
+        format!("0.{percent:02}")
+    }
+}
+
+/// The measures of the XFCE design over the rules above: a window that carries
+/// [`XFCE_CLASS`] takes the Greybird radius and row heights, and wins by its extra class.
+pub fn xfce_rules() -> String {
+    let table = XfceGreybird;
+    let dark_card = XfceGreybird::dark_css(Color::Card);
+    let dark_text = XfceGreybird::dark_css(Color::Text);
+    let window = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}");
+    // Every colour is a named colour of the GTK theme (Greybird names them `@theme_*` and
+    // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
+    let bg = "@theme_bg_color";
+    let fg = "@theme_fg_color";
+    let dim = "alpha(@theme_fg_color, 0.6)";
+    let line = "@borders";
+    let field = "@theme_base_color";
+    let tint = "alpha(@theme_selected_bg_color, 0.25)";
+    let raise = "shade(@theme_bg_color, 1.04)";
+    let sink = "shade(@theme_bg_color, 0.96)";
+    let sidebar = "shade(@theme_bg_color, 1.07)";
+    let hi = "alpha(shade(@theme_bg_color, 1.9), 0.6)";
+    let shade = "alpha(shade(@theme_bg_color, 0.3), 0.4)";
+    let button =
+        "linear-gradient(to bottom, shade(@theme_bg_color, 1.08), shade(@theme_bg_color, 0.98))";
+    let hover =
+        "linear-gradient(to bottom, shade(@theme_bg_color, 1.16), shade(@theme_bg_color, 1.06))";
+    let pressed =
+        "linear-gradient(to bottom, shade(@theme_bg_color, 0.9), shade(@theme_bg_color, 0.82))";
+    let radius = format!("{}px", table.metric(Measure::CardRadius));
+    let nav_row = format!("{}px", table.metric(Measure::NavRowHeight));
+    // GTK adds the hairline of the XFCE row to its content height: the row itself keeps the
+    // height the table declares.
+    let hairline = format!("{}px", table.metric(Measure::Hairline));
+    let nav_row_inner = format!(
+        "{}px",
+        table
+            .metric(Measure::NavRowHeight)
+            .saturating_sub(table.metric(Measure::Hairline))
+    );
+    // The compact rule line shrinks the block margin of the row pad: the offset follows the
+    // two margins, it is not a number of its own.
+    let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
+    let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
+    let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
+    let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
+    let control_h = format!("{}px", table.metric(Measure::ControlHeight));
+    let slider_w = format!("{}px", table.metric(Measure::SliderPreferredWidth));
+    let body_px = XFCE_BODY_FONT;
+    // Plain list cards; the area, catalog, and detail cards keep their own look.
+    let plain_card = ".tessera-drawn-card:not(.tessera-area-card):not(.tessera-catalog-card):not(.tessera-catalog):not(.tessera-detail):not(.tessera-shortcut-row)";
+    format!(
+        "\
+{window} {{ font-size: {body_px}; background-color: {bg}; color: {fg}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar {{ background-color: {sidebar}; background-image: none; }}
+{window} .heading {{ color: {fg}; font-size: {body_px}; }}
+{window} .tessera-search-bar {{ padding: {XFCE_SEARCH_BAR_PADDING}; }}
+{window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ min-width: {NO_MIN_SIZE}; padding-right: {NO_PADDING}; }}
+{window} .tessera-sidebar .navigation-sidebar row {{ min-height: {nav_row}; min-width: {NO_MIN_SIZE}; margin: {XFCE_NAV_ROW_MARGIN}; font-size: {body_px}; }}
+{window} .tessera-sidebar .navigation-sidebar label {{ min-width: {NO_MIN_SIZE}; font-size: {body_px}; }}
+{window} button.toggle.tessera-fold {{ min-height: {row_height}; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; }}
+{window} list row label {{ font-size: {body_px}; }}
+{window} radio:checked {{ background-image: none; background-color: transparent; border-color: {fg}; color: {fg}; }}
+{window} switch {{ min-width: {XFCE_SWITCH_WIDTH}; min-height: {XFCE_SWITCH_HEIGHT}; }}
+{window} switch > slider {{ min-width: {XFCE_SWITCH_SLIDER_SIZE}; min-height: {XFCE_SWITCH_SLIDER_SIZE}; }}
+{window} button:not(.tessera-icon-button), {window} button.text-button:not(.tessera-icon-button) {{ min-height: {btn_height}; padding: {XFCE_BUTTON_PADDING}; border-radius: {radius}; font-size: {body_px}; }}
+{window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
+{window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
+ -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
+{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ color: {dim}; opacity: 1; font-size: {XFCE_DESCRIPTION_FONT}; }}
+{window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
+{window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
+{window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
+{window} scale {{ min-width: {slider_w}; min-height: {XFCE_SCALE_HEIGHT}; margin: {NO_MARGIN}; padding: {NO_PADDING}; }}
+{window} scale > trough {{ min-height: {XFCE_TROUGH_HEIGHT}; }}
+{window} scale > trough > slider {{ min-width: {XFCE_KNOB_SIZE}; min-height: {XFCE_KNOB_SIZE}; margin: {XFCE_KNOB_MARGIN} 0; }}
+/* GTK4 adds a widget's CSS margin to its set_margin_*, so the compact rule line shrinks the
+   block margin of the row pad by the difference of the two margins. */
+{window} .rule-row-content {{ margin-top: {row_pad_shrink}; margin-bottom: {row_pad_shrink}; }}
+{window} .tessera-section-caption {{ font-size: {XFCE_CAPTION_FONT}; color: {dim}; }}
+{window} headerbar .title {{ font-weight: {WEIGHT_REGULAR}; font-size: {body_px}; }}
+{window} .{XFCE_TOOLBAR_CLASS} label {{ font-size: {XFCE_TOOLBAR_FONT}; color: {dim}; }}
+{window} .{XFCE_TOOLBAR_CLASS} {{ min-height: {XFCE_TOOLBAR_HEIGHT}; padding: {XFCE_TOOLBAR_PADDING}; border-bottom: {hairline} solid {line}; \
+ box-shadow: {INSET_HIGHLIGHT} {hi}; }}
+{window} .tessera-sidebar {{ border-right-color: {line}; }}
+{window} .tessera-sidebar .navigation-sidebar row {{ margin: {NO_MARGIN}; padding: {NO_PADDING}; border-radius: {SQUARE_RADIUS}; \
+ border-top: {hairline} solid transparent; border-bottom: {hairline} solid transparent; }}
+{window} .tessera-sidebar .navigation-sidebar row:focus-visible {{ outline: {XFCE_NAV_OUTLINE} alpha(@theme_selected_bg_color, 0.9); \
+ outline-offset: {XFCE_NAV_OUTLINE_OFFSET}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ \
+ background-color: {tint}; background-image: linear-gradient(to bottom, alpha({raise}, 0.5), alpha({sink}, 0.5)); \
+ border-top-color: shade({bg}, 0.85); border-bottom-color: shade({bg}, 1.12); font-weight: {WEIGHT_REGULAR}; }}
+{window} .tessera-search-bar > * {{ margin: {NO_MARGIN}; }}
+{window} .tessera-search-bar entry {{ min-height: {XFCE_SEARCH_ENTRY_HEIGHT}; margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; \
+ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
+{window} .tessera-search-bar entry > text {{ margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; }}
+{window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
+ background-image: {button}; color: {fg}; font-family: inherit; }}
+{window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
+ background-image: {button}; background-color: transparent; \
+ box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
+{window} button.tessera-disclosure-button, {window} menubutton > button {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; \
+ background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
+{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: {XFCE_CAPTION_FONT}; \
+ color: {dim}; font-weight: {WEIGHT_BOLD}; padding: {XFCE_GROUP_TITLE_PADDING}; }}
+{window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
+{window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
+{window} frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
+{window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
+{window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
+{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} list.tessera-window-list {{ \
+ background-color: {dark_card}; color: {dark_text}; }}
+{window} list.tessera-window-list > row {{ box-shadow: none; }}
+{window} .tessera-drawn-card.tessera-card-bare > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
+{window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row), {window} dropdown > button {{ \
+ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; \
+ background-image: {button}; background-color: transparent; \
+ box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
+{window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):hover, {window} dropdown > button:hover {{ \
+ background-image: {hover}; }}
+{window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):active, {window} dropdown > button:active {{ \
+ background-image: {pressed}; box-shadow: {PRESSED_INSET} {shade}; }}
+{window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
+{window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}
+{window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {dim}; }}
+{window} .tessera-toast {{ border-radius: {XFCE_TOAST_RADIUS}; box-shadow: {XFCE_SHADOW_TOAST} {shade}; }}
+{window} .tessera-toast button {{ border-radius: {XFCE_RADIUS}; background-color: alpha(currentColor, {XFCE_TINT_SURFACE}); font-weight: {WEIGHT_REGULAR}; }}
+{window} .tessera-area-bulk, {window} .tessera-catalog-card, {window} .tessera-catalog, \
+{window} .tessera-identity, {window} .tessera-area-card, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
+{window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
+{window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
+{window} {{ background-color: #cecece; }}
+{window}.{DARK_CLASS} {{ background-color: #3b3e3f; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #dae0e6; }}
+{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #222222; }}
+{window} frame.tessera-group-frame, {window} {plain_card}, {window} list.tessera-window-list {{ background-color: #fcfcfc; }}
+{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} {plain_card}, {window}.{DARK_CLASS} list.tessera-window-list {{ background-color: #2d2e30; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #b1b7bd; background-image: linear-gradient(to bottom, #b1b7bd, #b8bdc1); }}
+{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #5f5f5f; background-image: none; }}
+{window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ color: #3c3c3c; }}
+{window}.{DARK_CLASS} .tessera-search-bar entry, {window}.{DARK_CLASS} .tessera-search-bar entry > text {{ color: #eeeeec; }}
+{window} .tessera-sidebar .navigation-sidebar row image {{ color: #3c3c3c; }}
+{window}.{DARK_CLASS} .tessera-sidebar .navigation-sidebar row image {{ color: #eeeeec; }}
+{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
+"
+    )
+}
+
+#[cfg(test)]
+mod drop_shadow_format {
+    use super::drop_shadow;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui_tables::gtk::chrome::{BULK_SHADOW_DEFAULT, TOAST_SHADOW_DEFAULT};
+
+    #[test]
+    fn default_bulk_and_toast_shadows_follow_drawn_values() {
+        let drawn = DrawnValues::DEFAULT;
+        let areas = &drawn.areas;
+        assert_eq!(
+            drop_shadow(
+                areas.bar_shadow_offset_y,
+                areas.bar_shadow_blur,
+                areas.bar_shadow_color,
+                areas.bar_shadow_alpha_percent,
+            ),
+            BULK_SHADOW_DEFAULT
+        );
+        let toast = &drawn.toast;
+        assert_eq!(
+            drop_shadow(
+                toast.shadow_offset_y,
+                toast.shadow_blur,
+                toast.shadow_color,
+                toast.shadow_alpha_percent,
+            ),
+            TOAST_SHADOW_DEFAULT
+        );
+    }
+}

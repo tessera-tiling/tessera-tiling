@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the session knows about folder sync, for the page that shows it.
+
+use crate::extensions::SyncFacts;
+
+use super::{App, WAITING_AFTER, unix_now};
+
+impl App {
+    /// The sync facts; the failure is in the session's language.
+    pub(crate) fn sync_facts(&self) -> SyncFacts {
+        let now = unix_now();
+        let minutes = |at: Option<u64>| at.map(|at| now.saturating_sub(at) / 60);
+        let link = self.sync.link.as_ref();
+        SyncFacts {
+            enabled: self.sync.active(),
+            folder: link
+                .and_then(|link| link.settings.folder.as_ref())
+                .map(|folder| folder.display().to_string()),
+            machine: link.map(|link| link.settings.machine_label.clone()),
+            last_export_minutes: minutes(self.sync.last_export),
+            last_import_minutes: minutes(self.sync.last_import),
+            machines: link
+                .map(|link| {
+                    link.base()
+                        .seen
+                        .into_keys()
+                        .filter(|machine| *machine != link.machine)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            waiting: self
+                .sync
+                .incomplete
+                .iter()
+                .filter(|(_, polls)| **polls >= WAITING_AFTER)
+                .map(|(machine, _)| machine.clone())
+                .collect(),
+            conflicts: link
+                .map(|link| {
+                    link.conflicts()
+                        .into_iter()
+                        .map(|record| record.key)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            last_error: self.sync.last_error_id.map(|id| self.localizer.text(id)),
+        }
+    }
+}

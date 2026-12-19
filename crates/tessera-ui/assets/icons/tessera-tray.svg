@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Tessera mark on a 16 px grid: four tiles and a white T, every edge on a whole pixel. Also drawn at 32 px and up by doubling. -->
+  <path d="M1 8V4Q1 1 4 1H8V8Z" fill="#0E93A1"/>
+  <path d="M8 1H12Q15 1 15 4V8H8Z" fill="#E8590C"/>
+  <path d="M1 8H8V15H4Q1 15 1 12Z" fill="#E0457B"/>
+  <path d="M8 8H15V12Q15 15 12 15H8Z" fill="#1F9D55"/>
+  <path d="M3 4h10v3H10v5h-4V7H3Z" fill="#fff"/>
+</svg>

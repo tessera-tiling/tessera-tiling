@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Notification abstraction using the Strategy pattern (GoF).
+//!
+//! Provides [`NotificationStrategy`], [`HudNotificationStrategy`], and the
+//! unified [`Notifier`].
+
+use std::time::Duration;
+
+mod backend;
+mod body;
+mod error;
+mod notifier;
+mod strategy;
+#[cfg(test)]
+mod tests;
+
+/// How long a delivered notice stays in the notification center before it expires.
+///
+/// The one owner of this value (no settings key repeats it): a backend keeps the notice for exactly
+/// this long and then withdraws it, so the center never piles up. The transitions of
+/// a notice are its own: it is visible from its post until it expires, and a newer
+/// notice replaces the current one, so the replaced notice leaves before its stay ends.
+pub const NOTICE_LIFETIME: Duration = Duration::from_secs(6);
+
+/// How long a failed system delivery keeps a backend's delivery bus closed.
+pub const DELIVERY_FAILURE_WINDOW: Duration = Duration::from_secs(30);
+
+/// How long a failed delivery call must block to count as a stall: a hung server stalls for
+/// seconds per call, a refusal takes milliseconds.
+pub const DELIVERY_STALL_THRESHOLD: Duration = Duration::from_secs(1);
+
+/// Maximum time to wait for native notification dispatch.
+pub const NOTIFICATION_DISPATCH_TIMEOUT_MS: u32 = 1000;
+
+#[cfg(test)]
+pub use backend::InMemoryNotificationBackend;
+pub use backend::{
+    NativeNotificationBackend, NativeNotificationProvider, NotificationAccess,
+    NotificationAvailability, NotificationGate, UnsupportedNotificationBackend,
+};
+pub use body::notification_body;
+pub use error::NotificationError;
+pub use notifier::Notifier;
+pub use strategy::{HudNotificationStrategy, NotificationStrategy};

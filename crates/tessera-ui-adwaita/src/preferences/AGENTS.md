@@ -1,0 +1,41 @@
+# crates/tessera-ui-adwaita/src/preferences
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+The libadwaita preferences window: frame, palette and the page, group and dialog wrappers that implement `GtkLook`.
+
+## Key Files
+| File | Description |
+|---|---|
+| `chrome.rs` | `AdwChrome`: `AdwApplicationWindow` with `AdwOverlaySplitView` and two header bars, built from `chrome.ui`; compact breakpoint collapses the sidebar. |
+| `chrome.ui` | GtkBuilder template for the window frame. |
+| `style.rs` | `AdwaitaThemePalette`: semantic colours from Adwaita named colours, with `DefaultThemePalette` fallback headless. |
+| `widgets.rs` | Module declarations and module docs for the widgets directory. |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `chrome/` | Window chrome stylesheet and tests (see `chrome/AGENTS.md`) |
+| `widgets/` | Page, group and dialog wrappers (see `widgets/AGENTS.md`) |
+
+## For AI Agents
+
+### Working In This Directory
+Charter rules apply (`../AGENTS.md`): no new literal size, colour, font or icon, no branch for one page or control id, no duplicated `tessera-ui` tables or texts. Window structure, sizes and text come from `tessera-ui`; this directory only picks the libadwaita widget that obeys. The charter lists `AdwChrome::build`'s stub `focus_navigation` closure as a known deviation.
+
+### Testing Requirements
+`xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-adwaita --test preferences --run-ignored only --test-threads 1` plus `--test chrome`.
+
+## Dependencies
+
+### Internal
+`tessera-ui` (`toolkit`, `hud`, `preferences`), `tessera-ui-gtk` (`ChromeParts`, `GtkLook`, `PageFrame`).
+
+### External
+`gtk4`, `glib`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
+
+use super::*;
+
+/// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
+/// combination.
+pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<String> {
+    match &node.state {
+        NodeState::Text(accelerator) if !node.recording => {
+            keycap_titles_on(ModifierNames::Win, accelerator, localizer)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// What a recorder shows when it has no keys: the prompt while it listens, else the off text.
+pub(super) fn recorder_caption(node: &TreeNode, localizer: &Localizer) -> String {
+    let prompt = || {
+        node.text
+            .as_ref()
+            .map(|text| text.resolve(localizer))
+            .unwrap_or_default()
+    };
+    match &node.state {
+        NodeState::Text(_) if !node.recording => localizer.text("ui-shortcut-disabled"),
+        _ => prompt(),
+    }
+}
+
+/// The width a chip asks for: its text measured by GDI at the size and weight of the button
+/// text, and the padding of its button.
+pub(super) fn chip_width(text: &str) -> u32 {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    text::text_width(
+        text,
+        Win32Translation::FONT_PIXELS,
+        Weight::Regular.css().into(),
+    ) + drawn.chip_padding
+}
+
+/// Whether `node` is a titled group whose rows are cards: the core frames it, it runs down
+/// the page and no card already frames it.
+pub(super) fn frames_rows(node: &TreeNode, in_card: bool, axis: Axis) -> bool {
+    node.kind == NodeKind::Group
+        && node.frame == GroupFrame::Framed
+        && axis == Axis::Vertical
+        && container_hints(node, false, &DrawnValues::for_design(Design::Windows))
+            .grid
+            .is_none()
+        && !in_card
+}
+
+/// Whether `node` is the flush card of a group that holds nothing but rows.
+pub(super) fn is_row_list(node: &TreeNode) -> bool {
+    node.kind == NodeKind::Card
+        && container_hints(node, false, &DrawnValues::for_design(Design::Windows)).flush
+        && !node.children.is_empty()
+        && node.children.iter().all(|child| is_row_card(child.kind))
+}
+
+/// The rows a framed group draws as a card each; lists, notices, notes and nested groups
+/// bring their own frame or none.
+pub(super) fn is_row_card(kind: NodeKind) -> bool {
+    matches!(
+        kind,
+        NodeKind::Switch
+            | NodeKind::Choice
+            | NodeKind::Radio
+            | NodeKind::Entry
+            | NodeKind::TextField
+            | NodeKind::Number
+            | NodeKind::Color
+            | NodeKind::ListRow
+            | NodeKind::Fold
+            | NodeKind::ShortcutRecorder
+    )
+}
+
+pub(super) fn spacing(table: &WinUiTranslation, name: Option<Spacing>) -> f64 {
+    name.map_or(0.0, |name| f64::from(table.spacing(name)))
+}
+
+pub(super) fn row_description_gap(table: &WinUiTranslation) -> f64 {
+    f64::from(table.spacing(Spacing::RowDescription))
+}
+
+/// The title and the lines under it, the core's row-description gap apart.
+pub(super) fn row_description_column(children: Vec<KeyedView>, gap: f64) -> StackPanel {
+    StackPanel::new()
+        .orientation(Orientation::Vertical)
+        .spacing(gap)
+        .keyed_children(children)
+}
+
+/// Whether a member of a shared horizontal row takes a star column instead of the width it asks
+/// for: a part that fills, or text that wraps at a measure.
+pub(super) fn takes_the_room(child: &TreeNode) -> bool {
+    let hint = child_hints(
+        child,
+        false,
+        &WinUiTranslation::default(),
+        &DrawnValues::for_design(Design::Windows),
+    );
+    matches!(hint.size, SizeRule::Fill) || hint.wrap_at.is_some()
+}
+
+/// Maps the core's cross-axis alignment onto a horizontal container's vertical alignment.
+pub(super) const fn cross_vertical(align: Align, span: Span) -> VerticalAlignment {
+    if matches!(span, Span::Full) {
+        return VerticalAlignment::Stretch;
+    }
+    match align {
+        Align::Start => VerticalAlignment::Top,
+        Align::Center => VerticalAlignment::Center,
+        Align::End => VerticalAlignment::Bottom,
+        Align::Stretch => VerticalAlignment::Stretch,
+    }
+}
+
+/// Maps the core's cross-axis alignment onto a vertical container's horizontal alignment.
+pub(super) const fn cross_horizontal(align: Align, span: Span) -> HorizontalAlignment {
+    if matches!(span, Span::Full) {
+        return HorizontalAlignment::Stretch;
+    }
+    match align {
+        Align::Start => HorizontalAlignment::Left,
+        Align::Center => HorizontalAlignment::Center,
+        Align::End => HorizontalAlignment::Right,
+        Align::Stretch => HorizontalAlignment::Stretch,
+    }
+}
+
+/// The call to action of a surface takes the accent fill (Fluent `AccentButtonStyle`); a
+/// button that only draws its symbol is the prototype's flat icon button (`.btn.icon`), the
+/// Fluent `SubtleButtonStyle`; any other button keeps the default one.
+pub(super) const fn button_style(prominent: bool, icon_only: bool) -> ButtonStyle {
+    if icon_only {
+        ButtonStyle::Subtle
+    } else if prominent {
+        ButtonStyle::Accent
+    } else {
+        ButtonStyle::Default
+    }
+}
+
+/// Where a banner's button stands across the bar: at the end its layout names, never stretched.
+pub(super) const fn action_alignment(buttons: Option<Align>) -> HorizontalAlignment {
+    match buttons {
+        Some(align) => cross_horizontal(align, Span::Content),
+        None => HorizontalAlignment::Left,
+    }
+}

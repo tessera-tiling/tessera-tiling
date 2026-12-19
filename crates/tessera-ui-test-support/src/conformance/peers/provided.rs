@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Checks that a provider repeats no value the core already decides: the trees a provider
+//! builds for them and the comparison of what it reports against the tree.
+
+use std::collections::HashMap;
+use std::fmt::Debug;
+
+use tessera_i18n::Localizer;
+
+use crate::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use crate::toolkit::id::NodeId;
+
+/// What a provider kept of one node it realized, in the provider's own words: the values the
+/// core decides (kind, default button, row body, key, shown text) and a provider
+/// must carry over, never state again.
+#[derive(Clone, Debug)]
+pub struct ProvidedNode {
+    /// The whole node id, as the provider recorded it.
+    pub id: String,
+    /// The node kind the provider realized, as `format!("{:?}", NodeKind)`.
+    pub kind: String,
+    /// The default button of a question, sheet or dialog.
+    pub default_button: Option<String>,
+    /// The row body the provider draws: [`RowBody::as_str`](crate::preferences::edit::RowBody::as_str).
+    pub row_body: String,
+    /// The key of the node's last id segment.
+    pub key: Option<String>,
+    /// The text the node shows, localized.
+    pub text: String,
+    /// The option the control shows as chosen: its index, for a choice row.
+    pub selected: Option<usize>,
+}
+
+/// A tree with one row per [`ControlId`](crate::preferences::edit::ControlId), keyed by the
+/// control's own id, named by its label and drawn in the look its row declares
+/// ([`row_look`](crate::preferences::pages::rows::row_look)), and one note per rule-editor text: the rows and
+/// words the reference trees do not hold, for [`assert_provider_repeats_no_core_value`].
+pub fn control_and_rule_form_tree() -> Tree {
+    use crate::preferences::edit::ControlId;
+    use crate::preferences::pages::rows::row_look;
+    use crate::toolkit::component::TextRef;
+    use crate::toolkit::id::Surface;
+
+    let group = NodeId::root(Surface::Preferences)
+        .child("window")
+        .keyed("page", "controls")
+        .keyed("group", "controls");
+    let mut children: Vec<TreeNode> = ControlId::ALL
+        .iter()
+        .map(|control| {
+            let row = TreeNode::new(group.keyed("row", control.id()), NodeKind::ListRow)
+                .with_text(TextRef::new(control.label_id()));
+            match row_look(control.id()) {
+                Some(look) => row.with_look(look),
+                None => row,
+            }
+        })
+        .collect();
+    for key in RULE_FORM_TEXTS {
+        children.push(
+            TreeNode::new(group.keyed("note", key.as_str()), NodeKind::Note)
+                .with_text(TextRef::new(key)),
+        );
+    }
+    // The colour control has no row of its own in the reference trees: one pick of the picker.
+    children.push(
+        TreeNode::new(group.keyed("color", "accent"), NodeKind::Color)
+            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_ACCENT_COLOR))
+            .with_state(NodeState::Text(CONFORMANCE_COLOR.to_owned())),
+    );
+    let root = TreeNode::new(group, NodeKind::Group).with_children(children);
+    Tree::new(root).expect("the control ids are unique")
+}
+
+/// The colour the conformance tree's picker shows.
+pub const CONFORMANCE_COLOR: &str = "#336699";
+
+/// The fake contributed page with every node it can show: a refused text kept in its entry,
+/// the refusal under it and the running listener's line.
+pub fn contributed_page_tree() -> Tree {
+    use crate::preferences::{McpListenerState, PreferencesModel};
+    use crate::test_support::extension::fake_page;
+    use crate::toolkit::id::Surface;
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.mcp_listener = McpListenerState::Running;
+    Tree::new(fake_page(&content, &model, "draft", Some("refused")))
+        .expect("the fake page ids are unique")
+}
+
+/// The Layouts page as the core builds it with [`profile`](crate::toolkit::profile::Profile)
+/// `P` for a session with a standard output and a portrait one waiting for its suggestion:
+/// the notice with Apply and Dismiss and one suggestion row per output, on the way from the
+/// page root and without the rest of the page, for [`assert_provider_repeats_no_core_value`]
+/// (the reference trees hold none of them; the opt-out switch is in
+/// [`control_and_rule_form_tree`]).
+pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tree {
+    use std::rc::Rc;
+
+    use crate::preferences::pages::layouts_state::LayoutsPageState;
+    use crate::preferences::pages::notices::state::NoticesState;
+    use crate::preferences::pages::notices::with_band;
+    use crate::preferences::{LayoutSuggestionRow, PreferencesModel};
+    use crate::toolkit::id::Surface;
+    use crate::view_model::{PreferencesDraft, UiModel};
+    use tessera_core::layout::{LayoutId, OutputClass};
+
+    let window = NodeId::root(Surface::Preferences).child("window");
+    let rows = vec![
+        LayoutSuggestionRow {
+            output: "DP-1".to_owned(),
+            name: "DP-1".to_owned(),
+            class: OutputClass::Standard,
+            width_mm: 600,
+            measured: true,
+            layout: None,
+        },
+        LayoutSuggestionRow {
+            output: "DP-2".to_owned(),
+            name: "DP-2".to_owned(),
+            class: OutputClass::Portrait,
+            width_mm: 340,
+            measured: false,
+            layout: Some(LayoutId::Row),
+        },
+    ];
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.layout_suggestions = rows.clone();
+    let page = LayoutsPageState::<P>::new(
+        window.child("content"),
+        Rc::new(Localizer::with_locale("en")),
+        Box::new(move || {
+            let mut ui = UiModel::for_locale("en");
+            ui.preferences = model.clone();
+            PreferencesDraft::from_model(ui)
+        }),
+    )
+    .expect("the layouts page builds");
+    let mut notices = NoticesState::new(window.clone(), window.child("content"), true, false);
+    notices.offer_layout_suggestion(&rows);
+    let tree = with_band(page.tree(), &notices);
+    let mut kept: Vec<NodeId> = Vec::new();
+    for node in tree.nodes() {
+        let shown = node.anchor.as_deref() == Some("layouts.suggestion")
+            || node.id.key("banner") == Some("layout-suggestion");
+        if shown && !kept.iter().any(|id| node.id.is_under(id)) {
+            kept.push(node.id.clone());
+        }
+    }
+    assert_eq!(
+        kept.len(),
+        2,
+        "the page shows the suggestion rows and the band"
+    );
+    let mut root = tree.root().clone();
+    prune(&mut root, &kept);
+    Tree::new(root).expect("a pruned tree keeps unique ids")
+}
+
+/// Drops from `node` every child that is neither on the way to nor under a `kept` node.
+fn prune(node: &mut TreeNode, kept: &[NodeId]) {
+    node.children.retain(|child| {
+        kept.iter()
+            .any(|id| id.is_under(&child.id) || child.id.is_under(id))
+    });
+    for child in &mut node.children {
+        if !kept.iter().any(|id| child.id.is_under(id)) {
+            prune(child, kept);
+        }
+    }
+}
+
+/// The catalog ids [`RuleEditorTexts`](crate::preferences::rule_form::RuleEditorTexts) reads.
+pub(super) const RULE_FORM_TEXTS: [tessera_i18n::Message; 7] = [
+    tessera_i18n::ids::UI_RULE_EDITOR_WHEN,
+    tessera_i18n::ids::UI_RULE_EDITOR_THEN,
+    tessera_i18n::ids::UI_RULE_EDITOR_EFFECT_AREA,
+    tessera_i18n::ids::UI_RULE_EDITOR_NEEDS_APP,
+    tessera_i18n::ids::UI_RULE_EDITOR_REGEX_NOTE,
+    tessera_i18n::ids::UI_RULE_EDITOR_APP_HELP,
+    tessera_i18n::ids::UI_RULE_EDITOR_APP_PLACEHOLDER,
+];
+
+/// Panics when a provider states a value again that the core decides. `provided` holds what
+/// the provider kept of the nodes of `trees` (from [`control_and_rule_form_tree`] too); every
+/// one must equal the core's decision: the node kind, the default button
+/// ([`dialogs::default_button`](crate::preferences::pages::dialogs::default_button)), the
+/// row body and link of its key
+/// ([`row_body`](crate::preferences::edit::row_body)),
+/// the label of a control id ([`ControlId::label_id`](crate::preferences::edit::ControlId)),
+/// the rule-editor words ([`RuleEditorTexts`](crate::preferences::rule_form::RuleEditorTexts))
+/// and the text of every `tessera-i18n` key. A value hard-coded in the provider that the core
+/// words differently fails here; a tree the provider left empty fails too.
+pub fn assert_provider_repeats_no_core_value(
+    trees: &[Tree],
+    localizer: &Localizer,
+    provided: &[ProvidedNode],
+) {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    assert_provider_values_match(trees, localizer, provided);
+
+    let mut corrupted = provided.to_vec();
+    corrupted[0].kind = "Corrupted".to_owned();
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| {
+            assert_provider_values_match(trees, localizer, &corrupted);
+        }))
+        .is_err(),
+        "the provider comparison accepted a corrupted core value"
+    );
+    let mut corrupted = provided.to_vec();
+    let chosen = corrupted
+        .iter_mut()
+        .find(|node| node.selected.is_some())
+        .expect("a choice row shows a chosen option");
+    chosen.selected = chosen.selected.map(|at| at + 1);
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| {
+            assert_provider_values_match(trees, localizer, &corrupted);
+        }))
+        .is_err(),
+        "the provider comparison accepted a corrupted chosen option"
+    );
+}
+
+pub(super) fn assert_provider_values_match(
+    trees: &[Tree],
+    localizer: &Localizer,
+    provided: &[ProvidedNode],
+) {
+    use crate::preferences::edit::{ControlId, row_body};
+    use crate::preferences::pages::dialogs;
+    use crate::preferences::rule_form::RuleEditorTexts;
+
+    // Two trees may share an id (the Free and Licensed Pro pages): each node of `trees` takes the
+    // next node the provider kept under its id, in the order of `trees`.
+    let mut by_id: HashMap<&str, std::collections::VecDeque<&ProvidedNode>> = HashMap::new();
+    for node in provided {
+        by_id.entry(node.id.as_str()).or_default().push_back(node);
+    }
+    let rule_texts = RuleEditorTexts::new(localizer);
+    let rule_words = [
+        &rule_texts.when,
+        &rule_texts.then,
+        &rule_texts.effect_area,
+        &rule_texts.needs_app,
+        &rule_texts.regex_note,
+        &rule_texts.app_help,
+        &rule_texts.app_placeholder,
+    ];
+    for tree in trees {
+        for node in tree.nodes() {
+            if let Some(button) = dialogs::default_button(node) {
+                assert!(
+                    tree.get(&button).is_some(),
+                    "{} names the default button {button}, which is not in the tree",
+                    node.id
+                );
+            }
+        }
+    }
+    let (mut checked, mut controls, mut rule_checked, mut texts) = (0, 0, 0, 0);
+    for node in trees.iter().flat_map(Tree::nodes) {
+        let id = node.id.to_string();
+        let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
+            continue;
+        };
+        checked += 1;
+        assert_eq!(got.kind, format!("{:?}", node.kind), "kind of {id}");
+        assert_eq!(got.selected, node.selected, "chosen option of {id}");
+        assert_eq!(
+            got.default_button,
+            dialogs::default_button(node).map(|button| button.to_string()),
+            "default button of {id}"
+        );
+        let last = id.rsplit('/').next().unwrap_or_default();
+        let key = last.split_once(':').map(|(_, key)| key);
+        assert_eq!(got.key.as_deref(), key, "key of {id}");
+        assert_eq!(
+            got.row_body,
+            row_body(key.unwrap_or_default()).as_str(),
+            "row body of {id}"
+        );
+        if let Some(control) = key.and_then(ControlId::parse) {
+            controls += 1;
+            assert_eq!(got.key.as_deref(), Some(control.id()), "control id of {id}");
+            assert_eq!(
+                got.text,
+                control.label_id().text(localizer),
+                "label of {id}"
+            );
+        }
+        if let Some(text) = &node.text {
+            texts += 1;
+            assert_eq!(got.text, text.resolve(localizer), "text of {id}");
+            if let Some(index) = RULE_FORM_TEXTS
+                .iter()
+                .position(|word| word.as_str() == text.id)
+            {
+                rule_checked += 1;
+                assert_eq!(&got.text, rule_words[index], "rule-editor text of {id}");
+            }
+        }
+    }
+    assert!(checked > 0, "the provider kept no node of the trees");
+    assert_eq!(
+        controls,
+        ControlId::ALL.len(),
+        "every control id is realized once"
+    );
+    assert_eq!(
+        rule_checked,
+        RULE_FORM_TEXTS.len(),
+        "every rule-editor text is realized"
+    );
+    assert!(texts > 0, "no node shows a text");
+}
+
+#[cfg(test)]
+mod tests;

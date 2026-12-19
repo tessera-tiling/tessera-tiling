@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD card: the frames, colours, style and motion JSON the QML reads, the card content and the rectangle Qt measures for it.
+
+use super::*;
+
+/// The frames as the card's thumbnail draws them: the JSON array
+/// `[{"x","y","w","h","main","float"}, ...]` in the card's own pixels; empty when there are none.
+/// `main` is a highlighted window; a floating window is dashed.
+///
+/// The core declares the tiles in the preview area's coordinates; the card draws them at its own
+/// thumbnail size, so the conversion happens here and the QML holds no measure of its own.
+pub(super) fn frames_json(
+    drawn: &DrawnValues,
+    tiles: impl Iterator<Item = (PreviewRect, bool, bool)>,
+) -> String {
+    let area = drawn.preview.area;
+    let card = drawn.hud;
+    let scale_x = f64::from(card.thumbnail_width) / f64::from(area.width());
+    let scale_y = f64::from(card.thumbnail_height()) / f64::from(area.height());
+    let frames: Vec<FrameJson> = tiles
+        .map(|(frame, main, floating)| FrameJson {
+            x: frame.x * scale_x,
+            y: frame.y * scale_y,
+            w: frame.width * scale_x,
+            h: frame.height * scale_y,
+            main,
+            floating,
+        })
+        .collect();
+    if frames.is_empty() {
+        return String::new();
+    }
+    serde_json::to_string(&frames).unwrap_or_default()
+}
+
+/// One window of the thumbnail, as the card draws it: its place, and the two marks that
+/// say whether it is the highlighted one and whether it floats.
+#[derive(serde::Serialize)]
+pub(super) struct FrameJson {
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) w: f64,
+    pub(super) h: f64,
+    pub(super) main: bool,
+    #[serde(rename = "float")]
+    pub(super) floating: bool,
+}
+
+/// The frames of the tiles of `layout`, for the page previews that draw a layout without a
+/// miniature of the core's.
+pub fn layout_frames_json(drawn: &DrawnValues, layout: LayoutId) -> String {
+    let floating = layout == LayoutId::Floating;
+    frames_json(
+        drawn,
+        hud_tiles(layout)
+            .into_iter()
+            .map(|(frame, main)| (frame, main, floating)),
+    )
+}
+
+/// The frames of a card's miniature: the tiled windows, then the floating ones, which are
+/// always dashed.
+pub fn miniature_frames_json(drawn: &DrawnValues, miniature: &Miniature) -> String {
+    let floating = miniature.layout == LayoutId::Floating;
+    frames_json(
+        drawn,
+        miniature
+            .tiled
+            .iter()
+            .map(|piece| (piece.rect, piece.main, floating))
+            .chain(
+                miniature
+                    .floating
+                    .iter()
+                    .map(|piece| (piece.rect, piece.main, true)),
+            ),
+    )
+}
+
+/// `#aarrggbb`, the text Qt reads a translucent colour from.
+pub fn qml_color(color: HudColor) -> String {
+    let alpha = (f64::from(color.alpha_percent) * 2.55).round() as u8;
+    format!(
+        "#{alpha:02x}{:02x}{:02x}{:02x}",
+        color.red, color.green, color.blue
+    )
+}
+
+/// The QML properties that hold the size, the weight and the colour of a named text style.
+pub(super) const fn text_properties(style: DrawnText) -> [&'static str; 3] {
+    match style {
+        DrawnText::HudTitle => ["titleSize", "titleWeight", "titleColor"],
+        DrawnText::HudDetail => ["detailSize", "detailWeight", "detailColor"],
+    }
+}
+
+/// The measures of the card the core declares, by the name of the QML property that holds each:
+/// the card's own, then the size and weight of each of its text styles.
+pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
+    let card = drawn.hud;
+    let mut numbers = vec![
+        ("cardRadius", f64::from(card.radius)),
+        ("borderWidth", f64::from(card.border_width)),
+        ("paddingTop", f64::from(card.padding_top)),
+        ("paddingRight", f64::from(card.padding_right)),
+        ("paddingBottom", f64::from(card.padding_bottom)),
+        ("paddingLeft", f64::from(card.padding_left)),
+        ("spacing", f64::from(card.spacing)),
+        ("shadowOffsetY", f64::from(card.shadow_offset_y)),
+        ("shadowBlur", f64::from(card.shadow_blur)),
+        ("thumbnailWidth", f64::from(card.thumbnail_width)),
+        ("thumbnailHeight", f64::from(card.thumbnail_height())),
+        ("thumbnailRadius", f64::from(card.thumbnail_radius)),
+        ("tileBorderWidth", f64::from(card.tile_border_width)),
+        ("tileRadius", f64::from(card.tile_radius)),
+        ("tileDash", f64::from(card.floating_tile_dash.0)),
+        ("tileDashGap", f64::from(card.floating_tile_dash.1)),
+        ("fadeInMs", f64::from(card.fade_in_ms)),
+        ("fadeInScale", f64::from(card.fade_in_scale_percent) / 100.0),
+    ];
+    for style in DrawnText::ALL {
+        let [size, weight, _] = text_properties(*style);
+        let text = drawn.text(*style);
+        numbers.push((size, f64::from(text.size)));
+        numbers.push((weight, f64::from(text.weight.css())));
+    }
+    numbers
+}
+
+/// The colours of the card the core declares, by the name of the QML property that holds each:
+/// the card's own, then the colour of each of its text styles.
+pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> {
+    let card = drawn.hud;
+    let resolve = |spec: ColorSpec| crate::palette::resolve(spec, true);
+    let mut colors = vec![
+        ("background", resolve(card.background)),
+        ("shadowColor", card.shadow),
+        ("thumbnailBackground", resolve(card.thumbnail_background)),
+        ("tileBorder", resolve(card.tile_border)),
+        ("tileFill", resolve(card.tile_fill)),
+        ("mainTile", resolve(card.main_tile)),
+    ];
+    for style in DrawnText::ALL {
+        let [_, _, color] = text_properties(*style);
+        colors.push((color, resolve(drawn.text(*style).color)));
+    }
+    colors
+}
+
+/// The card the core declares as the JSON object `HudCard.qml` is dressed with, for a card the
+/// preferences window draws (the HUD window takes the same values one property at a time,
+/// `load`).
+pub fn card_style_json(drawn: &DrawnValues) -> String {
+    let mut style = serde_json::Map::new();
+    for (property, value) in card_numbers(drawn) {
+        // The card of the preview does not fade in.
+        if !WINDOW_PROPERTIES.contains(&property) {
+            style.insert(property.to_owned(), value.into());
+        }
+    }
+    for (property, color) in card_colors(drawn) {
+        style.insert(property.to_owned(), qml_color(color).into());
+    }
+    serde_json::Value::Object(style).to_string()
+}
+
+/// The motion of the card the window holds, as the JSON object `HudWindow.motion` reads.
+pub(super) fn motion_json(drawn: &DrawnValues) -> String {
+    let motion: serde_json::Map<String, serde_json::Value> = card_numbers(drawn)
+        .into_iter()
+        .filter(|(property, _)| WINDOW_PROPERTIES.contains(property))
+        .map(|(property, value)| (property.to_owned(), value.into()))
+        .collect();
+    let mut motion = motion;
+    // The fade-in's easing as the unit fractions of its control points, which `HudWindow.qml`
+    // hands to a Bezier-spline easing.
+    motion.insert("fadeInCurve".to_owned(), drawn.hud.fade_in_points().into());
+    serde_json::Value::Object(motion).to_string()
+}
+
+/// What the card shows for the tree of a notice, as the strings its QML properties hold.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardContent {
+    /// The line in bold: the node drawn as [`DrawnText::HudTitle`].
+    pub title: String,
+    /// The smaller line under it; empty when the notice has none.
+    pub detail: String,
+    /// The whole announcement on one line, what a screen reader hears: the text of the root.
+    pub summary: String,
+    /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
+    pub frames: String,
+}
+
+impl CardContent {
+    /// The JSON object `HudWindow.present` takes: `message` is the title.
+    pub fn json(&self) -> String {
+        serde_json::json!({
+            "message": self.title,
+            "detail": self.detail,
+            "summary": self.summary,
+            "frames": self.frames,
+        })
+        .to_string()
+    }
+}
+
+/// The content of the card for `tree`, its text worded by `localizer`: each line goes to the
+/// property its drawn text style names, the thumbnail draws the miniature the core declared.
+pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> CardContent {
+    let mut realizer = Realizer::new(QtFactory::new(Rc::new(|_| {})));
+    if realizer
+        .realize(tree, drawn, localizer, Placement::Containers)
+        .is_err()
+    {
+        return CardContent::default();
+    }
+    card_content_of(realizer.factory(), tree, drawn)
+}
+
+/// The content of the card, as the peers the factory made hold it: the text of the three parts
+/// the core names ([`HudParts`]), the root's text (what a screen reader hears) and the frames
+/// of the miniature the core declared.
+pub(super) fn card_content_of(
+    factory: &QtFactory,
+    tree: &Tree,
+    drawn: &DrawnValues,
+) -> CardContent {
+    let Some(parts) = HudParts::of(tree) else {
+        return CardContent::default();
+    };
+    let record = |node: &tessera_ui::toolkit::component::TreeNode| factory.record(&node.id);
+    let text = |node: &tessera_ui::toolkit::component::TreeNode| {
+        record(node).and_then(|peer| peer.text).unwrap_or_default()
+    };
+    CardContent {
+        title: text(parts.title),
+        detail: parts.detail.map(text).unwrap_or_default(),
+        summary: text(tree.root()),
+        frames: parts
+            .thumbnail
+            .and_then(record)
+            .and_then(|peer| peer.miniature)
+            .map(|miniature| miniature_frames_json(drawn, &miniature))
+            .unwrap_or_default(),
+    }
+}
+
+/// The card's dimensions come from the core only when its fit result has a rectangle.
+/// Otherwise, the card stays at the size of its wrapped text.
+pub(super) fn set_fitted(root: Root, fitted: bool) {
+    root.set_text(
+        CARD_OBJECT_NAME,
+        "fitted",
+        if fitted { "true" } else { "false" },
+    );
+}
+
+/// The size of the text block the card holds, as the core takes it: the widest line, the
+/// lines stacked. Qt lays the lines out and this only reads what it made.
+pub(super) fn measured_text(root: Root, has_detail: bool) -> (u32, u32) {
+    let read = |object: &str, property: &str| {
+        root.text_of(object, property)
+            .and_then(|text| text.parse::<f64>().ok())
+            .unwrap_or_default()
+    };
+    let mut widest = read("message", "contentWidth");
+    let mut stacked = read("message", "contentHeight");
+    if has_detail {
+        widest = widest.max(read("detail", "contentWidth"));
+        stacked += read("detail", "contentHeight");
+    }
+    (widest.ceil() as u32, stacked.ceil() as u32)
+}
+
+/// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
+/// the work area, then the card takes the rectangle the core fits around the text Qt laid out
+/// and the window is put where that rectangle sits, its shadow around it. `area` is the work
+/// area the composition root handed over ([`HudSurface::place_within`]); without one nothing is
+/// shown, as no screen is picked here and the card has no size or place of its own.
+pub fn show_card(
+    root: Root,
+    content: &CardContent,
+    drawn: &DrawnValues,
+    area: Option<Rect>,
+    milliseconds: i32,
+) {
+    let Some(work) = area else {
+        root.invoke("dismiss");
+        return;
+    };
+    let screens = screens(root);
+    let thumbnail = !content.frames.is_empty();
+    set_card_number(
+        root,
+        "textRoom",
+        f64::from(fit_card(&drawn.hud, work, thumbnail, None).text_room),
+    );
+    root.invoke_text("present", &content.json(), milliseconds);
+    let text = measured_text(root, !content.detail.is_empty());
+    // A card the work area cannot hold stays at the size of its wrapped text.
+    let Some(card) = fit_card(&drawn.hud, work, thumbnail, Some(text)).card else {
+        set_fitted(root, false);
+        return;
+    };
+    // The lines keep the width Qt measured, so the wrap does not move.
+    set_fitted(root, true);
+    set_card_number(root, "textRoom", f64::from(text.0));
+    set_card_number(root, "fittedWidth", f64::from(card.width()));
+    set_card_number(root, "fittedHeight", f64::from(card.height()));
+    let centre = Point::new(
+        work.x().saturating_add_unsigned(work.width() / 2),
+        work.y().saturating_add_unsigned(work.height() / 2),
+    );
+    let index = screens
+        .iter()
+        .position(|screen| screen.contains_point(centre));
+    let origin = index.map_or(work, |index| screens[index]);
+    let shadow = i64::from(drawn.hud.shadow_blur + drawn.hud.shadow_offset_y);
+    let offset =
+        |card: i32, origin: i32| (i64::from(card) - i64::from(origin) - shadow).to_string();
+    root.set_text(OBJECT_NAME, "screenIndex", &index.unwrap_or(0).to_string());
+    root.set_text(OBJECT_NAME, "placeLeft", &offset(card.x(), origin.x()));
+    root.set_text(OBJECT_NAME, "placeTop", &offset(card.y(), origin.y()));
+}
+
+pub(super) fn set_card_number(root: Root, property: &str, value: f64) {
+    root.set_text(CARD_OBJECT_NAME, property, &value.to_string());
+}

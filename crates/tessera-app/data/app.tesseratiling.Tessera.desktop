@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tessera
+Name[pt_BR]=Tessera
+GenericName=Tiling Window Organizer
+GenericName[pt_BR]=Organizador de janelas
+Comment=Tile Xfce windows automatically with configurable layouts
+Comment[pt_BR]=Organize automaticamente as janelas do Xfce com layouts configuráveis
+Exec=tessera --preferences
+Icon=app.tesseratiling.Tessera
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=tiling;window;layout;xfce;xfwm4;
+Keywords[pt_BR]=mosaico;janelas;layout;xfce;xfwm4;
+OnlyShowIn=XFCE;KDE;
+StartupNotify=true
+StartupWMClass=app.tesseratiling.Tessera

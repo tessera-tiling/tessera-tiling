@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Tiling off on the 24 px grid: the grey mark cut by a diagonal slash. -->
+  <mask id="slash" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <rect width="24" height="24" fill="#fff"/>
+    <path d="M1.5 22.5L22.5 1.5" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+  </mask>
+  <g mask="url(#slash)">
+    <path d="M6 1H18Q23 1 23 6V18Q23 23 18 23H6Q1 23 1 18V6Q1 1 6 1Z" fill="#808080"/>
+    <path d="M4 5h16v5H15v9h-6V10H4Z" fill="#fff"/>
+  </g>
+  <path d="M1.5 22.5L22.5 1.5" stroke="#808080" stroke-width="2" stroke-linecap="round"/>
+</svg>

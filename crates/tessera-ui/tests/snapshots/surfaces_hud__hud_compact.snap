@@ -1,0 +1,9 @@
+---
+source: crates/tessera-ui/tests/surfaces_hud.rs
+expression: framed(&compact)
+---
+hud/hud
+hud/hud/preview:layout-grid
+hud/hud/lines
+hud/hud/lines/title
+hud/hud/lines/detail

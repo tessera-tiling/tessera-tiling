@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The snapshot one machine writes into its own sync directory, described by
+//! `manifest.json`, and the check that every listed file arrived intact.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// The only manifest format this build reads.
+pub const FORMAT: u32 = 1;
+/// The Shared keys of `tessera.yml`.
+pub const SHARED_FILE: &str = "shared.yml";
+/// Largest `shared.yml`, in bytes.
+pub const SHARED_CAP: u64 = 1024 * 1024;
+/// Largest layout or session file, in bytes.
+pub const FILE_CAP: u64 = 256 * 1024;
+/// Most files one snapshot may list.
+pub const MAX_FILES: usize = 1000;
+
+/// Size and SHA-256 of one snapshot file.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FileDigest {
+    /// Lowercase hex SHA-256 of the content.
+    pub sha256: String,
+    /// Content length in bytes.
+    pub size: u64,
+}
+
+impl FileDigest {
+    /// The digest of `bytes`.
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        Self {
+            sha256: Sha256::digest(bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            size: bytes.len() as u64,
+        }
+    }
+}
+
+/// `manifest.json`, written last so a reader sees a snapshot only once its
+/// files are in place.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Manifest {
+    /// [`FORMAT`] of the writer.
+    pub format: u32,
+    /// Machine id of the writer (hex of 128 random bits).
+    pub machine: String,
+    /// The writer's user-editable label.
+    pub label: String,
+    /// Lamport generation of this snapshot; see [`next_generation`].
+    pub generation: u64,
+    /// Generation of each machine's snapshot this one was merged from.
+    pub base: BTreeMap<String, u64>,
+    /// Informational only: ordering never uses wall-clock time.
+    pub written_at_unix: u64,
+    /// Every file of the snapshot by relative path; unlisted files are ignored.
+    pub files: BTreeMap<String, FileDigest>,
+}
+
+/// Why a snapshot cannot be imported. Every variant but
+/// [`SnapshotError::UnsupportedFormat`] and the caps is retried at the next
+/// poll, because a sync client may still be delivering files.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum SnapshotError {
+    /// The manifest names a format this build does not read.
+    #[error("unsupported sync format {0}")]
+    UnsupportedFormat(u32),
+    /// The manifest lists more than [`MAX_FILES`] files.
+    #[error("snapshot lists {0} files")]
+    TooManyFiles(usize),
+    /// A listed file is over its cap.
+    #[error("{path} is {size} bytes, over {cap}")]
+    TooLarge {
+        /// Relative path in the snapshot.
+        path: String,
+        /// Size the manifest lists.
+        size: u64,
+        /// The cap for that path.
+        cap: u64,
+    },
+    /// A listed path is outside `shared.yml`, `layouts/*.js` and `sessions/*.json`.
+    #[error("{0} is not a snapshot path")]
+    UnsafePath(String),
+    /// A listed file has not arrived.
+    #[error("{0} is missing")]
+    Missing(String),
+    /// A listed file differs from its size or SHA-256.
+    #[error("{0} does not match the manifest")]
+    Mismatch(String),
+}
+
+/// The generation of a new export: one past every generation seen, so a
+/// snapshot always orders after the snapshots it was merged from.
+#[must_use]
+pub fn next_generation(seen: impl IntoIterator<Item = u64>) -> u64 {
+    seen.into_iter().max().unwrap_or(0).saturating_add(1)
+}
+
+impl Manifest {
+    /// Whether the snapshot is complete: a known format, only snapshot paths
+    /// within the caps, and every file `read` returns matching its digest.
+    /// `read` gets the relative path and returns `None` for an absent file.
+    ///
+    /// # Errors
+    /// The first [`SnapshotError`] found; nothing of the snapshot may be applied.
+    pub fn verify(
+        &self,
+        mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+    ) -> Result<(), SnapshotError> {
+        if self.format != FORMAT {
+            return Err(SnapshotError::UnsupportedFormat(self.format));
+        }
+        if self.files.len() > MAX_FILES {
+            return Err(SnapshotError::TooManyFiles(self.files.len()));
+        }
+        for (path, digest) in &self.files {
+            let cap = cap_of(path).ok_or_else(|| SnapshotError::UnsafePath(path.clone()))?;
+            if digest.size > cap {
+                return Err(SnapshotError::TooLarge {
+                    path: path.clone(),
+                    size: digest.size,
+                    cap,
+                });
+            }
+        }
+        for (path, digest) in &self.files {
+            let bytes = read(path).ok_or_else(|| SnapshotError::Missing(path.clone()))?;
+            if FileDigest::of(&bytes) != *digest {
+                return Err(SnapshotError::Mismatch(path.clone()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The size cap of a snapshot path, or `None` when the path is not one.
+pub fn cap_of(path: &str) -> Option<u64> {
+    if path == SHARED_FILE {
+        return Some(SHARED_CAP);
+    }
+    let plain = |stem: &str| {
+        !stem.is_empty()
+            && !stem.starts_with('.')
+            && !stem.contains(['/', '\\'])
+            && !stem.contains("..")
+    };
+    let layout = path
+        .strip_prefix("layouts/")
+        .and_then(|name| name.strip_suffix(".js"));
+    let session = path
+        .strip_prefix("sessions/")
+        .and_then(|name| name.strip_suffix(".json"));
+    layout
+        .or(session)
+        .filter(|stem| plain(stem))
+        .map(|_| FILE_CAP)
+}

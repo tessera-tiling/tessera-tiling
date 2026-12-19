@@ -1,0 +1,11 @@
+[package]
+name = "tessera-logfile"
+description = "Size-rotated, owner-only log file teed with standard error for Tessera processes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

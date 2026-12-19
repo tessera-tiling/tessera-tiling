@@ -1,0 +1,32 @@
+/target/
+/target-builder/
+.qmlls.ini
+dist/
+# crash dumps left by SIGSEGV test runs in Docker
+/crates/*/core
+/crates/*/core.[0-9]*
+.omp/
+
+# .github/workflows/packages/portable.py imports .github/workflows/packages/package.py, so Python writes its bytecode cache.
+__pycache__/
+
+# insta writes the proposed snapshot next to the approved one; only the approved .snap is committed.
+*.snap.new
+.*.pending-snap
+
+# Local tool state and editor/tool leftovers.
+.mimocode/
+.serena/
+.env*
+*.profraw
+*.profdata
+.DS_Store
+*.orig
+*.rej
+
+# Smoke runs write evidence into the checkout.
+/smoke-evidence/
+
+# cargo-mutants output (mise run mutants).
+/mutants.out*/
+/pro/target/

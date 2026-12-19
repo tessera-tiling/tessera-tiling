@@ -1,0 +1,29 @@
+# Build from the repository root. BASE_IMAGE may use the digest from
+# ../base-debian-trixie/Containerfile. Mount the checkout at /work and a writable
+# volume at /work/target (Nextest writes its JUnit report there).
+ARG BASE_IMAGE=debian:trixie
+FROM ${BASE_IMAGE}
+
+ARG TARGETARCH
+ENV CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup
+ENV PATH=/opt/cargo/bin:${PATH}
+
+WORKDIR /opt/tessera-build
+COPY .github/actions/install-distro-packages/install.sh install-distro-packages.sh
+RUN bash install-distro-packages.sh debian \
+    && apt-get install -y --no-install-recommends libadwaita-1-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY rust-toolchain.toml mise.toml ./
+COPY .github/workflows/containers/install-rust.sh ./
+RUN sh install-rust.sh \
+    && version="$(sed -n 's/^"cargo:cargo-nextest" *= *"\([^"]*\)"/\1/p' mise.toml)" \
+    && test -n "$version" \
+    && case "${TARGETARCH:-$(dpkg --print-architecture)}" in amd64) platform=linux ;; arm64) platform=linux-arm ;; *) exit 3 ;; esac \
+    && curl -fsSL "https://get.nexte.st/$version/$platform" -o /tmp/nextest.tar.gz \
+    && tar -xzf /tmp/nextest.tar.gz -C "$CARGO_HOME/bin" \
+    && rm /tmp/nextest.tar.gz \
+    && cargo nextest --version
+
+WORKDIR /work
+CMD ["cargo", "nextest", "--version"]

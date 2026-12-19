@@ -1,0 +1,683 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Qt provider repeats no value the core decides. The reference trees and the
+//! control/rule-editor tree are realized through the Qt factory, every node the factory hands to
+//! QML is drawn by the settings page's own cell (`tests/qml/ProviderValues.qml`), and what the
+//! live cells hold and draw is compared by the shared harness with the core's own decision
+//! functions. The shared behavior suites read the live Qt peers the same way: the accent the
+//! layout previews paint after a platform accent change, and the HUD window. Qt wants the process's main
+//! thread, so this is a plain `main`, like the other Qt binaries; a host that cannot run it
+//! prints `UNRUN <prerequisite>`.
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+#[path = "support/mod.rs"]
+// The binary uses a few of the window fixtures of the shared support, not all of them.
+#[allow(dead_code, unused_imports)]
+mod support;
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod values {
+    use crate::support;
+    use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, Shortcut};
+    use tessera_core::geometry::Rect;
+    use tessera_i18n::Localizer;
+    use tessera_ui::HudSurface;
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::hud::{HUD_CARD, HUD_TIMEOUT, Hud, HudNotice};
+    use tessera_ui::preferences::OpenWindows;
+    use tessera_ui::preferences::PreferencesChange;
+    use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
+    use tessera_ui::preferences::navigation::preferences_page_action;
+    use tessera_ui::preferences::pages::dialogs::DialogRequest;
+    use tessera_ui::preferences::pages::shell::nav_item_id;
+    use tessera_ui::preferences::window_controller::WindowInput;
+    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::id::NodeId;
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui::toolkit::realize::{Placement, Realizer};
+    use tessera_ui::toolkit::reference::reference_trees;
+    use tessera_ui::view_model::UiModel;
+    use tessera_ui::{ActionBus, PreferencesHost, SectionId};
+    use tessera_ui_qt::QtRuntime;
+    use tessera_ui_qt::hud::{QtHud, QtHudLayer};
+    use tessera_ui_qt::peers::factory::QtFactory;
+    use tessera_ui_qt::peers::json::node_json;
+    use tessera_ui_qt::platform::{bridge, shim};
+    use tessera_ui_qt::profile::{QtProfile, QtRole};
+    use tessera_ui_test_support::adapters::FakeSystemAppearance;
+    use tessera_ui_test_support::conformance::{
+        AccessibleFacts, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
+        RealizedCycleRow, RealizedHud, RecorderOutcome, assert_accent_refresh_conforms,
+        assert_cycle_rows_conform, assert_hud_conforms, assert_hud_plays_timeline,
+        assert_keyboard_conforms, assert_provider_repeats_no_core_value,
+        assert_recorder_follows_core, contributed_page_tree, control_and_rule_form_tree,
+        layout_suggestion_page_tree,
+    };
+
+    support::qt_tests! {
+    fn the_provider_repeats_no_value_the_core_decides() {
+        let localizer = Localizer::with_locale("en");
+        let mut trees = reference_trees();
+        trees.push(control_and_rule_form_tree());
+        trees.push(contributed_page_tree());
+        trees.push(layout_suggestion_page_tree::<QtProfile>());
+        let mut given = Vec::new();
+        for tree in &trees {
+            let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+            realizer
+                .realize(tree, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
+                .expect("a tree realizes with container placement");
+            given.extend(tree.nodes().filter_map(|node| node_json(realizer.factory(), node)));
+        }
+
+        let probe = QmlProbe::write_file(
+            "ProviderValues.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/ProviderValues.qml")),
+        );
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        let trees_json = serde_json::Value::Array(given).to_string();
+        assert!(open.root.set_text("provider-values", "trees", &trees_json));
+        support::settle();
+        let count: usize = open.text("provider-values", "count").parse().expect("a count");
+        let secondary_text_alpha: f64 = open
+            .text("provider-values", "secondaryTextAlpha")
+            .parse()
+            .expect("secondary-text alpha");
+        let core_secondary_text_alpha =
+            f64::from(Color::SecondaryText.emphasis_percent().expect("core opacity")) / 100.0;
+        assert!(
+            (secondary_text_alpha - core_secondary_text_alpha).abs() <= 1.0 / f64::from(u16::MAX),
+            "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
+        );
+        assert!(count > 0, "the probe draws the nodes it was handed");
+        support::wait_for("every probe dialog sampled while open", || {
+            (0..count)
+                .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
+                .then_some(())
+        });
+
+        let provided: Vec<ProvidedNode> = (0..count)
+            .map(|index| {
+                let cell = format!("provided-{index}");
+                let read = |property: &str| open.text(&cell, property);
+                let optional = |value: String| (!value.is_empty()).then_some(value);
+                ProvidedNode {
+                    id: read("givenId"),
+                    kind: read("nodeKind"),
+                    default_button: optional(read("defaultButton")),
+                    row_body: read("body"),
+                    key: optional(read("keyOf")),
+                    text: read("shown"),
+                    // The probe reports -1 for a box with no chosen option, and "" for no box.
+                    selected: read("chosen").parse::<usize>().ok(),
+                }
+            })
+            .collect();
+        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+        }
+
+    /// Every cycle row draws its picture in the box the core declares and shows no number.
+    fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
+        let mut model = UiModel::for_locale("en").preferences;
+        let ids: Vec<_> = model.layouts.available().iter().map(|entry| entry.id).collect();
+        model.layouts.active_cycle = ids[..3].to_vec();
+        model.selected_layout = ids[1];
+        let probe = QmlProbe::write_file(
+            "LayoutsRows.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
+        );
+        let open = OpenWindow::builder().model(model.clone()).open_at(&probe.url);
+        support::settle();
+        let rows: Vec<RealizedCycleRow> = model
+            .layouts
+            .active_cycle
+            .iter()
+            .map(|layout| {
+                let key = layout.key();
+                let [_, _, width, height] = open
+                    .root
+                    .item_rect(&format!("layout-preview-{key}"))
+                    .unwrap_or_else(|| panic!("the row of {key} draws a picture"));
+                assert!(
+                    open.root.invoke_text("rowTexts", key, 0),
+                    "the page shows the row of {key}"
+                );
+                let texts = open.root.text_of("row-texts", "texts").expect("the row texts");
+                RealizedCycleRow {
+                    picture: [width, height],
+                    shown: serde_json::from_str(&texts).expect("a JSON array of texts"),
+                }
+            })
+            .collect();
+        assert_cycle_rows_conform(&model, &rows);
+    }
+
+    fn the_layouts_reorder_hint_draws_inline_keycaps() {
+        let probe = QmlProbe::write_file(
+            "LayoutsRows.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
+        );
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        support::settle();
+        let localizer = Localizer::with_locale("en");
+        let tree = tessera_ui_test_support::conformance::sweep::<QtProfile>(tessera_ui::Platform::Linux)
+            .find(|page| page.section == SectionId::Layouts)
+            .expect("the sweep has the Layouts page")
+            .tree;
+        tessera_ui_test_support::conformance::assert_reorder_hint_keycaps(&tree, &localizer, |node| {
+            let name = node.id.to_string();
+            (open.root.text_of(&name, "visible").as_deref() == Some("true"))
+                .then(|| open.root.text_of(&name, "text"))
+                .flatten()
+        });
+    }
+
+    /// A change of the platform accent repaints the open layout previews through the core.
+    fn a_system_accent_change_repaints_the_open_previews() {
+        let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
+        let platform = std::rc::Rc::clone(&source);
+        let mut window = LayoutsWindow::new();
+        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source, move || {
+            platform.change(Some(SECOND_ACCENT));
+        });
+    }
+
+    /// The live HUD draws and speaks the core's card, with the window count only when the model
+    /// holds it.
+    fn the_hud_shows_and_speaks_what_the_core_built() {
+        let mut hud = LiveHud::new();
+        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        hud.hud.destroy();
+    }
+
+    /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
+    fn the_hud_window_plays_the_core_timeline() {
+        // The card holds as long as the core's timeline does.
+        let hud = QtHud::detached(
+            HUD_TIMEOUT,
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        // The layer shows a card an announcement filled: announce one first.
+        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        support::settle();
+        assert_hud_plays_timeline(hud.driver(), HUD_CARD, HUD_TIMEOUT, QtHudLayer::shown_opacity);
+        hud.destroy();
+    }
+
+    /// KDE's recorder of a shortcut row means by a native key press what the core's chord
+    /// grammar says.
+    fn the_recorder_follows_the_core_chord_grammar() {
+        assert_recorder_follows_core(&mut LiveRecorder {
+            row: Shortcut::new(None),
+        });
+    }
+
+    /// Each drag-modifier key of the Mouse page is a cap with the drawn key cap radius, border,
+    /// padding and thicker bottom border.
+    fn the_drag_keys_take_the_drawn_key_cap_values() {
+        // Values no system default has, with a bottom border thicker than the others.
+        let mut drawn = DrawnValues::DEFAULT;
+        drawn.keycap.shape.radius = 9;
+        drawn.keycap.shape.padding_inline = 13;
+        drawn.keycap.shape.padding_block = 5;
+        drawn.keycap.shape.border_width = 2;
+        drawn.keycap.bottom_border_width = 7;
+        let cap = drawn.keycap;
+        let open = OpenWindow::builder().drawn(drawn).open();
+        open.show(SectionId::Mouse);
+        assert!(
+            support::until(|| open.root.text_of("mouse-drag-keycap-0", "text").is_some()),
+            "the Mouse page never drew a drag key"
+        );
+        let number = |name: &str, property: &str| -> f64 {
+            open.root
+                .text_of(name, property)
+                .and_then(|text| text.parse().ok())
+                .unwrap_or_else(|| panic!("{name}.{property} is a number"))
+        };
+        let mut index = 0;
+        while open.root.text_of(&format!("mouse-drag-keycap-{index}"), "text").is_some() {
+            let (key, face, bottom) = (
+                format!("mouse-drag-keycap-{index}"),
+                format!("mouse-drag-keycap-face-{index}"),
+                format!("mouse-drag-keycap-bottom-{index}"),
+            );
+            for (name, property, expected) in [
+                (key.as_str(), "leftPadding", cap.shape.padding_inline),
+                (key.as_str(), "rightPadding", cap.shape.padding_inline),
+                (key.as_str(), "topPadding", cap.shape.padding_block),
+                (key.as_str(), "bottomPadding", cap.shape.padding_block),
+                (face.as_str(), "radius", cap.shape.radius),
+                (face.as_str(), "border.width", cap.shape.border_width),
+                (bottom.as_str(), "height", cap.bottom_border_width - cap.shape.border_width),
+            ] {
+                assert_eq!(number(name, property), f64::from(expected), "{name}.{property}");
+            }
+            index += 1;
+        }
+        assert!(index > 1, "the drag modifier has more than one key");
+    }
+
+    /// Native keys reach the production Preferences window through Qt's own event path, and
+    /// what it does with them is read back from the live items and their accessible interfaces.
+    fn the_window_answers_the_keyboard_as_the_core_says() {
+        let mut window = LiveKeyboard::new();
+        assert_keyboard_conforms::<QtProfile, _>(&mut window, &Localizer::with_locale("en"));
+    }
+    }
+
+    /// The production runtime, its Preferences window opened as the tray opens it.
+    struct LiveKeyboard {
+        runtime: QtRuntime,
+        window: Option<shim::Root>,
+    }
+
+    impl LiveKeyboard {
+        fn new() -> Self {
+            let runtime =
+                QtRuntime::new("en", SchemeChoice::System).expect("Qt started for this binary");
+            let model = || UiModel::for_locale("en").preferences;
+            runtime.configure_preferences(
+                model(),
+                std::rc::Rc::new(model),
+                std::rc::Rc::new(|| OpenWindows::Listed(Vec::new())),
+                None,
+                std::rc::Rc::new(|_| Ok(())),
+            );
+            Self {
+                runtime,
+                window: None,
+            }
+        }
+
+        fn root(&self) -> shim::Root {
+            self.window.expect("the window is open")
+        }
+
+        fn app() -> std::rc::Rc<tessera_ui_qt::preferences::app::QtApp> {
+            bridge::app().expect("the runtime built a window")
+        }
+
+        /// The sidebar position of the row realizing `id`.
+        fn row_of(id: &NodeId) -> Option<usize> {
+            Self::app()
+                .sections()
+                .into_iter()
+                .position(|section| nav_item_id(section) == *id)
+        }
+    }
+
+    /// The name Qt gives a `QAccessible::Role` value.
+    fn accessible_role(role: i32) -> &'static str {
+        match role {
+            0x22 => "ListItem",
+            0x25 => "PageTab",
+            0x2B => "Button",
+            other => Box::leak(format!("{other:#x}").into_boxed_str()),
+        }
+    }
+
+    impl NativeKeyboard for LiveKeyboard {
+        type Role = QtRole;
+
+        fn open(&mut self) {
+            self.runtime.activate_action(tessera_ui::PREFERENCES_ACTION);
+            support::settle();
+            self.window = self.runtime.preferences_window();
+            // The focus lands once the window is shown and active.
+            let _ = support::until(|| self.focused().is_some());
+        }
+
+        fn visible(&self) -> bool {
+            self.root().text_of("preferences", "visible").as_deref() == Some("true")
+        }
+
+        fn focused(&self) -> Option<NodeId> {
+            let root = self.root();
+            if root.text_of("sections", "activeFocus").as_deref() != Some("true") {
+                return None;
+            }
+            let row: usize = root.text_of("sections", "currentIndex")?.parse().ok()?;
+            Self::app()
+                .sections()
+                .get(row)
+                .map(|section| nav_item_id(*section))
+        }
+
+        fn question_open(&self) -> bool {
+            self.root()
+                .text_of("diag-reset-prompt", "visible")
+                .as_deref()
+                == Some("true")
+        }
+
+        // The window asks to restore the layouts on its About page, where the tray's item opens it.
+        fn ask(&mut self, request: DialogRequest, focus_return: Option<NodeId>) {
+            self.runtime
+                .activate_action(&preferences_page_action(SectionId::About));
+            support::settle();
+            Self::app().post(WindowInput::Ask {
+                request,
+                focus_return,
+            });
+            support::settle();
+            // A person answers once the prompt has finished appearing.
+            assert!(
+                support::until(|| self
+                    .root()
+                    .text_of("diag-reset-prompt", "opened")
+                    .as_deref()
+                    == Some("true")),
+                "the question never opened"
+            );
+        }
+
+        fn press(&mut self, key: NamedKey) {
+            let (code, text) = match key {
+                NamedKey::Escape => (0x0100_0000, ""),
+                NamedKey::Return => (0x0100_0004, "\r"),
+                other => panic!("the suite presses no {other:?}"),
+            };
+            self.root().press_key("", code, 0, text);
+            // A closing question answers once its exit transition ends.
+            let _ = support::until(|| !self.question_open());
+            support::settle();
+        }
+
+        fn accessible(&self, id: &NodeId) -> Option<AccessibleFacts<QtRole>> {
+            let row = format!("section-{}", Self::row_of(id)?);
+            let root = self.root();
+            Some(AccessibleFacts {
+                role: QtRole {
+                    qml: Box::leak(root.type_of(&row)?.into_boxed_str()),
+                    accessible: accessible_role(root.accessible_role(&row)?),
+                },
+                name: root.accessible_name(&row)?,
+                enabled: root.text_of(&row, "enabled").as_deref() == Some("true"),
+            })
+        }
+
+        fn close(&mut self) {
+            if let Some(window) = self.window.take() {
+                assert!(window.invoke("close"));
+                support::settle();
+            }
+        }
+    }
+
+    /// The live recorder of the first shortcut row of the production Preferences window.
+    struct LiveRecorder {
+        row: Shortcut,
+    }
+
+    /// The `Qt::Key` code and typed text the platform makes for `key`.
+    fn qt_key(key: ChordKey) -> (i32, String) {
+        match key {
+            ChordKey::Char(letter) => (
+                i32::try_from(u32::from(letter.to_ascii_uppercase())).expect("a code point"),
+                letter.to_string(),
+            ),
+            ChordKey::Function(number) => (0x0100_0030 + i32::from(number) - 1, String::new()),
+            ChordKey::Named(NamedKey::Escape) => (0x0100_0000, String::new()),
+            ChordKey::Named(NamedKey::Tab) => (0x0100_0001, String::new()),
+            ChordKey::Named(NamedKey::Left) => (0x0100_0012, String::new()),
+            other => panic!("the suite presses no {other:?}"),
+        }
+    }
+
+    /// The `Qt::KeyboardModifiers` bits of `mods`.
+    fn qt_mods(mods: ChordMods) -> i32 {
+        [
+            (mods.shift, 0x0200_0000),
+            (mods.control, 0x0400_0000),
+            (mods.alt, 0x0800_0000),
+            (mods.super_key, 0x1000_0000),
+        ]
+        .into_iter()
+        .filter_map(|(held, bit)| held.then_some(bit))
+        .sum()
+    }
+
+    impl NativeRecorder for LiveRecorder {
+        fn record(&mut self, key: ChordKey, mods: ChordMods) -> RecorderOutcome {
+            let open = &self.row.open;
+            let recorder = self.row.part("recorder");
+            let before = open.sent().len();
+            assert!(open.root.emit(&recorder, "forceActiveFocus"));
+            assert!(open.root.emit(&recorder, "startCapturing"));
+            assert!(
+                support::until(|| open.text(&recorder, "recording") == "true"),
+                "the recorder never started recording"
+            );
+            let (code, text) = qt_key(key);
+            open.root.press_key("", code, qt_mods(mods), &text);
+            support::settle();
+            let recorded = open
+                .sent()
+                .into_iter()
+                .skip(before)
+                .find_map(|change| match change {
+                    PreferencesChange::SetShortcut { accelerator, .. }
+                    | PreferencesChange::SetCommandShortcut { accelerator, .. } => {
+                        Some(accelerator)
+                    }
+                    _ => None,
+                });
+            if let Some(accelerator) = recorded {
+                return RecorderOutcome::Recorded(accelerator);
+            }
+            if open.text(&recorder, "recording") == "true" {
+                // The next press starts from a recorder at rest.
+                open.root.press_key("", 0x0100_0000, 0, "");
+                support::settle();
+                return RecorderOutcome::StillRecording;
+            }
+            if open.text(&recorder, "activeFocus") == "true" {
+                RecorderOutcome::Cancelled
+            } else {
+                assert!(open.root.emit(&recorder, "forceActiveFocus"));
+                RecorderOutcome::Left
+            }
+        }
+    }
+
+    /// The production HUD surface; its card is read back from the live HUD window.
+    struct LiveHud {
+        hud: QtHud,
+    }
+
+    impl LiveHud {
+        fn new() -> Self {
+            let hud = QtHud::detached(
+                std::time::Duration::from_secs(5),
+                std::sync::Arc::new(Localizer::with_locale("en")),
+                DrawnValues::DEFAULT,
+            );
+            hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+            Self { hud }
+        }
+
+        fn window() -> shim::Root {
+            shim::top_window("hud").expect("the HUD window is loaded")
+        }
+    }
+
+    impl RealizedHud for LiveHud {
+        fn show(&mut self, tree: &Tree) {
+            self.hud.show(tree);
+            support::settle();
+        }
+        fn drawn_texts(&self) -> Vec<String> {
+            let window = Self::window();
+            ["message", "detail"]
+                .into_iter()
+                .filter(|line| window.text_of(line, "visible").as_deref() == Some("true"))
+                .filter_map(|line| window.text_of(line, "text"))
+                .filter(|text| !text.is_empty())
+                .collect()
+        }
+        fn accessible_text(&self) -> String {
+            Self::window()
+                .accessible_name("message")
+                .unwrap_or_default()
+        }
+    }
+
+    /// Two platform accents the accent suite switches between: legible in both schemes and far
+    /// from the brand teal, the Breeze blue and each other.
+    const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
+    const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
+
+    /// The object names of the layout previews of the Layouts page.
+    const PREVIEWS: &str = "layout-preview-";
+
+    /// The production runtime, its Preferences window configured as the composition root does,
+    /// open on the Layouts page; each preview is read back as the pixels it renders.
+    struct LayoutsWindow {
+        runtime: QtRuntime,
+        window: Option<shim::Root>,
+    }
+
+    impl LayoutsWindow {
+        fn new() -> Self {
+            let runtime =
+                QtRuntime::new("en", SchemeChoice::System).expect("Qt started for this binary");
+            let model = || UiModel::for_locale("en").preferences;
+            runtime.configure_preferences(
+                model(),
+                std::rc::Rc::new(model),
+                std::rc::Rc::new(|| OpenWindows::Listed(Vec::new())),
+                None,
+                std::rc::Rc::new(|_| Ok(())),
+            );
+            Self {
+                runtime,
+                window: None,
+            }
+        }
+
+        fn root(&self) -> shim::Root {
+            self.window.expect("the window is open")
+        }
+    }
+
+    impl RealizedAccent for LayoutsWindow {
+        fn open(&mut self) {
+            self.runtime
+                .activate_action(&preferences_page_action(SectionId::Layouts));
+            support::settle();
+            let window = self
+                .runtime
+                .preferences_window()
+                .expect("the page action opened the window");
+            self.window = Some(window);
+            assert!(
+                support::until(|| window.items_painting(PREVIEWS, [0, 0, 0]).is_some()),
+                "the Layouts page shows layout previews"
+            );
+        }
+        fn settle(&mut self) {
+            support::settle();
+            support::settle();
+        }
+        fn dark(&self) -> bool {
+            self.root().text_of("preferences", "dark").as_deref() == Some("true")
+        }
+        /// The accent in force, when the slider of the main pane ratio on the Layouts page
+        /// paints it; the other parts are left to the system accent and not read back.
+        fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
+            if part != tessera_ui::accent::AccentPart::Number {
+                return None;
+            }
+            let accent = tessera_ui::accent::accent_in_force(self.dark())?;
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            (self.root().items_painting(slider, accent)? > 0).then_some(accent)
+        }
+
+        fn preview_paints(&self, rgb: [u8; 3]) -> bool {
+            self.root()
+                .items_painting(PREVIEWS, rgb)
+                .expect("the previews render")
+                > 0
+        }
+        fn close(&mut self) {
+            if let Some(window) = self.window.take() {
+                window.invoke("close");
+                support::settle();
+            }
+        }
+    }
+}
+
+/// The colours of the Qt surfaces are the Kirigami theme's roles: no `#rrggbb` literal is
+/// written anywhere in the Qt QML or the plugin's Rust, so a theme switch repaints every
+/// surface without a rebuild.
+#[test]
+fn qt_colors_come_from_kirigami_theme_not_hex() {
+    /// One directory walk over the sources under test.
+    fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("the directory is readable") {
+            let path = entry.expect("the entry is readable").path();
+            if path.is_dir() {
+                out.extend(walk(&path));
+            } else {
+                out.push(path);
+            }
+        }
+        out
+    }
+    fn hex_literals(text: &str) -> usize {
+        text.lines()
+            .filter(|line| {
+                let code = line.split("//").next().unwrap_or("");
+                code.contains('#')
+                    && code
+                        .split(|c: char| !c.is_ascii_hexdigit() && c != '#')
+                        .any(|piece| matches!(piece.len(), 4 | 7 | 9) && piece.starts_with('#'))
+            })
+            .count()
+    }
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    for dir in [
+        manifest.join("qml"),
+        manifest.join("src"),
+        manifest.join("cpp"),
+    ] {
+        for entry in walk(&dir) {
+            if matches!(
+                entry.extension().and_then(|e| e.to_str()),
+                Some("qml" | "rs" | "cpp" | "h")
+            ) {
+                let text = std::fs::read_to_string(&entry).expect("the source is readable");
+                if hex_literals(&text) > 0 {
+                    found.push(entry.display().to_string());
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "these Qt sources name a colour by hex, not by theme role: {found:?}"
+    );
+}
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+fn main() -> std::process::ExitCode {
+    support::run_binary("provider_core_values", values::TESTS)
+}
+
+#[cfg(not(all(target_os = "linux", tessera_qt_available)))]
+fn main() -> std::process::ExitCode {
+    unrun::unrun(
+        "provider_core_values",
+        "Qt is unavailable or the Qt tests are not supported on this platform",
+    )
+}
+
+#[cfg(not(all(target_os = "linux", tessera_qt_available)))]
+#[path = "support/unrun_binary.rs"]
+mod unrun;

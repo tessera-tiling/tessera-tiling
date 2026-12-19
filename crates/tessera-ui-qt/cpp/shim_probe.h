@@ -1,0 +1,113 @@
+// The test driver of the shim: calls that read, drive and render the QML the provider loads.
+// Built only with the `probe` feature, which the crate's tests turn on, so the shipped plugin
+// exports none of them. Same rules as `shim.h`: plain C functions over plain C data, run on
+// the thread that created the application.
+#ifndef TESSERA_QT_SHIM_PROBE_H
+#define TESSERA_QT_SHIM_PROBE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Text calls follow the rule of `shim.h`: the length of the text, or -1 when there is none.
+// The clipboard text.
+int tessera_qt_clipboard_text(char *out, int capacity);
+// What Qt's own catalogs (`context`, `text`) or a KI18n domain's catalog (`domain`, `text`)
+// make of `text` now.
+int tessera_qt_translate_qt(const char *context, const char *text, char *out, int capacity);
+int tessera_qt_translate_ki18n(const char *domain, const char *text, char *out, int capacity);
+
+int tessera_qt_set_bool(void *object, const char *name, int value);
+// Whether the title bar of the window `object` offers a maximize button: 1 yes, 0 no, -1 when
+// `object` is not a window.
+int tessera_qt_window_has_maximize_button(void *object);
+// Whether the window `object` is in the maximized (1) or fullscreen (1) state, 0 when it is
+// not, -1 when `object` is not a window.
+int tessera_qt_window_is_maximized(void *object);
+int tessera_qt_window_is_fullscreen(void *object);
+// Whether the window `object` holds the keyboard focus of the session: 1 yes, 0 not yet, -1
+// when `object` is not a shown window (it never becomes active).
+int tessera_qt_window_is_active(void *object);
+// The top-level windows of the application, one line each: object name, class, whether shown,
+// whether active, and which one is the focus window (keys from `QtTest` go there).
+int tessera_qt_windows(char *out, int capacity);
+// With `on` set, starts recording every key press, release, shortcut override and shortcut event
+// the application delivers (type, key, receiver, accepted); without, stops and copies the record
+// into `out`.
+int tessera_qt_key_trace(int on, char *out, int capacity);
+// Emits (calls) the signal or function `method` of the child `object_name` of `root`.
+int tessera_qt_emit(void *root, const char *object_name, const char *method);
+// As `tessera_qt_emit` for a signal or function taking one `int` (`activated(int index)`).
+int tessera_qt_emit_int(void *root, const char *object_name, const char *method, int value);
+// Emits the `activated(int)` signal of the child `object_name` of `root`, as a reader choosing
+// the entry `index` of a combo box does; 0 when there is no such object or signal.
+int tessera_qt_activate(void *root, const char *object_name, int index);
+// Delivers a key press (`Qt::Key`, `Qt::KeyboardModifiers`) to the child `object_name` of
+// `root` (an empty name: `root` itself, a window, which delivers it to its focus item and
+// moves the focus on when the item lets Tab pass); `text` is what the key types; 1 when the press was accepted.
+int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text);
+// The QML type name of the child of `root` named `object_name` (`FormSwitchDelegate`, not
+// the generated `FormSwitchDelegate_QMLTYPE_3`) copied into `out`; -1 when there is none.
+int tessera_qt_type_of(void *root, const char *object_name, char *out, int capacity);
+// The accessible name (`Accessible.name`) of the child `object_name` of `root` as UTF-8 text;
+// -1 when there is none.
+int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity);
+// How many buttons below the child `object_name` of `root` (`root` itself for an empty name;
+// children and visual children, recursively) carry exactly `text` as their label.
+int tessera_qt_count_buttons(void *root, const char *object_name, const char *text);
+// The visible texts of the window `root` that are cut (`truncated`) and its visible views whose
+// content is wider than they are, one line each, copied into `out`; -1 when `root` is no window.
+int tessera_qt_cut_items(void *root, char *out, int capacity);
+// The visible controls (buttons, text fields, combo and spin boxes, sliders) of the window
+// `root` whose accessible name is empty, one line each; -1 when `root` is no window.
+int tessera_qt_unnamed_controls(void *root, char *out, int capacity);
+// Every visible item of the window `root`, depth first, one tab-separated line each: depth,
+// class, object name, x, y, width, height (window coordinates), text, icon name and a
+// flickable's vertical content offset (empty for other items); -1 when `root` is no window.
+int tessera_qt_tree_dump(void *root, char *out, int capacity);
+// Scrolls every visible flickable of the window `root` to its end; 0 when `root` is no window.
+int tessera_qt_scroll_to_end(void *root);
+// Renders the window `root` to a PNG file at `path` (what the reader would see). Returns 0
+// when `root` is no window or the file cannot be written.
+int tessera_qt_grab_png(void *root, const char *path);
+// Renders the window `root` and counts its pixels into `out[0..4]`: width, height, distinct
+// colors (counted up to 4096), and pixels that differ from the top-left one. Returns 0 when
+// `root` is no window or the grab is empty.
+int tessera_qt_grab_stats(void *root, int *out);
+// Renders the item `object_name` of `root` alone (transparent behind it) and writes the pixel at
+// (`x`, `y`), in the item's own coordinates, into `out[0..4]` as premultiplied alpha, red, green,
+// blue. Returns 0 when there is no such item, it is empty, or the grab does not finish.
+int tessera_qt_item_pixel(void *root, const char *object_name, double x, double y, int *out);
+// How many visible QQuick items of the window `root` whose object name starts with `prefix`
+// paint an opaque pixel of `0xRRGGBB` `rgb` (each channel within one step) where they lie in the
+// rendered window; -1 when no such item is visible or the window does not render.
+int tessera_qt_items_painting(void *root, const char *prefix, int rgb);
+// The top-level window of the application named `object_name`, or null when there is none.
+void *tessera_qt_top_window(const char *object_name);
+// Whether the accessible interface of the child `object_name` is expanded (1), collapsed (0),
+// or missing or not expandable (-1).
+int tessera_qt_accessible_expanded(void *root, const char *object_name);
+// The `QAccessible::Role` of the child `object_name` of `root`, or -1 when it is missing or
+// has no accessible interface.
+int tessera_qt_accessible_role(void *root, const char *object_name);
+// Writes `x, y, width, height` of the QQuick item `object_name` in its window (logical pixels)
+// to `out[4]`; 0 when the item is missing or has no window.
+int tessera_qt_item_rect(void *root, const char *object_name, double *out);
+// Whether an icon theme resolves `name` to an icon, without the unthemed fallback paths.
+int tessera_qt_icon_resolves(const char *name);
+// Runs the event loop for `milliseconds`, so queued QML work finishes.
+void tessera_qt_process_events(int milliseconds);
+// Starts (1) or stops (0) recording the announcements the application sends to the screen
+// reader, dropping what was recorded; while it records, the platform bridge hears none.
+void tessera_qt_record_announcements(int on);
+// The announcements recorded since the last call, one line each: the politeness (0 polite,
+// 1 assertive), a tab and the message. Empties the record once copied.
+int tessera_qt_take_announcements(char *out, int capacity);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

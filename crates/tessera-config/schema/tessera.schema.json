@@ -1,0 +1,2570 @@
+{
+  "$id": "https://tesseratiling.app/schema/latest/config.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Configuration schema for Tessera, the XFCE/X11 tiling application.",
+  "properties": {
+    "accent-color": {
+      "description": "User accent for Preferences as #rrggbb; empty means the system accent. Used only while accent-follow is false; an invalid value is reported, kept, and read as empty.",
+      "type": "string"
+    },
+    "accent-follow": {
+      "default": true,
+      "description": "Whether Preferences paints the system accent (true) or the colour of accent-color (false).",
+      "type": "boolean"
+    },
+    "active-layout": {
+      "description": "Layout key in use (for example wide), saved when a layout is selected so the next start resumes on it without reordering the layouts cycle; empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is and leaves the cycle untouched; a key this build does not know is reported, kept in the file and starts on the first layout of the cycle; a value that is not text is reported, kept, and read as empty.",
+      "type": "string"
+    },
+    "adaptive-column-min-width-mm": {
+      "default": 300,
+      "description": "Narrowest column, in millimetres, the adaptive-columns layout makes; 150..=800.",
+      "maximum": 800,
+      "minimum": 150,
+      "type": "integer"
+    },
+    "centered-max-width-percent": {
+      "default": 60,
+      "description": "Widest share of the area, in percent, a lone window takes in the centered layout; 30..=100.",
+      "maximum": 100,
+      "minimum": 30,
+      "type": "integer"
+    },
+    "cycle-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "space",
+        "mod": "mod1"
+      },
+      "description": "Cycle forward to the next configured layout algorithm."
+    },
+    "cycle-layout-backward": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "space",
+        "mod": "mod2"
+      },
+      "description": "Cycle backward to the previous configured layout algorithm."
+    },
+    "debug-layout-info": {
+      "default": false,
+      "description": "Whether verbose layout geometry information is logged.",
+      "type": "boolean"
+    },
+    "decrease-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": ".",
+        "mod": "mod1"
+      },
+      "description": "Decrease the number of windows placed in the main pane."
+    },
+    "disable-padding-on-builtin-display": {
+      "default": false,
+      "description": "Whether screen padding is skipped on the internal laptop screen.",
+      "type": "boolean"
+    },
+    "disable-tiling": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Shortcut that disables tiling management; no shortcut by default."
+    },
+    "display-current-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "i",
+        "mod": "mod1"
+      },
+      "description": "Trigger the HUD to display the current layout."
+    },
+    "enable-tiling": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Shortcut that enables tiling management; no shortcut by default."
+    },
+    "enables-layout-hud": {
+      "default": true,
+      "description": "Whether the layout HUD overlay appears when cycling or selecting layouts.",
+      "type": "boolean"
+    },
+    "enables-layout-hud-on-space-change": {
+      "default": true,
+      "description": "Whether the layout HUD overlay appears when switching workspaces.",
+      "type": "boolean"
+    },
+    "enables-window-count-hud": {
+      "default": false,
+      "description": "Whether the layout HUD overlay shows the count of managed windows.",
+      "type": "boolean"
+    },
+    "expand-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "l",
+        "mod": "mod1"
+      },
+      "description": "Increase the ratio of the primary layout pane."
+    },
+    "float-small-windows": {
+      "default": true,
+      "description": "Whether windows smaller than small-window-size float automatically. The size judged is the one a window has on its own, never the tile Tessera gave it.",
+      "type": "boolean"
+    },
+    "floating": {
+      "default": [],
+      "description": "Applications or window title patterns that float instead of tiling.",
+      "items": {
+        "oneOf": [
+          {
+            "description": "Application bundle identifier or window class",
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "identity"
+                ]
+              }
+            ],
+            "properties": {
+              "enabled": {
+                "default": true,
+                "description": "Whether the rule applies to new windows; absent means enabled",
+                "type": "boolean"
+              },
+              "id": {
+                "additionalProperties": true,
+                "description": "Legacy application identifier or rich application identity",
+                "minProperties": 1,
+                "properties": {
+                  "app_id": {
+                    "type": "string"
+                  },
+                  "app_user_model_id": {
+                    "type": "string"
+                  },
+                  "bundle_id": {
+                    "type": "string"
+                  },
+                  "process_name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "enum": [
+                      "normal",
+                      "dialog",
+                      "modal",
+                      "desktop",
+                      "dock",
+                      "splash"
+                    ],
+                    "type": "string"
+                  },
+                  "wm_class": {
+                    "type": "string"
+                  },
+                  "wm_instance": {
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "string",
+                  "object"
+                ]
+              },
+              "identity": {
+                "additionalProperties": true,
+                "minProperties": 1,
+                "properties": {
+                  "app_id": {
+                    "type": "string"
+                  },
+                  "app_user_model_id": {
+                    "type": "string"
+                  },
+                  "bundle_id": {
+                    "type": "string"
+                  },
+                  "process_name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "enum": [
+                      "normal",
+                      "dialog",
+                      "modal",
+                      "desktop",
+                      "dock",
+                      "splash"
+                    ],
+                    "type": "string"
+                  },
+                  "wm_class": {
+                    "type": "string"
+                  },
+                  "wm_instance": {
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "string",
+                  "object"
+                ]
+              },
+              "role": {
+                "enum": [
+                  "normal",
+                  "dialog",
+                  "modal",
+                  "desktop",
+                  "dock",
+                  "splash"
+                ],
+                "type": "string"
+              },
+              "window-titles": {
+                "description": "Window title patterns that float",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "floating-is-blacklist": {
+      "default": true,
+      "description": "Whether the floating rules list acts as a blacklist (true) or whitelist (false).",
+      "type": "boolean"
+    },
+    "focus-ccw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "j",
+        "mod": "mod1"
+      },
+      "description": "Cycle window focus counter-clockwise within the workspace."
+    },
+    "focus-cw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "k",
+        "mod": "mod1"
+      },
+      "description": "Cycle window focus clockwise within the workspace."
+    },
+    "focus-follows-mouse": {
+      "default": false,
+      "description": "Whether moving the mouse over a window shifts active focus to it.",
+      "type": "boolean"
+    },
+    "focus-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "m",
+        "mod": "mod1"
+      },
+      "description": "Focus the window located in the main pane."
+    },
+    "focus-screen-1": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "w",
+        "mod": "mod1"
+      },
+      "description": "Focus screen index 1."
+    },
+    "focus-screen-2": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "e",
+        "mod": "mod1"
+      },
+      "description": "Focus screen index 2."
+    },
+    "focus-screen-3": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "r",
+        "mod": "mod1"
+      },
+      "description": "Focus screen index 3."
+    },
+    "focus-screen-4": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "q",
+        "mod": "mod1"
+      },
+      "description": "Focus screen index 4."
+    },
+    "focus-screen-5": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "g",
+        "mod": "mod1"
+      },
+      "description": "Focus screen index 5."
+    },
+    "focus-screen-ccw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "p",
+        "mod": "mod1"
+      },
+      "description": "Move focus to the counter-clockwise screen."
+    },
+    "focus-screen-cw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "n",
+        "mod": "mod1"
+      },
+      "description": "Move focus to the clockwise screen."
+    },
+    "follow-monitor-thrown-windows": {
+      "default": false,
+      "description": "Whether focus follows a window moved to another monitor.",
+      "type": "boolean"
+    },
+    "follow-space-thrown-windows": {
+      "default": true,
+      "description": "Whether workspace focus follows windows sent to another workspace.",
+      "type": "boolean"
+    },
+    "hide-menu-bar-icon": {
+      "default": false,
+      "description": "Whether the StatusNotifier / system tray icon is hidden.",
+      "type": "boolean"
+    },
+    "hud-duration-ms": {
+      "default": 1200,
+      "description": "How long the HUD stays on screen, in milliseconds; 600..=5000, an out-of-range value is reported and read as 1200.",
+      "maximum": 5000,
+      "minimum": 600,
+      "type": "integer"
+    },
+    "ignore-menu-bar": {
+      "default": false,
+      "description": "Whether panels, struts, and docks are ignored during tiling calculation.",
+      "type": "boolean"
+    },
+    "increase-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": ",",
+        "mod": "mod1"
+      },
+      "description": "Increase the number of windows placed in the main pane."
+    },
+    "language": {
+      "default": "auto",
+      "description": "Interface language: TESSERA_LANG, then the language preference, then the system's preferred languages, then English; an unknown preference is reported, kept, and read as auto.",
+      "type": "string"
+    },
+    "layout-suggestions": {
+      "default": true,
+      "description": "Whether a layout is suggested, never applied, for an output whose shape suits one.",
+      "type": "boolean"
+    },
+    "layouts": {
+      "default": [
+        "tall",
+        "wide",
+        "maximized",
+        "column"
+      ],
+      "description": "Ordered list of layout algorithm keys cycled through by the user.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mcp-allowed-tools": {
+      "default": [],
+      "description": "MCP tool names to expose; empty means every tool the mode allows. Never enables a tool the mode forbids.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mcp-enabled": {
+      "default": false,
+      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+      "type": "boolean"
+    },
+    "mcp-mode": {
+      "default": "read-only",
+      "description": "What an MCP agent may do: read-only inspects windows; control may also switch layouts, resize the main pane, turn tiling on or off, and move, focus, swap, float and stick windows.",
+      "enum": [
+        "read-only",
+        "control"
+      ],
+      "type": "string"
+    },
+    "mod1": {
+      "default": [
+        "option",
+        "shift"
+      ],
+      "description": "Modifier keys assigned to the primary mod1 chord group.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mod2": {
+      "default": [
+        "option",
+        "shift",
+        "control"
+      ],
+      "description": "Modifier keys assigned to the secondary mod2 chord group.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mod3": {
+      "description": "Modifier keys assigned to the tertiary mod3 chord group.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mod4": {
+      "description": "Modifier keys assigned to the quaternary mod4 chord group.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mouse-follows-focus": {
+      "default": false,
+      "description": "Whether the mouse cursor moves to the center of the newly focused window.",
+      "type": "boolean"
+    },
+    "mouse-resizes-windows": {
+      "default": true,
+      "description": "Whether dragging window borders resizes tiled window panes.",
+      "type": "boolean"
+    },
+    "mouse-swaps-windows": {
+      "default": true,
+      "description": "Whether dragging a window onto another swaps their positions in the layout.",
+      "type": "boolean"
+    },
+    "new-windows-to-main": {
+      "default": false,
+      "description": "Whether newly opened windows are inserted into the main pane.",
+      "type": "boolean"
+    },
+    "notification-style": {
+      "default": "system",
+      "description": "Notification mechanism for user feedback (system or hud).",
+      "enum": [
+        "system",
+        "hud"
+      ],
+      "type": "string"
+    },
+    "overflow-hud-warning": {
+      "default": false,
+      "description": "Whether a HUD alert is displayed when the overflow policy triggers.",
+      "type": "boolean"
+    },
+    "overflow-policy": {
+      "default": "move-to-output",
+      "description": "Action taken when tiled windows exceed maximum layout capacity.",
+      "enum": [
+        "move-to-output",
+        "float",
+        "shrink-neighbors",
+        "minimize"
+      ],
+      "type": "string"
+    },
+    "per-workspace-layouts": {
+      "default": true,
+      "description": "Whether each global workspace remembers its selected layout.",
+      "type": "boolean"
+    },
+    "presets": {
+      "additionalProperties": true,
+      "description": "Named workspace layout presets storing layout, ratio, main pane count, splits, and weights.",
+      "type": "object"
+    },
+    "profiles": {
+      "description": "Context profiles: conditions on outputs, time, focused application and network, and the base values each replaces while active.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[a-z0-9-]{1,64}$",
+            "type": "string"
+          },
+          "priority": {
+            "default": 0,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "set": {
+            "additionalProperties": false,
+            "properties": {
+              "layouts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "output-layouts": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "rules-disabled": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "rules-enabled": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "screen-padding-bottom": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "screen-padding-left": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "screen-padding-right": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "screen-padding-top": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "smart-window-margins": {
+                "type": "boolean"
+              },
+              "window-margin-size": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "window-margins": {
+                "type": "boolean"
+              },
+              "window-max-count": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "when": {
+            "additionalProperties": false,
+            "properties": {
+              "focused-app": {
+                "additionalProperties": false,
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "pattern": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field",
+                  "pattern"
+                ],
+                "type": "object"
+              },
+              "network": {
+                "additionalProperties": false,
+                "properties": {
+                  "interface": {
+                    "type": "string"
+                  },
+                  "ssid": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "outputs": {
+                "additionalProperties": false,
+                "properties": {
+                  "connected-all": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "connected-any": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "count-at-least": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "count-at-most": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "time": {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "items": {
+                      "enum": [
+                        "mon",
+                        "tue",
+                        "wed",
+                        "thu",
+                        "fri",
+                        "sat",
+                        "sun"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "from": {
+                    "pattern": "^[0-9]{1,2}:[0-9]{2}$",
+                    "type": "string"
+                  },
+                  "to": {
+                    "pattern": "^[0-9]{1,2}:[0-9]{2}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "days",
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "when"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "reevaluate-windows": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "z",
+        "mod": "mod1"
+      },
+      "description": "Re-query windows and re-evaluate layout geometry."
+    },
+    "relaunch-controller": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "z",
+        "mod": "mod2"
+      },
+      "description": "Relaunch the background controller daemon process."
+    },
+    "restore-layouts-on-launch": {
+      "default": true,
+      "description": "Whether last-used layout assignments per output are restored at startup.",
+      "type": "boolean"
+    },
+    "screen-padding-bottom": {
+      "default": 0,
+      "description": "Padding in pixels between the bottom screen edge and the tiling area.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "screen-padding-left": {
+      "default": 0,
+      "description": "Padding in pixels between the left screen edge and the tiling area.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "screen-padding-right": {
+      "default": 0,
+      "description": "Padding in pixels between the right screen edge and the tiling area.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "screen-padding-top": {
+      "default": 0,
+      "description": "Padding in pixels between the top screen edge and the tiling area.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "select-column-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "f",
+        "mod": "mod1"
+      },
+      "description": "Switch directly to the column layout."
+    },
+    "select-maximized-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "d",
+        "mod": "mod1"
+      },
+      "description": "Switch directly to the maximized layout."
+    },
+    "select-tall-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "a",
+        "mod": "mod1"
+      },
+      "description": "Switch directly to the tall layout."
+    },
+    "select-wide-layout": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "s",
+        "mod": "mod1"
+      },
+      "description": "Switch directly to the wide layout."
+    },
+    "shrink-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "h",
+        "mod": "mod1"
+      },
+      "description": "Decrease the ratio of the primary layout pane."
+    },
+    "small-window-size": {
+      "default": 500,
+      "description": "Size threshold in pixels for float-small-windows; 0 reads as the default 500.",
+      "maximum": 4096,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "smart-gaps": {
+      "default": "off",
+      "description": "When outer screen gaps collapse automatically (off, single-tiled, or single-or-zoomed).",
+      "enum": [
+        "off",
+        "single-tiled",
+        "single-or-zoomed"
+      ],
+      "type": "string"
+    },
+    "smart-window-margins": {
+      "default": false,
+      "description": "Whether window margins only apply when more than one window is visible.",
+      "type": "boolean"
+    },
+    "swap-ccw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "j",
+        "mod": "mod2"
+      },
+      "description": "Swap active window with counter-clockwise neighbor."
+    },
+    "swap-cw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "k",
+        "mod": "mod2"
+      },
+      "description": "Swap active window with clockwise neighbor."
+    },
+    "swap-main": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "enter",
+        "mod": "mod1"
+      },
+      "description": "Promote active window into the main layout pane."
+    },
+    "swap-screen-1": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Move active window to screen index 1; disabled by default."
+    },
+    "swap-screen-2": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Move active window to screen index 2; disabled by default."
+    },
+    "swap-screen-3": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Move active window to screen index 3; disabled by default."
+    },
+    "swap-screen-4": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Move active window to screen index 4; disabled by default."
+    },
+    "swap-screen-5": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Move active window to screen index 5; disabled by default."
+    },
+    "swap-screen-ccw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "h",
+        "mod": "mod2"
+      },
+      "description": "Move active window to the counter-clockwise screen."
+    },
+    "swap-screen-cw": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "l",
+        "mod": "mod2"
+      },
+      "description": "Move active window to the clockwise screen."
+    },
+    "tessera-layout-suggestions": {
+      "additionalProperties": {
+        "description": "Output classes whose layout suggestion was dismissed for this output",
+        "items": {
+          "enum": [
+            "portrait",
+            "standard",
+            "ultrawide",
+            "super-ultrawide",
+            "large"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+      "type": "object"
+    },
+    "sync-local-keys": {
+      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "tessera-output-layouts": {
+      "additionalProperties": {
+        "description": "Layout key identifier assigned to an output",
+        "type": "string"
+      },
+      "description": "Map of output connector names to layout keys for persistent assignments.",
+      "type": "object"
+    },
+    "tessera-workspace-layouts": {
+      "additionalProperties": {
+        "description": "Layout of a workspace: a layout key, or a mapping that also carries its layout options and per-output layouts",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "bsp-splits": {
+                "additionalProperties": {
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
+                "type": "object"
+              },
+              "layout": {
+                "type": "string"
+              },
+              "main-pane-count": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "main-pane-ratio": {
+                "maximum": 0.95,
+                "minimum": 0.05,
+                "type": "number"
+              },
+              "outputs": {
+                "additionalProperties": {
+                  "description": "Layout of the workspace on one output: a layout key, or a mapping that also carries its layout options",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "properties": {
+                        "layout": {
+                          "type": "string"
+                        },
+                        "main-pane-count": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "main-pane-ratio": {
+                          "maximum": 0.95,
+                          "minimum": 0.05,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "layout"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "description": "Layouts of the workspace per output connector name",
+                "type": "object"
+              }
+            },
+            "required": [
+              "layout"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "description": "Map of global workspace indices to their selected layout keys.",
+      "type": "object"
+    },
+    "theme": {
+      "default": "auto",
+      "description": "Light or dark appearance: auto follows the system; an unknown value is reported, kept, and read as auto.",
+      "enum": [
+        "auto",
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
+    "throw-screen-1": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "w",
+        "mod": "mod2"
+      },
+      "description": "Send active window to screen index 1."
+    },
+    "throw-screen-2": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "e",
+        "mod": "mod2"
+      },
+      "description": "Send active window to screen index 2."
+    },
+    "throw-screen-3": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "y",
+        "mod": "mod2"
+      },
+      "description": "Send active window to screen index 3."
+    },
+    "throw-screen-4": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "q",
+        "mod": "mod2"
+      },
+      "description": "Send active window to screen index 4."
+    },
+    "throw-screen-5": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "g",
+        "mod": "mod2"
+      },
+      "description": "Send active window to screen index 5."
+    },
+    "throw-space-1": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "1",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 1."
+    },
+    "throw-space-10": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "0",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 10."
+    },
+    "throw-space-2": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "2",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 2."
+    },
+    "throw-space-3": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "3",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 3."
+    },
+    "throw-space-4": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "4",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 4."
+    },
+    "throw-space-5": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "5",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 5."
+    },
+    "throw-space-6": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "6",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 6."
+    },
+    "throw-space-7": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "7",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 7."
+    },
+    "throw-space-8": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "8",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 8."
+    },
+    "throw-space-9": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "9",
+        "mod": "mod2"
+      },
+      "description": "Send active window to workspace 9."
+    },
+    "throw-space-left": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "b",
+        "mod": "mod2"
+      },
+      "description": "Send active window to the previous workspace."
+    },
+    "throw-space-right": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "f",
+        "mod": "mod2"
+      },
+      "description": "Send active window to the next workspace."
+    },
+    "tiling-enabled": {
+      "default": true,
+      "description": "Whether automatic window tiling management is active.",
+      "type": "boolean"
+    },
+    "toggle-float": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "t",
+        "mod": "mod1"
+      },
+      "description": "Toggle floating state of the active window."
+    },
+    "toggle-focus-follows-mouse": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "x",
+        "mod": "mod2"
+      },
+      "description": "Toggle the focus-follows-mouse preference."
+    },
+    "toggle-tiling": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "t",
+        "mod": "mod2"
+      },
+      "description": "Toggle active tiling management on or off."
+    },
+    "ui-style": {
+      "default": "auto",
+      "description": "Look of the interface: auto lets the session choose the best available provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or name a provider. TESSERA_UI overrides it; an unknown or unavailable value is reported and read as auto. Applied at the next start.",
+      "enum": [
+        "auto",
+        "gtk",
+        "adwaita",
+        "qt",
+        "appkit",
+        "winui",
+        "iced"
+      ],
+      "type": "string"
+    },
+    "window-decorations": {
+      "default": "keep",
+      "description": "Window-manager title bars and borders: keep them on every window, or hide them on tiled windows (floating windows keep theirs).",
+      "enum": [
+        "keep",
+        "hide-tiled"
+      ],
+      "type": "string"
+    },
+    "window-margin-size": {
+      "default": 0,
+      "description": "Gap between tiled windows in pixels when window-margins is enabled.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "window-margins": {
+      "default": false,
+      "description": "Whether tiled windows maintain outer margin spacing between them.",
+      "type": "boolean"
+    },
+    "window-max-count": {
+      "default": 0,
+      "description": "Maximum number of windows to tile per workspace; 0 means unlimited.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "window-minimum-height": {
+      "default": 0,
+      "description": "Minimum height for tiled windows in pixels; 0 disables the limit.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "window-minimum-width": {
+      "default": 0,
+      "description": "Minimum width for tiled windows in pixels; 0 disables the limit.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "window-resize-step": {
+      "default": 5.0,
+      "description": "Percentage step for keyboard window resize operations in 1..=100.",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "type": "number"
+    },
+    "workspace-assignments": {
+      "description": "Ordered window rules assigning newly observed windows to workspaces.",
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "window-titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspace": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "workspace"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "workspace-auto-back-and-forth": {
+      "default": false,
+      "description": "Whether selecting the currently active workspace switches back to the previous workspace.",
+      "type": "boolean"
+    }
+  },
+  "title": "Tessera Configuration",
+  "type": "object",
+  "x-unknown-keys": "preserved-with-diagnostic"
+}

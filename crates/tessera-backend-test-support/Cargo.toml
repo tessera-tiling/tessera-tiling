@@ -1,0 +1,17 @@
+[package]
+name = "tessera-backend-test-support"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pretty_assertions.workspace = true
+strum.workspace = true
+tessera-backend.workspace = true
+tessera-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

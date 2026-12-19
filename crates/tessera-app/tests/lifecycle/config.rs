@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#[allow(unused_imports)]
+use tessera_app_test_support::harness as common;
+
+#[cfg(target_os = "linux")]
+#[path = "config/config_diagnostic_localization.rs"]
+mod config_diagnostic_localization;
+#[cfg(unix)]
+#[path = "config/config_discovery_regression.rs"]
+mod config_discovery_regression;
+#[path = "config/config_error_localization.rs"]
+mod config_error_localization;
+#[cfg(unix)]
+#[path = "config/config_saved_unsynced.rs"]
+mod config_saved_unsynced;
+#[cfg(target_os = "linux")]
+#[path = "config/dual_look_edit_and_reject.rs"]
+mod dual_look_edit_and_reject;
+#[cfg(unix)]
+#[path = "config/main_pane_preferences_persistence.rs"]
+mod main_pane_preferences_persistence;
+#[cfg(target_os = "linux")]
+#[path = "config/preferences_external_config.rs"]
+mod preferences_external_config;
+#[cfg(target_os = "linux")]
+#[path = "config/preferences_persistence_roundtrip.rs"]
+mod preferences_persistence_roundtrip;
+#[cfg(target_os = "linux")]
+#[path = "config/preferences_stacking.rs"]
+mod preferences_stacking;
+#[cfg(target_os = "linux")]
+#[path = "config/prefs_monitor_layout_scope.rs"]
+mod prefs_monitor_layout_scope;
+#[cfg(unix)]
+#[path = "config/reset_layouts_reread.rs"]
+mod reset_layouts_reread;
+#[cfg(target_os = "linux")]
+#[path = "config/rule_enabled_switch.rs"]
+mod rule_enabled_switch;
+#[cfg(target_os = "linux")]
+#[path = "config/rules_cache.rs"]
+mod rules_cache;

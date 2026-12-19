@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Rules page and the Shortcuts filter of the preferences window
+//! (`qml/PreferencesWindow.qml`, `qml/RulesPagePanel.qml`) loaded for real by the QML engine,
+//! offscreen, and driven with real key events (a key press that carries its text):
+//!
+//! - Rules is its own page: no back button, the panel is the page, one New rule button.
+//! - New rule is the primary action (the default button, highlighted) in the wide and the
+//!   compact window.
+//! - Typing in the Shortcuts filter keeps the keyboard focus: four `z` keys leave `zzzz` in the
+//!   field and the field focused.
+
+use crate::support;
+use crate::support::fixtures::{OpenWindow, Probe};
+use std::rc::Rc;
+use tessera_settings::FloatingBundle;
+use tessera_ui::SectionId;
+use tessera_ui::preferences::{OpenWindows, RulesState};
+use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::names::Spacing;
+
+const KEY_Z: i32 = 0x5a;
+
+/// The `Spacing::Related` gap declared by the core, in logical pixels.
+const RELATED_GAP: f64 = DesignValues::spacing(Spacing::Related) as f64;
+
+/// The `Spacing::OptionColumn` gap the core declares between the radios of one control.
+const OPTION_COLUMN_GAP: f64 = DesignValues::spacing(Spacing::OptionColumn) as f64;
+
+/// Every option is spaced by the related gap from the one above it, and an option is exactly
+/// its line, the gap under it and its help: the step is the font's own metrics plus the gaps the
+/// core declares, with no padding of the row's own, so no host font is baked into the test.
+fn assert_option_step(page: &str, previous: &str, object: &str, open: &OpenWindow) {
+    let number = |object: &str, property: &str| open.number(object, property);
+    let step = number(object, "y") - number(previous, "y");
+    assert!(
+        (step - number(previous, "height") - OPTION_COLUMN_GAP).abs() < 0.5,
+        "{page} {object}: {step} px of step is not the option's height plus the option-column gap"
+    );
+    let parts = number(previous, "lineHeight")
+        + number(previous, "helpGap")
+        + number(previous, "helpHeight");
+    assert!(
+        (number(previous, "height") - parts).abs() < 0.5,
+        "{page} {previous}: height {} px is not its line, the gap and its help ({parts} px)",
+        number(previous, "height")
+    );
+}
+
+/// The blank between a radio option, its help and the next option, on the page of
+/// `section`: the page must have radio options, each help sits at most 4 px under its
+/// line and the options leave at most the related gap between one and the next.
+fn assert_radio_options_are_grouped(open: &OpenWindow, section: SectionId) {
+    let page = open.show(section);
+    let mut seen = 0;
+    for row in 0..open.state.rows_of(page).len() {
+        let name = open.item(page, row);
+        if open.root.type_of(&name).as_deref() != Some("RadioRow") {
+            continue;
+        }
+        let mut previous: Option<String> = None;
+        for option in 0..4 {
+            let object = format!("{name}-option-{option}");
+            if open.root.text_of(&object, "helpGap").is_none() {
+                continue;
+            }
+            seen += 1;
+            let number = |property: &str| open.number(&object, property);
+            assert!(
+                number("helpGap") <= 4.0,
+                "{section:?} {object}: help {} px under its line",
+                number("helpGap")
+            );
+            let blank = number("topPadding") + number("bottomPadding");
+            assert!(
+                blank <= RELATED_GAP,
+                "{section:?} {object}: {blank} px of blank around the option"
+            );
+            assert!(
+                blank == 0.0,
+                "{section:?} {object}: {blank} px of own padding"
+            );
+            if number("helpPixelSize") > 0.0 {
+                assert!(
+                    number("helpPixelSize") <= number("optionPixelSize"),
+                    "{section:?} {object}: help font larger than the option's"
+                );
+            }
+            if let Some(prev) = &previous {
+                let gap = number("y") - open.number(prev, "y") - open.number(prev, "height");
+                assert!(
+                    gap <= RELATED_GAP,
+                    "{section:?} {object}: {gap} px under the previous option"
+                );
+                if number("helpGap") > 0.0 || open.number(prev, "helpGap") > 0.0 {
+                    assert_option_step(&format!("{section:?}"), prev, &object, open);
+                }
+            }
+            previous = Some(object);
+        }
+    }
+    assert!(seen > 0, "{section:?} has no radio option to measure");
+}
+
+fn set_width(open: &OpenWindow, width: &str) {
+    assert!(open.root.set_text("preferences", "fixedWidth", width));
+    assert!(open.root.set_text("preferences", "compactWidth", "680"));
+    support::settle();
+}
+
+fn with_exception() -> OpenWindow {
+    OpenWindow::builder()
+        .edit(|model| {
+            model.floating.applications = vec![FloatingBundle {
+                bundle_id: "org.mozilla.firefox".to_owned(),
+                window_titles: Vec::new(),
+                enabled: true,
+                open_in_main: false,
+                sticky: false,
+                open_fullscreen: false,
+                float_placement: None,
+            }];
+        })
+        .open()
+}
+
+/// The text of the node whose id ends with `suffix`, out of the data the rules controller
+/// hands to QML.
+fn node_text(open: &OpenWindow, suffix: &str) -> Option<String> {
+    fn walk(node: &serde_json::Value, suffix: &str) -> Option<String> {
+        if node["id"].as_str().is_some_and(|id| id.ends_with(suffix)) {
+            return Some(node["text"].as_str().unwrap_or_default().to_owned());
+        }
+        node["children"]
+            .as_array()?
+            .iter()
+            .find_map(|child| walk(child, suffix))
+    }
+    let data: serde_json::Value =
+        serde_json::from_str(&open.text("rules-controller", "data")).expect("the page data");
+    walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
+}
+
+crate::support::qt_tests! {
+    /// Typing in the Shortcuts filter, one real key at a time: the text grows and the field
+    /// keeps the focus (the model reset a character causes must not take it away).
+    fn typing_in_the_shortcuts_filter_keeps_the_focus() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Shortcuts);
+        assert!(open.root.emit("shortcuts-filter", "forceActiveFocus"));
+        support::settle();
+        assert_eq!(open.text("shortcuts-filter", "activeFocus"), "true");
+        let mut typed = String::new();
+        for _ in 0..4 {
+            typed.push('z');
+            assert!(
+                open.root.press_key("", KEY_Z, 0, "z"),
+                "the key was refused"
+            );
+            support::settle();
+            assert_eq!(
+                open.text("shortcuts-filter", "text"),
+                typed,
+                "the filter lost a typed character"
+            );
+            assert_eq!(
+                open.text("shortcuts-filter", "activeFocus"),
+                "true",
+                "the focus left the filter after {typed:?}"
+            );
+        }
+    }
+
+    /// Rules is its own page, and New rule is its one primary button in both widths.
+    fn the_rules_page_has_no_back_button_and_new_rule_is_the_primary_action() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        assert_ne!(
+            open.root.text_of("panel-back", "visible").as_deref(),
+            Some("true")
+        );
+        for width in ["680", "430"] {
+            set_width(&open, width);
+            assert_eq!(
+                open.root
+                    .count_buttons("", &open.state.text("ui-rules-new")),
+                1,
+                "width {width}"
+            );
+            assert_eq!(open.text("rules-new", "visible"), "true", "width {width}");
+            assert_eq!(
+                open.text("rules-new", "highlighted"),
+                "true",
+                "width {width}"
+            );
+        }
+    }
+
+    /// The rows of the Rules page scroll inside the host that sits below the page header and
+    /// clips them: scrolled content cannot be drawn over the title, the description or the rule.
+    fn the_scrolled_rules_content_does_not_sit_under_the_page_header() {
+        let open = with_exception();
+        open.show(SectionId::Rules);
+        for width in ["680", "430"] {
+            set_width(&open, width);
+            let host_top = open.number("panel-host", "y");
+            let header_bottom = open.number("page-header-rule", "y")
+                + open.number("page-header-rule", "height");
+            assert!(
+                host_top >= header_bottom - 0.5,
+                "width {width}: the rows start at {host_top} px, over the header that ends at {header_bottom} px"
+            );
+            assert_eq!(
+                open.text("page", "clip"),
+                "true",
+                "width {width}: the rows scroll in a host that does not clip them"
+            );
+        }
+    }
+
+    /// The radio buttons of Application keep their help right under them; the
+    /// Rules page's own radios (the default for the windows no rule names) declare their help
+    /// as the note under the option.
+    fn the_radio_help_sits_under_its_option_on_rules_and_application() {
+        let open = with_exception();
+        assert_radio_options_are_grouped(&open, SectionId::Application);
+        open.show(SectionId::Rules);
+        assert!(
+            node_text(&open, "/others/card/mode/option:tile/hint").is_some(),
+            "the help of the option is under it"
+        );
+        assert_option_step("Rules", "rules-mode-tile", "rules-mode-float", &open);
+        let checked = open.text("rules-mode-tile", "indicatorColor");
+        assert_eq!(
+            checked,
+            open.text("rules-mode-tile", "accentColor"),
+            "the checked radio wears the accent"
+        );
+        assert_ne!(
+            open.text("rules-mode-float", "indicatorColor"),
+            checked,
+            "the unchecked radio does not"
+        );
+    }
+
+    /// What the exceptions read under the default is said once: by the radio row, not again
+    /// under the list of exceptions.
+    fn the_no_coverage_text_is_said_once() {
+        let open = with_exception();
+        open.show(SectionId::Rules);
+        let rules = {
+            let (model, _) = open.state.areas_snapshot();
+            RulesState::new(
+                model,
+                open.state.localizer(),
+                Rc::new(|| OpenWindows::Unsupported),
+                None,
+            )
+        };
+        let flips = rules.default_flips_text(true);
+        let said = {
+            fn collect(node: &serde_json::Value, texts: &mut Vec<String>) {
+                if let Some(text) = node["text"].as_str() {
+                    texts.push(text.to_owned());
+                }
+                for child in node["children"].as_array().into_iter().flatten() {
+                    collect(child, texts);
+                }
+            }
+            let data: serde_json::Value =
+                serde_json::from_str(&open.text("rules-controller", "data")).expect("the page data");
+            let mut all = Vec::new();
+            collect(&data["tree"], &mut all);
+            all.into_iter().filter(|text| *text == flips).count()
+        };
+        assert_eq!(said, 1, "the page says {flips:?} once");
+    }
+
+    /// One " · " between the application and its condition; a rule with no condition says
+    /// "All windows of" the application and needs none.
+    fn a_rule_row_has_one_separator() {
+        let titled = OpenWindow::builder()
+            .edit(|model| {
+                model.floating.applications = vec![FloatingBundle {
+                    bundle_id: "org.mozilla.firefox".to_owned(),
+                    window_titles: vec![tessera_core::rules::literal_title_pattern("Docs")],
+                    enabled: true,
+                    open_in_main: false,
+                    sticky: false,
+                    open_fullscreen: false,
+                    float_placement: None,
+                }];
+            })
+            .open();
+        titled.show(SectionId::Rules);
+        let condition = titled.text("rules-exceptions-text-0", "text");
+        assert_eq!(
+            condition.matches('·').count(),
+            1,
+            "the row names its condition after one separator: {condition:?}"
+        );
+        let open = with_exception();
+        open.show(SectionId::Rules);
+        let all = open.text("rules-exceptions-text-0", "text");
+        assert_eq!(
+            all.matches('·').count(),
+            1,
+            "a rule for all windows has one separator: {all:?}"
+        );
+    }
+}

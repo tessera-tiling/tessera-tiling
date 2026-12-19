@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Layouts page (`qml/LayoutGalleryPanel.qml`) and its `LayoutsController`: what the page
+//! tells the reader after an input, what it shows when the session refuses one, and that the
+//! list of the cycle draws its rows in the cycle's order. The card of the layout shown, its
+//! controls and the texts are the panel's own and are tested in `components/gallery.rs`.
+
+use crate::support;
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use std::rc::Rc;
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::preferences::{LayoutsGallery, PreferencesChange, PreferencesModel};
+use tessera_ui::view_model::UiModel;
+use tessera_ui::{ChangeFailure, SectionId};
+use tessera_ui_qt::platform::bridge;
+
+const GALLERY_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/LayoutGalleryPanel.qml";
+
+/// The gallery panel on `model` in a window wide enough for its two columns, as the
+/// Preferences window opens it, with the changes of the page applied to the model as the
+/// application applies them. The probe file lives as long as the window is used.
+fn open_gallery(model: PreferencesModel, width: u32, height: u32, compact: bool) -> OpenWindow {
+    let probe = QmlProbe::write_file(
+        "GalleryProbe.qml",
+        &format!(
+            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+             QQC2.ApplicationWindow {{\n objectName: \"gallery-probe-window\"\n width: {width}\n height: {height}\n visible: true\n \
+             property bool compact: {compact}\n \
+             LayoutGalleryPanel {{ objectName: \"layouts-panel\"; anchors.fill: parent }}\n}}\n"
+        ),
+    );
+    OpenWindow::builder()
+        .model(model)
+        .follow(|model, change| match change {
+            PreferencesChange::SetLayoutCycle(cycle) => {
+                model.layouts.active_cycle.clone_from(cycle);
+            }
+            PreferencesChange::SelectLayout(layout) => model.selected_layout = *layout,
+            PreferencesChange::SetMainPaneCount(count) => model.main_pane_count = *count,
+            PreferencesChange::SetMainPaneRatio(ratio) => model.main_pane_ratio_percent = *ratio,
+            _ => {}
+        })
+        .open_at(&probe.url)
+}
+
+/// A model whose cycle holds the first two layouts of the catalog and whose default is the
+/// second, so the card shows a layout the cycle can move.
+fn gallery_model() -> PreferencesModel {
+    let mut model = UiModel::for_locale("en").preferences;
+    let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
+    model.selected_layout = ids[1];
+    model.layouts.active_cycle = vec![ids[0], ids[1]];
+    model.main_pane_count = 2;
+    model.main_pane_ratio_percent = 70;
+    model
+}
+
+/// The ids of the layouts of the catalog, in the order the gallery offers them.
+fn catalog(window: &OpenWindow) -> Vec<tessera_core::layout::LayoutId> {
+    LayoutsGallery::new(&window.held.borrow(), &Localizer::with_locale("en"))
+        .entries()
+        .iter()
+        .map(|entry| entry.id)
+        .collect()
+}
+
+crate::support::qt_tests! {
+    /// The footer of the card draws its Move menu and its remove button apart, the button with
+    /// its icon before its text.
+    fn the_buttons_of_the_card_footer_do_not_draw_over_each_other() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        let span = |name: &str| {
+            let x = window.number(name, "x");
+            (x, x + window.number(name, "width"))
+        };
+        let (moving, remove) = (span("layout-move"), span("layout-remove"));
+        assert!(moving.1 <= remove.0, "buttons intersect: {moving:?} {remove:?}");
+        let name = "layout-remove";
+        assert_eq!(
+            window.text(name, "text"),
+            "",
+            "{name}: the style would paint its own text under the label"
+        );
+        let icon_end =
+            window.number(&format!("{name}-icon"), "x") + window.number(&format!("{name}-icon"), "width");
+        let label = window.number(&format!("{name}-label"), "x");
+        assert!(icon_end <= label + 0.5, "{name}: icon ends at {icon_end}, text starts at {label}");
+    }
+
+    /// The stepper reads "− n +" and the slider shows its value with its unit.
+    fn the_detail_stepper_and_slider_show_their_values() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        let count = "layout-knob-session.main-pane-count";
+        assert_eq!(window.text(count, "value"), "2");
+        assert_eq!(window.text(&format!("{count}-minus"), "text"), "\u{2212}");
+        assert_eq!(window.text(&format!("{count}-plus"), "text"), "+");
+        let unit = "layout-knob-session.main-pane-ratio-unit";
+        assert_eq!(window.text(unit, "visible"), "true");
+        assert!(window.text(unit, "text").starts_with("70"), "{}", window.text(unit, "text"));
+    }
+
+    /// The ratio presets show their percents, and pressing one moves the ratio of the session.
+    fn the_ratio_presets_set_the_ratio_and_the_reorder_hint_shows() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        assert_eq!(window.text("layout-ratio-preset-33", "text"), "33%");
+        assert_eq!(window.text("layout-ratio-preset-67", "text"), "67%");
+        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "false");
+        assert!(window.root.emit("layout-ratio-preset-33", "clicked"));
+        support::settle();
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 33);
+        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "true");
+        let hint = window
+            .root
+            .accessible_name("layouts-reorder-hint")
+            .expect("the reorder hint has an accessible name");
+        assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
+    }
+
+    /// Moving the layout the card shows says the place it took, in words a reader hears.
+    fn moving_the_layout_the_card_shows_announces_its_new_position() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        let ids = catalog(&window);
+        // The card shows the default (the second layout): its Move menu offers the start first.
+        assert_eq!(window.text("layout-move", "count"), "2");
+        assert_eq!(
+            window.text("layout-moved", "visible"),
+            "false",
+            "nothing was said yet"
+        );
+
+        assert!(window.root.emit_int("layout-move", "activated", 0));
+        support::settle();
+
+        assert_eq!(
+            window.text("layout-moved", "visible"),
+            "true",
+            "the move was said"
+        );
+        let said = window.text("layout-moved", "text");
+        assert!(!said.is_empty() && !said.starts_with("ui-"), "{said:?}");
+        assert_eq!(
+            window.held.borrow().layouts.active_cycle,
+            vec![ids[1], ids[0]],
+            "the session took the move"
+        );
+    }
+
+    /// The rows of the list stand in the order of the cycle: the first layout's row first, the
+    /// next under it.
+    fn the_rows_of_the_list_stand_in_the_order_of_the_cycle() {
+        let mut model = gallery_model();
+        let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
+        model.layouts.active_cycle = vec![ids[2], ids[0], ids[1]];
+        let window = open_gallery(model, 430, 780, true);
+        assert_eq!(window.number("gallery-probe-window", "width"), 430.0);
+        assert_eq!(window.number("gallery-probe-window", "height"), 780.0);
+        assert_eq!(window.text("layouts-panel", "compact"), "true");
+        let gallery_height = window.number("layouts-gallery", "height");
+        assert!(gallery_height > 0.0, "the cycle list has no viewport");
+        assert!(window.number("layouts-panel", "availableHeight") > 0.0);
+        let rows = [ids[2], ids[0], ids[1]];
+        let placed = |window: &OpenWindow| -> Vec<f64> {
+            rows.iter()
+                .map(|id| window.number(&format!("layout-card-{}", id.key()), "y"))
+                .collect()
+        };
+        assert!(
+            support::until(|| {
+                let places = placed(&window);
+                places.windows(2).all(|pair| pair[0] < pair[1]) && places[2] > 0.0
+            }),
+            "the rows follow the order of the cycle: {:?}",
+            placed(&window)
+        );
+        // The list scrolls once it reaches its cap: the first row is whole inside the viewport,
+        // the others are reached by scrolling.
+        let first = format!("layout-card-{}", rows[0].key());
+        let bottom = window.number(&first, "y") + window.number(&first, "height");
+        assert!(
+            bottom <= gallery_height,
+            "{first} is clipped by the {gallery_height}px cycle viewport (bottom={bottom})"
+        );
+    }
+
+    /// A cycle edit the session refuses is said by the line under the cycle, in words, and the
+    /// cycle the session keeps is the one the rows draw.
+    fn a_refused_cycle_edit_is_said_under_the_cycle() {
+        let window = OpenWindow::builder()
+            .model(gallery_model())
+            .judge(|_, _| Err(ChangeFailure::Rejected("no move today".to_owned())))
+            .open_at(GALLERY_URL);
+        let ids = catalog(&window);
+        assert_eq!(window.text("layout-move", "count"), "2");
+
+        assert!(window.root.emit_int("layout-move", "activated", 0));
+        support::settle();
+
+        assert_eq!(
+            window.text("layouts-gallery-error", "visible"),
+            "true",
+            "the refusal is said under the cycle"
+        );
+        let said = window.text("layouts-gallery-error", "text");
+        assert!(!said.is_empty() && !said.starts_with("ui-"), "{said:?}");
+        assert_eq!(
+            window.held.borrow().layouts.active_cycle,
+            vec![ids[0], ids[1]],
+            "the refused move did not reorder the session's cycle"
+        );
+    }
+
+    /// Pressing "Add to the cycle" opens the sheet the state asks for: the host sees the
+    /// request and the sheet shows the layouts outside the cycle.
+    fn pressing_add_opens_the_sheet_of_the_layouts_outside_the_cycle() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        assert_eq!(
+            window.text("layouts-sheet", "visible"),
+            "false",
+            "no sheet yet"
+        );
+
+        assert!(window.root.emit("layouts-add", "clicked"));
+        support::settle();
+
+        assert_eq!(
+            window.text("layouts-sheet", "visible"),
+            "true",
+            "the sheet opened"
+        );
+    }
+
+    /// A cycle edit the session could not write floats a failure notice over the window,
+    /// through the window controller, and says nothing under the cycle.
+    fn a_move_the_session_could_not_write_floats_a_failure_toast() {
+        let open = OpenWindow::builder()
+            .model(gallery_model())
+            .judge(|_, _| {
+                Err(ChangeFailure::NotSaved {
+                    message: "disk full".to_owned(),
+                    detail: String::new(),
+                })
+            })
+            .open();
+        open.show(SectionId::Layouts);
+        assert_eq!(open.text("toast", "visible"), "false", "nothing failed yet");
+
+        assert!(
+            open.root.emit_int("layout-move", "activated", 0),
+            "the card's Move menu moves its layout to the start"
+        );
+
+        assert!(
+            support::until(|| open.text("toast", "visible") == "true"),
+            "the failure never floated"
+        );
+        assert_eq!(open.text("toast", "error"), "true");
+        // The core words the notice from the catalog; the session's own message is only kept
+        // for the retry and the diagnostics.
+        let words = open.app().localizer();
+        assert_eq!(
+            open.text("toast-message", "text"),
+            PreferencesChange::SetLayoutCycle(Vec::new())
+                .not_saved_toast_id()
+                .text(&words)
+        );
+        assert_eq!(
+            open.text("layouts-gallery-error", "visible"),
+            "false",
+            "a write failure is the window's to say, not the line under the cycle"
+        );
+    }
+
+    /// A live language change keeps the layout the card shows and words the page anew.
+    fn a_language_change_keeps_the_card_shown_and_words_the_page_anew() {
+        let window = open_gallery(gallery_model(), 1400, 900, false);
+        let ids = catalog(&window);
+        let first = format!("layout-card-{}", ids[0].key());
+        window.click(&first, "the cycle lists its first layout");
+        assert_eq!(window.text(&first, "checked"), "true");
+        let english = window
+            .root
+            .accessible_name("layouts-reorder-hint")
+            .expect("the reorder hint has an accessible name");
+
+        bridge::app()
+            .expect("the window has its controller")
+            .post(WindowInput::LanguageChanged(Rc::new(Localizer::with_locale("de"))));
+
+        assert!(
+            support::until(|| {
+                window
+                    .root
+                    .accessible_name("layouts-reorder-hint")
+                    .is_some_and(|hint| !hint.is_empty() && hint != english)
+            }),
+            "the page kept its old words"
+        );
+        assert_eq!(
+            window.text(&first, "checked"),
+            "true",
+            "the language change reset the card shown"
+        );
+    }
+    /// Tabbing from the selected page tab reaches a row of the cycle, whose name a screen
+    /// reader says, and Space shows its layout (backlog 10.6).
+    fn tabbing_from_the_selected_page_tab_reaches_a_cycle_row() {
+        let probe = QmlProbe::write_file(
+            "LayoutsKeyboard.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/LayoutsKeyboard.qml"
+            )),
+        );
+        let model = gallery_model();
+        let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
+        let first = format!("layout-card-{}", ids[0].key());
+        let window = OpenWindow::builder()
+            .model(model)
+            .follow(|model, change| match change {
+                PreferencesChange::SetLayoutCycle(cycle) => {
+                    model.layouts.active_cycle.clone_from(cycle);
+                }
+                PreferencesChange::SelectLayout(layout) => model.selected_layout = *layout,
+                PreferencesChange::SetMainPaneCount(count) => model.main_pane_count = *count,
+                PreferencesChange::SetMainPaneRatio(ratio) => model.main_pane_ratio_percent = *ratio,
+                _ => {}
+            })
+            .open_at(&probe.url);
+        assert!(
+            window.root.invoke("focusTab"),
+            "the page tab takes the fingers"
+        );
+        assert_eq!(window.text("wrapper", "focused"), "page-tab");
+        window.root.invoke_text("tabTo", &first, 0);
+        assert_eq!(
+            window.text("wrapper", "focused"),
+            first,
+            "Tab never reached the cycle row: {}",
+            window.text("wrapper", "trace")
+        );
+        assert!(
+            !window.text("wrapper", "focusedName").is_empty(),
+            "the row says no name for a screen reader"
+        );
+        assert!(window.root.invoke("keySpace"));
+        let focused_after_space = window.text("wrapper", "focused");
+        assert!(
+            support::until(|| window.text(&first, "checked") == "true"),
+            "Space on the row showed no layout: after-space={} end-focused={} checked={} spoken={} said-visible={} trace={}",
+            focused_after_space,
+            window.text("wrapper", "focused"),
+            window.text(&first, "checked"),
+            window.text("layouts-panel", "spoken"),
+            window.text("layout-moved", "visible"),
+            window.text("wrapper", "trace"),
+        );
+    }
+}

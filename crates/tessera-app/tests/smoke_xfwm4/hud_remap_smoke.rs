@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD survives xfwm4 mapping it again: announcements in quick succession,
+//! and one after the auto-hide timeout, all end with the card mapped at the
+//! position the placer gave it, above the window that covered it and without
+//! the keyboard focus.
+//!
+//! Needs a display with xfwm4: the `x11` live session runs `cargo test -p tessera-app
+//! --test preferences hud_remap_live -- --test-threads=1`.
+
+use crate::common;
+use crate::support;
+use common::test_env;
+
+use std::cell::RefCell;
+use std::process::Command;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gtk4::prelude::*;
+use tessera_backend::WindowId;
+use tessera_backend_test_support::FakeClock;
+use tessera_core::geometry::Rect;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::{Hud, HudNotice};
+use tessera_ui::notification::{HudNotificationStrategy, NotificationStrategy};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui_gtk_toolkit::GtkHud;
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState};
+use x11rb::rust_connection::RustConnection;
+
+const TARGET: (i32, i32) = (200, 200);
+/// What the frame around the card may add to the requested origin.
+const FRAME_SLACK: i32 = 64;
+
+fn xid(window: &gtk4::Window) -> u32 {
+    window
+        .surface()
+        .and_then(|surface| surface.downcast::<gdk4_x11::X11Surface>().ok())
+        .expect("the window sits on an X11 surface")
+        .xid() as u32
+}
+
+fn take_keyboard(window: &gtk4::Window) {
+    let status = Command::new("xdotool")
+        .args(["windowfocus", &xid(window).to_string()])
+        .status()
+        .expect("xdotool is required to move the keyboard focus");
+    assert!(status.success(), "xdotool windowfocus failed");
+    assert!(support::wait_until(|| window.is_active()));
+}
+
+struct Server(RustConnection, u32);
+
+impl Server {
+    fn open() -> Self {
+        let (connection, number) = RustConnection::connect(None).expect("X display");
+        let root = connection.setup().roots[number].root;
+        Self(connection, root)
+    }
+
+    fn mapped(&self, window: u32) -> bool {
+        self.0
+            .get_window_attributes(window)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|attributes| attributes.map_state == MapState::VIEWABLE)
+    }
+
+    /// Where the window's client area sits on the screen.
+    fn origin(&self, window: u32) -> (i32, i32) {
+        let reply = self
+            .0
+            .translate_coordinates(window, self.1, 0, 0)
+            .unwrap()
+            .reply()
+            .unwrap();
+        (i32::from(reply.dst_x), i32::from(reply.dst_y))
+    }
+
+    /// Bottom-to-top `_NET_CLIENT_LIST_STACKING`.
+    fn stacking(&self) -> Vec<u32> {
+        let atom = self
+            .0
+            .intern_atom(false, b"_NET_CLIENT_LIST_STACKING")
+            .unwrap()
+            .reply()
+            .unwrap()
+            .atom;
+        self.0
+            .get_property(false, self.1, atom, AtomEnum::WINDOW, 0, 4096)
+            .unwrap()
+            .reply()
+            .unwrap()
+            .value32()
+            .expect("the manager publishes a stacking order")
+            .collect()
+    }
+
+    /// The stacking order without the docks: the manager keeps a panel in
+    /// its own layer above every ordinary window, the HUD included.
+    fn stacking_below_docks(&self) -> Vec<u32> {
+        let intern = |name: &[u8]| {
+            self.0
+                .intern_atom(false, name)
+                .unwrap()
+                .reply()
+                .unwrap()
+                .atom
+        };
+        let (kind, dock) = (
+            intern(b"_NET_WM_WINDOW_TYPE"),
+            intern(b"_NET_WM_WINDOW_TYPE_DOCK"),
+        );
+        self.stacking()
+            .into_iter()
+            .filter(|&window| {
+                let reply = self
+                    .0
+                    .get_property(false, window, kind, AtomEnum::ATOM, 0, 16)
+                    .unwrap()
+                    .reply()
+                    .unwrap();
+                !reply
+                    .value32()
+                    .is_some_and(|mut types| types.any(|t| t == dock))
+            })
+            .collect()
+    }
+
+    fn position(&self, window: u32) -> usize {
+        self.stacking()
+            .iter()
+            .position(|entry| *entry == window)
+            .expect("the manager manages the window")
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn hud_stays_placed_on_top_and_unfocused_across_remaps() {
+    if !test_env::require_profile("hud_remap_live", &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(remap_scenario);
+}
+
+/// GTK stays on the one thread of `gtk4::test_synced`, where this binary's other GTK tests
+/// started it; a plain `#[test]` thread may not initialize it again.
+fn remap_scenario() {
+    gtk4::init().expect("GTK display is available");
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.test.hud_remap_live")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+
+    let session = tessera_backend_x11::open_traced_session(Arc::new(FakeClock::new()))
+        .expect("a live session under the x11 profile");
+    let gtk_hud = GtkHud::with_options(
+        &app,
+        DrawnValues::DEFAULT,
+        Duration::from_secs(60),
+        &Localizer::with_locale("en"),
+    );
+    let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(gtk_hud)))));
+    let session = Rc::new(session);
+    let placer_session = Rc::clone(&session);
+    let strategy = HudNotificationStrategy::new(Rc::clone(&hud), || Rect::new(0, 0, 1920, 1080))
+        .with_placer(move |window| {
+            let target = Rect::new(TARGET.0, TARGET.1, window.width, window.height).unwrap();
+            placer_session
+                .driver()
+                .geometry_request()
+                .expect("the geometry facet")
+                .request(WindowId::new(window.id), target)
+                .expect("the placer moves the HUD");
+        });
+    let server = Server::open();
+
+    let victim = gtk4::Window::builder().title("victim").build();
+    victim.set_default_size(200, 100);
+    victim.present();
+    support::settle_for(10, Duration::from_millis(10));
+    take_keyboard(&victim);
+
+    let hud_id = |hud: &Rc<RefCell<Option<Hud>>>| {
+        hud.borrow()
+            .as_ref()
+            .unwrap()
+            .placement()
+            .window()
+            .map(|w| w.id as u32)
+    };
+    let announce = |text: &str| {
+        let _ = strategy.try_deliver("Tessera", &HudNotice::from(text.to_owned()));
+        support::settle_for(60, Duration::from_millis(10));
+    };
+    let check = |what: &str, expected: Option<(i32, i32)>| -> (i32, i32) {
+        let id = hud_id(&hud).expect("the HUD has a window");
+        assert!(server.mapped(id), "{what}: the HUD is not mapped");
+        let origin = server.origin(id);
+        match expected {
+            Some(expected) => assert_eq!(origin, expected, "{what}: the HUD moved"),
+            None => assert!(
+                (origin.0 - TARGET.0).abs() <= FRAME_SLACK
+                    && (origin.1 - TARGET.1).abs() <= FRAME_SLACK,
+                "{what}: the HUD is at {origin:?}, not where the placer put it ({TARGET:?})"
+            ),
+        }
+        assert_eq!(
+            server.stacking_below_docks().last(),
+            Some(&id),
+            "{what}: the HUD is not on top"
+        );
+        assert!(victim.is_active(), "{what}: the HUD took the focus");
+        origin
+    };
+
+    // One announcement: where the placer puts the card.
+    announce("Layout: Tall");
+    let placed = check("single announcement", None);
+
+    // A window opens over it; two announcements in quick succession follow.
+    let cover = gtk4::Window::builder().title("cover").build();
+    cover.set_default_size(200, 100);
+    cover.present();
+    support::settle_for(60, Duration::from_millis(10));
+    assert!(server.position(hud_id(&hud).unwrap()) < server.position(xid(&cover)));
+    take_keyboard(&victim);
+    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Wide")));
+    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Medium")));
+    support::settle_for(60, Duration::from_millis(10));
+    check("two quick announcements", Some(placed));
+
+    // One after the auto-hide timeout.
+    hud.borrow()
+        .as_ref()
+        .unwrap()
+        .set_timeout(Duration::from_millis(150));
+    announce("Layout: Compact");
+    let id = hud_id(&hud).unwrap();
+    assert!(
+        support::wait_until(|| !server.mapped(id)),
+        "the HUD hides itself after its timeout"
+    );
+    hud.borrow()
+        .as_ref()
+        .unwrap()
+        .set_timeout(Duration::from_secs(30));
+    take_keyboard(&victim);
+    announce("Layout: Grid");
+    check("announcement after the timeout", Some(placed));
+
+    hud.borrow().as_ref().unwrap().destroy();
+}

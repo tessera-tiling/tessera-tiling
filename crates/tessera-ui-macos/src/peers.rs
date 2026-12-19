@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(target_os = "macos")]
+//! The AppKit realizer of the neutral node model: [`AppKitFactory`] makes one
+//! native peer per node, and a peer keeps what the tree cannot hold (focus, scroll, an open
+//! sheet) while the realizer updates, moves and removes it.
+//!
+//! The factory chooses the native control of each kind with `AppKitProfile` and nothing
+//! else: structure, order, alignment and spacing names come in the node, and
+//! `AppKitTable` turns a name into points (Apple HIG). Containers are `NSStackView`s built
+//! from the node's `ContainerHint`; the pages of the sidebar are the rows of an `NSTableView`.
+//! The HUD card is a stack in a panel (`HudWindow`); the status item and the notifier are the
+//! backends this crate already has (`NativeStatusBarBackend`, `UserNotificationCenterBackend`).
+
+use std::rc::Rc;
+
+use tessera_ui::preferences::pages::state::Escape;
+
+mod add_row;
+mod apply;
+mod band;
+mod board;
+mod card;
+mod chip;
+mod choice;
+mod containers;
+mod controls;
+mod dispatch;
+mod face;
+mod factory;
+mod helpers;
+mod hud;
+pub(crate) mod native;
+mod number;
+mod peer;
+mod picture;
+mod pill;
+pub(crate) mod place;
+mod query;
+mod recorder;
+mod roles;
+mod search;
+mod segmented;
+mod sidebar;
+mod switch;
+mod target;
+mod text;
+mod tray;
+mod window;
+
+/// What Escape in the text box of a node does: the box sends the one neutral Escape to the page
+/// and the page answers what it dropped; `Pass` means it held nothing, and the box's window
+/// closes.
+pub type EscapeHook = Rc<dyn Fn() -> Escape>;
+
+pub(crate) use controls::user_accent_color;
+pub use controls::{accent_color, system_accent_rgb};
+pub use factory::AppKitFactory;
+/// The colour a [`tessera_ui::toolkit::names::ColorSpec`] draws.
+pub use helpers::spec_color;
+pub(crate) use helpers::{dynamic_spec_color, give_way, system_color};
+pub use native::PeerRecord;
+pub use peer::AppKitPeer;
+/// The icon the factory draws for the application's own mark.
+pub use picture::tessera_icon_for_native_test;
+/// The focus primitive on the answer path, for tests.
+pub use query::focus_in_for_test;
+pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
+/// Starts the capture of the recorder inside a view, as the sheet does.
+pub use recorder::{begin_capture, is_capturing};

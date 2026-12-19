@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The items a surface's resolved nodes draw as: their widget, style and backdrop, at the frames
+//! the core solved.
+
+use tessera_ui::toolkit::component::{NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+use tessera_ui::toolkit::id::Surface;
+use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing};
+use tessera_ui_tables::iced::IcedTable;
+
+use super::{BODY, HEADING_ONE, HEADING_TWO, Item, Semantics, Style, Widget, pill, pill_text};
+use crate::mirror::MirrorStore;
+use crate::picture::Picture;
+
+/// The surface a look draws behind its node, if any: a card, a field well, or the tint of a pill.
+fn backdrop(node: &ResolvedNode) -> Option<Color> {
+    use tessera_ui::toolkit::component::{GroupFrame, Look};
+    match node.look {
+        Look::AreaCard
+        | Look::WindowRow
+        | Look::Boxed
+        | Look::RowList
+        | Look::Carded
+        | Look::Identity
+        | Look::Detail
+        | Look::Tester
+        | Look::Reach
+        | Look::CatalogCard
+        | Look::CycleRow
+        | Look::MonitorScope
+        | Look::StatusBanner => Some(Color::Card),
+        Look::Code | Look::Command | Look::Report | Look::ListFilter | Look::Verdict => {
+            Some(Color::Field)
+        }
+        Look::Tag(_) | Look::Here | Look::Effect => Some(Color::Selection),
+        _ if node.kind == NodeKind::Group && node.frame == GroupFrame::Framed => Some(Color::Card),
+        _ => None,
+    }
+}
+
+/// The style of `node`, under nodes of the `above` kinds, nearest first: the caption of the
+/// sidebar's list is the sidebar's caption, the shortcut hint of a search field its key cap.
+fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
+    use tessera_ui::toolkit::component::HeadingLevel;
+    let (size, bold) = match node.heading {
+        Some(HeadingLevel::One) => (Some(HEADING_ONE), true),
+        Some(_) => (Some(HEADING_TWO), true),
+        None => (None, false),
+    };
+    let size = pill(node.look, &node.drawn).map(pill_text).or(size);
+    Style {
+        ink: if node.dimmed {
+            Some(Color::DisabledText)
+        } else if matches!(backdrop(node), Some(Color::Selection)) {
+            // A pill tinted with the selection fill reads in the ink laid over it.
+            Some(Color::OnSelection)
+        } else {
+            node.look.ink()
+        },
+        size,
+        bold,
+        placeholder: node
+            .text
+            .clone()
+            .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
+        flat: node.look == tessera_ui::toolkit::component::Look::Borderless,
+        keycap: None,
+    }
+    .placed_in(node, above)
+}
+
+impl Style {
+    fn placed_in(self, node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Self {
+        let drawn = &node.drawn;
+        match (node.kind, above) {
+            (NodeKind::Info, [Some(NodeKind::List), Some(NodeKind::Sidebar)]) => Self {
+                ink: Some(Color::SecondaryText),
+                size: Some(BODY * drawn.sidebar_caption_percent as f32 / 100.0),
+                bold: true,
+                ..self
+            },
+            (NodeKind::Info, _) if node.look == tessera_ui::toolkit::component::Look::Keycap => {
+                Self {
+                    keycap: Some(drawn.keycap),
+                    ..self
+                }
+            }
+            (NodeKind::Info, [Some(NodeKind::Search), _]) if node.accelerator.is_some() => Self {
+                keycap: Some(drawn.sidebar_keycap),
+                ..self
+            },
+            _ => self,
+        }
+    }
+}
+
+/// The text glyph of an icon button's symbol; a symbol with no glyph of its own has none.
+fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+    Some(match symbol? {
+        Symbol::Section(section) => section.glyph(),
+        Symbol::Plus => "+",
+        Symbol::Copy => "⧉",
+        Symbol::MoveEarlier => "↑",
+        Symbol::MoveLater => "↓",
+        Symbol::Clear => "✕",
+        Symbol::Edit => "✎",
+        Symbol::Remove => "−",
+        Symbol::Disclosure => "›",
+        Symbol::Search => "⌕",
+        _ => return None,
+    })
+}
+
+fn widget_of(node: &ResolvedNode) -> Widget {
+    let text = node.text.clone().unwrap_or_default();
+    if let NodeState::Number(number) = &node.state {
+        return Widget::Slider {
+            value: number.value,
+            low: number.low,
+            high: number.high,
+        };
+    }
+    if let Some(miniature) = &node.miniature {
+        return Widget::Picture(
+            Picture::Miniature(miniature.clone()),
+            std::sync::Arc::new(*node.drawn),
+        );
+    }
+    // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
+    if node.text.is_none()
+        && node.kind == NodeKind::Button
+        && let Some(glyph) = glyph(node.symbol)
+    {
+        return Widget::Button(glyph.to_owned());
+    }
+    if node.kind == NodeKind::Diagram
+        && node.diagram.is_none()
+        && matches!(node.symbol, Some(Symbol::Application(_)))
+    {
+        return Widget::Label(
+            text.chars()
+                .next()
+                .map(char::to_uppercase)
+                .map_or_else(String::new, String::from_iter),
+        );
+    }
+    match node.kind {
+        NodeKind::Diagram => node.diagram.clone().map_or(Widget::Container, |geometry| {
+            Widget::Picture(Picture::Diagram(geometry), std::sync::Arc::new(*node.drawn))
+        }),
+        NodeKind::Preview => node.preview.map_or(Widget::Container, |frame| {
+            Widget::Picture(Picture::Preview(frame), std::sync::Arc::new(*node.drawn))
+        }),
+        // The board's cards are its children and draw at their own frames.
+        NodeKind::AreaBoard => Widget::Container,
+        NodeKind::Switch if node.look == tessera_ui::toolkit::component::Look::Checkbox => {
+            Widget::Check(matches!(node.state, NodeState::Checked(true)))
+        }
+        NodeKind::Switch => Widget::Switch(matches!(node.state, NodeState::Checked(true))),
+        // A choice with no option of its own shows them as radio children and draws through them.
+        NodeKind::Choice if node.options.is_empty() => Widget::Container,
+        NodeKind::Choice | NodeKind::MenuButton => Widget::Choice {
+            options: node
+                .options
+                .iter()
+                .map(|option| option.text.clone())
+                .collect(),
+            selected: node.selected,
+        },
+        // A radio reports its own toggle, as the GTK peer does.
+        NodeKind::Radio => Widget::Radio {
+            label: text,
+            selected: matches!(node.state, NodeState::Checked(true)),
+        },
+        NodeKind::Entry | NodeKind::TextField | NodeKind::Search => Widget::Entry {
+            value: match &node.state {
+                NodeState::Text(typed) => typed.clone(),
+                _ if node.kind == NodeKind::Search => String::new(),
+                _ => text,
+            },
+            icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
+        },
+        NodeKind::Button
+        | NodeKind::FieldButton
+        | NodeKind::Link
+        | NodeKind::Chip
+        | NodeKind::Fold
+        | NodeKind::ShortcutRecorder => Widget::Button(text),
+        NodeKind::NavItem => Widget::Tab {
+            label: text,
+            icon: glyph(node.symbol),
+            open: matches!(node.state, NodeState::Checked(true)),
+            row: node.drawn.sidebar_item,
+        },
+        NodeKind::ListRow if node.look == tessera_ui::toolkit::component::Look::CycleRow => {
+            Widget::CycleRow(text)
+        }
+        NodeKind::Header => Widget::TitleBar {
+            title: text,
+            inset: IcedTable.metric(Measure::SidebarInset),
+        },
+        // A row names itself with its own text.
+        NodeKind::Group | NodeKind::ListRow => Widget::Group {
+            title: text,
+            at: None,
+        },
+        NodeKind::Card => Widget::Surface(Color::Card),
+        NodeKind::Separator => Widget::Rule,
+        NodeKind::Sidebar => Widget::Surface(Color::Sidebar),
+        NodeKind::Window
+        | NodeKind::Page
+        | NodeKind::Footer
+        | NodeKind::List
+        | NodeKind::Table
+        | NodeKind::Dialog
+        | NodeKind::Question
+        | NodeKind::Sheet
+        | NodeKind::SecondarySurface => Widget::Container,
+        NodeKind::Note
+        | NodeKind::Info
+        | NodeKind::Feedback
+        | NodeKind::Banner
+        | NodeKind::Toast
+        | NodeKind::Notification => Widget::Label(text),
+        other => Widget::Placeholder(format!("{other:?}: {text}")),
+    }
+}
+
+/// The items of `surface` in tree order, at the frames the draw pass stored. A node with no
+/// frame (a container-placed node) is skipped: this painter places only by frame.
+pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
+    let nodes = store.nodes();
+    let framed = |node: &ResolvedNode| match node.position {
+        Position::Frame(frame) => Some(frame),
+        Position::Container(_) => None,
+    };
+    nodes
+        .iter()
+        .filter(|node| node.id.surface() == surface)
+        .filter_map(|node| framed(node).map(|frame| (node, frame)))
+        .flat_map(|(node, frame)| {
+            let up = |node: Option<&ResolvedNode>| {
+                let parent = node?.parent.as_ref()?;
+                nodes.iter().find(|other| other.id == *parent)
+            };
+            let parent = up(Some(node));
+            let above = [
+                parent.map(|node| node.kind),
+                up(parent).map(|node| node.kind),
+            ];
+            let mut widget = widget_of(node);
+            let mut frame = (frame.x, frame.y, frame.width, frame.height);
+            match &mut widget {
+                // The bar is as high as the title bar the table names, whatever its row holds.
+                Widget::TitleBar { .. } => frame.3 = IcedTable.metric(Measure::TitlebarHeight),
+                // The core places a row's description under its title, one column with it: the
+                // title stands one title line and the gap above it.
+                // A row without one holds its title in the middle of its height, wrapped
+                // before the row's first control.
+                Widget::Group { title, at } if !title.is_empty() => {
+                    let line = |room: u32| {
+                        crate::preferences::shaped(title, room as f32, BODY, false)
+                            .height
+                            .ceil() as u32
+                    };
+                    let children = || {
+                        nodes
+                            .iter()
+                            .filter(|other| other.parent.as_ref() == Some(&node.id))
+                    };
+                    *at = children()
+                        .find(|other| describes_row(&node.id, &other.id, other.kind))
+                        .and_then(framed)
+                        .map(|under| {
+                            let above =
+                                line(under.width) + IcedTable.spacing(Spacing::RowDescription);
+                            (
+                                under.x.saturating_sub(frame.0),
+                                under.y.saturating_sub(frame.1 + above),
+                                under.width,
+                            )
+                        })
+                        .or_else(|| {
+                            (node.kind == NodeKind::ListRow || hint(node).trail).then(|| {
+                                let inset = row_inset(node);
+                                let end = children()
+                                    .filter_map(framed)
+                                    .map(|child| child.x.saturating_sub(frame.0))
+                                    .min()
+                                    .unwrap_or(frame.2);
+                                let room = end.saturating_sub(2 * inset);
+                                (inset, frame.3.saturating_sub(line(room)) / 2, room)
+                            })
+                        });
+                }
+                _ => {}
+            }
+            let behind = backdrop(node).map(|fill| Item {
+                id: node.id.child("backdrop"),
+                frame,
+                widget: Widget::Surface(fill),
+                enabled: true,
+                style: Style::default(),
+                semantics: Semantics::default(),
+            });
+            let item = Item {
+                widget,
+                frame,
+                enabled: node.enabled,
+                id: node.id.clone(),
+                style: style_of(node, above),
+                semantics: Semantics::of(node),
+            };
+            behind.into_iter().chain(std::iter::once(item))
+        })
+        .collect()
+}
+
+/// The container instruction the core resolves for `node`.
+fn hint(node: &ResolvedNode) -> tessera_ui::toolkit::layout::ContainerHint {
+    use tessera_ui::toolkit::component::TreeNode;
+    let row = TreeNode::new(node.id.clone(), node.kind)
+        .with_look(node.look)
+        .with_layout(node.layout);
+    tessera_ui::toolkit::layout::container_hints(&row, node.compact, &node.drawn)
+}
+
+/// The inline padding the core gives the row `node`, which its title starts after.
+fn row_inset(node: &ResolvedNode) -> u32 {
+    use tessera_ui::toolkit::layout::Inset;
+    match hint(node).pad {
+        Some(Inset::Drawn { inline, .. }) => inline,
+        Some(Inset::Space(name) | Inset::Start(name)) => IcedTable.spacing(name),
+        Some(Inset::Metric(name)) => IcedTable.metric(name),
+        None => 0,
+    }
+}

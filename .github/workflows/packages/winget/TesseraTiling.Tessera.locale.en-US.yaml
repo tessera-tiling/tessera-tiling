@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+# Template.
+PackageIdentifier: TesseraTiling.Tessera
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Tessera Tiling
+PackageName: Tessera
+PackageUrl: https://github.com/tessera-tiling/tessera-tiling
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/tessera-tiling/tessera-tiling/blob/main/LICENSE
+ShortDescription: Tiling application that arranges windows through the system's window manager.
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

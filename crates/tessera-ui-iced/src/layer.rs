@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The layer-shell host of the HUD card on wlr-layer-shell compositors (placement `Surface`).
+//!
+//! A second engine next to [`crate::shell`]: `iced_layershell`'s daemon is not `iced::daemon`,
+//! and a layer surface places itself by anchor and size, never by an absolute origin. The
+//! card therefore lives inside one output-sized, click-through overlay that never asks for
+//! the keyboard, and sits at the spot the core fits it (`hud_draw::card_geometry` on the
+//! overlay's own size), so the geometry stays the core's. The timers, the wakes and the
+//! command queue are the shell's [`Shared`].
+// The `to_layer_message` macro also writes popup/menu helpers this host does not call.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use iced::widget::{container, responsive, text};
+use iced::{Color, Element, Length, Padding, Subscription, Task, time, window};
+use iced_layershell::build_pattern::daemon;
+use iced_layershell::reexport::{
+    Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
+};
+use iced_layershell::settings::{LayerShellSettings, Settings, StartMode};
+use iced_layershell::to_layer_message;
+
+use tessera_core::geometry::Rect;
+
+use crate::hud_draw;
+use crate::shell::{HudCommand, HudView, Queued, Shared, TICK};
+
+/// The layer-shell namespace compositors list the overlay under.
+const NAMESPACE: &str = "tessera-hud";
+
+#[to_layer_message(multi)]
+#[derive(Clone, Debug)]
+enum Message {
+    Tick,
+}
+
+/// One HUD card on screen.
+struct Slot {
+    view: HudView,
+    window: window::Id,
+    shown: Instant,
+    deadline: Option<Instant>,
+}
+
+#[derive(Default)]
+struct State {
+    slots: HashMap<u64, Slot>,
+    windows: HashMap<window::Id, u64>,
+}
+
+/// Runs the layer-shell daemon until [`Shared::request_quit`], then returns `0`.
+pub(crate) fn run(shared: Arc<Shared>) -> u8 {
+    let update_shared = Arc::clone(&shared);
+    let result = daemon(
+        State::default,
+        NAMESPACE,
+        move |state: &mut State, message: Message| update(state, message, &update_shared),
+        view,
+    )
+    .subscription(|_state: &State| -> Subscription<Message> {
+        time::every(TICK).map(|_| Message::Tick)
+    })
+    .style(|_state: &State, _theme: &iced::Theme| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: Color::WHITE,
+    })
+    .settings(Settings {
+        layer_settings: LayerShellSettings {
+            // No surface until the first card: a daemon with nothing to show maps nothing.
+            start_mode: StartMode::Background,
+            ..LayerShellSettings::default()
+        },
+        default_font: crate::surface_draw::FONT,
+        ..Settings::default()
+    })
+    .run();
+    u8::from(result.is_err())
+}
+
+/// The overlay a card opens: the whole focused output, above everything, click-through and
+/// never asking for the keyboard, so the focused window keeps both focus and clicks.
+fn overlay_settings() -> NewLayerShellSettings {
+    NewLayerShellSettings {
+        size: Some((0, 0)),
+        layer: Layer::Overlay,
+        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+        exclusive_zone: Some(-1),
+        margin: None,
+        keyboard_interactivity: KeyboardInteractivity::None,
+        output_option: OutputOption::Active,
+        events_transparent: true,
+        namespace: Some(NAMESPACE.to_string()),
+    }
+}
+
+fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if !matches!(message, Message::Tick) {
+        return Task::none();
+    }
+    let mut batch = shared.take_queue();
+    shared.tick();
+    batch.append(&mut shared.take_queue());
+    let mut tasks = Vec::new();
+    for queued in batch {
+        match queued {
+            Queued::Quit => tasks.push(iced::exit()),
+            Queued::Cmd(command) => tasks.extend(apply(state, command)),
+            // The layer-shell daemon hosts the HUD only: a window needs the preferences process
+            // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
+            Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
+            // No pane window here, so no adapter queues an action.
+            Queued::Action(..) => {}
+        }
+    }
+    let now = Instant::now();
+    let expired: Vec<u64> = state
+        .slots
+        .iter()
+        .filter(|(_, slot)| slot.deadline.is_some_and(|deadline| deadline <= now))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in expired {
+        tasks.extend(apply(state, HudCommand::Destroy(id)));
+    }
+    Task::batch(tasks)
+}
+
+fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
+    match command {
+        HudCommand::Show(id, view) => {
+            let now = Instant::now();
+            if let Some(slot) = state.slots.get_mut(&id) {
+                slot.view = *view;
+                slot.shown = now;
+                return None;
+            }
+            let (window, task) = Message::layershell_open(overlay_settings());
+            state.windows.insert(window, id);
+            state.slots.insert(
+                id,
+                Slot {
+                    view: *view,
+                    window,
+                    shown: now,
+                    deadline: None,
+                },
+            );
+            Some(task)
+        }
+        HudCommand::Destroy(id) => {
+            let slot = state.slots.remove(&id)?;
+            state.windows.remove(&slot.window);
+            Some(Task::done(Message::RemoveWindow(slot.window)))
+        }
+        HudCommand::SetTimeout(id, timeout) => {
+            state.slots.get_mut(&id)?.deadline = Some(Instant::now() + timeout);
+            None
+        }
+        // The layer surface places itself on its output; the core gives `Surface` no origin.
+        HudCommand::PlaceWithin(..) => None,
+    }
+}
+
+fn view(state: &State, window: window::Id) -> Element<'_, Message> {
+    let Some(slot) = state
+        .windows
+        .get(&window)
+        .and_then(|id| state.slots.get(id))
+    else {
+        return text("").into();
+    };
+    let card = slot.view.clone();
+    let age = slot.shown.elapsed();
+    responsive(move |size| card_in(&card, age, size)).into()
+}
+
+/// The card at its place inside an overlay of `size`, or nothing when the core says it does
+/// not fit.
+fn card_in(card: &HudView, age: Duration, size: iced::Size) -> Element<'static, Message> {
+    let fitted = Rect::new(0, 0, size.width as u32, size.height as u32)
+        .and_then(|work| hud_draw::card_geometry(card, work));
+    let Some(rect) = fitted else {
+        return text("").into();
+    };
+    let placed = container(hud_draw::card_element(card, age))
+        .width(rect.width() as f32)
+        .height(rect.height() as f32);
+    container(placed)
+        .padding(Padding {
+            top: rect.y().max(0) as f32,
+            left: rect.x().max(0) as f32,
+            ..Padding::ZERO
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}
+
+/// What the daemon reports for a window command it cannot host.
+fn refused_pane(command: &crate::shell::PaneCommand) -> String {
+    let what = match command {
+        crate::shell::PaneCommand::Show { .. } => "show a window",
+        crate::shell::PaneCommand::Close(_) | crate::shell::PaneCommand::CloseAll => {
+            "close a window"
+        }
+        crate::shell::PaneCommand::Copy(_) => "copy to the clipboard",
+    };
+    format!(
+        "tessera-ui-iced: the layer-shell daemon cannot {what}; preferences need their own process"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The card never takes the keyboard or a click: the focused window keeps both.
+    #[test]
+    fn overlay_is_click_through_and_never_takes_the_keyboard() {
+        let settings = overlay_settings();
+        assert!(
+            settings.events_transparent,
+            "a click reaches the window below"
+        );
+        assert!(
+            matches!(settings.keyboard_interactivity, KeyboardInteractivity::None),
+            "the focused window keeps the keyboard"
+        );
+        assert!(
+            matches!(settings.layer, Layer::Overlay),
+            "the card floats above the windows it announces"
+        );
+    }
+
+    /// A card shows once per slot: a second show reuses the surface, and a destroy drops it.
+    #[test]
+    fn show_opens_one_surface_per_card_and_destroy_closes_it() {
+        let view = HudView {
+            title: "Layout one".to_string(),
+            detail: None,
+            thumbnail: None,
+            card: tessera_ui::hud::HUD_CARD,
+        };
+        let mut state = State::default();
+        assert!(apply(&mut state, HudCommand::Show(7, Box::new(view.clone()))).is_some());
+        assert!(
+            apply(&mut state, HudCommand::Show(7, Box::new(view))).is_none(),
+            "the second show draws on the surface already open"
+        );
+        assert_eq!(state.slots.len(), 1);
+        assert!(apply(&mut state, HudCommand::Destroy(7)).is_some());
+        assert!(state.slots.is_empty() && state.windows.is_empty());
+    }
+
+    /// A window command is reported, never dropped without a word.
+    #[test]
+    fn a_window_command_is_reported_as_refused() {
+        let message = refused_pane(&crate::shell::PaneCommand::Show {
+            key: 1,
+            parent: None,
+            size: (1, 1),
+            dark: false,
+            items: Vec::new(),
+        });
+        assert!(message.contains("cannot show a window"), "{message}");
+    }
+}

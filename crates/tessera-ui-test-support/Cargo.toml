@@ -1,0 +1,45 @@
+[package]
+name = "tessera-ui-test-support"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pretty_assertions.workspace = true
+strum.workspace = true
+serde_json.workspace = true
+tessera-backend-test-support.workspace = true
+tessera-core.workspace = true
+tessera-i18n.workspace = true
+tessera-settings.workspace = true
+tessera-ui.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+  "NSAccessibility",
+  "NSAccessibilityProtocols",
+  "NSBitmapImageRep",
+  "NSButton",
+  "NSCell",
+  "NSControl",
+  "NSGraphics",
+  "NSGraphicsContext",
+  "NSImage",
+  "NSImageRep",
+  "NSMenu",
+  "NSResponder",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSView",
+  "NSWindow",
+] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
+
+[lints]
+workspace = true

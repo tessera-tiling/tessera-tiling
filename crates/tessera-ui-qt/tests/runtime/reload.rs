@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `tessera service reload` on the Qt provider: the composition root runs
+//! `PREFERENCES_RELOADED_ACTION` after an applied reload, and an open preferences window must
+//! show the configuration it now holds, on the page it was on, without coming forward. With no
+//! window open the action opens none, and a closed (hidden) window stays closed. A reload that
+//! also switches the language rebuilds once.
+
+use crate::support;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use tessera_core::layout::LayoutId;
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::preferences::navigation::preferences_page_action;
+use tessera_ui::preferences::{OpenWindowRow, OpenWindows, WindowPlacement, WorkspaceLayoutRow};
+use tessera_ui::view_model::UiModel;
+use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, PreferencesModel, SectionId};
+use tessera_ui_qt::QtRuntime;
+use tessera_ui_qt::platform::{bridge, shim};
+
+/// What the application holds now: the snapshot the window is built from.
+type Held = Rc<RefCell<PreferencesModel>>;
+
+thread_local! {
+    static HELD: Held = Rc::new(RefCell::new(UiModel::for_locale("en").preferences));
+    /// The windows the session lists now, on the first workspace.
+    static WINDOWS: RefCell<Vec<OpenWindowRow>> = const { RefCell::new(Vec::new()) };
+    /// The one runtime of the process, preferences configured as the composition root does.
+    static RUNTIME: Option<QtRuntime> = QtRuntime::new("en", SchemeChoice::System)
+        .ok()
+        .inspect(|runtime| {
+            let held = HELD.with(Rc::clone);
+            let model = held.borrow().clone();
+            runtime.configure_preferences(
+                model,
+                Rc::new(move || held.borrow().clone()),
+                Rc::new(|| OpenWindows::Listed(WINDOWS.with(|windows| windows.borrow().clone()))),
+                None,
+                Rc::new(|_| Ok(())),
+            );
+        });
+}
+
+/// Whether Qt could not start (no display, no platform plugin): then nothing here can run.
+pub fn qt_failed() -> bool {
+    RUNTIME.with(Option::is_none)
+}
+
+/// Runs `f` on the one runtime of the process, shared with the tray tests.
+pub fn with_runtime<T>(f: impl FnOnce(&QtRuntime) -> T) -> T {
+    RUNTIME.with(|runtime| {
+        f(runtime
+            .as_ref()
+            .expect("Qt started on the offscreen platform"))
+    })
+}
+
+/// How many times the runtime opened or rebuilt the window over a fresh snapshot
+/// (`bridge::open_window`); snapshots alone do not count: a look is not a rebuild.
+fn rebuilds() -> usize {
+    bridge::window_opens()
+}
+
+fn reload() {
+    with_runtime(|runtime| runtime.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION));
+    support::settle();
+}
+
+pub fn position_of(section: SectionId) -> i32 {
+    let app = bridge::app().expect("the runtime built a window");
+    let position = app
+        .sections()
+        .iter()
+        .position(|shown| *shown == section)
+        .unwrap_or_else(|| panic!("no {section:?} page"));
+    i32::try_from(position).expect("a small index")
+}
+
+/// The object name of the focus-follows-mouse switch, on the Mouse page the window shows: the
+/// settings panel names each row by the control the tree declares for it.
+fn switch_name() -> String {
+    const ANCHOR: &str = "general.focus-follows-mouse";
+    let control = ANCHOR;
+    format!("settings-row-{control}")
+}
+
+/// Opens the window on its Mouse page (or shows it again there), as the tray's action does.
+pub fn open_on_mouse() -> shim::Root {
+    open_on(SectionId::Mouse)
+}
+
+/// Opens the window on `section` (or shows it again there), as the tray's action does.
+pub fn open_on(section: SectionId) -> shim::Root {
+    with_runtime(|runtime| runtime.activate_action(&preferences_page_action(section)));
+    support::settle();
+    let window = with_runtime(QtRuntime::preferences_window).expect("the page action opened");
+    assert_eq!(
+        window.text_of("preferences", "visible").as_deref(),
+        Some("true"),
+        "the page action did not show the window"
+    );
+    window
+}
+
+/// Closes `window` as the reader does: it is only hidden.
+fn close(window: shim::Root) {
+    assert!(window.invoke("close"), "the window has no close()");
+    support::settle();
+    assert_eq!(
+        window.text_of("preferences", "visible").as_deref(),
+        Some("false"),
+        "the window did not close"
+    );
+}
+
+/// A tiled window on the first workspace.
+fn firefox() -> OpenWindowRow {
+    OpenWindowRow {
+        identity: Default::default(),
+        app_name: None,
+        size: None,
+        app: "Firefox".to_owned(),
+        instance: "firefox".to_owned(),
+        title: Some("Docs".to_owned()),
+        placement: Some(WindowPlacement {
+            output: None,
+            state: tessera_ui::preferences::PlacementState::Tiled,
+            ..WindowPlacement::new(tessera_core::layout::WindowId::new(1), 0)
+        }),
+        workspace: Some(0),
+    }
+}
+
+crate::support::qt_tests! {
+    /// With no window shown (none built yet, or one closed), a reload is answered and shows none.
+    fn a_reload_is_answered_and_opens_no_window_by_itself() {
+        with_runtime(|runtime| {
+            assert!(runtime.has_action(tessera_ui::PREFERENCES_RELOADED_ACTION));
+            assert!(
+                runtime.preferences_window().is_none(),
+                "the window exists before anybody asked for it"
+            );
+        });
+        reload();
+        with_runtime(|runtime| {
+            assert!(
+                runtime.take_failures().is_empty(),
+                "no window was asked for"
+            );
+            assert!(
+                runtime.preferences_window().is_none(),
+                "a reload opened a window"
+            );
+        });
+    }
+
+    fn a_reload_shows_the_reloaded_value_on_the_page_the_window_is_on() {
+        let window = open_on_mouse();
+        let name = switch_name();
+        let shown = || {
+            support::wait_for("the switch", || window.text_of(&name, "checked"))
+                .parse::<bool>()
+                .expect("a boolean")
+        };
+        let before = shown();
+
+        HELD.with(|held| held.borrow_mut().mouse.focus_follows_mouse = !before);
+        reload();
+
+        assert_eq!(shown(), !before, "the open page still shows the old value");
+        assert_eq!(
+            with_runtime(QtRuntime::preferences_window),
+            Some(window),
+            "a reload replaced the window"
+        );
+        assert_eq!(
+            window
+                .text_of("preferences", "section")
+                .and_then(|text| text.parse().ok()),
+            Some(position_of(SectionId::Mouse)),
+            "a reload moved the window off its page"
+        );
+    }
+
+    fn a_reload_that_switches_the_language_rebuilds_once() {
+        open_on_mouse();
+        let before = rebuilds();
+        reload();
+        assert_eq!(
+            rebuilds() - before,
+            1,
+            "a reload alone rebuilds the window once"
+        );
+
+        let before = rebuilds();
+        with_runtime(|runtime| runtime.set_language("pt-BR"));
+        reload();
+        assert_eq!(
+            rebuilds() - before,
+            1,
+            "the switch and the reload rebuilt the window more than once"
+        );
+        with_runtime(|runtime| runtime.set_language("en"));
+        support::settle();
+    }
+
+    /// A window the reader closed is only hidden. A reload (also run on a monitor hotplug)
+    /// leaves it alone, as GTK does: it is neither rebuilt, shown nor presented, and it stays
+    /// the one window of the process. Opening it again shows the configuration held by then,
+    /// and an open one still follows a reload.
+    fn a_reload_leaves_a_closed_window_closed_and_reopening_shows_the_held_value() {
+        let window = open_on_mouse();
+        let name = switch_name();
+        let shown = || {
+            support::wait_for("the switch", || window.text_of(&name, "checked"))
+                .parse::<bool>()
+                .expect("a boolean")
+        };
+        let visible = || window.text_of("preferences", "visible");
+        let before = shown();
+        close(window);
+
+        HELD.with(|held| held.borrow_mut().mouse.focus_follows_mouse = !before);
+        let taken = rebuilds();
+        reload();
+        assert_eq!(rebuilds(), taken, "a reload rebuilt a closed window");
+        with_runtime(|runtime| {
+            assert!(
+                runtime.take_failures().is_empty(),
+                "a reload of a closed window failed"
+            );
+            assert_eq!(
+                runtime.preferences_window(),
+                Some(window),
+                "a reload replaced the closed window"
+            );
+        });
+        assert_eq!(
+            visible().as_deref(),
+            Some("false"),
+            "a reload showed the closed window"
+        );
+
+        assert_eq!(open_on_mouse(), window, "reopening built a second window");
+        assert_eq!(shown(), !before, "the reopened window shows a stale value");
+
+        HELD.with(|held| held.borrow_mut().mouse.focus_follows_mouse = before);
+        let taken = rebuilds();
+        reload();
+        assert!(rebuilds() > taken, "a reload rebuilt no open window");
+        assert_eq!(shown(), before, "the open window missed the reload");
+    }
+
+    /// A window that opened or closed on its own (`SESSION_CHANGED_ACTION`, sent by the poller):
+    /// the open areas page lists the windows now; no new window state is built and the search
+    /// the reader typed stays (only a reload reloads the whole window).
+    fn a_session_change_lists_the_windows_now_on_the_open_areas_page() {
+        assert!(
+            with_runtime(|runtime| runtime.has_action(tessera_ui::SESSION_CHANGED_ACTION)),
+            "the provider does not answer SESSION_CHANGED_ACTION"
+        );
+        HELD.with(|held| {
+            held.borrow_mut().workspace_layout_rows = (0..2)
+                .map(|workspace| WorkspaceLayoutRow {
+                    workspace,
+                    name: format!("Workspace {}", workspace + 1),
+                    layout: LayoutId::Tall,
+                })
+                .collect();
+        });
+        WINDOWS.with(|windows| windows.borrow_mut().clear());
+        with_runtime(|runtime| {
+            runtime.activate_action(&preferences_page_action(SectionId::Session));
+        });
+        support::settle();
+        let window = with_runtime(QtRuntime::preferences_window).expect("the page action opened");
+        // The windows the page lists: the rows of its tree keyed by a window id.
+        fn windows_of(node: &serde_json::Value, found: &mut Vec<u64>) {
+            if node["name"] == "row"
+                && let Some(id) = node["key"].as_str().and_then(|key| key.parse().ok())
+            {
+                found.push(id);
+            }
+            for child in node["children"].as_array().into_iter().flatten() {
+                windows_of(child, found);
+            }
+        }
+        let listed = || -> Option<Vec<u64>> {
+            let data = window.text_of("areas-controller", "data")?;
+            let data: serde_json::Value = serde_json::from_str(&data).ok()?;
+            let mut found = Vec::new();
+            windows_of(data.get("tree").filter(|tree| tree.is_object())?, &mut found);
+            Some(found)
+        };
+        assert_eq!(
+            support::wait_for("the areas page", listed),
+            Vec::<u64>::new()
+        );
+
+        WINDOWS.with(|windows| windows.borrow_mut().push(firefox()));
+        assert!(window.set_text("search", "text", "mouse"));
+        support::settle();
+        let taken = rebuilds();
+        with_runtime(|runtime| runtime.activate_action(tessera_ui::SESSION_CHANGED_ACTION));
+        support::settle();
+
+        assert!(
+            support::until(|| listed() == Some(vec![1])),
+            "the open areas page did not list the window that opened: {:?}",
+            listed()
+        );
+        assert_eq!(
+            window.text_of("search", "text").as_deref(),
+            Some("mouse"),
+            "a session change cleared the search the reader typed"
+        );
+        assert_eq!(rebuilds(), taken, "a session change rebuilt the window");
+    }
+
+    fn a_scheme_change_forces_the_appearance_the_choice_names() {
+        use tessera_ui::color_scheme::SchemeChoice;
+        let window = open_on_mouse();
+        let initial_dark = window.text_of("preferences", "dark");
+
+        tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
+        support::settle();
+        tessera_ui::plugin::notify_scheme(SchemeChoice::Dark);
+        support::settle();
+        assert_eq!(
+            window.text_of("preferences", "dark").as_deref(),
+            Some("true"),
+            "forced dark did not draw dark"
+        );
+        tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
+        support::settle();
+        assert_eq!(
+            window.text_of("preferences", "dark").as_deref(),
+            Some("false"),
+            "forced light did not draw light"
+        );
+        tessera_ui::plugin::notify_scheme(SchemeChoice::System);
+        support::settle();
+        assert_eq!(
+            window.text_of("preferences", "dark"),
+            initial_dark,
+            "System did not put the live theme back"
+        );
+        // The scheme file Kirigami reads must name every set an accent-painted widget draws
+        // from: a set it leaves out falls back to the Breeze defaults (teal highlight, light
+        // cards under forced dark).
+        // A file an earlier run left in the shared temp folder proves nothing about this one.
+        let since = std::time::SystemTime::now();
+        // The accent in force is the request made legible in the scheme the live theme shows
+        // (moved toward white under a dark one), so the file keys on that shade, not the request.
+        let (red, green, blue) = shim::window_text();
+        let ink = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
+        let dark = tessera_ui::color_scheme::EffectiveScheme::from_foreground_rgb(ink)
+            == tessera_ui::color_scheme::EffectiveScheme::Dark;
+        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
+        let [ar, ag, ab] =
+            tessera_ui::accent::accent_in_force(dark).expect("the user accent is in force");
+        support::settle();
+        shim::set_window_background((0x10, 0x20, 0x30));
+        support::settle();
+        let published = published_scheme("102030", &format!("{ar:02x}{ag:02x}{ab:02x}"), since);
+        assert!(
+            published.contains("[Colors:Window]\nBackgroundNormal=16,32,48\n"),
+            "the window set went missing from {published}"
+        );
+        assert!(
+            published.contains("[Colors:View]\nBackgroundNormal=16,32,48\n"),
+            "the set a card segment draws from went missing from {published}"
+        );
+        assert!(published.contains("[Colors:Button]\n"), "{published}");
+        assert!(
+            published.contains(&format!("[Colors:Selection]\nBackgroundNormal={ar},{ag},{ab}\n")),
+            "chosen lines fell back to the theme default instead of the accent in force: {published}"
+        );
+        // An accent change republishes: the old name would keep KSharedConfig's cached parse.
+        // Over a dark face the accent in force is the drawn shade of the request, and the file
+        // name keys on that.
+        tessera_ui::plugin::notify_accent(Some([0x1d, 0x9e, 0x04]));
+        support::settle();
+        let (hr, hg, hb) = shim::highlight();
+        let published = published_scheme("102030", &format!("{hr:02x}{hg:02x}{hb:02x}"), since);
+        assert!(
+            published.contains(&format!("[Colors:Selection]\nBackgroundNormal={hr},{hg},{hb}\n")),
+            "an accent refresh left the scheme file behind: {published}"
+        );
+        tessera_ui::plugin::notify_accent(None);
+        tessera_ui::plugin::notify_scheme(SchemeChoice::System);
+        support::settle();
+        close(window);
+    }
+}
+
+/// The scheme file the runtime published for window face `face` and accent `highlight`
+/// (hex digits without `#`): the file named in `KDE_COLOR_SCHEME_PATH` for those roles, written
+/// at or after `since`.
+fn published_scheme(face: &str, highlight: &str, since: std::time::SystemTime) -> String {
+    let prefix = format!("tessera-scheme-{face}-");
+    let keys = format!("-{highlight}-");
+    let mut newest: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
+    for entry in std::fs::read_dir(std::env::temp_dir()).expect("temp dir") {
+        let entry = entry.expect("temp entry");
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(&prefix) && name.contains(&keys) {
+            let modified = entry
+                .metadata()
+                .expect("scheme metadata")
+                .modified()
+                .expect("scheme mtime");
+            if modified >= since && newest.as_ref().map_or(true, |(mtime, _)| modified > *mtime) {
+                newest = Some((modified, entry.path()));
+            }
+        }
+    }
+    let path = newest
+        .unwrap_or_else(|| {
+            let names: Vec<String> = std::fs::read_dir(std::env::temp_dir())
+                .expect("temp dir")
+                .map(|e| e.expect("temp entry").file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("tessera-scheme-"))
+                .collect();
+            panic!("no scheme file was published for face {face} and accent {highlight}; temp has {names:?}")
+        })
+        .1;
+    std::fs::read_to_string(path).expect("published scheme")
+}

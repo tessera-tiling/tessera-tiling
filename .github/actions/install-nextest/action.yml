@@ -1,0 +1,14 @@
+name: Install the pinned cargo-nextest
+description: Installs the cargo-nextest version pinned in mise.toml. Run it after setup-rust, so the cargo cache keeps the binary.
+
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-nextest
+      shell: bash
+      # mise.toml is the only place the version lives.
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/^"cargo:cargo-nextest" *= *"\(.*\)"/\1/p' mise.toml)
+        [ -n "$version" ] || { echo "no cargo-nextest pin in mise.toml" >&2; exit 1; }
+        cargo install --locked --version "$version" cargo-nextest

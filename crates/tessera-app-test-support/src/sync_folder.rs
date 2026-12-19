@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! An in-memory sync folder: every machine's files in one map, keyed by machine
+//! id and relative path.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use tessera_core::sync::folder::{
+    MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, is_folder_path,
+};
+
+/// A sync folder in memory, seen by machine `own`.
+#[derive(Debug)]
+pub struct FakeSyncFolder {
+    own: String,
+    files: Mutex<BTreeMap<(String, String), Vec<u8>>>,
+}
+
+impl FakeSyncFolder {
+    /// An empty folder seen by machine `own`.
+    pub fn new(own: &str) -> Self {
+        Self {
+            own: own.to_owned(),
+            files: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Places file `path` of `machine`, as that machine would publish it.
+    pub fn put(&self, machine: &str, path: &str, bytes: &[u8]) {
+        self.lock()
+            .insert((machine.to_owned(), path.to_owned()), bytes.to_vec());
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<(String, String), Vec<u8>>> {
+        self.files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl SyncFolder for FakeSyncFolder {
+    fn machines(&self) -> Result<Vec<String>, SyncFolderError> {
+        let mut machines: Vec<String> = self.lock().keys().map(|(id, _)| id.clone()).collect();
+        machines.dedup();
+        Ok(machines)
+    }
+
+    fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
+        if !is_folder_path(path) {
+            return Err(SyncFolderError::UnsafePath(path.to_owned()));
+        }
+        Ok(self
+            .lock()
+            .get(&(machine.to_owned(), path.to_owned()))
+            .cloned())
+    }
+
+    fn publish(
+        &self,
+        files: &BTreeMap<String, Vec<u8>>,
+        manifest: &[u8],
+    ) -> Result<(), SyncFolderError> {
+        check_paths(files.keys())?;
+        for (path, bytes) in files {
+            self.put(&self.own, path, bytes);
+        }
+        self.put(&self.own, MANIFEST_FILE, manifest);
+        Ok(())
+    }
+
+    fn clean_stale(&self) -> Result<(), SyncFolderError> {
+        Ok(())
+    }
+}

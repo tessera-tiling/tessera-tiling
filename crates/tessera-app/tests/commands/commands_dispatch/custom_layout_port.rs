@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the session does with the custom-layout engine behind its port: the
+//! core build has none, an installed one is offered, gated and polled.
+
+use tessera_app::wiring::Clock;
+use tessera_app_test_support::FakeCustomLayouts;
+use tessera_core::timing::POLL_INTERVAL;
+
+use super::*;
+
+/// A Pro session whose engine `layouts` offers `spiral`.
+fn session_with(layouts: FakeCustomLayouts) -> Fixture {
+    let mut fx = fixture(CONFIG);
+    fx.session.install_custom_layouts(Box::new(layouts));
+    fx.session.with_feature_access(pro());
+    fx
+}
+
+#[test]
+fn the_core_build_offers_no_custom_layout_and_refuses_selecting_one() {
+    let mut fx = fixture(CONFIG);
+    fx.session.with_feature_access(pro());
+
+    assert!(fx.session.available_custom_layouts().is_empty());
+    assert!(
+        tessera_app::wiring::tray_model(&fx.session)
+            .custom_layouts
+            .is_empty()
+    );
+    let error = fx
+        .session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap_err();
+    assert_eq!(error.message_id(), message_ids::COMMAND_UNAVAILABLE);
+    assert!(fx.session.custom_layout().is_none());
+}
+
+#[test]
+fn an_installed_engine_is_offered_in_the_tray_and_selected_with_pro() {
+    let mut fx = session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]));
+
+    let model = tessera_app::wiring::tray_model(&fx.session);
+    assert_eq!(model.custom_layouts, vec!["spiral"]);
+    assert_eq!(model.active_custom_layout, None);
+
+    fx.session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap();
+    assert_eq!(
+        fx.session.custom_layout().map(|layout| layout.key.as_str()),
+        Some("spiral")
+    );
+}
+
+#[test]
+fn without_pro_selecting_a_custom_layout_is_refused() {
+    let mut fx = session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]));
+    fx.session.with_feature_access(free());
+
+    assert!(
+        fx.session
+            .handle(Input::Action("select-custom-spiral".into()))
+            .result
+            .is_err()
+    );
+    assert!(fx.session.custom_layout().is_none());
+}
+
+/// Without a waker nothing announces a finished evaluation: the session
+/// asks for the fixed poll while one runs.
+#[test]
+fn a_running_evaluation_without_a_waker_asks_for_the_fixed_poll() {
+    let mut fx = session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]));
+    let clock = fx.manual_clock();
+    fx.session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.pending_custom_layouts() > 0);
+
+    let deadline = fx.session.next_deadline().expect("a poll deadline");
+    assert!(deadline <= clock.now() + POLL_INTERVAL);
+}
+
+/// With a waker the engine announces each finished evaluation itself: a
+/// running one asks for no poll.
+#[test]
+fn a_running_evaluation_with_a_waker_asks_for_no_poll() {
+    let mut fx = session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]).waking());
+    fx.session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.pending_custom_layouts() > 0);
+
+    assert_eq!(fx.session.next_deadline(), None);
+}

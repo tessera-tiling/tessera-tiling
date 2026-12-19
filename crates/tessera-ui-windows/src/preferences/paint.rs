@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! How the WinUI painter lays out the page parts the core already declares.
+//!
+//! The painter calls these functions. Tests call the same functions on the
+//! trees the pages build, so a host can check the layout without WinUI.
+
+use tessera_ui::toolkit::component::{
+    HeadingLevel, Look, NodeKind, NodeState, TextArg, TextRef, TreeNode,
+};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
+use tessera_ui::toolkit::names::Measure;
+use tessera_ui_tables::windows::Win32Translation;
+
+/// Stroke inset on each edge of a monitor tile, in DIPs.
+pub const MONITOR_BORDER_DIP: f64 = 1.5;
+
+/// One monitor node of the topology: the size the map draws it at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedMonitor {
+    pub id: NodeId,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// One topology selector: its monitor nodes in order, to flow in centred lines inside
+/// `column_width`. The scope line is the footer of the card that holds it. The chips are
+/// these nodes, not a second tab row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonitorPaint {
+    pub column_width: f64,
+    pub nodes: Vec<PlacedMonitor>,
+}
+
+/// The finished string a verbatim text carries, when it has one.
+pub fn verbatim(text: &TextRef) -> Option<&str> {
+    if text.id != "ui-verbatim" {
+        return None;
+    }
+    text.args.iter().find_map(|(name, arg)| match arg {
+        TextArg::Data(value) if *name == "value" => Some(value.as_str()),
+        _ => None,
+    })
+}
+
+/// The topology of `node`, or `None` when the node is not that selector.
+pub fn monitor_paint(node: &TreeNode) -> Option<MonitorPaint> {
+    let topology = node.monitor_topology.as_ref()?;
+    let column_width = f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth));
+    let nodes = topology
+        .monitors
+        .iter()
+        .filter_map(|monitor| {
+            let chip = node.children.iter().find(|child| {
+                child.kind == NodeKind::Chip
+                    && child.id.key("monitor") == Some(monitor.id.to_string().as_str())
+            })?;
+            let (width, height) = monitor.node_size();
+            Some(PlacedMonitor {
+                id: chip.id.clone(),
+                width,
+                height,
+            })
+        })
+        .collect();
+    Some(MonitorPaint {
+        column_width,
+        nodes,
+    })
+}
+
+/// The note under `chip`, when a sibling explains it.
+pub fn description_note<'a>(chip: &TreeNode, siblings: &'a [TreeNode]) -> Option<&'a TreeNode> {
+    if chip.kind != NodeKind::Chip {
+        return None;
+    }
+    let id = chip.described_by.first()?;
+    siblings
+        .iter()
+        .find(|note| note.id == *id && note.kind == NodeKind::Note && note.text.is_some())
+}
+
+/// Whether `node` is the description already drawn under a sibling chip.
+pub fn is_consumed_description(node: &TreeNode, siblings: &[TreeNode]) -> bool {
+    siblings
+        .iter()
+        .any(|chip| description_note(chip, siblings).is_some_and(|note| note.id == node.id))
+}
+
+/// Whether `node` is the title of its page: the level-one heading of the page head. The
+/// window draws no title of its own, so this is the page title the reader sees.
+pub fn is_page_title(node: &TreeNode) -> bool {
+    matches!(node.kind, NodeKind::Info | NodeKind::Note)
+        && node.heading == Some(HeadingLevel::One)
+        && node.text.is_some()
+}
+
+/// Whether `node` is a titled row: a group whose own text is the title its children trail.
+pub fn is_titled_row(node: &TreeNode) -> bool {
+    node.kind == NodeKind::Group
+        && tessera_ui::toolkit::layout::container_hints(node, false, &DrawnValues::DEFAULT).trail
+        && node.text.is_some()
+}
+
+/// Whether `node` lays out along `axis` one shown part and no title of its own. On a horizontal
+/// line a stack would offer that part unbounded width, so text that wraps runs past the page;
+/// the line takes the part alone, in the width the page has.
+pub fn is_lone_part(node: &TreeNode, axis: Axis, compact: bool) -> bool {
+    axis == Axis::Horizontal
+        && node.text.is_none()
+        && node
+            .children
+            .iter()
+            .filter(|child| {
+                shown(child, compact) && !is_consumed_description(child, &node.children)
+            })
+            .count()
+            == 1
+}
+
+/// The index of the first child of the run of buttons that ends the line of `node` laid out
+/// along `axis`, when its layout puts its buttons at the end: that button and every child
+/// after it stand against the end, as the core's solver places them.
+pub fn end_run(node: &TreeNode, axis: Axis) -> Option<usize> {
+    if axis != Axis::Horizontal
+        || tessera_ui::toolkit::layout::container_hints(node, false, &DrawnValues::DEFAULT).buttons
+            != Some(Align::End)
+    {
+        return None;
+    }
+    node.children
+        .iter()
+        .position(|child| child.kind == NodeKind::Button)
+}
+
+/// The border width of a card the page shows as chosen: an area card whose windows the list
+/// shows takes the selected width of `drawn`; any other card has none.
+pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
+    (node.look == Look::AreaCard && node.state == NodeState::Checked(true))
+        .then_some(drawn.areas.selected_border_width)
+}

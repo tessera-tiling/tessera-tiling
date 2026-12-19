@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Text nodes: styled text, headings, page and group titles, links, notes and tags.
+
+use super::*;
+
+impl Painter<'_, '_> {
+    /// The node's text drawn as the core lays it out: the size, weight and ink of its role.
+    pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
+        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let mut block = TextBlock::new()
+            .text(self.text(node))
+            .text_wrapping(TextWrapping::Wrap)
+            .font_size(text_size(node));
+        if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
+            block = block.font_weight(weight);
+        }
+        // A text the core caps (a name, a title) ends in an ellipsis instead of growing its row.
+        if let Some(lines) = self.child_hint(node).lines {
+            block = block
+                .max_lines(i32::from(lines.get()))
+                .text_trimming(TextTrimming::CharacterEllipsis);
+        }
+        if let Some(ink) = self.child_hint(node).ink {
+            let bgr = Win32Translation::role(ink, dark);
+            block = block.foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8));
+        }
+        with_heading_level(block, node)
+    }
+
+    /// A line of heading text: wrapped, `size` pixels high, at `weight`.
+    pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
+        let mut block = TextBlock::new()
+            .text(self.text(node))
+            .text_wrapping(TextWrapping::Wrap)
+            .font_size(f64::from(size));
+        if let Some(weight) = FontWeight::new(weight.css()) {
+            block = block.font_weight(weight);
+        }
+        if let Some(level) = node.heading {
+            block = block.automation_heading_level(automation_heading(level));
+        }
+        with_heading_level(block, node)
+    }
+
+    /// The page title: the title size of `Win32Translation` at the page heading weight.
+    pub(super) fn page_title(&self, node: &TreeNode) -> TextBlock {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        self.heading_text(
+            node,
+            crate::PrefsMetrics::PAGE_TITLE_PX,
+            drawn.page_heading_weight,
+        )
+    }
+
+    /// The title of a group: a body-size line at the group heading weight.
+    pub(super) fn group_heading(&self, node: &TreeNode) -> TextBlock {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        self.heading_text(
+            node,
+            Win32Translation::FONT_PIXELS,
+            drawn.group_heading_weight,
+        )
+    }
+
+    /// A link: its text, and its symbol's glyph after it (the chevron of a link to a page).
+    pub(super) fn link(&self, node: &TreeNode) -> View {
+        let mut parts = vec![KeyedView::new(
+            "text",
+            TextBlock::new().text(self.text(node)),
+        )];
+        if let Some(glyph) = glyph(node.symbol) {
+            parts.push(KeyedView::new("glyph", FontIcon::new().glyph(glyph)));
+        }
+        HyperlinkButton::new()
+            .is_enabled(node.enabled)
+            .on_click(self.unit(&node.id, Edit::Press))
+            .content(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(6.0)
+                    .keyed_children(parts),
+            )
+            .into()
+    }
+
+    pub(super) fn note(&self, node: &TreeNode) -> View {
+        if paint::is_page_title(node) {
+            return self.page_title(node).into();
+        }
+        let mut text = TextBlock::new()
+            .text(self.text(node))
+            .text_wrapping(TextWrapping::Wrap)
+            .font_weight(weight(self.child_hint(node).weight));
+        if node.level == Level::Success {
+            text = text.foreground(role(Role::Success));
+        } else if matches!(node.look, Look::Help) {
+            text = text.foreground(role(Role::SecondaryText));
+        }
+        if let SizeRule::Metric(measure) = self.child_hint(node).size {
+            text = text.width(f64::from(self.table.metric(measure)));
+        }
+        if matches!(
+            child_hints(
+                node,
+                false,
+                &self.table,
+                &DrawnValues::for_design(Design::Windows)
+            )
+            .text_align,
+            Align::Center
+        ) {
+            text = text.text_alignment(TextAlignment::Center);
+        }
+        if let Some(level) = node.heading {
+            text = text.automation_heading_level(automation_heading(level));
+        }
+        let text: View = with_heading_level(text, node).into();
+        // A help line under a radio stands in line with the radio's label.
+        let text: View = match self.child_hint(node).note_inset {
+            Some(inset) => Border::new()
+                .margin(Thickness::new(f64::from(inset), 0.0, 0.0, 0.0))
+                .content(text)
+                .into(),
+            None => text,
+        };
+        // A status the core tells the reader (a retry answer, a refused write) rides a
+        // live region: a TextBlock carries no automation peers of its own, so the spoken
+        // name and the live setting sit on the wrapping Border instead.
+        let Some(live) = node.live else {
+            return text;
+        };
+        let setting = match live {
+            Live::Polite => AutomationLiveSetting::Polite,
+            Live::Assertive => AutomationLiveSetting::Assertive,
+        };
+        Border::new()
+            .automation_name(self.spoken(node))
+            .automation_live_setting(setting)
+            .content(text)
+            .into()
+    }
+
+    /// A tag, the mark of the current card or the pill that names what a rule does: an
+    /// outlined pill, or for `.fx` the tinted pill the prototype fills.
+    pub(super) fn tag(&self, node: &TreeNode) -> View {
+        let paint = tag_paint(node.look, is_dark());
+        let values = &paint.values;
+        let frame = Border::new()
+            .border_thickness(Thickness::uniform(f64::from(paint.border_width)))
+            .border_brush(paint.outline)
+            .corner_radius(f64::from(values.radius))
+            .padding(Thickness::new(
+                f64::from(values.padding_inline),
+                f64::from(values.padding_block),
+                f64::from(values.padding_inline),
+                f64::from(values.padding_block),
+            ))
+            .horizontal_alignment(HorizontalAlignment::Left);
+        let frame = match paint.fill {
+            Some(fill) => frame.background(fill),
+            None => frame,
+        };
+        frame
+            .content(
+                TextBlock::new()
+                    .text(self.text(node))
+                    .font_size(14.0 * f64::from(values.text_percent) / 100.0)
+                    .font_weight(weight(values.text_weight))
+                    .foreground(paint.ink),
+            )
+            .into()
+    }
+
+    /// A key the core names, drawn as the shortcut recorder draws its key caps.
+    pub(super) fn keycap(&self, node: &TreeNode) -> View {
+        let (padding, radius, border) =
+            keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
+        let label = TextBlock::new().text(self.text(node));
+        let label = if self.expose_ids {
+            label.automation_id(format!("{}#keycap", node.id))
+        } else {
+            label
+        };
+        Border::new()
+            .padding(padding)
+            .corner_radius(radius)
+            .border_thickness(border)
+            .border_brush(ThemeBrush::CardStroke)
+            .background(ThemeBrush::CardBackground)
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .vertical_alignment(VerticalAlignment::Center)
+            .content(label)
+            .into()
+    }
+}
+
+/// The padding, corner radius and border of a key cap: the border is thicker at the bottom.
+pub(super) fn keycap_frame(keycap: KeycapValues) -> (Thickness, f64, Thickness) {
+    let border = f64::from(keycap.shape.border_width);
+    (
+        Thickness::xy(
+            f64::from(keycap.shape.padding_inline),
+            f64::from(keycap.shape.padding_block),
+        ),
+        f64::from(keycap.shape.radius),
+        Thickness::new(
+            border,
+            border,
+            border,
+            f64::from(keycap.bottom_border_width),
+        ),
+    )
+}

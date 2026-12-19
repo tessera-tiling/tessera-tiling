@@ -1,0 +1,31 @@
+AppImage runtime notice (LGPL-2.1 and others)
+
+The first bytes of an AppImage file are the AppImage "type 2" runtime. It is not Tessera
+code. It mounts the compressed Tessera payload (a plain SquashFS image) and starts AppRun.
+The runtime is statically linked from these components (as its own LICENSE states):
+
+  - musl libc           MIT          https://git.musl-libc.org/cgit/musl/tree/COPYRIGHT
+  - libfuse             LGPL-2.1     https://github.com/libfuse/libfuse  (text: LGPL-2.1.txt beside this file)
+  - squashfuse          BSD-2-Clause https://github.com/vasi/squashfuse
+  - zstd                BSD-3-Clause https://github.com/facebook/zstd
+  - zlib                Zlib         https://zlib.net/zlib_license.html
+  - mimalloc            MIT          https://github.com/microsoft/mimalloc
+  - the runtime itself  MIT          https://github.com/AppImage/type2-runtime
+
+Source code. The complete corresponding source of the runtime and of the libraries above is
+published at the addresses listed. The exact runtime commit of this file is printed by
+`./Tessera.AppImage --appimage-version`; the libfuse and squashfuse versions are those named
+in the runtime repository's build scripts at that commit. Tessera made no change to any of
+them: the AppImage is built with the `appimagetool` release pinned in the project's release
+workflow, which embeds an unmodified runtime.
+
+Replacing the runtime. You may swap the LGPL-covered library for your own version. Tessera
+does not sign or checksum the runtime or restrict that. To do it:
+
+  1. ./Tessera.AppImage --appimage-extract        (writes ./squashfs-root with the Tessera files)
+  2. build your runtime from https://github.com/AppImage/type2-runtime with your libfuse
+  3. appimagetool --runtime-file <your-runtime> squashfs-root Tessera.AppImage
+
+Tessera itself (usr/bin/tessera and the provider plugins) does not link libfuse; it never
+reads the runtime. Its own license is in LICENSE, and the other third-party licenses are in
+THIRD_PARTY_LICENSES.txt, both in this directory.

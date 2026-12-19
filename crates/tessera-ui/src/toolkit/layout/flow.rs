@@ -1,0 +1,401 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Page flow: cards, dividers, the board space and the frames of flowed cards.
+
+use super::*;
+
+/// Whether a node of `look` is a group drawn on the card surface (the test of the rules,
+/// `.tester`): it is a card to the eye, though no press is its own.
+pub const fn draws_card(look: Look) -> bool {
+    matches!(look, Look::Tester)
+}
+
+/// The margin between a card, a group drawn on the card surface ([`draws_card`]) or a banner
+/// and the room its container gives it (the `margin` of [`DrawnValues::card`] and of [`DrawnValues::banner`]):
+/// outside the frame, on every side. None for any other node.
+pub const fn margin_of(node: &TreeNode, drawn: &DrawnValues) -> u32 {
+    match node.kind {
+        _ if node.layout.flush => 0,
+        // `.empty` is a block of the list, not a card inside it: it spans the list.
+        NodeKind::Card if matches!(node.look, Look::EmptyList) => 0,
+        NodeKind::Card => drawn.card.margin,
+        NodeKind::Banner => drawn.banner.margin,
+        _ if draws_card(node.look) => drawn.card.margin,
+        _ => 0,
+    }
+}
+
+/// Whether the last thing `node` holds is a bare card or list, which keeps no margin under it
+/// (`.list`), not a titled group (`.group { margin-bottom: 22px }`), a note or a banner.
+pub fn ends_in_list(node: &TreeNode) -> bool {
+    match node.children.last() {
+        Some(last) if matches!(last.kind, NodeKind::Card | NodeKind::List) => last.layout.flush,
+        Some(last) if last.kind == NodeKind::Group && last.heading.is_none() => ends_in_list(last),
+        _ => false,
+    }
+}
+
+/// The space a `page` keeps under its last row (`.page { padding-bottom: 90px }`): the tail,
+/// past the margin of the titled group that ends it (`.group { margin-bottom: 22px }`); a bare
+/// list that ends it keeps no margin (`.list`). The wide and the compact form alike.
+pub fn page_foot(page: &TreeNode) -> u32 {
+    let margin = if ends_in_list(page) {
+        0
+    } else {
+        DesignValues::spacing(Spacing::Group)
+    };
+    margin + DesignValues::PAGE_TAIL
+}
+
+/// The space the line above `child` takes ([`LayoutSpec::divider`]): one hairline and the
+/// space under it, where the child is not the first of its parent. The caller only asks for a
+/// child that has one before it. A child whose look keeps the line inside its own box
+/// ([`DrawnValues::look_top`]) takes none here: the box measures it.
+pub fn divider_space(child: &TreeNode, table: &impl TranslationTable, drawn: &DrawnValues) -> u32 {
+    if drawn.look_top(child.look) > 0 {
+        0
+    } else if child.layout.divider && child.look == Look::FormRow && table.row_cards() {
+        table.spacing(Spacing::Tight)
+    } else if child.layout.divider {
+        table.metric(Measure::Hairline)
+            + child
+                .layout
+                .divider_pad
+                .map_or(0, |name| table.spacing(name))
+    } else {
+        0
+    }
+}
+
+/// The space a board of cards keeps: what a library with a native flow of cards sets from it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BoardSpace {
+    /// Between two cards of a line and between two lines, frame to frame: the gap of the board
+    /// and the margin of the card at both its sides.
+    pub between: u32,
+    /// Around the cards, outside their frames: the margin of a card.
+    pub inset: u32,
+}
+
+/// The space the board `node` keeps for its cards, as [`solve`] places them.
+pub fn board_space(
+    node: &TreeNode,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+) -> BoardSpace {
+    let inset = node
+        .children
+        .first()
+        .map_or(0, |child| margin_of(child, drawn));
+    let gap = node.layout.gap.map_or(0, |name| table.spacing(name));
+    BoardSpace {
+        between: gap + 2 * inset,
+        inset,
+    }
+}
+
+/// The width a card takes on a line of a flow that wraps, margin included: what its content
+/// needs (`natural`) and the margin on both sides, never under `least`, never over `room`, the
+/// width of the flow. A library reads the content width from its native card and sets the card
+/// as wide as this less its margin.
+pub const fn slot_width(natural: u32, margin: u32, least: u32, room: u32) -> u32 {
+    let wanted = natural.saturating_add(margin.saturating_mul(2));
+    let wanted = if wanted > least { wanted } else { least };
+    if wanted < room { wanted } else { room }
+}
+
+/// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
+/// width of each child, `lead(index)` the space before the child at `index` when it does not
+/// open a line, and `joined(index)` whether that child keeps with the one before it. A child goes
+/// on the next line when it does not fit, and takes with it the children that keep with it
+/// (the unit of a number goes where the number goes); a run of children that keep together and
+/// are wider than `room` stands alone. [`solve`] breaks its flows with this rule, and a library
+/// that lays a flow out natively calls it and breaks no line of its own.
+pub fn flow_lines(
+    widths: &[u32],
+    room: u32,
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+) -> Vec<Range<usize>> {
+    let mut lines = Vec::new();
+    let (mut start, mut used) = (0, 0);
+    for (index, width) in widths.iter().enumerate() {
+        let before = if index > start { lead(index) } else { 0 };
+        if index > start && used + before + width > room {
+            let mut cut = index;
+            while cut > start && joined(cut) {
+                cut -= 1;
+            }
+            if cut > start {
+                lines.push(start..cut);
+                start = cut;
+                used = widths[cut]
+                    + (cut + 1..=index)
+                        .map(|at| lead(at) + widths[at])
+                        .sum::<u32>();
+                continue;
+            }
+        }
+        used += before + width;
+    }
+    if start < widths.len() {
+        lines.push(start..widths.len());
+    }
+    lines
+}
+
+/// One child of a flow as its node declares it: its kind and the layout it asks for.
+#[derive(Clone, Copy, Debug)]
+pub struct FlowCard {
+    pub kind: NodeKind,
+    pub layout: LayoutSpec,
+}
+
+/// The cards of a flow: the container `hint` that describes it, each card as its node declares
+/// it (in the order of the tree), and the `margin` a card keeps outside its rect on every side.
+#[derive(Clone, Copy, Debug)]
+pub struct FlowCards<'a> {
+    pub hint: ContainerHint,
+    pub cards: &'a [FlowCard],
+    pub margin: u32,
+    /// Uniform columns with a named minimum width and maximum column count.
+    pub grid: Option<(Measure, u32)>,
+}
+
+/// The rect of each card of `spec` in its flow, `width` wide, relative to the flow, as
+/// [`solve`] places the children of that flow: where it breaks its lines, the space between
+/// cards, how a card stands across its line, and the width a card takes (never under the size
+/// rule it declares; a text field that fills the line starts at its least and takes what its
+/// line leaves). A card keeps the margin outside its rect on every side. `measure(index, limit)` is the one thing the library gives: the size the
+/// card at `index` needs inside its margin when it has at most `limit` wide. A library that
+/// lays a flow of cards out natively puts each card at its rect and breaks no line of its own.
+pub fn flow_frames(
+    spec: FlowCards<'_>,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    width: u32,
+    measure: impl Fn(usize, u32) -> Size,
+) -> Vec<Rect> {
+    let FlowCards {
+        hint,
+        cards: declared,
+        margin,
+        grid,
+    } = spec;
+    let count = declared.len();
+    let drawn = DrawnValues {
+        card: CardValues {
+            margin,
+            ..drawn.card
+        },
+        ..*drawn
+    };
+    let cards: Vec<TreeNode> = (0..count)
+        .map(|index| {
+            let id = NodeId::root(Surface::Preferences).keyed("card", index.to_string());
+            let mut card = TreeNode::new(id, declared[index].kind);
+            card.layout = declared[index].layout;
+            card
+        })
+        .collect();
+    let by_index = |node: &TreeNode, limit: u32| {
+        let index = cards.iter().position(|card| std::ptr::eq(card, node));
+        measure(index.unwrap_or_default(), limit)
+    };
+    let solver = Solver {
+        table,
+        drawn: &drawn,
+        measure: &by_index,
+        compact: false,
+        turned: None,
+        insets: &std::collections::HashMap::new(),
+        shared: &std::collections::HashMap::new(),
+    };
+    let flow = Flow {
+        axis: hint.axis,
+        gap: hint
+            .drawn_gap
+            .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name))),
+        align: hint.align,
+        wrap: hint.wrap,
+        line_gap: hint.line_gap.map_or_else(
+            || {
+                hint.drawn_gap
+                    .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name)))
+            },
+            |name| table.spacing(name),
+        ),
+        shares: hint.shares,
+        grid,
+        trail: false,
+        glyph: 0,
+        // A card spans the line only where its layout says so: the library hands a card that
+        // spans in the compact form alone `Span::Full`, and `Span::Content` in the wide one.
+        full_lines: true,
+        buttons_end: false,
+    };
+    let children: Vec<&TreeNode> = cards.iter().collect();
+    let mut frames = Vec::with_capacity(count);
+    // A flow that wraps has no height to share; a column is as tall as its cards need.
+    let (start, end, block, top) = match hint.pad {
+        Some(Inset::Start(name)) => (table.spacing(name), 0, 0, 0),
+        Some(Inset::Space(name)) => {
+            let pad = table.spacing(name);
+            (pad, pad, pad, 0)
+        }
+        Some(Inset::Metric(name)) => {
+            let pad = table.metric(name);
+            (pad, pad, pad, 0)
+        }
+        Some(Inset::Drawn { inline, block, top }) => (inline, inline, block, top),
+        None => (0, 0, 0, 0),
+    };
+    let room = Rect {
+        x: 0,
+        y: 0,
+        width,
+        height: u32::MAX,
+    }
+    .inset_by(Pads {
+        start,
+        end,
+        block,
+        top,
+        foot: None,
+    });
+    solver.place_flow(&children, room, flow, &mut frames);
+    frames.into_iter().map(|frame| frame.rect).collect()
+}
+
+/// The space before the child at `index` of `parent` in the flow of its region, in the form
+/// (`compact` or wide): its own `lead`, else the `gap` of `parent`, plus the margin of the child
+/// and that of the child before it. A card or a failure strip keeps its margin outside its own
+/// frame and inside the frame of its parent, on every side, as [`solve`] places it: the space
+/// between two siblings grows by the margin of each, and a parent that ends in a card holds
+/// that margin at its end. The first child stands in the band under the title of a titled group,
+/// which keeps no gap: a flush child keeps the heading gap, any other its lead as
+/// [`placed_layout`] gives it, then its margin. Nothing for a node that the form does not show,
+/// or an overlay. A library that keeps the space natively sets exactly this and adds none.
+pub fn space_before(
+    parent: &TreeNode,
+    index: usize,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    compact: bool,
+) -> u32 {
+    let Some(child) = parent.children.get(index) else {
+        return 0;
+    };
+    if !shown(child, compact) || child.layout.region == Region::Overlay {
+        return 0;
+    }
+    if child.layout.page_head && !table.page_head_in_list() {
+        return 0;
+    }
+    let own = margin_of(child, drawn);
+    let previous = previous_shown(parent, index, compact)
+        .filter(|sibling| table.page_head_in_list() || !sibling.layout.page_head);
+    match previous {
+        // `.group>h3 { margin: 0 0 8px 2px }`: a flush list keeps the 8 pt the heading leaves; any
+        // other first child stands where its placed lead says, past its own margin.
+        None if titled(parent) => {
+            if child.layout.flush {
+                table.spacing(Spacing::Heading)
+            } else {
+                placed_layout(parent, index, compact)
+                    .lead
+                    .map_or(0, |name| table.spacing(name))
+                    + own
+            }
+        }
+        None if parent.kind == NodeKind::Fold => divider_space(child, table, drawn),
+        None => 0,
+        Some(previous) => {
+            let lead = child.layout.lead.or(parent.layout.gap);
+            child.layout.lead_frame.map_or_else(
+                || lead.map_or(0, |name| table.spacing(name)),
+                |role| table.shell_frame(role),
+            ) + divider_space(child, table, drawn)
+                + own
+                + margin_of(previous, drawn)
+        }
+    }
+}
+
+/// The layout of the child at `index` of `parent` once its place is known. A note stands in by
+/// the `note_inset` of the control that holds it or names it among the lines that describe it
+/// (the line under a radio's title). Under the title of a group (`.group>h3 { margin: 0 0 8px
+/// 2px }`) the first part that is not flush keeps the 8 pt heading gap unless it leads with its
+/// own, a help line 4 pt (`.group>.hint { margin: -4px 2px 8px }`); every help line stands in
+/// like the title. A library places the child by this, not by the node alone. `index` names a
+/// child of `parent`.
+pub fn placed_layout(parent: &TreeNode, index: usize, compact: bool) -> LayoutSpec {
+    let child = &parent.children[index];
+    let mut layout = child.layout;
+    let axis = axis_of(&parent.layout, compact);
+    layout.size = size_along(child, axis);
+    // The width a box keeps across a stack is the widest it grows there.
+    if let Some(named) = named_across(child, axis) {
+        layout.max_width = Some(named);
+    }
+    layout.beside_symbol = compact
+        && parent.layout.compact == Compact::Stack
+        && parent.kind == NodeKind::Banner
+        && parent.symbol.is_some()
+        && child.layout.region == Region::Content
+        && parent.text.is_none()
+        && matches!(
+            child.kind,
+            NodeKind::Group | NodeKind::Info | NodeKind::Note
+        )
+        && shown(child, compact)
+        && !parent.children[..index].iter().any(|other| {
+            shown(other, compact)
+                && other.layout.region == child.layout.region
+                && matches!(
+                    other.kind,
+                    NodeKind::Group | NodeKind::Info | NodeKind::Note
+                )
+        });
+    let note = child.kind == NodeKind::Note;
+    if note && layout.note_inset.is_none() {
+        layout.note_inset = parent.layout.note_inset.or_else(|| {
+            parent
+                .children
+                .iter()
+                .find(|control| control.described_by.contains(&child.id))
+                .and_then(|control| control.layout.note_inset)
+        });
+    }
+    // The inset a radio declares is for the line that explains it, not for the radio.
+    if !note {
+        layout.note_inset = None;
+    }
+    // A trailing group keeps its title beside its parts, not above them.
+    if !titled(parent) || parent.layout.trail {
+        return layout;
+    }
+    if !child.layout.flush && previous_shown(parent, index, compact).is_none() {
+        layout.lead = Some(layout.lead.unwrap_or(if note {
+            Spacing::Tight
+        } else {
+            Spacing::Heading
+        }));
+    }
+    if note {
+        layout.title_inset = layout.title_inset.or(parent.layout.title_inset);
+    }
+    layout
+}
+
+pub(super) fn titled(node: &TreeNode) -> bool {
+    node.kind == NodeKind::Group && node.text.is_some()
+}
+
+/// The shown child before the one at `index` in the same region of `parent`.
+pub(super) fn previous_shown(parent: &TreeNode, index: usize, compact: bool) -> Option<&TreeNode> {
+    let region = parent.children.get(index)?.layout.region;
+    parent.children[..index]
+        .iter()
+        .rev()
+        .find(|sibling| shown(sibling, compact) && sibling.layout.region == region)
+}

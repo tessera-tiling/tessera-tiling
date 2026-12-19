@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Interactive controls: buttons, chips, menus, option pickers and the shortcut recorder.
+
+use super::*;
+
+impl Painter<'_, '_> {
+    pub(super) fn control(&self, node: &TreeNode) -> View {
+        let id = node.id.clone();
+        match node.kind {
+            NodeKind::Switch => {
+                let toggle =
+                    ToggleSwitch::new()
+                        .is_on(matches!(node.state, NodeState::Checked(true)))
+                        .is_enabled(node.enabled)
+                        // The row names the switch: no "On"/"Off" beside it.
+                        .on_content(TextBlock::new().text(""))
+                        .off_content(TextBlock::new().text(""))
+                        .on_toggled(self.context.callback(move |on: bool| {
+                            Message::Control(id.clone(), Edit::Toggle(on))
+                        }));
+                // The switch the core moves the focus to (a search hit) takes it.
+                let toggle = match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        toggle.element_ref(*reference)
+                    }
+                    _ => toggle,
+                };
+                // The name the core gives the switch, so assistive technology finds it by
+                // its own label rather than by the row that holds it.
+                let name = self.spoken(node);
+                if name.is_empty() {
+                    toggle.into()
+                } else {
+                    toggle.automation_name(name).into()
+                }
+            }
+            // With nothing chosen the box shows the node's text ("Move to…") and a reader hears
+            // the node's own name; without them it is an empty box.
+            // The narrow section picker is a drop-down button: WinUI's ComboBox paints the
+            // chosen item white on the accent fill (2.31:1 dark) and the binding offers no
+            // brush or resource setter for it, while a menu item keeps the neutral theme text.
+            NodeKind::Choice if node.id == tessera_ui::preferences::pages::nav::selector_id() => {
+                let shown = node
+                    .selected
+                    .and_then(|index| node.options.get(index))
+                    .map_or_else(
+                        || self.text(node),
+                        |option| option.text.resolve(self.localizer),
+                    );
+                self.menu_with_text(node, shown)
+            }
+            NodeKind::Choice => {
+                let combo = ComboBox::new()
+                    .horizontal_alignment(HorizontalAlignment::Stretch)
+                    .items_source(self.options(node))
+                    .placeholder_text(self.text(node))
+                    .automation_name(self.spoken(node))
+                    .selected_index(node.selected)
+                    .is_enabled(node.enabled)
+                    .on_selection_changed(self.context.callback(move |index: Option<usize>| {
+                        Message::Control(id.clone(), Edit::Choice(index.unwrap_or_default()))
+                    }));
+                combo.into()
+            }
+            // The toolkit's colour picker: the colour the core states, and a pick goes back as the
+            // text `#rrggbb`. The row shows a swatch of the core's width at its end; pressing it
+            // opens the picker in a flyout, so the inline picker never squeezes the row's title.
+            NodeKind::Color => {
+                let [red, green, blue] = match &node.state {
+                    NodeState::Text(text) => {
+                        tessera_ui::accent::parse_hex_rgb(text).unwrap_or_default()
+                    }
+                    _ => [0; 3],
+                };
+                // The swatch is one text line high, the height of the button's own label.
+                let mut swatch = Border::new()
+                    .background(Color::rgb(red, green, blue))
+                    .content(TextBlock::new().text(" "));
+                if let SizeRule::Metric(measure) = self.child_hint(node).size {
+                    swatch = swatch.width(f64::from(self.table.metric(measure)));
+                }
+                let picker = ColorPicker::new()
+                    .color(Color::rgb(red, green, blue))
+                    .is_alpha_enabled(false)
+                    .is_enabled(node.enabled)
+                    .automation_name(self.spoken(node))
+                    .on_color_changed(self.context.callback(move |color: Color| {
+                        Message::Control(
+                            id.clone(),
+                            Edit::Text(tessera_ui::accent::to_hex([color.r, color.g, color.b])),
+                        )
+                    }));
+                Button::new()
+                    .is_enabled(node.enabled)
+                    .automation_name(self.spoken(node))
+                    .content(swatch)
+                    .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
+            }
+            NodeKind::Number => {
+                let NodeState::Number(number) = &node.state else {
+                    return self.note(node);
+                };
+                let slider = |id: NodeId| {
+                    Slider::new()
+                        .minimum(f64::from(number.low))
+                        .maximum(f64::from(number.high))
+                        .step_frequency(f64::from(number.step))
+                        .value(f64::from(number.value))
+                        .is_enabled(node.enabled)
+                        .automation_name(self.spoken(node))
+                        .on_value_changed(self.context.callback(move |value: f64| {
+                            Message::Control(id.clone(), Edit::Number(value.round() as u32))
+                        }))
+                };
+                let number_box = NumberBox::new()
+                    .minimum(f64::from(number.low))
+                    .maximum(f64::from(number.high))
+                    .value(f64::from(number.value))
+                    .is_enabled(node.enabled)
+                    .automation_name(self.spoken(node))
+                    .on_value_changed({
+                        let id = id.clone();
+                        self.context.callback(move |value: Option<f64>| {
+                            Message::Control(
+                                id.clone(),
+                                Edit::Number(value.unwrap_or_default() as u32),
+                            )
+                        })
+                    });
+                // The description the core gives the box (a box alone keeps its unit this way) is
+                // its UIA help text, read after the name.
+                let number_box = match &node.description {
+                    Some(text) => number_box.automation_help_text(text.resolve(self.localizer)),
+                    None => number_box,
+                };
+                let unit = || {
+                    node.unit.as_ref().map(|unit| {
+                        KeyedView::new(
+                            "unit",
+                            TextBlock::new()
+                                .text(unit.resolve(self.localizer))
+                                .vertical_alignment(VerticalAlignment::Center),
+                        )
+                    })
+                };
+                // A box alone and a stepper have no knob; every other number is a knob and
+                // its box side by side (the prototype's `.knob` and GTK's pair).
+                if node.box_only || node.stepper {
+                    return number_box.into();
+                }
+                // `.knob-line`: the value stands as text above the row's slider, which fills the
+                // row; the number box and the unit are not drawn beside it.
+                if matches!(node.look, Look::KnobLine) {
+                    return slider(id)
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
+                        .into();
+                }
+                let width = if self.compact {
+                    Measure::SliderNarrowWidth
+                } else {
+                    Measure::SliderPreferredWidth
+                };
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(self.gap(node))
+                    .keyed_children(
+                        [
+                            KeyedView::new(
+                                "slider",
+                                slider(id).width(f64::from(self.table.metric(width))),
+                            ),
+                            KeyedView::new(
+                                "box",
+                                number_box.vertical_alignment(VerticalAlignment::Center),
+                            ),
+                        ]
+                        .into_iter()
+                        .chain(unit()),
+                    )
+                    .into()
+            }
+            _ => {
+                let text = match &node.state {
+                    NodeState::Text(text) => text.clone(),
+                    _ => String::new(),
+                };
+                let mut field = TextBox::new()
+                    .resource_overrides(focus_underline())
+                    .text(text)
+                    .automation_name(self.spoken(node))
+                    .is_enabled(node.enabled)
+                    .on_text_changed(self.context.callback(move |text: Rc<str>| {
+                        Message::Control(id.clone(), Edit::Text(text.to_string()))
+                    }));
+                // A box of a named width keeps it at the start of its cell, not the row's width.
+                let hint = self.child_hint(node);
+                if let SizeRule::Metric(measure) = hint.size
+                    && hint.span != Span::Full
+                {
+                    field = field
+                        .width(f64::from(self.table.metric(measure)))
+                        .horizontal_alignment(HorizontalAlignment::Left);
+                }
+                // The field the core returns the focus to (a refused key) takes it.
+                match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        field.element_ref(*reference).into()
+                    }
+                    _ => field.into(),
+                }
+            }
+        }
+    }
+
+    pub(super) fn options(&self, node: &TreeNode) -> Vec<String> {
+        node.options
+            .iter()
+            .map(|option| option.text.resolve(self.localizer))
+            .collect()
+    }
+
+    /// A button with no text of its own draws its symbol's glyph and carries its name; with
+    /// neither the button is an empty box.
+    pub(super) fn button(&self, node: &TreeNode) -> View {
+        let icon = node.text.is_none().then(|| glyph(node.symbol)).flatten();
+        let button = Button::new()
+            .style(button_style(node.prominent, icon.is_some()))
+            .is_enabled(node.enabled)
+            .on_click(self.unit(&node.id, Edit::Press))
+            .automation_name(self.spoken(node));
+        // The ink below is chosen against the accent in force, so the fill paints that accent.
+        let button = if node.prominent && icon.is_none() {
+            button
+                .background(brand_color(tessera_ui_platform_windows::system_accent()))
+                .resource_overrides(accent_fill())
+        } else {
+            button
+        };
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
+        match icon {
+            // The prototype's flat icon button (`.btn.icon`): its symbol reads in the accent.
+            Some(glyph) => button
+                .content(
+                    FontIcon::new()
+                        .glyph(glyph)
+                        .foreground(brand_color(tessera_ui_platform_windows::system_accent())),
+                )
+                .into(),
+            // The ink of the accent fill is chosen against the fill itself, so a call to
+            // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
+            None => {
+                let text = TextBlock::new().text(self.text(node));
+                let text = if node.prominent {
+                    text.foreground(brand_color(on_accent_ink(
+                        tessera_ui_platform_windows::system_accent(),
+                    )))
+                } else {
+                    text
+                };
+                button.content(text).into()
+            }
+        }
+    }
+
+    /// The tool control with its description under it.
+    pub(super) fn described_chip(&self, chip: &TreeNode, note: &TreeNode) -> View {
+        StackPanel::new()
+            .orientation(Orientation::Vertical)
+            .spacing(self.gap(chip))
+            .keyed_children([
+                KeyedView::new("tool", self.button(chip)),
+                KeyedView::new(
+                    "description",
+                    TextBlock::new()
+                        .text(self.text(note))
+                        .text_wrapping(TextWrapping::Wrap),
+                ),
+            ])
+            .into()
+    }
+
+    /// A drop-down button: its text, and the flyout of its actions. A pick goes back as the
+    /// same `Edit::Choice` the options of a pop-up send.
+    pub(super) fn menu(&self, node: &TreeNode) -> View {
+        self.menu_with_text(node, self.text(node))
+    }
+
+    pub(super) fn menu_with_text(&self, node: &TreeNode, text: String) -> View {
+        let items = node
+            .options
+            .iter()
+            .map(|option| MenuItem::item(option.key.as_str(), option.text.resolve(self.localizer)));
+        let keys: Vec<Key> = node
+            .options
+            .iter()
+            .map(|option| Key::from(option.key.as_str()))
+            .collect();
+        let id = node.id.clone();
+        // A key no item carries picks past the last option, which the core rejects.
+        let picked = self.context.callback(move |key: Key| {
+            let index = keys
+                .iter()
+                .position(|candidate| *candidate == key)
+                .unwrap_or(keys.len());
+            Message::Control(id.clone(), Edit::Choice(index))
+        });
+        DropDownButton::new()
+            .horizontal_alignment(cross_horizontal(
+                Align::Start,
+                self.child_hint(node).form_span,
+            ))
+            .is_enabled(node.enabled)
+            .automation_name(self.spoken(node))
+            .content(TextBlock::new().text(text))
+            .menu(Menu::new(items, picked))
+    }
+
+    /// The recorder is a button that shows the combination it holds, a key cap per key joined by
+    /// "+", or its prompt while it listens.
+    pub(super) fn recorder(&self, node: &TreeNode) -> View {
+        let button = Button::new()
+            .is_enabled(node.enabled)
+            // The core starts recording from `Toggle(true)` on the recorder (the focus gesture of
+            // other toolkits) or from its Change button; a press carries neither.
+            .on_click(self.unit(&node.id, Edit::Toggle(true)))
+            .automation_name(self.spoken(node));
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
+        let keys = recorder_keys(node, self.localizer);
+        if keys.is_empty() {
+            return button
+                .content(TextBlock::new().text(recorder_caption(node, self.localizer)))
+                .into();
+        }
+        let keycap = DrawnValues::DEFAULT.keycap;
+        let caps = keys.into_iter().enumerate().flat_map(|(index, key)| {
+            let join = (index > 0).then(|| {
+                KeyedView::new(
+                    format!("join-{index}"),
+                    TextBlock::new()
+                        .text(tessera_ui::preferences::KEY_JOIN)
+                        .vertical_alignment(VerticalAlignment::Center),
+                )
+            });
+            join.into_iter().chain([KeyedView::new(
+                format!("key-{index}"),
+                Border::new()
+                    .padding(Thickness::xy(
+                        f64::from(keycap.shape.padding_inline),
+                        f64::from(keycap.shape.padding_block),
+                    ))
+                    .corner_radius(f64::from(keycap.shape.radius))
+                    .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
+                    .border_brush(ThemeBrush::CardStroke)
+                    .background(ThemeBrush::CardBackground)
+                    .content(TextBlock::new().text(key)),
+            )])
+        });
+        button
+            .content(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(keycap.gap))
+                    .keyed_children(caps),
+            )
+            .into()
+    }
+}

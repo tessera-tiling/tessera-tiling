@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::wiring::session_helpers::*;
+
+/// The startup names its UI provider, and why it fell back, in every
+/// shipped locale.
+#[test]
+fn the_ui_provider_messages_are_localized_in_every_locale() {
+    let fallback = UiFallback {
+        forced: Some("qt".to_owned()),
+        reasons: vec![(
+            UiProviderId::ADWAITA,
+            tessera_ui::UiUnavailableReason::Provider {
+                provider: UiProviderId::ADWAITA,
+                reason_id: tessera_i18n::ids::ERROR_UI_PROVIDER_ADWAITA_CANNOT_LOAD,
+                args: vec![
+                    ("path", "libadwaita-1.so.0".to_owned()),
+                    ("error", "no such file".to_owned()),
+                ],
+            },
+        )],
+        ..UiFallback::default()
+    };
+    let silent = UiFallback {
+        forced: None,
+        reasons: Vec::new(),
+        ..UiFallback::default()
+    };
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        let (in_use, none) = ui_provider_messages(&localizer, UiProviderId::GTK, None);
+
+        assert!(in_use.contains("gtk"), "{locale}: {in_use}");
+        assert!(
+            !in_use.contains(message_ids::UI_PROVIDER.as_str()),
+            "{locale}"
+        );
+        assert_eq!(none, None, "{locale}: the first choice is no hand-over");
+
+        let (_, fallen) = ui_provider_messages(&localizer, UiProviderId::GTK, Some(&fallback));
+        let fallen = fallen.expect("a hand-over is reported");
+        for part in ["TESSERA_UI=qt", "gtk", "adwaita: ", "libadwaita-1.so.0"] {
+            assert!(fallen.contains(part), "{locale}: {part} in {fallen}");
+        }
+        assert!(!fallen.contains("debug-info-"), "{locale}: {fallen}");
+
+        let (_, fallen) = ui_provider_messages(&localizer, UiProviderId::GTK, Some(&silent));
+        let fallen = fallen.expect("reported");
+        assert!(!fallen.contains("TESSERA_UI"), "{locale}: {fallen}");
+        assert!(!fallen.contains("none"), "{locale}: {fallen}");
+    }
+    assert_ne!(
+        ui_provider_messages(&Localizer::with_locale("en"), UiProviderId::GTK, None).0,
+        ui_provider_messages(&Localizer::with_locale("pt-BR"), UiProviderId::GTK, None).0,
+    );
+}
+
+/// A UI runtime that keeps the callback of `every`, so a test runs one tick
+/// of the poll loop by hand.
+///
+/// Pattern: none; a test double for the runtime duty traits.
+///
+/// The loop's `every` callback: one poll loop tick.
+type Tick = Box<dyn FnMut() -> bool>;
+type ManualTickCallback = Option<Tick>;
+
+#[derive(Clone, Default)]
+struct ManualLoop(Rc<RefCell<ManualTickCallback>>);
+
+impl ManualLoop {
+    fn tick(&self) -> bool {
+        let mut tick = self.0.borrow_mut().take().expect("the loop is installed");
+        let again = tick();
+        *self.0.borrow_mut() = Some(tick);
+        again
+    }
+}
+
+impl tessera_ui::AppLifecycle for ManualLoop {
+    fn application_id(&self) -> Option<String> {
+        None
+    }
+    fn register(&self) -> Result<(), tessera_ui::UiRuntimeError> {
+        Ok(())
+    }
+    fn is_remote(&self) -> bool {
+        false
+    }
+    fn activate(&self) {}
+    fn connect_activate(&self, _callback: Rc<dyn Fn()>) {}
+    fn hold(&self) -> Box<dyn tessera_ui::UiApplicationHold> {
+        unimplemented!("the loop never holds the application")
+    }
+    fn run(&self, _args: &[&str]) -> u8 {
+        0
+    }
+    fn quit(&self) {}
+}
+
+impl tessera_ui::ActionBus for ManualLoop {
+    fn activate_action(&self, _name: &str) {}
+    fn add_action(&self, _name: &str, _callback: Rc<dyn Fn()>) {}
+    fn has_action(&self, _name: &str) -> bool {
+        false
+    }
+}
+
+impl tessera_ui::PreferencesHost for ManualLoop {
+    fn configure_preferences(
+        &self,
+        _model: tessera_ui::PreferencesModel,
+        _snapshot: Rc<dyn Fn() -> tessera_ui::PreferencesModel>,
+        _open_windows: Rc<dyn Fn() -> tessera_ui::preferences::OpenWindows>,
+        _click_picker: Option<Rc<dyn tessera_ui::preferences::WindowPicker>>,
+        _on_change: Rc<dyn Fn(tessera_ui::PreferencesChange) -> Result<(), ChangeFailure>>,
+    ) {
+    }
+}
+
+impl tessera_ui::Timers for ManualLoop {
+    fn every(&self, _interval: std::time::Duration, callback: Box<dyn FnMut() -> bool>) {
+        *self.0.borrow_mut() = Some(callback);
+    }
+    fn register_wake(
+        &self,
+        _callback: Box<dyn FnMut() -> bool>,
+    ) -> Result<(tessera_ui::WakeRegistration, tessera_ui::WakeTrigger), tessera_ui::UiRuntimeError>
+    {
+        Err(tessera_ui::UiRuntimeError::Unsupported)
+    }
+    fn once_after(&self, _delay: std::time::Duration, _callback: Box<dyn FnOnce()>) {}
+}
+
+impl tessera_ui::HudHost for ManualLoop {
+    fn create_hud(
+        &self,
+        _timeout: std::time::Duration,
+        _localizer: std::sync::Arc<tessera_i18n::Localizer>,
+        _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    ) -> Box<dyn tessera_ui::HudSurface> {
+        unimplemented!("the loop never shows the HUD")
+    }
+}
+
+impl tessera_ui::TrayHost for ManualLoop {
+    fn create_tray(
+        &self,
+        _icon: tessera_ui::tray::TrayIcon,
+        _tree: &tessera_ui::toolkit::component::Tree,
+        _localizer: std::sync::Arc<tessera_i18n::Localizer>,
+        _on_action: tessera_ui::tray::TrayActionCallback,
+        _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    ) -> Result<Box<dyn tessera_ui::tray::TrayHandle>, tessera_ui::tray::TrayError> {
+        Err(tessera_ui::tray::TrayError::Unsupported("manual loop"))
+    }
+    fn create_notifier(
+        &self,
+        _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    ) -> Rc<dyn tessera_ui::NotificationStrategy> {
+        Rc::new(tessera_ui::NativeNotificationProvider::default())
+    }
+}
+
+/// Shows nothing: the feedback of a tick is not what this test proves.
+struct Silent;
+
+impl tessera_ui::NotificationStrategy for Silent {
+    fn try_deliver(
+        &self,
+        _: &str,
+        _: &tessera_ui::hud::HudNotice,
+    ) -> Result<(), tessera_ui::NotificationError> {
+        Ok(())
+    }
+}
+
+/// The poll loop tells the service manager the controller is ready only
+/// after a tick whose reconciliation succeeded. Failing ticks leave the
+/// service unready: systemd is never told that a controller which never
+/// tiled anything is healthy. Driven through `poller::install`, the code
+/// that owns the declaration.
+#[test]
+fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
+    use crate::platform::SignalSource;
+    use crate::runtime::daemon::{DaemonNotifier, Notification};
+    use crate::runtime::poller::{PollContext, ReadinessGate};
+    use std::sync::atomic::Ordering::SeqCst;
+
+    static SCRIPT: Script = Script::new();
+    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
+
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let session = Rc::new(RefCell::new(scripted_session(
+        dir.path().join("tessera/tessera.yml"),
+        &FACTORY,
+    )));
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let recorded = Rc::clone(&sent);
+    let notifier = DaemonNotifier::with_notify(move |notification| {
+        recorded.borrow_mut().push(notification);
+        Ok(())
+    });
+    let readiness = Rc::new(ReadinessGate::new());
+    let runtime = ManualLoop::default();
+    let (_requests, tray_requests) = std::sync::mpsc::channel();
+    crate::runtime::poller::install(PollContext {
+        session,
+        app_notifier: Rc::new(RefCell::new(tessera_ui::Notifier::with_strategies(
+            tessera_settings::NotificationStyle::Hud,
+            Rc::new(Silent),
+            Rc::new(Silent),
+        ))),
+        hud: None,
+        application: tessera_ui::ApplicationHandle::from_runtime(runtime.clone()),
+        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
+        terminal_backend_error: Rc::new(RefCell::new(None)),
+        active_locale: Rc::new(std::cell::Cell::new("en")),
+        signals: SignalSource::install().expect("signal source"),
+        notifier,
+        readiness: Rc::clone(&readiness),
+        tray_requests,
+        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
+        wakes: None,
+        mirror_tray: Box::new(|_, _| {}),
+        reconcile_tray: Box::new(|| {}),
+        startup_feedback: Vec::new(),
+    });
+    let ready = || {
+        sent.borrow()
+            .iter()
+            .filter(|notification| **notification == Notification::Ready)
+            .count()
+    };
+
+    SCRIPT.events_fail.store(true, SeqCst);
+    for _ in 0..3 {
+        assert!(runtime.tick(), "three failures do not end the loop");
+    }
+    assert!(!readiness.is_declared(), "no reconciliation succeeded yet");
+    assert_eq!(ready(), 0, "READY=1 reached the service manager early");
+
+    SCRIPT.events_fail.store(false, SeqCst);
+    assert!(runtime.tick());
+    assert!(readiness.is_declared());
+    assert_eq!(ready(), 1);
+    assert!(runtime.tick());
+    assert_eq!(ready(), 1, "a later tick declares nothing more");
+}

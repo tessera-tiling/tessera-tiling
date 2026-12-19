@@ -1,0 +1,141 @@
+# Pre-commit hooks for Tessera
+#
+# Installation:
+#   pip install pre-commit
+#   git config --unset core.hooksPath   (only if a clone set it)
+#   pre-commit install
+#
+# Manual execution:
+#   pre-commit run --all-files
+#
+# Performance tips:
+#   - Use 'pre-commit run' without --all-files for faster checks on staged files
+#   - Use SKIP env var to skip slow checks: SKIP=cargo-test,cargo-deny git commit
+
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+fail_fast: false
+minimum_pre_commit_version: "3.0.0"
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # insta snapshots may carry intentional trailing spaces as test data
+        # Third-party license texts keep their upstream whitespace (also below).
+        exclude: '\.snap$|^THIRD_PARTY_LICENSES\.txt$|/LGPL-2\.1\.txt$|^crates/tessera-backend-(gnome/extension|kwin/script)/LICENSE$'
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+        exclude: '^THIRD_PARTY_LICENSES\.txt$|/LGPL-2\.1\.txt$|^crates/tessera-backend-(gnome/extension|kwin/script)/LICENSE$'
+      - id: check-yaml
+        # The winget manifests are templates: @VERSION@ is not valid YAML until the release fills it.
+        exclude: '^\.github/workflows/packages/winget/'
+        args: [--allow-multiple-documents]
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-added-large-files
+        # THIRD_PARTY_LICENSES.txt is generated and large by nature.
+        exclude: '^THIRD_PARTY_LICENSES\.txt$'
+        args: [--maxkb=500]
+      - id: mixed-line-ending
+        exclude: '^THIRD_PARTY_LICENSES\.txt$|/LGPL-2\.1\.txt$|^crates/tessera-backend-(gnome/extension|kwin/script)/LICENSE$'
+        args: [--fix=lf]
+      - id: no-commit-to-branch
+        args: [--branch=main, --branch=master]
+      - id: check-case-conflict
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt (via mise)
+        entry: mise run fmt
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: "cargo clippy scoped to staged crates (fallback: workspace)"
+        entry: .github/scripts/pre-commit-clippy-scoped.sh
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      - id: cargo-test
+        name: "cargo nextest tier1 scoped to staged crates (fallback: workspace)"
+        entry: .github/scripts/pre-commit-test-scoped.sh
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+
+      # go mod tidy equivalent: fails when Cargo.lock is out of date.
+      - id: cargo-lock
+        name: Cargo.lock up to date (via mise)
+        entry: mise run lock
+        language: system
+        files: (^|/)Cargo\.(toml|lock)$
+        pass_filenames: false
+
+      - id: cargo-deny
+        name: cargo deny (via mise)
+        entry: mise run deny
+        language: system
+        files: (^|/)(Cargo\.(toml|lock)|deny\.toml)$
+        pass_filenames: false
+
+      - id: typos
+        name: typos (via mise)
+        entry: mise run typos
+        language: system
+        pass_filenames: false
+
+      # A merge may carry the release bot's CHANGELOG.md verbatim from the merged side; any other change fails.
+      - id: no-changelog
+        name: CHANGELOG.md must not be committed
+        entry: sh -c 'git diff --cached --quiet -- CHANGELOG.md || git diff --cached --quiet MERGE_HEAD -- CHANGELOG.md'
+        language: system
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args:
+          - feat
+          - fix
+          - perf
+          - refactor
+          - docs
+          - test
+          - chore
+          - ci
+          - build
+          - style
+          - revert
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.48.0
+    hooks:
+      - id: markdownlint
+        args: [--fix, --disable, MD013, MD033]
+        language_version: "22.11.0"
+        files: \.(md|markdown)$
+
+ci:
+  autofix_commit_msg: "chore: auto-fix pre-commit hooks"
+  autofix_prs: true
+  autoupdate_commit_msg: "chore: auto-update pre-commit hooks"
+  autoupdate_schedule: weekly
+  skip:
+    - cargo-fmt
+    - cargo-clippy
+    - cargo-test
+    - cargo-lock
+    - cargo-deny
+    - typos
+  submodules: false

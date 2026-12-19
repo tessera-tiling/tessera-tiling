@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(target_os = "linux")]
+//! Tier 4: the shipped KWin script and the real `tessera` binary in the `kwin-wayland` live session. Every test is `#[ignore]`d and guarded by the live-session harness.
+
+#[allow(unused_imports)]
+use tessera_app_test_support::harness as common;
+
+#[cfg(target_os = "linux")]
+use tessera_app_test_support::harness::gnome_live as live_harness;
+
+#[path = "smoke_kwin/kwin_drag_retile_live.rs"]
+mod kwin_drag_retile_live;
+#[path = "smoke_kwin/kwin_multi_output_live.rs"]
+mod kwin_multi_output_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/kwin_script_absent_live.rs"]
+mod kwin_script_absent_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/kwin_tessera_log_live.rs"]
+mod kwin_tessera_log_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/prefs_main_pane_live.rs"]
+mod prefs_main_pane_live;
+
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/cli_debug_info_kwin_verified.rs"]
+mod cli_debug_info_kwin_verified;
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/kwin_debug_windows.rs"]
+mod kwin_debug_windows;
+#[cfg(target_os = "linux")]
+#[path = "smoke_kwin/platform_integrations.rs"]
+mod platform_integrations;

@@ -1,0 +1,25 @@
+# style configuration that exercises every key Tessera
+# decodes. Mirrors the shipped defaults for the decoded subset.
+layouts:
+  - tall
+  - wide
+  - maximized
+  - column
+  - middle-wide
+window-margins: true
+smart-window-margins: true
+window-margin-size: 8
+window-minimum-width: 200
+window-minimum-height: 150
+floating:
+  - com.apple.Safari
+  - id: org.mozilla.firefox
+    window-titles:
+      - Dialog
+floating-is-blacklist: false
+float-small-windows: false
+small-window-size: 640
+screen-padding-top: 24
+screen-padding-right: 12
+screen-padding-bottom: 8
+screen-padding-left: 16

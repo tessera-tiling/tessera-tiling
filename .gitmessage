@@ -1,0 +1,61 @@
+# <type>(<scope>): <subject>
+#
+# Types:
+#   feat      new feature                              → minor bump
+#   fix       bug fix                                  → patch bump
+#   perf      performance improvement                  → no release (default preset)
+#   refactor  code refactoring with no behavior change → no release (default preset)
+#   docs      documentation only                       → no release
+#   test      tests only                               → no release
+#   chore     maintenance, dependencies                → no release
+#   ci        CI/CD changes                            → no release
+#   build     build, packaging                         → no release
+#   style     formatting only                          → no release
+#
+# MANDATORY Scopes (always the exact crate being modified):
+#   core        crates/tessera-core
+#   i18n        crates/tessera-i18n
+#   config      crates/tessera-config
+#   backend     crates/tessera-backend
+#   x11         crates/tessera-backend-x11
+#   ui          crates/tessera-ui
+#   ui-gtk      crates/tessera-ui-gtk
+#   ui-adwaita  crates/tessera-ui-adwaita
+#   ui-qt       crates/tessera-ui-qt
+#   ui-platform-freedesktop crates/tessera-ui-platform-freedesktop
+#   ui-plugin-gtk crates/tessera-ui-plugin-gtk
+#   ui-plugin-qt crates/tessera-ui-plugin-qt
+#   ui-macos    crates/tessera-ui-macos
+#   ui-windows  crates/tessera-ui-windows
+#   backend-gnome crates/tessera-backend-gnome
+#   backend-kwin crates/tessera-backend-kwin
+#   backend-macos crates/tessera-backend-macos
+#   backend-windows crates/tessera-backend-windows
+#   app         crates/tessera-app
+#   packaging   .github/workflows/packages/ or packaging recipes
+#   ci          .github/workflows/
+#   deps        dependencies (Cargo.toml / Cargo.lock)
+#
+# RULE: The scope is MANDATORY. Always use the modified crate name.
+#
+# Examples:
+#   feat(core): add spiral layout
+#   fix(x11): ignore unmanaged windows in client list
+#   perf(core): avoid reallocating frames on relayout
+#   refactor(config): extract unknown-key preservation helper
+#   docs(app): document the XFCE autostart entry
+#   test(backend): add contract tests for unsupported capabilities
+#   chore(deps): bump x11rb
+#   ci(ci): cache cargo artifacts between PR runs
+#   feat(config)!: rename layout key to layouts
+#
+# Breaking change — add in body:
+#   BREAKING CHANGE: description of what broke and how to migrate
+#
+# Rules:
+#   - subject in English, imperative mood, no trailing period
+#   - 72 characters max on first line
+#   - blank line between subject and body
+#   - body explains WHAT and WHY, not how
+#   - user-visible strings must go through tessera-i18n (every shipped catalog)
+# ---------------------------------------------------------------------------

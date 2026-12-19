@@ -1,0 +1,59 @@
+# crates/tessera-ui/src/preferences/pages
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+
+## Purpose
+Each surface of the Preferences window declared once as a tree of nodes (`crate::toolkit::component::Tree`) that every provider realizes, together with the state object of each page. A page function takes the model and a `Profile`; a `*_state.rs` file holds what the user sees and which dialog is open.
+
+## Key Files
+| File | Description |
+|---|---|
+| `../pages.rs` | Module list |
+| `shell.rs`, `shell_state.rs`, `nav.rs` | Window shell (header, sidebar, search), its state (`ShellState`, `WindowPhase`, `OPENING_PAGE`), navigation ids |
+| `rows.rs`, `state.rs`, `cards.rs` | Generic rows (`rows`, `RowsError`, `row_look`), the state of one page's rows (`OnChange`, `Snapshot`, `Escape`), the card builder |
+| `driver.rs`, `page_set.rs` | `PreferencesPage` contract and `PageDriver<F: ToolkitFactory>`; `PageSet` opens the page state of each section from one `WindowSession` |
+| `about.rs`, `about_state.rs` | About page and the status line after its buttons |
+| `agents.rs`, `application.rs`, `mouse.rs`, `spacing.rs` | AI agents, Application, Mouse and Spacing pages |
+| `areas.rs`, `areas_state.rs` | Areas and windows page and its state (`AreasPageState`) |
+| `layouts.rs`, `layouts_state.rs` | Layouts page and its state (`LayoutsPageState`) |
+| `rules.rs`, `rule_editor.rs` | Rules page and the rule editor dialog |
+| `shortcuts.rs` | Shortcuts page and `ShortcutsState` |
+| `settings_state.rs` | `SettingsState`: the driver of the settings pages; their pure state (`SettingsRequest`, `McpSectionState`, `IntegrationStrip`) is in `crate::view_model` |
+| `profiles.rs`, `profiles_state.rs` | Profiles page (Automatic switch, the profiles with Use now, Requires Pro) and its state machine |
+| `permission.rs`, `integration.rs` | Accessibility permission page and the opt-in integration group |
+| `dialogs.rs`, `notices.rs`, `previews.rs` | Secondary surfaces (question, sheet, form), toast and banner, previews and diagrams |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `dialogs/` | Which secondary surface is open (see `dialogs/AGENTS.md`) |
+| `notices/` | State of toasts and failure bands (see `notices/AGENTS.md`) |
+| `about/` | Parts of the About page: `identity.rs`, `diagnostics.rs`, `folds.rs`, `actions.rs`, `health.rs` |
+| `areas/` | Parts of the Areas page: `area_cards.rs`, `monitors.rs`, `board.rs`, `windows.rs`, `moves.rs` |
+| `driver/` | `page_impls.rs` (`PreferencesPage` for each page state) and `page_driver.rs` (`PageDriver`, `PageRenderer`, `apply_effects`) |
+| `layouts/` | Parts of the Layouts page: `custom.rs`, `ids.rs`, `gallery.rs`, `detail.rs`, `table.rs`, `behavior.rs` |
+| `rule_editor/` | Parts of the rule editor dialog: `matching.rs`, `reach.rs` |
+| `rules/` | State of the Rules page and its editor (see `rules/AGENTS.md`); page parts `ids.rs`, `rows.rs`, `listing.rs`, `tester.rs`, `sections.rs` |
+| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs` |
+| `shortcuts/` | Anchors, key caps and state of the Shortcuts page (see `shortcuts/AGENTS.md`); page parts `rows.rs`, `bases.rs` |
+
+## For AI Agents
+
+### Working In This Directory
+The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
+- A page declares structure, order, groups and semantic names (`Spacing`, `Text`, `Color`, `ControlSize`) and gives every node a stable `NodeId`; it holds no widget and reads no native control back.
+- Page input lands in the page's state object, which answers with a tree and a request (`*Request`); do not keep state in a provider.
+- Page trees are pinned by snapshots in `tests/snapshots/` (insta); review a snapshot diff, do not accept it blindly.
+
+### Testing Requirements
+`cargo nextest run --locked -p tessera-ui --test pages_about --test pages_areas --test pages_layouts --test pages_rows --test pages_rules --test pages_settings --test pages_shell --test pages_shortcuts`, the `*_state` targets (`pages_areas_state`, `pages_layouts_state`, `pages_rules_state`, `pages_shortcuts_state`, `pages_notices_state`, `pages_dialogs_state`) and `--test general_page`.
+
+## Dependencies
+
+### Internal
+`crate::toolkit` (`Tree`, `NodeId`, `Profile`, `ToolkitFactory`), `crate::preferences` (model, edit, navigation, rules, areas), `crate::view_model`, `crate::preview`, `tessera-i18n`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

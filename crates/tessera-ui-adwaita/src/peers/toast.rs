@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The toast peer: notices queued on the window's AdwToastOverlay.
+
+use super::*;
+
+/// The caption of the button of a toast, and what pressing it reports.
+pub(super) type ToastButton = (String, Rc<dyn Fn(Edit)>);
+
+/// What a toast node asks libadwaita to show: its text and level come from the node, its
+/// button from the node under it.
+pub(super) struct Notice {
+    /// What the toast hangs from; the overlay is the window's, found from here.
+    pub(super) anchor: glib::WeakRef<gtk4::Widget>,
+    pub(super) title: String,
+    pub(super) urgent: bool,
+    /// The caption of the button, and what pressing it reports.
+    pub(super) action: Option<ToastButton>,
+    /// The node is in the tree: a toast of a node that left is never shown.
+    pub(super) live: bool,
+    /// A toast waits to be shown: the node is new or changed.
+    pub(super) pending: bool,
+    /// An idle call that shows it is scheduled.
+    pub(super) queued: bool,
+    /// The anchor reports when it gets under a window.
+    pub(super) hooked: bool,
+    /// The `AdwToast` the last show gave the overlay: the handle the notice dismisses it by.
+    pub(super) toast: Option<glib::Object>,
+}
+
+pub(super) type Shared = Rc<RefCell<Notice>>;
+
+/// Asks for the toast once the main loop is idle: the text and the button of one toast come
+/// from two nodes the tree makes one after the other, and the toast shows them together.
+pub(super) fn queue(notice: &Shared, adw: &Adw) {
+    {
+        let mut now = notice.borrow_mut();
+        if !now.live {
+            return;
+        }
+        now.pending = true;
+        if now.queued {
+            return;
+        }
+        now.queued = true;
+    }
+    let (notice, adw) = (Rc::clone(notice), adw.clone());
+    glib::idle_add_local_once(move || {
+        notice.borrow_mut().queued = false;
+        present(&notice, &adw);
+    });
+}
+
+/// The `AdwToastOverlay` that holds `anchor`: the one above it, or the one a window holds.
+pub(super) fn overlay_of(anchor: &gtk4::Widget) -> Option<gtk4::Widget> {
+    let overlay = glib::Type::from_name("AdwToastOverlay")?;
+    match anchor.downcast_ref::<gtk4::Window>() {
+        Some(window) => window.child().filter(|child| child.type_() == overlay),
+        None => anchor.ancestor(overlay),
+    }
+}
+
+/// Takes the toast the notice showed off its overlay, whether the overlay shows it or still
+/// holds it in its queue: `adw_toast_dismiss` on the notice's own `AdwToast`.
+pub(super) fn dismiss(notice: &Shared, adw: &Adw) {
+    let toast = notice.borrow().toast.clone();
+    if let Some(toast) = toast {
+        // The contract check at load names `adw_toast_dismiss`; report any failure rather than
+        // hiding it.
+        if let Err(error) = adw.dismiss_toast(&toast) {
+            glib::g_warning!("tessera-ui-adwaita", "{error}");
+        }
+    }
+}
+
+/// Shows the toast that waits, in the overlay of the window. Until the anchor sits under a
+/// window there is none: the toast shows when it does.
+pub(super) fn present(notice: &Shared, adw: &Adw) {
+    let anchor = {
+        let now = notice.borrow();
+        if !now.pending {
+            return;
+        }
+        now.anchor.upgrade()
+    };
+    let Some(anchor) = anchor else { return };
+    let Some(overlay) = overlay_of(&anchor) else {
+        if !std::mem::replace(&mut notice.borrow_mut().hooked, true) {
+            let (notice, adw) = (Rc::clone(notice), adw.clone());
+            anchor.connect_root_notify(move |_| present(&notice, &adw));
+        }
+        return;
+    };
+    // A toast the notice showed before is replaced, not queued behind.
+    dismiss(notice, adw);
+    let (title, urgent, action) = {
+        let mut now = notice.borrow_mut();
+        now.pending = false;
+        (now.title.clone(), now.urgent, now.action.clone())
+    };
+    let action = action.map(|(label, send)| {
+        let press: Rc<dyn Fn()> = Rc::new(move || send(Edit::Press));
+        (label, press)
+    });
+    let toast = new_toast(
+        &title,
+        action
+            .as_ref()
+            .map(|(label, press)| (label.as_str(), Rc::clone(press))),
+        urgent || action.is_some(),
+    );
+    notice.borrow_mut().toast = Some(toast.clone());
+    leave_escape_to_window(&overlay);
+    adw.add_toast(&overlay, &toast);
+}
+
+/// libadwaita binds Escape on the overlay to dismissing the toast it shows (`dismiss_cb` in
+/// `adw-toast-overlay.c`), which takes the key before the window's Escape: the core's, which
+/// cancels a recording, drops a draft or closes the window. The overlay's class shortcuts (that
+/// one binding) are turned off; a toast still goes when it times out or the core hides it.
+fn leave_escape_to_window(overlay: &gtk4::Widget) {
+    let controllers = overlay.observe_controllers();
+    for controller in (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .filter_map(|item| item.downcast::<gtk4::EventController>().ok())
+    {
+        if controller.name().as_deref() == Some("gtk-widget-class-shortcuts") {
+            controller.set_propagation_phase(gtk4::PropagationPhase::None);
+        }
+    }
+}
+
+/// The toast of a toast node: an `AdwToast` in the overlay of the window. The peer in the
+/// tree is an empty box that holds no place; the toast is what the reader sees.
+pub struct AdwToastPeer {
+    pub(super) gtk: GtkControl,
+    pub(super) notice: Shared,
+    pub(super) adw: Adw,
+}
+
+impl Peer for AdwToastPeer {
+    fn update(&mut self, node: &ResolvedNode) {
+        self.gtk.update(node);
+        let title = node.text.clone().unwrap_or_default();
+        // The toast shows once per notice: a tree that changes for another reason does not
+        // bring the notice of the last move back.
+        let show = {
+            let mut now = self.notice.borrow_mut();
+            let changed = now.title != title;
+            now.title = title;
+            now.urgent = node.level == Level::Failure;
+            changed || now.toast.is_none()
+        };
+        if show {
+            queue(&self.notice, &self.adw);
+        }
+    }
+
+    fn move_to(&mut self, index: usize) {
+        self.gtk.move_to(index);
+    }
+
+    /// The tree dropped the toast (the state expired it, or another one replaced it): the
+    /// `AdwToast` goes with the node, not when libadwaita's own timer ends.
+    fn remove(&mut self) {
+        {
+            let mut now = self.notice.borrow_mut();
+            now.live = false;
+            now.pending = false;
+        }
+        dismiss(&self.notice, &self.adw);
+        self.gtk.remove();
+    }
+
+    fn announce(&mut self, text: &str, live: Live) {
+        self.gtk.announce(text, live);
+    }
+}
+
+impl ToastPeer for AdwToastPeer {
+    fn dismiss(&mut self) {
+        self.notice.borrow_mut().pending = false;
+        dismiss(&self.notice, &self.adw);
+    }
+}

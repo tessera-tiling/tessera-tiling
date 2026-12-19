@@ -1,0 +1,26 @@
+[package]
+name = "tessera-ui-plugin-qt"
+description = "The Qt 6 / Kirigami UI provider as a run-time plugin (libtessera_ui_plugin_qt.so), loaded through tessera-ui's plugin ABI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The loader opens `libtessera_ui_plugin_<name>.so` (`platform::ui_plugin::plugin_path`).
+# `cdylib` only: no crate depends on this one, and Cargo builds every crate type of a
+# dependency (rust-lang/cargo#11232).
+[lib]
+name = "tessera_ui_plugin_qt"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tessera-ui = { workspace = true }
+tessera-ui-qt = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# `exports` reads the artifacts `cargo build --message-format=json` reports.
+serde_json = { workspace = true }

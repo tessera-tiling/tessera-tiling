@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Windows: Win32 backend and UI, and registry `Run` autostart.
+
+use std::io::Write;
+use std::sync::{Arc, LazyLock};
+
+use tessera_backend::operation::SystemClock;
+use tessera_backend::{BackendRegistry, SessionFacts};
+use tessera_backend_windows::{SystemWin32Client, WindowsUser32Factory};
+use tessera_ui::autostart::{AutostartError, AutostartProvider};
+use tessera_ui::{Platform, UiRegistry};
+
+use super::NativePlatform;
+use crate::{AppError, ServiceCommand};
+
+/// The Windows session adapters.
+pub(super) struct Native;
+
+impl NativePlatform for Native {
+    fn compiled_backends() -> BackendRegistry {
+        // The probe opens the client (hooks, COM, DPI), so the factory is built on first use.
+        static FACTORY: LazyLock<WindowsUser32Factory<SystemWin32Client>> =
+            LazyLock::new(|| WindowsUser32Factory::system(Arc::new(SystemClock)));
+        BackendRegistry::new().register(&*FACTORY)
+    }
+
+    fn serve_integrations_for(
+        _facts: SessionFacts<'_>,
+        _language: &crate::ProcessLanguage,
+    ) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    fn connect_integrations_for(_facts: SessionFacts<'_>) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    /// Windows has no opt-in integration to install: the preferences show no row.
+    fn integration(
+        _facts: SessionFacts<'_>,
+    ) -> Option<std::sync::Arc<dyn tessera_ui::IntegrationProvider>> {
+        None
+    }
+
+    fn register_ui(registry: UiRegistry) -> UiRegistry {
+        let registry = registry.register(&tessera_ui_windows::WinUiProviderFactory::SYSTEM);
+        #[cfg(feature = "ui-iced")]
+        let registry = registry.register(&tessera_ui_iced::IcedProvider::SYSTEM);
+        // Without `ui-iced`, iced is still named and refused with a typed reason, not absent.
+        #[cfg(not(feature = "ui-iced"))]
+        static ICED_STAND_IN: tessera_ui::plugin::UnloadedPlugin =
+            tessera_ui::plugin::UnloadedPlugin::new(
+                tessera_ui::UiProviderId::ICED,
+                tessera_ui::UiUnavailableReason::NotCompiled,
+            );
+        #[cfg(not(feature = "ui-iced"))]
+        let registry = registry.register(&ICED_STAND_IN);
+        registry
+    }
+
+    /// The `Local\` named mutex: the Win32 UI has no `GApplication` bus name.
+    fn claim_single_instance() -> Result<bool, AppError> {
+        tessera_ui_platform_windows::claim_single_instance(crate::APPLICATION_ID).map_err(|error| {
+            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
+        })
+    }
+
+    fn autostart(
+        platform: Option<Platform>,
+        _locale: &'static str,
+    ) -> Option<Result<Box<dyn AutostartProvider>, AppError>> {
+        fn live() -> Result<Box<dyn AutostartProvider>, AppError> {
+            // The `Run` value starts the GUI executable, so a login opens no console window.
+            std::env::current_exe()
+                .map(|exe| {
+                    Box::new(
+                        tessera_ui_platform_windows::WindowsRegistryRunAutostartProvider::with_backend(
+                            super::relaunch_target(exe),
+                            std::sync::Arc::new(
+                                tessera_ui_platform_windows::NativeWindowsRegistryBackend,
+                            ),
+                        ),
+                    ) as Box<dyn AutostartProvider>
+                })
+                .map_err(|error| AutostartError::IoFailure(error.to_string()).into())
+        }
+        matches!(platform, Some(Platform::Windows)).then(live)
+    }
+
+    /// Windows has no unit manager; only `restart` exists: stop the other GUI process, start a new one.
+    fn service(
+        command: ServiceCommand,
+        _json: bool,
+        _out: &mut dyn Write,
+    ) -> Option<Result<(), AppError>> {
+        matches!(command, ServiceCommand::Restart).then(restart_gui)
+    }
+}
+
+/// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
+const RESTART_POLLS: u32 = 50;
+const RESTART_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Asks the running instance to relaunch itself (the `relaunch-controller` action it already
+/// honours: graceful, new process, old one exits). If that exact process outlives the wait
+/// it is terminated, and only when it belongs to this session; with none running, one starts.
+fn restart_gui() -> Result<(), AppError> {
+    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
+    let failed = |error: std::io::Error| {
+        AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
+    };
+    let asked = super::send_control_request(tessera_control::Request::RunAction(
+        tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
+    ))
+    .ok()
+    .map(|reply| (reply.ok, reply.pid));
+    let forced = match restart_plan(asked) {
+        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
+            RESTART_POLLS,
+            || process_alive(pid),
+            || std::thread::sleep(RESTART_POLL),
+            || terminate_in_session(pid),
+        ),
+        RestartPlan::StartFresh => true,
+    };
+    if !forced {
+        return Ok(());
+    }
+    let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
+    std::process::Command::new(target)
+        .env(super::relaunch::RELAUNCH_ENV, "1")
+        .spawn()
+        .map(|_| ())
+        .map_err(failed)
+}
+
+#[allow(unsafe_code)]
+fn process_alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
+    // SAFETY: the handle is opened, waited on once with a zero timeout and closed here.
+    unsafe {
+        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(handle) => {
+                let alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+                let _ = CloseHandle(handle);
+                alive
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+/// Ends `pid` only when it runs in this process's session (never another user's).
+#[allow(unsafe_code)]
+fn terminate_in_session(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows::Win32::System::Threading::{
+        GetCurrentProcessId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+    };
+    let session = |pid| {
+        let mut id = 0;
+        // SAFETY: `id` is a valid out pointer for the call.
+        unsafe { ProcessIdToSessionId(pid, &mut id) }
+            .ok()
+            .map(|()| id)
+    };
+    // SAFETY: the opened handle is used for one TerminateProcess and closed.
+    unsafe {
+        if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
+            return;
+        }
+        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(handle, 1);
+            let _ = CloseHandle(handle);
+        }
+    }
+}

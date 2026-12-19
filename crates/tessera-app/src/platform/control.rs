@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Cross-platform local daemon IPC control port for `tessera do` and `tessera layout watch`.
+//!
+//! On Unix, binds a user-only Unix domain socket in the runtime directory and
+//! verifies peer UID with `tessera_control::peer::verify_peer`. Off Unix, binds a
+//! loopback TCP listener with a per-session secret token stored in a private
+//! runtime file.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tessera_control::{Request, Response};
+use tokio::sync::oneshot;
+
+use crate::control::ControlJob;
+use crate::control::PendingOps;
+use crate::platform::LoopWaker;
+use crate::runtime::wakeup::WakeUnavailable;
+use crate::wiring::App;
+use crate::{AppError, message_ids};
+mod transport;
+mod wire;
+use transport::{bind_and_spawn, send_wire_command};
+use wire::WireCommand;
+
+use super::preferences_session::{PreferencesHub, SocketLink, preferences_channel};
+use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
+
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+const QUEUE_CAPACITY: usize = 32;
+
+/// The window's end of one preferences connection to the controller.
+pub(crate) type PreferencesLink = SocketLink<transport::ControlStream>;
+
+/// Connects one preferences wire connection; each window session gets a connection of its own.
+/// The control port's `preferences_session` handshake turns the connection into a session.
+pub(crate) fn connect_preferences_link(runtime_dir: &Path) -> Result<PreferencesLink, AppError> {
+    let (stream, writer) = transport::open_preferences_stream(runtime_dir)?;
+    Ok(SocketLink::new(stream, writer))
+}
+
+/// Connects and takes the first snapshot, as the preferences window process starts.
+pub(crate) fn connect_preferences_session(
+    runtime_dir: &Path,
+) -> Result<RemoteSession<PreferencesLink>, AppError> {
+    RemoteSession::connect(connect_preferences_link(runtime_dir)?)
+        .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ControlReply {
+    pub ok: bool,
+    pub error: Option<String>,
+    /// The catalog id of `error`.
+    pub error_id: Option<String>,
+    /// The exit status an extension gave `error`, if one did.
+    pub exit_status: Option<u8>,
+    pub diagnostics: Option<usize>,
+    pub action: Option<String>,
+    /// The per-output report `ReadLayoutSuggestions` answers with.
+    pub outputs: Option<Value>,
+    /// The daemon's whole answer, for the requests that read more than the fields above.
+    pub body: Option<Value>,
+    /// The daemon's licence report, answered to `ReloadAccess`.
+    pub license: Option<Value>,
+    /// The answering daemon's process id, so a caller can wait for exactly that process.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only the Windows restart reads it")
+    )]
+    pub pid: Option<u32>,
+}
+
+impl ControlReply {
+    pub(crate) fn to_json_value(&self) -> Value {
+        let mut map = match &self.body {
+            Some(Value::Object(body)) => body.clone(),
+            _ => serde_json::Map::new(),
+        };
+        map.insert("ok".to_owned(), Value::Bool(self.ok));
+        if let Some(error) = &self.error {
+            map.insert("error".to_owned(), Value::String(error.clone()));
+        }
+        if let Some(diagnostics) = self.diagnostics {
+            map.insert("diagnostics".to_owned(), json!(diagnostics));
+        }
+        map.insert("pid".to_owned(), json!(std::process::id()));
+        if let Some(action) = &self.action {
+            map.insert("action".to_owned(), Value::String(action.clone()));
+        }
+        if let Some(outputs) = &self.outputs {
+            map.insert("outputs".to_owned(), outputs.clone());
+        }
+        if let Some(id) = &self.error_id {
+            map.insert("error_id".to_owned(), Value::String(id.clone()));
+        }
+        if let Some(status) = self.exit_status {
+            map.insert("exit_status".to_owned(), json!(status));
+        }
+        if let Some(license) = &self.license {
+            map.insert("license".to_owned(), license.clone());
+        }
+        Value::Object(map)
+    }
+
+    fn from_json_str(s: &str) -> Result<Self, serde_json::Error> {
+        Ok(Self::from_value(&serde_json::from_str(s)?))
+    }
+
+    fn from_value(value: &Value) -> Self {
+        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        Self {
+            ok: value.get("ok").and_then(Value::as_bool).unwrap_or(false),
+            diagnostics: value
+                .get("diagnostics")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize),
+            outputs: value.get("outputs").cloned(),
+            error: text("error"),
+            error_id: text("error_id"),
+            exit_status: value
+                .get("exit_status")
+                .and_then(Value::as_u64)
+                .and_then(|status| u8::try_from(status).ok()),
+            action: text("action"),
+            license: value.get("license").cloned(),
+            pid: value
+                .get("pid")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u32::try_from(v).ok()),
+            body: Some(value.clone()),
+        }
+    }
+
+    /// The failure a refused request ends the command with: the daemon's
+    /// catalog id when it sent one, the command error with its text otherwise.
+    pub fn into_error(self, fallback: &str) -> AppError {
+        let detail = self.error.unwrap_or_else(|| fallback.to_owned());
+        let error = match self.error_id.map(tessera_i18n::Message::new) {
+            Some(Ok(id)) if detail == id.as_str() => AppError::new(id),
+            Some(Ok(id)) => AppError::with_detail(id, detail),
+            _ => AppError::with_detail(message_ids::COMMAND, detail),
+        };
+        error.with_exit_status(self.exit_status)
+    }
+}
+
+/// The listener thread, the path to clean up, and the call that unblocks its `accept`.
+type Listening = (JoinHandle<()>, PathBuf, Box<dyn Fn() + Send>);
+
+/// Daemon-side listener for local control commands (`Reload`, `RunAction`).
+pub(crate) struct ControlPort {
+    receiver: Option<Receiver<ControlJob>>,
+    stop: Arc<AtomicBool>,
+    /// Set by an `open_preferences` request: a second start asked this instance to show Preferences.
+    preferences: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+    /// The preferences sessions connected to this controller.
+    hub: Option<PreferencesHub>,
+    /// Unblocks the listener thread's `accept` so it sees `stop` (no polling while idle).
+    wake_listener: Option<Box<dyn Fn() + Send>>,
+    cleanup_path: Option<PathBuf>,
+}
+
+impl ControlPort {
+    /// Starts the local control port listener if a runtime directory and loop waker are available.
+    pub(crate) fn start(waker: Result<LoopWaker, WakeUnavailable>) -> Self {
+        let Ok(waker) = waker else {
+            return Self::disabled();
+        };
+        let Ok(dirs) = crate::platform::dirs() else {
+            return Self::disabled();
+        };
+        let Ok(runtime_dir) = dirs.runtime_dir() else {
+            return Self::disabled();
+        };
+        Self::start_in(runtime_dir, waker)
+    }
+
+    pub(crate) fn start_in(runtime_dir: &Path, waker: LoopWaker) -> Self {
+        let (sender, receiver) = sync_channel(QUEUE_CAPACITY);
+        let stop = Arc::new(AtomicBool::new(false));
+        let preferences = Arc::new(AtomicBool::new(false));
+        let (feed, hub) = preferences_channel(waker.clone());
+        match bind_and_spawn(
+            runtime_dir,
+            sender,
+            waker,
+            Arc::clone(&stop),
+            Arc::clone(&preferences),
+            feed,
+        ) {
+            Ok((thread, cleanup_path, wake_listener)) => Self {
+                receiver: Some(receiver),
+                stop,
+                preferences,
+                thread: Some(thread),
+                hub: Some(hub),
+                wake_listener: Some(wake_listener),
+                cleanup_path: Some(cleanup_path),
+            },
+            Err(error) => {
+                tracing::warn!(error = %error, "failed to start local control port");
+                Self::disabled()
+            }
+        }
+    }
+
+    fn disabled() -> Self {
+        Self {
+            receiver: None,
+            stop: Arc::new(AtomicBool::new(true)),
+            preferences: Arc::new(AtomicBool::new(false)),
+            thread: None,
+            hub: None,
+            wake_listener: None,
+            cleanup_path: None,
+        }
+    }
+
+    /// Answers the preferences requests the connected windows queued, on the main thread; the
+    /// model is then pushed to every subscribed window after a change.
+    pub(crate) fn run_preferences(&self, service: &PreferencesService) {
+        if let Some(hub) = &self.hub
+            && hub.run(service)
+        {
+            hub.publish(service);
+        }
+    }
+
+    /// Pushes the model to every subscribed window (the session changed under it).
+    pub(crate) fn publish_preferences(&self, service: &PreferencesService) {
+        if let Some(hub) = &self.hub {
+            hub.publish(service);
+        }
+    }
+
+    /// Asks a connected preferences window to come forward; `false` when none is connected.
+    pub(crate) fn activate_preferences(&self) -> bool {
+        self.hub.as_ref().is_some_and(|hub| {
+            let connected = hub.has_window();
+            if connected {
+                hub.activate();
+            }
+            connected
+        })
+    }
+
+    /// Whether a second start asked this instance to open Preferences since the last call.
+    pub(crate) fn take_open_preferences(&self) -> bool {
+        self.preferences.swap(false, Ordering::Relaxed)
+    }
+
+    /// Drains queued control commands into `pending`.
+    pub(crate) fn run_jobs(&self, session: &RefCell<App>, pending: &RefCell<PendingOps>) {
+        let Some(receiver) = &self.receiver else {
+            return;
+        };
+        let mut pending = pending.borrow_mut();
+        let mut session = session.borrow_mut();
+        // The local socket sends no grant, so nothing here is ever admitted
+        // by one.
+        for job in receiver.try_iter() {
+            pending.submit(&mut session, &|_| false, job, Instant::now());
+        }
+    }
+}
+
+impl ControlPort {
+    /// Stops the listener: sets `stop`, wakes the blocked `accept` and removes the socket or port
+    /// file. Returns the listener thread so a caller can wait for it to end; `Drop` lets it go,
+    /// because the thread may be answering a client that waits on this very thread.
+    fn shutdown(&mut self) -> Option<JoinHandle<()>> {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(wake) = self.wake_listener.take() {
+            wake();
+        }
+        if let Some(path) = self.cleanup_path.take() {
+            let _ = std::fs::remove_file(path);
+        }
+        self.thread.take()
+    }
+}
+
+impl Drop for ControlPort {
+    fn drop(&mut self) {
+        let _ = self.shutdown();
+    }
+}
+
+/// Whether `line` opens a preferences session the caller is allowed to open.
+fn opens_session(line: &str, expected_token: Option<&str>) -> bool {
+    WireCommand::parse_line(line).is_some_and(|(token, command)| {
+        matches!(command, WireCommand::PreferencesSession)
+            && expected_token.is_none_or(|expected| token.as_deref() == Some(expected))
+    })
+}
+
+fn handle_client_line(
+    line: &str,
+    expected_token: Option<&str>,
+    sender: &SyncSender<ControlJob>,
+    waker: &LoopWaker,
+    preferences: &AtomicBool,
+) -> ControlReply {
+    let Some((token, command)) = WireCommand::parse_line(line) else {
+        return ControlReply {
+            ok: false,
+            error: Some("invalid control request".to_owned()),
+            ..ControlReply::default()
+        };
+    };
+    if let Some(expected) = expected_token
+        && token.as_deref() != Some(expected)
+    {
+        return ControlReply {
+            ok: false,
+            error: Some("unauthorized control request".to_owned()),
+            ..ControlReply::default()
+        };
+    }
+    let request = match command {
+        WireCommand::OpenPreferences => {
+            preferences.store(true, Ordering::Relaxed);
+            waker.wake();
+            return ControlReply {
+                ok: true,
+                error: None,
+                action: Some("open_preferences".to_owned()),
+                ..ControlReply::default()
+            };
+        }
+        WireCommand::PreferencesSession => {
+            return ControlReply {
+                ok: false,
+                error: Some("a preferences session is not a one-shot request".to_owned()),
+                ..ControlReply::default()
+            };
+        }
+        WireCommand::Reload => Request::Reload,
+        WireCommand::RunAction { action } => Request::RunAction(action),
+        WireCommand::ReadSync => Request::ReadSync,
+        WireCommand::SetSyncFolder { folder } => Request::SetSyncFolder(folder),
+        WireCommand::DisableSync => Request::DisableSync,
+        WireCommand::SyncNow => Request::SyncNow,
+        WireCommand::ResolveSyncConflict { key, take_remote } => {
+            Request::ResolveSyncConflict { key, take_remote }
+        }
+        WireCommand::ReadLayoutSuggestions => Request::ReadLayoutSuggestions,
+        WireCommand::ApplyLayoutSuggestion { output } => Request::ApplyLayoutSuggestion(output),
+        WireCommand::ReadProfiles => Request::ReadProfiles,
+        WireCommand::UseProfile { name } => Request::UseProfile(name),
+        WireCommand::ReloadAccess => Request::ReloadAccess,
+        WireCommand::SaveSession { name, replace } => Request::SaveSession { name, replace },
+        WireCommand::RestoreSession { name, launch } => Request::RestoreSession { name, launch },
+        WireCommand::ReadSessions => Request::ReadSessions,
+        WireCommand::ReadReconciliation => Request::ReadReconciliation,
+        WireCommand::DeleteSession { name, force } => Request::DeleteSession { name, force },
+        WireCommand::RenameSession { from, to } => Request::RenameSession { from, to },
+    };
+    let (reply_tx, reply_rx) = oneshot::channel();
+    if sender
+        .try_send(ControlJob {
+            request,
+            grant: None,
+            deadline: CONTROL_TIMEOUT,
+            reply: reply_tx,
+        })
+        .is_err()
+    {
+        return ControlReply {
+            ok: false,
+            error: Some("daemon busy".to_owned()),
+            ..ControlReply::default()
+        };
+    }
+    waker.wake();
+    match reply_rx.blocking_recv() {
+        Ok(Response::Json(value)) => ControlReply::from_value(&value),
+        _ => ControlReply {
+            ok: false,
+            error: Some("daemon unavailable".to_owned()),
+            ..ControlReply::default()
+        },
+    }
+}
+
+/// Sends a control request (`Reload`, `RunAction`, a sync request, `ReadProfiles`,
+/// `UseProfile`, `ReloadAccess` or a window session request) to the running daemon.
+pub fn send_control_request(request: Request) -> Result<ControlReply, AppError> {
+    let dirs = crate::platform::dirs()?;
+    let runtime_dir = dirs
+        .runtime_dir()
+        .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
+    send_control_request_in(runtime_dir, request)
+}
+
+pub fn send_control_request_in(
+    runtime_dir: &Path,
+    request: Request,
+) -> Result<ControlReply, AppError> {
+    let command = match request {
+        Request::Reload => WireCommand::Reload,
+        Request::RunAction(action) => WireCommand::RunAction { action },
+        Request::ReadSync => WireCommand::ReadSync,
+        Request::SetSyncFolder(folder) => WireCommand::SetSyncFolder { folder },
+        Request::DisableSync => WireCommand::DisableSync,
+        Request::SyncNow => WireCommand::SyncNow,
+        Request::ResolveSyncConflict { key, take_remote } => {
+            WireCommand::ResolveSyncConflict { key, take_remote }
+        }
+        Request::ReadLayoutSuggestions => WireCommand::ReadLayoutSuggestions,
+        Request::ApplyLayoutSuggestion(output) => WireCommand::ApplyLayoutSuggestion { output },
+        Request::ReadProfiles => WireCommand::ReadProfiles,
+        Request::UseProfile(name) => WireCommand::UseProfile { name },
+        Request::ReloadAccess => WireCommand::ReloadAccess,
+        Request::SaveSession { name, replace } => WireCommand::SaveSession { name, replace },
+        Request::RestoreSession { name, launch } => WireCommand::RestoreSession { name, launch },
+        Request::ReadSessions => WireCommand::ReadSessions,
+        Request::ReadReconciliation => WireCommand::ReadReconciliation,
+        Request::DeleteSession { name, force } => WireCommand::DeleteSession { name, force },
+        Request::RenameSession { from, to } => WireCommand::RenameSession { from, to },
+        _ => {
+            return Err(AppError::with_detail(
+                message_ids::COMMAND,
+                "unsupported control request",
+            ));
+        }
+    };
+    send_wire_command(runtime_dir, command)
+}
+
+/// Asks the running instance to open its Preferences window: what a second start does instead
+/// of refusing, so the user lands in the window of the instance that already runs.
+#[cfg(windows)]
+pub(crate) fn request_open_preferences() -> Result<ControlReply, AppError> {
+    let dirs = crate::platform::dirs()?;
+    let runtime_dir = dirs
+        .runtime_dir()
+        .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
+    send_wire_command(runtime_dir, WireCommand::OpenPreferences)
+}
+
+#[cfg(test)]
+mod tests;

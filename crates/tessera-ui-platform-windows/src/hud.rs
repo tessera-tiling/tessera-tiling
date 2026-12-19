@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The HUD surface of the Windows provider: it resolves the core's `HudParts` into a card placed
+//! on the monitor the root picked, and hands it to the WinUI shell, which shows it in a
+//! borderless window that never takes the focus.
+
+pub(crate) mod stage;
+#[cfg(windows)]
+pub(crate) mod window;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::Duration;
+
+use tessera_core::geometry::Rect;
+use tessera_i18n::Localizer;
+use tessera_ui::hud::HudPlacement;
+use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::hud::HudParts;
+use tessera_ui::{HudSurface, HudWindowLayer};
+
+use crate::error::ErrorLog;
+#[cfg(windows)]
+use crate::error::Win32UiError;
+
+/// What every handle of one HUD shares.
+struct Layer {
+    timeout: Cell<Duration>,
+    errors: ErrorLog,
+    localizer: Arc<Localizer>,
+    /// The work area the root last handed over (`place_within`): the only screen the card knows.
+    area: Cell<Option<Rect>>,
+    /// What the card is drawn with.
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    /// Counts the cards shown: the window tells two cards apart by it.
+    shown: Cell<u64>,
+    /// The title of the last card's window: its spoken text.
+    title: RefCell<String>,
+    /// The layered alpha the card is composed with. The card's window applies it once it
+    /// exists, as a frame that comes before the window would otherwise be lost.
+    alpha: Arc<AtomicU8>,
+}
+
+/// The [`HudSurface`] and the Hud peer of the factory: a handle to the card window of the WinUI
+/// shell, made on the first card and closed by [`HudSurface::destroy`].
+#[derive(Clone)]
+pub struct Win32HudSurface {
+    layer: Rc<Layer>,
+}
+
+impl Win32HudSurface {
+    pub fn with_errors(
+        timeout: Duration,
+        errors: ErrorLog,
+        localizer: Arc<Localizer>,
+        drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    ) -> Self {
+        Self {
+            layer: Rc::new(Layer {
+                timeout: Cell::new(timeout),
+                errors,
+                localizer,
+                area: Cell::new(None),
+                drawn,
+                shown: Cell::new(0),
+                title: RefCell::new(String::new()),
+                alpha: Arc::new(AtomicU8::new(u8::MAX)),
+            }),
+        }
+    }
+}
+
+impl HudSurface for Win32HudSurface {
+    /// Hands the card of `tree` to the shell, which shows it for the timeout.
+    fn show(&self, tree: &Tree) {
+        let Some(parts) = HudParts::of(tree) else {
+            return;
+        };
+        let name = tessera_ui::hud::spoken_text(tree, &self.layer.localizer);
+        self.layer.title.replace(name.clone());
+        let seq = self.layer.shown.get() + 1;
+        self.layer.shown.set(seq);
+        #[cfg(windows)]
+        {
+            use crate::hud::window::plan_show;
+            use crate::shell;
+            let Some(card) = plan_show(
+                &parts,
+                name,
+                &self.layer.localizer,
+                &self.layer.drawn,
+                self.layer.area.get(),
+                self.layer.timeout.get(),
+                seq,
+            ) else {
+                shell::hide_hud();
+                return;
+            };
+            let mut card = card;
+            card.alpha = Arc::clone(&self.layer.alpha);
+            if !shell::show_hud(card) {
+                self.layer.errors.record(Win32UiError::HudOpen(
+                    "the WinUI shell cannot run".to_owned(),
+                ));
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = (parts, name, &self.layer.errors);
+    }
+
+    fn destroy(&self) {
+        #[cfg(windows)]
+        crate::shell::hide_hud();
+    }
+
+    fn set_timeout(&self, timeout: Duration) {
+        self.layer.timeout.set(timeout);
+    }
+
+    fn placement(&self) -> HudPlacement {
+        HudPlacement::Surface
+    }
+
+    /// Keeps the work area the root picked for the next card: the surface picks no screen.
+    fn place_within(&self, area: Rect) {
+        self.layer.area.set(Some(area));
+    }
+}
+
+impl HudWindowLayer for Win32HudSurface {
+    fn show_at(&mut self, bounds: Rect) {
+        self.place_within(bounds);
+    }
+
+    /// Composes the card's window at `opacity` (its layered alpha). The card keeps its size:
+    /// the scale of the fade is not drawn.
+    fn set_presentation(&mut self, opacity: f64, _scale: f64) {
+        self.layer.alpha.store(
+            (opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
+            Ordering::SeqCst,
+        );
+        #[cfg(windows)]
+        window::set_opacity(&self.layer.title.borrow(), opacity);
+    }
+
+    fn hide(&mut self) {
+        self.layer.alpha.store(0, Ordering::SeqCst);
+        #[cfg(windows)]
+        {
+            // The window closes on the shell thread: it is clear from now on.
+            window::set_opacity(&self.layer.title.borrow(), 0.0);
+            crate::shell::hide_hud();
+        }
+    }
+
+    fn destroy(&mut self) {
+        HudSurface::destroy(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_area_the_root_hands_over_is_the_one_the_card_is_drawn_in() {
+        let surface = Win32HudSurface::with_errors(
+            Duration::from_secs(1),
+            ErrorLog::default(),
+            Arc::new(Localizer::with_locale("en")),
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        );
+        assert_eq!(surface.layer.area.get(), None, "no screen of its own");
+        let area = Rect::new(-1280, 0, 1280, 1024).expect("a work area");
+        surface.place_within(area);
+        assert_eq!(surface.layer.area.get(), Some(area));
+
+        let mut layer = surface;
+        let next = Rect::new(0, 0, 1920, 1080).expect("a second work area");
+        HudWindowLayer::show_at(&mut layer, next);
+        assert_eq!(layer.layer.area.get(), Some(next));
+        HudWindowLayer::set_presentation(&mut layer, 0.0, 0.96);
+        assert_eq!(
+            layer.layer.alpha.load(Ordering::SeqCst),
+            0,
+            "a frame before the card's window exists is kept for it"
+        );
+        HudWindowLayer::set_presentation(&mut layer, 0.85, 0.96);
+        assert_eq!(layer.layer.alpha.load(Ordering::SeqCst), 217);
+        HudWindowLayer::hide(&mut layer);
+        assert_eq!(
+            layer.layer.alpha.load(Ordering::SeqCst),
+            0,
+            "a hidden card is clear"
+        );
+        HudWindowLayer::destroy(&mut layer);
+    }
+}

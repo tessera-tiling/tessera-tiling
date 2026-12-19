@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.tesseratiling.Tessera</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Tessera</name>
+  <developer id="app.tesseratiling">
+    <name>Tessera Tiling</name>
+  </developer>
+  <url type="homepage">https://tesseratiling.app/</url>
+  <url type="bugtracker">https://github.com/tessera-tiling/tessera-tiling/issues</url>
+  <summary>Organize Xfce windows with automatic tiling layouts</summary>
+  <summary xml:lang="pt_BR">Organize janelas do Xfce com layouts automáticos</summary>
+  <summary xml:lang="es">Organiza las ventanas de Xfce con disposiciones de mosaico automáticas</summary>
+  <summary xml:lang="fr">Organisez les fenêtres Xfce avec des dispositions en mosaïque automatiques</summary>
+  <summary xml:lang="de">Xfce-Fenster mit automatischen Kachel-Layouts anordnen</summary>
+  <summary xml:lang="it">Organizza le finestre di Xfce con layout a mosaico automatici</summary>
+  <summary xml:lang="ru">Упорядочивайте окна Xfce с помощью автоматических мозаичных раскладок</summary>
+  <summary xml:lang="zh_CN">通过自动平铺布局整理 Xfce 窗口</summary>
+  <summary xml:lang="ja">自動レイアウトで Xfce のウィンドウを整理</summary>
+  <summary xml:lang="ko">자동 레이아웃으로 Xfce 창을 정리합니다</summary>
+  <description>
+    <p>Tessera arranges application windows on Xfce X11 desktops using tiling layouts. Xfwm4 remains the window manager: Tessera only asks it to move and resize windows.</p>
+    <p xml:lang="pt_BR">O Tessera organiza as janelas dos aplicativos no Xfce com X11 usando layouts automáticos. O Xfwm4 permanece como gerenciador de janelas: o Tessera apenas pede que ele mova e redimensione as janelas.</p>
+    <p xml:lang="es">Tessera organiza las ventanas de las aplicaciones en escritorios Xfce con X11 mediante disposiciones en mosaico. Xfwm4 sigue siendo el gestor de ventanas: Tessera solo le pide que mueva y redimensione las ventanas.</p>
+    <p xml:lang="fr">Tessera organise les fenêtres des applications sur les bureaux Xfce sous X11 à l'aide de dispositions en mosaïque. Xfwm4 reste le gestionnaire de fenêtres : Tessera lui demande seulement de déplacer et de redimensionner les fenêtres.</p>
+    <p xml:lang="de">Tessera ordnet Anwendungsfenster auf Xfce-Desktops mit X11 in Kachel-Layouts an. Xfwm4 bleibt der Fenstermanager: Tessera bittet ihn nur, Fenster zu verschieben und in der Größe zu ändern.</p>
+    <p xml:lang="it">Tessera dispone le finestre delle applicazioni sui desktop Xfce con X11 usando layout a mosaico. Xfwm4 resta il gestore di finestre: Tessera gli chiede solo di spostare e ridimensionare le finestre.</p>
+    <p xml:lang="ru">Tessera размещает окна приложений на рабочих столах Xfce с X11 по мозаичным раскладкам. Xfwm4 остаётся оконным менеджером: Tessera лишь просит его перемещать окна и менять их размер.</p>
+    <p xml:lang="zh_CN">Tessera 在使用 X11 的 Xfce 桌面上以平铺布局排列应用窗口。Xfwm4 仍是窗口管理器：Tessera 只是请它移动窗口并调整窗口大小。</p>
+    <p xml:lang="ja">Tessera は、X11 上の Xfce デスクトップで自動レイアウトを使ってアプリケーションのウィンドウを配置します。ウィンドウマネージャーは引き続き Xfwm4 で、Tessera はウィンドウの移動とサイズ変更を依頼するだけです。</p>
+    <p xml:lang="ko">Tessera는 X11 기반 Xfce 데스크톱에서 자동 레이아웃으로 애플리케이션 창을 배치합니다. 창 관리자는 계속 Xfwm4이며, Tessera는 창을 이동하고 크기를 바꾸도록 요청만 합니다.</p>
+    <p>Features:</p>
+    <p xml:lang="pt_BR">Recursos:</p>
+    <p xml:lang="es">Funciones:</p>
+    <p xml:lang="fr">Fonctionnalités :</p>
+    <p xml:lang="de">Funktionen:</p>
+    <p xml:lang="it">Funzionalità:</p>
+    <p xml:lang="ru">Возможности:</p>
+    <p xml:lang="zh_CN">功能：</p>
+    <p xml:lang="ja">機能:</p>
+    <p xml:lang="ko">기능:</p>
+    <ul>
+      <li>Built-in layouts, including tall, wide, column, row, grid, maximized, floating and BSP</li>
+      <li xml:lang="pt_BR">Layouts nativos, incluindo tall, wide, column, row, grid, maximized, floating e BSP</li>
+      <li xml:lang="es">Disposiciones integradas, entre ellas tall, wide, column, row, grid, maximized, floating y BSP</li>
+      <li xml:lang="fr">Dispositions intégrées, dont tall, wide, column, row, grid, maximized, floating et BSP</li>
+      <li xml:lang="de">Eingebaute Layouts, darunter tall, wide, column, row, grid, maximized, floating und BSP</li>
+      <li xml:lang="it">Layout integrati, tra cui tall, wide, column, row, grid, maximized, floating e BSP</li>
+      <li xml:lang="ru">Встроенные раскладки, включая tall, wide, column, row, grid, maximized, floating и BSP</li>
+      <li xml:lang="zh_CN">内置布局，包括 tall、wide、column、row、grid、maximized、floating 和 BSP</li>
+      <li xml:lang="ja">tall、wide、column、row、grid、maximized、floating、BSP などの組み込みレイアウト</li>
+      <li xml:lang="ko">tall, wide, column, row, grid, maximized, floating, BSP를 포함한 내장 레이아웃</li>
+      <li>Custom layouts written in JavaScript, run in a sandboxed worker process</li>
+      <li xml:lang="pt_BR">Layouts personalizados em JavaScript, executados em um processo isolado</li>
+      <li xml:lang="es">Disposiciones personalizadas escritas en JavaScript, ejecutadas en un proceso aislado</li>
+      <li xml:lang="fr">Dispositions personnalisées écrites en JavaScript, exécutées dans un processus isolé</li>
+      <li xml:lang="de">Eigene Layouts in JavaScript, ausgeführt in einem abgeschotteten Worker-Prozess</li>
+      <li xml:lang="it">Layout personalizzati scritti in JavaScript, eseguiti in un processo isolato</li>
+      <li xml:lang="ru">Собственные раскладки на JavaScript, выполняемые в изолированном рабочем процессе</li>
+      <li xml:lang="zh_CN">用 JavaScript 编写的自定义布局，在沙盒化的工作进程中运行</li>
+      <li xml:lang="ja">JavaScript で書けるカスタムレイアウト（サンドボックス化されたワーカープロセスで実行）</li>
+      <li xml:lang="ko">JavaScript로 작성하는 사용자 지정 레이아웃, 샌드박스된 워커 프로세스에서 실행</li>
+      <li>YAML configuration and keyboard shortcuts</li>
+      <li xml:lang="pt_BR">Configuração YAML e atalhos de teclado</li>
+      <li xml:lang="es">Configuración YAML y atajos de teclado</li>
+      <li xml:lang="fr">Configuration YAML et raccourcis clavier</li>
+      <li xml:lang="de">YAML-Konfiguration und Tastenkürzel</li>
+      <li xml:lang="it">Configurazione YAML e scorciatoie da tastiera</li>
+      <li xml:lang="ru">Настройка через YAML и сочетания клавиш</li>
+      <li xml:lang="zh_CN">YAML 配置和键盘快捷键</li>
+      <li xml:lang="ja">YAML 設定とキーボードショートカット</li>
+      <li xml:lang="ko">YAML 설정과 키보드 단축키</li>
+      <li>Per-application floating rules and multi-monitor support</li>
+      <li xml:lang="pt_BR">Regras de janelas flutuantes por aplicativo e suporte a vários monitores</li>
+      <li xml:lang="es">Reglas de ventanas flotantes por aplicación y compatibilidad con varios monitores</li>
+      <li xml:lang="fr">Règles de fenêtres flottantes par application et prise en charge de plusieurs écrans</li>
+      <li xml:lang="de">Regeln für schwebende Fenster pro Anwendung und Unterstützung für mehrere Monitore</li>
+      <li xml:lang="it">Regole per finestre flottanti per applicazione e supporto per più monitor</li>
+      <li xml:lang="ru">Правила плавающих окон для приложений и поддержка нескольких мониторов</li>
+      <li xml:lang="zh_CN">按应用设置的浮动窗口规则，以及多显示器支持</li>
+      <li xml:lang="ja">アプリケーションごとのフローティングルールとマルチモニター対応</li>
+      <li xml:lang="ko">애플리케이션별 플로팅 규칙과 다중 모니터 지원</li>
+      <li>Preferences window and system tray menu, in English, Brazilian Portuguese, Spanish, French, German, Italian, Russian, Simplified Chinese, Japanese and Korean</li>
+      <li xml:lang="pt_BR">Janela de preferências e menu na bandeja do sistema, em inglês, português do Brasil, espanhol, francês, alemão, italiano, russo, chinês simplificado, japonês e coreano</li>
+      <li xml:lang="es">Ventana de preferencias y menú de la bandeja del sistema, en inglés, portugués de Brasil, español, francés, alemán, italiano, ruso, chino simplificado, japonés y coreano</li>
+      <li xml:lang="fr">Fenêtre de préférences et menu de la zone de notification, en anglais, portugais brésilien, espagnol, français, allemand, italien, russe, chinois simplifié, japonais et coréen</li>
+      <li xml:lang="de">Einstellungsfenster und Menü im Infobereich, auf Englisch, brasilianischem Portugiesisch, Spanisch, Französisch, Deutsch, Italienisch, Russisch, vereinfachtem Chinesisch, Japanisch und Koreanisch</li>
+      <li xml:lang="it">Finestra delle preferenze e menu nell'area di notifica, in inglese, portoghese brasiliano, spagnolo, francese, tedesco, italiano, russo, cinese semplificato, giapponese e coreano</li>
+      <li xml:lang="ru">Окно настроек и меню в области уведомлений на английском, бразильском португальском, испанском, французском, немецком, итальянском, русском, упрощённом китайском, японском и корейском языках</li>
+      <li xml:lang="zh_CN">首选项窗口和系统托盘菜单，支持英语、巴西葡萄牙语、西班牙语、法语、德语、意大利语、俄语、简体中文、日语和韩语</li>
+      <li xml:lang="ja">設定ウィンドウとシステムトレイメニュー（英語、ブラジルポルトガル語、スペイン語、フランス語、ドイツ語、イタリア語、ロシア語、簡体字中国語、日本語、韓国語に対応）</li>
+      <li xml:lang="ko">환경설정 창과 시스템 트레이 메뉴, 영어, 브라질 포르투갈어, 스페인어, 프랑스어, 독일어, 이탈리아어, 러시아어, 중국어 간체, 일본어, 한국어 지원</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">app.tesseratiling.Tessera.desktop</launchable>
+  <provides>
+    <binary>tessera</binary>
+    <binary>tessera-layout-worker</binary>
+  </provides>
+  <categories>
+    <category>Settings</category>
+    <category>DesktopSettings</category>
+    <category>GTK</category>
+  </categories>
+  <keywords>
+    <keyword>tiling</keyword>
+    <keyword>window</keyword>
+    <keyword>layout</keyword>
+    <keyword>xfce</keyword>
+    <keyword>xfwm4</keyword>
+    <keyword xml:lang="pt_BR">mosaico</keyword>
+    <keyword xml:lang="pt_BR">janelas</keyword>
+    <keyword xml:lang="es">mosaico</keyword>
+    <keyword xml:lang="es">ventanas</keyword>
+    <keyword xml:lang="fr">mosaïque</keyword>
+    <keyword xml:lang="fr">fenêtres</keyword>
+    <keyword xml:lang="de">kacheln</keyword>
+    <keyword xml:lang="de">fenster</keyword>
+    <keyword xml:lang="it">mosaico</keyword>
+    <keyword xml:lang="it">finestre</keyword>
+    <keyword xml:lang="ru">мозаика</keyword>
+    <keyword xml:lang="ru">окна</keyword>
+    <keyword xml:lang="zh_CN">平铺</keyword>
+    <keyword xml:lang="zh_CN">窗口</keyword>
+    <keyword xml:lang="ja">タイリング</keyword>
+    <keyword xml:lang="ja">ウィンドウ</keyword>
+    <keyword xml:lang="ko">타일링</keyword>
+    <keyword xml:lang="ko">창</keyword>
+  </keywords>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0-alpha.4" date="2026-12-18" type="development">
+      <description>
+        <p>Initial development snapshot: native layouts, JavaScript layouts, YAML configuration, preferences window, tray menu and optional systemd user service.</p>
+        <p xml:lang="pt_BR">Versão inicial de desenvolvimento: layouts nativos, layouts em JavaScript, configuração YAML, janela de preferências, menu na bandeja e serviço opcional de usuário systemd.</p>
+        <p xml:lang="es">Versión inicial de desarrollo: disposiciones nativas, disposiciones en JavaScript, configuración YAML, ventana de preferencias, menú de la bandeja y servicio de usuario opcional de systemd.</p>
+        <p xml:lang="fr">Version de développement initiale : dispositions natives, dispositions JavaScript, configuration YAML, fenêtre de préférences, menu de la zone de notification et service utilisateur systemd facultatif.</p>
+        <p xml:lang="de">Erster Entwicklungsstand: native Layouts, JavaScript-Layouts, YAML-Konfiguration, Einstellungsfenster, Infobereichsmenü und optionaler systemd-Benutzerdienst.</p>
+        <p xml:lang="it">Versione di sviluppo iniziale: layout nativi, layout JavaScript, configurazione YAML, finestra delle preferenze, menu nell'area di notifica e servizio utente systemd opzionale.</p>
+        <p xml:lang="ru">Первая версия для разработки: нативные раскладки, раскладки на JavaScript, настройка через YAML, окно настроек, меню в области уведомлений и необязательная пользовательская служба systemd.</p>
+        <p xml:lang="zh_CN">初始开发快照：原生布局、JavaScript 布局、YAML 配置、首选项窗口、托盘菜单以及可选的 systemd 用户服务。</p>
+        <p xml:lang="ja">初期開発スナップショット：ネイティブレイアウト、JavaScript レイアウト、YAML 設定、設定ウィンドウ、トレイメニュー、オプションの systemd ユーザーサービス。</p>
+        <p xml:lang="ko">초기 개발 스냅샷: 네이티브 레이아웃, JavaScript 레이아웃, YAML 설정, 환경설정 창, 트레이 메뉴, 선택적 systemd 사용자 서비스.</p>
+      </description>
+    </release>
+  </releases>
+</component>

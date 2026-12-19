@@ -1,0 +1,655 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Behavior tests for windows that do not fit the slot they got.
+//!
+//! The window manager can refuse to shrink a window below its real minimum
+//! size. The core learns that minimum and uses it as a floor for the affected
+//! column, so the window never overlaps its neighbour.
+
+use tessera_core::geometry::{Insets, Rect};
+use tessera_core::layout::apply_floors;
+use tessera_core::layout::{
+    LayoutError, LayoutId, LayoutOptions, LayoutRequest, Placement, WindowFrameMargins, WindowId,
+    WindowMinimumSize, WindowTile, compute_layout_with_floors,
+};
+use tessera_core::model::Session;
+use tessera_core::model::{OutputId, WorkspaceId};
+use tessera_core::overflow::{LearnedMinimum, floors_fit, overflow_candidates};
+
+use crate::overflow::geometry::tiles_of;
+use crate::overflow::rects::rect;
+use crate::overflow::windows::window_on;
+
+fn options(count: usize, ratio: f64) -> LayoutOptions {
+    LayoutOptions {
+        main_pane_count: count,
+        main_pane_ratio: ratio,
+        margins: Insets::default(),
+    }
+}
+
+/// Computes placements with one width floor per window, in window order.
+fn place_with_floors(
+    layout: LayoutId,
+    area: Rect,
+    tiles: &[WindowTile],
+    opts: LayoutOptions,
+    floors: &[u32],
+) -> Result<Vec<Placement>, LayoutError> {
+    compute_layout_with_floors(
+        LayoutRequest {
+            width: tessera_core::layout::OutputWidth::Estimated { mm: 0 },
+            width_limits: tessera_core::layout::WidthLimits::DEFAULT,
+            layout,
+            area,
+            windows: tiles,
+            options: &opts,
+            frame_margins: WindowFrameMargins::default(),
+            global_visible_window_count: tiles.len(),
+            minimum_size: WindowMinimumSize::default(),
+            smart_gaps: Default::default(),
+            zoomed: false,
+            ceiling_widths: &[],
+            ceiling_heights: &[],
+        },
+        floors,
+        &[],
+    )
+}
+
+/// Asserts that no two frames overlap and that every floor is respected.
+///
+/// Two frames overlap only when they intersect on both axes, so windows that
+/// share a column but sit on different rows are not flagged.
+fn assert_no_overlap(placements: &[Placement], floors: &[u32]) {
+    for (index, left) in placements.iter().enumerate() {
+        for right in &placements[index + 1..] {
+            let left_x2 = left.frame.x() + i32::try_from(left.frame.width()).expect("width fits");
+            let right_x2 =
+                right.frame.x() + i32::try_from(right.frame.width()).expect("width fits");
+            let left_y2 = left.frame.y() + i32::try_from(left.frame.height()).expect("height fits");
+            let right_y2 =
+                right.frame.y() + i32::try_from(right.frame.height()).expect("height fits");
+            let overlap = left.frame.x() < right_x2
+                && right.frame.x() < left_x2
+                && left.frame.y() < right_y2
+                && right.frame.y() < left_y2;
+            assert!(
+                !overlap,
+                "frames must not overlap: {:?} and {:?}",
+                left.frame, right.frame
+            );
+        }
+    }
+
+    // The floors are indexed by window order, and the placements preserve it.
+    for (placement, floor) in placements.iter().zip(floors.iter().copied()) {
+        assert!(
+            placement.frame.width() >= floor,
+            "window {:?} must be at least {floor} wide, got {}",
+            placement.window,
+            placement.frame.width()
+        );
+    }
+}
+
+#[test]
+fn three_column_right_gives_a_window_its_learned_floor() {
+    let area = rect(0, 0, 1280, 800);
+    let tiles = tiles_of(&[1, 2, 3]);
+    // Window 2 sits in the secondary column, which is narrower than its floor.
+    let floors = [0, 638, 0];
+
+    let placements = place_with_floors(
+        LayoutId::ThreeColumnRight,
+        area,
+        &tiles,
+        options(1, 0.5),
+        &floors,
+    )
+    .expect("the learned floor must fit the area");
+
+    let floored = placements
+        .iter()
+        .find(|placement| placement.window == WindowId::new(2))
+        .expect("window 2 must be placed");
+    assert!(
+        floored.frame.width() >= 638,
+        "the floored column must be at least 638 wide, got {}",
+        floored.frame.width()
+    );
+
+    // The other columns share what is left, and no window overlaps its
+    // neighbour: the right edge of a frame is at most the left edge of the
+    // next one.
+    let mut sorted: Vec<&Placement> = placements.iter().collect();
+    sorted.sort_by_key(|placement| placement.frame.x());
+    for pair in sorted.windows(2) {
+        let left = pair[0].frame;
+        let right = pair[1].frame;
+        assert!(
+            left.x() + i32::try_from(left.width()).expect("width fits in i32") <= right.x(),
+            "frames must not overlap: {left:?} then {right:?}"
+        );
+    }
+
+    // The columns still cover the whole area.
+    let total: u32 = placements
+        .iter()
+        .map(|placement| placement.frame.width())
+        .sum();
+    assert_eq!(total, 1280, "the columns must still cover the area");
+}
+
+#[test]
+fn every_column_layout_gives_the_window_its_floor_without_overlapping() {
+    let area = rect(0, 0, 1280, 800);
+    let cases: &[(LayoutId, &[u64], &[u32])] = &[
+        (LayoutId::MiddleWide, &[1, 2, 3, 4], &[0, 700, 0, 0]),
+        (LayoutId::ThreeColumnLeft, &[1, 2, 3, 4], &[900, 0, 0, 0]),
+        (LayoutId::ThreeColumnRight, &[1, 2, 3], &[0, 638, 0]),
+        (LayoutId::FourColumnLeft, &[1, 2, 3, 4], &[0, 0, 500, 0]),
+        (LayoutId::FourColumnRight, &[1, 2, 3, 4], &[0, 600, 0, 0]),
+        (LayoutId::TwoPane, &[1, 2], &[0, 800]),
+        (LayoutId::TwoPaneRight, &[1, 2], &[900, 0]),
+        (LayoutId::Column, &[1, 2, 3], &[600, 0, 0]),
+    ];
+
+    for (layout, ids, floors) in cases {
+        let placements = place_with_floors(*layout, area, &tiles_of(ids), options(1, 0.5), floors)
+            .unwrap_or_else(|error| panic!("{layout:?} must fit the floors: {error:?}"));
+
+        assert_no_overlap(&placements, floors);
+    }
+}
+
+#[test]
+fn four_column_floors_follow_the_column_that_holds_the_window() {
+    // Five windows bill the quotas [1, 2, 1, 1]: window 2 shares the second
+    // non-main column with window 3. Its floor belongs to that column, not to
+    // the main column, and the other columns have the slack to give it.
+    let area = rect(0, 0, 2000, 1000);
+    for layout in [LayoutId::FourColumnLeft, LayoutId::FourColumnRight] {
+        let floors = [0, 700, 0, 0, 0];
+        let placements = place_with_floors(
+            layout,
+            area,
+            &tiles_of(&[1, 2, 3, 4, 5]),
+            options(1, 0.5),
+            &floors,
+        )
+        .unwrap_or_else(|error| panic!("{layout:?} must fit the floors: {error:?}"));
+
+        assert_no_overlap(&placements, &floors);
+        assert_eq!(placements[1].frame.x(), placements[2].frame.x());
+        assert!(
+            placements[2].frame.width() >= 700,
+            "{layout:?} shared column"
+        );
+        // The main column gives slack instead of growing to the floor.
+        assert!(placements[0].frame.width() < 500, "{layout:?} main column");
+    }
+}
+
+#[test]
+fn widescreen_tall_floors_borrow_space_across_main_and_secondary_columns() {
+    let area = rect(0, 0, 1280, 800);
+    let cases: &[(LayoutId, &[u64], &[u32])] = &[
+        // The secondary column (640) is narrower than its window's floor.
+        (LayoutId::WidescreenTall, &[1, 2, 3], &[0, 0, 800]),
+        (LayoutId::WidescreenTallRight, &[1, 2, 3], &[0, 800, 0]),
+        // The main column (640) is narrower than its window's floor.
+        (LayoutId::WidescreenTall, &[1, 2], &[900, 0]),
+        (LayoutId::WidescreenTallRight, &[1, 2], &[900, 0]),
+    ];
+
+    for (layout, ids, floors) in cases {
+        let placements = place_with_floors(*layout, area, &tiles_of(ids), options(1, 0.5), floors)
+            .unwrap_or_else(|error| panic!("{layout:?} must fit the floors: {error:?}"));
+
+        assert_no_overlap(&placements, floors);
+        let left = placements.iter().map(|p| p.frame.x()).min().unwrap();
+        let right = placements
+            .iter()
+            .map(|p| p.frame.x() + p.frame.width() as i32)
+            .max()
+            .unwrap();
+        assert_eq!((left, right), (0, 1280), "{layout:?} must cover the area");
+    }
+}
+
+#[test]
+fn a_floor_that_cannot_fit_fails_instead_of_overlapping() {
+    let area = rect(0, 0, 1280, 800);
+
+    assert_eq!(
+        place_with_floors(
+            LayoutId::ThreeColumnRight,
+            area,
+            &tiles_of(&[1, 2, 3]),
+            options(1, 0.5),
+            &[0, 0, 9999],
+        ),
+        Err(LayoutError::FloorsExceedArea)
+    );
+}
+
+#[test]
+fn apply_floors_reclaims_space_from_columns_with_slack() {
+    let mut columns = [400_u32, 400, 400];
+
+    apply_floors(&mut columns, &[0, 600, 0]).expect("the floors fit");
+
+    // The floored column grew by 200, which the other two columns gave up.
+    assert_eq!(columns[1], 600);
+    assert_eq!(columns[0] + columns[2], 600);
+    assert_eq!(columns.iter().sum::<u32>(), 1200);
+}
+
+#[test]
+fn apply_floors_fails_when_the_floors_exceed_the_area() {
+    let mut columns = [400_u32, 400];
+
+    assert_eq!(
+        apply_floors(&mut columns, &[500, 500]),
+        Err(LayoutError::FloorsExceedArea)
+    );
+}
+
+#[test]
+fn a_learned_minimum_is_unknown_until_it_is_recorded() {
+    let mut state = Session::default();
+    let window = WindowId::new(7);
+    let w = window_on(7, OutputId::new(0), WorkspaceId::new(0));
+    state.windows.insert(w.id(), w);
+
+    assert!(state.learned_minimum(window).is_none());
+
+    state.record_learned_minimum(
+        window,
+        LearnedMinimum {
+            width: 638,
+            height: 0,
+        },
+    );
+
+    assert_eq!(
+        state.learned_minimum(window),
+        Some(LearnedMinimum {
+            width: 638,
+            height: 0
+        })
+    );
+}
+
+#[test]
+fn the_state_applies_the_learned_minimum_to_the_column_it_occupies() {
+    let output = tessera_core::model::OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1280, 800));
+    state.set_output_layout(output, LayoutId::ThreeColumnRight);
+    for id in [1_u64, 2, 3] {
+        let w = window_on(id, output, WorkspaceId::new(0));
+        state.windows.insert(w.id(), w);
+    }
+    state.record_learned_minimum(
+        WindowId::new(2),
+        LearnedMinimum {
+            width: 638,
+            height: 0,
+        },
+    );
+
+    let placements = state
+        .placements_for_output(output)
+        .expect("the learned floor fits the area");
+
+    let floored = placements
+        .iter()
+        .find(|placement| placement.window == WindowId::new(2))
+        .expect("window 2 must be placed");
+    assert!(
+        floored.frame.width() >= 638,
+        "the floored column must be at least 638 wide, got {}",
+        floored.frame.width()
+    );
+}
+
+/// Records a learned width for `id` on the state's window list.
+fn learn_width(state: &mut Session, id: u64, output: OutputId, width: u32) {
+    let w = window_on(id, output, WorkspaceId::new(0));
+    state.windows.insert(w.id(), w);
+    state.record_learned_minimum(WindowId::new(id), LearnedMinimum { width, height: 0 });
+}
+
+#[test]
+fn learned_widths_fit_while_they_stay_within_the_area() {
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1280, 800));
+    learn_width(&mut state, 1, output, 638);
+    learn_width(&mut state, 2, output, 600);
+
+    assert!(floors_fit(&state, output), "638 + 600 fits in 1280");
+
+    // Windows stacked in one column share its floor (the widest of them), so a third
+    // window only breaks the fit when its own column exceeds the room left beside 638.
+    learn_width(&mut state, 3, output, 700);
+    assert!(
+        !floors_fit(&state, output),
+        "638 + a 700 column does not fit in 1280"
+    );
+}
+
+#[test]
+fn windows_that_do_not_tile_do_not_count_toward_the_fit() {
+    let output = OutputId::new(0);
+    let other = OutputId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1280, 800));
+    state.set_work_area(other, rect(1280, 0, 1920, 1080));
+    learn_width(&mut state, 1, other, 5000);
+    learn_width(&mut state, 2, output, 1300);
+    state
+        .window_mut(WindowId::new(2))
+        .expect("window 2 exists")
+        .model
+        .floating_by_user = Some(true);
+
+    assert!(floors_fit(&state, output));
+}
+
+#[test]
+fn an_output_without_a_work_area_always_fits() {
+    let state = Session::default();
+
+    assert!(floors_fit(&state, OutputId::new(9)));
+}
+
+#[test]
+fn other_outputs_are_offered_minus_their_learned_widths() {
+    let source = OutputId::new(0);
+    let other = OutputId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(source, rect(0, 0, 1280, 800));
+    state.set_work_area(other, rect(1280, 0, 1920, 1080));
+    learn_width(&mut state, 1, other, 500);
+
+    assert_eq!(overflow_candidates(&state, source), vec![(other, 1420)]);
+}
+
+#[test]
+fn a_full_output_is_offered_with_no_width() {
+    let source = OutputId::new(0);
+    let other = OutputId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(source, rect(0, 0, 1280, 800));
+    state.set_work_area(other, rect(1280, 0, 800, 600));
+    learn_width(&mut state, 1, other, 1000);
+
+    assert_eq!(overflow_candidates(&state, source), vec![(other, 0)]);
+}
+
+/// An output whose layout cannot run at all offers no room: its placements keep
+/// failing, so a window moved there would never be tiled. Here the padding is
+/// wider than the work area (`EmptyArea`), which is no fit, not a free pass.
+#[test]
+fn an_output_whose_layout_cannot_run_is_offered_with_no_width() {
+    let source = OutputId::new(0);
+    let other = OutputId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(source, rect(0, 0, 1280, 800));
+    state.set_work_area(other, rect(1280, 0, 300, 600));
+    state.set_output_options(
+        other,
+        LayoutOptions {
+            margins: Insets {
+                top: 0,
+                right: 400,
+                bottom: 0,
+                left: 400,
+            },
+            ..options(1, 0.5)
+        },
+    );
+
+    let candidates = overflow_candidates(&state, source);
+
+    assert_eq!(candidates, vec![(other, 0)]);
+}
+
+mod drain {
+    use tessera_core::layout::WindowId;
+    use tessera_core::model::OutputId;
+    use tessera_core::overflow::{
+        OverflowAction, OverflowDrain, OverflowPolicy, resolve_for_window, resolve_overflow,
+    };
+
+    fn id(raw: u64) -> WindowId {
+        WindowId::new(raw)
+    }
+
+    #[test]
+    fn a_refusal_schedules_one_retile_until_the_frame_is_applied() {
+        let mut drain = OverflowDrain::default();
+        assert!(drain.schedule(id(4)));
+        assert!(!drain.schedule(id(4)), "no double retile for one window");
+        drain.frame_applied(id(4));
+        assert!(drain.schedule(id(4)));
+    }
+
+    #[test]
+    fn a_handled_window_is_left_alone_until_the_next_drain() {
+        let mut drain = OverflowDrain::default();
+        drain.handle(id(4));
+        assert!(drain.is_handled(id(4)));
+        assert!(
+            !drain.schedule(id(4)),
+            "handling schedules the settling retile"
+        );
+
+        drain.start_drain();
+        assert!(!drain.is_handled(id(4)));
+        assert!(
+            !drain.schedule(id(4)),
+            "the pending retile outlives a drain"
+        );
+    }
+
+    #[test]
+    fn retiles_are_counted_and_gone_windows_forgotten() {
+        let mut drain = OverflowDrain::default();
+        drain.record_retile();
+        drain.record_retile();
+        assert_eq!(drain.retiles(), 2);
+
+        drain.schedule(id(1));
+        drain.schedule(id(2));
+        drain.retain(|window| window == id(2));
+        assert!(drain.schedule(id(1)));
+        assert!(!drain.schedule(id(2)));
+        assert_eq!(drain.retiles(), 2);
+    }
+
+    #[test]
+    fn move_to_output_picks_the_first_wide_enough_output() {
+        let candidates = [
+            (OutputId::new(1), 800),
+            (OutputId::new(2), 1280),
+            (OutputId::new(3), 1920),
+        ];
+        assert_eq!(
+            resolve_overflow(OverflowPolicy::MoveToOutput, 1280, &candidates),
+            OverflowAction::MoveToOutput(OutputId::new(2))
+        );
+        assert_eq!(
+            resolve_overflow(OverflowPolicy::MoveToOutput, 4000, &candidates),
+            OverflowAction::Float
+        );
+    }
+
+    #[test]
+    fn float_minimize_and_shrink_policies_resolve_without_candidates() {
+        assert_eq!(
+            resolve_overflow(OverflowPolicy::Float, 1000, &[]),
+            OverflowAction::Float
+        );
+        assert_eq!(
+            resolve_overflow(OverflowPolicy::Minimize, 1000, &[]),
+            OverflowAction::Minimize
+        );
+        assert_eq!(
+            resolve_overflow(OverflowPolicy::ShrinkNeighbors, 4000, &[]),
+            OverflowAction::Float
+        );
+    }
+
+    #[test]
+    fn an_unknown_window_is_retiled() {
+        let state = tessera_core::Session::default();
+        assert_eq!(
+            resolve_for_window(&state, id(1), OverflowPolicy::Float, 100),
+            OverflowAction::Retile
+        );
+    }
+}
+
+mod budget_refill {
+    use tessera_core::layout::WindowId;
+    use tessera_core::overflow::OverflowDrain;
+
+    use crate::overflow::rects::rect;
+
+    #[test]
+    fn a_refused_window_gets_the_overflow_policy_again_after_budget_refill() {
+        let window = WindowId::new(4);
+        let frame = rect(0, 0, 400, 300);
+        let mut drain = OverflowDrain::default();
+        drain.observe_budget(window, frame, Some(7));
+        assert!(drain.schedule(window));
+
+        drain.observe_budget(window, frame, Some(7));
+        assert!(
+            !drain.schedule(window),
+            "same budget keeps the pending retile"
+        );
+
+        drain.observe_budget(window, frame, Some(8));
+        assert!(
+            drain.schedule(window),
+            "a refilled budget expires the pending retile"
+        );
+
+        let other = rect(0, 0, 500, 300);
+        drain.observe_budget(window, other, Some(9));
+        assert!(
+            !drain.schedule(window),
+            "a different frame order is not a refill"
+        );
+    }
+}
+
+#[test]
+fn an_overflow_window_is_readmitted_when_area_grows_enough_for_its_floor() {
+    use tessera_core::overflow::reclaim_overflow_windows;
+
+    let output = OutputId::new(0);
+    let window = WindowId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 800, 800));
+    learn_width(&mut state, 1, output, 900);
+    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+
+    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    assert!(state.window(window).unwrap().is_floating());
+
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    assert_eq!(reclaim_overflow_windows(&mut state, output), vec![window]);
+    assert!(!state.window(window).unwrap().is_floating());
+}
+
+#[test]
+fn a_manually_floated_window_is_not_reclaimed_from_overflow() {
+    use tessera_core::overflow::reclaim_overflow_windows;
+
+    let output = OutputId::new(0);
+    let window = WindowId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    learn_width(&mut state, 1, output, 900);
+    let model = &mut state.window_mut(window).unwrap().model;
+    model.floating_by_overflow = true;
+    model.floating_by_user = Some(true);
+
+    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    assert!(state.window(window).unwrap().is_floating());
+}
+
+#[test]
+fn overflowing_windows_are_reclaimed_in_window_id_order() {
+    use tessera_core::overflow::reclaim_overflow_windows;
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    for id in [2_u64, 1] {
+        learn_width(&mut state, id, output, 600);
+        state
+            .window_mut(WindowId::new(id))
+            .unwrap()
+            .model
+            .floating_by_overflow = true;
+    }
+
+    assert_eq!(
+        reclaim_overflow_windows(&mut state, output),
+        vec![WindowId::new(1)]
+    );
+    assert!(state.window(WindowId::new(2)).unwrap().is_floating());
+}
+#[test]
+fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
+    use tessera_core::overflow::reclaim_overflow_windows;
+    use tessera_core::{Command, apply_command};
+
+    let output = OutputId::new(0);
+    let window = WindowId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    learn_width(&mut state, 1, output, 900);
+    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+
+    apply_command(
+        &mut state,
+        Command::SetWindowFloating {
+            window,
+            floating: true,
+        },
+    )
+    .unwrap();
+
+    let model = &state.window(window).unwrap().model;
+    assert_eq!(model.floating_by_user, Some(true));
+    assert!(!model.floating_by_overflow);
+    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    assert!(state.window(window).unwrap().is_floating());
+}
+
+#[test]
+fn float_policy_reclaim_requires_natural_slot_without_shrinking_neighbors() {
+    use tessera_core::overflow::{OverflowPolicy, reclaim_overflow_windows_for_policy};
+
+    let output = OutputId::new(0);
+    let window = WindowId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    learn_width(&mut state, 1, output, 638);
+    state
+        .windows
+        .insert(WindowId::new(2), window_on(2, output, WorkspaceId::new(0)));
+    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+
+    assert!(
+        reclaim_overflow_windows_for_policy(&mut state, output, OverflowPolicy::Float).is_empty()
+    );
+    assert!(state.window(window).unwrap().is_floating());
+}

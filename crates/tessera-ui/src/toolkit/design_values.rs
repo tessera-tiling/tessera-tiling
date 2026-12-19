@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Product design values shared by UI providers.
+
+use super::names::{ControlSize, Measure, Spacing, Text};
+
+/// Product-owned dimensions; provider tables translate native-only metrics locally.
+pub struct DesignValues;
+
+impl DesignValues {
+    /// Inset of a card from the page edge, in logical pixels.
+    pub const CARD_EDGE_INSET: u32 = 12;
+    /// Maximum number of layout cards per gallery row.
+    pub const GALLERY_COLUMNS: u32 = 4;
+    /// Block padding of a list row, in logical pixels.
+    pub const LIST_ROW_PAD_BLOCK: u32 = 10;
+    /// Inline padding of a list row, in logical pixels.
+    pub const LIST_ROW_PAD_INLINE: u32 = 12;
+    /// Height of one note line under a list-row title, in logical pixels.
+    pub const LIST_ROW_NOTE_HEIGHT: u32 = 17;
+    /// Height of one radio option (title and caption) when the caption stays one line.
+    pub const LIST_ROW_RADIO_OPTION_HEIGHT: u32 = 36;
+    /// Space between radio options of one control, in logical pixels.
+    pub const LIST_ROW_RADIO_OPTION_GAP: u32 = 8;
+    /// Space a page keeps under its last row, past its block padding (`.page` bottom padding).
+    pub const PAGE_TAIL: u32 = 90;
+    /// Inset at each side of a page when the window is compact, in logical pixels.
+    pub const PAGE_SIDE_COMPACT: u32 = 14;
+    /// Space above a regular page's first group, in logical pixels.
+    pub const PAGE_TOP: u32 = 22;
+    /// Space above a compact page's first group, in logical pixels.
+    pub const PAGE_TOP_COMPACT: u32 = 16;
+    /// Height of the compact navigation band, in logical pixels.
+    pub const COMPACT_BAND_HEIGHT: u32 = 71;
+    pub const fn spacing(name: Spacing) -> u32 {
+        match name {
+            Spacing::Page => 28,
+            Spacing::Section | Spacing::Banner | Spacing::Group => 22,
+            Spacing::Related
+            | Spacing::Row
+            | Spacing::RowPadH
+            | Spacing::RowPadV
+            | Spacing::RuleRowPadH
+            | Spacing::Stacked
+            | Spacing::Sheet
+            | Spacing::SheetHead => 12,
+            Spacing::Tight
+            | Spacing::Heading
+            | Spacing::Help
+            | Spacing::HeadingIndent
+            | Spacing::CompactIndent
+            | Spacing::Symbol
+            | Spacing::InlineOptionLine => 6,
+            Spacing::Head => 18,
+            Spacing::ControlPadV | Spacing::PanelInset => 10,
+            Spacing::ControlPadH => 12,
+            Spacing::TextInset => 9,
+            Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,
+            Spacing::NavBand => 4,
+            Spacing::ListRowGap | Spacing::Caption => 0,
+            Spacing::InlineOption => 18,
+            Spacing::OptionColumn => Self::LIST_ROW_RADIO_OPTION_GAP,
+            Spacing::RowDescription => 2,
+            Spacing::Keycap => crate::toolkit::drawn::DrawnValues::DEFAULT.keycap.gap,
+        }
+    }
+
+    pub const fn control_size(name: ControlSize) -> u32 {
+        match name {
+            ControlSize::Regular => 32,
+            ControlSize::Compact => 24,
+        }
+    }
+
+    pub const fn text(name: Text) -> u32 {
+        match name {
+            Text::Title | Text::Brand => 28,
+            Text::Heading => 22,
+            Text::CardTitle => 23,
+            Text::SheetTitle => 24,
+            Text::Body | Text::Mono => 22,
+            Text::Caption | Text::Hint | Text::Note | Text::Status | Text::Subhead => 16,
+        }
+    }
+
+    /// Product metrics; `None` marks native/HIG measurements owned by each provider.
+    pub const fn metric(name: Measure) -> Option<u32> {
+        Some(match name {
+            Measure::MinRowHeight => 69,
+            Measure::SingleRowHeight => 50,
+            Measure::AppTileSize => 32,
+            Measure::RuleRowMinHeight => 71,
+            // One neutral step for both: neither outranks the other unless a provider
+            // translates it to a native priority that does.
+            Measure::RowTextCompressionResistance | Measure::ButtonCompressionResistance => 180,
+            // The prototype's box of a whole percentage: three digits and the arrows.
+            Measure::NumberBoxWidth => 96,
+            Measure::MinTextWidth
+            | Measure::ValueWidth
+            | Measure::SwatchWidth
+            | Measure::FilterFieldMinWidth
+            | Measure::CardMinWidth => 180,
+            Measure::SidebarWidth => 232,
+            Measure::FooterHeight => 47,
+            Measure::EntryMinWidth => 76,
+            Measure::SelectorWidth => 158,
+            Measure::AgentCommandMinWidth => 160,
+            Measure::IntroChars => 72,
+            Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
+            Measure::PopupMaxWidth => 400,
+            Measure::CardRadius => 12,
+            Measure::CompactInset => 14,
+            Measure::CardBorder | Measure::Hairline => 1,
+            Measure::GalleryCardMinWidth => 130,
+            Measure::AreaCardMinWidth => 170,
+            Measure::SearchPopupExtra => 140,
+            Measure::NavLabelChars => 30,
+            Measure::SearchLabelChars => 22,
+            Measure::SearchPlaceChars => 16,
+            Measure::SearchEntryChars => 12,
+            Measure::DescriptionChars | Measure::RowDescriptionChars => 72,
+            Measure::StateTextChars => 24,
+            Measure::FormDialogWidth => 520,
+            Measure::FormDialogMinHeight => 648,
+            Measure::WideDialogWidth => 640,
+            Measure::BrandMarkSize => 56,
+            Measure::IdentityCardMinHeight => 130,
+            Measure::LicenseSummaryMinHeight => 113,
+            Measure::PageFadeMillis => 160,
+            Measure::HudFadeStepMillis => 16,
+            Measure::RowHeight => 32,
+            Measure::CharPx => 8,
+            Measure::MonitorNameMinWidth => 64,
+            // WCAG 2.2 SC 2.5.8 Target Size (Minimum), 24 x 24 px; Libadwaita and iced read it here.
+            // https://www.w3.org/TR/WCAG22/#target-size-minimum
+            Measure::MinTarget => 24,
+            Measure::PageColumnMaxWidth => 704,
+            Measure::ParagraphMaxWidth => u32::MAX,
+            Measure::BannerBar => 4,
+            Measure::DropLine => 2,
+            Measure::IconSide | Measure::StatusItemSide => 16,
+            Measure::ToastMaxWidth => 560,
+            Measure::ControlHeight => 34,
+            Measure::SidebarMaxPercent => 140,
+            Measure::FormLabelPercent => 40,
+            Measure::HeadingTitleMaxPercent => 50,
+            Measure::MarkRadiusPercent => 25,
+            Measure::RadioTitleInset => 28,
+            Measure::SidebarRowInset => 16,
+            Measure::SidebarInset => 12,
+            Measure::SidebarIconGap => 10,
+            Measure::HeaderGap
+            | Measure::SliderNarrowWidth
+            | Measure::GroupTitleBand
+            | Measure::NavRowHeight
+            | Measure::NavIconSize
+            | Measure::SearchHeight
+            | Measure::TitlebarHeight
+            | Measure::SearchResultRows => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn product_design_values_cover_shared_dimensions_and_leave_native_metrics_unset() {
+        assert_eq!(DesignValues::spacing(Spacing::Page), 28);
+        assert_eq!(DesignValues::spacing(Spacing::Related), 12);
+        assert_eq!(DesignValues::PAGE_TOP, 22);
+        assert_eq!(DesignValues::PAGE_TOP_COMPACT, 16);
+        assert_eq!(DesignValues::COMPACT_BAND_HEIGHT, 71);
+        assert_eq!(DesignValues::spacing(Spacing::Tight), 6);
+        assert_eq!(DesignValues::CARD_EDGE_INSET, 12);
+        assert_eq!(DesignValues::control_size(ControlSize::Regular), 32);
+        assert_eq!(DesignValues::text(Text::Body), 22);
+        assert_eq!(DesignValues::metric(Measure::RuleRowMinHeight), Some(71));
+        assert_eq!(
+            DesignValues::metric(Measure::IdentityCardMinHeight),
+            Some(130)
+        );
+        assert_eq!(
+            DesignValues::metric(Measure::LicenseSummaryMinHeight),
+            Some(113)
+        );
+        assert_eq!(DesignValues::metric(Measure::NavRowHeight), None);
+    }
+}

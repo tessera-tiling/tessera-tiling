@@ -1,0 +1,2364 @@
+#compdef tessera
+
+autoload -U is-at-least
+
+_tessera() {
+    typeset -A opt_args
+    typeset -a _arguments_options
+    local ret=1
+
+    if is-at-least 5.2; then
+        _arguments_options=(-s -S -C)
+    else
+        _arguments_options=(-s -C)
+    fi
+
+    local context curcontext="$curcontext" state line
+    _arguments "${_arguments_options[@]}" : \
+'--window-max-count=[]:WINDOW_MAX_COUNT:' \
+'--window-margin-size=[]:WINDOW_MARGIN_SIZE:' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--preferences[]' \
+'--autostart[]' \
+'--preferences-window[]' \
+'--debug-info[]' \
+'--include-apps[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+'--json[]' \
+'--tiling-enabled[]' \
+'--tiling-disabled[]' \
+'--window-margins[]' \
+'--no-window-margins[]' \
+":: :_tessera_commands" \
+"*::: :->tessera" \
+&& ret=0
+    case $state in
+    (tessera)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-command-$line[1]:"
+        case $line[1] in
+            (service)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__service_commands" \
+"*::: :->service" \
+&& ret=0
+
+    case $state in
+    (service)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-service-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(uninstall)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(start)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(stop)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(enable)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(reload)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(restart)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__service__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-service-help-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(uninstall)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(start)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(stop)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(enable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(reload)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(restart)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(debug)
+_arguments "${_arguments_options[@]}" : \
+'--include-unmanaged[]' \
+'--redact-window-titles[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__debug_commands" \
+"*::: :->debug" \
+&& ret=0
+
+    case $state in
+    (debug)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-debug-command-$line[1]:"
+        case $line[1] in
+            (windows)
+_arguments "${_arguments_options[@]}" : \
+'--include-unmanaged[]' \
+'--redact-window-titles[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(apps)
+_arguments "${_arguments_options[@]}" : \
+'--include-unmanaged[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__debug__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-debug-help-command-$line[1]:"
+        case $line[1] in
+            (windows)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(apps)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(gnome-extension)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__gnome-extension_commands" \
+"*::: :->gnome-extension" \
+&& ret=0
+
+    case $state in
+    (gnome-extension)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-gnome-extension-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+'--yes[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+'--yes[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__gnome-extension__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-gnome-extension-help-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(kwin-script)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__kwin-script_commands" \
+"*::: :->kwin-script" \
+&& ret=0
+
+    case $state in
+    (kwin-script)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-kwin-script-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+'--yes[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+'--yes[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__kwin-script__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-kwin-script-help-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(layout)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__layout_commands" \
+"*::: :->layout" \
+&& ret=0
+
+    case $state in
+    (layout)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-layout-command-$line[1]:"
+        case $line[1] in
+            (new)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':slug:_default' \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':file:_files' \
+&& ret=0
+;;
+(watch)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':file:_files' \
+&& ret=0
+;;
+(suggest)
+_arguments "${_arguments_options[@]}" : \
+'--output=[]:key:_default' \
+'--apply[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__layout__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-layout-help-command-$line[1]:"
+        case $line[1] in
+            (new)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(watch)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(suggest)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(config)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__config_commands" \
+"*::: :->config" \
+&& ret=0
+
+    case $state in
+    (config)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-config-command-$line[1]:"
+        case $line[1] in
+            (doctor)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(diff)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__config__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-config-help-command-$line[1]:"
+        case $line[1] in
+            (doctor)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(diff)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(sync)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__sync_commands" \
+"*::: :->sync" \
+&& ret=0
+
+    case $state in
+    (sync)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-sync-command-$line[1]:"
+        case $line[1] in
+            (status)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(set-folder)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':path:_files' \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(now)
+_arguments "${_arguments_options[@]}" : \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(resolve)
+_arguments "${_arguments_options[@]}" : \
+'--take=[]:TAKE:(local remote)' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':key:_default' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__sync__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-sync-help-command-$line[1]:"
+        case $line[1] in
+            (status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(set-folder)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(now)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(resolve)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(do)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':action:_default' \
+&& ret=0
+;;
+(profile)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__profile_commands" \
+"*::: :->profile" \
+&& ret=0
+
+    case $state in
+    (profile)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-profile-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(use)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':name:_default' \
+&& ret=0
+;;
+(auto)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__profile__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-profile-help-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(use)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(auto)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(session)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+":: :_tessera__subcmd__session_commands" \
+"*::: :->session" \
+&& ret=0
+
+    case $state in
+    (session)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-session-command-$line[1]:"
+        case $line[1] in
+            (save)
+_arguments "${_arguments_options[@]}" : \
+'--replace[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':name:_default' \
+&& ret=0
+;;
+(restore)
+_arguments "${_arguments_options[@]}" : \
+'--no-launch[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':name:_default' \
+&& ret=0
+;;
+(list)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':name:_default' \
+&& ret=0
+;;
+(delete)
+_arguments "${_arguments_options[@]}" : \
+'--force[]' \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':name:_default' \
+&& ret=0
+;;
+(rename)
+_arguments "${_arguments_options[@]}" : \
+'--json[]' \
+'-h[]' \
+'--help[]' \
+'-V[]' \
+'--version[]' \
+'--log[]' \
+'-v[]' \
+'--verbose[]' \
+':from:_default' \
+':to:_default' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__session__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-session-help-command-$line[1]:"
+        case $line[1] in
+            (save)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(restore)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(delete)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(rename)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-command-$line[1]:"
+        case $line[1] in
+            (service)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__service_commands" \
+"*::: :->service" \
+&& ret=0
+
+    case $state in
+    (service)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-service-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(uninstall)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(start)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(stop)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(enable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(reload)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(restart)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(debug)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__debug_commands" \
+"*::: :->debug" \
+&& ret=0
+
+    case $state in
+    (debug)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-debug-command-$line[1]:"
+        case $line[1] in
+            (windows)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(apps)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(gnome-extension)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__gnome-extension_commands" \
+"*::: :->gnome-extension" \
+&& ret=0
+
+    case $state in
+    (gnome-extension)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-gnome-extension-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(kwin-script)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__kwin-script_commands" \
+"*::: :->kwin-script" \
+&& ret=0
+
+    case $state in
+    (kwin-script)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-kwin-script-command-$line[1]:"
+        case $line[1] in
+            (install)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(layout)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__layout_commands" \
+"*::: :->layout" \
+&& ret=0
+
+    case $state in
+    (layout)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-layout-command-$line[1]:"
+        case $line[1] in
+            (new)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(watch)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(suggest)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(config)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__config_commands" \
+"*::: :->config" \
+&& ret=0
+
+    case $state in
+    (config)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-config-command-$line[1]:"
+        case $line[1] in
+            (doctor)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(diff)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(sync)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__sync_commands" \
+"*::: :->sync" \
+&& ret=0
+
+    case $state in
+    (sync)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-sync-command-$line[1]:"
+        case $line[1] in
+            (status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(set-folder)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(disable)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(now)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(resolve)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(do)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(profile)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__profile_commands" \
+"*::: :->profile" \
+&& ret=0
+
+    case $state in
+    (profile)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-profile-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(use)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(auto)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(session)
+_arguments "${_arguments_options[@]}" : \
+":: :_tessera__subcmd__help__subcmd__session_commands" \
+"*::: :->session" \
+&& ret=0
+
+    case $state in
+    (session)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tessera-help-session-command-$line[1]:"
+        case $line[1] in
+            (save)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(restore)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(delete)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(rename)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+}
+
+(( $+functions[_tessera_commands] )) ||
+_tessera_commands() {
+    local commands; commands=(
+'service:' \
+'debug:' \
+'gnome-extension:' \
+'kwin-script:' \
+'layout:' \
+'config:' \
+'sync:' \
+'do:' \
+'profile:' \
+'session:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config_commands] )) ||
+_tessera__subcmd__config_commands() {
+    local commands; commands=(
+'doctor:' \
+'diff:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera config commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__diff_commands] )) ||
+_tessera__subcmd__config__subcmd__diff_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera config diff commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__doctor_commands] )) ||
+_tessera__subcmd__config__subcmd__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera config doctor commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__help_commands] )) ||
+_tessera__subcmd__config__subcmd__help_commands() {
+    local commands; commands=(
+'doctor:' \
+'diff:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera config help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__help__subcmd__diff_commands] )) ||
+_tessera__subcmd__config__subcmd__help__subcmd__diff_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera config help diff commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__help__subcmd__doctor_commands] )) ||
+_tessera__subcmd__config__subcmd__help__subcmd__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera config help doctor commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__config__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__config__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera config help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug_commands] )) ||
+_tessera__subcmd__debug_commands() {
+    local commands; commands=(
+'windows:' \
+'apps:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera debug commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__apps_commands] )) ||
+_tessera__subcmd__debug__subcmd__apps_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera debug apps commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__help_commands] )) ||
+_tessera__subcmd__debug__subcmd__help_commands() {
+    local commands; commands=(
+'windows:' \
+'apps:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera debug help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__help__subcmd__apps_commands] )) ||
+_tessera__subcmd__debug__subcmd__help__subcmd__apps_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera debug help apps commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__debug__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera debug help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__help__subcmd__windows_commands] )) ||
+_tessera__subcmd__debug__subcmd__help__subcmd__windows_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera debug help windows commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__debug__subcmd__windows_commands] )) ||
+_tessera__subcmd__debug__subcmd__windows_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera debug windows commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__do_commands] )) ||
+_tessera__subcmd__do_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera do commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension_commands] )) ||
+_tessera__subcmd__gnome-extension_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera gnome-extension commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__help_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__help_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera gnome-extension help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__help__subcmd__install_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__help__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension help install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__help__subcmd__remove_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__help__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension help remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__help__subcmd__status_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension help status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__install_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__remove_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__gnome-extension__subcmd__status_commands] )) ||
+_tessera__subcmd__gnome-extension__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera gnome-extension status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help_commands] )) ||
+_tessera__subcmd__help_commands() {
+    local commands; commands=(
+'service:' \
+'debug:' \
+'gnome-extension:' \
+'kwin-script:' \
+'layout:' \
+'config:' \
+'sync:' \
+'do:' \
+'profile:' \
+'session:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__config_commands] )) ||
+_tessera__subcmd__help__subcmd__config_commands() {
+    local commands; commands=(
+'doctor:' \
+'diff:' \
+    )
+    _describe -t commands 'tessera help config commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__config__subcmd__diff_commands] )) ||
+_tessera__subcmd__help__subcmd__config__subcmd__diff_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help config diff commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__config__subcmd__doctor_commands] )) ||
+_tessera__subcmd__help__subcmd__config__subcmd__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help config doctor commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__debug_commands] )) ||
+_tessera__subcmd__help__subcmd__debug_commands() {
+    local commands; commands=(
+'windows:' \
+'apps:' \
+    )
+    _describe -t commands 'tessera help debug commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__debug__subcmd__apps_commands] )) ||
+_tessera__subcmd__help__subcmd__debug__subcmd__apps_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help debug apps commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__debug__subcmd__windows_commands] )) ||
+_tessera__subcmd__help__subcmd__debug__subcmd__windows_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help debug windows commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__do_commands] )) ||
+_tessera__subcmd__help__subcmd__do_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help do commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__gnome-extension_commands] )) ||
+_tessera__subcmd__help__subcmd__gnome-extension_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+    )
+    _describe -t commands 'tessera help gnome-extension commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__gnome-extension__subcmd__install_commands] )) ||
+_tessera__subcmd__help__subcmd__gnome-extension__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help gnome-extension install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__gnome-extension__subcmd__remove_commands] )) ||
+_tessera__subcmd__help__subcmd__gnome-extension__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help gnome-extension remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__gnome-extension__subcmd__status_commands] )) ||
+_tessera__subcmd__help__subcmd__gnome-extension__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help gnome-extension status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__kwin-script_commands] )) ||
+_tessera__subcmd__help__subcmd__kwin-script_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+    )
+    _describe -t commands 'tessera help kwin-script commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__kwin-script__subcmd__install_commands] )) ||
+_tessera__subcmd__help__subcmd__kwin-script__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help kwin-script install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__kwin-script__subcmd__remove_commands] )) ||
+_tessera__subcmd__help__subcmd__kwin-script__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help kwin-script remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__kwin-script__subcmd__status_commands] )) ||
+_tessera__subcmd__help__subcmd__kwin-script__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help kwin-script status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__layout_commands] )) ||
+_tessera__subcmd__help__subcmd__layout_commands() {
+    local commands; commands=(
+'new:' \
+'check:' \
+'watch:' \
+'suggest:' \
+    )
+    _describe -t commands 'tessera help layout commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__layout__subcmd__check_commands] )) ||
+_tessera__subcmd__help__subcmd__layout__subcmd__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help layout check commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__layout__subcmd__new_commands] )) ||
+_tessera__subcmd__help__subcmd__layout__subcmd__new_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help layout new commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__layout__subcmd__suggest_commands] )) ||
+_tessera__subcmd__help__subcmd__layout__subcmd__suggest_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help layout suggest commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__layout__subcmd__watch_commands] )) ||
+_tessera__subcmd__help__subcmd__layout__subcmd__watch_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help layout watch commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__profile_commands] )) ||
+_tessera__subcmd__help__subcmd__profile_commands() {
+    local commands; commands=(
+'list:' \
+'status:' \
+'use:' \
+'auto:' \
+    )
+    _describe -t commands 'tessera help profile commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__profile__subcmd__auto_commands] )) ||
+_tessera__subcmd__help__subcmd__profile__subcmd__auto_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help profile auto commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__profile__subcmd__list_commands] )) ||
+_tessera__subcmd__help__subcmd__profile__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help profile list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__profile__subcmd__status_commands] )) ||
+_tessera__subcmd__help__subcmd__profile__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help profile status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__profile__subcmd__use_commands] )) ||
+_tessera__subcmd__help__subcmd__profile__subcmd__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help profile use commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service_commands] )) ||
+_tessera__subcmd__help__subcmd__service_commands() {
+    local commands; commands=(
+'install:' \
+'uninstall:' \
+'status:' \
+'start:' \
+'stop:' \
+'enable:' \
+'disable:' \
+'reload:' \
+'restart:' \
+    )
+    _describe -t commands 'tessera help service commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__disable_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__enable_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__enable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service enable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__install_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__reload_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__reload_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service reload commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__restart_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__restart_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service restart commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__start_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__start_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service start commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__status_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__stop_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__stop_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service stop commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__service__subcmd__uninstall_commands] )) ||
+_tessera__subcmd__help__subcmd__service__subcmd__uninstall_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help service uninstall commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session_commands] )) ||
+_tessera__subcmd__help__subcmd__session_commands() {
+    local commands; commands=(
+'save:' \
+'restore:' \
+'list:' \
+'show:' \
+'delete:' \
+'rename:' \
+    )
+    _describe -t commands 'tessera help session commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__delete_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__delete_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session delete commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__list_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__rename_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session rename commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__restore_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__restore_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session restore commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__save_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__save_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session save commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__session__subcmd__show_commands] )) ||
+_tessera__subcmd__help__subcmd__session__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help session show commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync_commands] )) ||
+_tessera__subcmd__help__subcmd__sync_commands() {
+    local commands; commands=(
+'status:' \
+'set-folder:' \
+'disable:' \
+'now:' \
+'resolve:' \
+    )
+    _describe -t commands 'tessera help sync commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync__subcmd__disable_commands] )) ||
+_tessera__subcmd__help__subcmd__sync__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help sync disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync__subcmd__now_commands] )) ||
+_tessera__subcmd__help__subcmd__sync__subcmd__now_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help sync now commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync__subcmd__resolve_commands] )) ||
+_tessera__subcmd__help__subcmd__sync__subcmd__resolve_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help sync resolve commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync__subcmd__set-folder_commands] )) ||
+_tessera__subcmd__help__subcmd__sync__subcmd__set-folder_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help sync set-folder commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__help__subcmd__sync__subcmd__status_commands] )) ||
+_tessera__subcmd__help__subcmd__sync__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera help sync status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script_commands] )) ||
+_tessera__subcmd__kwin-script_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera kwin-script commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__help_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__help_commands() {
+    local commands; commands=(
+'install:' \
+'remove:' \
+'status:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera kwin-script help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__help__subcmd__install_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__help__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script help install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__help__subcmd__remove_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__help__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script help remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__help__subcmd__status_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script help status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__install_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__remove_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script remove commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__kwin-script__subcmd__status_commands] )) ||
+_tessera__subcmd__kwin-script__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera kwin-script status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout_commands] )) ||
+_tessera__subcmd__layout_commands() {
+    local commands; commands=(
+'new:' \
+'check:' \
+'watch:' \
+'suggest:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera layout commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__check_commands] )) ||
+_tessera__subcmd__layout__subcmd__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout check commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help_commands] )) ||
+_tessera__subcmd__layout__subcmd__help_commands() {
+    local commands; commands=(
+'new:' \
+'check:' \
+'watch:' \
+'suggest:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera layout help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help__subcmd__check_commands] )) ||
+_tessera__subcmd__layout__subcmd__help__subcmd__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout help check commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__layout__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help__subcmd__new_commands] )) ||
+_tessera__subcmd__layout__subcmd__help__subcmd__new_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout help new commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help__subcmd__suggest_commands] )) ||
+_tessera__subcmd__layout__subcmd__help__subcmd__suggest_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout help suggest commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__help__subcmd__watch_commands] )) ||
+_tessera__subcmd__layout__subcmd__help__subcmd__watch_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout help watch commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__new_commands] )) ||
+_tessera__subcmd__layout__subcmd__new_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout new commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__suggest_commands] )) ||
+_tessera__subcmd__layout__subcmd__suggest_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout suggest commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__layout__subcmd__watch_commands] )) ||
+_tessera__subcmd__layout__subcmd__watch_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera layout watch commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile_commands] )) ||
+_tessera__subcmd__profile_commands() {
+    local commands; commands=(
+'list:' \
+'status:' \
+'use:' \
+'auto:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera profile commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__auto_commands] )) ||
+_tessera__subcmd__profile__subcmd__auto_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile auto commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help_commands] )) ||
+_tessera__subcmd__profile__subcmd__help_commands() {
+    local commands; commands=(
+'list:' \
+'status:' \
+'use:' \
+'auto:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera profile help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help__subcmd__auto_commands] )) ||
+_tessera__subcmd__profile__subcmd__help__subcmd__auto_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile help auto commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__profile__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help__subcmd__list_commands] )) ||
+_tessera__subcmd__profile__subcmd__help__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile help list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help__subcmd__status_commands] )) ||
+_tessera__subcmd__profile__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile help status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__help__subcmd__use_commands] )) ||
+_tessera__subcmd__profile__subcmd__help__subcmd__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile help use commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__list_commands] )) ||
+_tessera__subcmd__profile__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__status_commands] )) ||
+_tessera__subcmd__profile__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__profile__subcmd__use_commands] )) ||
+_tessera__subcmd__profile__subcmd__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera profile use commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service_commands] )) ||
+_tessera__subcmd__service_commands() {
+    local commands; commands=(
+'install:' \
+'uninstall:' \
+'status:' \
+'start:' \
+'stop:' \
+'enable:' \
+'disable:' \
+'reload:' \
+'restart:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera service commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__disable_commands] )) ||
+_tessera__subcmd__service__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__enable_commands] )) ||
+_tessera__subcmd__service__subcmd__enable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service enable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help_commands] )) ||
+_tessera__subcmd__service__subcmd__help_commands() {
+    local commands; commands=(
+'install:' \
+'uninstall:' \
+'status:' \
+'start:' \
+'stop:' \
+'enable:' \
+'disable:' \
+'reload:' \
+'restart:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera service help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__disable_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__enable_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__enable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help enable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__install_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__reload_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__reload_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help reload commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__restart_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__restart_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help restart commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__start_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__start_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help start commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__status_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__stop_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__stop_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help stop commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__help__subcmd__uninstall_commands] )) ||
+_tessera__subcmd__service__subcmd__help__subcmd__uninstall_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service help uninstall commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__install_commands] )) ||
+_tessera__subcmd__service__subcmd__install_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service install commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__reload_commands] )) ||
+_tessera__subcmd__service__subcmd__reload_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service reload commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__restart_commands] )) ||
+_tessera__subcmd__service__subcmd__restart_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service restart commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__start_commands] )) ||
+_tessera__subcmd__service__subcmd__start_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service start commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__status_commands] )) ||
+_tessera__subcmd__service__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__stop_commands] )) ||
+_tessera__subcmd__service__subcmd__stop_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service stop commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__service__subcmd__uninstall_commands] )) ||
+_tessera__subcmd__service__subcmd__uninstall_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera service uninstall commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session_commands] )) ||
+_tessera__subcmd__session_commands() {
+    local commands; commands=(
+'save:' \
+'restore:' \
+'list:' \
+'show:' \
+'delete:' \
+'rename:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera session commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__delete_commands] )) ||
+_tessera__subcmd__session__subcmd__delete_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session delete commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help_commands] )) ||
+_tessera__subcmd__session__subcmd__help_commands() {
+    local commands; commands=(
+'save:' \
+'restore:' \
+'list:' \
+'show:' \
+'delete:' \
+'rename:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera session help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__delete_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__delete_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help delete commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__list_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__rename_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help rename commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__restore_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__restore_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help restore commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__save_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__save_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help save commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__help__subcmd__show_commands] )) ||
+_tessera__subcmd__session__subcmd__help__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session help show commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__list_commands] )) ||
+_tessera__subcmd__session__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session list commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__rename_commands] )) ||
+_tessera__subcmd__session__subcmd__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session rename commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__restore_commands] )) ||
+_tessera__subcmd__session__subcmd__restore_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session restore commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__save_commands] )) ||
+_tessera__subcmd__session__subcmd__save_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session save commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__session__subcmd__show_commands] )) ||
+_tessera__subcmd__session__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera session show commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync_commands] )) ||
+_tessera__subcmd__sync_commands() {
+    local commands; commands=(
+'status:' \
+'set-folder:' \
+'disable:' \
+'now:' \
+'resolve:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera sync commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__disable_commands] )) ||
+_tessera__subcmd__sync__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help_commands] )) ||
+_tessera__subcmd__sync__subcmd__help_commands() {
+    local commands; commands=(
+'status:' \
+'set-folder:' \
+'disable:' \
+'now:' \
+'resolve:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'tessera sync help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__disable_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__disable_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help disable commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__help_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help help commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__now_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__now_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help now commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__resolve_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__resolve_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help resolve commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__set-folder_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__set-folder_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help set-folder commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__help__subcmd__status_commands] )) ||
+_tessera__subcmd__sync__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync help status commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__now_commands] )) ||
+_tessera__subcmd__sync__subcmd__now_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync now commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__resolve_commands] )) ||
+_tessera__subcmd__sync__subcmd__resolve_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync resolve commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__set-folder_commands] )) ||
+_tessera__subcmd__sync__subcmd__set-folder_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync set-folder commands' commands "$@"
+}
+(( $+functions[_tessera__subcmd__sync__subcmd__status_commands] )) ||
+_tessera__subcmd__sync__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'tessera sync status commands' commands "$@"
+}
+
+if [ "$funcstack[1]" = "_tessera" ]; then
+    _tessera "$@"
+else
+    compdef _tessera tessera
+fi

@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The state of the rows of one Preferences page: the confirmed model, the refusals
+//! under the rows and the tree built from both. It is the one place the input of a row lands:
+//! a peer sends what the user did, the state decides the change, asks the session and builds
+//! the tree again; the library realizes that tree and never reads its control back.
+
+pub use crate::view_model::pages::Escape;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+use std::rc::Rc;
+
+use tessera_i18n::Localizer;
+
+use super::awaiting::Awaiting;
+use super::driver::PageEffect;
+use super::rows::{RowsError, refusal, rows};
+use crate::preferences::edit::Edit;
+use crate::preferences::navigation::SectionId;
+use crate::preferences::{ChangeFailure, PreferencesChange};
+use crate::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
+use crate::toolkit::id::NodeId;
+use crate::toolkit::input::control_change;
+use crate::toolkit::profile::Profile;
+use crate::view_model::PreferencesDraft;
+
+/// Reads the session's confirmed model.
+pub type Snapshot = Box<dyn Fn() -> PreferencesDraft>;
+
+/// The answer to Escape when the page dropped a draft but could not build its rows again: the
+/// library acts on `escape` as on any answer and shows `error` in its feedback band.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("{error}")]
+pub struct EscapeError {
+    pub escape: Escape,
+    pub error: RowsError,
+}
+
+impl From<RowsError> for EscapeError {
+    /// The page keeps the Escape, so the window stays open to show the error.
+    fn from(error: RowsError) -> Self {
+        Self {
+            escape: Escape::Closed,
+            error,
+        }
+    }
+}
+
+/// The controls of a page that hold a draft, the latest last: Escape drops that one first.
+#[derive(Default)]
+pub struct Drafts(Vec<NodeId>);
+
+impl Drafts {
+    /// The control `node` holds a draft (`held`) or no longer does.
+    pub fn track(&mut self, node: &NodeId, held: bool) {
+        self.0.retain(|tracked| tracked != node);
+        if held {
+            self.0.push(node.clone());
+        }
+    }
+
+    /// The control whose draft Escape drops next.
+    pub fn latest(&mut self) -> Option<NodeId> {
+        self.0.pop()
+    }
+}
+
+/// The rows of the page `section` under `parent`, with the state they show.
+pub struct RowsState<P: Profile> {
+    parent: NodeId,
+    section: SectionId,
+    localizer: Rc<Localizer>,
+    awaiting: Awaiting<Self>,
+    snapshot: Snapshot,
+    draft: PreferencesDraft,
+    /// The catalog id of the refusal under the row of each control id.
+    refusals: BTreeMap<String, tessera_i18n::Message>,
+    /// The text typed into each text row (by row id) that is not confirmed yet: a refused input
+    /// or a save the session did not take. The row shows this text, not the confirmed value.
+    typed: BTreeMap<String, String>,
+    drafts: Drafts,
+    tree: Tree,
+    profile: PhantomData<P>,
+}
+
+impl<P: Profile> RowsState<P> {
+    /// The rows of `section` as the session's `snapshot` has them.
+    pub fn new(
+        parent: NodeId,
+        section: SectionId,
+        localizer: Rc<Localizer>,
+        snapshot: Snapshot,
+    ) -> Result<Self, RowsError> {
+        let draft = snapshot();
+        let tree = build::<P>(
+            &parent,
+            section,
+            &draft,
+            &localizer,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )?;
+        Ok(Self {
+            parent,
+            section,
+            localizer,
+            awaiting: Awaiting::default(),
+            snapshot,
+            draft,
+            refusals: BTreeMap::new(),
+            typed: BTreeMap::new(),
+            drafts: Drafts::default(),
+            tree,
+            profile: PhantomData,
+        })
+    }
+
+    /// The tree the library realizes: a [`NodeKind::Page`] at `parent` holding the rows.
+    pub const fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    /// What the user did to the control `node`. An input that does not fit it changes nothing.
+    /// An input the control refuses puts its reason under the row, keeps the text typed in
+    /// the control, and asks the session nothing. A valid input clears that reason and goes
+    /// to the session as a [`PageEffect::Submit`]: the row keeps the text typed until the
+    /// answer comes back through [`change_answered`](Self::change_answered), and the tree
+    /// then shows the session's confirmed model. A save the session did not take keeps the
+    /// text typed.
+    pub fn on_control(&mut self, node: &NodeId, input: Edit) -> Result<Vec<PageEffect>, RowsError> {
+        let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
+            return Ok(Vec::new());
+        };
+        let id = id.to_owned();
+        let typed = match &input {
+            Edit::Text(text) if matches!(target.kind, NodeKind::Entry | NodeKind::Number) => {
+                Some(text.clone())
+            }
+            _ => None,
+        };
+        let Some(answer) = control_change(
+            target,
+            input,
+            &self.draft.model.preferences,
+            &self.localizer,
+        ) else {
+            return Ok(Vec::new());
+        };
+        let change = match answer {
+            Ok(change) => change,
+            Err(error) => {
+                self.refusals.insert(id.clone(), error.message);
+                self.drafts.track(node, true);
+                if let Some(text) = typed {
+                    self.typed.insert(id, text);
+                }
+                self.rebuild()?;
+                return Ok(vec![PageEffect::Realize]);
+            }
+        };
+        self.refusals.remove(&id);
+        if let Some(text) = &typed {
+            self.typed.insert(id.clone(), text.clone());
+        }
+        self.drafts.track(node, self.typed.contains_key(&id));
+        self.rebuild()?;
+        let node = node.clone();
+        let ask = self.awaiting.ask(change, move |rows, outcome| {
+            let refused = match &outcome {
+                Err(failure) if failure.is_not_saved() => false,
+                _ => {
+                    rows.typed.remove(&id);
+                    rows.draft = (rows.snapshot)();
+                    outcome.is_err()
+                }
+            };
+            rows.drafts.track(&node, rows.typed.contains_key(&id));
+            let mut effects = vec![match rows.rebuild() {
+                Ok(()) => PageEffect::Realize,
+                Err(error) => PageEffect::ShowError(error.to_string()),
+            }];
+            if refused {
+                effects.push(PageEffect::RefreshControl(node));
+            }
+            effects
+        });
+        Ok(vec![PageEffect::Realize, ask])
+    }
+
+    /// The session answered a change this page asked for: the rows show what it came to.
+    pub fn change_answered(
+        &mut self,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        match self.awaiting.answered(change) {
+            Some(then) => then(self, outcome.clone()),
+            None => Vec::new(),
+        }
+    }
+
+    /// Escape on the control `node`: its draft and the reason under its row are dropped, and
+    /// nothing reaches the session. The answer is the node the library calls
+    /// [`Realizer::refresh`](crate::toolkit::realize::Realizer::refresh) on, so the control
+    /// shows the confirmed value again; `None` when the row held no draft, and Escape then
+    /// leaves the page as it is.
+    pub(crate) fn escape(&mut self, node: &NodeId) -> Result<Option<NodeId>, RowsError> {
+        let Some(id) = node.key("row") else {
+            return Ok(None);
+        };
+        let dropped = self.typed.remove(id).is_some() | self.refusals.remove(id).is_some();
+        if !dropped {
+            return Ok(None);
+        }
+        self.rebuild()?;
+        Ok(Some(node.clone()))
+    }
+
+    /// Escape on the page: the latest control that holds a draft drops it, and the answer is
+    /// the node the library refreshes. With no draft left the answer is [`Escape::Pass`] and
+    /// the page stays as it is.
+    pub fn on_escape(&mut self) -> Result<Escape, EscapeError> {
+        while let Some(node) = self.drafts.latest() {
+            if let Some(node) = self.escape(&node)? {
+                return Ok(Escape::Refresh(node));
+            }
+        }
+        Ok(Escape::Pass)
+    }
+
+    /// The session changed on its own: the tree follows its confirmed model. A draft and the
+    /// reason under its row stay, so a page the reader left and came back to shows them.
+    pub fn session_changed(&mut self) -> Result<(), RowsError> {
+        self.draft = (self.snapshot)();
+        self.rebuild()
+    }
+
+    fn rebuild(&mut self) -> Result<(), RowsError> {
+        self.tree = build::<P>(
+            &self.parent,
+            self.section,
+            &self.draft,
+            &self.localizer,
+            &self.refusals,
+            &self.typed,
+        )?;
+        Ok(())
+    }
+}
+
+fn build<P: Profile>(
+    parent: &NodeId,
+    section: SectionId,
+    draft: &PreferencesDraft,
+    localizer: &Localizer,
+    refusals: &BTreeMap<String, tessera_i18n::Message>,
+    typed: &BTreeMap<String, String>,
+) -> Result<Tree, RowsError> {
+    let mut nodes = match draft
+        .pages(localizer)
+        .into_iter()
+        .find(|page| page.section == section)
+    {
+        Some(page) => rows::<P>(parent, &page)?,
+        None => Vec::new(),
+    };
+    for node in &mut nodes {
+        place_typed(node, typed);
+        place_refusals(node, refusals, &|reason| TextRef::new(*reason));
+    }
+    Ok(
+        Tree::new(TreeNode::new(parent.clone(), NodeKind::Page).with_children(nodes))
+            .expect("the rows are unique and nested under their parent"),
+    )
+}
+
+/// The refusal of each row goes under the row it names, as `as_text` words it.
+pub fn place_refusals<T>(
+    node: &mut TreeNode,
+    refusals: &BTreeMap<String, T>,
+    as_text: &impl Fn(&T) -> TextRef,
+) {
+    for child in &mut node.children {
+        place_refusals(child, refusals, as_text);
+    }
+    if node.kind == NodeKind::ListRow
+        && let Some(reason) = node.id.key("row").and_then(|id| refusals.get(id))
+    {
+        let line = refusal(&node.id, as_text(reason));
+        node.children.push(line);
+    }
+}
+
+/// The text typed into a row and not confirmed goes where the tree shows it: the text of an
+/// entry, the draft of a number box.
+pub fn place_typed(node: &mut TreeNode, typed: &BTreeMap<String, String>) {
+    for child in &mut node.children {
+        place_typed(child, typed);
+    }
+    let Some(text) = node.id.key("row").and_then(|id| typed.get(id)) else {
+        return;
+    };
+    match (&node.kind, &mut node.state) {
+        (NodeKind::Entry, state) => *state = NodeState::Text(text.clone()),
+        (NodeKind::Number, NodeState::Number(number)) => number.draft = Some(text.clone()),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_cannot_build_its_rows_again_keeps_the_escape_and_names_the_error() {
+        let error = RowsError::Untitled {
+            id: "layouts.min-width".to_owned(),
+        };
+
+        let answer = EscapeError::from(error.clone());
+
+        assert_eq!(
+            answer.escape,
+            Escape::Closed,
+            "the window stays open to show the error"
+        );
+        assert_eq!(answer.error, error);
+    }
+}

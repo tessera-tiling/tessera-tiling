@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Contract checks every platform provider must pass, shared by the crates
+//! that implement the provider traits (`test-support` feature, never in a
+//! release build). Each function panics with a message naming the broken rule;
+//! the provider's own test supplies the instance and, where the contract needs
+//! one, the host-side effect (a menu click, the delivered messages).
+//!
+//! The rules are the ones the traits document: an unsupported capability is an
+//! explicit typed error and never a silent success; an action fired by the host
+//! reaches the sink the provider was spawned with; every error renders through
+//! the catalog.
+
+mod accent;
+mod announcements;
+mod chord;
+mod cycle_rows;
+mod hud;
+mod invariants;
+mod keyboard;
+mod navigation;
+mod peers;
+mod reorder_hint;
+mod rows;
+mod sweep;
+mod window;
+pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_conforms};
+pub use announcements::RecordedAnnouncements;
+pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
+pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
+pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
+pub use invariants::{
+    LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
+};
+pub use keyboard::{AccessibleFacts, NativeKeyboard, assert_keyboard_conforms};
+pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
+pub use peers::{
+    CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
+    assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
+    control_and_rule_form_tree, draws_drawn_values, layout_suggestion_page_tree,
+    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+};
+pub use reorder_hint::assert_reorder_hint_keycaps;
+pub use rows::{
+    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
+    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
+    state_built_anchors,
+};
+pub use sweep::{
+    SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
+    dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
+};
+pub use window::{
+    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+};
+
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+
+use crate::application::{
+    ActionBus, AppLifecycle, HudHost, PreferencesHost, Timers, TrayHost, UiApplicationHold,
+    UiRuntimeError,
+};
+use crate::autostart::{AutostartError, AutostartProvider, AutostartState};
+use crate::hud::HudNotice;
+use crate::notification::{NotificationError, NotificationStrategy};
+use crate::preferences::{OpenWindows, WindowPicker};
+use crate::toolkit::drawn::DrawnValues;
+use crate::toolkit::tray::tray_menu;
+use crate::tray::{
+    TrayAction, TrayActionCallback, TrayError, TrayIcon, TrayMenuModel, TrayProvider,
+};
+use crate::{ChangeFailure, HudSurface, PreferencesChange, PreferencesModel};
+
+/// `text` of an error in every shipped locale names the catalog message, not
+/// the bare id (a missing key renders as its id).
+fn assert_localized(id: tessera_i18n::Message, render: impl Fn(&Localizer) -> String) {
+    for locale in tessera_i18n::shipped_locales() {
+        let text = render(&Localizer::with_locale(locale));
+        assert!(
+            !text.is_empty() && text != id.as_str(),
+            "{} is not translated in {locale}: {text:?}",
+            id.as_str()
+        );
+    }
+}
+
+/// A supported, stateful autostart provider: enable and disable verify their
+/// readback, repeat idempotently and agree with `state`.
+pub fn autostart_round_trip(provider: &dyn AutostartProvider) {
+    assert_eq!(provider.try_disable(), Ok(AutostartState::Disabled));
+    assert_eq!(provider.state(), AutostartState::Disabled);
+    assert_eq!(provider.is_enabled(), Ok(false));
+
+    assert_eq!(provider.try_enable(), Ok(AutostartState::Enabled));
+    assert_eq!(provider.try_enable(), Ok(AutostartState::Enabled));
+    assert_eq!(provider.state(), AutostartState::Enabled);
+    assert_eq!(provider.is_enabled(), Ok(true));
+
+    assert_eq!(provider.try_toggle(), Ok(AutostartState::Disabled));
+    assert_eq!(provider.try_disable(), Ok(AutostartState::Disabled));
+    assert_eq!(provider.state(), AutostartState::Disabled);
+}
+
+/// An autostart provider that cannot work here: every operation says so with
+/// `Unsupported(platform)`; none reports `Enabled`.
+pub fn autostart_unsupported(provider: &dyn AutostartProvider, platform: &str) {
+    let unsupported = |error: &AutostartError| {
+        assert!(
+            matches!(error, AutostartError::Unsupported(name) if *name == platform),
+            "expected Unsupported({platform}), got {error:?}"
+        );
+        assert_localized(error.message_id(), |localizer| error.text(localizer));
+    };
+    let AutostartState::Unavailable { reason } = provider.state() else {
+        panic!("state must be Unavailable");
+    };
+    unsupported(&reason);
+    unsupported(&provider.try_enable().expect_err("enable must fail"));
+    unsupported(&provider.try_disable().expect_err("disable must fail"));
+    assert!(provider.is_enabled().is_err());
+}
+
+/// The icon and menu tree of a tray with `model`.
+fn tray_of(model: &TrayMenuModel) -> (TrayIcon, crate::toolkit::component::Tree) {
+    (model.icon(), tray_menu(model))
+}
+
+fn tray_model() -> TrayMenuModel {
+    TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide])
+}
+
+/// A tray provider that works here: spawn, update, relocalize and shut down
+/// without error. When the host can fire a menu action (`fire`), the action
+/// reaches the callback `spawn` received, and only after the host fired it.
+pub fn tray_lifecycle(provider: &dyn TrayProvider, fire: Option<&dyn Fn(TrayAction)>) {
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&received);
+    let callback: TrayActionCallback = Arc::new(move |action| sink.lock().unwrap().push(action));
+    let (icon, tree) = tray_of(&TrayMenuModel::new(
+        false,
+        LayoutId::Wide,
+        vec![LayoutId::Tall, LayoutId::Wide],
+    ));
+    let handle = provider
+        .spawn(
+            icon,
+            &tree,
+            &DrawnValues::DEFAULT,
+            Arc::new(Localizer::with_locale("en")),
+            callback,
+        )
+        .expect("a supported tray spawns");
+    handle
+        .update(icon, &tree, &DrawnValues::DEFAULT)
+        .expect("a working tray publishes its menu");
+    handle
+        .set_localizer(Arc::new(Localizer::with_locale("pt-BR")))
+        .expect("a working tray publishes its labels");
+    assert!(
+        received.lock().unwrap().is_empty(),
+        "no action before the host fires one"
+    );
+    if let Some(fire) = fire {
+        fire(TrayAction::ToggleTiling);
+        assert_eq!(*received.lock().unwrap(), [TrayAction::ToggleTiling]);
+    }
+    handle.shutdown().expect("a working tray leaves the panel");
+}
+
+/// A tray provider that cannot work here: `spawn` fails with a typed, localized
+/// error instead of returning a handle for a tray nobody can see.
+pub fn tray_refuses(provider: &dyn TrayProvider) -> TrayError {
+    let callback: TrayActionCallback = Arc::new(|_| {});
+    let (icon, tree) = tray_of(&tray_model());
+    let Err(error) = provider.spawn(
+        icon,
+        &tree,
+        &DrawnValues::DEFAULT,
+        Arc::new(Localizer::with_locale("en")),
+        callback,
+    ) else {
+        panic!("an unavailable tray must not spawn");
+    };
+    assert_localized(error.message_id(), |localizer| error.text(localizer));
+    error
+}
+
+/// A notification strategy that works here: the message is delivered, reported
+/// as delivered, and `delivered` (the host's record) holds it.
+pub fn notification_delivers(
+    strategy: &dyn NotificationStrategy,
+    delivered: &dyn Fn() -> Vec<(String, String)>,
+) {
+    assert_eq!(
+        strategy.try_deliver("Tessera", &HudNotice::from(String::from("one"))),
+        Ok(())
+    );
+    assert_eq!(
+        strategy.try_deliver("Tessera", &HudNotice::from(String::from("two"))),
+        Ok(())
+    );
+    assert_eq!(
+        delivered(),
+        [("Tessera", "one"), ("Tessera", "two")].map(|(title, body)| (title.into(), body.into())),
+    );
+}
+
+/// A notification strategy that cannot deliver: `try_deliver` returns the typed,
+/// localized reason (so the notifier falls back to the HUD).
+pub fn notification_refuses(strategy: &dyn NotificationStrategy) -> NotificationError {
+    let error = strategy
+        .try_deliver("Tessera", &HudNotice::from(String::from("lost")))
+        .expect_err("an undeliverable notification must not succeed");
+    assert_localized(error.message_id(), |localizer| error.text(localizer));
+    error
+}
+
+/// A runtime adapter's failure drain: each failure renders in every shipped
+/// locale and names its OS detail, and a second drain finds nothing.
+pub fn runtime_failures_drain(adapter: &dyn AppLifecycle) {
+    for failure in adapter.take_failures() {
+        assert_localized(failure.message_id, |localizer| failure.text(localizer));
+        for locale in tessera_i18n::shipped_locales() {
+            let text = failure.text(&Localizer::with_locale(locale));
+            assert!(text.contains(&failure.reason), "{locale}: {text:?}");
+        }
+    }
+    assert!(adapter.take_failures().is_empty(), "a drain is final");
+}
+
+/// A runtime that does nothing: no actions, no timers (`once_after` runs its
+/// callback at once), a HUD that shows nothing. The fake a provider-registry
+/// or composition test hands to `ApplicationHandle::from_runtime` when only
+/// the handle matters. It serves no clipboard: a runtime built from it copies
+/// nothing and reports the typed failure.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopRuntime;
+
+struct NoopHold;
+impl UiApplicationHold for NoopHold {}
+
+struct NoopHud;
+impl HudSurface for NoopHud {
+    fn place_within(&self, _area: tessera_core::geometry::Rect) {}
+    fn show(&self, _tree: &crate::toolkit::component::Tree) {}
+    fn destroy(&self) {}
+    fn set_timeout(&self, _timeout: Duration) {}
+    fn placement(&self) -> crate::hud::HudPlacement {
+        crate::hud::HudPlacement::Surface
+    }
+}
+
+impl AppLifecycle for NoopRuntime {
+    fn application_id(&self) -> Option<String> {
+        Some(crate::APPLICATION_ID.to_owned())
+    }
+    fn register(&self) -> Result<(), UiRuntimeError> {
+        Ok(())
+    }
+    fn is_remote(&self) -> bool {
+        false
+    }
+    fn activate(&self) {}
+    fn connect_activate(&self, _callback: Rc<dyn Fn()>) {}
+    fn hold(&self) -> Box<dyn UiApplicationHold> {
+        Box::new(NoopHold)
+    }
+    fn run(&self, _args: &[&str]) -> u8 {
+        0
+    }
+    fn quit(&self) {}
+}
+
+impl ActionBus for NoopRuntime {
+    fn activate_action(&self, _name: &str) {}
+    fn add_action(&self, _name: &str, _callback: Rc<dyn Fn()>) {}
+    fn has_action(&self, _name: &str) -> bool {
+        false
+    }
+}
+
+impl Timers for NoopRuntime {
+    fn every(&self, _interval: Duration, _callback: Box<dyn FnMut() -> bool>) {}
+    fn register_wake(
+        &self,
+        _callback: Box<dyn FnMut() -> bool>,
+    ) -> Result<(crate::WakeRegistration, crate::WakeTrigger), UiRuntimeError> {
+        Err(UiRuntimeError::Unsupported)
+    }
+    fn once_after(&self, _delay: Duration, callback: Box<dyn FnOnce()>) {
+        callback();
+    }
+}
+
+impl HudHost for NoopRuntime {
+    fn create_hud(
+        &self,
+        _timeout: Duration,
+        _localizer: std::sync::Arc<tessera_i18n::Localizer>,
+        _drawn: DrawnValues,
+    ) -> Box<dyn HudSurface> {
+        Box::new(NoopHud)
+    }
+}
+
+impl PreferencesHost for NoopRuntime {
+    fn configure_preferences(
+        &self,
+        _model: PreferencesModel,
+        _snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        _open_windows: Rc<dyn Fn() -> OpenWindows>,
+        _click_picker: Option<Rc<dyn WindowPicker>>,
+        _on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
+    ) {
+    }
+}
+
+impl TrayHost for NoopRuntime {
+    fn create_tray(
+        &self,
+        icon: TrayIcon,
+        tree: &crate::toolkit::component::Tree,
+        localizer: Arc<Localizer>,
+        on_action: TrayActionCallback,
+        _drawn: DrawnValues,
+    ) -> Result<Box<dyn crate::tray::TrayHandle>, TrayError> {
+        crate::tray::UnsupportedTrayProvider::new("noop")
+            .spawn(icon, tree, &_drawn, localizer, on_action)
+    }
+    fn create_notifier(&self, _drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+        Rc::new(crate::NativeNotificationProvider::default())
+    }
+}

@@ -1,0 +1,14 @@
+name: "Install distribution build packages"
+description: "Single source of truth for build and test packages per distribution"
+inputs:
+  distro:
+    description: "Target distribution: debian, fedora, arch, or ubuntu"
+    required: true
+runs:
+  using: "composite"
+  steps:
+    - name: Install packages
+      shell: bash
+      env:
+        DISTRO: ${{ inputs.distro }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh" "$DISTRO"

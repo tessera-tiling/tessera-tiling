@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The configuration as folder sync sees it: the Shared keys of a document
+//! minus the keys this machine pins (`sync-local-keys`), the `shared.yml`
+//! codec, and the apply of an imported key set. Which key is Shared is decided
+//! by [`tessera_core::sync::class_of`]; this module only names the keys.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::str::FromStr;
+
+use tessera_core::sync::{ConfigKey as SyncKey, is_synced};
+
+use crate::bindings::is_binding_key;
+use crate::codec::{decode_config, encode_config, parse_raw};
+use crate::{AppConfig, ConfigError, RawValue};
+
+/// The Local list of Shared keys this machine neither exports nor imports.
+pub const SYNC_LOCAL_KEYS: &str = "sync-local-keys";
+
+/// The sync key of a YAML key; `None` for a key the codec does not know.
+fn sync_key(name: &str) -> Option<SyncKey> {
+    SyncKey::from_str(name)
+        .ok()
+        .or_else(|| is_binding_key(name).then_some(SyncKey::Binding))
+}
+
+/// The keys `config` pins as Local.
+fn pinned(config: &AppConfig) -> Vec<SyncKey> {
+    match config.extra.get(SYNC_LOCAL_KEYS) {
+        Some(RawValue::Sequence(names)) => names
+            .iter()
+            .filter_map(|name| match name {
+                RawValue::String(name) => sync_key(name),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn document(path: &Path, config: &AppConfig) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    parse_raw(&encode_config(path, config)?, path)
+}
+
+/// The keys of `config` this machine exports, by YAML name. `path` only names
+/// the file in errors.
+///
+/// # Errors
+/// [`ConfigError`] when `config` cannot be encoded.
+pub fn shared_keys(
+    path: &Path,
+    config: &AppConfig,
+) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    let pinned = pinned(config);
+    let mut keys = document(path, config)?;
+    keys.retain(|name, _| is_synced(sync_key(name), &pinned));
+    Ok(keys)
+}
+
+/// The text of `shared.yml` for `keys`.
+///
+/// # Errors
+/// [`ConfigError::Serialize`] when a value cannot be written as YAML.
+pub fn encode_shared(keys: &BTreeMap<String, RawValue>) -> Result<String, ConfigError> {
+    serde_saphyr::to_string(keys).map_err(crate::error::serialization_error)
+}
+
+/// The Shared keys of another machine's `shared.yml`; every other key in it is
+/// dropped, so a synced file never carries a Local key here.
+///
+/// # Errors
+/// [`ConfigError::Parse`] when `text` is not a YAML mapping.
+pub fn decode_shared(text: &str, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    let mut keys = parse_raw(text, path)?;
+    keys.retain(|name, _| is_synced(sync_key(name), &[]));
+    Ok(keys)
+}
+
+/// `config` with the imported `changes` applied: `Some` sets a key, `None`
+/// removes it. Keys that are Local or pinned on this machine are left
+/// untouched. Save the result with [`crate::save_with`] over the text it was
+/// read from, so comments and unknown keys stay in one atomic write.
+///
+/// # Errors
+/// [`ConfigError`] when the result does not encode or decode.
+pub fn apply_shared(
+    path: &Path,
+    config: &AppConfig,
+    changes: &BTreeMap<String, Option<RawValue>>,
+) -> Result<AppConfig, ConfigError> {
+    let pinned = pinned(config);
+    let mut keys = document(path, config)?;
+    for (name, value) in changes {
+        if !is_synced(sync_key(name), &pinned) {
+            continue;
+        }
+        match value {
+            Some(value) => keys.insert(name.clone(), value.clone()),
+            None => keys.remove(name),
+        };
+    }
+    let text = encode_shared(&keys)?;
+    decode_config(&text, path).map(|(config, _)| config)
+}

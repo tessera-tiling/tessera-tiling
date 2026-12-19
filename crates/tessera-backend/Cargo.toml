@@ -1,0 +1,57 @@
+[package]
+name = "tessera-backend"
+description = "Static backend registry, capability facets, and protocol-neutral session contract."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "port_behavior"
+path = "tests/port_behavior.rs"
+
+[[test]]
+name = "port_units"
+path = "tests/port_units/main.rs"
+
+[[test]]
+name = "dependency_rules"
+path = "tests/dependency_rules.rs"
+
+[[test]]
+name = "test_architecture_rules"
+path = "tests/test_architecture_rules.rs"
+
+[[test]]
+name = "module_organization_rules"
+path = "tests/module_organization_rules.rs"
+
+[[test]]
+name = "frame_ledger_golden"
+path = "tests/frame_ledger_golden.rs"
+
+[lints]
+workspace = true
+[dependencies]
+thiserror.workspace = true
+strum.workspace = true
+tracing.workspace = true
+tessera-core = { workspace = true }
+
+
+[target.'cfg(target_os = "linux")'.dependencies]
+freedesktop-desktop-entry = { version = "0.8.4", default-features = false }
+
+[dev-dependencies]
+rstest.workspace = true
+tessera-backend-test-support.workspace = true
+tempfile.workspace = true
+# `dependency_rules` reads `cargo metadata`.
+serde_json.workspace = true
+tracing-subscriber.workspace = true

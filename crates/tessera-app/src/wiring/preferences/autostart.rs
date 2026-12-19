@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Start-at-login changes from the preferences window.
+
+use super::*;
+
+/// Applies a start-at-login change.
+pub(super) fn apply(
+    session: &mut App,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    let locale = session.localizer().locale();
+    match change {
+        PreferencesChange::SetAutostart(val) => {
+            set_autostart(session, val, crate::platform::autostart_provider(locale)?)
+        }
+        PreferencesChange::OpenAutostartSettings => {
+            crate::platform::autostart_provider(locale)?.open_settings()?;
+            Ok(None)
+        }
+        _ => Err(misrouted()),
+    }
+}
+
+/// Asks `provider` for the start-at-login state `enabled` and caches what it
+/// verified. A provider that cannot change it fails the change: the switch
+/// goes back instead of showing a state the system does not have.
+fn set_autostart(
+    session: &mut App,
+    enabled: bool,
+    provider: Box<dyn tessera_ui::autostart::AutostartProvider>,
+) -> Result<Option<Announcement>, AppError> {
+    use tessera_ui::autostart::{AutostartError, AutostartState};
+    let failed = |error: AutostartError| {
+        AppError::with_detail(message_ids::AUTOSTART_FAILED, error.detail())
+    };
+    let state = if enabled {
+        provider.try_enable()
+    } else {
+        provider.try_disable()
+    }
+    .map_err(failed)?;
+    match state {
+        AutostartState::Enabled => session.set_autostart_enabled(true),
+        AutostartState::Disabled => session.set_autostart_enabled(false),
+        AutostartState::Unavailable { reason } => return Err(failed(reason)),
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wiring::session_helpers::session_with_config;
+    use tessera_ui::autostart::{AutostartError, AutostartProvider, AutostartState};
+
+    struct Fake(Result<AutostartState, &'static str>);
+
+    impl AutostartProvider for Fake {
+        fn state(&self) -> AutostartState {
+            AutostartState::Disabled
+        }
+        fn try_enable(&self) -> Result<AutostartState, AutostartError> {
+            self.0
+                .clone()
+                .map_err(|r| AutostartError::IoFailure(r.to_owned()))
+        }
+        fn try_disable(&self) -> Result<AutostartState, AutostartError> {
+            self.try_enable()
+        }
+    }
+
+    #[test]
+    fn the_session_caches_the_state_the_provider_verified() {
+        let (_dir, mut session) = session_with_config("");
+        set_autostart(
+            &mut session,
+            true,
+            Box::new(Fake(Ok(AutostartState::Enabled))),
+        )
+        .unwrap();
+        assert!(session.autostart_enabled());
+        set_autostart(
+            &mut session,
+            false,
+            Box::new(Fake(Ok(AutostartState::Disabled))),
+        )
+        .unwrap();
+        assert!(!session.autostart_enabled());
+    }
+
+    /// One provider whose state the tray toggle and the preferences switch both
+    /// read and write.
+    #[derive(Clone)]
+    struct SharedProvider(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+    impl SharedProvider {
+        fn on(&self) -> bool {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn state_of(enabled: bool) -> AutostartState {
+            if enabled {
+                AutostartState::Enabled
+            } else {
+                AutostartState::Disabled
+            }
+        }
+    }
+
+    impl AutostartProvider for SharedProvider {
+        fn state(&self) -> AutostartState {
+            Self::state_of(self.on())
+        }
+        fn try_enable(&self) -> Result<AutostartState, AutostartError> {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(self.state())
+        }
+        fn try_disable(&self) -> Result<AutostartState, AutostartError> {
+            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+            Ok(self.state())
+        }
+    }
+
+    #[test]
+    fn the_autostart_switch_changes_the_platform_provider_and_the_cached_state() {
+        let (_dir, mut session) = session_with_config("");
+        let provider = SharedProvider(std::sync::Arc::default());
+
+        set_autostart(&mut session, true, Box::new(provider.clone())).unwrap();
+        assert!(session.autostart_enabled());
+        assert!(provider.on(), "the switch changed the provider's state");
+
+        set_autostart(&mut session, false, Box::new(provider.clone())).unwrap();
+        assert!(!provider.on() && !session.autostart_enabled());
+    }
+
+    #[test]
+    fn a_failed_autostart_change_is_reported() {
+        let (_dir, mut session) = session_with_config("");
+        session.set_autostart_enabled(false);
+        let error = set_autostart(&mut session, true, Box::new(Fake(Err("denied")))).unwrap_err();
+        assert_eq!(
+            error.message_id(),
+            tessera_i18n::ids::ERROR_APP_AUTOSTART_FAILED
+        );
+        assert_eq!(error.detail(), Some("denied"));
+        assert!(!session.autostart_enabled());
+    }
+
+    #[test]
+    fn an_unavailable_autostart_is_reported_and_not_cached() {
+        let (_dir, mut session) = session_with_config("");
+        session.set_autostart_enabled(false);
+        let unavailable = AutostartState::Unavailable {
+            reason: AutostartError::Unsupported("test"),
+        };
+        let error = set_autostart(&mut session, true, Box::new(Fake(Ok(unavailable)))).unwrap_err();
+        assert_eq!(
+            error.message_id(),
+            tessera_i18n::ids::ERROR_APP_AUTOSTART_FAILED
+        );
+        assert!(!session.autostart_enabled());
+    }
+
+    #[test]
+    fn the_autostart_failure_id_exists_in_every_locale() {
+        let english = tessera_i18n::Localizer::with_locale("en").text("error-app-autostart-failed");
+        for locale in tessera_i18n::shipped_locales() {
+            let text =
+                tessera_i18n::Localizer::with_locale(locale).text("error-app-autostart-failed");
+            assert_ne!(text, "error-app-autostart-failed", "{locale} is missing it");
+            if locale != "en" {
+                assert_ne!(text, english, "{locale} copies English");
+            }
+        }
+    }
+}

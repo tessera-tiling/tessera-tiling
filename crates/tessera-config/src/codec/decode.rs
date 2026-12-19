@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Decoding a document into an [`AppConfig`] and its diagnostics.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde::Serialize;
+use tessera_core::layout::LayoutId;
+use tessera_core::rules::WindowRule;
+use tessera_settings::FloatingBundle;
+
+use super::diagnostics::entry_diagnostics;
+use super::encode::{parse_document, parse_raw, validate_extensions};
+use super::retired::{migrate_retired, stored_layout};
+use super::wire::FloatingWire;
+use crate::error::InvalidReason;
+use crate::persistence::WireConfig;
+use crate::schema::is_known_key;
+use crate::{AppConfig, ConfigDiagnostic, ConfigError, RawValue};
+
+/// The identity pattern a raw `floating` mapping names, decoded by the same
+/// wire the typed rules come from so both views always agree.
+pub(crate) fn identity_pattern(values: &BTreeMap<String, RawValue>) -> Option<String> {
+    let json = serde_json::to_value(values).ok()?;
+    serde_json::from_value::<FloatingWire>(json)
+        .ok()?
+        .into_parts()
+        .0
+}
+
+pub(crate) fn rules_for_entry(
+    bundle: &FloatingBundle,
+    template: Option<&RawValue>,
+) -> Vec<WindowRule> {
+    if let Some(template) = template
+        && let Ok(mut json) = serde_json::to_value(template)
+    {
+        // When the typed bundle has updated titles, use them so the derived rules
+        // stay in sync with the live configuration.
+        if let Some(map) = json.as_object_mut() {
+            let titles_val = serde_json::to_value(&bundle.window_titles).unwrap_or_default();
+            map.insert("window-titles".to_string(), titles_val);
+        }
+        if let Ok(wire) = serde_json::from_value::<FloatingWire>(json) {
+            let (_, _, rules) = wire.into_parts();
+            return rules
+                .into_iter()
+                .map(|rule| {
+                    rule.with_enabled(bundle.enabled)
+                        .with_open_in_main(bundle.open_in_main)
+                        .with_sticky(bundle.sticky)
+                        .with_open_fullscreen(bundle.open_fullscreen)
+                        .with_float_placement(bundle.float_placement)
+                })
+                .collect();
+        }
+    }
+    vec![
+        WindowRule::with_titles(&bundle.bundle_id, bundle.window_titles.clone())
+            .with_enabled(bundle.enabled)
+            .with_open_in_main(bundle.open_in_main)
+            .with_sticky(bundle.sticky)
+            .with_open_fullscreen(bundle.open_fullscreen)
+            .with_float_placement(bundle.float_placement),
+    ]
+}
+
+/// The document written by [`save_config`](crate::save_config): decoded keys plus the preserved
+/// unknown ones.
+///
+/// `extra` carries the stored extension values verbatim, which includes every
+/// `PREFERENCE_KEYS` entry and every key Tessera does not decode. The
+/// preferences are deliberately not typed fields here: a typed field would
+/// re-serialize the value and canonicalize the stored spelling, breaking the
+/// value-preserving roundtrip. See the [`crate::preferences`] module
+/// documentation for the contract and the tests in `tests/preferences/flags.rs` that enforce it.
+macro_rules! document {
+    ($($(#[$doc:meta])* $field:ident: $ty:ty = $default:expr, $key:literal, wire($($wire:tt)*);)*) => {
+        #[derive(Debug, Serialize)]
+        pub(super) struct Document {
+            layouts: Vec<String>,
+            floating: Vec<RawValue>,
+            $(
+                #[serde(rename = $key)]
+                $field: $ty,
+            )*
+            /// Stored extension values written back verbatim: typed preferences and
+            /// unknown keys alike.
+            #[serde(flatten)]
+            extra: BTreeMap<String, RawValue>,
+        }
+
+        fn apply_scalar_fields(wire: &WireConfig, config: &mut AppConfig) {
+            $(
+                if let Some(value) = wire.$field {
+                    config.$field = value;
+                }
+            )*
+        }
+
+        pub(super) fn scalar_document(
+            config: &AppConfig,
+            floating: Vec<RawValue>,
+            extra: BTreeMap<String, RawValue>,
+        ) -> Document {
+            Document {
+                layouts: config.layout_keys(),
+                floating,
+                $($field: config.$field,)*
+                extra,
+            }
+        }
+    };
+}
+scalar_settings!(document);
+
+/// Decodes a document without touching the filesystem.
+pub fn decode_config(
+    text: &str,
+    path: &Path,
+) -> Result<(AppConfig, Vec<ConfigDiagnostic>), ConfigError> {
+    let wire: WireConfig = parse_document(text, path)?;
+    let mut raw = parse_raw(text, path)?;
+    migrate_retired(&mut raw);
+    reject_null_known_keys(&raw, path)?;
+    validate_extensions(&raw, path)?;
+
+    let mut diagnostics = Vec::new();
+    let mut config = AppConfig::default();
+    apply_scalar_fields(&wire, &mut config);
+    if let Some(keys) = wire.layouts {
+        apply_layouts(keys, &mut config, &mut diagnostics);
+    }
+    if let Some(entries) = wire.floating {
+        apply_floating(entries, &mut config);
+    }
+    floating_title_diagnostics(&config.floating, &mut diagnostics);
+    apply_floating_template(&raw, path, &mut config, &mut diagnostics)?;
+
+    for (key, value) in raw {
+        if is_known_key(&key) {
+            continue;
+        }
+        entry_diagnostics(&key, &value, &mut diagnostics);
+        config.extra.insert(key, value);
+    }
+    diagnostics.extend(config.bindings()?.diagnostics());
+
+    Ok((config, diagnostics))
+}
+
+fn reject_null_known_keys(
+    raw: &BTreeMap<String, RawValue>,
+    path: &Path,
+) -> Result<(), ConfigError> {
+    // Option fields distinguish omitted values but otherwise accept null. A
+    // present typed key must never silently become a default on invalid input.
+    if let Some((key, _)) = raw
+        .iter()
+        .find(|(key, value)| is_known_key(key) && matches!(value, RawValue::Null))
+    {
+        return Err(InvalidReason::NullValue.at(key).in_file(path));
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_layouts(
+    keys: Vec<String>,
+    config: &mut AppConfig,
+    diagnostics: &mut Vec<ConfigDiagnostic>,
+) {
+    let mut layouts = Vec::with_capacity(keys.len());
+    let mut unknown = Vec::new();
+
+    let mut retired = false;
+
+    for key in keys {
+        match stored_layout(&key) {
+            Some(layout) => {
+                retired |= LayoutId::from_key(&key) != Some(layout);
+                layouts.push(layout);
+            }
+            None => {
+                diagnostics.push(ConfigDiagnostic::new(
+                    "error-config-unknown-layout",
+                    "layouts",
+                    key.clone(),
+                ));
+                unknown.push(key);
+            }
+        }
+    }
+
+    if retired {
+        // A retired key reads as a layout the cycle may already list; the
+        // first occurrence keeps its place.
+        let mut seen = Vec::with_capacity(layouts.len());
+        layouts.retain(|layout| {
+            let first = !seen.contains(layout);
+            seen.push(*layout);
+            first
+        });
+    }
+
+    config.layouts = layouts;
+    config.unknown_layouts = unknown;
+}
+
+fn apply_floating(entries: Vec<FloatingWire>, config: &mut AppConfig) {
+    config.floating = entries
+        .into_iter()
+        .map(|entry| entry.into_parts().1)
+        .collect();
+}
+
+fn floating_title_diagnostics(
+    floating: &[FloatingBundle],
+    diagnostics: &mut Vec<ConfigDiagnostic>,
+) {
+    for (bundle_idx, bundle) in floating.iter().enumerate() {
+        for (title_idx, title) in bundle.window_titles.iter().enumerate() {
+            let field = format!("floating[{bundle_idx}].window-titles[{title_idx}]");
+            if title.contains('*') {
+                diagnostics.push(ConfigDiagnostic::new(
+                    "error-config-legacy-glob-window-title",
+                    field,
+                    title.clone(),
+                ));
+            } else if let Err(_err) = regex::Regex::new(title) {
+                diagnostics.push(ConfigDiagnostic::new(
+                    "error-config-invalid-regex",
+                    field,
+                    title.clone(),
+                ));
+            }
+        }
+    }
+}
+
+fn apply_floating_template(
+    raw: &BTreeMap<String, RawValue>,
+    path: &Path,
+    config: &mut AppConfig,
+    diagnostics: &mut Vec<ConfigDiagnostic>,
+) -> Result<(), ConfigError> {
+    if let Some(value) = raw.get("floating")
+        && let Some(template) = crate::windows_rules::floating::capture(value, diagnostics)
+            .map_err(|error| error.in_file(path))?
+    {
+        config.extra.insert("floating".into(), template);
+    }
+    Ok(())
+}

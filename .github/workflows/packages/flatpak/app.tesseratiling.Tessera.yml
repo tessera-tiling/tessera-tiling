@@ -1,0 +1,47 @@
+# Flatpak recipe: repackages the staged payload that `.github/workflows/packages/portable.py stage flatpak`
+# writes next to this file as `payload/`, the way .github/workflows/packages/rpm/tessera-prebuilt.spec
+# repackages one. `.github/workflows/packages/linux/package-portable.sh` stages it and runs flatpak-builder.
+#
+# Permissions are the minimum the app uses, and the sandbox grants nothing else. There is
+# no --filesystem of any kind (not host, not home: the app's config lives in its own
+# ~/.var/app directory), no --device, no --socket=session-bus/system-bus, no --share=network.
+#
+# What does not work inside this sandbox, by construction:
+#  - the KWin and GNOME Shell integrations: the KWin origin gate reads /proc/<pid>/exe of the
+#    compositor, and the GNOME extension is installed in the user's home. No --talk-name for
+#    org.kde.KWin or org.gnome.Shell is requested, so those backends report unavailable.
+#  - the XDG autostart entry and the systemd user unit (both outside the sandbox).
+#  - xfconf-query, which the GNOME runtime does not ship: the shortcut-conflict check that
+#    needs it reports itself unavailable.
+app-id: app.tesseratiling.Tessera
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: tessera
+finish-args:
+  # X11 is the product, not a fallback: the xfwm4 backend is an X11 client that reads and
+  # moves other applications' windows through the X server, and Wayland offers no such
+  # protocol to a sandboxed client. On a Wayland session this reaches XWayland windows only.
+  - --socket=x11
+  # MIT-SHM between this X11 client and the X server.
+  - --share=ipc
+  # Tray: ksni registers its StatusNotifierItem with the watcher (org.kde.StatusNotifierWatcher).
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications: notify-rust calls org.freedesktop.Notifications directly.
+  - --talk-name=org.freedesktop.Notifications
+  # Tray: no --own-name. The StatusNotifierItem name org.kde.StatusNotifierItem-<pid>-<id> is
+  # outside the app-id, so the sandbox refuses it; inside the sandbox (/.flatpak-info) the tray
+  # passes ksni `disable_dbus_name(true)` and registers by unique connection name instead.
+  # Own name app.tesseratiling.Tessera and its sub-names (GApplication, KWin1) need no flag:
+  # Flatpak always grants them. Portals (settings, notifications) need none either.
+  # The binary is not built for this prefix, so the plugin directory is told at run time.
+  - --env=TESSERA_UI_PLUGIN_DIR=/app/lib/tessera
+modules:
+  - name: tessera
+    buildsystem: simple
+    build-commands:
+      - cp -a payload/usr/. /app/
+    sources:
+      - type: dir
+        path: payload
+        dest: payload

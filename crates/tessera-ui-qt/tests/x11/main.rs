@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Qt tests that need an X server: the HUD card as an X window of its own (size, position,
+//! stacking) and a chord another client holds on
+//! the root window. They run on the xcb platform inside the private server of
+//! the `x11` live session, never on a user's display, in one binary because Qt runs once per
+//! process. A module whose prerequisite is missing prints `UNRUN <prerequisite>`.
+//!
+//! # What this does not prove
+//!
+//! - The composition-root move, behavior on other compositors, or a layer-shell surface on KWin Wayland in a real session.
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod accent_click;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod capped_window;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_position;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod preferences_stacking;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod shortcut;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+#[path = "../support/mod.rs"]
+#[allow(dead_code, unused_imports, unused_macros)]
+mod support;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod window;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+#[path = "../support/x11.rs"]
+mod x11;
+
+/// The QML modules the window needs: Kirigami and its FormCard addon.
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+const KIRIGAMI: &[&str] = &["org/kde/kirigami", "org/kde/kirigamiaddons/formcard"];
+
+/// The shortcut recorder needs the Quick Controls too.
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+const KIRIGAMI_AND_QUICK: &[&str] = &[
+    "org/kde/kirigami",
+    "org/kde/kirigamiaddons/formcard",
+    "org/kde/kquickcontrols",
+];
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+fn main() -> std::process::ExitCode {
+    type Group = (
+        &'static str,
+        Option<support::unrun::Unrun>,
+        &'static [(&'static str, fn())],
+    );
+    let groups: [Group; 6] = [
+        (
+            "accent_click",
+            x11::unrun_reason(KIRIGAMI, &["xdotool"]),
+            accent_click::TESTS,
+        ),
+        (
+            "capped_window",
+            x11::unrun_reason(KIRIGAMI, &[]),
+            capped_window::TESTS,
+        ),
+        (
+            "hud",
+            x11::unrun_reason(KIRIGAMI, &["xprop", "xwininfo"]),
+            hud::TESTS,
+        ),
+        (
+            "hud_position",
+            x11::unrun_reason(KIRIGAMI, &["xwininfo"]),
+            hud_position::TESTS,
+        ),
+        (
+            "preferences_stacking",
+            x11::unrun_reason(KIRIGAMI, &["xprop"]),
+            preferences_stacking::TESTS,
+        ),
+        (
+            "shortcut",
+            x11::unrun_reason(KIRIGAMI_AND_QUICK, &["xdotool"]),
+            shortcut::TESTS,
+        ),
+    ];
+    let mut tests: Vec<(&str, fn())> = Vec::new();
+    for (name, reason, group) in groups {
+        match reason {
+            Some(reason) => {
+                reason.skip(&format!("x11::{name}"));
+            }
+            None => tests.extend_from_slice(group),
+        }
+    }
+    if tests.is_empty() {
+        return support::unrun::unrun("x11", "no X11 test can run here (see the lines above)");
+    }
+    support::run_binary("x11", &tests)
+}
+
+#[cfg(not(all(target_os = "linux", tessera_qt_available)))]
+fn main() -> std::process::ExitCode {
+    unrun::unrun(
+        "x11",
+        "Qt is unavailable or the X11 tests are not supported on this platform",
+    )
+}
+
+#[cfg(not(all(target_os = "linux", tessera_qt_available)))]
+#[path = "../support/unrun_binary.rs"]
+mod unrun;

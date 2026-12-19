@@ -1,0 +1,532 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::sync::Arc;
+use tessera_core::observed::ParentRelation;
+
+use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
+use tessera_core::handle::SessionEpoch;
+use tessera_core::layout::WindowId;
+use tessera_core::model::{IdentityField, OutputId, OutputKey, Session, WorkspaceId};
+use tessera_core::observed::{
+    ObsSeq, Observed, ObservedChange, ObservedSnapshot, ObservedWindow, Output, Unobserved, Window,
+    WindowIdentity, WindowMembership, Workspace,
+};
+use tessera_core::overflow::LearnedMinimum;
+
+use crate::model::rects::rect;
+
+fn sample_output(id: u32, frame: Rect, reported_work_area: Option<Rect>) -> Output {
+    Output {
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::NotProvided,
+        ),
+        id: OutputId::new(id),
+        key: OutputKey::new(format!("DP-{id}")),
+        name: format!("DP-{id}"),
+        connector: None,
+        frame: Some(frame),
+        reported_work_area,
+        work_area_provenance: reported_work_area.map(|_| tessera_core::OutputProvenance::Fresh),
+        scale: Some(RationalScale::ONE),
+        rotation: None,
+        primary: id == 1,
+        builtin: false,
+    }
+}
+
+fn sample_window(id: u64, output: u32, membership: WindowMembership) -> Window {
+    Window {
+        observed: ObservedWindow {
+            id: WindowId::new(id),
+            output: OutputId::new(output),
+            membership,
+            frame: Some(rect(0, 0, 400, 300)),
+            client: Some(rect(0, 0, 400, 300)),
+            extents: Some(Insets::default()),
+            identity: WindowIdentity {
+                instance: Arc::from("term"),
+                class: Arc::from("Term"),
+                app_names: Arc::from([]),
+                executable: Arc::from(""),
+                class_field: IdentityField::WmClass,
+            },
+            own_process: Observed::Known(false),
+            minimized: Observed::Known(false),
+            off_space: Observed::Known(false),
+            fullscreen: Observed::Known(false),
+            maximized: Observed::Known(false),
+            parent: ParentRelation::KnownNone,
+            modal: Observed::Known(false),
+            fixed_size: Observed::Known(false),
+            minimum_size: Some(LearnedMinimum {
+                width: 100,
+                height: 100,
+            }),
+            maximum_size: None,
+        },
+        intent: Default::default(),
+        model: Default::default(),
+    }
+}
+
+fn base_snapshot(outputs: Vec<Output>, windows: Vec<Window>, ws: u32) -> ObservedSnapshot {
+    let screen = rect(0, 0, 1920, 1080);
+    ObservedSnapshot {
+        epoch: SessionEpoch::initial(),
+        screen: Some(screen),
+        screen_space: Some(CoordinateSpace::from_output_with_rotation(
+            screen,
+            RationalScale::ONE,
+            None,
+        )),
+        work_area_source: tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation,
+        class_field: IdentityField::WmClass,
+        outputs,
+        workspaces: vec![
+            Workspace {
+                id: WorkspaceId::new(0),
+                name: "1".into(),
+            },
+            Workspace {
+                id: WorkspaceId::new(1),
+                name: "2".into(),
+            },
+        ],
+        count_known: true,
+        active_workspace: WorkspaceId::new(ws),
+        windows,
+        active_window: None,
+    }
+}
+
+#[test]
+fn rebuild_replaces_all_observed_and_keeps_order() {
+    let mut session = Session::default();
+    let out1 = sample_output(1, rect(0, 0, 1920, 1080), Some(rect(0, 24, 1920, 1056)));
+    let w1 = sample_window(1, 1, WindowMembership::One(WorkspaceId::new(0)));
+    let w2 = sample_window(2, 1, WindowMembership::One(WorkspaceId::new(0)));
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone()],
+        vec![w1, w2],
+        0,
+    )));
+
+    // Second rebuild reports windows in reversed backend order [w2, w1] plus a new w3,
+    // and updates w1's minimized flag. Tiling order [1, 2] must be preserved, with 3 appended.
+    let mut w1_updated = sample_window(1, 1, WindowMembership::One(WorkspaceId::new(0)));
+    w1_updated.observed.minimized = Observed::Known(true);
+    let w2_again = sample_window(2, 1, WindowMembership::One(WorkspaceId::new(0)));
+    let w3_new = sample_window(3, 1, WindowMembership::One(WorkspaceId::new(0)));
+    let delta = session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1],
+        vec![w2_again, w1_updated, w3_new],
+        0,
+    )));
+
+    let ids: Vec<u64> = session
+        .area_members(WorkspaceId::new(0), OutputId::new(1))
+        .into_iter()
+        .map(WindowId::raw)
+        .collect();
+    assert_eq!(ids, vec![1, 2, 3]);
+    assert!(
+        session
+            .window(WindowId::new(1))
+            .unwrap()
+            .observed
+            .minimized
+            .is_known_true()
+    );
+    assert_eq!(delta.windows_added, vec![WindowId::new(3)]);
+    assert_eq!(delta.windows_changed, vec![WindowId::new(1)]);
+}
+
+#[test]
+fn rebuild_increments_observed_seq() {
+    let mut session = Session::default();
+    assert_eq!(session.observed_seq, ObsSeq::ZERO);
+
+    session.observe(ObservedChange::Invalidate("test".into()));
+    assert_eq!(session.observed_seq, ObsSeq::ZERO);
+    assert!(session.validity.resync_required());
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(vec![], vec![], 0)));
+    assert_eq!(session.observed_seq, ObsSeq::new(1));
+    assert!(!session.validity.resync_required());
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(vec![], vec![], 0)));
+    assert_eq!(session.observed_seq, ObsSeq::new(2));
+}
+
+#[test]
+fn sticky_stays_all_across_workspace_switch_without_placement_delta() {
+    let mut session = Session::default();
+    let out1 = sample_output(1, rect(0, 0, 1920, 1080), Some(rect(0, 0, 1920, 1080)));
+    let sticky = sample_window(10, 1, WindowMembership::All);
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone()],
+        vec![sticky.clone()],
+        0,
+    )));
+    // A sticky window floats, so no tile slot, yet it stays visible.
+    assert!(session.tiled_window_ids(OutputId::new(1)).is_empty());
+    assert_eq!(session.managed_window_count(), 1);
+
+    let delta = session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1],
+        vec![sticky],
+        1,
+    )));
+    assert!(delta.active_workspace_changed);
+    assert!(delta.windows_changed.is_empty());
+    assert_eq!(
+        session
+            .window(WindowId::new(10))
+            .unwrap()
+            .observed
+            .membership,
+        WindowMembership::All
+    );
+    assert!(session.tiled_window_ids(OutputId::new(1)).is_empty());
+    assert_eq!(session.managed_window_count(), 1);
+}
+
+#[test]
+fn work_area_applies_ignore_menu_bar_and_struts() {
+    let frame = rect(0, 0, 1920, 1080);
+    let reported = rect(0, 28, 1920, 1052);
+    let output = sample_output(1, frame, Some(reported));
+
+    assert_eq!(
+        output.work_area(
+            false,
+            tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation
+        ),
+        Some(reported)
+    );
+    assert_eq!(
+        output.work_area(
+            true,
+            tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation
+        ),
+        Some(reported)
+    );
+    assert_eq!(
+        output.work_area(
+            true,
+            tessera_core::observed::WorkAreaSource::TesseraComputedFromReservations
+        ),
+        Some(frame)
+    );
+}
+
+#[test]
+fn coordinate_space_is_computed_from_area_scale_rotation() {
+    let frame = rect(100, 0, 2560, 1440);
+    let reported = rect(100, 32, 2560, 1408);
+    let scale = RationalScale::new(2, 1).unwrap();
+    let mut output = sample_output(1, frame, Some(reported));
+    output.scale = Some(scale);
+    output.rotation = Some(Rotation::Rotate90);
+
+    let space = output
+        .coordinate_space(
+            false,
+            tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation,
+        )
+        .unwrap();
+    assert_eq!(
+        space,
+        CoordinateSpace::from_output_with_rotation(reported, scale, Some(Rotation::Rotate90))
+    );
+}
+
+#[test]
+fn an_unread_scale_leaves_the_output_without_a_coordinate_space() {
+    let frame = rect(0, 0, 1920, 1080);
+    let mut output = sample_output(1, frame, Some(frame));
+    output.scale = None;
+
+    assert_eq!(
+        output.work_area(
+            false,
+            tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation
+        ),
+        Some(frame)
+    );
+    assert_eq!(
+        output.coordinate_space(
+            false,
+            tessera_core::observed::WorkAreaSource::PlatformEnforcedReservation,
+        ),
+        None
+    );
+}
+
+#[test]
+fn an_unread_scale_withholds_only_its_own_output() {
+    let mut session = Session::default();
+    session.set_work_area(OutputId::new(1), rect(0, 0, 1920, 1080));
+    session.set_work_area(OutputId::new(2), rect(1920, 0, 1920, 1080));
+    session.outputs[0].scale = None;
+
+    assert_eq!(session.output_coordinate_space(OutputId::new(1)), None);
+    assert!(session.output_coordinate_space(OutputId::new(2)).is_some());
+}
+
+#[test]
+fn count_known_false_is_not_zero() {
+    let mut session = Session::default();
+    let mut snap = base_snapshot(vec![], vec![], 0);
+    snap.workspaces.clear();
+    snap.count_known = false;
+
+    session.observe(ObservedChange::Rebuild(snap));
+    assert_eq!(session.workspace_count(), None);
+}
+
+#[test]
+fn no_output_uses_screen_fallback() {
+    let mut session = Session::default();
+    let screen = rect(0, 0, 1280, 720);
+    let mut snap = base_snapshot(vec![], vec![], 0);
+    snap.screen = Some(screen);
+    snap.screen_space = Some(CoordinateSpace::from_output_with_rotation(
+        screen,
+        RationalScale::ONE,
+        None,
+    ));
+
+    session.observe(ObservedChange::Rebuild(snap));
+    assert_eq!(session.output_work_area(OutputId::new(0)), Some(screen));
+    assert_eq!(
+        session.output_coordinate_space(OutputId::new(0)),
+        Some(CoordinateSpace::from_output_with_rotation(
+            screen,
+            RationalScale::ONE,
+            None,
+        ))
+    );
+}
+
+#[test]
+fn move_window_to_output_writes_intent_and_observed_follows_snapshot() {
+    let mut session = Session::default();
+    let out1 = sample_output(1, rect(0, 0, 1920, 1080), Some(rect(0, 0, 1920, 1080)));
+    let out2 = sample_output(
+        2,
+        rect(1920, 0, 1920, 1080),
+        Some(rect(1920, 0, 1920, 1080)),
+    );
+    let w1 = sample_window(1, 1, WindowMembership::One(WorkspaceId::new(0)));
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone(), out2.clone()],
+        vec![w1],
+        0,
+    )));
+
+    session
+        .move_window_to_output(WindowId::new(1), OutputId::new(2))
+        .expect("the output exists");
+
+    // The command writes intent: the observed half waits for a snapshot,
+    // while readers already answer with the pending target.
+    let win = session.window(WindowId::new(1)).unwrap();
+    assert_eq!(win.observed.output, OutputId::new(1));
+    assert_eq!(
+        win.intent
+            .output
+            .map(|intent| (intent.value, intent.issued_after)),
+        Some((OutputId::new(2), ObsSeq::new(1)))
+    );
+    assert_eq!(win.output(), OutputId::new(2));
+
+    // A snapshot still reporting the old output cannot confirm the intent.
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone(), out2.clone()],
+        vec![sample_window(
+            1,
+            1,
+            WindowMembership::One(WorkspaceId::new(0)),
+        )],
+        0,
+    )));
+    let win = session.window(WindowId::new(1)).unwrap();
+    assert_eq!(win.observed.output, OutputId::new(1));
+    assert!(win.intent.output.is_some());
+    assert_eq!(win.output(), OutputId::new(2));
+
+    // A newer snapshot reporting the new output confirms and clears it.
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1, out2],
+        vec![sample_window(
+            1,
+            2,
+            WindowMembership::One(WorkspaceId::new(0)),
+        )],
+        0,
+    )));
+    let win = session.window(WindowId::new(1)).unwrap();
+    assert_eq!(win.observed.output, OutputId::new(2));
+    assert!(win.intent.output.is_none());
+}
+
+#[test]
+fn an_update_that_does_not_carry_a_protected_fact_keeps_it_known_true() {
+    let out = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let workspace = WindowMembership::One(WorkspaceId::new(0));
+    let mut session = Session::default();
+    let mut known = sample_window(1, 1, workspace.clone());
+    known.observed.minimized = Observed::Known(true);
+    known.observed.fullscreen = Observed::Known(true);
+    known.observed.maximized = Observed::Known(true);
+    known.observed.off_space = Observed::Known(true);
+    known.observed.modal = Observed::Known(true);
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out.clone()],
+        vec![known],
+        0,
+    )));
+
+    let unread = Observed::Unknown(Unobserved::Unread);
+    let mut stale = sample_window(1, 1, workspace);
+    stale.observed.minimized = unread;
+    stale.observed.fullscreen = unread;
+    stale.observed.maximized = unread;
+    stale.observed.off_space = unread;
+    stale.observed.modal = unread;
+    let delta = session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out],
+        vec![stale],
+        0,
+    )));
+
+    let observed = &session.window(WindowId::new(1)).unwrap().observed;
+    assert_eq!(observed.minimized, Observed::Known(true));
+    assert_eq!(observed.fullscreen, Observed::Known(true));
+    assert_eq!(observed.maximized, Observed::Known(true));
+    assert_eq!(observed.off_space, Observed::Known(true));
+    assert_eq!(observed.modal, unread, "modal is not a protected fact");
+    assert_eq!(delta.windows_changed, vec![WindowId::new(1)]);
+}
+
+#[test]
+fn an_unknown_update_does_not_overwrite_a_known_false_fact_with_true() {
+    let out = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let workspace = WindowMembership::One(WorkspaceId::new(0));
+    let mut session = Session::default();
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out.clone()],
+        vec![sample_window(1, 1, workspace.clone())],
+        0,
+    )));
+    let unread = Observed::Unknown(Unobserved::Unread);
+    let mut stale = sample_window(1, 1, workspace);
+    stale.observed.minimized = unread;
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out],
+        vec![stale],
+        0,
+    )));
+
+    assert_eq!(
+        session.window(WindowId::new(1)).unwrap().observed.minimized,
+        unread,
+        "only a known-true fact is protected"
+    );
+}
+
+#[test]
+fn zero_extents_are_known_and_differ_from_unreported_ones() {
+    let out = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let workspace = WindowMembership::One(WorkspaceId::new(0));
+    let mut zero = sample_window(1, 1, workspace.clone());
+    zero.observed.extents = Some(Insets::default());
+    let mut unreported = sample_window(2, 1, workspace);
+    unreported.observed.extents = None;
+    let mut session = Session::default();
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out],
+        vec![zero, unreported],
+        0,
+    )));
+
+    let extents = |id| session.window(WindowId::new(id)).unwrap().observed.extents;
+    assert_eq!(extents(1), Some(Insets::default()));
+    assert_eq!(extents(2), None);
+}
+
+#[test]
+fn rebuild_drops_the_zoom_of_a_window_that_is_gone() {
+    let mut session = Session::default();
+    let out1 = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let window = |id| sample_window(id, 1, WindowMembership::One(WorkspaceId::new(0)));
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone()],
+        vec![window(1), window(2)],
+        0,
+    )));
+    session.zoomed_window = Some(WindowId::new(2));
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone()],
+        vec![window(1), window(2)],
+        0,
+    )));
+    assert_eq!(session.zoomed_window, Some(WindowId::new(2)));
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1.clone()],
+        vec![window(1)],
+        0,
+    )));
+    assert_eq!(session.zoomed_window, None);
+
+    // A new window reusing the id is not zoomed.
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out1],
+        vec![window(1), window(2)],
+        0,
+    )));
+    assert_eq!(session.zoomed_window, None);
+}
+
+#[test]
+fn unknown_membership_is_on_no_workspace_and_not_sticky() {
+    let unknown = WindowMembership::Unknown(Unobserved::Unread);
+    let active = WorkspaceId::new(1);
+    assert!(!unknown.is_sticky());
+    assert!(!unknown.contains(active));
+    assert_eq!(unknown.workspace_or(active), active);
+}
+
+#[test]
+fn an_update_that_does_not_read_membership_keeps_the_known_one() {
+    let out = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let workspace = WindowMembership::One(WorkspaceId::new(0));
+    let mut session = Session::default();
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out.clone()],
+        vec![sample_window(1, 1, workspace.clone())],
+        0,
+    )));
+
+    session.observe(ObservedChange::Rebuild(base_snapshot(
+        vec![out],
+        vec![sample_window(
+            1,
+            1,
+            WindowMembership::Unknown(Unobserved::Unread),
+        )],
+        0,
+    )));
+
+    assert_eq!(
+        session
+            .window(WindowId::new(1))
+            .unwrap()
+            .observed
+            .membership,
+        workspace
+    );
+}

@@ -1,0 +1,77 @@
+window-max-count: 0
+tiling-enabled: true
+layouts:
+- bsp
+- grid
+- wide
+- column
+- 3column-left
+- tall
+- 3column-right
+- middle-wide
+- maximized
+window-margins: true
+smart-window-margins: false
+window-margin-size: 10
+window-minimum-width: 0
+window-minimum-height: 0
+floating: []
+floating-is-blacklist: true
+float-small-windows: true
+small-window-size: 500
+screen-padding-top: 0
+screen-padding-right: 0
+screen-padding-bottom: 0
+screen-padding-left: 0
+debug-layout-info: false
+disable-padding-on-builtin-display: false
+enables-layout-hud: true
+enables-layout-hud-on-space-change: true
+enables-window-count-hud: false
+focus-follows-mouse: false
+follow-space-thrown-windows: true
+hide-menu-bar-icon: false
+ignore-menu-bar: false
+mouse-follows-focus: true
+mouse-resizes-windows: true
+mouse-swaps-windows: true
+new-windows-to-main: false
+notification-style: hud
+restore-layouts-on-launch: true
+tessera-output-layouts:
+  DP-0: column
+  DP-2: column
+tessera-workspace-layouts:
+  "0":
+    layout: bsp
+    outputs:
+      DP-0: column
+      DP-2: column
+  "1":
+    layout: column
+    main-pane-ratio: 0.576
+    outputs:
+      DP-0: column
+      DP-2: column
+  "2":
+    layout: column
+    main-pane-ratio: 0.673
+    outputs:
+      DP-0: column
+      DP-2: column
+  "3":
+    layout: column
+    outputs:
+      DP-0: column
+      DP-2: column
+window-resize-step: 5.0
+workspace-assignments:
+- id: org.mozilla.Thunderbird
+  window-titles: []
+  workspace: 3
+- id: Spotify
+  window-titles: []
+  workspace: 2
+- id: dev.zed.Zed
+  window-titles: []
+  workspace: 1

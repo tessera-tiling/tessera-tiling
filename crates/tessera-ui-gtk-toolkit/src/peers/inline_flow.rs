@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The layout of a wrapping group of the core: children keep their own width and run along a
+//! line, the next one starts a new line when the width is out (CSS `flex-wrap: wrap`).
+//! A child after a wrapping sentence that fills its line runs on in the last line of the
+//! sentence when it has room there, as an inline phrase of the text does.
+//!
+//! Native-Check: GtkFlowBox - docs.gtk.org/gtk4/class.FlowBox.html - ABSENT: it sizes every
+//! child to the widest one of its column, so the tags of the About card stack one per line
+//! (libadwaita `AdwWrapBox` is ABSENT too: the XFCE profile has no libadwaita). The box stays
+//! the native widget (focus, accessibility); only this layout manager sets it on a line.
+//! Repo-Check: rg 'WrapBox|flex-wrap' crates/tessera-ui-gtk-toolkit/src -> no match
+
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::subclass::prelude::*;
+
+/// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
+pub const FLOWING: &str = "tessera-flowing";
+/// Set on a child that takes a line of its own while its row wraps (`flex: 1 0 100%`).
+pub const FULL: &str = "tessera-flow-full";
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct InlineFlow {
+        /// The layout of a row of the core, not of a wrapping group: one line unless the box
+        /// wears [`FLOWING`]; a child that expands takes what its line leaves (`flex: 1`) and
+        /// gives way to the others down to its least width.
+        pub row: std::cell::Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for InlineFlow {
+        const NAME: &'static str = "TesseraInlineFlow";
+        type Type = super::InlineFlow;
+        type ParentType = gtk4::LayoutManager;
+    }
+
+    impl ObjectImpl for InlineFlow {}
+
+    impl LayoutManagerImpl for InlineFlow {
+        fn request_mode(&self, _widget: &gtk4::Widget) -> gtk4::SizeRequestMode {
+            gtk4::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(
+            &self,
+            widget: &gtk4::Widget,
+            orientation: gtk4::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let (children, column, row) = read(widget);
+            if orientation == gtk4::Orientation::Horizontal {
+                let gaps = column * i32::try_from(children.len().saturating_sub(1)).unwrap_or(0);
+                let natural = children.iter().map(|child| child.natural).sum::<i32>() + gaps;
+                // A row that does not wrap keeps every child on one line: its least width is
+                // the sum of theirs, else the parent hands it less than the line needs.
+                let least = if self.row.get() && !widget.has_css_class(FLOWING) {
+                    children.iter().map(|child| child.min).sum::<i32>() + gaps
+                } else {
+                    children.iter().map(|child| child.min).max().unwrap_or(0)
+                };
+                return (least, natural.max(least), -1, -1);
+            }
+            let width = if for_size < 0 { i32::MAX } else { for_size };
+            let lines = self.arrange(widget, &children, width, column);
+            let height = lines.iter().map(|line| line.height).sum::<i32>()
+                + row * i32::try_from(lines.len().saturating_sub(1)).unwrap_or(0);
+            (height, height, -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk4::Widget, width: i32, _height: i32, _baseline: i32) {
+            let (children, column, row) = read(widget);
+            let mut top = 0;
+            for line in self.arrange(widget, &children, width, column) {
+                let mut start = 0;
+                for (at, (child, wide)) in children[line.from..line.to]
+                    .iter()
+                    .zip(&line.widths)
+                    .enumerate()
+                {
+                    let place = match line.run_on {
+                        Some(run) if line.from + at + 1 == line.to => {
+                            gtk4::Allocation::new(run.x, top + run.y, *wide, run.height)
+                        }
+                        _ => gtk4::Allocation::new(start, top, *wide, line.height),
+                    };
+                    child.widget.size_allocate(&place, -1);
+                    start += wide + column;
+                }
+                top += line.height + row;
+            }
+        }
+    }
+
+    impl InlineFlow {
+        /// The lines of `children` in `width`, each child with its width and each line with
+        /// the height of its tallest child at that width.
+        fn arrange(
+            &self,
+            widget: &gtk4::Widget,
+            children: &[Child],
+            width: i32,
+            column: i32,
+        ) -> Vec<Line> {
+            let row = self.row.get();
+            let wrapping = !row || widget.has_css_class(FLOWING);
+            let mut lines: Vec<Line> = Vec::new();
+            let mut used = 0;
+            for (at, child) in children.iter().enumerate() {
+                // An expanding child of a row asks only its least width to share a line: its
+                // words flow under their own start in what the line leaves.
+                let ask = if row && child.grow {
+                    child.min
+                } else {
+                    child.natural
+                };
+                let wide = ask.min(width.max(child.min));
+                let apart = row && (child.full || at > 0 && children[at - 1].full);
+                let run = match lines.last() {
+                    Some(line) if !row && line.from + 1 == at && used + column + wide > width => {
+                        run_on(&children[at - 1], width, column, child, wide)
+                    }
+                    _ => None,
+                };
+                match lines.last_mut() {
+                    Some(line) if !wrapping || !apart && used + column + wide <= width => {
+                        line.to = at + 1;
+                        used += column + wide;
+                    }
+                    // A child after a wrapping sentence that fills its line runs on in the last
+                    // line of the sentence when it fits there, as an inline phrase of the text.
+                    Some(line) if run.is_some() => {
+                        line.to = at + 1;
+                        line.run_on = run;
+                        // Whatever comes next starts a line of its own.
+                        used = width;
+                    }
+                    _ => {
+                        lines.push(Line {
+                            from: at,
+                            to: at + 1,
+                            height: 0,
+                            widths: Vec::new(),
+                            run_on: None,
+                        });
+                        used = wide;
+                    }
+                }
+            }
+            for line in &mut lines {
+                let part = &children[line.from..line.to];
+                let gaps = column * i32::try_from(part.len().saturating_sub(1)).unwrap_or(0);
+                let mut widths: Vec<i32> = part
+                    .iter()
+                    .map(|child| {
+                        if row && wrapping && child.full && !child.widget.is::<gtk4::MenuButton>() {
+                            width
+                        } else if row && child.grow {
+                            child.min
+                        } else {
+                            child.natural.min(width.max(child.min))
+                        }
+                    })
+                    .collect();
+                // An expanding child takes what its line leaves: in a wrapping group it grows
+                // from its natural width, as `flex: 1` from its content size.
+                let left = width - widths.iter().sum::<i32>() - gaps;
+                let growing: Vec<usize> = (0..part.len()).filter(|at| part[*at].grow).collect();
+                if let Some(count) = i32::try_from(growing.len()).ok().filter(|n| *n > 0) {
+                    for at in &growing {
+                        widths[*at] += (left / count).max(0);
+                    }
+                }
+                if row {
+                    // A line over its width gives back what the non-growing children could
+                    // not keep, from the children that can wrap.
+                    let over = widths.iter().sum::<i32>() + gaps - width;
+                    if over > 0 {
+                        let mut over = over;
+                        for (at, child) in part.iter().enumerate() {
+                            let give = (widths[at] - child.min).min(over).max(0);
+                            widths[at] -= give;
+                            over -= give;
+                        }
+                    }
+                }
+                line.height = part
+                    .iter()
+                    .zip(&widths)
+                    .map(|(child, wide)| child.widget.measure(gtk4::Orientation::Vertical, *wide).1)
+                    .max()
+                    .unwrap_or(0);
+                if let Some(run) = line.run_on {
+                    let sentence = part[0]
+                        .widget
+                        .measure(gtk4::Orientation::Vertical, widths[0])
+                        .1;
+                    line.height = sentence.max(run.y + run.height);
+                }
+                line.widths = widths;
+            }
+            lines
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct InlineFlow(ObjectSubclass<imp::InlineFlow>) @extends gtk4::LayoutManager;
+}
+
+impl InlineFlow {
+    /// Lays the children of `flow` out on lines of their own widths.
+    pub fn apply(flow: &gtk4::FlowBox) {
+        flow.set_layout_manager(Some(glib::Object::new::<Self>()));
+    }
+
+    /// [`Self::apply_row`] unless `line` already has this layout.
+    pub fn ensure_row(line: &gtk4::Box) {
+        if !line
+            .layout_manager()
+            .is_some_and(|manager| manager.is::<Self>())
+        {
+            Self::apply_row(line);
+        }
+    }
+
+    /// Lays out the children of a row `line` on one line, or on lines while it wears
+    /// [`FLOWING`] (the compact form of a `Compact::Wrap` row).
+    pub fn apply_row(line: &gtk4::Box) {
+        let manager = glib::Object::new::<Self>();
+        manager.imp().row.set(true);
+        line.set_layout_manager(Some(manager));
+    }
+}
+
+struct Child {
+    widget: gtk4::Widget,
+    min: i32,
+    natural: i32,
+    grow: bool,
+    full: bool,
+}
+
+struct Line {
+    from: usize,
+    to: usize,
+    height: i32,
+    widths: Vec<i32>,
+    /// The last child of the line runs on in the last line of the sentence before it.
+    run_on: Option<RunOn>,
+}
+
+/// Where a child that runs on in the last line of a sentence stands, from the line's start.
+#[derive(Clone, Copy)]
+struct RunOn {
+    x: i32,
+    y: i32,
+    height: i32,
+}
+
+/// Where `child`, `wide` across, stands when it runs on in the last line of `sentence`, a
+/// wrapping label alone at the start of its line in `width`: none when it does not fit there.
+// shortcut: left-to-right text only; a right-to-left sentence keeps the child on a line of its
+// own, upgrade by mirroring `x` when the layout's base direction is right to left.
+fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -> Option<RunOn> {
+    let label = sentence
+        .widget
+        .downcast_ref::<gtk4::FlowBoxChild>()
+        .and_then(gtk4::FlowBoxChild::child)
+        .unwrap_or_else(|| sentence.widget.clone())
+        .downcast::<gtk4::Label>()
+        .ok()
+        .filter(gtk4::Label::wraps)?;
+    let room = sentence.natural.min(width.max(sentence.min));
+    if room < width || label.direction() == gtk4::TextDirection::Rtl {
+        return None;
+    }
+    let layout = label.layout().copy();
+    layout.set_width(room * gtk4::pango::SCALE);
+    let last = layout.line_readonly(layout.line_count() - 1)?;
+    let (_, line) = last.pixel_extents();
+    let x = line.width() + column;
+    if x + wide > room {
+        return None;
+    }
+    let height = child.widget.measure(gtk4::Orientation::Vertical, wide).1;
+    let top = layout.pixel_size().1 - line.height();
+    Some(RunOn {
+        x,
+        y: (top + (line.height() - height) / 2).max(0),
+        height,
+    })
+}
+
+/// The children that take part in the layout, with the column and row gaps of the box.
+fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
+    let mut children = Vec::new();
+    let mut next = widget.first_child();
+    while let Some(widget) = next {
+        next = widget.next_sibling();
+        if widget.should_layout() {
+            let (min, natural, _, _) = widget.measure(gtk4::Orientation::Horizontal, -1);
+            // A wrapping group holds each child in a `FlowBoxChild`, which does not take the
+            // expand of the child it holds.
+            let grow = widget.hexpands()
+                || widget
+                    .downcast_ref::<gtk4::FlowBoxChild>()
+                    .and_then(gtk4::FlowBoxChild::child)
+                    .is_some_and(|child| child.hexpands());
+            children.push(Child {
+                grow,
+                full: widget.has_css_class(FULL),
+                widget,
+                min,
+                natural: natural.max(min),
+            });
+        }
+    }
+    let spacing = |column: bool| {
+        // A box wearing this layout has no box layout to hold a spacing: its gap is none.
+        if widget.is::<gtk4::Box>() {
+            return 0;
+        }
+        widget.downcast_ref::<gtk4::FlowBox>().map_or(0, |flow| {
+            i32::try_from(if column {
+                flow.column_spacing()
+            } else {
+                flow.row_spacing()
+            })
+            .unwrap_or(0)
+        })
+    };
+    (children, spacing(true), spacing(false))
+}

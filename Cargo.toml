@@ -1,0 +1,141 @@
+[workspace]
+resolver = "3"
+members = ["crates/tessera-*"]
+default-members = ["crates/tessera-app"]
+# `pro/` is the closed Pro workspace; the public workspace never names it.
+exclude = ["pro"]
+# Select Tessera crates by name so Cargo skips local tool state under crates/.
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+# Switched on per crate, outside tests: see clippy.toml.
+disallowed_methods = "allow"
+disallowed_macros = "allow"
+
+# Test binaries link the whole workspace with full DWARF by default, which
+# made each ~250 MB (94% debug sections). Line tables keep file:line in
+# backtraces while cutting binary size roughly 5-10x.
+[profile.dev]
+debug = "line-tables-only"
+
+# `panic = "abort"` is excluded on purpose: recovery paths rely on unwinding
+# (`catch_unwind` in config preservation, layout evaluation and the plugin
+# boundary).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.package]
+version = "0.1.0-alpha.4"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+# Third-party crates that two or more workspace crates use, at the version
+# Cargo.lock holds. A crate inherits one with `name.workspace = true` (or
+# `{ workspace = true, features = [...] }`) and adds its own features there.
+fluent = "0.17.0"
+gdk4-x11 = { version = "0.11.5", default-features = false }
+glib = { version = "0.22.10", default-features = false }
+gtk4 = { version = "0.11.5", default-features = false, features = ["v4_18"] }
+iced = "0.14"
+iced_layershell = "0.19"
+insta = "1.49.0"
+ksni = { version = "0.3.7", default-features = false, features = [
+  "async-io",
+  "blocking",
+] }
+png = "0.18.1"
+regex = "1.13.1"
+# 1.0.229 of serde, serde_core and serde_derive is yanked and 1.0.230 is under the 3-day
+# publish-age rule, so the family stays at 1.0.228. Raise this once a newer release is 3 days old.
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+strum = { version = "0.28.0", features = ["derive"] }
+serde-saphyr = "3.0.0"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+rstest = { version = "0.29.1", default-features = false }
+pretty_assertions = "1.4.1"
+assert_cmd = "2.2.2"
+predicates = "3.1.4"
+x11rb = { version = "0.14.0", default-features = false }
+zbus = "6.1.0"
+rustix = { version = "1.1.6", default-features = false }
+sha2 = "0.11.1"
+tokio = "1.54.1"
+unicode-normalization = "0.1.26"
+libc = "0.2.191"
+libloading = "0.9.0"
+futures-lite = "2.6.1"
+percent-encoding = "2.3.2"
+clap_complete = "4.6.11"
+clap_mangen = "0.3.3"
+block2 = { version = "0.6.2", default-features = false }
+dispatch2 = { version = "0.3.1", default-features = false, features = [
+  "std",
+  "objc2",
+] }
+objc2 = { version = "0.6.5", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false }
+objc2-application-services = { version = "0.3.2", default-features = false }
+objc2-core-foundation = { version = "0.3.2", default-features = false }
+objc2-core-graphics = { version = "0.3.2", default-features = false }
+objc2-foundation = { version = "0.3.2", default-features = false }
+objc2-quartz-core = { version = "0.3.2", default-features = false }
+objc2-service-management = { version = "0.3.2", default-features = false }
+objc2-user-notifications = { version = "0.3.2", default-features = false }
+windows-registry = "0.101.0"
+windows = "0.101.0"
+plist = "1.10.3"
+# The workspace crates that other crates depend on. Each `version` equals
+# `[workspace.package].version`: it is there because cargo-deny rejects a
+# dependency without one, and the release rewrites every line below together
+# with the package version (`.releaserc`, the public `release.yml` and
+# `.github/workflows/packages/release_version.py`). Keep one entry per line, in this shape.
+tessera-backend = { version = "0.1.0-alpha.4", path = "crates/tessera-backend" }
+tessera-backend-bridge = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-bridge" }
+tessera-backend-x11 = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-x11" }
+tessera-backend-macos = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-macos" }
+tessera-backend-gnome = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-gnome" }
+tessera-backend-kwin = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-kwin" }
+tessera-config = { version = "0.1.0-alpha.4", path = "crates/tessera-config" }
+tessera-control = { version = "0.1.0-alpha.4", path = "crates/tessera-control" }
+tessera-frame = { version = "0.1.0-alpha.4", path = "crates/tessera-frame" }
+tessera-logfile = { version = "0.1.0-alpha.4", path = "crates/tessera-logfile" }
+tessera-core = { version = "0.1.0-alpha.4", path = "crates/tessera-core" }
+tessera-i18n = { version = "0.1.0-alpha.4", path = "crates/tessera-i18n" }
+tessera-settings = { version = "0.1.0-alpha.4", path = "crates/tessera-settings" }
+tessera-ui = { version = "0.1.0-alpha.4", path = "crates/tessera-ui" }
+tessera-ui-platform-freedesktop = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-platform-freedesktop" }
+tessera-backend-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-test-support" }
+tessera-ui-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-test-support" }
+tessera-app = { version = "0.1.0-alpha.4", path = "crates/tessera-app" }
+tessera-app-build-support = { version = "0.1.0-alpha.4", path = "crates/tessera-app-build-support" }
+tessera-app-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-app-test-support" }
+tessera-ui-adwaita = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-adwaita" }
+tessera-ui-gtk = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-gtk" }
+tessera-ui-gtk-toolkit = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-gtk-toolkit" }
+tessera-ui-qt = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-qt" }
+tessera-ui-tables = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-tables" }
+tessera-ui-macos = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-macos" }
+tessera-ui-platform-macos = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-platform-macos" }
+tessera-ui-iced = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-iced" }
+tessera-ui-platform-windows = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-platform-windows" }
+tessera-ui-windows = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-windows" }
+tessera-backend-windows = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-windows" }
+tessera-ui-linux-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-linux-test-support" }
+
+# The tray flyout needs a checkable menu item and a screen-anchored menu that the published
+# crate lacks: `crates/tessera-ui-platform-windows/vendor/windows-reactor-pre` is 0.108.0 plus the
+# reviewed patch of openspec change replace-win32-tray-menu-with-winui-flyout, and an element
+# reference on `NavigationViewItem` so the Preferences window can focus a sidebar row, and a
+# `ListView` whose drag reorder no longer puts one row's content in two containers (WinUI fails
+# fast with E_INVALIDARG in `CContentPresenter::ApplyTemplate`), and a shown overlay that moves to
+# its new bounds; drop the patch when upstream has all five.
+[patch.crates-io]
+windows-reactor-pre = { path = "crates/tessera-ui-platform-windows/vendor/windows-reactor-pre" }
