@@ -19,8 +19,8 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ResolvedOption, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Frame, Rect, container_hints};
-use tessera_ui::toolkit::names::ControlSize;
+use tessera_ui::toolkit::layout::{Frame, Rect, SizeRule, container_hints};
+use tessera_ui::toolkit::names::{ControlSize, Measure};
 use tessera_ui::toolkit::realize::{Placement, RealizeError, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::tray::TrayShortcut;
