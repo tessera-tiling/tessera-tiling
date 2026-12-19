@@ -20,7 +20,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::tray::{tray_items, tray_menu};
-use tessera_ui::{TrayHost, TrayMenuModel};
+use tessera_ui::{TrayHost, TrayMenuModel, TrayShortcut};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -48,8 +48,10 @@ fn tray_host() -> Option<windows::Win32::Foundation::HWND> {
 fn a_tray_right_click_opens_the_popup_menu_and_escape_closes_it() {
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
-    // The tray the app publishes; the label of its first plain action is what the menu shows.
-    let tray_model = TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid]);
+    // The tray the app publishes, with the shortcut hint of a bound "Arrange windows";
+    // the label of its first plain action is what the menu shows.
+    let tray_model = TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid])
+        .with_toggle_shortcut(TrayShortcut::parse("<Super><Alt>t"));
     let tree = tray_menu(&tray_model);
     let items = tray_items(&tree, &localizer);
     let label = items
