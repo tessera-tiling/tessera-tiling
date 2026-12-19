@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The compact WinUI Areas page keeps every monitor button inside the window: the canvas
-//! scales to the column instead of overflowing it. One test per binary: it narrows the
-//! desktop work area, which no other live window may share.
+//! scales to the column instead of overflowing it. The tests narrow the desktop work area,
+//! which no other live window may share: `.config/nextest.toml` runs them one at a time.
 #![cfg(windows)]
 
 use std::rc::Rc;
