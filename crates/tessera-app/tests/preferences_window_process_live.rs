@@ -121,6 +121,7 @@ fn open(socket: &std::path::Path, log: &dyn Fn() -> String) {
 }
 
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_iced_daemon_spawns_reuses_respawns_and_reaps_its_preferences_window() {
     if !common::test_env::require_profile("preferences_window_process_live", &["kwin-wayland"]) {
         return;
