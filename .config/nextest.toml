@@ -55,3 +55,9 @@ max-threads = 1
 [[profile.default.overrides]]
 filter = 'binary(/^smoke_/)'
 test-group = 'live-desktop'
+
+# Both tests of this binary set the one desktop work area, and each runs in its own process, so
+# the in-process lock of `common::work_area` cannot keep one from reading the other's narrowed area.
+[[profile.default.overrides]]
+filter = 'binary(/^winui_areas_compact$/)'
+test-group = 'live-desktop'
