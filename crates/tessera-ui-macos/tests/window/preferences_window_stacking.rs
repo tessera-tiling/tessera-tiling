@@ -136,7 +136,15 @@ mod native {
             .windows()
             .iter()
             .filter(|window| window.isVisible())
-            .map(|window| format!("{:?}", window.title()))
+            .map(|window| {
+                format!(
+                    "{:?} {} level {} frame {:?}",
+                    window.title(),
+                    window.class().name().to_string_lossy(),
+                    window.level(),
+                    window.frame()
+                )
+            })
             .collect();
         assert!(
             open.is_empty(),
