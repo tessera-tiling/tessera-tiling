@@ -1334,6 +1334,99 @@ QQC2.ScrollView {
                 }
             }
 
+            // The JS Studio helper: its title and line, the segmented tabs of the command, then
+            // the command and the button that copies it. Each press goes to the core, which
+            // answers with the command of the tab, or with the text to copy.
+            FieldRow {
+                id: cliRow
+                readonly property var cli: Ui.part(Ui.part(root.customFold, "card"), "cli")
+                readonly property var tabs: Ui.part(cli, "tabs") ? Ui.part(cli, "tabs").children.filter(child => child.kind === "Chip") : []
+                readonly property var command: Ui.part(Ui.part(cli, "row"), "command")
+                readonly property var copy: Ui.part(Ui.part(cli, "row"), "copy")
+                objectName: "layouts-cli"
+                visible: cli !== null
+                Layout.fillWidth: true
+                card: true
+                stacked: true
+                fillField: true
+                label: Ui.text(cli)
+                description: Ui.text(Ui.part(cli, "description"))
+                focusPolicy: Qt.NoFocus
+                Accessible.name: label
+                Accessible.description: description
+
+                ColumnLayout {
+                    parent: cliRow.fieldHost
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingTight
+
+                    Rectangle {
+                        objectName: "layouts-cli-tabs"
+                        Layout.fillWidth: true
+                        implicitHeight: cliTabs.implicitHeight + 2 * Translation.measureControlBorder
+                        color: Ui.surfaceBackground
+                        radius: Translation.measureControlRadius
+                        border.width: Translation.measureControlBorder
+                        border.color: Ui.borderColor
+                        Accessible.role: Accessible.Grouping
+
+                        RowLayout {
+                            id: cliTabs
+                            anchors.fill: parent
+                            anchors.margins: Translation.measureControlBorder
+                            spacing: Translation.spacingNone
+
+                            Repeater {
+                                model: cliRow.tabs
+
+                                QQC2.Button {
+                                    required property var modelData
+                                    objectName: "layouts-cli-tab-" + (modelData.key ?? "")
+                                    Layout.fillWidth: true
+                                    flat: true
+                                    checkable: true
+                                    checked: modelData.checked === true
+                                    text: Ui.text(modelData)
+                                    background: Rectangle {
+                                        radius: Translation.measureControlRadius
+                                        color: parent.checked ? Qt.alpha(Ui.accentColor, Translation.opacityChipOnFill) : "transparent"
+                                        border.width: parent.checked ? Translation.measureControlBorder : 0
+                                        border.color: Ui.accentColor
+                                    }
+                                    Accessible.name: text
+                                    Accessible.checked: checked
+                                    onClicked: root.press(modelData.id)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Translation.spacingTight
+
+                        QQC2.TextField {
+                            objectName: "layouts-cli-command"
+                            Layout.fillWidth: true
+                            readOnly: true
+                            selectByMouse: true
+                            text: Ui.text(cliRow.command)
+                            font: Kirigami.Theme.fixedWidthFont
+                            Accessible.name: text
+                        }
+
+                        QQC2.Button {
+                            objectName: "layouts-cli-copy"
+                            visible: cliRow.copy !== null
+                            icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
+                            text: Ui.text(cliRow.copy)
+                            Accessible.name: text
+                            onClicked: root.press(cliRow.copy.id)
+                        }
+                    }
+                }
+            }
+
             // The refusal of the folder button, next to the button.
             FormCard.FormTextDelegate {
                 objectName: "layouts-custom-folder-error"
