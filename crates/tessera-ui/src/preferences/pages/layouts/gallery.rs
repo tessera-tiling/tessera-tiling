@@ -217,7 +217,11 @@ fn reorder_hint(id: NodeId, model: &PreferencesModel) -> TreeNode {
         )
         .with_children([
             prose("before-alt", UI_LAYOUTS_REORDER_HINT_BEFORE_ALT),
-            keycap("alt", alt),
+            // The keycap is a word of the sentence before it: it runs on in its last line.
+            keycap("alt", alt).with_layout(LayoutSpec {
+                inline_run: true,
+                ..LayoutSpec::of(NodeKind::Info)
+            }),
             TreeNode::new(id.child("plus"), NodeKind::Info)
                 .with_text(TextRef::verbatim(" + "))
                 .with_look(Look::Help),

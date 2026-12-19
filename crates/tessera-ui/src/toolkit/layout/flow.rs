@@ -143,6 +143,20 @@ pub fn flow_lines(
     lines
 }
 
+/// Where a child `child` big stands when it runs on in the last line of a wrapping `text`, the
+/// last line `last` big and `lead` before the child: its offset from the start of the text's
+/// frame. None when the text keeps to one line or the child does not fit after its last line;
+/// the child then flows as any other. [`solve`] runs a child on with this rule, and a library
+/// that lays the flow out natively calls it.
+pub const fn inline_run(text: Size, last: Size, lead: u32, child: Size) -> Option<(u32, u32)> {
+    let x = last.width + lead;
+    if last.height >= text.height || x + child.width > text.width {
+        return None;
+    }
+    let top = text.height - last.height;
+    Some((x, top + last.height.saturating_sub(child.height) / 2))
+}
+
 /// One child of a flow as its node declares it: its kind and the layout it asks for.
 #[derive(Clone, Copy, Debug)]
 pub struct FlowCard {
@@ -205,6 +219,7 @@ pub fn flow_frames(
         table,
         drawn: &drawn,
         measure: &by_index,
+        last_line: &|_, _| None,
         compact: false,
         turned: None,
         insets: &std::collections::HashMap::new(),

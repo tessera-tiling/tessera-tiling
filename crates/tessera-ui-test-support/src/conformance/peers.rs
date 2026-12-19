@@ -13,7 +13,8 @@ use crate::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{
-    Direction, Rect, Region, Size, TranslationTable, Viewport, direction_of, names_itself, solve,
+    Direction, Rect, Region, Size, TranslationTable, Viewport, direction_of, names_itself,
+    solve_with_last_lines,
 };
 use crate::toolkit::profile::{Profile, RoleSite};
 
@@ -81,6 +82,11 @@ pub trait PeerInventory {
     fn nests(&self, _outer: &NodeId, _inner: &NodeId) -> bool {
         false
     }
+    /// The size of the last line of `node`'s text wrapped at `width`, as the library's text
+    /// engine breaks it; `None` when the library reports no lines, so no inline phrase runs on.
+    fn last_line(&self, _node: &TreeNode, _width: u32) -> Option<Size> {
+        None
+    }
     /// The localizer of the realization, to read the expected accessible names.
     fn localizer(&self) -> Localizer;
 }
@@ -103,13 +109,14 @@ where
     P: Profile,
     P::Role: Debug + PartialEq,
 {
-    let frames = solve(
+    let frames = solve_with_last_lines(
         tree,
         table,
         inventory.viewport(),
         inventory.direction(),
         inventory.drawn(),
         |node, width| inventory.measure(node, width),
+        &|node, width| inventory.last_line(node, width),
     );
     let localizer = inventory.localizer();
     let tolerance = inventory.tolerance();

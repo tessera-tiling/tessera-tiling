@@ -15,7 +15,7 @@ use crate::toolkit::component::{Look, NodeKind, Role, Tree, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{
     Axis, Compact, Direction, GiveWay, Rect, Region, SharedExtent, TranslationTable, describes_row,
-    shared_peers, solve,
+    shared_peers, solve_with_last_lines,
 };
 use crate::toolkit::names::Measure;
 use crate::toolkit::profile::{Profile, RoleSite};
@@ -151,13 +151,14 @@ fn placed<'a, P: Profile>(
     table: &impl TranslationTable,
     inventory: &impl PeerInventory<Role = P::Role>,
 ) -> Placed<'a> {
-    let solved: HashMap<NodeId, Rect> = solve(
+    let solved: HashMap<NodeId, Rect> = solve_with_last_lines(
         tree,
         table,
         inventory.viewport(),
         inventory.direction(),
         inventory.drawn(),
         |node, width| inventory.measure(node, width),
+        &|node, width| inventory.last_line(node, width),
     )
     .into_iter()
     .map(|frame| (frame.id, frame.rect))
@@ -217,7 +218,10 @@ fn overlap(placed: &Placed, inventory: &impl PeerInventory, report: &mut impl Fn
             .filter(|(child, _)| !child.layout.sticky)
             .collect();
         for (index, (a, ra)) in children.iter().enumerate() {
-            for (b, rb) in &children[index + 1..] {
+            for (offset, (b, rb)) in children[index + 1..].iter().enumerate() {
+                if offset == 0 && runs_on(inventory, a, *ra, b, *rb) {
+                    continue;
+                }
                 let across = right(*ra).min(right(*rb)).saturating_sub(ra.x.max(rb.x));
                 let down = bottom(*ra).min(bottom(*rb)).saturating_sub(ra.y.max(rb.y));
                 let composed = inventory.nests(&a.id, &b.id) || inventory.nests(&b.id, &a.id);
@@ -230,6 +234,36 @@ fn overlap(placed: &Placed, inventory: &impl PeerInventory, report: &mut impl Fn
             }
         }
     }
+}
+
+/// Whether `b`, an inline phrase, sits in the last line of the text of `a` just before it,
+/// which leaves that line free past its end: the two share a box but no ink.
+pub(super) fn runs_on(
+    inventory: &impl PeerInventory,
+    a: &TreeNode,
+    ra: Rect,
+    b: &TreeNode,
+    rb: Rect,
+) -> bool {
+    let tolerance = inventory.tolerance();
+    b.layout.inline_run
+        && inventory.last_line(a, ra.width).is_some_and(|last| {
+            let top = bottom(ra).saturating_sub(last.height);
+            let start = if inventory.direction() == Direction::Rtl {
+                ra.x
+            } else {
+                ra.x + last.width
+            };
+            let end = if inventory.direction() == Direction::Rtl {
+                right(ra).saturating_sub(last.width)
+            } else {
+                right(ra)
+            };
+            rb.x + tolerance >= start
+                && right(rb) <= end + tolerance
+                && rb.y + tolerance >= top
+                && bottom(rb) <= bottom(ra) + tolerance
+        })
 }
 
 fn containment(placed: &Placed, inventory: &impl PeerInventory, report: &mut impl FnMut(String)) {
