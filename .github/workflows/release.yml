@@ -232,9 +232,9 @@ jobs:
           case "${DISTRO_ID}" in
             debian)
               DEBIAN_FRONTEND=noninteractive apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates python3
               ;;
-            fedora) dnf install -y --setopt=install_weak_deps=False git ca-certificates ;;
+            fedora) dnf install -y --setopt=install_weak_deps=False git ca-certificates python3 ;;
             *) echo "Unknown distro: ${DISTRO_ID}" >&2; exit 1 ;;
           esac
 

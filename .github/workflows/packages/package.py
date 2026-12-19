@@ -51,7 +51,7 @@ LICENSE_URL_FIELDS = {
 
 def official_packages():
     """The `KEY=value` lines of OFFICIAL_PACKAGES."""
-    lines = OFFICIAL_PACKAGES.read_text().splitlines()
+    lines = OFFICIAL_PACKAGES.read_text(encoding="utf-8").splitlines()
     return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
@@ -86,10 +86,10 @@ def relicense(path, field, value, fields=LICENSE_FIELDS):
     """Rewrites the licence field (or, with LICENSE_URL_FIELDS, the licence URL) of the
     recipe `field` at `path` to `value`."""
     pattern, replacement = fields[field]
-    text, count = re.subn(pattern, replacement.format(value), path.read_text())
+    text, count = re.subn(pattern, replacement.format(value), path.read_text(encoding="utf-8"))
     if count == 0:
         raise ValueError(f"{path} has no licence field")
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def plugin_path(plugin):
