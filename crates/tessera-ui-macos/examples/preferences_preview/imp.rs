@@ -884,11 +884,6 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     tessera_ui::preferences::capture::reference(&mut model);
     (extension.reference)(&mut model);
-    // The Layouts page chip names the focused monitor the way the reference does.
-    model.monitors = vec![
-        (1, "Primary (DP-2)".to_owned()),
-        (2, "Vertical (DP-0)".to_owned()),
-    ];
     if let Some(state) = state {
         (state.prepare)(&mut model);
     }

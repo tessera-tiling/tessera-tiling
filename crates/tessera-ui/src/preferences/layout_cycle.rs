@@ -13,7 +13,7 @@ use super::{
     PreferencesChange, PreferencesModel, cycle_toggled, layout_label, workspace_display_name,
 };
 use crate::ChangeFailure;
-use crate::toolkit::component::{TextArg, TextRef};
+use crate::toolkit::component::{TextArg, TextRef, monitor_label};
 use crate::view_model::pages::layouts::used_places;
 
 /// An edit of the cycle that waits for the answer of the session: the state changes only
@@ -113,7 +113,12 @@ impl CycleState {
                     .monitors
                     .iter()
                     .find(|(id, _)| Some(*id) == model.focused_output)
-                    .map(|(_, name)| name.clone())
+                    .map(|(id, name)| {
+                        monitor_label(
+                            name,
+                            model.monitor_connectors.get(id).and_then(Option::as_deref),
+                        )
+                    })
             })
             .flatten(),
             areas: model
@@ -422,6 +427,27 @@ mod tests {
             .unwrap();
         state.show(elsewhere);
         assert_eq!(state.badge(&localizer), None);
+    }
+
+    #[test]
+    fn the_badge_names_the_focused_monitor_with_its_connector() {
+        let localizer = Localizer::with_locale("en");
+        let mut model = PreferencesModel::new(&localizer);
+        super::super::preview_monitors(&mut model);
+        // Workspaces cannot keep their own layout, so the badge names the focused monitor.
+        model.general.unavailable.insert(
+            super::super::edit::ControlId::PerWorkspaceLayouts
+                .id()
+                .to_owned(),
+            String::new(),
+        );
+        let badge = CycleState::new(&model, &localizer).badge(&localizer);
+        assert!(
+            badge
+                .as_deref()
+                .is_some_and(|b| b.contains("Primary (DP-2)")),
+            "{badge:?}"
+        );
     }
 }
 

@@ -159,6 +159,16 @@ impl MonitorRect {
     }
 }
 
+/// A monitor as the reader names it: `Primary (DP-2)` when the connector says more than the
+/// name, else the name alone.
+#[must_use]
+pub fn monitor_label(name: &str, connector: Option<&str>) -> String {
+    match connector {
+        Some(connector) if connector != name => format!("{name} ({connector})"),
+        _ => name.to_owned(),
+    }
+}
+
 /// Scope strip metadata for the active monitor in [`MonitorTopologySelector`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MonitorScopeSpec {
@@ -177,12 +187,7 @@ impl MonitorScopeSpec {
     /// than the name, else the name alone.
     #[must_use]
     pub fn monitor_label(&self) -> String {
-        match &self.connector {
-            Some(connector) if *connector != self.monitor_name => {
-                format!("{} ({connector})", self.monitor_name)
-            }
-            _ => self.monitor_name.clone(),
-        }
+        monitor_label(&self.monitor_name, self.connector.as_deref())
     }
 
     /// Scope banner label: `Áreas de trabalho em <Monitor>`.
