@@ -204,6 +204,33 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             for index in line.clone() {
                 let child = children[index];
                 let mut size = sizes[index];
+                // A child that runs on in the last line of the text before it stands there,
+                // inside the text's frame, and takes nothing of the line.
+                if flow.wrap
+                    && index > line.start
+                    && let Some((dx, dy)) = self.run_on(
+                        children,
+                        index,
+                        Size {
+                            width: last.width,
+                            height: last.height,
+                        },
+                        size,
+                        gap,
+                    )
+                {
+                    self.place(
+                        child,
+                        Rect {
+                            x: last.x + dx,
+                            y: last.y + dy,
+                            width: size.width,
+                            height: size.height,
+                        },
+                        frames,
+                    );
+                    continue;
+                }
                 // In a stack, a child that keeps with the previous one shares its line.
                 let beside = (axis == Axis::Vertical
                     && index > line.start

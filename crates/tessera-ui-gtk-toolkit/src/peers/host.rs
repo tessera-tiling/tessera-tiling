@@ -139,6 +139,7 @@ impl Host {
             line.append(widget);
             return;
         }
+        mark_inline_run(widget, &node.layout);
         let slot = placed.then(|| {
             self.slots
                 .slot_for(hint.region, node.kind, hint.before_title)
@@ -275,11 +276,22 @@ impl Host {
         let mut entries = self.entries.borrow_mut();
         if let Some(at) = entries.iter().position(|entry| entry.id == node.id) {
             entries[at].hint = hint;
+            mark_inline_run(&entries[at].widget, &node.layout);
             entries[at].own_line = child_form(&node.layout, true).own_line;
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
             self.arrange(&entries, at);
         }
+    }
+}
+
+/// Marks `widget` as an inline run of the text before it when `layout` declares one, so the
+/// wrapping layout runs it on in that text's last line.
+fn mark_inline_run(widget: &gtk4::Widget, layout: &LayoutSpec) {
+    if layout.inline_run {
+        widget.add_css_class(inline_flow::INLINE_RUN);
+    } else {
+        widget.remove_css_class(inline_flow::INLINE_RUN);
     }
 }
 

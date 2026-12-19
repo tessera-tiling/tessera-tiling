@@ -395,13 +395,19 @@ pub fn order_violations(tree: &Tree, inventory: &impl PeerInventory) -> Vec<Stri
             .children
             .iter()
             .filter(|child| !child.layout.before_title);
-        let placed: Vec<(&NodeId, Rect)> = leading
+        let placed: Vec<(&TreeNode, Rect)> = leading
             .chain(rest)
-            .filter_map(|child| Some((&child.id, inventory.peer(&child.id)?.rect)))
+            .filter_map(|child| Some((child, inventory.peer(&child.id)?.rect)))
             .filter(|(_, rect)| rect.width > 0 && rect.height > 0)
             .collect();
         for pair in placed.windows(2) {
-            let ((before_id, before), (after_id, after)) = (pair[0], pair[1]);
+            let ((before_node, before), (after_node, after)) = (pair[0], pair[1]);
+            let (before_id, after_id) = (&before_node.id, &after_node.id);
+            // An inline phrase that runs on in the last line of the text before it follows that
+            // text in reading order, inside its box.
+            if super::invariants::runs_on(inventory, before_node, before, after_node, after) {
+                continue;
+            }
             let (top, bottom) = (i64::from(after.y), i64::from(before.y + before.height));
             let follows = match node.layout.axis {
                 Axis::Vertical => i64::from(after.y) + tolerance >= i64::from(before.y),

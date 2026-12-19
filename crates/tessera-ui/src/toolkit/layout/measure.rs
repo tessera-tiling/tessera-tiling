@@ -418,12 +418,30 @@ pub fn solve(
     drawn: &DrawnValues,
     measure: impl Fn(&TreeNode, u32) -> Size,
 ) -> Vec<Frame> {
+    solve_with_last_lines(tree, table, viewport, direction, drawn, measure, &|_, _| {
+        None
+    })
+}
+
+/// [`solve`], with `last_line` giving the last line a wrapping text node takes at a width, as
+/// the library breaks it: a child that runs on in that line ([`LayoutSpec::inline_run`])
+/// stands after it ([`inline_run`]). Where it gives none, the child flows as any other.
+pub fn solve_with_last_lines(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    viewport: Viewport,
+    direction: Direction,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> Size,
+    last_line: &dyn Fn(&TreeNode, u32) -> Option<Size>,
+) -> Vec<Frame> {
     let insets = note_insets(tree, table, viewport.compact);
     let shared = shared_peers(tree);
     let solver = Solver {
         table,
         drawn,
         measure: &measure,
+        last_line,
         compact: viewport.compact,
         turned: None,
         insets: &insets,

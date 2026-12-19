@@ -293,6 +293,10 @@ impl PeerInventory for Shown {
         2
     }
 
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        wrapped_last_line(self.native(&node.id)?, width)
+    }
+
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {
         self.native(outer)
             .zip(self.native(inner))
@@ -543,6 +547,10 @@ impl PeerInventory for Named<'_> {
         self.shown.tolerance()
     }
 
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        self.shown.last_line(node, width)
+    }
+
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {
         self.shown.nests(outer, inner)
     }
@@ -557,4 +565,24 @@ pub fn read(app: &gtk4::Application, tree: &Tree, values: &DrawnValues) -> Vec<R
     let read = realized_from_inventory(tree, &shown, |id| shown.drawn(id));
     shown.windows.iter().for_each(gtk4::Window::destroy);
     read
+}
+
+/// The last line Pango breaks `widget`, a wrapping label, to in `width`, as the wrapping layout
+/// reads it to run an inline phrase on; `None` for any other widget. Every GTK-based
+/// inventory (GTK and Adwaita) answers [`PeerInventory::last_line`] with it.
+pub fn wrapped_last_line(widget: gtk4::Widget, width: u32) -> Option<Size> {
+    let label = widget
+        .downcast::<gtk4::Label>()
+        .ok()
+        .filter(gtk4::Label::wraps)
+        .filter(|label| label.direction() != gtk4::TextDirection::Rtl)?;
+    let layout = label.layout().copy();
+    layout.set_width(i32::try_from(width).ok()? * gtk4::pango::SCALE);
+    let (_, line) = layout
+        .line_readonly(layout.line_count() - 1)?
+        .pixel_extents();
+    Some(Size {
+        width: u32::try_from(line.width()).ok()?,
+        height: u32::try_from(line.height()).ok()?,
+    })
 }
