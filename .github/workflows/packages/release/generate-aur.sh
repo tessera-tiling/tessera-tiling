@@ -24,7 +24,9 @@ mkdir -p aur-package
 for marker in sha256sums sha256sums_x86_64 sha256sums_aarch64; do
   grep -q "^${marker}=('SKIP')" "${recipe}"
 done
-sed -e "s/^sha256sums=('SKIP')/sha256sums=('${unit_sha}')/" \
+# semantic-release bumps no file, so the recipe's pkgver is set here from the release version.
+sed -e "s/^pkgver=.*/pkgver=${pkgver}/" \
+  -e "s/^sha256sums=('SKIP')/sha256sums=('${unit_sha}')/" \
   -e "s/^sha256sums_x86_64=('SKIP')/sha256sums_x86_64=('${x86_sha}')/" \
   -e "s/^sha256sums_aarch64=('SKIP')/sha256sums_aarch64=('${arm_sha}')/" \
   "${recipe}" > aur-package/PKGBUILD
