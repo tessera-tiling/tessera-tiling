@@ -33,6 +33,17 @@ pub(super) const FOOTER_REASON_CLASS: &str = "tessera-footer-reason";
 /// and the selector matches the specificity of the card fill in the stylesheet of the look, which
 /// the two providers (same priority) would otherwise leave on top.
 pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
+    // A health card holds the box of its look: the padding and, between its glyph and its
+    // text, the gap the core reserves (`Solver::pad`).
+    let status = drawn.look_box(Look::StatusBanner).map_or_else(String::new, |status| {
+        format!(
+            "window.tessera-preferences .{CARD_CLASS}.tessera-health-card {{ padding: {}px {}px; \
+             border-spacing: {}px; }}\n",
+            status.padding_block,
+            status.padding_inline,
+            status.gap.unwrap_or_default(),
+        )
+    });
     format!(
         ".{ROW_CLASS} {{ padding: {NO_PADDING}; }}\n\
          frame.tessera-group-frame {{ border: {NO_BORDER}; outline: {width}px solid {border}; outline-offset: -{width}px; }}\n\
@@ -67,7 +78,8 @@ pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
         identity_block = drawn.identity.padding_block,
         identity_inline = drawn.identity.padding_inline,
         row_least = drawn.shortcut_row.min_height.unwrap_or(0),
-    ) + &pill_rules(drawn)
+    ) + &status
+        + &pill_rules(drawn)
 }
 
 /// The class a pill look is drawn in (`None` for a look that is no pill).

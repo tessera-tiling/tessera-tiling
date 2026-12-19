@@ -56,7 +56,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-drawn-card, {w} .tessera-area-card, {w} .tessera-catalog-card, \
          {w} .tessera-catalog, {w} .tessera-identity, {w} .tessera-area-bulk, \
          {w} list.boxed-list {{ border-radius: %CARD_RADIUS%; border-color: {separator}; box-shadow: none; }}\n\
-         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {card_block}px {card_inline}px; }}\n\
+         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {card_block}px {card_inline}px; }}\n\
          {w} .tessera-area-card {{ padding: %AREA_CARD_PAD%; }}\n\
          {w} .tessera-area-card dropdown > button \
          {{ font-size: %BODY_FONT%; font-weight: normal; min-height: %BUTTON_SIDE%; }}\n\
@@ -151,7 +151,7 @@ mod band_tests {
         .map(DrawnValues::for_design);
         for drawn in designs.into_iter().chain([DrawnValues::DEFAULT, custom]) {
             let rule = format!(
-                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {}px {}px; }}",
+                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {}px {}px; }}",
                 drawn.card.padding_block, drawn.card.padding_inline
             );
             assert!(parity_css(&drawn).contains(&rule), "{rule}");
