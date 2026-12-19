@@ -359,7 +359,9 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
         .map(|(scheme, dark)| bgr(Win32Translation::color(scheme.toast_fill(level), dark)))
         .collect();
     let middle = i32::midpoint(top, bottom);
-    let filled = |x: i32, y: i32| fills.iter().any(|fill| near(pixel(x, y), *fill, 8));
+    // A solid brush draws its fill exactly; a dark page sits within a few levels of the dark
+    // pill, so a looser match walks out of the toast across the page.
+    let filled = |x: i32, y: i32| fills.iter().any(|fill| near(pixel(x, y), *fill, 2));
     let side = pixel(left + px(window, 2), middle);
     assert!(
         filled(left + px(window, 2), middle),
@@ -384,7 +386,7 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
         .map(|step| pixel(edge_left, edge_top + step))
         .collect();
     assert!(
-        fills.iter().all(|fill| !near(corner, *fill, 8)),
+        !filled(edge_left, edge_top),
         "{what}: the toast's corner {corner:?} at ({edge_left}, {edge_top}) is square, in its \
          fill {fills:?}; top row {top_row:?}, left column {left_column:?}"
     );
