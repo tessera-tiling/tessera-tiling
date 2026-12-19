@@ -25,7 +25,7 @@ CARGO_TERM_COLOR = "always"
 
 # fmt, lint and test run the same commands as the Linux job in .github/workflows/ci.yml.
 [tasks.fmt]
-run = "cargo fmt --all --check"
+run = '''{% if os() == "windows" %}powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/check-rustfmt.ps1{% else %}cargo fmt --all --check{% endif %}'''
 
 [tasks.lint]
 run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
