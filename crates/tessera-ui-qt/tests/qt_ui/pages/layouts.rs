@@ -116,6 +116,32 @@ crate::support::qt_tests! {
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
     }
 
+    /// The card of the reader's own layouts draws the JS Studio row: its tabs, the command of
+    /// the tab chosen and the button that copies it; pressing a tab shows its command.
+    fn the_custom_layouts_card_draws_the_js_studio_row() {
+        let mut model = gallery_model();
+        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        let window = open_gallery(model, 1400, 900, false);
+        assert_eq!(window.text("layouts-cli", "visible"), "true");
+        assert_eq!(window.text("layouts-cli-tab-new", "checked"), "true");
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "false");
+        assert_eq!(window.text("layouts-cli-tab-watch", "checked"), "false");
+        assert_eq!(
+            window.text("layouts-cli-command", "text"),
+            "tessera layout new my-layout"
+        );
+        assert_eq!(window.text("layouts-cli-copy", "visible"), "true");
+        let copy = window.text("layouts-cli-copy", "text");
+        assert!(!copy.is_empty() && !copy.starts_with("ui-"), "{copy:?}");
+        assert!(window.root.emit("layouts-cli-tab-check", "clicked"));
+        support::settle();
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "true");
+        assert_eq!(
+            window.text("layouts-cli-command", "text"),
+            "tessera layout check my-layout.js"
+        );
+    }
+
     /// Moving the layout the card shows says the place it took, in words a reader hears.
     fn moving_the_layout_the_card_shows_announces_its_new_position() {
         let window = open_gallery(gallery_model(), 1400, 900, false);
