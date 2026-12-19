@@ -381,7 +381,9 @@ QQC2.ScrollView {
                             spacing: Translation.spacingTight
                             readonly property var keys: root.keycapsOf(portable.portableText)
                             Repeater {
-                                model: keycapsRow.keys
+                                // A keycap is made with the core's keycap values: none until
+                                // `row.cap` holds them (the list's first data creates the row first).
+                                model: row.cap ? keycapsRow.keys : []
                                 Row {
                                     required property int index
                                     required property string modelData
