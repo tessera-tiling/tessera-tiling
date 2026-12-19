@@ -10,6 +10,14 @@ use tessera_i18n::Localizer;
     "ui-header-desc-about",
     "Version, what this system supports, and what to do if something does not work."
 )]
+#[case::rules_description(
+    "ui-header-desc-rules",
+    "What to do with windows as they open. Nothing moves right now unless you ask."
+)]
+#[case::shortcuts_description(
+    "ui-header-desc-shortcuts",
+    "Every Tessera command can have a shortcut. Search by action or key; recording happens inline."
+)]
 #[case::focus_follows_mouse(
     "ui-tooltip-focus-follows-mouse",
     "Moving the mouse over a window changes where you type."
