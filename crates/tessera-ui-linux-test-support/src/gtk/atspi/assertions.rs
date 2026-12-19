@@ -305,20 +305,6 @@ pub fn assert_section_tree(
             anchor.label_id
         };
         let label = localizer.text(label_id);
-        let label = match anchor.key {
-            "layouts.min-width" | "layouts.min-height" => localizer.text_with_pairs(
-                "ui-caption-with-unit",
-                &[("label", label), ("unit", localizer.text("ui-unit-pixels"))],
-            ),
-            "layouts.max-count" => localizer.text_with_pairs(
-                "ui-caption-with-unit",
-                &[
-                    ("label", label),
-                    ("unit", localizer.text("ui-unit-windows")),
-                ],
-            ),
-            _ => label,
-        };
         let alternative = anchor
             .control_label_id
             .map(|own| localizer.text(own))
@@ -379,8 +365,8 @@ pub fn assert_section_tree(
                     && n.role == "label"
                     && n.name == label
                     && steppers_showing >= 2;
-                // A number with a unit is named "<label> (<unit>)": the unit is part of what a
-                // reader says.
+                // A number beside a slider is named "<label> (<unit>)"; a box-only number keeps
+                // its title as its name and its unit as its description.
                 let with_unit = (n.role == "spin button" || adwaita_row)
                     && n.name
                         .strip_prefix(label.as_str())
