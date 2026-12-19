@@ -591,6 +591,7 @@ pub(crate) mod imp {
             window_manager: WindowManagerId::GnomeShell,
             language: tessera_i18n::language_name(localizer.locale()),
         };
+        model.fill_desktop_copy(tessera_ui::Desktop::named_by("GNOME"));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),
             window_count: 9,

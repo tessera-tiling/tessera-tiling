@@ -363,6 +363,7 @@ pub(crate) mod imp {
             },
             language: tessera_i18n::language_name(&lang),
         };
+        model.fill_desktop_copy(tessera_ui::Desktop::named_by(&xdg));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),
             window_count: 9,
