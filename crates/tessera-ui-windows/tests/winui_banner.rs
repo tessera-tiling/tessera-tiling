@@ -139,8 +139,11 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
             "the core ends the button of `{}` across the bar",
             banner.line
         );
-        let seen = wait_until(APPEAR, || {
-            with_uia(window, |automation, root| {
+        // The button is laid out a frame or more before its accent fill reaches the screen, so
+        // the wait holds out for the fill; the last frame seen answers when it never comes.
+        let mut last = None;
+        let painted = wait_until(APPEAR, || {
+            let seen = with_uia(window, |automation, root| {
                 // The page is taller than the window: a banner below the fold has no geometry
                 // until the reader scrolls to it.
                 common::uia::scroll_to_end(automation, root)?;
@@ -149,9 +152,13 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
                 unsafe { named_element(automation, root, &banner.button)?.SetFocus()? };
                 measure(automation, root, banner)
             })
-            .flatten()
-        })
-        .unwrap_or_else(|| panic!("the banner of `{}` is on screen", banner.line));
+            .flatten()?;
+            last = Some(seen);
+            (seen.accent_distance <= FILL_TOLERANCE).then_some(seen)
+        });
+        let seen = painted
+            .or(last)
+            .unwrap_or_else(|| panic!("the banner of `{}` is on screen", banner.line));
 
         let (bar, button) = (seen.bar, seen.button);
         assert!(
@@ -177,6 +184,7 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
 }
 
 /// What the live window shows of one banner.
+#[derive(Clone, Copy)]
 struct Seen {
     bar: RECT,
     button: RECT,
