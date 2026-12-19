@@ -1956,6 +1956,7 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         divider: divider_space(node, &Distinct, &drawn),
                         before_title: layout.before_title,
                         keeps_with_previous: layout.keeps_with_previous,
+                        inline_run: layout.inline_run,
                         text_size: layout.text.map(|name| Distinct.text(name)),
                         weight: layout.weight,
                         anchor: layout.anchor,

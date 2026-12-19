@@ -35,6 +35,9 @@ pub struct ChildHint {
     /// The child stays on the line of the sibling before it
     /// ([`LayoutSpec::keeps_with_previous`]).
     pub keeps_with_previous: bool,
+    /// The child runs on in the last line of the wrapping text before it
+    /// ([`LayoutSpec::inline_run`]).
+    pub inline_run: bool,
     /// The size of the child's text style, when it declares one ([`LayoutSpec::text`]).
     pub text_size: Option<u32>,
     /// The weight of the child's text ([`LayoutSpec::weight`]).
