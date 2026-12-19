@@ -78,8 +78,8 @@ class PackageScript(unittest.TestCase):
         pro = self.root / "pro"
         pro.mkdir()
         (pro / "packaging.env").write_text(
-            "TESSERA_OFFICIAL_PACKAGE=tessera-official\n"
-            "TESSERA_WORKER_PACKAGE=tessera-worker\n"
+            "TESSERA_OFFICIAL_PACKAGE=example-official\n"
+            "TESSERA_WORKER_PACKAGE=example-worker\n"
             "TESSERA_OFFICIAL_LICENSE=pro/LICENSE\n"
             "TESSERA_OFFICIAL_SPDX=LicenseRef-Tessera-EULA\n"
             "TESSERA_OFFICIAL_THIRD_PARTY=pro/THIRD_PARTY_LICENSES.txt\n"
