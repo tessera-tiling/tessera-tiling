@@ -180,7 +180,9 @@ fn the_badge_goes_when_the_last_conflict_is_resolved_on_the_page() {
     let disable = localizer.text("ui-shortcut-disable");
     wait_until(APPEAR, || has_named_element(window, &more).then_some(()))
         .expect("the conflicted shortcut's row exposes its More button");
-    assert!(
+    // A flyout closes when another window takes the foreground (light dismiss), as one of a
+    // parallel run may: the wait opens the menu again until it shows Disable.
+    let expand = || {
         with_uia(window, |automation, root| {
             // SAFETY: `Expand` is a COM call on the pattern queried from the live `more` element;
             // `automation` and `root` outlive it and `with_uia` keeps COM initialized.
@@ -192,11 +194,16 @@ fn the_badge_goes_when_the_last_conflict_is_resolved_on_the_page() {
             }
             Ok(())
         })
-        .is_some(),
-        "More opens its menu"
-    );
-    wait_until(APPEAR, || has_named_element(window, &disable).then_some(()))
-        .expect("the menu offers Disable");
+    };
+    assert!(expand().is_some(), "More opens its menu");
+    wait_until(APPEAR, || {
+        if has_named_element(window, &disable) {
+            return Some(());
+        }
+        expand();
+        None
+    })
+    .expect("the menu offers Disable");
 
     // The pick's change waits for the session, which this thread answers while it pumps: the
     // invoke runs on a thread of its own.
