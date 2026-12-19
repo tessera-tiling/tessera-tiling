@@ -175,7 +175,19 @@ impl GtkFactory {
                 .controlled_by(&rows)
                 .hosting(Slots::Rows(rows), None)
         } else if let Some((least, columns)) = container(node).grid {
-            grid_group(least, columns, titled.then_some(node.heading))
+            let (built, wrap, track) = grid_group(least, columns, titled.then_some(node.heading));
+            self.grids.borrow_mut().insert(
+                node.id.clone(),
+                Gridded {
+                    wrap: wrap.downgrade(),
+                    track,
+                    least,
+                    columns,
+                    drawn: Rc::clone(&node.drawn),
+                    compact: node.compact,
+                },
+            );
+            built
         } else if container(node).wrap && titled {
             let built = titled_wrapping_group(node.heading);
             if node.look == Look::FormHeading {

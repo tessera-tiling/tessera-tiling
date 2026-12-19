@@ -62,7 +62,10 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
             let cards = children(&strip);
             let least = cards
                 .iter()
-                .map(|card| card.measure(gtk4::Orientation::Horizontal, -1).0)
+                // The core's track: the widest card with its texts on one line, its natural width.
+                // The card is the child of its flow item, which reports the card's least width.
+                .filter_map(gtk4::Widget::first_child)
+                .map(|card| card.measure(gtk4::Orientation::Horizontal, -1).1)
                 .max()
                 .unwrap_or(0)
                 .max(XfceGreybird.metric(Measure::GalleryCardMinWidth) as i32);

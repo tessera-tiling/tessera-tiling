@@ -4,6 +4,23 @@
 use super::*;
 
 impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
+    /// The least width of one column of a grid of `cards` in `room`: the named `minimum` with
+    /// the cards' margins, and never narrower than the widest card with its text on one line in
+    /// the library's own font. A title wider than the named minimum takes a column away, as a
+    /// native flow of cards lays them out at their natural width.
+    pub(in crate::toolkit::layout) fn grid_track(
+        &self,
+        cards: &[&TreeNode],
+        minimum: Measure,
+        room: u32,
+    ) -> u32 {
+        let margin = cards.first().map_or(0, |card| self.margin(card) * 2);
+        cards
+            .iter()
+            .map(|card| self.unfolded_text_width(card, room))
+            .fold(self.table.metric(minimum).saturating_add(margin), u32::max)
+    }
+
     /// The size of each child of a flow, in order.
     pub(in crate::toolkit::layout) fn flow_sizes(
         &self,
@@ -21,14 +38,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         } = flow;
         if let Some((minimum, max_columns)) = flow.grid.filter(|_| wrap && axis == Axis::Horizontal)
         {
-            let margin = children.first().map_or(0, |child| self.margin(child) * 2);
-            // A track is never narrower than the widest card with its text on one line in the
-            // library's own font: a title wider than the named minimum takes a column away, as a
-            // native flow of cards lays them out at their natural width.
-            let minimum = children
-                .iter()
-                .map(|child| self.unfolded_text_width(child, space.width))
-                .fold(self.table.metric(minimum).saturating_add(margin), u32::max);
+            let minimum = self.grid_track(children, minimum, space.width);
             let columns = grid_columns(space.width, gap, minimum, max_columns, children.len());
             let width = space.width.saturating_sub(gap.saturating_mul(columns - 1)) / columns;
             return children

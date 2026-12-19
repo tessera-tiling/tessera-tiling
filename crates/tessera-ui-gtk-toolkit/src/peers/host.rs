@@ -30,6 +30,9 @@ pub(super) struct Host {
     pub(super) board_margin: Cell<u32>,
     /// The columns of a wrapping grid: their least width and their most, as the core declares them.
     pub(super) grid: Cell<Option<(Measure, u32)>>,
+    /// The least width of one grid column, as the core measures the cards
+    /// ([`tessera_ui::toolkit::layout::grid_track`]); 0 until the cards are measured.
+    pub(super) track: Rc<Cell<u32>>,
     /// Whether the container is a segmented strip: every segment keeps one line, so the strip
     /// holds as many children per line as the core declares, never a provider guess.
     pub(super) segmented: Cell<bool>,
@@ -60,6 +63,7 @@ impl Host {
             folded: Cell::new(false),
             board_margin: Cell::new(0),
             grid: Cell::new(None),
+            track: Rc::new(Cell::new(0)),
             segmented: Cell::new(false),
             surface,
             fraction_flow: RefCell::new(None),

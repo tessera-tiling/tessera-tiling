@@ -72,6 +72,18 @@ struct BoardRead {
 /// A board and what it reads from the tree ([`GtkFactory::show_miniatures`] fills it).
 type Boarded = (WeakRef<gtk4::FlowBox>, Rc<RefCell<Option<BoardRead>>>);
 
+/// A grid and what the core measures its columns by ([`GtkFactory::show_miniatures`] measures
+/// its cards).
+struct Gridded {
+    wrap: WeakRef<gtk4::FlowBox>,
+    /// The least width of one column; its host lays the grid out by it.
+    track: Rc<Cell<u32>>,
+    least: Measure,
+    columns: u32,
+    drawn: Rc<DrawnValues>,
+    compact: bool,
+}
+
 /// Paints the miniature of a preview in the area of its widget, `width` by `height`.
 type Painter = Box<dyn Fn(&gtk4::DrawingArea, &gtk4::cairo::Context, f64, f64, &Miniature)>;
 
@@ -165,6 +177,8 @@ pub struct GtkFactory {
     /// The boards made, by node: the core's rule for how many cards a line holds reads their
     /// node, which the resolved node does not carry ([`Self::show_miniatures`]).
     boards: RefCell<HashMap<NodeId, Boarded>>,
+    /// The grids by node, whose columns follow the core's measure of their cards.
+    grids: RefCell<HashMap<NodeId, Gridded>>,
     /// The "Move to..." pop-ups of the window rows, as the last tree declared them: a window
     /// dropped on an area card is the choice of that area in its pop-up.
     moves: Rc<RefCell<Vec<TreeNode>>>,
@@ -213,6 +227,7 @@ impl GtkFactory {
             placed: HashMap::new(),
             miniatures: RefCell::new(HashMap::new()),
             boards: RefCell::new(HashMap::new()),
+            grids: RefCell::new(HashMap::new()),
             moves: Rc::default(),
             compact: Cell::new(false),
             pictures: RefCell::new(Vec::new()),
@@ -281,6 +296,9 @@ impl ToolkitFactory for GtkFactory {
 
     fn window(&mut self, node: &ResolvedNode) -> GtkWindow {
         Self::realize_window(self, node)
+    }
+    fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.show_grids(tree);
     }
 
     fn header(&mut self, node: &ResolvedNode) -> GtkControl {

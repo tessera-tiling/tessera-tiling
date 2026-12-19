@@ -175,9 +175,8 @@ impl Host {
         let entries = self.entries.borrow();
         if let Slots::Wrap(wrap) = &self.slots {
             if let Some((least, max)) = self.grid.get() {
-                // A grid reflows with the room it is given: as many cards on a line as fit,
-                // each at least as wide as the widest card's minimum.
-                factory::lay_out_grid(wrap, least, max);
+                // A grid reflows with the room it is given, by the core's column rule.
+                factory::lay_out_grid(wrap, least, self.track.get(), max);
             } else if !wrap.has_css_class(factory::BOARD_CLASS) {
                 // The area board keeps the cards a line holds by the core's board rule.
                 let most = entries.len();
