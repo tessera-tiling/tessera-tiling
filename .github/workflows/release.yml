@@ -297,9 +297,8 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           components: ""
-          cache: "false"
-          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
-          # compiler, so a hit is byte-identical to a fresh compile.
+          # Both caches: rust-cache restores target/ and the registry, sccache the crates it misses.
+          cache: "true"
           sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
@@ -407,9 +406,8 @@ jobs:
         with:
           components: ""
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-          cache: "false"
-          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
-          # compiler, so a hit is byte-identical to a fresh compile.
+          # Both caches: rust-cache restores target/ and the registry, sccache the crates it misses.
+          cache: "true"
           sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
@@ -544,9 +542,8 @@ jobs:
         with:
           components: ""
           targets: ${{ matrix.arch }}-pc-windows-msvc
-          cache: "false"
-          # Compiled crates come from the GitHub cache. sccache keys on source, flags and
-          # compiler, so a hit is byte-identical to a fresh compile.
+          # Both caches: rust-cache restores target/ and the registry, sccache the crates it misses.
+          cache: "true"
           sccache: "true"
 
       - name: Synchronize Cargo.toml to the authoritative version
