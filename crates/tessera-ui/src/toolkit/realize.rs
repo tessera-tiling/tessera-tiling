@@ -14,8 +14,8 @@ use super::drawn::DrawnValues;
 use super::factory::{Ground, Position, ResolvedNode, ToolkitFactory, described_text};
 use super::id::NodeId;
 use super::layout::{
-    Direction, Frame, Rect, Size, TranslationTable, Viewport, body_shown, container_hints,
-    placed_layout, shown, solve,
+    Direction, Frame, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport, body_shown,
+    container_hints, placed_layout, shown, solve, value_box_width,
 };
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
@@ -302,7 +302,16 @@ fn resolve(
             if let Some(above) = tree.get(parent)
                 && let Some(at) = above.children.iter().position(|child| child.id == node.id)
             {
-                resolved_node.layout = placed_layout(above, at, compact);
+                let placed = placed_layout(above, at, compact);
+                // The plain number box of a row keeps its box width in either form: the
+                // compact column would read that width along its own axis and drop it.
+                resolved_node.layout = match value_box_width(node.kind, &node.layout) {
+                    Some(width) => LayoutSpec {
+                        size: SizeRule::Metric(width),
+                        ..placed
+                    },
+                    None => placed,
+                };
             }
             resolved_node.page_title = is_page_title(node, parent, &parents);
             resolved_node.row_captions = matches!(

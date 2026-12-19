@@ -433,3 +433,17 @@ fn a_number_peer_receives_the_range_it_must_draw() {
         });
     assert_eq!(state, Some(SIZE));
 }
+
+#[test]
+fn the_plain_number_box_of_a_row_keeps_its_box_width_in_a_column() {
+    // A column reads a size along its own axis: a box width would become no size at all.
+    let mut number = TreeNode::new(row("a"), NodeKind::Number).with_text(TextRef::new(TITLE));
+    number.layout.size = SizeRule::Metric(Measure::NumberBoxWidth);
+    let page = TreeNode::new(window().child("page"), NodeKind::Page).with_child(number);
+    let tree = Tree::new(TreeNode::new(window(), NodeKind::Window).with_child(page))
+        .expect("the ids are unique and nested");
+
+    let handed = handed_row(&tree);
+
+    assert_eq!(handed.value_box_width(), Some(Measure::NumberBoxWidth));
+}
