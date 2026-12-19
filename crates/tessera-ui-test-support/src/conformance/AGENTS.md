@@ -20,6 +20,8 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `cycle_rows.rs` | `RealizedCycleRow`, `assert_cycle_rows_conform`: the cycle rows of the Layouts page draw the core picture box and no number column |
 | `accent.rs` | `RealizedAccent`, `assert_accent_refresh_conforms`: colour read back from realized previews after a system accent change |
 | `sweep/transitions.rs` | `Transition`, `transitions`, `patched_violations`, `assert_patched_equals_fresh`: a page patched through six core state changes shows what a fresh realization shows |
+| `invariants.rs` | `LayoutInvariant`, `LayoutViolation`, `layout_violations`, `assert_layout_invariants`: the placed frames and the box checks (overlap, containment, truncation, held size, shared extent) |
+| `invariants/lists.rs` | The invariants over list rows, controls and cards: uniform list, column alignment, minimum target, status card |
 | `rows.rs` | `RowAction`, `Drive`, `PreferenceRow`, `RowInput`, `RowOutcome`: the preferences row/action table and its checks |
 
 ## Subdirectories
