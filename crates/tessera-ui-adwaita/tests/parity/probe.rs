@@ -363,6 +363,13 @@ impl PeerInventory for AdwInventory<'_> {
         2
     }
 
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        tessera_ui_linux_test_support::gtk::conformance::wrapped_last_line(
+            self.factory.native(&node.id)?,
+            width,
+        )
+    }
+
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {
         self.factory
             .native(outer)
