@@ -190,6 +190,10 @@ jobs:
       - name: Install cargo-nextest (pinned in mise.toml)
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
+      - name: Format check
+        shell: powershell
+        run: ./.github/scripts/check-rustfmt.ps1
+
       - name: Lint
         run: cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
 
