@@ -451,4 +451,17 @@ mod tests {
             );
         }
     }
+
+    /// The stock GNOME blue as the system accent paints the legible values the Adwaita
+    /// capture measures for the Rules button, in each scheme: the provider keeps the system
+    /// accent made legible (never a hard-coded fill), so a change of this derivation
+    /// re-opens the native-keeps-own record instead of silently repainting the button.
+    #[test]
+    fn the_stock_accent_paints_the_observed_rules_values_in_each_scheme() {
+        assert_eq!(
+            painted_accent([0x35, 0x84, 0xe4], false),
+            [0x2d, 0x70, 0xc2]
+        );
+        assert_eq!(painted_accent([0x35, 0x84, 0xe4], true), [0x68, 0xa3, 0xeb]);
+    }
 }
