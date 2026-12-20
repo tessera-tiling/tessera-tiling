@@ -80,12 +80,21 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .collect();
         let css_name = widget.css_name();
         let surface = if css_name == "window" {
-            pixel_rgba(
-                &pixels,
-                pixel_width,
-                (f64::from(width) - 2.0) * scale_x,
-                (f64::from(height) - 2.0) * scale_y,
-            )
+            // Client-side decorations may leave a translucent shadow at the outer corner.
+            [
+                (2.0, f64::from(height) - 2.0),
+                (20.0, f64::from(height) / 2.0),
+            ]
+            .into_iter()
+            .find_map(|(right_inset, sample_y)| {
+                pixel_rgba(
+                    &pixels,
+                    pixel_width,
+                    (f64::from(width) - right_inset) * scale_x,
+                    sample_y * scale_y,
+                )
+                .filter(|rgba| rgba[3] == 255)
+            })
         } else if widget.has_css_class("tessera-sidebar") {
             pixel_rgba(
                 &pixels,

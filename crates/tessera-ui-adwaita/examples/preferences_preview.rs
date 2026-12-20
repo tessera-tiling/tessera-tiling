@@ -352,12 +352,7 @@ pub(crate) mod imp {
         if is_sheet {
             driver::settle_rounds(10, std::time::Duration::from_millis(50));
         }
-        let in_window_sheet = is_sheet
-            && find_widget(window.upcast_ref(), &|w| {
-                w.widget_name() == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
-                    && w.is_mapped()
-            })
-            .is_some();
+        let in_window_sheet = is_sheet && driver::has_mapped_sheet_layer(window.upcast_ref());
         let shown: gtk4::Window = if is_sheet && !in_window_sheet {
             driver::open_sheet(window.upcast_ref())
                 .or_else(|| {

@@ -198,6 +198,14 @@ pub fn open_sheet(main: &gtk4::Window) -> Option<gtk4::Window> {
         .find(|dialog| dialog != main && dialog.is_visible())
 }
 
+/// A plain GTK sheet can be rendered inside the Preferences window.
+pub fn has_mapped_sheet_layer(main: &gtk4::Window) -> bool {
+    descendants(main.upcast_ref()).into_iter().any(|widget| {
+        widget.widget_name() == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
+            && widget.is_mapped()
+    })
+}
+
 /// Does one step in the window, or in the sheet while one is open, as a pointer or keys would.
 fn apply(window: &gtk4::Window, localizer: &Localizer, step: Step) -> Result<(), StepError> {
     let sheet = open_sheet(window);

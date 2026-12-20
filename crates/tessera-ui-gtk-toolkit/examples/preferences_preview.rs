@@ -454,10 +454,12 @@ pub(crate) mod imp {
         }
         // The window, or the sheet the state shows over it.
         let shown = match state.map(|state| state.shot) {
-            Some(Shot::Sheet(_)) => driver::open_sheet(window.upcast_ref()).unwrap_or_else(|| {
-                eprintln!("the state shows no sheet");
-                std::process::exit(1);
-            }),
+            Some(Shot::Sheet(_)) if !driver::has_mapped_sheet_layer(window.upcast_ref()) => {
+                driver::open_sheet(window.upcast_ref()).unwrap_or_else(|| {
+                    eprintln!("the state shows no sheet");
+                    std::process::exit(1);
+                })
+            }
             _ => window.clone().upcast(),
         };
         if let Some(path) = cfg.measure() {
