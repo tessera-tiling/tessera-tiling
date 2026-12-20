@@ -10,7 +10,7 @@ use tessera_app::{CONFIG_DIRECTORY, CONFIG_FILE, message_ids};
 use tessera_i18n::Localizer;
 
 fn base_command(temp_dir: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     cmd.env("HOME", temp_dir)
         .env("APPDATA", temp_dir.join("appdata"))
         .env("XDG_CONFIG_HOME", temp_dir.join("config"))
