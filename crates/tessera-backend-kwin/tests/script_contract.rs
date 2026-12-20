@@ -5,7 +5,6 @@
 //! with the daemon's own types.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
@@ -61,9 +60,7 @@ struct Run {
 /// Runs main.js under `node` against a fake KWin: each scenario boots a fresh script, sends
 /// its commands in order and returns the responses it pushed. A missing `node` fails.
 fn run_script(scenarios: Vec<Scenario>) -> Vec<Run> {
-    let mut node = node_script::harness(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/js/contract.js"),
-    );
+    let mut node = node_script::harness(&node_script::manifest_dir().join("tests/js/contract.js"));
     let mut child = node
         .command
         .stdin(Stdio::piped())
