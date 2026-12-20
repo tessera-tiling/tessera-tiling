@@ -5,10 +5,23 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Resolves the executable path under test for CLI tests: uses NEXTEST_BIN_EXE_tessera if supplied
+/// by Nextest, otherwise falls back to the runtime CARGO_BIN_EXE_tessera environment variable.
+pub fn cli_test_binary() -> std::path::PathBuf {
+    std::env::var_os("NEXTEST_BIN_EXE_tessera")
+        .or_else(|| std::env::var_os("CARGO_BIN_EXE_tessera"))
+        .map(std::path::PathBuf::from)
+        .expect("NEXTEST_BIN_EXE_tessera or CARGO_BIN_EXE_tessera must be set by the test runner")
+}
+
 /// `binary` (the `tessera` executable under test) with `locale` as its language and `temp_dir` as its home: it never reads or writes
 /// the user's real configuration and never inherits a `RUST_LOG` that would add diagnostic lines
 /// to the output under test.
-pub fn isolated_command(binary: &str, locale: &str, temp_dir: &Path) -> Command {
+pub fn isolated_command(
+    binary: impl AsRef<std::ffi::OsStr>,
+    locale: &str,
+    temp_dir: &Path,
+) -> Command {
     let mut cmd = Command::new(binary);
     cmd.env("TESSERA_LANG", locale)
         .env("LC_ALL", locale)
