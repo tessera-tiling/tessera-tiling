@@ -45,7 +45,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-sidebar .navigation-sidebar row:selected {{ \
           background-color: %SIDEBAR_SELECTED_TINT%; background-image: none; \
           color: @window_fg_color; }}\n\
-         {w} .tessera-sidebar .navigation-sidebar row:selected label {{ \
+         {w} .tessera-sidebar .navigation-sidebar row:selected label:not(.tessera-nav-badge) {{ \
           color: @window_fg_color; font-weight: 600; }}\n\
          {focus}\n\
          {w} .tessera-compact-nav, {w} .tessera-sidebar .tessera-search-bar \

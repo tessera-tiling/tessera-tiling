@@ -82,10 +82,30 @@ pub(in crate::peers) fn pill_class(look: Look) -> Option<&'static str> {
         Look::Effect => "tessera-pill-effect",
         Look::Code => "tessera-pill-code",
         Look::Command => "tessera-pill-command",
+        Look::NavBadge(level) => nav_badge_class(level),
         // A key cap is drawn as the recorder draws its caps.
         Look::Keycap => "keycap",
         _ => return None,
     })
+}
+
+/// Every level a sidebar badge is drawn in.
+const NAV_BADGE_LEVELS: [Level; 4] = [Level::Info, Level::Success, Level::Warning, Level::Failure];
+
+/// The class of the sidebar badge (`.nav-badge`) of `level`: the pill of `DrawnValues::nav_badge`
+/// filled and inked in the colour of the level.
+pub(crate) const fn nav_badge_class(level: Level) -> &'static str {
+    match level {
+        Level::Info => "tessera-nav-badge-info",
+        Level::Success => "tessera-nav-badge-success",
+        Level::Warning => "tessera-nav-badge-warning",
+        Level::Failure => "tessera-nav-badge-failure",
+    }
+}
+
+/// Every class `nav_badge_class` gives, so a badge that changes level drops the one it had.
+pub(crate) fn nav_badge_classes() -> impl Iterator<Item = &'static str> {
+    NAV_BADGE_LEVELS.into_iter().map(nav_badge_class)
 }
 
 /// The pills the core declares (`.tag`, `.here`, `.fx`, `code`, `.codeline code`): the shape,
@@ -121,6 +141,17 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     css += &shape("tessera-pill-effect", &drawn.rules.effect, false);
     css += &shape("tessera-pill-code", &drawn.rules.code, true);
     css += &shape("tessera-pill-command", &drawn.well.code, true);
+    // The theme's named colours, so the warning and the failure follow the theme in force.
+    for level in NAV_BADGE_LEVELS {
+        let class = nav_badge_class(level);
+        css += &shape(class, &drawn.nav_badge.pill, false);
+        css += &ink(
+            class,
+            "transparent",
+            &GnomeHig::spec_theme_css(drawn.nav_badge.fill(level)),
+            &GnomeHig::spec_theme_css(ColorSpec::role(NavBadgeValues::ink(level))),
+        );
+    }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
         let accent = ColorSpec::role(Color::Accent);
         let brand = GnomeHig::spec_css(accent, dark);

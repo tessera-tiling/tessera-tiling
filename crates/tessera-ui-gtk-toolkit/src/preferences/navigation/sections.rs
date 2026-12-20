@@ -159,10 +159,11 @@ pub(super) fn nav_row_content(section: SectionId, localizer: &Localizer) -> gtk4
     text.set_hexpand(true);
     text.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     row_box.append(&text);
-    // The count pill of the row, hidden until `NavigationShell::set_badges` gives it a text. The
-    // class is the tag pill the peers draw for `Look::Tag(TagTone::Brand)`.
+    // The count pill of the row, hidden until `NavigationShell::set_badges` gives it a text and
+    // the class of its level. The title expands, so the pill ends the row.
     let badge = gtk4::Label::new(None);
-    badge.add_css_class("tessera-pill-brand");
+    // The selected row inks its name, not the badge, which keeps the colour of its level.
+    badge.add_css_class("tessera-nav-badge");
     badge.set_visible(false);
     row_box.append(&badge);
     row_box
