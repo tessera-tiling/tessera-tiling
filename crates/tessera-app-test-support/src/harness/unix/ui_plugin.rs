@@ -96,12 +96,15 @@ fn install(target_tmpdir: &str, package: &str, library_name: &str) -> PathBuf {
         .and_then(|name| name.to_str())
         .expect("profile name");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    // The baked manifest directory is missing in a relocated replay; the staged copy
+    // beside the replayed target has the sources the nested build needs.
+    let manifest = manifest_dir(&target_dir, Path::new(env!("CARGO_MANIFEST_DIR")));
     let mut build = Command::new(cargo);
     build
         .args(["build", "--locked", "-p", package])
         .arg("--target-dir")
         .arg(target_dir)
-        .current_dir(env!("CARGO_MANIFEST_DIR"));
+        .current_dir(manifest);
     match profile {
         "debug" => {}
         "release" => {
@@ -136,6 +139,30 @@ fn install(target_tmpdir: &str, package: &str, library_name: &str) -> PathBuf {
     install_copy(&built, library_name, dir)
 }
 
+/// Workspace root for the nested plugin build.
+///
+/// The build host bakes `CARGO_MANIFEST_DIR` into the test binary, but a
+/// relocated Nextest archive replay extracts the target where that path no
+/// longer exists: without sources the nested build cannot even spawn, and
+/// the missing library is then misreported by the `built.exists()`
+/// assertion. Prefer the baked directory, then the workspace beside the
+/// target directory: the staged copy of a replay, else the target's own
+/// parent. Falls back to the baked directory so a truly missing workspace
+/// fails exactly as before.
+fn manifest_dir(target_dir: &Path, baked: &Path) -> PathBuf {
+    if baked.join("Cargo.toml").exists() {
+        return baked.to_path_buf();
+    }
+    if let Some(parent) = target_dir.parent() {
+        for candidate in [parent.to_path_buf(), parent.join("src")] {
+            if candidate.join("Cargo.toml").exists() {
+                return candidate;
+            }
+        }
+    }
+    baked.to_path_buf()
+}
+
 /// Target and profile directories derived from the running test binary for a
 /// relocated Nextest archive replay: the ancestor above the `deps` (or
 /// `build`) segment is the profile directory, whose parent is the target.
@@ -164,4 +191,50 @@ fn install_copy(built: &Path, name: &str, dir: PathBuf) -> PathBuf {
     std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     std::fs::rename(&staging, dir.join(name)).expect("install the plugin");
     dir
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn workspace_with_manifest(parent: &Path, name: &str) -> PathBuf {
+        let root = parent.join(name);
+        std::fs::create_dir_all(&root).expect("workspace dir");
+        std::fs::write(root.join("Cargo.toml"), "[workspace]").expect("manifest");
+        root
+    }
+
+    #[test]
+    fn manifest_dir_prefers_the_baked_directory() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let baked = workspace_with_manifest(tmp.path(), "ws");
+        let target = tmp.path().join("elsewhere").join("target");
+        assert_eq!(manifest_dir(&target, &baked), baked);
+    }
+
+    #[test]
+    fn manifest_dir_falls_back_to_the_target_parent() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = workspace_with_manifest(tmp.path(), "ws");
+        let target = root.join("target");
+        let baked = tmp.path().join("missing");
+        assert_eq!(manifest_dir(&target, &baked), root);
+    }
+
+    #[test]
+    fn manifest_dir_falls_back_to_the_staged_replay_copy() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let staged = workspace_with_manifest(&tmp.path().join("qt-1"), "src");
+        let target = tmp.path().join("qt-1").join("target");
+        let baked = tmp.path().join("missing");
+        assert_eq!(manifest_dir(&target, &baked), staged);
+    }
+
+    #[test]
+    fn manifest_dir_keeps_the_baked_directory_when_nothing_is_staged() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let target = tmp.path().join("qt-1").join("target");
+        let baked = tmp.path().join("missing");
+        assert_eq!(manifest_dir(&target, &baked), baked);
+    }
 }
