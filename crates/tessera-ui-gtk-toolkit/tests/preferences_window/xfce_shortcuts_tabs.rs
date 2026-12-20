@@ -2,7 +2,7 @@
 //! The Shortcuts page of the Xfce look against the prototype's Xfce page: the group tabs are one
 //! `.linked` block (glued tabs inside one border, the active one pressed grey) that wraps
 //! instead of widening the page, and a command row steps 52 px. Two commands on one chord list as
-//! the Conflicts tab, and the About "Issues" card puts "See in Shortcuts" under their count.
+//! the Conflicts tab, and the About "Issues" card puts "View in Shortcuts" under their count.
 
 use crate::support;
 
@@ -310,7 +310,7 @@ fn xfce_notices_card_puts_see_in_shortcuts_under_the_conflict_count() {
             assert!(
                 label_texts(see.upcast_ref())
                     .contains(&en_with("ui-button-debug-open-shortcuts", &[])),
-                "{width}: the action says See in Shortcuts"
+                "{width}: the action says View in Shortcuts"
             );
             let at = |w: &gtk4::Widget| w.compute_bounds(&page).expect("bounds");
             let (count, see) = (at(&count), at(see.upcast_ref()));

@@ -3,7 +3,7 @@
 //! Preferences copy, so an audit compares like with like.
 
 use rstest::rstest;
-use tessera_i18n::Localizer;
+use tessera_i18n::{FluentArgs, Localizer};
 
 #[rstest]
 #[case::about_description(
@@ -101,7 +101,7 @@ use tessera_i18n::Localizer;
 )]
 #[case::small_windows(
     "ui-tooltip-float-small-windows",
-    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width."
+    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width and height."
 )]
 #[case::open_in_workspace("ui-rules-area-title", "Open in workspace")]
 #[case::ui_style("ui-tooltip-ui-style", "The widget toolkit used in this window.")]
@@ -153,6 +153,24 @@ use tessera_i18n::Localizer;
 #[case::unsupported_title("ui-about-hidden-title", "What this system does not support")]
 #[case::monitors("ui-section-general-monitors", "Monitors")]
 #[case::arranged_windows("ui-debug-session-row-windows", "Arranged windows")]
+#[case::open_shortcuts("ui-button-debug-open-shortcuts", "View in Shortcuts")]
+#[case::hud_layout_hint(
+    "ui-tooltip-enables-layout-hud",
+    "Shows the name and diagram of the chosen layout."
+)]
+#[case::layouts_description(
+    "ui-header-desc-layouts",
+    "Your layout cycle and where each layout is used."
+)]
+#[case::shared_monitor_hint(
+    "ui-tooltip-independent-per-output",
+    "When off, all monitors share the same layout."
+)]
+#[case::mouse_description(
+    "ui-header-desc-mouse",
+    "Each option explains what happens. Gestures have keyboard equivalents."
+)]
+#[case::uniform_padding("ui-tooltip-padding", "Same value on all four sides.")]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
@@ -164,4 +182,18 @@ fn the_exception_line_reads_as_the_prototype_does() {
         &[("effect", "Keep floating".into())],
     );
     assert_eq!(text, "Currently, the exception is “Keep floating”.");
+}
+
+#[rstest]
+#[case::one(1, "With this choice, 1 exception now reads “Keep floating”.")]
+#[case::other(2, "With this choice, 2 exceptions now read “Keep floating”.")]
+fn the_exceptions_preview_reads_as_the_prototype_does(
+    #[case] count: usize,
+    #[case] expected: &str,
+) {
+    let mut args = FluentArgs::new();
+    args.set("count", count);
+    args.set("effect", "Keep floating");
+    let text = Localizer::with_locale("en").text_with("ui-rules-default-flips", &args);
+    assert_eq!(text, expected);
 }

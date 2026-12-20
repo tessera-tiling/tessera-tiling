@@ -304,7 +304,7 @@ ui-label-output = Output
 ui-label-independent-per-output = One layout per monitor
 ui-label-padding = Distance from screen edges
 ui-label-padding-slider = Distance from the screen edges (slider)
-ui-tooltip-padding = The same value on all four sides.
+ui-tooltip-padding = Same value on all four sides.
 ui-disabled-padding-uneven = The four sides have different values. Change them one by one with “{ ui-label-padding-sides }”.
 ui-label-padding-sides = Adjust each side
 ui-tooltip-padding-sides = To leave room for a bar or panel on one side only.
@@ -417,7 +417,7 @@ ui-tooltip-new-windows-to-main = New windows enter the main region of the layout
 ui-label-follow-space-thrown-windows = Follow to destination workspace
 ui-tooltip-follow-space-thrown-windows = When off, you stay where you are and the window moves on its own.
 ui-tooltip-follow-space-thrown-windows-on = On: you go along with the window to the destination area.
-ui-tooltip-independent-per-output = Off, every monitor uses the same layout.
+ui-tooltip-independent-per-output = When off, all monitors share the same layout.
 ui-tooltip-independent-per-output-on = On, each monitor has its own layout.
 ui-label-disable-padding-on-builtin-display = Remove padding on built-in display
 ui-tooltip-disable-padding-on-builtin-display = Keeps the spacing on external monitors.
@@ -438,7 +438,7 @@ ui-tooltip-ignore-menu-bar = Windows may appear under system panels and bars.
 ui-tooltip-ignore-taskbar = Windows may sit under the taskbar.
 ui-tooltip-ignore-menu-bar-macos = Can place windows under the menu bar and the Dock.
 ui-label-enables-layout-hud = When switching layouts
-ui-tooltip-enables-layout-hud = Shows the name and drawing of the chosen layout.
+ui-tooltip-enables-layout-hud = Shows the name and diagram of the chosen layout.
 ui-label-enables-layout-hud-on-space-change = When switching workspaces
 ui-tooltip-enables-layout-hud-on-space-change = Shows the name of the active workspace.
 ui-label-enables-window-count-hud = Include window count
@@ -514,7 +514,7 @@ error-ui-window-resize-interval = Enter a percentage between 1 and 100.
 # Floating preferences pane
 ui-label-floating-is-blacklist = Unmatched windows
 ui-label-float-small-windows = Float small windows
-ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → { ui-label-window-minimum-width }.
+ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → Minimum width and height.
 
 # Mouse preferences pane
 ui-label-mouse-follows-focus = Move pointer to focused window
@@ -694,9 +694,9 @@ ui-footer-autosave-notice = Valid changes are saved automatically
 
 
 # Context headers (descriptions)
-ui-header-desc-layouts = Your layout cycle and where each one is used.
+ui-header-desc-layouts = Your layout cycle and where each layout is used.
 ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key; recording happens inline.
-ui-header-desc-mouse = Each option says what happens. Every gesture has a keyboard equivalent.
+ui-header-desc-mouse = Each option explains what happens. Gestures have keyboard equivalents.
 
 # Where an adjustment ends up
 ui-destination-saved = Saved
@@ -809,7 +809,7 @@ ui-reset-layouts-done = Layouts restored. Rules and other preferences were kept.
 ui-debug-session-windows = Windows in this session: { $count }
 ui-debug-session-row-layout = Layout
 ui-debug-session-row-windows = Arranged windows
-ui-button-debug-open-shortcuts = See in Shortcuts
+ui-button-debug-open-shortcuts = View in Shortcuts
 ui-debug-conflicts-count = { $count ->
     [one] { $count } shortcut conflict
    *[other] { $count } shortcut conflicts
@@ -1560,8 +1560,8 @@ ui-rules-exceptions-today = Currently, the exception is “{ $effect }”.
 ui-rules-exceptions-description = Windows that behave opposite to the default below. Currently, the exception is “{ $effect }”.
 ui-rules-others-title = For all other windows
 ui-rules-default-flips = { $count ->
-        [one] With this choice, { $count } exception now says “{ $effect }”.
-       *[other] With this choice, { $count } exceptions now say “{ $effect }”.
+        [one] With this choice, { $count } exception now reads “{ $effect }”.
+       *[other] With this choice, { $count } exceptions now read “{ $effect }”.
     }
 ui-rule-editor-when = When
 ui-rule-editor-then = Then
