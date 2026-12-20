@@ -83,7 +83,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             // Client-side decorations may leave a translucent shadow at the outer corner.
             [
                 (2.0, f64::from(height) - 2.0),
-                (20.0, f64::from(height) / 2.0),
+                (12.0, f64::from(height) / 2.0),
             ]
             .into_iter()
             .find_map(|(right_inset, sample_y)| {

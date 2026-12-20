@@ -8,7 +8,8 @@ use std::fmt::Write as _;
 
 use objc2::msg_send;
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSColorSpace, NSImageView, NSTextField, NSView, NSWindow,
+    NSAppearance, NSAppearanceCustomization, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
+    NSColorSpace, NSImageView, NSTextField, NSView, NSWindow,
 };
 
 fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
@@ -30,7 +31,11 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     });
     let mut font = String::from("-");
     let mut text = String::new();
+    let mut foreground = "-".to_owned();
     if let Some(field) = view.downcast_ref::<NSTextField>() {
+        foreground = field
+            .textColor()
+            .map_or_else(|| "-".to_owned(), |color| rgba(&color));
         text = field.stringValue().to_string();
         if let Some(f) = field.font() {
             font = format!("{:.1}/{}", f.pointSize(), f.fontName());
@@ -52,7 +57,17 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     let background_color = view
         .layer()
         .and_then(|layer| layer.backgroundColor())
-        .and_then(|color| NSColor::colorWithCGColor(&color));
+        .and_then(|color| NSColor::colorWithCGColor(&color))
+        .or_else(|| {
+            view.downcast_ref::<NSBox>()
+                .filter(|surface| surface.boxType() == NSBoxType::Custom && !surface.isTransparent())
+                .map(NSBox::fillColor)
+        })
+        .or_else(|| {
+            (depth == 0)
+                .then(|| view.window().map(|window| window.backgroundColor()))
+                .flatten()
+        });
     let fill = fill_column(
         is_bordered,
         bezel_style,
@@ -61,7 +76,7 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     );
     let _ = writeln!(
         out,
-        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}\t{icon_loaded}\t-\t{fill}",
+        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}\t{icon_loaded}\t{foreground}\t{fill}",
         r.origin.x,
         y,
         r.size.width,
@@ -137,11 +152,22 @@ pub fn write_window(
     path: &std::path::Path,
 ) -> Result<(), String> {
     let mut out = String::new();
+    #[allow(deprecated)]
+    let previous = NSAppearance::currentAppearance();
+    // SAFETY: The preview runs on the AppKit main thread and restores its drawing appearance.
+    #[allow(deprecated)]
+    unsafe {
+        NSAppearance::setCurrentAppearance(Some(&root.effectiveAppearance()));
+    }
     walk(root, root, 0, &mut out);
     for accessory in window.titlebarAccessoryViewControllers() {
         let view = accessory.view();
         view.layoutSubtreeIfNeeded();
         walk(&view, root, 1, &mut out);
+    }
+    #[allow(deprecated)]
+    unsafe {
+        NSAppearance::setCurrentAppearance(previous.as_deref());
     }
     std::fs::write(path, out).map_err(|e| e.to_string())
 }
