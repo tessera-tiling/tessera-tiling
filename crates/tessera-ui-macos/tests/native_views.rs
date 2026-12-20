@@ -389,6 +389,10 @@ mod sidebar_selected_line;
 mod sidebar_selection_fits;
 
 #[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_nav_badge.rs"]
+mod sidebar_nav_badge;
+
+#[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_single_line.rs"]
 mod sidebar_single_line;
 
@@ -559,6 +563,7 @@ fn main() -> std::process::ExitCode {
             ("shell_from_core_tree", shell_from_core_tree::run),
             ("shortcut_chip_ax", shortcut_chip_ax::run),
             ("sidebar_language_switch", sidebar_language_switch::run),
+            ("sidebar_nav_badge", sidebar_nav_badge::run),
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
             ("sidebar_selected_line", sidebar_selected_line::run),
             ("sidebar_selection_fits", sidebar_selection_fits::run),
