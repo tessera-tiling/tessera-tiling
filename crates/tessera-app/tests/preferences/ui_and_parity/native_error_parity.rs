@@ -66,7 +66,11 @@ const PARAMETERIZED_APP_IDS: &[tessera_i18n::Message] = &[
 ];
 
 fn run_tessera(arguments: &[&str], locale: &str, temp_dir: &Path) -> Output {
-    let mut cmd = isolated_command(env!("CARGO_BIN_EXE_tessera"), locale, temp_dir);
+    let mut cmd = isolated_command(
+        tessera_app_test_support::harness::cli::cli_test_binary(),
+        locale,
+        temp_dir,
+    );
     cmd.args(arguments);
     cmd.output().expect("launch tessera binary")
 }
