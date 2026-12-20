@@ -809,7 +809,7 @@ ui-reset-layouts-done = Layouts restored. Rules and other preferences were kept.
 ui-debug-session-windows = Windows in this session: { $count }
 ui-debug-session-row-layout = Layout
 ui-debug-session-row-windows = Arranged windows
-ui-button-debug-open-shortcuts = See in Shortcuts
+ui-button-debug-open-shortcuts = View in Shortcuts
 ui-debug-conflicts-count = { $count ->
     [one] { $count } shortcut conflict
    *[other] { $count } shortcut conflicts

@@ -153,6 +153,7 @@ use tessera_i18n::Localizer;
 #[case::unsupported_title("ui-about-hidden-title", "What this system does not support")]
 #[case::monitors("ui-section-general-monitors", "Monitors")]
 #[case::arranged_windows("ui-debug-session-row-windows", "Arranged windows")]
+#[case::open_shortcuts("ui-button-debug-open-shortcuts", "View in Shortcuts")]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
