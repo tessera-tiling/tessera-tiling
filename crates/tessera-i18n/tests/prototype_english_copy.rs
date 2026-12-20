@@ -166,6 +166,10 @@ use tessera_i18n::Localizer;
     "ui-tooltip-independent-per-output",
     "When off, all monitors share the same layout."
 )]
+#[case::mouse_description(
+    "ui-header-desc-mouse",
+    "Each option explains what happens. Gestures have keyboard equivalents."
+)]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
