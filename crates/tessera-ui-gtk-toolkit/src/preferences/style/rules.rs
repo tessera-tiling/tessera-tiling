@@ -453,3 +453,33 @@ mod drop_shadow_format {
         );
     }
 }
+#[cfg(test)]
+mod xfce_theme_tokens {
+    use super::xfce_rules;
+
+    /// The XFCE sheet follows the active GTK theme: the generated CSS resolves
+    /// themed surfaces from symbolic tokens, never from frozen Greybird hexes.
+    #[test]
+    fn xfce_rules_use_theme_tokens_not_greybird_hex() {
+        let css = xfce_rules();
+        for token in [
+            "@theme_bg_color",
+            "@theme_fg_color",
+            "@theme_base_color",
+            "@theme_selected_bg_color",
+            "@borders",
+        ] {
+            assert!(css.contains(token), "missing GTK theme token {token}");
+        }
+        let lower = css.to_lowercase();
+        for hex in [
+            "#cecece", "#3b3e3f", "#dae0e6", "#222222", "#fcfcfc", "#2d2e30", "#b1b7bd", "#b8bdc1",
+            "#5f5f5f", "#3c3c3c", "#eeeeec",
+        ] {
+            assert!(
+                !lower.contains(hex),
+                "frozen Greybird hex {hex} in generated CSS"
+            );
+        }
+    }
+}
