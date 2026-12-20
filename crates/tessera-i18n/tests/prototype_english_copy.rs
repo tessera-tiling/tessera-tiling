@@ -3,7 +3,7 @@
 //! Preferences copy, so an audit compares like with like.
 
 use rstest::rstest;
-use tessera_i18n::Localizer;
+use tessera_i18n::{FluentArgs, Localizer};
 
 #[rstest]
 #[case::about_description(
@@ -181,4 +181,18 @@ fn the_exception_line_reads_as_the_prototype_does() {
         &[("effect", "Keep floating".into())],
     );
     assert_eq!(text, "Currently, the exception is “Keep floating”.");
+}
+
+#[rstest]
+#[case::one(1, "With this choice, 1 exception now reads “Keep floating”.")]
+#[case::other(2, "With this choice, 2 exceptions now read “Keep floating”.")]
+fn the_exceptions_preview_reads_as_the_prototype_does(
+    #[case] count: usize,
+    #[case] expected: &str,
+) {
+    let mut args = FluentArgs::new();
+    args.set("count", count);
+    args.set("effect", "Keep floating");
+    let text = Localizer::with_locale("en").text_with("ui-rules-default-flips", &args);
+    assert_eq!(text, expected);
 }

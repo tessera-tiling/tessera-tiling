@@ -1560,8 +1560,8 @@ ui-rules-exceptions-today = Currently, the exception is “{ $effect }”.
 ui-rules-exceptions-description = Windows that behave opposite to the default below. Currently, the exception is “{ $effect }”.
 ui-rules-others-title = For all other windows
 ui-rules-default-flips = { $count ->
-        [one] With this choice, { $count } exception now says “{ $effect }”.
-       *[other] With this choice, { $count } exceptions now say “{ $effect }”.
+        [one] With this choice, { $count } exception now reads “{ $effect }”.
+       *[other] With this choice, { $count } exceptions now read “{ $effect }”.
     }
 ui-rule-editor-when = When
 ui-rule-editor-then = Then
