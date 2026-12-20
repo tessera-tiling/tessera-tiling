@@ -453,6 +453,8 @@ struct Entry {
     description: String,
     /// The count a row carries at its end ("1" conflict); empty for none.
     badge: String,
+    /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
+    badge_look: String,
 }
 
 pub struct SectionsModelRust {

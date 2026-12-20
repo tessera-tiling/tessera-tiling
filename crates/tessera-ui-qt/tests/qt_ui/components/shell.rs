@@ -70,6 +70,59 @@ fn toast_colors(open: &OpenWindow) -> ToastColors {
     }
 }
 
+/// The badge is the core's `.nav-badge`: a borderless pill filled with its warning ink at the
+/// core's share, padded as the core says, at the end of its row.
+fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
+    let values = open.app().drawn().nav_badge;
+    let (badge, fill) = (
+        format!("section-{index}-badge"),
+        format!("section-{index}-badge-fill"),
+    );
+    assert_eq!(open.number(&fill, "radius"), f64::from(values.pill.radius));
+    assert_eq!(
+        open.number(&fill, "border.width"),
+        f64::from(values.pill.border_width)
+    );
+    assert_eq!(
+        open.number(&badge, "leftPadding"),
+        f64::from(values.pill.padding_inline)
+    );
+    assert_eq!(
+        open.number(&badge, "rightPadding"),
+        f64::from(values.pill.padding_inline)
+    );
+    assert_eq!(
+        open.number(&badge, "topPadding"),
+        f64::from(values.pill.padding_block)
+    );
+    assert_eq!(
+        open.number(&badge, "bottomPadding"),
+        f64::from(values.pill.padding_block)
+    );
+    // Qt writes a translucent colour as #AARRGGBB: the ink's own RGB at the core's alpha.
+    let ink = open.text(&badge, "color");
+    let filled = open.text(&fill, "color");
+    let warning = values.fill(tessera_ui::toolkit::component::Level::Warning);
+    assert_eq!(&filled[3..], &ink[1..], "the fill is the badge's ink");
+    let alpha = u8::from_str_radix(&filled[1..3], 16).unwrap();
+    let expected = (f64::from(warning.alpha) * 255.0 / 100.0).round();
+    assert!(
+        (f64::from(alpha) - expected).abs() <= 1.0,
+        "fill alpha {alpha}, core {expected}"
+    );
+    assert_ne!(
+        ink,
+        open.text(&format!("section-{index}-row"), "border.color"),
+        "the badge is drawn in the warning ink, not the accent"
+    );
+    let end = open.number(&badge, "x") + open.number(&badge, "width");
+    let row = open.number(&format!("section-{index}-content"), "width");
+    assert!(
+        (end - row).abs() < 1.0,
+        "the badge ends at {end}, the row at {row}"
+    );
+}
+
 crate::support::qt_tests! {
     fn the_window_loads_from_its_qrc_url_with_the_catalog_title() {
         let open = OpenWindow::open();
@@ -433,6 +486,7 @@ crate::support::qt_tests! {
             assert_eq!(open.text(&badge, "visible"), shown.to_string(), "{section:?}");
             if shown {
                 assert_eq!(open.text(&badge, "text"), "1");
+                assert_badge_is_the_core_pill(&open, index);
             }
         }
     }
