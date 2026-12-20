@@ -23,7 +23,7 @@ use tessera_ui::toolkit::component::{
     GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, SizeRule, Span, TranslationTable, Weight,
@@ -307,7 +307,10 @@ impl Painter<'_, '_> {
             | NodeKind::Color => self.row(node),
             NodeKind::Info if node.look == Look::Keycap => self.keycap(node),
             NodeKind::Note | NodeKind::Info | NodeKind::Chip
-                if matches!(node.look, Look::Tag(_) | Look::Here | Look::Effect) =>
+                if matches!(
+                    node.look,
+                    Look::Tag(_) | Look::Here | Look::Effect | Look::NavBadge(_)
+                ) =>
             {
                 self.tag(node)
             }
