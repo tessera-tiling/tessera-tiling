@@ -52,6 +52,7 @@ mod window;
 /// closes.
 pub type EscapeHook = Rc<dyn Fn() -> Escape>;
 
+pub(crate) use chip::nav_badge;
 pub(crate) use controls::user_accent_color;
 pub use controls::{accent_color, system_accent_rgb};
 pub use factory::AppKitFactory;
