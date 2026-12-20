@@ -158,6 +158,10 @@ use tessera_i18n::Localizer;
     "ui-tooltip-enables-layout-hud",
     "Shows the name and diagram of the chosen layout."
 )]
+#[case::layouts_description(
+    "ui-header-desc-layouts",
+    "Your layout cycle and where each layout is used."
+)]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }

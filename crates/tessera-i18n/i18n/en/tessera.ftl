@@ -694,7 +694,7 @@ ui-footer-autosave-notice = Valid changes are saved automatically
 
 
 # Context headers (descriptions)
-ui-header-desc-layouts = Your layout cycle and where each one is used.
+ui-header-desc-layouts = Your layout cycle and where each layout is used.
 ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key; recording happens inline.
 ui-header-desc-mouse = Each option says what happens. Every gesture has a keyboard equivalent.
 
