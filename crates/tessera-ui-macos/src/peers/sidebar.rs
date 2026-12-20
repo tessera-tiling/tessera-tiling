@@ -210,7 +210,7 @@ impl AppKitFactory {
         kind: NodeKind,
         symbol: Option<&'static str>,
     ) -> AppKitPeer {
-        let cell = widgets::sidebar_cell(self.mtm, "", symbol, None);
+        let cell = widgets::sidebar_cell(self.mtm, "", symbol, None, None);
         self.realize_nav_cell(node, kind, cell)
     }
 

@@ -95,7 +95,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {plain_rows}:selected {{ background-color: {active}; color: {ink}; font-weight: {WEIGHT_SEMIBOLD}; \
  box-shadow: none; }}
 {plain_rows}:selected image {{ color: {muted}; }}
-{plain_rows}:selected label {{ color: {ink}; }}
+{plain_rows}:selected label:not(.tessera-nav-badge) {{ color: {ink}; }}
 {scope}.tessera-group-title {{ color: {muted}; font-size: {TEXT_GROUP_TITLE}; \
  font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
 {scope}.tessera-kbd {{ color: {muted}; border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \

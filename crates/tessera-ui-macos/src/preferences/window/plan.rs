@@ -15,7 +15,7 @@ use tessera_ui::preferences::pages::nav::{list_id, selector_id};
 use tessera_ui::preferences::pages::shell::section_badges;
 use tessera_ui::preferences::pages::shell::{NavBadge, ShellOptions, shell_with};
 use tessera_ui::preferences::pages::shell_state::ShellState;
-use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Symbol, Tree};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Symbol, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
 use tessera_ui::view_model::{PreferencesDraft, PreferencesPage};
@@ -141,23 +141,26 @@ impl Listing {
                 (NodeKind::Info, _, Some(title)) => rows.push(SidebarRow::Group(title)),
                 (NodeKind::Separator, _, _) => rows.push(SidebarRow::Separator),
                 (NodeKind::NavItem, Some(symbol @ Symbol::Section(section)), Some(title)) => {
-                    let badge = node
-                        .children
-                        .iter()
-                        .find(|child| child.kind == NodeKind::Info)
-                        .and_then(|child| child.text.as_ref())
-                        .map(|text| text.resolve(localizer));
+                    let badge = node.children.iter().find_map(|child| match child.look {
+                        Look::NavBadge(level) if child.kind == NodeKind::Info => child
+                            .text
+                            .as_ref()
+                            .map(|text| (text.resolve(localizer), level)),
+                        _ => None,
+                    });
+                    // The pill is a decoration: the row's name carries its count, as the
+                    // shared tree words it, or the badge's own text after the title.
                     let accessible = node
                         .accessible_name
                         .as_ref()
-                        .map(|text| text.resolve(localizer));
-                    // The row names the badge it carries, as the shared tree words it.
-                    let shown = badge
-                        .clone()
-                        .map(|badge| format!("{title} \u{2014} {badge}"))
-                        .unwrap_or_else(|| title.clone());
+                        .map(|text| text.resolve(localizer))
+                        .or_else(|| {
+                            badge
+                                .as_ref()
+                                .map(|(badge, _)| format!("{title} \u{2014} {badge}"))
+                        });
                     rows.push(SidebarRow::Page {
-                        title: shown,
+                        title: title.clone(),
                         symbol: nav_symbol(symbol).unwrap_or("gearshape"),
                         page: sections.len(),
                         badge,
