@@ -8,7 +8,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn tessera_cmd(temp_home: &std::path::Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("tessera"));
+    let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     cmd.env("HOME", temp_home)
         .env("XDG_CONFIG_HOME", temp_home.join("config"))
         .env("XDG_DATA_HOME", temp_home.join("data"))
