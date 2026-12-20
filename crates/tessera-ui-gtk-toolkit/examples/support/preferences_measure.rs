@@ -16,19 +16,19 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
     let snapshot = gtk4::Snapshot::new();
     gtk4::WidgetPaintable::new(Some(root)).snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().expect("the preview has a render node");
-    let texture = owner
+    let renderer = owner
         .native()
         .and_then(|native| native.renderer())
-        .expect("the preview has a renderer")
-        .render_texture(
-            &node,
-            Some(&gtk4::graphene::Rect::new(
-                0.0,
-                0.0,
-                width as f32,
-                height as f32,
-            )),
-        );
+        .expect("the preview has a renderer");
+    let texture = renderer.render_texture(
+        &node,
+        Some(&gtk4::graphene::Rect::new(
+            0.0,
+            0.0,
+            width as f32,
+            height as f32,
+        )),
+    );
     let (pixel_width, pixel_height) = (texture.width() as usize, texture.height() as usize);
     let (scale_x, scale_y) = (
         pixel_width as f64 / f64::from(width),
@@ -81,7 +81,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let css_name = widget.css_name();
         let (button_fill, button_radius) =
             if widget.is_mapped() && matches!(css_name.as_str(), "button" | "spinbutton") {
-                control_paint(&widget)
+                control_paint(&widget, &renderer)
             } else {
                 (None, None)
             };
@@ -150,7 +150,10 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
 
 /// Inspect GTK's own CSS render nodes for the control, including controls below the viewport.
 #[allow(deprecated)] // Snapshot CSS rendering takes the widget's live style context.
-fn control_paint(widget: &gtk4::Widget) -> (Option<[u8; 4]>, Option<f64>) {
+fn control_paint(
+    widget: &gtk4::Widget,
+    renderer: &gtk4::gsk::Renderer,
+) -> (Option<[u8; 4]>, Option<f64>) {
     let width = f64::from(widget.width());
     let height = f64::from(widget.height());
     if width <= 0.0 || height <= 0.0 {
@@ -162,13 +165,39 @@ fn control_paint(widget: &gtk4::Widget) -> (Option<[u8; 4]>, Option<f64>) {
     let frame = gtk4::Snapshot::new();
     frame.render_frame(&style, 0.0, 0.0, width, height);
 
-    let (mut fill, mut radius) = (None, None);
-    let mut nodes: Vec<_> = [background.to_node(), frame.to_node()]
+    let background = background.to_node();
+    let fill = match &background {
+        Some(node) => {
+            // Sample the style layer without glyphs, including theme gradients and images.
+            let viewport =
+                gtk4::graphene::Rect::new(width as f32 / 2.0, height as f32 / 2.0, 1.0, 1.0);
+            let pixel = renderer.render_texture(node, Some(&viewport));
+            let mut bytes = [0; 4];
+            pixel.download(&mut bytes, 4);
+            let alpha = u16::from(bytes[3]);
+            let channel = |value| {
+                if alpha == 0 {
+                    0
+                } else {
+                    ((u16::from(value) * 255 + alpha / 2) / alpha) as u8
+                }
+            };
+            Some([
+                channel(bytes[2]),
+                channel(bytes[1]),
+                channel(bytes[0]),
+                bytes[3],
+            ])
+        }
+        None => Some([0, 0, 0, 0]),
+    };
+    let mut radius = None;
+    let mut nodes: Vec<_> = [background, frame.to_node()]
         .into_iter()
         .flatten()
         .collect();
     while let Some(node) = nodes.pop() {
-        use gtk4::gsk::{BorderNode, ColorNode, ContainerNode, RenderNodeType, RoundedClipNode};
+        use gtk4::gsk::{BorderNode, ContainerNode, RenderNodeType, RoundedClipNode};
         match node.node_type() {
             RenderNodeType::ContainerNode => {
                 let container = node.downcast::<ContainerNode>().expect("container node");
@@ -188,15 +217,6 @@ fn control_paint(widget: &gtk4::Widget) -> (Option<[u8; 4]>, Option<f64>) {
             RenderNodeType::BorderNode => {
                 let border = node.downcast::<BorderNode>().expect("border node");
                 radius.get_or_insert_with(|| f64::from(border.outline().corner()[0].width()));
-            }
-            RenderNodeType::ColorNode if fill.is_none() => {
-                let color = node.downcast::<ColorNode>().expect("color node").color();
-                fill = Some([
-                    channel(color.red()),
-                    channel(color.green()),
-                    channel(color.blue()),
-                    channel(color.alpha()),
-                ]);
             }
             _ => {}
         }
