@@ -101,7 +101,7 @@ use tessera_i18n::{FluentArgs, Localizer};
 )]
 #[case::small_windows(
     "ui-tooltip-float-small-windows",
-    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width."
+    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width and height."
 )]
 #[case::open_in_workspace("ui-rules-area-title", "Open in workspace")]
 #[case::ui_style("ui-tooltip-ui-style", "The widget toolkit used in this window.")]

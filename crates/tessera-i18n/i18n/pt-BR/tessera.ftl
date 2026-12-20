@@ -510,7 +510,7 @@ error-ui-window-resize-interval = Digite uma porcentagem entre 1 e 100.
 # Painel de preferências de janelas flutuantes
 ui-label-floating-is-blacklist = Janelas sem regra
 ui-label-float-small-windows = Flutuar janelas pequenas
-ui-tooltip-float-small-windows = Vale para qualquer aplicativo. A largura e a altura precisam estar abaixo do valor. O mínimo para organizar fica em { ui-tab-layouts } → { ui-label-window-minimum-width }.
+ui-tooltip-float-small-windows = Vale para qualquer aplicativo. A largura e a altura precisam estar abaixo do valor. O mínimo para organizar fica em { ui-tab-layouts } → Largura e altura mínimas.
 # Painel de preferências de mouse
 ui-label-mouse-follows-focus = Mover o ponteiro para a janela ativada
 ui-tooltip-mouse-follows-focus = Ao trocar de janela pelo teclado, o ponteiro vai para o centro dela.

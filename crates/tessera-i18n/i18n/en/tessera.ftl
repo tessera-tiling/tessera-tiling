@@ -514,7 +514,7 @@ error-ui-window-resize-interval = Enter a percentage between 1 and 100.
 # Floating preferences pane
 ui-label-floating-is-blacklist = Unmatched windows
 ui-label-float-small-windows = Float small windows
-ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → { ui-label-window-minimum-width }.
+ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → Minimum width and height.
 
 # Mouse preferences pane
 ui-label-mouse-follows-focus = Move pointer to focused window
