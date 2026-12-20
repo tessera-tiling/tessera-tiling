@@ -261,7 +261,8 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         Look::Plain | Look::Checkbox | Look::CaptionedCheckbox | Look::AreaCard | Look::Keycap => {
             return None;
         }
-        Look::RowList
+        Look::NavBadge(_)
+        | Look::RowList
         | Look::WindowRow
         | Look::MonitorScope
         | Look::MonitorScopeHead

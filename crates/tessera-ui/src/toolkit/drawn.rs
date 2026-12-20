@@ -164,6 +164,8 @@ pub struct DrawnValues {
     pub sidebar_caption_percent: u32,
     /// The key cap of the navigation: the hint that focuses the search box (`.sidebar kbd`).
     pub sidebar_keycap: KeycapValues,
+    /// The pill at the end of a sidebar row ([`Look::NavBadge`], `.nav-badge`).
+    pub nav_badge: NavBadgeValues,
     /// Corner radius of a control, in logical pixels (`--r-ctl`): a field, a well and the
     /// verdict of the rules test.
     pub control_radius: u32,
