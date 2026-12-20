@@ -673,7 +673,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
             open_live(tessera_ui::preferences::pages::shell_state::OPENING_PAGE);
         assert!(
             common::uia::bring_to_foreground(window),
-            "the window comes to the foreground"
+            "the window comes to the foreground; the focus is on {}",
+            focus_report(window)
         );
         self.open = Some((adapter, window));
         wait_until(APPEAR, || self.focused_id().filter(|id| !id.is_empty())).unwrap_or_else(|| {
@@ -745,7 +746,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
         if let Some(window) = self.window() {
             assert!(
                 common::uia::bring_to_foreground(window),
-                "the window is in front for the key press"
+                "the window is in front for the key press; the focus is on {}",
+                focus_report(window)
             );
         }
         let event = |flags| INPUT {
