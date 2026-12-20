@@ -10,8 +10,7 @@ use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
 use tessera_ui_tables::gtk::{
-    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*,
-};
+    CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*, };
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
