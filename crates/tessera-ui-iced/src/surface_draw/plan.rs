@@ -55,6 +55,8 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else if matches!(backdrop(node), Some(Color::Selection)) {
             // A pill tinted with the selection fill reads in the ink laid over it.
             Some(Color::OnSelection)
+        } else if let tessera_ui::toolkit::component::Look::NavBadge(level) = node.look {
+            Some(tessera_ui::toolkit::drawn::NavBadgeValues::ink(level))
         } else {
             node.look.ink()
         },

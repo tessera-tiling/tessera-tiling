@@ -66,11 +66,12 @@ pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView>
     cell
 }
 
-/// A cell of the source list: the SF Symbol (pages only) and the name.
+/// A cell of the source list: the SF Symbol (pages only), the name and the badge (pages only).
 pub(crate) fn sidebar_cell(
     mtm: MainThreadMarker,
     title: &str,
     symbol: Option<&str>,
+    badge: Option<(&str, Level)>,
     accessible: Option<&str>,
 ) -> Retained<NSTableCellView> {
     let cell = NSTableCellView::new(mtm);
@@ -157,5 +158,20 @@ pub(crate) fn sidebar_cell(
         name.bottomAnchor()
             .constraintLessThanOrEqualToAnchor_constant(&cell.bottomAnchor(), -tight),
     ]);
+    if let Some((text, level)) = badge {
+        // `.nav-badge { margin-left: auto }`: the pill ends the row, the name gives way to it.
+        let pill =
+            crate::peers::nav_badge(mtm, &DrawnValues::for_design(Design::MacOs), level, text);
+        pill.setTranslatesAutoresizingMaskIntoConstraints(false);
+        cell.addSubview(&pill);
+        activate(&[
+            pill.trailingAnchor()
+                .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
+            pill.centerYAnchor()
+                .constraintEqualToAnchor(&cell.centerYAnchor()),
+            name.trailingAnchor()
+                .constraintLessThanOrEqualToAnchor_constant(&pill.leadingAnchor(), -tight),
+        ]);
+    }
     cell
 }

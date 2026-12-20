@@ -287,6 +287,10 @@ impl NavigationShell {
                 Some(badge) => {
                     let text = badge.text.resolve(localizer);
                     pill.set_label(&text);
+                    for class in crate::peers::factory::nav_badge_classes() {
+                        pill.remove_css_class(class);
+                    }
+                    pill.add_css_class(crate::peers::factory::nav_badge_class(badge.level));
                     // The count is read with the name of the row.
                     row.update_property(&[gtk4::accessible::Property::Description(&text)]);
                     pill.set_visible(true);
