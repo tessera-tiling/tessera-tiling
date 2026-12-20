@@ -433,7 +433,8 @@ fn a_backend_operation_failure_takes_its_id_from_the_error_code() {
 
 /// The compiled `tessera` binary with no display of any kind and the given `TESSERA_LANG`.
 fn headless(arguments: &[&str], locale: &str) -> std::process::Command {
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut command =
+        std::process::Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     command
         .args(arguments)
         .env("TESSERA_LANG", locale)
