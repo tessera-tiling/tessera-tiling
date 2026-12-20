@@ -404,6 +404,9 @@ pub(crate) mod imp {
             }
         }
         render_png(&shown, shot_width, shot_height, &out);
+        if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            driver::prepare_interaction(shown.upcast_ref(), &localizer, interaction);
+        }
         if let Some(path) = cfg.measure() {
             super::preferences_measure::dump(shown.upcast_ref(), &path);
             // The dump writer lives in the GTK toolkit crate, which this change may not edit, so

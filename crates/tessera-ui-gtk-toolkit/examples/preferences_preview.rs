@@ -462,6 +462,13 @@ pub(crate) mod imp {
             }
             _ => window.clone().upcast(),
         };
+        if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            driver::prepare_interaction(
+                shown.upcast_ref(),
+                &Localizer::with_locale(&lang),
+                interaction,
+            );
+        }
         if let Some(path) = cfg.measure() {
             measure::dump(shown.upcast_ref(), std::path::Path::new(&path));
         }

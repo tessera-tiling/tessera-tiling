@@ -126,8 +126,9 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
             })
             .flatten();
+        let state = widget.state_flags();
         entries.push(format!(
-            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"scroll\":{}}}",
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"icon\":{},\"scroll\":{}}}",
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
@@ -140,6 +141,8 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             radius.map_or("null".to_owned(), |px| format!("{px:.2}")),
             parent.map_or("null".to_owned(), |index| index.to_string()),
             widget.is_mapped(),
+            state.contains(gtk4::StateFlags::PRELIGHT),
+            state.contains(gtk4::StateFlags::ACTIVE),
             icon.unwrap_or_else(|| "null".to_owned()),
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
         ));
