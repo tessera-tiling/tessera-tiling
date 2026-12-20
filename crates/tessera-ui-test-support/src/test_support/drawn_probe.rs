@@ -6,9 +6,9 @@ use crate::hud::HudCard;
 use crate::preferences::diagram::LineEnds;
 use crate::toolkit::drawn::{
     AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
-    LookBox, MenuValues, NoticeValues, Padding, PictureValues, PreviewValues, RulesValues,
-    ScreenValues, SidebarItemValues, SidebarSelectionValues, ThumbnailValues, TitleBarValues,
-    ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
+    RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, ThumbnailValues,
+    TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
@@ -183,6 +183,11 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         border_bottom_width: 661,
         caption_width: 662,
         caption_height: 663,
+    },
+    nav_badge: NavBadgeValues {
+        pill: probe_tag(9790),
+        fill_alpha_percent: 197,
+        info_fill_alpha_percent: 198,
     },
     sidebar_keycap: KeycapValues {
         shape: probe_small(771),

@@ -58,6 +58,7 @@ roles! {
         Panel => "panel",
         Description => "description",
         Badge => "badge",
+        BadgeLook => "badgeLook",
     }
 }
 

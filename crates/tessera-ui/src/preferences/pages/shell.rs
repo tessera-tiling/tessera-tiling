@@ -117,11 +117,11 @@ pub fn shell(offered: impl Fn(SectionId) -> bool, shown: SectionId, tiling: Opti
     shell_with(offered, shown, tiling, &ShellOptions::default())
 }
 
-/// A count or status badge rendered as a [`Look::Tag`] on a sidebar [`NodeKind::NavItem`].
+/// A count or status badge rendered as a [`Look::NavBadge`] on a sidebar [`NodeKind::NavItem`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NavBadge {
     pub text: TextRef,
-    pub tone: TagTone,
+    pub level: Level,
 }
 
 /// The sidebar shows the shared shortcut conflict count. No section carries a Pro marker: the
@@ -134,7 +134,7 @@ pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge>
             SectionId::Shortcuts,
             NavBadge {
                 text: TextRef::verbatim(conflicts.to_string()),
-                tone: TagTone::Brand,
+                level: Level::Warning,
             },
         );
     }
@@ -164,9 +164,9 @@ pub struct ShellOptions<'a> {
     pub unreadable: bool,
     /// The Settings pane the unreadable-windows hint names.
     pub permission_pane: super::permission::PermissionPane,
-    /// Optional per-section badges rendered as [`Look::Tag`] on sidebar [`NodeKind::NavItem`]s.
+    /// Optional per-section badges rendered as [`Look::NavBadge`] on sidebar [`NodeKind::NavItem`]s.
     pub badges: BTreeMap<SectionId, NavBadge>,
-    /// Optional badge rendered as [`Look::Tag`] on the sidebar permission [`NodeKind::NavItem`].
+    /// Optional badge rendered as [`Look::NavBadge`] on the sidebar permission [`NodeKind::NavItem`].
     pub permission_badge: Option<NavBadge>,
     /// Where the header title sits, in both forms.
     pub title_align: Align,
@@ -339,7 +339,7 @@ pub fn shell_with(
 
     let badge_node = |row_id: &NodeId, badge: &NavBadge| {
         TreeNode::new(row_id.child("badge"), NodeKind::Info)
-            .with_look(Look::Tag(badge.tone))
+            .with_look(Look::NavBadge(badge.level))
             .with_text(badge.text.clone())
     };
     let item = |section: SectionId| {

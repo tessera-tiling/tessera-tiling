@@ -129,10 +129,12 @@ impl PreferencesWindow {
             });
             let row = match badge {
                 None => row.content(entry.label.clone()),
+                // The badge stands at the right end of the row (`margin-left: auto`).
                 Some(badge) => row.content(
-                    StackPanel::new()
-                        .orientation(Orientation::Horizontal)
-                        .spacing(8.0)
+                    Grid::new()
+                        .columns([GridLength::STAR, GridLength::Auto])
+                        .column_spacing(8.0)
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
                             KeyedView::new(
                                 "label",
@@ -143,6 +145,7 @@ impl PreferencesWindow {
                             KeyedView::new(
                                 "badge",
                                 Border::new()
+                                    .grid_column(1)
                                     .vertical_alignment(VerticalAlignment::Center)
                                     .content(render(badge, &localizer, context, compact)),
                             ),

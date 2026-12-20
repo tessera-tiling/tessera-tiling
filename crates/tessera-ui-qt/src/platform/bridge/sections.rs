@@ -5,6 +5,16 @@ use super::*;
 use crate::preferences::shell;
 use cxx_qt::CxxQtType;
 
+/// The pill a badge of `level` is drawn in, as the JSON `Sidebar.qml` reads; empty for none.
+fn badge_look(
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    level: Option<tessera_ui::toolkit::component::Level>,
+) -> String {
+    level.map_or_else(String::new, |level| {
+        crate::peers::json::nav_badge_json(drawn, level).to_string()
+    })
+}
+
 impl qobject::SectionsModel {
     pub fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
         let Some(entry) = usize::try_from(index.row())
@@ -27,6 +37,7 @@ impl qobject::SectionsModel {
             SectionRole::Panel => variant(&entry.panel),
             SectionRole::Description => variant(&entry.description),
             SectionRole::Badge => variant(&entry.badge),
+            SectionRole::BadgeLook => variant(&entry.badge_look),
         }
     }
 
@@ -42,6 +53,7 @@ impl qobject::SectionsModel {
         let entries = app()
             .map(|app| {
                 let words = app.localizer();
+                let drawn = app.drawn();
                 shell::nav(&app.model(), &words)
                     .into_iter()
                     .enumerate()
@@ -56,6 +68,7 @@ impl qobject::SectionsModel {
                         panel: crate::preferences::navigation::panel_role(page.section).to_owned(),
                         description: String::new(),
                         badge: page.badge,
+                        badge_look: badge_look(&drawn, page.badge_level),
                     })
                     .collect()
             })
@@ -70,9 +83,12 @@ impl qobject::SectionsModel {
         if self.rust().search_has_query {
             return;
         }
-        let fresh = app()
-            .map(|app| shell::nav(&app.model(), &app.localizer()))
-            .unwrap_or_default();
+        let Some((fresh, drawn)) =
+            app().map(|app| (shell::nav(&app.model(), &app.localizer()), app.drawn()))
+        else {
+            self.as_mut().load();
+            return;
+        };
         if fresh.len() != self.rust().entries.len() {
             self.as_mut().load();
             return;
@@ -81,6 +97,7 @@ impl qobject::SectionsModel {
             let mut model = self.as_mut().rust_mut();
             for (entry, page) in model.entries.iter_mut().zip(fresh.iter()) {
                 entry.badge.clone_from(&page.badge);
+                entry.badge_look = badge_look(&drawn, page.badge_level);
                 entry.choice.clone_from(&page.choice);
             }
         }
@@ -146,6 +163,7 @@ impl qobject::SectionsModel {
                                     })
                                     .to_owned(),
                                 badge: String::new(),
+                                badge_look: String::new(),
                             }
                         })
                         .collect()

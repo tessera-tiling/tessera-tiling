@@ -12,8 +12,8 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSString};
-use tessera_ui::toolkit::component::NodeKind;
-use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues, TagValues};
+use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues, SchemeValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{ColorSpec, Text, Tint};
@@ -310,6 +310,35 @@ pub(super) struct PillLook<'a> {
     pub(super) ink: Retained<NSColor>,
     /// The text role: the body, or the monospaced one of code.
     pub(super) role: Text,
+}
+
+/// How the badge at the end of a sidebar row is drawn (`.nav-badge`): filled with the colour of
+/// its level at the share the core declares, no outline, its text in that colour.
+pub(super) fn nav_badge_look(drawn: &DrawnValues, level: Level, role: Text) -> PillLook<'_> {
+    let badge = &drawn.nav_badge;
+    let ink = super::helpers::spec_color(ColorSpec::role(NavBadgeValues::ink(level)));
+    PillLook {
+        values: &badge.pill,
+        fill: Some(super::helpers::spec_color(badge.fill(level))),
+        outline: ink.clone(),
+        ink,
+        role,
+    }
+}
+
+/// The badge at the end of a sidebar row, showing `text`. A decoration: the row's accessible
+/// name carries the count.
+pub(crate) fn nav_badge(
+    mtm: MainThreadMarker,
+    drawn: &DrawnValues,
+    level: Level,
+    text: &str,
+) -> Retained<NSStackView> {
+    let (stack, label) = pill(mtm, &nav_badge_look(drawn, level, Text::Body));
+    label.setStringValue(&NSString::from_str(text));
+    label.setAccessibilityElement(false);
+    stack.setAccessibilityElement(false);
+    stack
 }
 
 /// A pill around one line of text: a stack padded by the drawn values, over a surface of their

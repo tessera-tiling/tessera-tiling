@@ -414,6 +414,7 @@ Rectangle {
             }
 
             contentItem: RowLayout {
+                objectName: "section-" + item.index + "-content"
                 spacing: Translation.spacingTight
 
                 Kirigami.Icon {
@@ -454,11 +455,37 @@ Rectangle {
                     }
                 }
 
-                // The badge the core declares for the row (shortcut collisions), in the brand tone.
-                Pill {
+                // The badge the core declares for the row (shortcut collisions): a filled pill
+                // at the row's end, its shape, text and level colour the core's (`.nav-badge`).
+                QQC2.Label {
+                    id: badge
+
+                    readonly property var look: item.model.badgeLook !== "" ? JSON.parse(item.model.badgeLook) : null
+                    readonly property color ink: !look ? Ui.accentColor
+                        : look.ink === "warning" ? Translation.colorWarning
+                        : look.ink === "danger" ? Translation.colorDanger
+                        : look.ink === "success" ? Translation.colorSuccess
+                        : Translation.colorAccent
+
                     objectName: "section-" + item.index + "-badge"
-                    visible: item.model.badge !== ""
+                    visible: item.model.badge !== "" && look !== null
                     text: item.model.badge
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                    topPadding: look ? look.paddingBlock : 0
+                    bottomPadding: look ? look.paddingBlock : 0
+                    leftPadding: look ? look.paddingInline : 0
+                    rightPadding: look ? look.paddingInline : 0
+                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * (look ? look.textPercent : 100) / 100
+                    font.weight: look ? look.weight : Font.Normal
+                    color: ink
+                    background: Rectangle {
+                        objectName: "section-" + item.index + "-badge-fill"
+                        // Qt caps the radius at half the height: the core's 99 draws a full pill.
+                        radius: badge.look ? badge.look.radius : 0
+                        color: Qt.alpha(badge.ink, badge.look ? badge.look.fillAlphaPercent / 100 : 0)
+                        border.width: badge.look ? badge.look.borderWidth : 0
+                        border.color: badge.ink
+                    }
                 }
             }
 
