@@ -60,16 +60,17 @@ mod qobject {
         /// closes. Always `true`: the window closes itself.
         #[qinvokable]
         fn escape(self: Pin<&mut ShortcutsController>) -> bool;
-        /// A key press (`Qt::Key`, `Qt::KeyboardModifiers`) reached the recorder `id` while it
-        /// records. The answer is what the native recorder does next: `listen` (it keeps
-        /// recording), `stop` (it stops and keeps the focus) or `leave` (it stops and the focus
-        /// moves on).
+        /// A key press or release (`Qt::Key`, `Qt::KeyboardModifiers`, press flag) reached
+        /// the recorder `id` while it records. The answer is what the native recorder does
+        /// next: `listen` (it keeps recording), `stop` (it stops and keeps the focus) or
+        /// `leave` (it stops and the focus moves on).
         #[qinvokable]
         fn capture(
             self: Pin<&mut ShortcutsController>,
             id: &QString,
             key: i32,
             modifiers: i32,
+            pressed: bool,
         ) -> QString;
     }
 }
@@ -147,11 +148,17 @@ impl qobject::ShortcutsController {
         self.render();
     }
 
-    fn capture(mut self: Pin<&mut Self>, id: &QString, key: i32, modifiers: i32) -> QString {
+    fn capture(
+        mut self: Pin<&mut Self>,
+        id: &QString,
+        key: i32,
+        modifiers: i32,
+        pressed: bool,
+    ) -> QString {
         let event = QtKeyEvent {
             key_code: key,
             modifiers,
-            pressed: true,
+            pressed,
         };
         let transition = {
             let mut rust = self.as_mut().rust_mut();

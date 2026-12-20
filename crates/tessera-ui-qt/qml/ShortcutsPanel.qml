@@ -294,13 +294,13 @@ QQC2.ScrollView {
                                 helper = findHelper();
                                 keySequence = desiredSequence;
                             }
-                            // The press a recording hears means what the core's grammar says, not
-                            // KDE's: the shim hands each press here before KDE's own filter, and
-                            // KDE keeps only the drawing and the keyboard grab.
-                            function captureKey(key, modifiers) {
+                            // The press or release a recording hears means what the core's grammar
+                            // says, not KDE's: the shim hands each press and release here before
+                            // KDE's own filter, and KDE keeps only the drawing and the keyboard grab.
+                            function captureKey(key, modifiers, pressed) {
                                 if (!recording)
                                     return false;
-                                const next = shortcuts.capture(nodeId, key, modifiers);
+                                const next = shortcuts.capture(nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
                                 let button = null;

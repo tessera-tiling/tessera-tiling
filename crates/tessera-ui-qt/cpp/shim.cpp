@@ -204,8 +204,8 @@ void apply_language() {
     retranslate_if(true);
 }
 
-// Hands a key press to the nearest QML ancestor of the focused item that declares
-// `captureKey(key, modifiers)`, before any filter of the window sees it: KDE's
+// Hands a key press or release to the nearest QML ancestor of the focused item that declares
+// `captureKey(key, modifiers, pressed)`, before any filter of the window sees it: KDE's
 // `KeySequenceItem` reads keys in a filter on its window, and the meaning of a press while a
 // shortcut records is the core's grammar, not KDE's. The press goes on when the function
 // answers false.
@@ -215,7 +215,8 @@ public:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() != QEvent::KeyPress) {
+        const bool pressed = event->type() == QEvent::KeyPress;
+        if (!pressed && event->type() != QEvent::KeyRelease) {
             return false;
         }
         auto *window = qobject_cast<QQuickWindow *>(watched);
@@ -224,13 +225,14 @@ protected:
         }
         const auto *key = static_cast<QKeyEvent *>(event);
         for (QObject *object = window->activeFocusItem(); object; object = object->parent()) {
-            if (object->metaObject()->indexOfMethod("captureKey(QVariant,QVariant)") < 0) {
+            if (object->metaObject()->indexOfMethod("captureKey(QVariant,QVariant,QVariant)") < 0) {
                 continue;
             }
             QVariant taken;
             QMetaObject::invokeMethod(object, "captureKey", Q_RETURN_ARG(QVariant, taken),
                                       Q_ARG(QVariant, key->key()),
-                                      Q_ARG(QVariant, int(key->modifiers())));
+                                      Q_ARG(QVariant, int(key->modifiers())),
+                                      Q_ARG(QVariant, pressed));
             return taken.toBool();
         }
         return false;
