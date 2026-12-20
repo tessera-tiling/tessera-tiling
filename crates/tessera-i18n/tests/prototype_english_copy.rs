@@ -162,6 +162,10 @@ use tessera_i18n::Localizer;
     "ui-header-desc-layouts",
     "Your layout cycle and where each layout is used."
 )]
+#[case::shared_monitor_hint(
+    "ui-tooltip-independent-per-output",
+    "When off, all monitors share the same layout."
+)]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
