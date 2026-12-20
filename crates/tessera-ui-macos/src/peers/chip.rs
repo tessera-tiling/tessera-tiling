@@ -341,6 +341,76 @@ pub(crate) fn nav_badge(
     stack
 }
 
+/// The ivars of a pill's surface: the radius the core declares.
+struct PillSurfaceIvars {
+    radius: Cell<f64>,
+}
+
+// The surface of a pill: an `NSBox` that draws its fill, rounded as the core asks but never
+// wider than the box is high, for a radius wider than that leaves the box's rounded path empty
+// and the fill unpainted.
+define_class!(
+    // SAFETY: `NSBox` is subclassed on the main thread; the ivar is a plain number.
+    #[unsafe(super(NSBox))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraPillSurface"]
+    #[ivars = PillSurfaceIvars]
+    struct PillSurface;
+
+    impl PillSurface {
+        // The radius the core asks for is what the box is told; what it draws is what it can
+        // show, for a wider one leaves the rounded path empty.
+        #[unsafe(method(setCornerRadius:))]
+        fn set_corner_radius(&self, radius: f64) {
+            self.ivars().radius.set(radius);
+            self.round();
+        }
+
+        // The box is sized before it is drawn, so the rounding follows its size.
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: CGSize) {
+            // SAFETY: `NSView`'s own method, one argument.
+            unsafe { let _: () = msg_send![super(self), setFrameSize: size]; }
+            self.round();
+        }
+
+        // The size may change without the frame being set, so the rounding is set again.
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: `NSView`'s own method, no arguments.
+            unsafe { let _: () = msg_send![super(self), layout]; }
+            self.round();
+        }
+    }
+);
+
+impl PillSurface {
+    /// A box that rounds as the core asks, within what the box can show.
+    fn new(mtm: MainThreadMarker, radius: f64) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(PillSurfaceIvars {
+            radius: Cell::new(radius),
+        });
+        // SAFETY: `this` is a freshly allocated `NSBox` subclass.
+        let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
+        this
+    }
+
+    /// The rounding the box draws: the radius the core asks for, never wider than half the
+    /// box's height, for a wider one leaves the rounded path empty and the fill unpainted.
+    fn round(&self) {
+        let height = self.frame().size.height;
+        let fitted = self.ivars().radius.get().min(height / 2.0);
+        // SAFETY: `NSBox`'s own property getter, no arguments.
+        let drawn: f64 = unsafe { msg_send![super(self), cornerRadius] };
+        if drawn != fitted {
+            // SAFETY: `NSBox`'s own property setter, one argument.
+            unsafe {
+                let _: () = msg_send![super(self), setCornerRadius: fitted];
+            }
+        }
+    }
+}
+
 /// A pill around one line of text: a stack padded by the drawn values, over a surface of their
 /// radius and outline. Answers the stack, the view a parent arranges, and the label that
 /// shows the node's text.
@@ -360,7 +430,9 @@ pub(super) fn pill(
         bottom: block,
         right: inline,
     });
-    let surface = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
+    let surface = PillSurface::new(mtm, f64::from(values.radius));
+    // The box asks for the radius the core declares and draws what it can show of it.
+    let surface: Retained<NSBox> = Retained::into_super(surface);
     widgets::style_surface(
         &surface,
         look.fill.as_deref(),

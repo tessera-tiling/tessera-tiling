@@ -136,10 +136,18 @@ mod native {
         let pill = first_of::<NSStackView>(&cell).expect("the badge pill");
         let surface = first_of::<NSBox>(&pill).expect("the pill's surface");
         let text = crate::common::find_text(&pill, "1").expect("the badge shows the count");
-        assert_eq!(
-            surface.cornerRadius(),
-            f64::from(drawn.pill.radius),
-            "radius"
+        // The box draws the radius the core asks for, within what the box can show: a radius
+        // wider than half the box's height leaves the rounded path empty and the fill unpainted.
+        let height = surface.frame().size.height;
+        let declared = f64::from(drawn.pill.radius);
+        let rounded = surface.cornerRadius();
+        assert!(
+            rounded <= height / 2.0,
+            "the pill rounds {rounded} pt on a {height} pt tall surface, no wider than half its height"
+        );
+        assert!(
+            (rounded - declared.min(height / 2.0)).abs() <= 0.5,
+            "the pill rounds {rounded} pt, of the {declared} pt the core asks for on a {height} pt tall surface"
         );
         assert_eq!(surface.borderWidth(), 0.0, "the badge has no outline");
         let (frame, text) = (pill.frame(), text.alignmentRectForFrame(text.frame()));
