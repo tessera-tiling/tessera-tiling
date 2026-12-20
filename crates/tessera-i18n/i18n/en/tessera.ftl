@@ -1482,18 +1482,18 @@ ui-layouts-folder-label = Layouts folder
 ui-layouts-folder-hint = Layout scripts live in this folder and appear under “Add layout”.
 ui-label-about-license-named = License { $license }
 ui-about-hidden-title = What this system does not support
-ui-about-hidden-hint = What this system does not allow is omitted from the other pages. The reason is here and in { $command }.
+ui-about-hidden-hint = Unsupported features are omitted from other screens. The reason stays here and in { $command }.
 ui-about-hidden-none = Everything Tessera offers works on this system.
 ui-about-hidden-reason-generic = This system has no way to do it.
 ui-about-hidden-area-rules = { $count ->
     [one] { $count } inactive workspace rule
    *[other] { $count } inactive workspace rules
-}. They stay saved in the config file, but this system cannot open windows in a chosen workspace.
+}. They remain saved in the configuration file, but this system does not let apps open windows in a chosen workspace.
 ui-about-area-rules-title = { $count ->
     [one] { $count } inactive workspace rule
    *[other] { $count } inactive workspace rules
 }
-ui-about-area-rules-body = They stay saved in the config file, but this system cannot open windows in a chosen workspace.
+ui-about-area-rules-body = They remain saved in the configuration file, but this system does not let apps open windows in a chosen workspace.
 ui-about-warning-save-failed-title = Saving failed
 ui-about-warning-line = { $title } — { $note }
 ui-about-cap-areas = Workspaces (list and move)
@@ -1513,7 +1513,7 @@ ui-debug-no-warnings = No warnings
 ui-debug-recovery-hint = Restore layouts returns the cycle and the area layouts to what the configuration file defines. Rules and other preferences stay as they are.
 ui-button-reset-layouts = Restore layouts…
 ui-unavailable-workspaces = This system does not let an application list its workspaces.
-ui-unavailable-workspaces-windows = Windows does not let an application list virtual desktops or move windows of other applications to them.
+ui-unavailable-workspaces-windows = Windows does not let an app list virtual desktops or move other apps’ windows to them.
 ui-unavailable-workspaces-macos = macOS has no public API to list or control Spaces.
 ui-unavailable-follow-space-thrown-windows-macos = This macOS settings window does not offer automatic following to the destination area.
 ui-unavailable-usable-area = The system keeps windows below the menu bar.
