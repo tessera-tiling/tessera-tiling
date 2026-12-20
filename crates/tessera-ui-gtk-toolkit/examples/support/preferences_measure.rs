@@ -79,6 +79,12 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .map(|class| json_str(class))
             .collect();
         let css_name = widget.css_name();
+        let (button_fill, button_radius) =
+            if widget.is_mapped() && matches!(css_name.as_str(), "button" | "spinbutton") {
+                control_paint(&widget)
+            } else {
+                (None, None)
+            };
         let surface = if css_name == "window" {
             // Client-side decorations may leave a translucent shadow at the outer corner.
             [
@@ -103,10 +109,10 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 (y + f64::from(widget.height()) / 2.0) * scale_y,
             )
         } else {
-            None
+            button_fill
         };
         let foreground = widget
-            .has_css_class("tessera-group-title")
+            .is::<gtk4::Label>()
             .then(|| rgba_json(widget.color()));
         let icon = widget
             .downcast_ref::<gtk4::Image>()
@@ -116,7 +122,9 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
         let radius = matches!(css_name.as_str(), "button" | "spinbutton")
-            .then(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+            .then(|| {
+                button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+            })
             .flatten();
         entries.push(format!(
             "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"scroll\":{}}}",
@@ -138,6 +146,62 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
     }
     std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
         .expect("the measure file is written");
+}
+
+/// Inspect GTK's own CSS render nodes for the control, including controls below the viewport.
+#[allow(deprecated)] // Snapshot CSS rendering takes the widget's live style context.
+fn control_paint(widget: &gtk4::Widget) -> (Option<[u8; 4]>, Option<f64>) {
+    let width = f64::from(widget.width());
+    let height = f64::from(widget.height());
+    if width <= 0.0 || height <= 0.0 {
+        return (None, None);
+    }
+    let style = widget.style_context();
+    let background = gtk4::Snapshot::new();
+    background.render_background(&style, 0.0, 0.0, width, height);
+    let frame = gtk4::Snapshot::new();
+    frame.render_frame(&style, 0.0, 0.0, width, height);
+
+    let (mut fill, mut radius) = (None, None);
+    let mut nodes: Vec<_> = [background.to_node(), frame.to_node()]
+        .into_iter()
+        .flatten()
+        .collect();
+    while let Some(node) = nodes.pop() {
+        use gtk4::gsk::{BorderNode, ColorNode, ContainerNode, RenderNodeType, RoundedClipNode};
+        match node.node_type() {
+            RenderNodeType::ContainerNode => {
+                let container = node.downcast::<ContainerNode>().expect("container node");
+                nodes.extend(
+                    (0..container.n_children())
+                        .rev()
+                        .map(|i| container.child(i)),
+                );
+            }
+            RenderNodeType::RoundedClipNode => {
+                let clip = node
+                    .downcast::<RoundedClipNode>()
+                    .expect("rounded clip node");
+                radius = Some(f64::from(clip.clip().corner()[0].width()));
+                nodes.push(clip.child());
+            }
+            RenderNodeType::BorderNode => {
+                let border = node.downcast::<BorderNode>().expect("border node");
+                radius.get_or_insert_with(|| f64::from(border.outline().corner()[0].width()));
+            }
+            RenderNodeType::ColorNode if fill.is_none() => {
+                let color = node.downcast::<ColorNode>().expect("color node").color();
+                fill = Some([
+                    channel(color.red()),
+                    channel(color.green()),
+                    channel(color.blue()),
+                    channel(color.alpha()),
+                ]);
+            }
+            _ => {}
+        }
+    }
+    (fill, radius)
 }
 
 /// Every widget under `root`, with the index of its parent in the returned list.
