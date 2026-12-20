@@ -79,12 +79,16 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .map(|class| json_str(class))
             .collect();
         let css_name = widget.css_name();
-        let (button_fill, button_radius) =
-            if widget.is_mapped() && matches!(css_name.as_str(), "button" | "spinbutton") {
-                control_paint(&widget, &renderer)
-            } else {
-                (None, None)
-            };
+        // Labels and separators carry the sidebar pills, keycaps, tags and rules, painted by CSS alone.
+        let painted = matches!(
+            css_name.as_str(),
+            "button" | "spinbutton" | "label" | "separator"
+        );
+        let (button_fill, button_radius) = if widget.is_mapped() && painted {
+            control_paint(&widget, &renderer)
+        } else {
+            (None, None)
+        };
         let surface = if css_name == "window" {
             // Client-side decorations may leave a translucent shadow at the outer corner.
             [
@@ -121,11 +125,13 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let scroll = widget
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
-        let radius = matches!(css_name.as_str(), "button" | "spinbutton")
-            .then(|| {
-                button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
-            })
-            .flatten();
+        let radius = if matches!(css_name.as_str(), "button" | "spinbutton") {
+            button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+        } else if painted && widget.is_mapped() {
+            Some(button_radius.unwrap_or(0.0))
+        } else {
+            None
+        };
         let state = widget.state_flags();
         entries.push(format!(
             "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"icon\":{},\"scroll\":{}}}",
