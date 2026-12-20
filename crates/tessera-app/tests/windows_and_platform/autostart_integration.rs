@@ -32,10 +32,13 @@ impl BundledDataDirPin {
         let manifest = std::env::var("CARGO_MANIFEST_DIR")
             .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
         let previous = std::env::var_os(tessera_app::BUNDLED_DATA_DIR_ENV);
-        std::env::set_var(
-            tessera_app::BUNDLED_DATA_DIR_ENV,
-            PathBuf::from(manifest).join("data"),
-        );
+        // SAFETY: single-threaded test setup; the pin restores the previous value on drop.
+        unsafe {
+            std::env::set_var(
+                tessera_app::BUNDLED_DATA_DIR_ENV,
+                PathBuf::from(manifest).join("data"),
+            );
+        }
         Self { previous }
     }
 }
@@ -43,8 +46,14 @@ impl BundledDataDirPin {
 impl Drop for BundledDataDirPin {
     fn drop(&mut self) {
         match self.previous.take() {
-            Some(value) => std::env::set_var(tessera_app::BUNDLED_DATA_DIR_ENV, value),
-            None => std::env::remove_var(tessera_app::BUNDLED_DATA_DIR_ENV),
+            Some(value) => {
+                // SAFETY: single-threaded test teardown; restores the value this pin saved.
+                unsafe { std::env::set_var(tessera_app::BUNDLED_DATA_DIR_ENV, value) }
+            }
+            None => {
+                // SAFETY: single-threaded test teardown; removes only the variable this pin set.
+                unsafe { std::env::remove_var(tessera_app::BUNDLED_DATA_DIR_ENV) }
+            }
         }
     }
 }
