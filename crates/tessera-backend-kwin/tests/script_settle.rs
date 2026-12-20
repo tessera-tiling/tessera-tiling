@@ -4,14 +4,10 @@
 
 #![cfg(target_os = "linux")]
 
-use std::path::PathBuf;
-
 use crate::node_script;
 
 fn run(name: &str) {
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/js")
-        .join(name);
+    let script = node_script::manifest_dir().join("tests/js").join(name);
     let mut node = node_script::harness(&script);
     let output = node
         .command

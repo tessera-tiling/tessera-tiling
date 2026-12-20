@@ -14,7 +14,11 @@ use tessera_app_build_support::winui_runtime::{
 };
 
 fn real_lock() -> RuntimeLock {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(winui_runtime::RUNTIME_LOCK_RELATIVE);
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let path = PathBuf::from(manifest).join(winui_runtime::RUNTIME_LOCK_RELATIVE);
     let text = fs::read_to_string(&path).expect("read runtime.lock");
     RuntimeLock::parse(&text).expect("parse runtime.lock")
 }

@@ -7,6 +7,15 @@
 
 use tessera_ui::preferences::navigation::SectionId;
 
+/// The shipped icon directory at run time: Nextest remaps the manifest directory to
+/// the guest checkout, so a relocated replay reads the guest, not the build host path.
+fn assets_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+    .join("assets/icons")
+}
 #[test]
 fn application_section_uses_sun_pictogram() {
     assert_eq!(
@@ -31,7 +40,7 @@ fn every_section_declares_a_symbolic_icon() {
 fn every_section_icon_is_a_shipped_line_pictogram() {
     // The theme's own icons (Breeze, Adwaita) are filled and differ between desktops, so
     // every section names a thin line pictogram the application ships.
-    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+    let assets = assets_dir();
     for section in SectionId::all().iter().copied() {
         let icon = section.icon_name();
         assert!(
@@ -77,7 +86,7 @@ fn every_section_maps_to_its_prototype_pictogram() {
 fn every_section_icon_is_drawn_with_fills_only() {
     // A symbolic icon loader recolors by filling every shape, so a stroke-only outline turns
     // into a solid blob: each pictogram carries its line weight as a filled outline.
-    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+    let assets = assets_dir();
     for section in SectionId::all().iter().copied() {
         let icon = section.icon_name();
         let svg = std::fs::read_to_string(assets.join(format!("{icon}.svg")))

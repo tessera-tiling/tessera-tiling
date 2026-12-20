@@ -20,6 +20,35 @@ use crate::service_manager_fake;
 
 use service_manager_fake::paths;
 
+/// Pins `TESSERA_BUNDLED_DATA_DIR` to the runtime manifest data directory for one
+/// test and restores it after, so a replay from an archive on another host reads
+/// the guest checkout through the production `bundled_data_dir()` chain.
+struct BundledDataDirPin {
+    previous: Option<std::ffi::OsString>,
+}
+
+impl BundledDataDirPin {
+    fn runtime_manifest_data() -> Self {
+        let manifest = std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+        let previous = std::env::var_os(tessera_app::BUNDLED_DATA_DIR_ENV);
+        std::env::set_var(
+            tessera_app::BUNDLED_DATA_DIR_ENV,
+            PathBuf::from(manifest).join("data"),
+        );
+        Self { previous }
+    }
+}
+
+impl Drop for BundledDataDirPin {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => std::env::set_var(tessera_app::BUNDLED_DATA_DIR_ENV, value),
+            None => std::env::remove_var(tessera_app::BUNDLED_DATA_DIR_ENV),
+        }
+    }
+}
+
 struct TestXdgEnv {
     _temp: tempfile::TempDir,
     unit_path: PathBuf,
@@ -142,6 +171,7 @@ fn test_enable_removes_stray_menu_entry_copy_from_autostart_directory() {
 
     fs::create_dir_all(&env.autostart_dir).expect("create autostart dir");
     let menu_copy = env.autostart_dir.join(DESKTOP_ENTRY);
+    let _data_dir = BundledDataDirPin::runtime_manifest_data();
     let original_menu = bundled_data_dir().join(DESKTOP_ENTRY);
     fs::copy(&original_menu, &menu_copy).expect("copy menu entry into autostart");
     assert!(menu_copy.exists());
