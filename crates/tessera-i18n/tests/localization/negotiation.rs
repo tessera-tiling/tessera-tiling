@@ -21,9 +21,20 @@ fn tessera_lang_auto_is_the_same_as_unset() {
 /// Every shipped catalog names its own language in `language-name`, so the
 /// language selector lists each locale by its autonym and shipping a language
 /// stays a matter of adding its catalog directory.
+/// The crate source directory at test runtime.
+///
+/// Nextest archive replay remaps the runtime `CARGO_MANIFEST_DIR` to the
+/// guest checkout; a direct binary invocation falls back to the build-time
+/// path.
+fn crate_dir() -> std::path::PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf())
+}
+
 #[test]
 fn every_shipped_locale_names_itself() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+    let root = crate_dir().join("i18n");
     let mut autonyms = std::collections::BTreeSet::new();
 
     for locale in shipped_locales() {
