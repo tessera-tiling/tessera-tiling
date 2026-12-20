@@ -17,8 +17,8 @@ mod native {
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
-        NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBox, NSColor,
-        NSColorSpace, NSStackView, NSTableCellView, NSTableView, NSView,
+        NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep, NSBox,
+        NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableView, NSView,
     };
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -80,7 +80,8 @@ mod native {
             None,
             Rc::new(|_: PreferencesChange| Ok(())),
         );
-        adapter.activate_action(&preferences_page_action(SectionId::all()[0]));
+        // The bug shows on the selected row, so the badged row is the one showing.
+        adapter.activate_action(&preferences_page_action(SectionId::Shortcuts));
         let failures = adapter.take_failures();
         assert!(failures.is_empty(), "the window did not open: {failures:?}");
         let window = app
@@ -96,11 +97,24 @@ mod native {
         let content = window.contentView().expect("the window has content");
         content.layoutSubtreeIfNeeded();
         let table = table(&content).expect("the window has a sidebar table");
-        let cell = (0..table.numberOfRows())
-            .filter_map(|row| table.viewAtColumn_row_makeIfNecessary(0, row, true))
-            .filter_map(|view| view.downcast::<NSTableCellView>().ok())
-            .find(|cell| first_of::<NSStackView>(cell).is_some())
+        let (selected, cell) = (0..table.numberOfRows())
+            .filter_map(|row| {
+                table
+                    .viewAtColumn_row_makeIfNecessary(0, row, true)
+                    .map(|view| (row, view))
+            })
+            .filter_map(|(row, view)| {
+                view.downcast::<NSTableCellView>()
+                    .ok()
+                    .map(|cell| (row, cell))
+            })
+            .find(|(_, cell)| first_of::<NSStackView>(cell).is_some())
             .expect("one sidebar row carries a badge");
+        assert_eq!(
+            table.selectedRow(),
+            selected,
+            "the badged Shortcuts row is the selected one"
+        );
         cell.layoutSubtreeIfNeeded();
         // SAFETY: a plain property getter of a cell view on the main thread.
         let name = unsafe { cell.textField() }.expect("the row has its name");
@@ -165,6 +179,54 @@ mod native {
         assert!(
             name.frame().origin.x + name.frame().size.width <= frame.origin.x,
             "the name stays left of the badge"
+        );
+        // The painted surface, not the configured one: a point of the pill outside the
+        // numeral must differ from what the selected row paints behind it.
+        let bounds = cell.bounds();
+        let render = || {
+            let bitmap = cell
+                .bitmapImageRepForCachingDisplayInRect(bounds)
+                .expect("a bitmap for the cell");
+            cell.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+            bitmap
+        };
+        let sample = |bitmap: &NSBitmapImageRep, x_pt: f64, y_pt: f64| -> [i32; 3] {
+            let x = ((x_pt * bitmap.pixelsWide() as f64 / bounds.size.width).round() as isize)
+                .clamp(0, bitmap.pixelsWide() - 1);
+            // The rows of a bitmap run from the top.
+            let y =
+                (((bounds.size.height - y_pt) * bitmap.pixelsHigh() as f64 / bounds.size.height)
+                    .round() as isize)
+                    .clamp(0, bitmap.pixelsHigh() - 1);
+            let color = bitmap.colorAtX_y(x, y).expect("a pixel of the cell");
+            crate::common::channels(&color)
+        };
+        // Midway through the inline padding, on the pill's middle line: inside the stadium
+        // fill, clear of the numeral and of the rounded ends.
+        let at = (
+            frame.origin.x + text.origin.x - f64::from(drawn.pill.padding_inline) / 2.0,
+            frame.origin.y + pill.bounds().size.height / 2.0,
+        );
+        let painted = sample(&render(), at.0, at.1);
+        // What the selected row paints behind the pill: the same point with the pill hidden.
+        pill.setHidden(true);
+        cell.layoutSubtreeIfNeeded();
+        let behind = sample(&render(), at.0, at.1);
+        pill.setHidden(false);
+        let gap = painted
+            .iter()
+            .zip(behind)
+            .map(|(painted, behind)| (painted - behind).abs())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            gap > crate::common::PIXEL_TOLERANCE,
+            "the pill paints its fill on the selected row: {painted:?} over {behind:?} at \
+             {at:?}; surface frame {:?}, hidden {}, alpha {}; fill {fill:?}; cell {bounds:?}, \
+             selected row {selected}",
+            surface.frame(),
+            surface.isHidden(),
+            surface.alphaValue(),
         );
         window.close();
         for _ in 0..4 {
