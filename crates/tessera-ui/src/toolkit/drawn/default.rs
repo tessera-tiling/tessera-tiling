@@ -163,6 +163,20 @@ impl DrawnValues {
             caption_width: 44,
             caption_height: 30,
         },
+        // `.nav-badge`: `padding: 1px 6px`, `border-radius: 99px`, `font-size: .74em`,
+        // `font-weight: 600`, no border; `.warn`, `.error`, `.ok` at 18%, the brand at 16%.
+        nav_badge: NavBadgeValues {
+            pill: TagValues {
+                radius: 99,
+                padding_block: 1,
+                padding_inline: 6,
+                border_width: 0,
+                text_percent: 74,
+                text_weight: Weight::Semibold,
+            },
+            fill_alpha_percent: 18,
+            info_fill_alpha_percent: 16,
+        },
         // `.sidebar kbd`: the hint that focuses the search box.
         sidebar_keycap: KeycapValues {
             shape: SmallValues {

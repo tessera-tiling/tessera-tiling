@@ -179,6 +179,7 @@ impl AppKitFactory {
             | Look::Checkbox
             | Look::CaptionedCheckbox
             | Look::Tag(_)
+            | Look::NavBadge(_)
             | Look::Keycap
             | Look::Here
             | Look::MonitorScope

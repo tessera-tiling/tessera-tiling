@@ -261,6 +261,8 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         Look::Plain | Look::Checkbox | Look::CaptionedCheckbox | Look::AreaCard | Look::Keycap => {
             return None;
         }
+        // The badge at the end of a sidebar row: filled in its level's colour, no outline.
+        Look::NavBadge(level) => super::chip::nav_badge_look(drawn, level, role),
         Look::RowList
         | Look::WindowRow
         | Look::MonitorScope

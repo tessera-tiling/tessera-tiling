@@ -11,7 +11,7 @@ use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
     MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TreeNode,
 };
-use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
 use tessera_ui::toolkit::names::ControlSize;
@@ -383,6 +383,22 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "light": palette_json(&drawn.light.preview),
             "dark": palette_json(&drawn.dark.preview),
         },
+    })
+}
+
+/// The pill at the end of a sidebar row (`.nav-badge`) of `level`: its shape and text, the colour
+/// role of its text and fill (`NavBadgeValues::ink`) and the opacity of its fill, in percent.
+pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::Value {
+    let badge = drawn.nav_badge;
+    serde_json::json!({
+        "radius": badge.pill.radius,
+        "paddingBlock": badge.pill.padding_block,
+        "paddingInline": badge.pill.padding_inline,
+        "borderWidth": badge.pill.border_width,
+        "textPercent": badge.pill.text_percent,
+        "weight": badge.pill.text_weight.css(),
+        "ink": format!("{:?}", NavBadgeValues::ink(level)).to_lowercase(),
+        "fillAlphaPercent": badge.fill(level).alpha,
     })
 }
 

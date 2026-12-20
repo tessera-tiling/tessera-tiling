@@ -170,6 +170,7 @@ pub(crate) const fn pill(
     match look {
         Look::Tag(_) => Some(drawn.areas.tag),
         Look::Here => Some(drawn.areas.here),
+        Look::NavBadge(_) => Some(drawn.nav_badge.pill),
         _ => None,
     }
 }
@@ -568,6 +569,33 @@ mod tests {
         );
         let mut peer = IcedPeer::new(&resolved, store);
         peer.update(&resolved);
+    }
+
+    /// The sidebar's conflict badge draws at the pill size the core declares, its text in the
+    /// colour of its level.
+    #[test]
+    fn a_nav_badge_draws_in_the_colour_of_its_level() {
+        use tessera_ui::toolkit::component::{Level, Look};
+        let store = MirrorStore::new();
+        let root = NodeId::root(Surface::Preferences);
+        put_node(
+            &store,
+            &TreeNode::new(root.child("badge"), NodeKind::Info)
+                .with_look(Look::NavBadge(Level::Warning))
+                .with_text(tessera_ui::toolkit::component::TextRef::verbatim(
+                    "1".to_owned(),
+                )),
+        );
+        let items = plan(&store, Surface::Preferences);
+        let badge = items
+            .iter()
+            .find(|item| item.id == root.child("badge"))
+            .expect("the badge item");
+        assert_eq!(badge.style.ink, Some(Color::Warning));
+        assert_eq!(
+            badge.style.size,
+            Some(pill_text(DrawnValues::DEFAULT.nav_badge.pill))
+        );
     }
 
     /// A switch the core gives the check-box look draws as a check box, and a borderless
