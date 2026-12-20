@@ -20,9 +20,13 @@ use common::PROTOTYPE_IDS;
 use tessera_i18n::manifest;
 
 /// The workspace root: the ancestor of this crate whose `Cargo.toml` declares
-/// `[workspace]`.
+/// `[workspace]`. The crate directory comes from the runtime environment so
+/// archive replay walks the guest checkout.
 fn workspace_root() -> PathBuf {
-    let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf());
+    let mut dir = manifest_dir.clone();
     loop {
         if let Ok(text) = fs::read_to_string(dir.join("Cargo.toml"))
             && text.contains("[workspace]")
@@ -30,7 +34,7 @@ fn workspace_root() -> PathBuf {
             return dir;
         }
         if !dir.pop() {
-            panic!("no workspace root above {}", env!("CARGO_MANIFEST_DIR"));
+            panic!("no workspace root above {}", manifest_dir.display());
         }
     }
 }
