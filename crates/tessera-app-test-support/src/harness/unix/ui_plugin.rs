@@ -181,24 +181,6 @@ fn manifest_dir(target_dir: &Path, baked: &Path) -> PathBuf {
     baked.to_path_buf()
 }
 
-/// Target and profile directories derived from the running test binary for a
-/// relocated Nextest archive replay: the ancestor above the `deps` (or
-/// `build`) segment is the profile directory, whose parent is the target.
-fn replay_dirs(exe: &Path) -> (PathBuf, PathBuf) {
-    let segment = exe
-        .ancestors()
-        .find(|dir| {
-            matches!(
-                dir.file_name().and_then(|name| name.to_str()),
-                Some("deps" | "build")
-            )
-        })
-        .expect("relocated test binary layout");
-    let profile_dir = segment.parent().expect("relocated profile directory");
-    let target_dir = profile_dir.parent().expect("relocated target directory");
-    (target_dir.to_path_buf(), profile_dir.to_path_buf())
-}
-
 /// Copies `built` into `dir` where the loader trusts it, and returns `dir`.
 fn install_copy(built: &Path, name: &str, dir: PathBuf) -> PathBuf {
     std::fs::create_dir_all(&dir).expect("plugin directory");
