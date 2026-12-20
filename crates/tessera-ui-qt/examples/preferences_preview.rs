@@ -503,8 +503,12 @@ pub(crate) mod imp {
         });
         let write_fails =
             std::env::var("TESSERA_PREVIEW_STATE").is_ok_and(|s| s == "aparencia-falha-ao-salvar");
-        let pick_window = std::env::var("TESSERA_PREVIEW_STATE")
-            .is_ok_and(|s| s == "regras-editor-escolher-janela-com-clique");
+        let pick_window = std::env::var("TESSERA_PREVIEW_STATE").is_ok_and(|state| {
+            matches!(
+                state.as_str(),
+                "regras-editor-regra-nova" | "regras-editor-escolher-janela-com-clique"
+            )
+        });
         if write_fails {
             // The page offers the four edges once they differ; the failing edit is on one of them.
             prefs.general.screen_padding.top += 4;
