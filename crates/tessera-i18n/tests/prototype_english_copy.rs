@@ -170,6 +170,7 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-header-desc-mouse",
     "Each option explains what happens. Gestures have keyboard equivalents."
 )]
+#[case::uniform_padding("ui-tooltip-padding", "Same value on all four sides.")]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
