@@ -73,15 +73,22 @@ fn install(target_tmpdir: &str, package: &str, library_name: &str) -> PathBuf {
     // `current_exe` resolves symlinks, so the target directory is resolved too.
     let target_dir = Path::new(target_tmpdir)
         .parent()
-        .and_then(|dir| dir.canonicalize().ok())
-        .expect("target directory");
+        .and_then(|dir| dir.canonicalize().ok());
     // The test binary sits in `<target>/<profile>/deps/` or, in the build-directory layout of
     // newer cargo, in `<target>/<profile>/build/<package>/<hash>/out/`: the profile directory is
     // the ancestor directly under the target directory.
-    let profile_dir = exe
-        .ancestors()
-        .find(|dir| dir.parent() == Some(target_dir.as_path()))
-        .expect("profile directory");
+    let profile_dir = target_dir.as_ref().and_then(|target_dir| {
+        exe.ancestors()
+            .find(|dir| dir.parent() == Some(target_dir.as_path()))
+            .map(Path::to_path_buf)
+    });
+    // A relocated Nextest archive replay extracts the target elsewhere, so the baked
+    // directory no longer matches the running test binary: derive both directories
+    // from `current_exe` instead. Untouched on every hit-path run.
+    let (target_dir, profile_dir) = match (target_dir, profile_dir) {
+        (Some(target_dir), Some(profile_dir)) => (target_dir, profile_dir),
+        _ => replay_dirs(&exe),
+    };
     // The profile directory is named after the profile: `debug` is the default, `release` has
     // its own flag, any other name is a custom profile.
     let profile = profile_dir
@@ -127,6 +134,24 @@ fn install(target_tmpdir: &str, package: &str, library_name: &str) -> PathBuf {
         profile_dir.join("ui-plugin-for-tests")
     };
     install_copy(&built, library_name, dir)
+}
+
+/// Target and profile directories derived from the running test binary for a
+/// relocated Nextest archive replay: the ancestor above the `deps` (or
+/// `build`) segment is the profile directory, whose parent is the target.
+fn replay_dirs(exe: &Path) -> (PathBuf, PathBuf) {
+    let segment = exe
+        .ancestors()
+        .find(|dir| {
+            matches!(
+                dir.file_name().and_then(|name| name.to_str()),
+                Some("deps" | "build")
+            )
+        })
+        .expect("relocated test binary layout");
+    let profile_dir = segment.parent().expect("relocated profile directory");
+    let target_dir = profile_dir.parent().expect("relocated target directory");
+    (target_dir.to_path_buf(), profile_dir.to_path_buf())
 }
 
 /// Copies `built` into `dir` where the loader trusts it, and returns `dir`.
