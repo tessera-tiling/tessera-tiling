@@ -12,7 +12,11 @@ use tessera_app_test_support::assert_eq;
 /// `file::enclosing fn` of every production line containing `needle`,
 /// definitions (`fn needle`) left out.
 fn sites(needle: &str) -> BTreeSet<String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let root = Path::new(&manifest).join("src");
     let mut found = BTreeSet::new();
     for file in production_files(&root) {
         let text = std::fs::read_to_string(&file).expect("source file");

@@ -13,6 +13,15 @@ use tessera_backend_kwin::protocol::{
     PROTOCOL_VERSION,
 };
 
+/// The crate directory at run time: Nextest remaps it to the guest checkout, so a
+/// relocated replay reads the guest fixtures instead of the build host path.
+pub fn manifest_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+}
+
 /// A `node` command for a harness; the shipped script lives in `_script` until it is dropped.
 pub struct Harness {
     pub command: Command,

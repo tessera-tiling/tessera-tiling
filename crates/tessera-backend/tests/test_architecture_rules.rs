@@ -21,9 +21,19 @@ const FORBIDDEN_FEATURES: [&str; 4] = [
 /// replaces `serial_test`. An exception is an allow-list entry with a design note.
 const FORBIDDEN_DEV_DEPENDENCIES: [&str; 2] = ["serial_test", "mockall"];
 
+/// The crate directory at run time: Nextest remaps it to the guest checkout, so a
+/// relocated replay reads the guest instead of the build host path.
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+}
+
 #[test]
 fn test_architecture_rules_are_on_a_strict_ratchet() {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let manifest = manifest_dir();
+    let workspace = manifest
         .parent()
         .and_then(Path::parent)
         .expect("workspace root");
@@ -32,10 +42,9 @@ fn test_architecture_rules_are_on_a_strict_ratchet() {
         metadata_features(workspace, triple, &mut actual);
     }
 
-    let allowlist = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/test_architecture_allowlist.txt"),
-    )
-    .expect("architecture allow-list");
+    let allowlist =
+        fs::read_to_string(manifest_dir().join("tests/test_architecture_allowlist.txt"))
+            .expect("architecture allow-list");
     let baseline = parse_allowlist(&allowlist);
     let new_or_increased: Vec<_> = actual
         .iter()

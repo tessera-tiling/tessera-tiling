@@ -29,7 +29,7 @@ const SCRIPTS: [&str; 7] = [
 ];
 
 fn manifest() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    crate::support::manifest_dir()
 }
 
 /// Runs `script` under node with the wire version of this build.

@@ -5,7 +5,7 @@
 
 #![cfg(target_os = "linux")]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
 
@@ -18,7 +18,7 @@ use tessera_backend_gnome::protocol::{
 static OUT: LazyLock<serde_json::Value> = LazyLock::new(spawn_session);
 
 fn spawn_session() -> serde_json::Value {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest = crate::support::manifest_dir();
     let extension = manifest.join("extension/extension.js");
     let output = Command::new("node")
         .arg(manifest.join("tests/js/session.mjs"))
@@ -271,7 +271,7 @@ fn socket_is_chmodded_to_0600_and_renamed_to_its_final_path() {
 
 /// Runs the shipped `admit` of `transport.js` over `vectors` and returns its verdicts.
 fn js_admit(vectors: &[(f64, f64, f64, f64)]) -> Vec<serde_json::Value> {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest = crate::support::manifest_dir();
     let script = r#"
         const { loadModule } = await import(`file://${process.env.FAKE_GI}`);
         globalThis.__gi = new Proxy({}, { get: () => ({ _promisify() {}, InputStream: { prototype: {} }, OutputStream: { prototype: {} } }) });

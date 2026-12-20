@@ -8,9 +8,20 @@ use std::path::{Path, PathBuf};
 
 use tessera_i18n::shipped_locales;
 
+/// The crate source directory at test runtime.
+///
+/// Nextest archive replay remaps the runtime `CARGO_MANIFEST_DIR` to the
+/// guest checkout; a direct binary invocation falls back to the build-time
+/// path.
+fn crate_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf())
+}
+
 /// The catalog directory of this crate, as laid out by the i18n decision.
 fn catalog_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n")
+    crate_dir().join("i18n")
 }
 
 #[test]
