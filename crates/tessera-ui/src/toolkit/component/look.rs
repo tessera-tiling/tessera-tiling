@@ -105,6 +105,10 @@ pub enum Look {
     CaptionedCheckbox,
     /// A text drawn in a pill that states a fact (`.tag`).
     Tag(TagTone),
+    /// A count or a flag at the end of a sidebar row, in a pill filled with the colour of its
+    /// level and its text in that colour, with no outline (`.nav-badge`), in the drawn values
+    /// of `DrawnValues::nav_badge`.
+    NavBadge(Level),
     /// A text drawn as the key cap of a key it names, not one to press (`kbd, .key`), in the
     /// drawn key cap values (`DrawnValues::keycap`).
     Keycap,
