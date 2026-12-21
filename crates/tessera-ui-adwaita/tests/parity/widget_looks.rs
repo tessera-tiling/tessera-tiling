@@ -220,14 +220,25 @@ fn hue_and_saturation((red, green, blue): (u8, u8, u8)) -> (f64, f64) {
 }
 
 /// The preview keeps the mosaic's palette inside the frame of every
-/// compiled look: the same scene colours, the theme accent, no violet, and no border pixel the
-/// plan does not explain.
+/// compiled look: no fill outside the palette and the theme accent, the same scene colours, no
+/// violet, and no border pixel the plan does not explain.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_preview_keeps_its_palette_in_both_looks() {
-    use tessera_ui::preview::{PreviewColor, PreviewPalette};
+    use tessera_ui::preview::{PaletteRole, PreviewColor, PreviewPalette};
     use tessera_ui::toolkit::drawn::DrawnValues;
 
+    const ROLES: [PaletteRole; 9] = [
+        PaletteRole::Canvas,
+        PaletteRole::CanvasStroke,
+        PaletteRole::Ink,
+        PaletteRole::WindowFill,
+        PaletteRole::WindowStroke,
+        PaletteRole::WindowDots,
+        PaletteRole::AccentFill,
+        PaletteRole::AccentStroke,
+        PaletteRole::AccentDots,
+    ];
     const PALETTE_DARK: PreviewPalette = DrawnValues::DEFAULT.dark.preview;
     const PALETTE_LIGHT: PreviewPalette = DrawnValues::DEFAULT.light.preview;
 
@@ -272,6 +283,29 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 .open();
             support::settle_for(60, std::time::Duration::from_millis(10));
             let root = window.clone().upcast::<gtk4::Widget>();
+            // The core swaps the brand teal for the system accent in every picture
+            // (`DrawnValues::with_accent`); the GTK window passes the theme's selected colour,
+            // then the accent in force painted legible in each scheme once one is known
+            // (`DrawnValues::with_accent_in_force`).
+            #[allow(deprecated)]
+            let themed = window
+                .style_context()
+                .lookup_color("theme_selected_bg_color")
+                .map(|c| {
+                    let byte = |channel: f32| (channel * 255.0).round() as u8;
+                    (byte(c.red()), byte(c.green()), byte(c.blue()))
+                });
+            let drawn = themed
+                .map_or(DrawnValues::DEFAULT, |(r, g, b)| {
+                    DrawnValues::DEFAULT.with_accent(PreviewColor(r, g, b))
+                })
+                .with_accent_in_force();
+            let allowed: Vec<(u8, u8, u8)> = [drawn.light.preview, drawn.dark.preview]
+                .iter()
+                .flat_map(|palette| ROLES.map(|role| palette.color(role)))
+                .map(|PreviewColor(r, g, b)| (r, g, b))
+                .collect();
+            let mut foreign = std::collections::BTreeSet::new();
             let mut colours = Vec::new();
             let mut picture: Vec<(u8, u8, u8)> = Vec::new();
             let mut picture_grid = None;
@@ -285,6 +319,11 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     let Some(grid) = PaintGrid::snapshot(widget) else {
                         return;
                     };
+                    foreign.extend(
+                        grid.flat()
+                            .into_iter()
+                            .filter(|colour| !allowed.iter().any(|wanted| close(*colour, *wanted))),
+                    );
                     let area = grid.opaque();
                     if area.len() > picture_len {
                         picture_len = area.len();
@@ -294,6 +333,10 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     colours.extend(area);
                 }
             });
+            assert!(
+                foreign.is_empty(),
+                "{look}: a preview fills with colours outside its palette and the accent: {foreign:?}"
+            );
             // Border coverage and subpixel text reproduce the plan's exact borders instead of
             // palette entries; the layout picture's flat paint is what the palette scans judge.
             let violet = picture.iter().find(|colour| {
@@ -315,18 +358,6 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 unexplained, 0,
                 "{look}: every border pixel blends the flat paint around it: {unexplained} unexplained, first {first:?}"
             );
-            // The core swaps the brand teal for the system accent in every picture
-            // (`DrawnValues::with_accent`); the GTK window passes the theme's selected colour,
-            // then the accent in force painted legible in each scheme once one is known
-            // (`DrawnValues::with_accent_in_force`).
-            #[allow(deprecated)]
-            let themed = window
-                .style_context()
-                .lookup_color("theme_selected_bg_color")
-                .map(|c| {
-                    let byte = |channel: f32| (channel * 255.0).round() as u8;
-                    (byte(c.red()), byte(c.green()), byte(c.blue()))
-                });
             let in_force = [false, true].map(tessera_ui::accent::accent_in_force);
             let accent = if let [Some(light), Some(dark)] = in_force {
                 [light, dark].map(|[r, g, b]| (r, g, b)).to_vec()
