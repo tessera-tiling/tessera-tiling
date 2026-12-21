@@ -74,6 +74,7 @@ impl WindowHarness for Dropping {
 enum Mutation {
     ToastLifetime,
     SectionOrder,
+    SectionOrderAfterToast,
     EscapePolicy,
 }
 
@@ -123,7 +124,17 @@ impl WindowHarness for Mutated {
     }
     fn sidebar_order(&self) -> Vec<SectionId> {
         let mut order = self.inner.sidebar_order();
-        if matches!(self.mutation, Mutation::SectionOrder) {
+        let reversed = match self.mutation {
+            Mutation::SectionOrder => true,
+            // A provider that lists the sections in its own order once a toast floats.
+            Mutation::SectionOrderAfterToast => self
+                .inner
+                .commands
+                .iter()
+                .any(|command| matches!(command, WindowCommand::ShowToast(_))),
+            _ => false,
+        };
+        if reversed {
             order.reverse();
         }
         order
@@ -135,6 +146,7 @@ fn each_mutated_window_core_value_fails_the_contract_at_its_step() {
     let cases = [
         (Mutation::ToastLifetime, "saved toast"),
         (Mutation::SectionOrder, "open"),
+        (Mutation::SectionOrderAfterToast, "saved toast"),
         (Mutation::EscapePolicy, "escape closes the window"),
     ];
     for (mutation, step) in cases {
