@@ -23,6 +23,8 @@ mod components;
 mod escape;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_probe;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod installed_probe;
@@ -69,6 +71,7 @@ fn main() -> std::process::ExitCode {
         components::tests(),
         escape::TESTS.to_vec(),
         hud::TESTS.to_vec(),
+        icon_probe::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),
         provider::tests(),

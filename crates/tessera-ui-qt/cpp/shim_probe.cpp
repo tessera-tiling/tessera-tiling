@@ -6,7 +6,10 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
 #include <QtCore/QMetaObject>
+#include <QtCore/QMetaEnum>
+#include <QtCore/QMetaProperty>
 #include <QtCore/QObject>
+#include <QtCore/QUrl>
 #include <QtCore/QSet>
 #include <QtCore/QTimer>
 #include <QtGui/QAccessible>
@@ -25,6 +28,7 @@
 
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <vector>
 #include <algorithm>
 
@@ -396,16 +400,45 @@ int tessera_qt_unnamed_controls(void *root, char *out, int capacity) {
     });
 }
 
-// The icon name of `item`: a Kirigami icon's source, or the name of a control's `icon` group.
+// The icon source of `item`: a QML Image or Kirigami icon's source, or a control's icon name.
 static QString icon_name(QQuickItem *item) {
     const QVariant source = item->property("source");
-    if (QByteArray(item->metaObject()->className()).contains("Icon") && source.isValid()) {
+    if ((item->inherits("QQuickImage") ||
+         QByteArray(item->metaObject()->className()).contains("Icon")) &&
+        source.isValid()) {
         return source.toString();
     }
     const QVariant icon = item->property("icon");
     const QMetaObject *gadget = icon.isValid() ? icon.metaType().metaObject() : nullptr;
     const int index = gadget ? gadget->indexOfProperty("name") : -1;
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();
+}
+
+// Empty sources and URLs outside QML Image are not evidence of a loaded or failed icon.
+static std::optional<bool> icon_loaded(QQuickItem *item, const QByteArray &icon) {
+    if (icon.isEmpty()) {
+        return std::nullopt;
+    }
+    if (item->inherits("QQuickImage")) {
+        const int index = item->metaObject()->indexOfProperty("status");
+        if (index < 0) {
+            return std::nullopt;
+        }
+        const QMetaProperty status_property = item->metaObject()->property(index);
+        const char *status = status_property.enumerator().valueToKey(item->property("status").toInt());
+        if (status && qstrcmp(status, "Ready") == 0) {
+            return true;
+        }
+        if (status && qstrcmp(status, "Error") == 0) {
+            return false;
+        }
+        return std::nullopt;
+    }
+    const QUrl source(QString::fromUtf8(icon));
+    if (!source.scheme().isEmpty() || icon.startsWith('/') || icon.contains('/')) {
+        return std::nullopt;
+    }
+    return tessera_qt_icon_resolves(icon.constData()) != 0;
 }
 // The rendered size of the font of `item`, in px (empty when it names none). A point size
 // becomes px through the dots per inch of the screen showing it (96 when there is none),
@@ -514,15 +547,16 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
         return text.replace('\t', ' ').replace('\n', ' ').toUtf8();
     };
     const QByteArray icon = clean(icon_name(item));
-    const bool icon_loaded = !icon.isEmpty() && tessera_qt_icon_resolves(icon.constData()) != 0;
-    lines << QByteArray::number(depth) + '\t' + item->metaObject()->className() + '\t' +
+    const auto loaded = icon_loaded(item, icon);
+    const QByteArray loaded_field = loaded ? QByteArray::number(*loaded ? 1 : 0) : QByteArray();
+    lines <<  QByteArray::number(depth) + '\t' + item->metaObject()->className() + '\t' +
                  item->objectName().toUtf8() + '\t' + QByteArray::number(at.x()) + '\t' +
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + icon + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
                  font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + '\t' +
-                 QByteArray::number(icon_loaded ? 1 : 0);
+                 loaded_field;
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
