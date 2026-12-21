@@ -334,8 +334,8 @@ Rectangle {
             }
         }
 
-        // The first row of each group carries its caption; the untitled last group has a line
-        // over it instead, when a group comes before it.
+        // The first row of each titled group carries its caption and rule; the untitled last group
+        // has a line instead, when a group comes before it.
         section.property: "group"
 
         delegate: QQC2.ItemDelegate {
@@ -362,7 +362,6 @@ Rectangle {
             icon.name: item.model.icon
             onPressed: list.byMouse = true
 
-
             text: item.model.title
             Accessible.role: Accessible.PageTab
             Accessible.name: item.model.choice
@@ -377,7 +376,7 @@ Rectangle {
                 border.color: Kirigami.Theme.highlightColor
             }
 
-            // The caption is written as the catalog does: no capitals, no rule.
+            // The caption follows the catalog's case and carries the KDE rule above it.
             QQC2.Label {
                 id: caption
 
@@ -400,20 +399,18 @@ Rectangle {
                 Accessible.ignored: !item.opensGroup
             }
 
-            // The line that sets the untitled last group apart: decorative, never focused or read.
+            // A group caption or the untitled last group gets a decorative, inaccessible line.
             Kirigami.Separator {
                 id: rule
 
-                objectName: item.opensUntitled ? "group-separator" : ""
-                visible: item.opensUntitled
-                x: Translation.spacingRelated
+                objectName: item.opensGroup ? "group-rule-" + item.index : (item.opensUntitled ? "group-separator" : "")
+                visible: item.opensGroup || item.opensUntitled
                 y: Translation.spacingSidebarSepAbove
                 height: Translation.measureSidebarSep
                 width: item.width - 2 * Translation.spacingRelated
                 activeFocusOnTab: false
                 Accessible.ignored: true
             }
-
             contentItem: RowLayout {
                 objectName: "section-" + item.index + "-content"
                 spacing: Translation.spacingTight
