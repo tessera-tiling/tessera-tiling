@@ -882,6 +882,14 @@ pub(crate) mod imp {
         widget_order(root)
             .iter()
             .map(|widget| {
+                // A widget that is not mapped or has no area draws nothing, so it reports no paint:
+                // a sample from its box would claim a paint it never made.
+                if !super::is_painted(widget.is_mapped(), widget.width(), widget.height()) {
+                    return super::Paint {
+                        surface: None,
+                        foreground: None,
+                    };
+                }
                 let (x, y) = widget
                     .compute_point(root, &gtk4::graphene::Point::new(0.0, 0.0))
                     .map_or((0.0, 0.0), |point| {
@@ -984,6 +992,12 @@ fn fill_paint(dump: &str, paints: &[Paint]) -> String {
     format!("[\n{}\n]\n", entries.join(",\n"))
 }
 
+/// Whether a widget draws anything the dump may sample. A widget that is not mapped or has no
+/// area paints no pixel of its own, so reporting a colour for it would claim a paint it never made.
+fn is_painted(mapped: bool, width: i32, height: i32) -> bool {
+    mapped && width > 0 && height > 0
+}
+
 /// The rendered colour at window point (`x`, `y`) as a JSON RGBA array, or `None` outside the
 /// snapshot. The texture is BGRA and the dump reports RGBA.
 fn rendered_rgba(
@@ -1016,7 +1030,17 @@ fn rendered_rgba(
 
 #[cfg(test)]
 mod tests {
-    use super::{Paint, annotate_dump, fill_paint};
+    use super::{Paint, annotate_dump, fill_paint, is_painted};
+
+    /// Only a widget that is on screen and has an area draws a pixel worth reporting. A real
+    /// Adwaita dump is mostly widgets that are not mapped or have no area.
+    #[test]
+    fn only_a_drawn_widget_reports_its_paint() {
+        assert!(is_painted(true, 120, 24));
+        assert!(!is_painted(false, 120, 24));
+        assert!(!is_painted(true, 0, 24));
+        assert!(!is_painted(true, 120, 0));
+    }
 
     /// An image gains the boolean the icon rule reads; a widget that is not an image is unchanged.
     #[test]
