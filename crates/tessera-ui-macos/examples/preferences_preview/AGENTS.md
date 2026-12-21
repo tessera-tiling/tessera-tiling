@@ -18,7 +18,7 @@ Read-only AppKit preview of the Preferences window. It opens the real window, re
 ## For AI Agents
 
 ### Working In This Directory
-Do not run the binary from a terminal when it needs Accessibility; use `capture.sh` as documented in its header (`capture.sh <binary> <out dir> [state ...]`). Env knobs seen in the sources: `TESSERA_PREVIEW_TEXT_SCALE`, `TESSERA_LANG`, `TESSERA_SIGN_IDENTITY`, `TESSERA_CAPTURE_NOTICES`, `TESSERA_CAPTURE_PAGES`, `TESSERA_CAPTURE_DUMP` (prototype parity gate: page switch, `TESSERA_PREVIEW_SWITCH_TO`, `TESSERA_PREVIEW_DUMP`, `TESSERA_PREVIEW_PAGE_SCROLL`). Example code may read the environment; the library may not.
+Do not run the binary from a terminal when it needs Accessibility; use `capture.sh` as documented in its header (`capture.sh <binary> <out dir> [state ...]`). Env knobs seen in the sources: `TESSERA_PREVIEW_TEXT_SCALE`, `TESSERA_LANG`, `TESSERA_SIGN_IDENTITY`, `TESSERA_CAPTURE_NOTICES`, `TESSERA_CAPTURE_PAGES`, `TESSERA_CAPTURE_DUMP` (prototype parity gate: page switch, `TESSERA_PREVIEW_SWITCH_TO`, `TESSERA_PREVIEW_DUMP`, `TESSERA_PREVIEW_PAGE_SCROLL`, and `TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed`, which writes `<dump>.state.json` for the "New rule" button). Example code may read the environment; the library may not.
 
 ### Testing Requirements
 No tests. Build check: `cargo build -p tessera-ui-macos --example preferences_preview --target aarch64-apple-darwin`.
