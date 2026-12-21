@@ -430,6 +430,32 @@ crate::support::qt_tests! {
         assert_eq!(listed(&open).len(), commands.len(), "every command");
     }
 
+    /// The `atalhos-conflitos` preview click selects the Conflicts tab: the same emit the
+    /// preview sends checks the chip and lists only the colliding row.
+    fn the_conflicts_preview_click_selects_the_conflicts_tab() {
+        let (open, described) = open_with_a_collision();
+        let action = described[0].action;
+        open.show(SectionId::Shortcuts);
+        assert!(
+            support::until(|| open.root.emit("shortcuts-group-conflicts", "clicked")),
+            "the conflicts group never took the preview click"
+        );
+        support::settle();
+        assert_eq!(open.text("shortcuts-group-conflicts", "checked"), "true");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let commands = describe_command_shortcuts(&localizer, &open.state.areas_snapshot().0);
+        let listed: Vec<String> = commands
+            .iter()
+            .filter(|row| {
+                open.root
+                    .type_of(&format!("shortcuts-row-{}", row.command))
+                    .is_some()
+            })
+            .map(|row| row.command.to_string())
+            .collect();
+        assert_eq!(listed, [action.action_id().to_owned()]);
+    }
+
     /// No heading groups the commands (the list is flat): All lists one row per command, and
     /// the page ends with the folded base combinations.
     fn the_shortcuts_page_is_flat_and_ends_with_the_folded_base_combinations() {

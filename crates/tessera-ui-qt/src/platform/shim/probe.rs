@@ -313,8 +313,10 @@ impl Root {
     }
 
     /// Every visible item of the window, depth first, one tab-separated line each (depth, class,
-    /// object name, x, y, width, height, text, icon name, flickable offset); `None` when the
-    /// root is no window.
+    /// object name, x, y, width, height, text, icon name, flickable offset, font, foreground, fill,
+    /// radius, icon loaded); radius is empty when the item paints square corners.
+    /// The final field is `1` or `0` when Qt observes a state, and empty otherwise.
+    /// `None` when the root is no window.
     pub fn tree_dump(self) -> Option<String> {
         // SAFETY: as `cut_items`.
         copy_text(|out, capacity| unsafe { tessera_qt_tree_dump(self.0, out, capacity) })
