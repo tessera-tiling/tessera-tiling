@@ -79,6 +79,9 @@ impl PaintGrid {
     }
 
     fn at(&self, x: usize, y: usize) -> Option<[u8; 3]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
         self.cells.get(y * self.width + x).copied().flatten()
     }
 
@@ -483,4 +486,20 @@ fn walk_hud(widget: &gtk4::Widget, structure: &mut Vec<(String, Vec<String>)>) {
         walk_hud(&current, structure);
         child = current.next_sibling();
     }
+}
+
+#[test]
+fn at_rejects_the_right_edge_alias() {
+    let grid = PaintGrid {
+        width: 2,
+        height: 2,
+        cells: vec![
+            Some([255, 0, 0]),
+            Some([0, 255, 0]),
+            Some([0, 0, 255]),
+            Some([255, 255, 255]),
+        ],
+    };
+    assert_eq!(grid.at(2, 0), None);
+    assert_eq!(grid.at(2, 1), None);
 }
