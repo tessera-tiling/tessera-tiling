@@ -149,7 +149,7 @@ crate::support::qt_tests! {
         let mut missing = Vec::new();
         for line in dump.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
-            assert!(fields.len() == 11, "the dump keeps fill columns 11-12 absent");
+            assert!(fields.len() == 13, "the dump keeps radius columns 13-14 absent");
             let is_text = fields
                 .get(1)
                 .is_some_and(|class| class.contains("Label") || class.contains("Text"));
@@ -163,6 +163,62 @@ crate::support::qt_tests! {
         }
         assert!(labels > 0, "the Rules page shows no label text");
         assert!(missing.is_empty(), "the dump names no font size for {}", missing.join(", "));
+    }
+    fn tree_dump_reports_foreground_and_fill_as_rgba() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let rgba = |field: &str| {
+            field
+                .split(',')
+                .map(|c| c.parse::<f64>())
+                .collect::<Result<Vec<_>, _>>()
+                .is_ok_and(|channels| {
+                    channels.len() == 4 && channels.iter().all(|c| (0.0..=255.0).contains(c))
+                })
+        };
+        let mut labels = 0;
+        let mut fills = 0;
+        let mut accents = 0;
+        let mut bad = Vec::new();
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            for (index, name) in [(11, "foreground"), (12, "fill")] {
+                if fields.get(index).is_some_and(|f| !f.is_empty())
+                    && !fields.get(index).is_some_and(|f| rgba(f))
+                    && bad.len() < 5
+                {
+                    bad.push(format!("{} {} names no {name} rgba", fields[1], fields[2]));
+                }
+            }
+            if fields
+                .get(1)
+                .is_some_and(|class| class.contains("Text"))
+                && !fields.get(7).unwrap_or(&"").trim_end_matches(':').is_empty()
+            {
+                labels += 1;
+                if !fields.get(11).is_some_and(|f| rgba(f)) && bad.len() < 5 {
+                    bad.push(format!("text {} {} names no foreground", fields[1], fields[2]));
+                }
+            }
+            if fields.get(1).is_some_and(|class| class.contains("Rectangle"))
+                && fields.get(12).is_some_and(|f| rgba(f))
+            {
+                fills += 1;
+            }
+            // The accent button paints through its background rectangle, which the gate
+            // never matches on its own: the button row itself must carry the fill.
+            if fields.get(2).is_some_and(|name| *name == "rules-new") {
+                if fields.get(12).is_some_and(|f| rgba(f)) {
+                    accents += 1;
+                } else if bad.len() < 5 {
+                    bad.push(format!("accent button {} {} names no fill", fields[1], fields[2]));
+                }
+            }
+        }
+        assert!(labels > 0, "the Rules page shows no label text");
+        assert!(fills > 0, "the Rules page paints no rectangle fill");
+        assert!(accents > 0, "the Rules page accent button paints no fill");
+        assert!(bad.is_empty(), "{}", bad.join(", "));
     }
 
 }

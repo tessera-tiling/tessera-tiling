@@ -11,6 +11,7 @@
 #include <QtCore/QTimer>
 #include <QtGui/QAccessible>
 #include <QtGui/QClipboard>
+#include <QtGui/QColor>
 #include <QtGui/QFont>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
@@ -433,6 +434,44 @@ static QByteArray font_px(QQuickItem *item) {
     }
     return QByteArray::number(points * dpi / 72.0);
 }
+// A `color` as `r,g,b,a` in 0-255, the shape the parity adapter splits on commas.
+static QByteArray color_rgba(const QColor &color) {
+    return QByteArray::number(color.red()) + ',' + QByteArray::number(color.green()) + ',' +
+           QByteArray::number(color.blue()) + ',' + QByteArray::number(color.alpha());
+}
+// The text color of `item` (empty for a fill or a colorless item): the `color` of
+// anything but a rectangle, which carries its fill there.
+static QByteArray foreground_rgba(QQuickItem *item) {
+    if (item->inherits("QQuickRectangle")) {
+        return QByteArray();
+    }
+    const QVariant styled = item->property("color");
+    if (!styled.isValid() || !styled.canConvert<QColor>()) {
+        return QByteArray();
+    }
+    return color_rgba(qvariant_cast<QColor>(styled));
+}
+// The fill `item` paints (empty when neither it nor its background names one): the
+// `color` of a rectangle, or of the `background` item a control paints through (a QQC2
+// button carries no color of its own; its background rectangle does, and the gate
+// matches the button row, never that rectangle on its own).
+static QByteArray fill_rgba(QQuickItem *item) {
+    const auto color_of = [](QQuickItem *at) {
+        const QVariant styled = at->property("color");
+        if (!styled.isValid() || !styled.canConvert<QColor>()) {
+            return QByteArray();
+        }
+        return color_rgba(qvariant_cast<QColor>(styled));
+    };
+    if (item->inherits("QQuickRectangle")) {
+        return color_of(item);
+    }
+    if (QQuickItem *behind =
+            qobject_cast<QQuickItem *>(item->property("background").value<QObject *>())) {
+        return color_of(behind);
+    }
+    return QByteArray();
+}
 
 
 static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArrayList &lines) {
@@ -450,7 +489,7 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + clean(icon_name(item)) + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
-                 font_px(item);
+                 font_px(item) + '\t' + foreground_rgba(item) + '\t' + fill_rgba(item);
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
