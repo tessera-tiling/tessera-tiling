@@ -196,6 +196,24 @@ fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
 }
 
 #[test]
+fn the_order_hint_reads_as_the_prototype_does() {
+    let en = Localizer::with_locale("en");
+    let keys = [
+        ("alt", "Alt".into()),
+        ("up", "↑".into()),
+        ("down", "↓".into()),
+    ];
+    assert_eq!(
+        format!(
+            "{} {}",
+            en.text("ui-rules-area-hint"),
+            en.text_with_pairs("ui-rules-order-hint", &keys)
+        ),
+        "The first matching rule chooses the workspace. To reorder, drag, use the buttons, or press Alt+↑ or ↓ while focused."
+    );
+}
+
+#[test]
 fn the_exception_line_reads_as_the_prototype_does() {
     let text = Localizer::with_locale("en").text_with_pairs(
         "ui-rules-exceptions-today",
