@@ -536,7 +536,7 @@ fn another_property_change_of_a_managed_window_stays_a_metadata_change() {
 }
 
 /// Whether the pointer resting on an ordinary client focuses it, with a second client modal or
-/// not. The modal client is never listed (the managed verdict leaves it unmanaged), yet while it
+/// not. The modal client stays listed but unmanaged, yet while it
 /// holds the input the hover focus waits.
 fn hover_focuses_beside(modal: bool) -> bool {
     use tessera_backend::registry::SessionDriver;
@@ -555,7 +555,10 @@ fn hover_focuses_beside(modal: bool) -> bool {
     }
     let snapshot = session.snapshot().expect("the scripted inventory");
     let dialog_id = WindowId::new(u64::from(dialog));
-    assert_eq!(snapshot.window(dialog_id).is_some(), !modal);
+    assert!(
+        snapshot.window(dialog_id).is_some(),
+        "a modal window stays listed but unmanaged"
+    );
     let (id, info) = observed(client);
     session.inner.borrow_mut().observed.insert(id, info);
 
@@ -570,7 +573,7 @@ fn hover_focuses_beside(modal: bool) -> bool {
 }
 
 #[test]
-fn an_unlisted_modal_window_still_holds_the_hover_focus() {
+fn a_listed_but_unmanaged_modal_window_still_holds_the_hover_focus() {
     assert!(!hover_focuses_beside(true));
 }
 
