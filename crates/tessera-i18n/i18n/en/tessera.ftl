@@ -1584,8 +1584,8 @@ ui-rule-editor-condition = Condition
 
 ui-layouts-used-in = In use on { $places }
 ui-layouts-where-title = Where to use
-ui-layouts-all-areas = Every workspace
-ui-layouts-all-areas-inline = every workspace
+ui-layouts-all-areas = All workspaces
+ui-layouts-all-areas-inline = all workspaces
 ui-layouts-all-monitors = Every monitor
 ui-layouts-use-in = Use on { $place }
 ui-layouts-used-notice = { $layout } in use on { $place }. The order of the cycle did not change.

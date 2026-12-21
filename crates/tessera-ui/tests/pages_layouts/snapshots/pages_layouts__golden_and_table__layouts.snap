@@ -26,7 +26,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(false)
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
@@ -116,7 +116,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(true)
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
@@ -414,7 +414,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-tall-right)) = Checked(false)
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/preview:tall-right Preview Image ui-layout-tall-right

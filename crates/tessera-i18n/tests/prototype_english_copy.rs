@@ -158,6 +158,8 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-tooltip-enables-layout-hud",
     "Shows the name and diagram of the chosen layout."
 )]
+#[case::all_areas("ui-layouts-all-areas", "All workspaces")]
+#[case::all_areas_inline("ui-layouts-all-areas-inline", "all workspaces")]
 #[case::layouts_description(
     "ui-header-desc-layouts",
     "Your layout cycle and where each layout is used."
