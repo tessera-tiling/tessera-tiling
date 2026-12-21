@@ -202,7 +202,7 @@ jobs:
           }
 
           combinations="none gtk qt both"
-          # tessera-ui-qt.deb requires Qt 6.11.2 and KF6 6.29; Debian trixie ships Qt 6.8.
+          # tessera-ui-qt.deb floors (Qt 6.8, KF6/Kirigami 6.13) match the Debian trixie snapshot.
           if [ "$DISTRO" = debian ]; then combinations="none gtk"; fi
           for combination in $combinations; do
             remove_installed
