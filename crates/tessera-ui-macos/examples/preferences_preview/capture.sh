@@ -15,6 +15,8 @@
 # page scrolled to its end, switches to the page through the sidebar, and writes the view dump
 # and the page scroll to <dir>/<page>-<light|dark>[-430].tsv and .pagescroll, wide at 1120 px
 # and narrow at a 430 pt work area.
+# TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
+# pairs to capture and dump in light and dark in the same signed bundle.
 set -euo pipefail
 exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
@@ -156,6 +158,21 @@ if [ $# -eq 0 ]; then
     fi
 fi
 mkdir -p "$out/estados"
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [ -n "${TESSERA_CAPTURE_DUMP_STATES:-}" ]; then
+    read -ra dump_states <<<"$TESSERA_CAPTURE_DUMP_STATES"
+    for entry in "${dump_states[@]}"; do
+        cell=${entry%%:*}
+        state=${entry#*:}
+        page=${cell%%@*}
+        fixture=${cell#*@}
+        for theme in light dark; do
+            name="$page-$theme@$fixture"
+            shot "$out/estados/$name.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                TESSERA_PREVIEW_STATE="$state" TESSERA_PREVIEW_SIZE=1120x780 \
+                TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$name.tsv"
+        done
+    done
+fi
 for state in "$@"; do
     shot "$out/estados/$state.png" TESSERA_PREVIEW_APPEARANCE=light \
         TESSERA_PREVIEW_STATE="$state" TESSERA_PREVIEW_SIZE=1120x780
