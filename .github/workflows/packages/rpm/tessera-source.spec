@@ -12,7 +12,11 @@
 %global use_source_date_epoch_as_buildtime 1
 %global build_mtime_policy clamp_to_source_date_epoch
 # The build host name is stamped in the header (the container id on CI): fix it.
-%global _buildhost reproducible
+# The layout worker ships only in the official build (pro/packaging.env staged).
+# An empty -f list fails the build, so the worker file list lives behind the
+# `worker` bcond, which package.sh sets from the staged tree. Default off: the
+# core build has no worker.
+%bcond_without worker
 Name:           tessera
 Version:        0.1.0~alpha.4
 Release:        1%{?dist}
@@ -125,12 +129,11 @@ appstream-util validate-relax --nonet crates/tessera-app/data/app.tesseratiling.
 
 %install
 install -Dm755 target/release/tessera %{buildroot}%{_bindir}/tessera
-# Only the official build has the layout worker; %%files reads the list written here.
-: >worker.files
-if [ -f pro/packaging.env ]; then
+%if %{with worker}
+# Only the official build has the layout worker; %files reads the list written here.
 install -Dm755 target/release/tessera-layout-worker %{buildroot}%{_bindir}/tessera-layout-worker
 echo %{_bindir}/tessera-layout-worker >worker.files
-fi
+%endif
 install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.desktop \
     %{buildroot}%{_datadir}/applications/app.tesseratiling.Tessera.desktop
 install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml \
@@ -164,7 +167,11 @@ install -Dm755 target/release/libtessera_ui_plugin_qt.so %{buildroot}/usr/lib/te
 # Deliberately no %%pre/%%post/%%preun/%%postun scriptlets: the user service is
 # never enabled, started or removed by the package.
 
+%if %{with worker}
 %files -f worker.files
+%else
+%files
+%endif
 %license %{_datadir}/licenses/tessera/LICENSE
 %license %{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt
 %{_bindir}/tessera
