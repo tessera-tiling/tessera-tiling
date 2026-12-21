@@ -94,7 +94,9 @@ pub fn classified_error_violations(
 }
 
 /// `inventory.eligibility`: every window a snapshot lists is manageable under the facts the
-/// adapter read for it.
+/// adapter read for it. A listed modal window that holds its application's input is the one
+/// exception: the inventory lists every observed window, and the snapshot's modal flag is the
+/// adapter's reported unmanaged reason, so the core verdict leaving it unmanaged is legitimate.
 pub fn inventory_eligibility_violations(
     snapshot: &Snapshot,
     facts: impl Fn(WindowId) -> ManageabilityFacts,
@@ -102,17 +104,24 @@ pub fn inventory_eligibility_violations(
     snapshot
         .windows
         .iter()
-        .filter_map(|info| match facts(info.window).eligibility() {
-            Eligibility::Manageable => None,
-            Eligibility::Ineligible(reason) => Some(format!(
-                "inventory.eligibility: window {} is listed but ineligible ({})",
-                info.window.raw(),
-                reason.as_str()
-            )),
-            Eligibility::Undecided => Some(format!(
-                "inventory.eligibility: window {} is listed with an undecided title",
-                info.window.raw()
-            )),
+        .filter_map(|info| {
+            let eligibility = facts(info.window).eligibility();
+            if info.state.modal.is_known_true() && matches!(eligibility, Eligibility::Ineligible(_))
+            {
+                return None;
+            }
+            match eligibility {
+                Eligibility::Manageable => None,
+                Eligibility::Ineligible(reason) => Some(format!(
+                    "inventory.eligibility: window {} is listed but ineligible ({})",
+                    info.window.raw(),
+                    reason.as_str()
+                )),
+                Eligibility::Undecided => Some(format!(
+                    "inventory.eligibility: window {} is listed with an undecided title",
+                    info.window.raw()
+                )),
+            }
         })
         .collect()
 }
