@@ -457,30 +457,37 @@ QQC2.ScrollView {
                     }
                 }
 
-                QQC2.Label {
+                // One row: its title, its options and what the choice does.
+                ColumnLayout {
+                    objectName: "settings-row-rules-mode"
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: Ui.text(settingsCard.mode)
-                    Accessible.ignored: true
-                }
-                RadioRow {
-                    id: modes
-                    objectName: "rules-mode"
-                    Layout.fillWidth: true
-                    readonly property var parts: Ui.parts(settingsCard.mode, "option")
-                    options: parts.map(part => part.text)
-                    optionNames: parts.map(part => "rules-mode-" + part.key)
-                    descriptions: parts.map(part => Ui.text(Ui.part(part, "hint")))
-                    selected: parts.findIndex(part => part.checked === true)
-                    // Choosing a radio sets it; the page decides what the other one becomes.
-                    onChosen: position => rules.toggle(parts[position].id, true)
-                }
-                QQC2.Label {
-                    objectName: "rules-default-note"
-                    Layout.fillWidth: true
-                    visible: settingsCard.defaultNote !== null
-                    wrapMode: Text.Wrap
-                    text: Ui.text(settingsCard.defaultNote)
+                    spacing: Translation.spacingNone
+
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Ui.text(settingsCard.mode)
+                        Accessible.ignored: true
+                    }
+                    RadioRow {
+                        id: modes
+                        objectName: "rules-mode"
+                        Layout.fillWidth: true
+                        readonly property var parts: Ui.parts(settingsCard.mode, "option")
+                        options: parts.map(part => part.text)
+                        optionNames: parts.map(part => "rules-mode-" + part.key)
+                        descriptions: parts.map(part => Ui.text(Ui.part(part, "hint")))
+                        selected: parts.findIndex(part => part.checked === true)
+                        // Choosing a radio sets it; the page decides what the other one becomes.
+                        onChosen: position => rules.toggle(parts[position].id, true)
+                    }
+                    QQC2.Label {
+                        objectName: "rules-default-note"
+                        Layout.fillWidth: true
+                        visible: settingsCard.defaultNote !== null
+                        wrapMode: Text.Wrap
+                        text: Ui.text(settingsCard.defaultNote)
+                    }
                 }
             }
         }
