@@ -60,7 +60,9 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
         .and_then(|color| NSColor::colorWithCGColor(&color))
         .or_else(|| {
             view.downcast_ref::<NSBox>()
-                .filter(|surface| surface.boxType() == NSBoxType::Custom && !surface.isTransparent())
+                .filter(|surface| {
+                    surface.boxType() == NSBoxType::Custom && !surface.isTransparent()
+                })
                 .map(NSBox::fillColor)
         })
         .or_else(|| {
