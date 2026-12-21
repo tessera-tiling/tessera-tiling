@@ -21,7 +21,7 @@ use tessera_ui_windows::platform;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 const APPEAR: Duration = Duration::from_secs(30);
 
@@ -93,6 +93,20 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
     assert!(
         switch.bottom <= item.top,
         "the switch is in the title bar, above the navigation: switch={switch:?} item={item:?}"
+    );
+    let brand = rect_of(window, &localizer.text("ui-nav-brand"))
+        .expect("the title bar names the application");
+    assert!(
+        brand.bottom <= item.top && brand.right <= switch.left,
+        "the name of the application is in the title bar: brand={brand:?} item={item:?}"
+    );
+    let mut title = [0_u16; 128];
+    // SAFETY: the window is live and the buffer writable.
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    assert_eq!(
+        String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]),
+        localizer.text("ui-preferences-title"),
+        "the taskbar and assistive technology read the title of the window"
     );
     assert!(
         capsule.top >= switch.bottom && capsule.right <= item.right,

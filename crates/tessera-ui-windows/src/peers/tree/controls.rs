@@ -133,6 +133,14 @@ impl Painter<'_, '_> {
                     Some(text) => number_box.automation_help_text(text.resolve(self.localizer)),
                     None => number_box,
                 };
+                // `.stepper`: the buttons that take one off and add one stand beside the value.
+                let number_box = if node.stepper {
+                    number_box
+                        .small_change(f64::from(number.step))
+                        .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Inline)
+                } else {
+                    number_box
+                };
                 let unit = || {
                     node.unit.as_ref().map(|unit| {
                         KeyedView::new(

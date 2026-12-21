@@ -299,9 +299,11 @@ fn restarting_the_shell_starts_a_new_session_epoch() {
         );
         // Windows normally restarts the shell itself; start it after a grace when it did not.
         if !respawned && start.elapsed() > Duration::from_secs(15) && !taskbar_exists() {
-            // `start` returns at once; explorer itself stays up as the shell.
+            // `start` returns at once; explorer itself stays up as the shell. It starts in the
+            // Windows directory, or it keeps the folder of the run locked.
             std::process::Command::new("cmd")
                 .args(["/C", "start", "", "explorer.exe"])
+                .current_dir(std::env::var_os("SystemRoot").expect("SystemRoot is set"))
                 .status()
                 .expect("explorer starts");
             respawned = true;

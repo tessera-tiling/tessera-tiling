@@ -33,6 +33,31 @@ pub struct MonitorPaint {
     pub nodes: Vec<PlacedMonitor>,
 }
 
+/// The width a page `window` wide gives its content, in logical pixels: what the sidebar and the
+/// side padding leave, never over the page column.
+pub fn page_room(window: u32, compact: bool, drawn: &DrawnValues) -> u32 {
+    let (sidebar, side) = if compact {
+        (0, drawn.page_padding_compact)
+    } else {
+        (
+            Win32Translation.metric(Measure::SidebarWidth),
+            drawn.page_padding,
+        )
+    };
+    window
+        .saturating_sub(sidebar + 2 * side)
+        .min(Win32Translation.metric(Measure::PageColumnMaxWidth))
+}
+
+/// The width of each star column of a row `room` wide: `asked` is the width each part asks for,
+/// `None` for a part that shares what the others and the `gap` between parts leave.
+pub fn star_room(room: u32, gap: u32, asked: &[Option<u32>]) -> u32 {
+    let fixed: u32 = asked.iter().flatten().sum();
+    let gaps = gap * u32::try_from(asked.len().saturating_sub(1)).unwrap_or(0);
+    let stars = asked.iter().filter(|part| part.is_none()).count();
+    room.saturating_sub(fixed + gaps) / u32::try_from(stars.max(1)).unwrap_or(1)
+}
+
 /// The finished string a verbatim text carries, when it has one.
 pub fn verbatim(text: &TextRef) -> Option<&str> {
     if text.id != "ui-verbatim" {

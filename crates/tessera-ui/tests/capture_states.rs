@@ -238,32 +238,35 @@ fn a_press_never_names_an_open_group() {
     }
 }
 
-/// The reference model carries one shortcut conflict, as the capture does: the
-/// Shortcuts tab counts it and the About warnings name it with the way to the Shortcuts page.
+/// The reference model carries the one conflict of the prototype, on a command that moves a window
+/// between areas: the Shortcuts tab counts it and About warns of it where the session has areas, and
+/// neither does where it has none. The conflicts state shows one in every session.
 #[test]
-fn the_reference_model_shows_one_conflict_on_shortcuts_and_about() {
+fn the_reference_conflict_shows_only_where_the_session_has_areas() {
+    let counted = |model: &PreferencesModel| {
+        [
+            (SectionId::Shortcuts, "ui-shortcuts-filter-conflicts"),
+            (SectionId::About, "ui-debug-conflicts-count"),
+            (SectionId::About, "ui-about-health-shortcuts-collision"),
+        ]
+        .map(|(section, id)| {
+            page_tree(section, model)
+                .nodes()
+                .filter_map(|node| node.text.as_ref())
+                .any(|text| text.id == id)
+        })
+    };
     let mut model = tessera_ui_test_support::test_support::mac_preferences::macos_preferences_model(
         &Localizer::with_locale("en"),
     );
     tessera_ui::preferences::capture::reference(&mut model);
+    assert_eq!(counted(&model), [false; 3], "no areas");
 
-    let shortcuts = page_tree(SectionId::Shortcuts, &model);
-    assert!(
-        shortcuts
-            .nodes()
-            .filter_map(|node| node.text.as_ref())
-            .any(|text| text.id == "ui-shortcuts-filter-conflicts"),
-        "the Conflicts tab carries its count"
-    );
+    let conflicts = find("atalhos-conflitos").expect("the conflicts state");
+    assert_eq!(counted(&prepared(conflicts)), [true; 3], "the state");
 
-    let about = page_tree(SectionId::About, &model);
-    assert!(
-        about
-            .nodes()
-            .filter_map(|node| node.text.as_ref())
-            .any(|text| text.id == "ui-debug-conflicts-count"),
-        "About warns of the conflict"
-    );
+    model.general.unavailable.remove("workspaces.assignments");
+    assert_eq!(counted(&model), [true; 3], "with areas");
 }
 
 /// The reference model carries the prototype's sample data, so every page the prototype draws
@@ -304,5 +307,11 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
                 .collect()
         ),
         "Primary (DP-2), Vertical (DP-0)"
+    );
+    let pending: Vec<_> = model.layout_suggestions.iter().map(|r| r.layout).collect();
+    assert_eq!(
+        pending,
+        [Some(tessera_core::layout::LayoutId::Centered), None],
+        "the prototype offers Centered for the primary monitor"
     );
 }

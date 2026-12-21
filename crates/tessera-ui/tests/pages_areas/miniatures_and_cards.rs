@@ -315,7 +315,7 @@ fn the_follow_switch_closes_the_page_with_the_model_value() {
                 "ui-label-follow-space-thrown-windows".to_owned(),
                 NodeKind::Switch,
                 NodeState::Checked(true),
-                vec!["ui-tooltip-follow-space-thrown-windows-on".to_owned()],
+                vec!["ui-tooltip-follow-space-thrown-windows".to_owned()],
             ),
             (
                 Some("workspaces.auto-back-and-forth".to_owned()),
@@ -329,7 +329,7 @@ fn the_follow_switch_closes_the_page_with_the_model_value() {
 }
 
 #[test]
-fn the_caption_of_the_follow_switch_names_what_it_does_now() {
+fn the_caption_of_the_follow_switch_stays_when_it_is_off() {
     let mut areas = model();
     areas.general.follow_space_thrown_windows = false;
     let (group, _) = follow_group(&areas);

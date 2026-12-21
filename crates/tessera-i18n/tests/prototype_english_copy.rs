@@ -145,10 +145,28 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-label-ignore-menu-bar-windows",
     "Use area reserved by Windows panels"
 )]
+#[case::panels_help(
+    "ui-tooltip-ignore-menu-bar",
+    "Windows may appear under system panels and bars."
+)]
+#[case::spacing_description(
+    "ui-header-desc-spacing",
+    "Spacing between windows, screen edges and titlebars."
+)]
+#[case::titlebars_keep("ui-window-decorations-keep", "Keep on all windows")]
+#[case::titlebars_hide("ui-window-decorations-hide-tiled", "Hide on arranged windows")]
+#[case::titlebars_hide_help(
+    "ui-window-decorations-hide-tiled-help",
+    "Arranged windows get the full space. Floating windows keep theirs."
+)]
 #[case::titlebars_group("ui-section-spacing-title-bars", "Titlebars")]
 #[case::titlebars_label("ui-label-window-decorations", "Titlebars and borders")]
 #[case::dragging_group("ui-section-mouse-movement", "Dragging")]
 #[case::others_title("ui-rules-others-title", "For all other windows")]
+#[case::follow_help(
+    "ui-tooltip-follow-space-thrown-windows",
+    "When off, you stay where you are and the window moves on its own."
+)]
 #[case::unmatched("ui-label-floating-is-blacklist", "Unmatched windows")]
 #[case::unsupported_title("ui-about-hidden-title", "What this system does not support")]
 #[case::monitors("ui-section-general-monitors", "Monitors")]
@@ -158,6 +176,8 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-tooltip-enables-layout-hud",
     "Shows the name and diagram of the chosen layout."
 )]
+#[case::all_areas("ui-layouts-all-areas", "All workspaces")]
+#[case::all_areas_inline("ui-layouts-all-areas-inline", "all workspaces")]
 #[case::layouts_description(
     "ui-header-desc-layouts",
     "Your layout cycle and where each layout is used."
@@ -174,6 +194,24 @@ use tessera_i18n::{FluentArgs, Localizer};
 #[case::verdict_edit("ui-rules-verdict-edit", "Edit")]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
+}
+
+#[test]
+fn the_order_hint_reads_as_the_prototype_does() {
+    let en = Localizer::with_locale("en");
+    let keys = [
+        ("alt", "Alt".into()),
+        ("up", "↑".into()),
+        ("down", "↓".into()),
+    ];
+    assert_eq!(
+        format!(
+            "{} {}",
+            en.text("ui-rules-area-hint"),
+            en.text_with_pairs("ui-rules-order-hint", &keys)
+        ),
+        "The first matching rule chooses the workspace. To reorder, drag, use the buttons, or press Alt+↑ or ↓ while focused."
+    );
 }
 
 #[test]

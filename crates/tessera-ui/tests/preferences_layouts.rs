@@ -10,6 +10,7 @@ use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::{Localizer, Message, ids};
 use tessera_ui::HudMessage;
 use tessera_ui::preferences::edit::{ControlId, Edit, change_for};
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
 use tessera_ui::preferences::pages::notices::state::{NoticesRequest, NoticesState};
 use tessera_ui::preferences::pages::notices::with_band;
@@ -287,6 +288,30 @@ fn no_pending_suggestion_no_notice() {
     let mut notices = notices();
     notices.offer_layout_suggestion(&rows);
     assert!(suggestion_banner(&with_band(&layouts_tree(model_with(rows)), &notices)).is_none());
+}
+
+/// The prototype draws the notice in the Layouts page only.
+#[test]
+fn a_pending_suggestion_stays_off_the_other_pages() {
+    use tessera_ui::preferences::pages::shell::headed;
+
+    let rows = vec![row(
+        "DP-2",
+        OutputClass::Large,
+        true,
+        Some(LayoutId::Centered),
+    )];
+    let mut notices = notices();
+    notices.offer_layout_suggestion(&rows);
+    let page = NodeId::root(Surface::Preferences).keyed("page", SectionId::Rules.id());
+    let plain = Tree::new(headed(
+        TreeNode::new(page, NodeKind::Group),
+        SectionId::Rules,
+        &model_with(rows),
+        None,
+    ))
+    .expect("the head is nested under the page");
+    assert_eq!(with_band(&plain, &notices), plain);
 }
 
 /// The HUD hint names the output and draws the suggested layout.

@@ -8,6 +8,7 @@ impl PreferencesWindow {
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
             Message::WindowWidth(width) => {
+                self.width = width;
                 self.app.post(WindowInput::Width(width));
             }
             Message::Section(Some(slug)) => {
