@@ -114,7 +114,23 @@ pub(crate) mod imp {
         fn cancel(&self) {}
     }
 
-    fn sample_windows() -> Vec<OpenWindowRow> {
+    /// The sample text in the language of the capture: the reference is English.
+    fn tr(lang: &str, pt: &str) -> String {
+        match (lang.starts_with("en"), pt) {
+            (true, "Caixa de entrada") => "Inbox",
+            (true, "Documentação do projeto") => "Project documentation",
+            (true, "tessera — desenvolvimento") => "tessera — development",
+            (true, "Preferências — desenho") => "Preferences — design",
+            (true, "Calculadora") => "Calculator",
+            (true, "Arquivos") => "Files",
+            (true, "Caixa de ferramentas") => "Toolbox",
+            (true, "^Caixa de ferramentas") => "^Toolbox",
+            _ => pt,
+        }
+        .to_owned()
+    }
+
+    fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app_id: &str,
                    name: &str,
                    title: Option<&str>,
@@ -123,11 +139,11 @@ pub(crate) mod imp {
                    output: u32,
                    floating: bool| OpenWindowRow {
             identity: tessera_core::model::ApplicationIdentity::from_wm_class(app_id),
-            app_name: Some(name.to_owned()),
+            app_name: Some(tr(lang, name)),
             size: None,
             app: app_id.to_owned(),
             instance: app_id.to_lowercase(),
-            title: title.map(str::to_owned),
+            title: title.map(|title| tr(lang, title)),
             placement: Some(WindowPlacement {
                 output: Some(output),
                 state: if floating {
@@ -474,7 +490,7 @@ pub(crate) mod imp {
         prefs.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
-                window_titles: vec!["Caixa de entrada".to_owned()],
+                window_titles: vec![tr(&lang, "Caixa de entrada")],
                 workspace: 2,
                 enabled: true,
             },
@@ -495,7 +511,7 @@ pub(crate) mod imp {
         prefs.floating.add_application("org.gimp.GIMP");
         let _ = prefs
             .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+            .set_rule_titles(1, vec![tr(&lang, "^Caixa de ferramentas")]);
         prefs.about = AboutPaneModel {
             ui_provider: localizer.text("ui-ui-style-qt"),
             toolkit_version: String::new(),
@@ -536,7 +552,7 @@ pub(crate) mod imp {
         let hud_drawn = drawn;
         let model = Rc::new(prefs);
         let held = Rc::clone(&model);
-        let windows = Rc::new(sample_windows());
+        let windows = Rc::new(sample_windows(&lang));
         let click_picker = pick_window.then(|| {
             Rc::new(PreviewPicker(windows[0].clone()))
                 as Rc<dyn tessera_ui::preferences::WindowPicker>
@@ -991,6 +1007,29 @@ pub(crate) mod imp {
                     "{name} ({section:?}) is not listed"
                 );
             }
+        }
+
+        #[test]
+        fn the_sample_text_follows_the_language() {
+            let titles = |lang| {
+                super::sample_windows(lang)
+                    .into_iter()
+                    .filter_map(|window| window.title)
+                    .collect::<Vec<_>>()
+            };
+            assert!(titles("en").contains(&"Toolbox".to_owned()));
+            assert!(titles("en").iter().all(|title| {
+                ![
+                    "Caixa",
+                    "Documentação",
+                    "Calculadora",
+                    "desenho",
+                    "desenvolvimento",
+                ]
+                .iter()
+                .any(|word| title.contains(word))
+            }));
+            assert!(titles("pt-BR").contains(&"Caixa de ferramentas".to_owned()));
         }
 
         #[test]
