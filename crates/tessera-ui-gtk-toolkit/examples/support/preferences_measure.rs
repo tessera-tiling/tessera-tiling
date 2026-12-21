@@ -5,7 +5,7 @@ use gtk4::gdk::prelude::PaintableExt;
 use gtk4::prelude::*;
 
 /// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
-/// each widget's parent, mapped state, icon and scroll offset so a reader can rebuild the tree.
+/// each widget's parent, mapped state, icon name, whether that icon loaded, and scroll offset.
 pub fn dump(root: &gtk4::Widget, path: &Path) {
     let owner = root
         .root()
@@ -99,10 +99,11 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let foreground = widget
             .has_css_class("tessera-group-title")
             .then(|| rgba_json(widget.color()));
-        let icon = widget
-            .downcast_ref::<gtk4::Image>()
+        let image = widget.downcast_ref::<gtk4::Image>();
+        let icon = image
             .and_then(|image| image.icon_name())
             .map(|name| json_str(&name));
+        let icon_loaded = image.map(icon_loaded);
         let scroll = widget
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
@@ -110,7 +111,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .then(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
             .flatten();
         entries.push(format!(
-            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"scroll\":{}}}",
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{}}}",
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
@@ -124,6 +125,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             parent.map_or("null".to_owned(), |index| index.to_string()),
             widget.is_mapped(),
             icon.unwrap_or_else(|| "null".to_owned()),
+            icon_loaded_json(icon_loaded),
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
         ));
     }
@@ -230,6 +232,25 @@ fn rgba_array(color: [u8; 4]) -> String {
 fn channel(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
+/// `true` when the image resolved an icon. `GtkImage::paintable` is empty for a named icon,
+/// which is how the sidebar stores its icons, so the storage type decides.
+fn icon_loaded(image: &gtk4::Image) -> bool {
+    match image.storage_type() {
+        gtk4::ImageType::IconName => image
+            .icon_name()
+            .is_some_and(|name| gtk4::IconTheme::for_display(&image.display()).has_icon(&name)),
+        gtk4::ImageType::Paintable | gtk4::ImageType::Gicon => true,
+        _ => false,
+    }
+}
+
+fn icon_loaded_json(loaded: Option<bool>) -> &'static str {
+    match loaded {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "null",
+    }
+}
 
 fn json_str(text: &str) -> String {
     let mut out = String::from("\"");
@@ -243,4 +264,16 @@ fn json_str(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::icon_loaded_json;
+
+    #[test]
+    fn icon_loaded_serializes_without_a_display() {
+        assert_eq!(icon_loaded_json(None), "null");
+        assert_eq!(icon_loaded_json(Some(true)), "true");
+        assert_eq!(icon_loaded_json(Some(false)), "false");
+    }
 }
