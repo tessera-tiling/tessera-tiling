@@ -187,8 +187,6 @@ impl PreferencesWindow {
             })
             .collect();
         // Decorative, so it stays out of the menu items: WinUI would wrap it in a focusable item.
-        // shortcut: with more items than the pane holds, WinUI also shows its own line above this
-        // one, upgrade when the reactor can restyle `NavigationViewItemSeparator`.
         let rule = (!footer_entries.is_empty()).then(|| {
             let rule = pages::pane_rule(&DrawnValues::for_design(Design::Windows), dark);
             let [left, top, right, bottom] = rule.margin;
@@ -274,10 +272,17 @@ impl PreferencesWindow {
                 .keyed_footer_menu_items(footer)
                 .content(page_view)
                 .pane_custom_content(self.search_box(context, &announcer));
-            let navigation = match rule {
-                Some(rule) => navigation.pane_footer(rule),
-                None => navigation,
-            };
+            let navigation =
+                match rule {
+                    // WinUI shows a line of its own there once the items overflow the pane.
+                    Some(rule) => navigation.pane_footer(rule).resource_overrides(
+                        ResourceOverrides::new().set(
+                            "NavigationViewItemSeparatorForeground",
+                            Color::argb(0, 0, 0, 0),
+                        ),
+                    ),
+                    None => navigation,
+                };
             children.push(KeyedView::new(
                 "navigation-wide",
                 Border::new().grid_row(2).content(navigation),
