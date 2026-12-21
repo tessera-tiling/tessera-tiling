@@ -337,6 +337,9 @@ impl TranslationTable for Win32Translation {
             Measure::HeaderGap => 0,
             // A Windows 11 settings card is 70.55 px tall at its least.
             Measure::MinRowHeight => 71,
+            // A row that carries a description under its title is as tall as the settings card
+            // of Windows 11: the description's line stands inside the card's own insets.
+            Measure::DescribedRowHeight => 71,
             // `.list>.row` on Windows: a single-line row is 62 px.
             Measure::SingleRowHeight => 62,
             // `.app-ic`: a 32 px square.

@@ -50,6 +50,7 @@ impl TranslationTable for IcedTable {
             // The colour swatch: a small well at the end of its row.
             Measure::SwatchWidth => 50,
             Measure::MinRowHeight
+            | Measure::DescribedRowHeight
             | Measure::SingleRowHeight
             | Measure::AppTileSize
             | Measure::RuleRowMinHeight

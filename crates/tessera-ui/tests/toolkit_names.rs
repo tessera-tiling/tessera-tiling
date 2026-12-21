@@ -174,6 +174,7 @@ fn measure_index(name: Measure) -> usize {
         Measure::AppTileSize => 63,
         Measure::IdentityCardMinHeight => 66,
         Measure::LicenseSummaryMinHeight => 67,
+        Measure::DescribedRowHeight => 71,
     }
 }
 

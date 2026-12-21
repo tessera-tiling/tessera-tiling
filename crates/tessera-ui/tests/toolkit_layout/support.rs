@@ -81,6 +81,7 @@ pub(crate) const fn metric_value(name: Measure) -> u32 {
     match name {
         Measure::HeaderGap => 11,
         Measure::MinRowHeight => 44,
+        Measure::DescribedRowHeight => 23,
         Measure::SingleRowHeight => 39,
         Measure::AppTileSize => 9008,
         Measure::RuleRowMinHeight => 54,
