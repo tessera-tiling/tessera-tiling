@@ -434,45 +434,75 @@ static QByteArray font_px(QQuickItem *item) {
     }
     return QByteArray::number(points * dpi / 72.0);
 }
-// A `color` as `r,g,b,a` in 0-255, the shape the parity adapter splits on commas.
-static QByteArray color_rgba(const QColor &color) {
+// A QML `color` read through `name` on `object`, as `r,g,b,a` in 0-255 (the adapter splits on
+// commas); empty when the property names no color. Only true QColors count: a string or a number
+// a binding holds is not the painted value.
+static QByteArray color_property(const QObject *object, const char *name) {
+    const QVariant value = object ? object->property(name) : QVariant();
+    if (value.metaType() != QMetaType::fromType<QColor>()) {
+        return QByteArray();
+    }
+    const QColor color = qvariant_cast<QColor>(value);
+    if (!color.isValid()) {
+        return QByteArray();
+    }
     return QByteArray::number(color.red()) + ',' + QByteArray::number(color.green()) + ',' +
            QByteArray::number(color.blue()) + ',' + QByteArray::number(color.alpha());
 }
-// The text color of `item` (empty for a fill or a colorless item): the `color` of
-// anything but a rectangle, which carries its fill there.
-static QByteArray foreground_rgba(QQuickItem *item) {
-    if (item->inherits("QQuickRectangle")) {
-        return QByteArray();
-    }
-    const QVariant styled = item->property("color");
-    if (!styled.isValid() || !styled.canConvert<QColor>()) {
-        return QByteArray();
-    }
-    return color_rgba(qvariant_cast<QColor>(styled));
+static bool is_text_item(const QObject *object) {
+    return object && (object->inherits("QQuickText") || object->inherits("QQuickTextEdit") ||
+                      object->inherits("QQuickTextInput"));
 }
-// The fill `item` paints (empty when neither it nor its background names one): the
-// `color` of a rectangle, or of the `background` item a control paints through (a QQC2
-// button carries no color of its own; its background rectangle does, and the gate
-// matches the button row, never that rectangle on its own).
-static QByteArray fill_rgba(QQuickItem *item) {
-    const auto color_of = [](QQuickItem *at) {
-        const QVariant styled = at->property("color");
-        if (!styled.isValid() || !styled.canConvert<QColor>()) {
-            return QByteArray();
-        }
-        return color_rgba(qvariant_cast<QColor>(styled));
-    };
-    if (item->inherits("QQuickRectangle")) {
-        return color_of(item);
+// The ink of `item`: the `color` of a text item, or of the label a control draws (its
+// `contentItem`); empty when the item draws no text of its own.
+static QByteArray foreground_color(QQuickItem *item) {
+    if (is_text_item(item)) {
+        return color_property(item, "color");
     }
-    if (QQuickItem *behind =
-            qobject_cast<QQuickItem *>(item->property("background").value<QObject *>())) {
-        return color_of(behind);
+    if (QObject *label = item->property("contentItem").value<QObject *>()) {
+        if (is_text_item(label)) {
+            return color_property(label, "color");
+        }
     }
     return QByteArray();
 }
-
+// The face of `item`: its own `fill` (the card convention), the `color` of a rectangle, or the
+// `color` of the face a control draws (`background`, then `indicator`); empty when the item
+// paints no face of its own. A text item's `color` is its ink, never its face. The window
+// (depth 0) draws its face from the style, out of the item tree: its `palette` names the
+// painted window color once no `background` item covers it.
+static QByteArray fill_color(QQuickItem *item, int depth) {
+    if (QByteArray fill = color_property(item, "fill"); !fill.isEmpty()) {
+        return fill;
+    }
+    if (item->inherits("QQuickRectangle") && !is_text_item(item)) {
+        if (QByteArray face = color_property(item, "color"); !face.isEmpty()) {
+            return face;
+        }
+    }
+    for (const char *part : {"background", "indicator"}) {
+        QObject *face = item->property(part).value<QObject *>();
+        if (face && !is_text_item(face)) {
+            if (QByteArray fill = color_property(face, "color"); !fill.isEmpty()) {
+                return fill;
+            }
+        }
+    }
+    if (depth == 0) {
+        if (QQuickWindow *window = item->window()) {
+            QObject *face = window->property("background").value<QObject *>();
+            if (face && !is_text_item(face)) {
+                if (QByteArray fill = color_property(face, "color"); !fill.isEmpty()) {
+                    return fill;
+                }
+            }
+            if (QObject *palette = window->property("palette").value<QObject *>()) {
+                return color_property(palette, "window");
+            }
+        }
+    }
+    return QByteArray();
+}
 
 static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArrayList &lines) {
     if (!item || !item->isVisible()) {
@@ -489,7 +519,7 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + clean(icon_name(item)) + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
-                 font_px(item) + '\t' + foreground_rgba(item) + '\t' + fill_rgba(item);
+                 font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth);
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
