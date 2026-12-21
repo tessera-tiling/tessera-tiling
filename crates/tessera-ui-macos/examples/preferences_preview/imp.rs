@@ -830,6 +830,7 @@ pub(crate) fn main(extension: PreviewExtension) {
     )];
     model.layouts.active_cycle = tessera_core::layout::LayoutId::DEFAULT_CYCLE.to_vec();
     model.about.ui_provider = "AppKit".to_owned();
+    model.about.session = tessera_ui::preferences::SessionKind::MacosAqua { major: 27 };
     // The reference captures of the Spacing page have margins on: 10 pt between windows,
     // 12 pt from the screen edges.
     model.general.window_margins = true;
