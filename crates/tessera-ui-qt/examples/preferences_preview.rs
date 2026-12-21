@@ -720,7 +720,7 @@ pub(crate) mod imp {
         // Measure export: the sizes and colours the live window reports, written as DTCG tokens.
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_TOKENS") {
-            use serde_json::{Value, json};
+            use serde_json::{json, Value};
             let go = |section: SectionId| {
                 let index = sections
                     .iter()
