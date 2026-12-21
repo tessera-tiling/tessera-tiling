@@ -19,8 +19,8 @@
 //!   TESSERA_PREVIEW_APPEARANCE=light|dark  drawn with the KDE colour scheme of that appearance
 //!                                      over the platform theme (dark falls back to the dark
 //!                                      Adwaita palette), unless QT_QPA_PLATFORMTHEME is set
-//!   TESSERA_PREVIEW_STATE=<name>       a state below, or one of the shared capture table that
-//!                                      drives no control (its facts and its page)
+//!   TESSERA_PREVIEW_STATE=<name>       a state below, a shared no-control state, or one of the two HUD capture states
+//!   TESSERA_PREVIEW_STATE_EVIDENCE=<file> writes `{"present": boolean}` from the Qt top-level-window probe (probe feature)
 //!   TESSERA_LANG=<tag>                 model language (default pt-BR)
 //!
 //! The preview accepts no edit and keeps the window up until `TESSERA_PREVIEW_DONE`
@@ -29,10 +29,16 @@
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 pub(crate) mod imp {
     use std::rc::Rc;
+    #[cfg(feature = "probe")]
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use tessera_core::actions::ConfigurableAction;
+    #[cfg(feature = "probe")]
+    use tessera_core::geometry::Rect;
     use tessera_core::layout::LayoutId;
+    #[cfg(feature = "probe")]
+    use tessera_ui::hud::{Hud, HudNotice};
     use tessera_ui::preferences::{
         AboutPaneModel, DiagnosticSummary, DisplayServer, Margins, OpenWindowRow, OpenWindows,
         SessionKind, ShortcutCollisionRow, ShortcutRegistration, WindowManagerId, WindowPlacement,
@@ -41,11 +47,56 @@ pub(crate) mod imp {
     use tessera_ui::preferences::{ArrangementChoice, PreferencesChange};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::view_model::{UiModel, UiStyleChoice};
-    use tessera_ui::{ChangeFailure, Design, SectionId};
+    use tessera_ui::{ChangeFailure, Design, HudSurface, SectionId};
+    #[cfg(feature = "probe")]
+    use tessera_ui_qt::hud::QtHud;
     use tessera_ui_qt::platform::bridge;
     use tessera_ui_qt::platform::shim;
     use tessera_ui_qt::preferences::window::Services;
     use tessera_ui_qt::runtime::PREFERENCES_URL;
+    fn hud_count_state(name: &str) -> Option<bool> {
+        match name {
+            "10-aviso-na-tela-troca-de-layout" => Some(false),
+            "10-aviso-na-tela-com-contagem-de-janelas" => Some(true),
+            _ => None,
+        }
+    }
+
+    /// `tessera_qt_windows` writes `name class shown|hidden`. The HUD is present when that window is shown.
+    #[cfg(any(test, feature = "probe"))]
+    fn hud_window_shown(report: &str) -> bool {
+        report.lines().any(|line| {
+            let mut fields = line.split_whitespace();
+            fields.next() == Some("hud") && fields.nth(1) == Some("shown")
+        })
+    }
+
+    #[cfg(feature = "probe")]
+    fn capture_hud_state(
+        name: &str,
+        page: SectionId,
+        width: i32,
+        height: i32,
+        lang: &str,
+        drawn: &DrawnValues,
+    ) -> Option<QtHud> {
+        let with_count = hud_count_state(name)?;
+        let state_page = if with_count {
+            SectionId::Application
+        } else {
+            SectionId::Session
+        };
+        assert_eq!(page, state_page, "{name} is a HUD state for {state_page:?}");
+        let localizer = Arc::new(tessera_i18n::Localizer::with_locale(lang));
+        let notice =
+            HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer);
+        let hud = QtHud::detached(Duration::from_secs(30), localizer, *drawn);
+        hud.place_within(
+            Rect::new(0, 0, width as u32, height as u32).expect("preview work area is non-empty"),
+        );
+        hud.show(&Hud::tree(&notice));
+        Some(hud)
+    }
 
     struct PreviewPicker(OpenWindowRow);
 
@@ -464,6 +515,8 @@ pub(crate) mod imp {
             .drawn
             .with_accent(tessera_ui::preview::PreviewColor(red, green, blue));
         let drawn = prefs.drawn;
+        #[cfg(feature = "probe")]
+        let hud_drawn = drawn;
         let model = Rc::new(prefs);
         let held = Rc::clone(&model);
         let windows = Rc::new(sample_windows());
@@ -519,8 +572,9 @@ pub(crate) mod imp {
 
         // The states the pages can show besides their resting look, as when their buttons were
         // pressed or an edit was made.
+        #[cfg(feature = "probe")]
+        let mut captured_hud = None;
         if let Ok(which) = std::env::var("TESSERA_PREVIEW_STATE") {
-            #[cfg(feature = "probe")]
             match which.as_str() {
                 "regras-editor-regra-nova" => {
                     assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
@@ -602,11 +656,15 @@ pub(crate) mod imp {
                         "the restore-layouts question opens"
                     );
                 }
+                _ if hud_count_state(&which).is_some() => {}
                 _ if shared.is_some() => {}
                 _ => panic!("unknown TESSERA_PREVIEW_STATE {which}"),
             }
             #[cfg(feature = "probe")]
-            settle();
+            {
+                captured_hud = capture_hud_state(&which, target, width, height, &lang, &hud_drawn);
+                settle();
+            }
             #[cfg(not(feature = "probe"))]
             panic!("{which} needs the probe feature");
         }
@@ -649,7 +707,16 @@ pub(crate) mod imp {
             let tree = root.tree_dump().expect("the preview root is a window");
             std::fs::write(&path, tree).expect("the tree dump is written");
         }
-
+        #[cfg(feature = "probe")]
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_STATE_EVIDENCE") {
+            assert!(
+                captured_hud.is_some(),
+                "state evidence requires a HUD capture state"
+            );
+            let present = hud_window_shown(&shim::windows());
+            std::fs::write(path, format!("{{\"present\":{present}}}\n"))
+                .expect("the HUD state evidence is written");
+        }
         // Measure export: the sizes and colours the live window reports, written as DTCG tokens.
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_TOKENS") {
@@ -892,6 +959,30 @@ pub(crate) mod imp {
                     "{name} ({section:?}) is not listed"
                 );
             }
+        }
+
+        #[test]
+        fn a_shown_hud_window_is_present() {
+            assert!(super::hud_window_shown(
+                "preferences QQuickWindow shown active\nhud QQuickWindow shown"
+            ));
+            assert!(!super::hud_window_shown("hud QQuickWindow hidden"));
+            assert!(!super::hud_window_shown(
+                "preferences QQuickWindow shown active focus"
+            ));
+        }
+
+        #[test]
+        fn the_two_hud_capture_states_choose_the_window_count() {
+            assert_eq!(
+                super::hud_count_state("10-aviso-na-tela-troca-de-layout"),
+                Some(false)
+            );
+            assert_eq!(
+                super::hud_count_state("10-aviso-na-tela-com-contagem-de-janelas"),
+                Some(true)
+            );
+            assert_eq!(super::hud_count_state("other"), None);
         }
     }
 }
