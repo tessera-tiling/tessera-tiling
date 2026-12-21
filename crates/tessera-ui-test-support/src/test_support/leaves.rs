@@ -81,6 +81,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         field,
         well,
         sidebar_item: _,
+        sidebar_separator: _,
         areas: _,
         layouts: _,
         rules: _,

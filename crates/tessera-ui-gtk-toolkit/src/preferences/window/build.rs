@@ -54,7 +54,7 @@ impl App {
         });
 
         let header = PageHeader::build(initial, &localizer);
-        let shell = Rc::new(NavigationShell::build(
+        let shell = Rc::new(NavigationShell::build_for(
             Rc::clone(&localizer),
             build_search_index(&localizer).offered(&model),
             initial,
@@ -82,6 +82,7 @@ impl App {
                     }
                 }
             },
+            look.design(),
         ));
         shell.search.connect_search_changed({
             let post = Rc::clone(&post);

@@ -81,7 +81,11 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
 /// it opens, or the line that sets the untitled last group apart. `set_header` only takes
 /// effect from the list's header function: set anywhere else the label is never parented and
 /// the group titles render blank. A row that names no section (a search result) gets none.
-pub(super) fn install_group_headers(list: &gtk4::ListBox, localizer: &Rc<Localizer>) {
+pub(super) fn install_group_headers(
+    list: &gtk4::ListBox,
+    localizer: &Rc<Localizer>,
+    design: tessera_ui::Design,
+) {
     let section_of = |row: &gtk4::ListBoxRow| SectionId::from_id(&row.widget_name());
     let localizer = Rc::clone(localizer);
     list.set_header_func(move |row, before| {
@@ -105,10 +109,27 @@ pub(super) fn install_group_headers(list: &gtk4::ListBox, localizer: &Rc<Localiz
                 }
             }
             Some(NavRow::Separator) => {
-                if row.header().and_downcast::<gtk4::Separator>().is_none() {
-                    let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
-                    line.set_accessible_role(gtk4::AccessibleRole::Presentation);
-                    row.set_header(Some(&line));
+                let rule =
+                    tessera_ui::toolkit::drawn::DrawnValues::for_design(design).sidebar_separator;
+                let tight = u32::try_from(gap(Spacing::Tight)).unwrap_or(0);
+                let line = row
+                    .header()
+                    .and_downcast::<gtk4::Separator>()
+                    .unwrap_or_else(|| {
+                        let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+                        line.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                        row.set_header(Some(&line));
+                        line
+                    });
+                // The row above already keeps Tight under its content. The rest of the
+                // prototype gap sits on the line. The row under the line keeps gap_below,
+                // not Tight.
+                line.set_margin_top(
+                    i32::try_from(rule.gap_above.saturating_sub(tight)).unwrap_or(0),
+                );
+                line.set_margin_bottom(0);
+                if let Some(child) = row.child() {
+                    child.set_margin_top(i32::try_from(rule.gap_below).unwrap_or(0));
                 }
             }
             Some(NavRow::Item(_)) | None => row.set_header(gtk4::Widget::NONE),

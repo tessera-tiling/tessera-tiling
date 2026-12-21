@@ -44,9 +44,13 @@ pub(super) fn caption_box_height() -> f64 {
 }
 
 /// The line that sets the untitled last group of the source list apart: the system separator
-/// box, out of the accessibility tree, across the row inset the captions keep. The row is the
-/// line alone: the gap of the list stands it apart, as the core places it.
+/// box, out of the accessibility tree, across the row inset the captions keep. A source list
+/// puts its rows flush, so the row itself holds the space the core names above and below the line.
 pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
+    let sep = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+    let above = f64::from(sep.gap_above);
+    let below = f64::from(sep.gap_below);
+    let thickness = f64::from(sep.thickness);
     let cell = NSTableCellView::new(mtm);
     cell.setAccessibilityElement(false);
     let line = NSBox::new(mtm);
@@ -59,9 +63,11 @@ pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView>
             .constraintEqualToAnchor_constant(&cell.leadingAnchor(), heading_indent()),
         line.trailingAnchor()
             .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
-        line.topAnchor().constraintEqualToAnchor(&cell.topAnchor()),
-        line.bottomAnchor()
-            .constraintEqualToAnchor(&cell.bottomAnchor()),
+        line.topAnchor()
+            .constraintEqualToAnchor_constant(&cell.topAnchor(), above),
+        line.heightAnchor().constraintEqualToConstant(thickness),
+        cell.heightAnchor()
+            .constraintEqualToConstant(above + thickness + below),
     ]);
     cell
 }

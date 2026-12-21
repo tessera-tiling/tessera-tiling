@@ -53,6 +53,8 @@ pub struct DrawnValues {
     pub card: CardValues,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
+    /// The line before the untitled last group of a sidebar (`.nav-sep`).
+    pub sidebar_separator: SidebarSeparatorValues,
     /// The selected row of a sidebar.
     pub sidebar_selection: SidebarSelectionValues,
     /// The toast.
@@ -477,5 +479,17 @@ mod tests {
         assert_eq!(bar.padding_inline, drawn.areas.bar_padding_start);
         assert_eq!(bar.padding_block, drawn.areas.bar_padding_block);
         assert_eq!(bar.gap, Some(drawn.areas.bar_gap));
+    }
+
+    #[test]
+    fn the_sidebar_separator_keeps_the_prototype_gap() {
+        let macos = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+        assert_eq!(macos.thickness, 1);
+        assert_eq!(macos.gap_above, 10);
+        assert_eq!(macos.gap_below, 4);
+        let xfce = DrawnValues::for_design(Design::Xfce).sidebar_separator;
+        assert_eq!(xfce.thickness, 1);
+        assert_eq!(xfce.gap_above, 8);
+        assert_eq!(xfce.gap_below, 2);
     }
 }

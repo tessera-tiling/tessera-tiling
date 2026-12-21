@@ -415,6 +415,22 @@ pub struct SidebarItemValues {
     pub radius: u32,
 }
 
+/// The line that sets the untitled last group of the sidebar apart (`.nav-sep`).
+///
+/// `gap_above` and `gap_below` are the distance from the line to the sidebar row above it and
+/// the row below it. The prototype draws that line as `.nav-sep { margin: 8px 10px 2px }` in
+/// the sidebar column, whose `.sidebar { gap: 2px }` stands between the line and those rows, so
+/// each distance is the line's margin plus the column's gap.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SidebarSeparatorValues {
+    /// Thickness of the line, in logical pixels.
+    pub thickness: u32,
+    /// Space between the row above and the line, in logical pixels.
+    pub gap_above: u32,
+    /// Space between the line and the row below, in logical pixels.
+    pub gap_below: u32,
+}
+
 /// A pill that states a fact: the text of a [`Look::Tag`](super::super::component::Look::Tag) or of
 /// the mark of the card the user is on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

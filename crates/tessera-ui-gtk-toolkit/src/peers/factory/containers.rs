@@ -81,15 +81,16 @@ impl GtkFactory {
     }
 
     /// The line between rows of the sidebar's list: a `GtkSeparator` in a row the list never
-    /// selects, activates or focuses, out of the accessibility tree. The row is what the list
-    /// holds; the line is the control, the component the profile names, and the native widget
-    /// placed at the frame the core solves: centred in the row, which has no padding of its own
-    /// (`ROW_CLASS`), the list's gap around it.
+    /// selects, activates or focuses, out of the accessibility tree. The row is only as tall as
+    /// the line. The gap above it and the gap under it are the look's sidebar rule, written as
+    /// margins when the list lays the row out — not the list's own gap.
     pub(super) fn realize_separator(&mut self, node: &ResolvedNode) -> GtkControl {
-        let built = self.adopted_or(node, || {
+        let thickness = px(self.table.sidebar_separator().1);
+        let built = self.adopted_or(node, move || {
             let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
             line.set_accessible_role(gtk4::AccessibleRole::Presentation);
             line.set_valign(gtk4::Align::Center);
+            line.set_size_request(-1, thickness);
             let row = gtk4::ListBoxRow::builder()
                 .activatable(false)
                 .selectable(false)
