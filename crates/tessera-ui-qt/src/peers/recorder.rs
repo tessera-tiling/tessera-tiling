@@ -212,7 +212,7 @@ mod tests {
         CaptureTransition, QtKeyEvent, ShortcutCaptureMachine, capture_qt_key, from_sequence, key,
         modifier, sequence_of,
     };
-    use tessera_ui::preferences::chord::RecordedChord;
+    use tessera_ui::preferences::chord::{ChordMods, RecordedChord};
 
     #[test]
     fn the_sequence_text_and_the_accelerator_name_each_other() {
@@ -300,5 +300,58 @@ mod tests {
             CaptureTransition::Cancelled
         );
         assert!(!machine.is_active());
+    }
+
+    #[test]
+    fn qt_key_release_syncs_modifier_preview() {
+        // `Qt::Key_Control`; a modifier-only press names no key (`ChordKey::Other`).
+        const CONTROL_KEY: i32 = 0x0100_0021;
+        let mut machine = ShortcutCaptureMachine::new();
+        machine.begin();
+
+        // Control held: the press reports the held modifier; capture stays active.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: modifier::CONTROL,
+                    pressed: true,
+                },
+            ),
+            CaptureTransition::PreviewModifiers(ChordMods {
+                control: true,
+                ..ChordMods::default()
+            })
+        );
+        assert!(machine.is_active());
+
+        // Control released: the preview clears to the physically held modifiers.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: 0,
+                    pressed: false,
+                },
+            ),
+            CaptureTransition::PreviewModifiers(ChordMods::default())
+        );
+        assert!(machine.is_active());
+
+        // A release without a modifier change stays silent and keeps listening.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: 0,
+                    pressed: false,
+                },
+            ),
+            CaptureTransition::Ignored
+        );
+        assert!(machine.is_active());
     }
 }
