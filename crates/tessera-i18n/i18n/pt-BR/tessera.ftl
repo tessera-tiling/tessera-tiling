@@ -410,7 +410,6 @@ ui-label-new-windows-to-main = Abrir novas janelas na área principal
 ui-tooltip-new-windows-to-main = A janela nova entra na região principal do layout.
 ui-label-follow-space-thrown-windows = Ir junto para a área de destino
 ui-tooltip-follow-space-thrown-windows = Desligado, você continua onde está e a janela vai sozinha.
-ui-tooltip-follow-space-thrown-windows-on = Ligado, você vai junto com a janela para a área de destino.
 ui-tooltip-independent-per-output = Desligado, todos os monitores usam o mesmo layout.
 ui-tooltip-independent-per-output-on = Ligado, cada monitor tem o próprio layout.
 ui-label-disable-padding-on-builtin-display = Remover bordas na tela integrada

@@ -410,7 +410,6 @@ ui-label-new-windows-to-main = 새 창을 주 영역에서 열기
 ui-tooltip-new-windows-to-main = 새 창은 레이아웃의 주 영역에 들어갑니다.
 ui-label-follow-space-thrown-windows = 창과 함께 대상 작업 공간으로 전환
 ui-tooltip-follow-space-thrown-windows = 꺼 두면 지금 있는 곳에 머물고 창만 이동합니다.
-ui-tooltip-follow-space-thrown-windows-on = 켜 두면 창과 함께 대상 작업 공간으로 전환됩니다.
 ui-tooltip-independent-per-output = 꺼 두면 모든 디스플레이가 같은 레이아웃을 사용합니다.
 ui-tooltip-independent-per-output-on = 켜 두면 디스플레이마다 자체 레이아웃을 사용합니다.
 ui-label-disable-padding-on-builtin-display = 내장 디스플레이에서 테두리 제거

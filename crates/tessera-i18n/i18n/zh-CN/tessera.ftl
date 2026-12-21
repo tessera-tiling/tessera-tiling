@@ -410,7 +410,6 @@ ui-label-new-windows-to-main = 在主窗格中打开新窗口
 ui-tooltip-new-windows-to-main = 新窗口会进入布局的主窗格。
 ui-label-follow-space-thrown-windows = 随窗口切换到目标工作区
 ui-tooltip-follow-space-thrown-windows = 关闭时，您留在原处，窗口自行移动。
-ui-tooltip-follow-space-thrown-windows-on = 开启时，您会随窗口切换到目标工作区。
 ui-tooltip-independent-per-output = 关闭时，所有显示器使用同一布局。
 ui-tooltip-independent-per-output-on = 开启时，每个显示器使用各自的布局。
 ui-label-disable-padding-on-builtin-display = 在内置显示器上移除边框

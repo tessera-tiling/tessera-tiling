@@ -418,7 +418,6 @@ ui-label-new-windows-to-main = Открывать новые окна в гла�
 ui-tooltip-new-windows-to-main = Новое окно попадает в главную область раскладки.
 ui-label-follow-space-thrown-windows = Переходить вместе с окном в рабочее пространство назначения
 ui-tooltip-follow-space-thrown-windows = Выключено: вы остаётесь на месте, окно перемещается само.
-ui-tooltip-follow-space-thrown-windows-on = Включено: вы переходите вместе с окном в рабочее пространство назначения.
 ui-tooltip-independent-per-output = Выключено: на всех дисплеях одна и та же раскладка.
 ui-tooltip-independent-per-output-on = Включено: на каждом дисплее своя раскладка.
 ui-label-disable-padding-on-builtin-display = Убирать отступы на встроенном экране

@@ -163,6 +163,10 @@ use tessera_i18n::{FluentArgs, Localizer};
 #[case::titlebars_label("ui-label-window-decorations", "Titlebars and borders")]
 #[case::dragging_group("ui-section-mouse-movement", "Dragging")]
 #[case::others_title("ui-rules-others-title", "For all other windows")]
+#[case::follow_help(
+    "ui-tooltip-follow-space-thrown-windows",
+    "When off, you stay where you are and the window moves on its own."
+)]
 #[case::unmatched("ui-label-floating-is-blacklist", "Unmatched windows")]
 #[case::unsupported_title("ui-about-hidden-title", "What this system does not support")]
 #[case::monitors("ui-section-general-monitors", "Monitors")]

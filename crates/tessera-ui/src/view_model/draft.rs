@@ -13,9 +13,7 @@ mod rules;
 mod shortcuts;
 pub(crate) mod spacing;
 
-use super::{
-    ControlGroup, PreferencesPage, SectionControlDescriptor, UiModel, follow_caption_id, toggle_row,
-};
+use super::{ControlGroup, PreferencesPage, SectionControlDescriptor, UiModel, toggle_row};
 use crate::SectionId;
 use crate::preferences::edit::ControlId;
 use crate::preferences::sections::page_description_id;
@@ -89,7 +87,7 @@ impl PreferencesDraft {
                         ControlId::FollowThrown.id(),
                         (
                             tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS,
-                            follow_caption_id(prefs.general.follow_space_thrown_windows),
+                            tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS,
                         ),
                         prefs.general.follow_space_thrown_windows,
                     )

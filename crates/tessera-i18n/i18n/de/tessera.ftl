@@ -411,7 +411,6 @@ ui-label-new-windows-to-main = Neue Fenster im Hauptbereich öffnen
 ui-tooltip-new-windows-to-main = Das neue Fenster kommt in den Hauptbereich der Anordnung.
 ui-label-follow-space-thrown-windows = Dem Fenster zur Ziel-Arbeitsfläche folgen
 ui-tooltip-follow-space-thrown-windows = Aus: Sie bleiben, wo Sie sind, und das Fenster wandert allein.
-ui-tooltip-follow-space-thrown-windows-on = Ein: Sie wechseln mit dem Fenster zur Ziel-Arbeitsfläche.
 ui-tooltip-independent-per-output = Aus: Alle Bildschirme verwenden dieselbe Anordnung.
 ui-tooltip-independent-per-output-on = Ein: Jeder Bildschirm hat seine eigene Anordnung.
 ui-label-disable-padding-on-builtin-display = Ränder auf integriertem Bildschirm entfernen

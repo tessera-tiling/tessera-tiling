@@ -416,7 +416,6 @@ ui-label-new-windows-to-main = Open new windows in main pane
 ui-tooltip-new-windows-to-main = New windows enter the main region of the layout.
 ui-label-follow-space-thrown-windows = Follow to destination workspace
 ui-tooltip-follow-space-thrown-windows = When off, you stay where you are and the window moves on its own.
-ui-tooltip-follow-space-thrown-windows-on = On: you go along with the window to the destination area.
 ui-tooltip-independent-per-output = When off, all monitors share the same layout.
 ui-tooltip-independent-per-output-on = On, each monitor has its own layout.
 ui-label-disable-padding-on-builtin-display = Remove padding on built-in display

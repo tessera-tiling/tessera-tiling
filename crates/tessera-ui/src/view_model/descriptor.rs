@@ -342,15 +342,6 @@ impl SectionControlDescriptor {
     }
 }
 
-/// The caption under "Go along": what the switch does in its present state.
-pub fn follow_caption_id(follow: bool) -> tessera_i18n::Message {
-    if follow {
-        tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS_ON
-    } else {
-        tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS
-    }
-}
-
 /// A switch titled and explained by two catalog entries.
 pub fn toggle_row(
     localizer: &Localizer,

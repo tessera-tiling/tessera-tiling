@@ -414,7 +414,6 @@ ui-label-new-windows-to-main = Apri le nuove finestre nel riquadro principale
 ui-tooltip-new-windows-to-main = La nuova finestra entra nel riquadro principale del layout.
 ui-label-follow-space-thrown-windows = Segui la finestra nello spazio di lavoro di destinazione
 ui-tooltip-follow-space-thrown-windows = Disattivato: resti dove sei e la finestra si sposta da sola.
-ui-tooltip-follow-space-thrown-windows-on = Attivato: segui la finestra nello spazio di lavoro di destinazione.
 ui-tooltip-independent-per-output = Disattivato: tutti gli schermi usano lo stesso layout.
 ui-tooltip-independent-per-output-on = Attivato: ogni schermo ha il proprio layout.
 ui-label-disable-padding-on-builtin-display = Rimuovi i bordi sullo schermo integrato

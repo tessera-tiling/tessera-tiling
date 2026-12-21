@@ -410,7 +410,6 @@ ui-label-new-windows-to-main = 新しいウィンドウをメインペインで�
 ui-tooltip-new-windows-to-main = 新しいウィンドウはレイアウトのメインペインに入ります。
 ui-label-follow-space-thrown-windows = ウィンドウと一緒に移動先のワークスペースへ切り替える
 ui-tooltip-follow-space-thrown-windows = オフの場合、今の場所にとどまり、ウィンドウだけが移動します。
-ui-tooltip-follow-space-thrown-windows-on = オンの場合、ウィンドウと一緒に移動先のワークスペースへ切り替わります。
 ui-tooltip-independent-per-output = オフの場合、すべてのディスプレイで同じレイアウトを使います。
 ui-tooltip-independent-per-output-on = オンの場合、ディスプレイごとに別のレイアウトを使います。
 ui-label-disable-padding-on-builtin-display = 内蔵ディスプレイでは縁を外す

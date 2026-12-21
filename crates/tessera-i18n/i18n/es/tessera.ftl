@@ -414,7 +414,6 @@ ui-label-new-windows-to-main = Abrir ventanas nuevas en el panel principal
 ui-tooltip-new-windows-to-main = La ventana nueva entra en el panel principal de la disposición.
 ui-label-follow-space-thrown-windows = Ir con la ventana al espacio de trabajo de destino
 ui-tooltip-follow-space-thrown-windows = Desactivado, te quedas donde estás y la ventana se mueve sola.
-ui-tooltip-follow-space-thrown-windows-on = Activado, vas con la ventana al espacio de trabajo de destino.
 ui-tooltip-independent-per-output = Desactivado, todas las pantallas usan la misma disposición.
 ui-tooltip-independent-per-output-on = Activado, cada pantalla tiene su propia disposición.
 ui-label-disable-padding-on-builtin-display = Quitar bordes en la pantalla integrada

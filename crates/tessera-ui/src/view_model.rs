@@ -15,8 +15,8 @@ pub(crate) mod pages;
 
 pub use descriptor::{
     ControlGroup, ControlKind, ControlOption, LAYOUTS_WHERE_TITLE, SectionControlDescriptor,
-    drawn_by_page, follow_caption_id, is_header_control, is_workspace_row, toggle_row,
-    usable_area_label_id_on, usable_area_tooltip_id_on,
+    drawn_by_page, is_header_control, is_workspace_row, toggle_row, usable_area_label_id_on,
+    usable_area_tooltip_id_on,
 };
 pub use draft::PreferencesDraft;
 pub use hud_model::HudModel;
