@@ -529,7 +529,8 @@ fn the_each_side_strip_sits_over_its_fields() {
 }
 
 /// The line above "About and diagnostics" keeps the core's distance to that row, its thickness
-/// and its inset, in the translucent line colour.
+/// and its inset, in the translucent line colour. UI Automation gives the row as it is painted,
+/// without the margin WinUI keeps around it, so the core's distances apply as they are.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
@@ -550,13 +551,17 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
         ..row
     };
     // The pane's backdrop is not one flat colour: each pixel is compared with the top of its column.
+    // Windows scales and fades a window in, so the line is read once two copies agree.
     let mut painted = Vec::new();
+    let mut last = Vec::new();
     let shot = wait_until(TIMEOUT, || {
         let shot = grab(above);
         painted = (0..shot.len())
             .filter(|&y| !near(shot[y][shot[y].len() / 2], shot[0][shot[y].len() / 2], 8))
             .collect();
-        (!painted.is_empty()).then_some(shot)
+        let still = shot == last;
+        last.clone_from(&shot);
+        (still && !painted.is_empty()).then_some(shot)
     })
     .unwrap_or_else(|| panic!("no line is painted in {above:?}, above {row:?}"));
     let inked: Vec<usize> = (0..shot[0].len())
@@ -580,14 +585,11 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
         "the thickness of the line, painted at {painted:?}"
     );
     assert!(
-        close(
-            shot.len() - 1 - painted[painted.len() - 1],
-            line.gap_below - Win32Translation::NAV_ROW_MARGIN_BLOCK
-        ),
+        close(shot.len() - 1 - painted[painted.len() - 1], line.gap_below),
         "the space under the line, painted at {painted:?} of {}",
         shot.len()
     );
-    let inset = Win32Translation::NAV_ROW_MARGIN_INLINE + drawn.sidebar_item.padding.inline;
+    let inset = drawn.sidebar_item.padding.inline;
     assert!(
         close(inked[0], inset) && close(shot[0].len() - 1 - inked[inked.len() - 1], inset),
         "the line runs from {} to {} of {}, not {inset} px in from each end",
