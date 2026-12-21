@@ -41,7 +41,6 @@ use super::super::{
     monitor_resolution,
 };
 use super::{cards, notices};
-use crate::view_model::follow_caption_id;
 
 mod area_cards;
 mod board;

@@ -305,4 +305,10 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
         ),
         "Primary (DP-2), Vertical (DP-0)"
     );
+    let pending: Vec<_> = model.layout_suggestions.iter().map(|r| r.layout).collect();
+    assert_eq!(
+        pending,
+        [Some(tessera_core::layout::LayoutId::Centered), None],
+        "the prototype offers Centered for the primary monitor"
+    );
 }

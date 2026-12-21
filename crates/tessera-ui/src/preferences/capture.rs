@@ -147,8 +147,8 @@ impl State {
 /// wiring before a state's `prepare`: the Application page starts at login with the overlay as
 /// the notice, the language follows the system, the About page has a session of nine windows
 /// and three area rules, the layout cycle is (Columns before Maximized), and the Layouts page
-/// lists the prototype's two monitors by name and connector: a large one measured, a portrait
-/// one estimated. The session holds a licence, so every Pro page is offered with the
+/// lists the prototype's two monitors by name and connector: a large one measured, with
+/// Centered suggested for it, and a portrait one estimated. The session holds a licence, so every Pro page is offered with the
 /// prototype's sample data: two custom scripts.
 pub fn reference(model: &mut PreferencesModel) {
     use crate::preferences::CustomLayoutRow;
@@ -187,22 +187,29 @@ pub fn reference(model: &mut PreferencesModel) {
     });
     model.layouts.active_cycle = vec![L::Tall, L::Wide, L::Column, L::Maximized];
     model.layout_suggestions = [
-        ("DP-2", tessera_core::layout::OutputClass::Large, 697, true),
+        (
+            "DP-2",
+            tessera_core::layout::OutputClass::Large,
+            697,
+            true,
+            Some(L::Centered),
+        ),
         (
             "DP-0",
             tessera_core::layout::OutputClass::Portrait,
             340,
             false,
+            None,
         ),
     ]
     .map(
-        |(output, class, width_mm, measured)| crate::preferences::LayoutSuggestionRow {
+        |(output, class, width_mm, measured, layout)| crate::preferences::LayoutSuggestionRow {
             output: output.to_owned(),
             name: monitor_label(model, output),
             class,
             width_mm,
             measured,
-            layout: None,
+            layout,
         },
     )
     .to_vec();
