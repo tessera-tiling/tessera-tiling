@@ -181,8 +181,17 @@ QtObject {
     // Measure
     readonly property real measureHeaderGap: Kirigami.Units.largeSpacing
     readonly property real measureMinRowHeight: 50
+    // The core's height of a row that carries a description note. Read from the core, not copied.
+    readonly property real measureDescribedRowHeight: StyleCatalog.describedRowHeight()
     // A row with no description is as high as the row of the title and the description.
     readonly property real measureSingleRowHeight: measureMinRowHeight
+    // Floor of a settings row. A description selects the core's described-row height.
+    // A row with none keeps the one-line floor inside a fold and the generic floor outside it.
+    function rowFloor(described, inFold) {
+        if (described)
+            return measureDescribedRowHeight
+        return inFold ? measureSingleRowHeight : measureMinRowHeight
+    }
     // `.app-ic`: a 32 px square for the icon of an application.
     readonly property real measureAppTileSize: 32
     readonly property real measureIdentityCardMinHeight: 130

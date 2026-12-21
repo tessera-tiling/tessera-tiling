@@ -32,6 +32,11 @@ impl qobject::StyleCatalog {
     pub fn number_box_width(&self) -> u32 {
         DesignValues::metric(Measure::NumberBoxWidth).expect("number box width is core-owned")
     }
+    /// The core height of a row that carries a description note.
+    pub fn described_row_height(&self) -> u32 {
+        DesignValues::metric(Measure::DescribedRowHeight)
+            .expect("described row height is core-owned")
+    }
 
     /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
     /// dressed with.
