@@ -21,7 +21,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesModel;
 use tessera_ui::preferences::navigation::{SectionId, build_search_index};
-use tessera_ui::toolkit::layout::WindowSpec;
+use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 
 /// Finds the first widget of type `T` in the tree of `widget`.
 fn find<T: IsA<gtk4::Widget>>(widget: &gtk4::Widget) -> Option<T> {
@@ -230,6 +230,31 @@ fn check_sidebar_groups_follow_the_table(app: &gtk4::Application) {
         if let Some(header) = row.header() {
             if header.is::<gtk4::Separator>() {
                 assert!(!header.is_focusable(), "the line takes no focus");
+                // The line carries the core separator gaps: the row above keeps
+                // Tight under its content, so the line's top margin is the core
+                // gap above minus Tight, and the row below keeps gap_below.
+                let rule =
+                    tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome)
+                        .sidebar_separator;
+                let tight = tessera_ui_tables::gtk::GnomeHig
+                    .spacing(tessera_ui::toolkit::names::Spacing::Tight);
+                assert_eq!(
+                    header.margin_top(),
+                    rule.gap_above.saturating_sub(tight) as i32,
+                    "the line keeps the core gap above minus the row's own Tight",
+                );
+                assert_eq!(
+                    header.margin_bottom(),
+                    0,
+                    "the line keeps no gap below itself",
+                );
+                if let Some(child) = row.child() {
+                    assert_eq!(
+                        child.margin_top(),
+                        rule.gap_below as i32,
+                        "the row below the line keeps the core gap below",
+                    );
+                }
                 realized.push(RealizedNavRow::Separator);
             } else if let Some(label) = support::find_typed::<gtk4::Label>(&header) {
                 realized.push(RealizedNavRow::Caption(label.text().to_string()));
