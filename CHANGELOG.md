@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-alpha.5](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.4...1.0.0-alpha.5) (2026-12-21)
+
+### ✨ Features
+
+* **backend-gnome:** announce window state on change ([7cc7049](https://github.com/tessera-tiling/tessera-tiling/commit/7cc7049db7276ea34e94c4854369088a99dca0e8))
+* **ui:** name the height of a described preference row ([4584efa](https://github.com/tessera-tiling/tessera-tiling/commit/4584efa6fff0973e80a016fe5f2e7f93a259994a))
+
+### 🐛 Bug Fixes
+
+* **ui-linux-test-support:** read the GTK question focus without the window manager ([7da7b49](https://github.com/tessera-tiling/tessera-tiling/commit/7da7b497ed73098ba0a7c5d023bf257c4767c207))
+* **ui-macos:** emit icon load state in the parity dump ([7800203](https://github.com/tessera-tiling/tessera-tiling/commit/7800203fdcb1279d827a5e2fe60b05838d05008d))
+* **windows-list:** report listed fullscreen windows as fullscreen, never floating ([9904e50](https://github.com/tessera-tiling/tessera-tiling/commit/9904e50c2e1e4495406dd50d5783b235e5b42696))
+* **x11-tests:** drop stray fullscreen field from RawWindow helper ([45a336b](https://github.com/tessera-tiling/tessera-tiling/commit/45a336bec506f2acb63682dffa79f669a5338b0e))
+
+### 📝 Documentation
+
+* **rpm:** the worker flag, not the bcond default, selects the branch ([9f6e354](https://github.com/tessera-tiling/tessera-tiling/commit/9f6e3545fbd2ea88be49556bff5f16ef5d71f2fc))
+
 ## [1.0.0-alpha.4](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.3...1.0.0-alpha.4) (2026-12-21)
 
 ### 🐛 Bug Fixes
