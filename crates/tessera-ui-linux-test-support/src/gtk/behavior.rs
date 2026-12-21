@@ -436,17 +436,17 @@ impl KeyboardWindow {
         }
     }
 
-    /// The toplevel over the Preferences window that holds the keyboard focus: the question,
-    /// when the look shows it as a window of its own.
-    fn active_over(&self) -> Option<gtk4::Window> {
+    /// The question over the Preferences window, when the look shows it as a window of its own:
+    /// a modal transient that takes the keys while it is on screen. Whether the window manager
+    /// marked it active is its own business: the question holds the keys either way, so the
+    /// window's own focus is not the keyboard focus while it is up.
+    fn question_over(&self) -> Option<gtk4::Window> {
         let main = self.native.window()?;
         gtk4::Window::list_toplevels()
             .into_iter()
             .filter_map(|window| window.downcast::<gtk4::Window>().ok())
             .find(|window| {
-                window.is_visible()
-                    && window.is_active()
-                    && window.transient_for().as_ref() == Some(main.upcast_ref())
+                window.is_visible() && window.transient_for().as_ref() == Some(main.upcast_ref())
             })
     }
 }
@@ -467,7 +467,9 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for KeyboardWindow {
     }
 
     fn focused(&self) -> Option<tessera_ui::toolkit::id::NodeId> {
-        if self.active_over().is_some() {
+        // While the question is on screen it holds the keys: the window's own focus is not the
+        // keyboard focus, as on the sheet of the macOS adapter and the prompt of the Qt one.
+        if self.question_over().is_some() {
             return None;
         }
         self.native.focused()
@@ -489,7 +491,7 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for KeyboardWindow {
             },
         );
         settle_layout();
-        super::wait_until(|| self.active_over().is_some() || self.native.focused().is_none());
+        super::wait_until(|| self.question_over().is_some() || self.native.focused().is_none());
     }
 
     fn press(&mut self, key: tessera_ui::preferences::chord::NamedKey) {
@@ -497,7 +499,7 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for KeyboardWindow {
             .name()
             .expect("a named key has a name");
         let target = self
-            .active_over()
+            .question_over()
             .or_else(|| self.native.window().map(gtk4::prelude::Cast::upcast));
         let Some(target) = target else {
             return;
