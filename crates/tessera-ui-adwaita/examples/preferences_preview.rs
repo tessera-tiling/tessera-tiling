@@ -553,7 +553,7 @@ pub(crate) mod imp {
         model.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
-                window_titles: vec!["Caixa de entrada".to_owned()],
+                window_titles: vec![tr(lang, "Caixa de entrada")],
                 workspace: 2,
                 enabled: true,
             },
@@ -620,6 +620,7 @@ pub(crate) mod imp {
             (true, "Preferências — desenho") => "Preferences — design",
             (true, "Calculadora") => "Calculator",
             (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
             _ => pt,
         }
         .to_owned()

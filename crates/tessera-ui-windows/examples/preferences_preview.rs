@@ -42,15 +42,30 @@ pub(crate) mod imp {
         }
     }
 
-    fn sample_windows() -> Vec<OpenWindowRow> {
+    /// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+    fn tr(lang: &str, pt: &str) -> String {
+        let en = lang.starts_with("en");
+        match (en, pt) {
+            (true, "Documentação do projeto") => "Project documentation",
+            (true, "tessera — desenvolvimento") => "tessera — development",
+            (true, "Preferências — desenho") => "Preferences — design",
+            (true, "Calculadora") => "Calculator",
+            (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
+            _ => pt,
+        }
+        .to_owned()
+    }
+
+    fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 identity: Default::default(),
-                app_name: Some(name.to_owned()),
+                app_name: Some(tr(lang, name).to_owned()),
                 size: None,
                 app: app.to_owned(),
                 instance: app.to_lowercase(),
-                title: Some(title.to_owned()),
+                title: Some(tr(lang, title).to_owned()),
                 placement: Some(WindowPlacement {
                     output: Some(1),
                     state: if floating {
@@ -230,10 +245,11 @@ pub(crate) mod imp {
         let adapter = Win32RuntimeAdapter::new();
         adapter.set_sections(sections);
         let taken = model.clone();
+        let preview_lang = lang.clone();
         adapter.configure_preferences(
             model,
             Rc::new(move || taken.clone()),
-            Rc::new(|| OpenWindows::Listed(sample_windows())),
+            Rc::new(move || OpenWindows::Listed(sample_windows(&preview_lang))),
             None,
             Rc::new(|_| Ok(())),
         );

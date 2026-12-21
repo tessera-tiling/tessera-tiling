@@ -90,16 +90,31 @@ pub(crate) mod imp {
         }
     }
 
-    pub(super) fn sample_windows() -> Vec<OpenWindowRow> {
+    /// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+    fn tr(lang: &str, pt: &str) -> String {
+        let en = lang.starts_with("en");
+        match (en, pt) {
+            (true, "Documentação do projeto") => "Project documentation",
+            (true, "tessera — desenvolvimento") => "tessera — development",
+            (true, "Preferências — desenho") => "Preferences — design",
+            (true, "Calculadora") => "Calculator",
+            (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
+            _ => pt,
+        }
+        .to_owned()
+    }
+
+    pub(super) fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 // The rules match a window by this identity, as the session reports it.
                 identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
-                app_name: Some(name.to_owned()),
+                app_name: Some(tr(lang, name).to_owned()),
                 size: None,
                 app: app.to_owned(),
                 instance: app.to_lowercase(),
-                title: Some(title.to_owned()),
+                title: Some(tr(lang, title).to_owned()),
                 placement: Some(WindowPlacement {
                     output: Some(1),
                     state: if floating {
@@ -281,7 +296,7 @@ pub(crate) mod imp {
         model.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
-                window_titles: vec!["Caixa de entrada".to_owned()],
+                window_titles: vec![tr(&lang, "Caixa de entrada")],
                 workspace: 2,
                 enabled: true,
             },
@@ -385,6 +400,7 @@ pub(crate) mod imp {
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);
+        let preview_lang = lang.clone();
         let on_change = move |change: PreferencesChange| match mode {
             Mode::Accept => {
                 capture::keep(&mut kept.borrow_mut(), &change);
@@ -409,11 +425,11 @@ pub(crate) mod imp {
         let services =
             PreferencesServices::new(Rc::new(move || taken.borrow().clone()), Rc::new(on_change))
                 .with_sections(extension)
-                .with_open_windows(Rc::new(|| {
+                .with_open_windows(Rc::new(move || {
                     match std::env::var("TESSERA_PREVIEW_WINDOWS").as_deref() {
                         Ok("none") => OpenWindows::Listed(Vec::new()),
                         Ok("unlisted") => OpenWindows::Unsupported,
-                        _ => OpenWindows::Listed(sample_windows()),
+                        _ => OpenWindows::Listed(sample_windows(&preview_lang)),
                     }
                 }))
                 // The sheet offers "Clicar numa janela" only when a picker is wired; the
@@ -502,7 +518,7 @@ mod tests {
     #[test]
     fn the_rules_reach_the_sample_windows() {
         use tessera_ui::preferences::app_display_name;
-        let windows = super::imp::sample_windows();
+        let windows = super::imp::sample_windows("pt-BR");
         assert_eq!(app_display_name(&windows, "org.mozilla.firefox"), "Firefox");
         assert_eq!(app_display_name(&windows, "org.xfce.Terminal"), "Terminal");
     }

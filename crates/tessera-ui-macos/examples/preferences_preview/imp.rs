@@ -657,15 +657,17 @@ fn hand_over_or_exit(what: &str, sheet: Option<&str>) {
 /// the sample data a moment after it starts, as the reader's click would.
 struct ScriptedPicker {
     runtime: std::rc::Weak<AppKitRuntimeAdapter>,
+    lang: String,
 }
 
 impl WindowPicker for ScriptedPicker {
     fn begin(&self, done: Box<dyn FnOnce(ClickPickOutcome)>) -> Result<(), PickStartError> {
         let runtime = self.runtime.upgrade().ok_or(PickStartError::Unsupported)?;
+        let lang = self.lang.clone();
         runtime.once_after(
             Duration::from_millis(300),
             Box::new(move || {
-                let outcome = sample_windows()
+                let outcome = sample_windows(&lang)
                     .into_iter()
                     .find(|row| row.app == "com.apple.Terminal")
                     .map_or(ClickPickOutcome::Cancelled, |row| {
@@ -680,7 +682,22 @@ impl WindowPicker for ScriptedPicker {
     fn cancel(&self) {}
 }
 
-fn sample_windows() -> Vec<OpenWindowRow> {
+/// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+fn tr(lang: &str, pt: &str) -> String {
+    let en = lang.starts_with("en");
+    match (en, pt) {
+        (true, "Documentação do projeto") => "Project documentation",
+        (true, "tessera — desenvolvimento") => "tessera — development",
+        (true, "Preferências — desenho") => "Preferences — design",
+        (true, "Calculadora") => "Calculator",
+        (true, "Arquivos") => "Files",
+        (true, "Caixa de entrada") => "Inbox",
+        _ => pt,
+    }
+    .to_owned()
+}
+
+fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
     let row = |bundle_id: &str,
                name: &str,
                title: Option<&str>,
@@ -692,11 +709,11 @@ fn sample_windows() -> Vec<OpenWindowRow> {
             bundle_id: Some(bundle_id.to_owned()),
             ..Default::default()
         },
-        app_name: Some(name.to_owned()),
+        app_name: Some(tr(lang, name).to_owned()),
         size: None,
         app: bundle_id.to_owned(),
         instance: bundle_id.to_lowercase(),
-        title: title.map(str::to_owned),
+        title: title.map(|t| tr(lang, t)),
         placement: Some(WindowPlacement {
             output: Some(output),
             state: if floating {
@@ -893,7 +910,7 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();
-    let windows = Rc::new(RefCell::new(sample_windows()));
+    let windows = Rc::new(RefCell::new(sample_windows(&tag)));
     let runtime = Rc::new(AppKitRuntimeAdapter::new());
     if let Some(width) = std::env::var("TESSERA_PREVIEW_WORK_AREA_WIDTH")
         .ok()
@@ -914,6 +931,7 @@ pub(crate) fn main(extension: PreviewExtension) {
         }),
         Some(Rc::new(ScriptedPicker {
             runtime: Rc::downgrade(&runtime),
+            lang: tag.clone(),
         })),
         Rc::new(move |change| match (change, mode) {
             (PreferencesChange::SetLanguage(choice), _) => {
