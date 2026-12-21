@@ -11,9 +11,10 @@
 # that window as the window server composes it (the maintained system tool; it needs the Screen
 # Recording grant of the process that runs this script), then the process is ended.
 # Env: TESSERA_PREVIEW_TEXT_SCALE=<percent> grows the body text (150, 200). TESSERA_LANG (default pt-BR), TESSERA_SIGN_IDENTITY (default the local Smoke identity).
-# TESSERA_CAPTURE_DUMP=<dir> (prototype parity gate, wide shots only): each page opens on another
+# TESSERA_CAPTURE_DUMP=<dir> (prototype parity gate): each page opens on another
 # page scrolled to its end, switches to the page through the sidebar, and writes the view dump
-# and the page scroll to <dir>/<page>-<light|dark>.tsv and .pagescroll.
+# and the page scroll to <dir>/<page>-<light|dark>[-430].tsv and .pagescroll, wide at 1120 px
+# and narrow at a 430 pt work area.
 set -euo pipefail
 exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
@@ -69,7 +70,8 @@ trap 'stop_run; rm -rf "$work"' EXIT
 trap 'exit 143' INT TERM
 # shot <png> <env assignments...>: one run, one window-server capture.
 shot() {
-    local png=$1 wid=$work/wid log=$work/log; trap_log=${TESSERA_CAPTURE_KEEPLOG:-}
+    local png=$1 wid=$work/wid log=$work/log
+    trap_log=${TESSERA_CAPTURE_KEEPLOG:-}
     shift
     rm -f "$wid" "$log"
     local envs=(--env HOME="$work/home" --env TMPDIR="$work/home/tmp/"
@@ -131,6 +133,10 @@ if [ $# -eq 0 ]; then
                     TESSERA_PREVIEW_PAGE="$from" TESSERA_PREVIEW_SWITCH_TO="$page" TESSERA_PREVIEW_SIZE=1120x780 \
                     TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$page-$theme.tsv" \
                     TESSERA_PREVIEW_PAGE_SCROLL="$TESSERA_CAPTURE_DUMP/$page-$theme.pagescroll"
+                shot "$out/$name/estreita-430/$page.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                    TESSERA_PREVIEW_PAGE="$from" TESSERA_PREVIEW_SWITCH_TO="$page" TESSERA_PREVIEW_WORK_AREA_WIDTH=430 \
+                    TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$page-$theme-430.tsv" \
+                    TESSERA_PREVIEW_PAGE_SCROLL="$TESSERA_CAPTURE_DUMP/$page-$theme-430.pagescroll"
                 continue
             fi
             shot "$out/$name/larga/$page.png" TESSERA_PREVIEW_APPEARANCE=$theme \
