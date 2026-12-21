@@ -462,7 +462,7 @@ Rectangle {
 
                     readonly property var look: item.model.badgeLook !== "" ? JSON.parse(item.model.badgeLook) : null
                     readonly property color ink: !look ? Ui.accentColor
-                        : look.ink === "warning" ? Translation.colorWarning
+                        : look.inkLight ? (Ui.dark ? look.inkDark : look.inkLight)
                         : look.ink === "danger" ? Translation.colorDanger
                         : look.ink === "success" ? Translation.colorSuccess
                         : Translation.colorAccent
