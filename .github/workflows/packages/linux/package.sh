@@ -144,7 +144,9 @@ rpm)
         gzip -n >"$sources/tessera-$native.tar.gz"
     # The layout worker ships only with pro/packaging.env staged; an empty -f list
     # fails rpmbuild, so the spec gates it behind the `worker` bcond (same known-empty
-    # precedent as _debugsource_packages above).
+    # precedent as _debugsource_packages above). The flag is what selects the branch:
+    # rpm 6 (Fedora 43) leaves the bcond default out of the `with` macro, so the flag
+    # must always be passed.
     worker_flag=(--without worker)
     if [ -f pro/packaging.env ]; then worker_flag=(--with worker); fi
     rpmbuild -bb --nodeps "${worker_flag[@]}" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
