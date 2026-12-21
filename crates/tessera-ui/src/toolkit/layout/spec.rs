@@ -307,7 +307,7 @@ impl LayoutSpec {
             NodeKind::ListRow => Self {
                 axis: Axis::Horizontal,
                 align: Align::Center,
-                gap: Some(Spacing::Related),
+                gap: Some(Spacing::Row),
                 size: SizeRule::AtLeast(Measure::MinRowHeight),
                 min_width: Some(Measure::MinTextWidth),
                 compact: Compact::Stack,

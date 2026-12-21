@@ -46,6 +46,7 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
                 .with_text(TextRef::new(length_unit_message_on(model.general.terms)))
                 .with_layout(LayoutSpec {
                     text: Some(Text::Caption),
+                    lead: Some(Spacing::Related),
                     ..LayoutSpec::of(NodeKind::Info)
                 }),
         )
@@ -55,6 +56,10 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
                 NodeKind::Switch,
                 tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
             )
+            .with_layout(LayoutSpec {
+                lead: Some(Spacing::Related),
+                ..LayoutSpec::of(NodeKind::Switch)
+            })
             .with_state(NodeState::Checked(floating.float_small_windows))
             .with_anchor(ControlId::RuleSmallWindows.id())
             .with_described_by([help]),

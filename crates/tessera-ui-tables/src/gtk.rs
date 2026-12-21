@@ -10,6 +10,7 @@
 //! [`DrawnValues`]; this table only turns it into CSS.
 
 use tessera_ui::toolkit::component::Look;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
@@ -61,8 +62,9 @@ impl TranslationTable for GnomeHig {
             Spacing::Head | Spacing::Group => 24,
             // What follows a banner (`.banner { margin-bottom: 16px }`).
             Spacing::Banner => 16,
-            // A heading, a row and the side padding of a row read as one group.
-            Spacing::Heading | Spacing::Row | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
+            // A heading and the side padding of a row read as one group.
+            Spacing::Heading | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
             // The padding above and below a row's parts (`padding: 10px 12px`), which the core
             // adds to every list row.
             Spacing::RowPadV => 10,

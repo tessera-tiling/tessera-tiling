@@ -112,11 +112,11 @@ preferences/window Window Info
               preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
       preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
         preferences/window/content/page:rules/others/card Card Info
-          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Related ui-label-float-small-windows
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
-            preferences/window/content/page:rules/others/card/small-windows/unit Info Info ui-unit-pixels
-            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related ui-label-float-small-windows [Checked(true)]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
             preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
               preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
@@ -220,11 +220,11 @@ preferences/window Window Info
               preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
       preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
         preferences/window/content/page:rules/others/card Card Info
-          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Related ui-label-float-small-windows
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
-            preferences/window/content/page:rules/others/card/small-windows/unit Info Info ui-unit-pixels
-            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related ui-label-float-small-windows [Checked(true)]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
             preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
               preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
@@ -297,11 +297,11 @@ preferences/window Window Info
               preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
       preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
         preferences/window/content/page:rules/others/card Card Info
-          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Related ui-label-float-small-windows
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
-            preferences/window/content/page:rules/others/card/small-windows/unit Info Info ui-unit-pixels
-            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related ui-label-float-small-windows [Checked(true)]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
             preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
               preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
@@ -420,11 +420,11 @@ preferences/window Window Info
               preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
       preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
         preferences/window/content/page:rules/others/card Card Info
-          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Related ui-label-float-small-windows
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
-            preferences/window/content/page:rules/others/card/small-windows/unit Info Info ui-unit-pixels
-            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related ui-label-float-small-windows [Checked(true)]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
             preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
               preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
@@ -529,11 +529,11 @@ preferences/window Window Info
               preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
       preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
         preferences/window/content/page:rules/others/card Card Info
-          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Related ui-label-float-small-windows
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
-            preferences/window/content/page:rules/others/card/small-windows/unit Info Info ui-unit-pixels
-            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related ui-label-float-small-windows [Checked(true)]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
             preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
               preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint

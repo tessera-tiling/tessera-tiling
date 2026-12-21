@@ -60,13 +60,9 @@ impl Host {
             // Only a row with a title trails its parts after it; a row without one leads with
             // its parts, in the column of the parts of its titled siblings.
             let titled = self.titled.get();
-            // The tight gap parts a title from the controls; read from the node on every pass,
-            // so a patched row has the gap a fresh one has.
-            line.set_spacing(if titled {
-                px(table.spacing(Spacing::Tight))
-            } else {
-                0
-            });
+            // The gap of the row parts a title from the controls; read from the node on every
+            // pass, so a patched row has the gap a fresh one has.
+            line.set_spacing(if titled { px(gap) } else { 0 });
             let stretch = hint.align == Align::Stretch || fills;
             // The texts box is the title's and description's parent: a leading diagram is the
             // line's first child and keeps the size the core gave it.

@@ -152,7 +152,23 @@ pub fn form_row(
     TreeNode::new(id, NodeKind::ListRow)
         .with_look(Look::FormRow)
         .with_child(column)
-        .with_children(controls)
+        .with_children(one_cluster(controls))
+}
+
+/// The controls of a row as one cluster (`.ctl { gap: 8px }`): the row gap parts the text from
+/// the first, a related gap parts each from the one before it.
+pub(super) fn one_cluster(
+    controls: impl IntoIterator<Item = TreeNode>,
+) -> impl Iterator<Item = TreeNode> {
+    controls
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut control)| {
+            if index > 0 && control.layout.lead.is_none() {
+                control.layout.lead = Some(Spacing::Related);
+            }
+            control
+        })
 }
 
 /// The help line of a row (`.row .help`), `id` under the copy of the row.
@@ -383,8 +399,7 @@ fn row_within(
         .with_layout(layout)
         .with_children(description)
         .with_children(diagram)
-        .with_child(editor)
-        .with_children(unit);
+        .with_children(one_cluster(std::iter::once(editor).chain(unit)));
     if let Some(look) = row_look(&control.id) {
         row.look = look;
     }
