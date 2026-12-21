@@ -6,7 +6,7 @@ use super::*;
 impl Painter<'_, '_> {
     /// The node's text drawn as the core lays it out: the size, weight and ink of its role.
     pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = is_dark();
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
@@ -27,12 +27,15 @@ impl Painter<'_, '_> {
         with_heading_level(block, node)
     }
 
-    /// A line of heading text: wrapped, `size` pixels high, at `weight`.
+    /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
     pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
+        let dark = is_dark();
+        let ink = Win32Translation::role(Role::Text, dark);
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
-            .font_size(f64::from(size));
+            .font_size(f64::from(size))
+            .foreground(Color::rgb(ink as u8, (ink >> 8) as u8, (ink >> 16) as u8));
         if let Some(weight) = FontWeight::new(weight.css()) {
             block = block.font_weight(weight);
         }
@@ -74,6 +77,7 @@ impl Painter<'_, '_> {
         HyperlinkButton::new()
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
+            .automation_name(self.spoken(node))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)

@@ -39,6 +39,57 @@ fn rendered_colours(widget: &gtk4::Widget) -> Vec<(u8, u8, u8)> {
         .collect()
 }
 
+/// The flatly painted colours of a rendered preview: opaque pixels whose eight neighbours are
+/// opaque and the same colour within the palette tolerance. Border coverage and subpixel text
+/// fringes reproduce the plan's exact borders instead of palette entries, so the palette scans
+/// judge only flat paint.
+fn flat_colours(widget: &gtk4::Widget) -> Vec<(u8, u8, u8)> {
+    let bytes = support::painted_pixels(widget);
+    let (width, height) = (
+        widget.width().max(0) as usize,
+        widget.height().max(0) as usize,
+    );
+    let stride = width * 4;
+    if bytes.len() < stride * height || stride == 0 {
+        return Vec::new();
+    }
+    let at = |x: usize, y: usize| -> Option<(u8, u8, u8)> {
+        let o = y * stride + x * 4;
+        let px = bytes.get(o..o + 4)?;
+        if px[3] != 255 {
+            return None;
+        }
+        Some((px[2], px[1], px[0]))
+    };
+    let close = |a: (u8, u8, u8), b: (u8, u8, u8)| {
+        a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2 && a.2.abs_diff(b.2) <= 2
+    };
+    let mut kept = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let Some(colour) = at(x, y) else {
+                continue;
+            };
+            let flat = (-1..=1).all(|dy| {
+                (-1..=1).all(|dx| {
+                    if dx == 0 && dy == 0 {
+                        return true;
+                    }
+                    let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                    if nx < 0 || ny < 0 {
+                        return false;
+                    }
+                    at(nx as usize, ny as usize).is_some_and(|near| close(colour, near))
+                })
+            });
+            if flat {
+                kept.push(colour);
+            }
+        }
+    }
+    kept
+}
+
 /// Hue in degrees and saturation of an opaque colour.
 fn hue_and_saturation((red, green, blue): (u8, u8, u8)) -> (f64, f64) {
     let (r, g, b) = (
@@ -115,16 +166,25 @@ fn the_preview_keeps_its_palette_in_both_looks() {
             support::settle_for(60, std::time::Duration::from_millis(10));
             let root = window.clone().upcast::<gtk4::Widget>();
             let mut colours = Vec::new();
+            let mut picture: Vec<(u8, u8, u8)> = Vec::new();
+            let mut picture_len = 0;
             for_each_widget(&root, &mut |widget| {
                 if widget.is::<gtk4::DrawingArea>()
                     && widget.is_mapped()
                     && widget.width() > 0
                     && !widget.has_css_class("row-diagram")
                 {
-                    colours.extend(rendered_colours(widget));
+                    let area = rendered_colours(widget);
+                    if area.len() > picture_len {
+                        picture_len = area.len();
+                        picture = flat_colours(widget);
+                    }
+                    colours.extend(area);
                 }
             });
-            let violet = colours.iter().find(|colour| {
+            // Border coverage and subpixel text reproduce the plan's exact borders instead of
+            // palette entries; the layout picture's flat paint is what the palette scans judge.
+            let violet = picture.iter().find(|colour| {
                 let (hue, saturation) = hue_and_saturation(**colour);
                 (250.0..=320.0).contains(&hue) && saturation > 0.2
             });
@@ -166,10 +226,12 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     .take(40)
                     .collect::<Vec<_>>()
             );
+            // The scene match judges the same picture too: miniature blends land on default
+            // palette entries by raster luck in one look and not the other.
             let scene: Vec<(u8, u8, u8)> = palette_colours
                 .iter()
                 .copied()
-                .filter(|wanted| colours.iter().any(|colour| close(*colour, *wanted)))
+                .filter(|wanted| picture.iter().any(|colour| close(*colour, *wanted)))
                 .collect();
             scenes.push((look, scene));
             window.destroy();

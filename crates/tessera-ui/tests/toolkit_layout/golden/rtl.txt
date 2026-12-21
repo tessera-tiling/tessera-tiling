@@ -5,7 +5,7 @@ preferences/window/sidebar/search 812,54 176x20
 preferences/window/sidebar/search/popup 820,54 160x20
 preferences/window/sidebar/list 812,79 176x2909
 preferences/window/sidebar/list/nav-item:layout 812,79 176x20
-preferences/window/sidebar/list/nav-item-separator 812,104 176x179
+preferences/window/sidebar/list/nav-item-separator 812,109 176x179
 preferences/window/page:arrangement 0,42 800x2958
 preferences/window/page:arrangement/group:scope 21,64 758x616
 preferences/window/page:arrangement/group:scope/switch:decorations 21,292 758x24

@@ -9,12 +9,16 @@
 //!   TESSERA_PREVIEW_PRO_STATE=offer|licensed|invalid  licensed shows holder
 //!     "Alex Exemplo"; invalid is the refused-key error state for the synthetic key
 //!     TESSERA-INVALID-KEY on the pro page (default offer; no backend involved)
+//!   TESSERA_PREVIEW_STATE=<name>      a state of the shared capture table; the regras-editor
+//!     states press the Rules page's own controls to reach the rule editor, as the Qt preview
+//!     does
 //!
 //! The preview accepts every edit and keeps the window up until the process is stopped.
 
 #[cfg(windows)]
 pub(crate) mod imp {
     use std::rc::Rc;
+    use std::time::Duration;
 
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
@@ -22,8 +26,9 @@ pub(crate) mod imp {
     use tessera_ui::Platform;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
     use tessera_ui::preferences::{
-        AboutPaneModel, DiagnosticSummary, Margins, OpenWindowRow, OpenWindows, SessionKind,
-        WindowManagerId, WindowPlacement, WorkspaceLayoutRow,
+        AboutPaneModel, ClickPickOutcome, DiagnosticSummary, Margins, OpenWindowRow, OpenWindows,
+        PickStartError, SessionKind, WindowManagerId, WindowPicker, WindowPlacement,
+        WorkspaceLayoutRow,
     };
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::{ActionBus, AppLifecycle, Design, PreferencesHost, PreferencesModel};
@@ -42,15 +47,30 @@ pub(crate) mod imp {
         }
     }
 
-    fn sample_windows() -> Vec<OpenWindowRow> {
+    /// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+    fn tr(lang: &str, pt: &str) -> String {
+        let en = lang.starts_with("en");
+        match (en, pt) {
+            (true, "Documentação do projeto") => "Project documentation",
+            (true, "tessera — desenvolvimento") => "tessera — development",
+            (true, "Preferências — desenho") => "Preferences — design",
+            (true, "Calculadora") => "Calculator",
+            (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
+            _ => pt,
+        }
+        .to_owned()
+    }
+
+    fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 identity: Default::default(),
-                app_name: Some(name.to_owned()),
+                app_name: Some(tr(lang, name).to_owned()),
                 size: None,
                 app: app.to_owned(),
                 instance: app.to_lowercase(),
-                title: Some(title.to_owned()),
+                title: Some(tr(lang, title).to_owned()),
                 placement: Some(WindowPlacement {
                     output: Some(1),
                     state: if floating {
@@ -58,6 +78,9 @@ pub(crate) mod imp {
                     } else {
                         tessera_ui::preferences::PlacementState::Tiled
                     },
+                    scratchpad: title == "Calculadora",
+                    sticky: title == "Downloads",
+                    zoomed: title == "Caixa de entrada",
                     ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
                 }),
                 workspace: Some(area),
@@ -134,6 +157,335 @@ pub(crate) mod imp {
         row
     }
 
+    /// The pick by click of the preview: the first open window answers at once, as the Qt
+    /// preview's picker does.
+    struct PreviewPicker(OpenWindowRow);
+
+    impl WindowPicker for PreviewPicker {
+        fn begin(&self, done: Box<dyn FnOnce(ClickPickOutcome)>) -> Result<(), PickStartError> {
+            done(ClickPickOutcome::Picked(Box::new(self.0.clone())));
+            Ok(())
+        }
+
+        fn cancel(&self) {}
+    }
+
+    /// Presses the open Rules page to a regras-editor state through UI Automation, as the
+    /// `winui_rule_dialog_focus` test presses the same buttons: a worker thread finds this
+    /// process's window, invokes its named controls and waits for the rule editor. A step
+    /// that finds no control ends the process, so the gate never dumps a state it did not
+    /// reach. The driver builds its localizer from `lang` on its own thread.
+    fn drive_regra_editor(which: &'static str, lang: String) {
+        std::thread::spawn(move || {
+            if let Err(error) = reach_regra_editor(which, &lang) {
+                eprintln!("TESSERA_PREVIEW_STATE {which} was not reached: {error}");
+                std::process::exit(1);
+            }
+        });
+    }
+
+    /// The open window of this process, the preview's own page: the shell's own windows (the
+    /// tray icon host, the menu host, the message window) never hold it. The live-window
+    /// tests find it the same way, without their work-area healing, which the parity gate
+    /// owns while a capture runs.
+    fn preview_window() -> Option<windows::Win32::Foundation::HWND> {
+        use windows::Win32::Foundation::{HWND, LPARAM};
+        use windows::Win32::System::Threading::GetCurrentProcessId;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowThreadProcessId,
+            InternalGetWindowText, IsWindowVisible,
+        };
+        use windows::core::BOOL;
+
+        unsafe extern "system" fn collect(hwnd: HWND, param: LPARAM) -> BOOL {
+            // SAFETY: `param` is the `Option<HWND>` below, alive for the synchronous call.
+            let found = unsafe { &mut *(param.0 as *mut Option<HWND>) };
+            // SAFETY: plain queries about `hwnd`, the window being enumerated.
+            let ours = unsafe {
+                let mut process = 0u32;
+                GetWindowThreadProcessId(hwnd, Some(&raw mut process));
+                let (mut class, mut title) = ([0u16; 64], [0u16; 32]);
+                let class_len = GetClassNameW(hwnd, &mut class).max(0) as usize;
+                // Read without a message: another thread of this process may not be pumping.
+                let title_len = InternalGetWindowText(hwnd, &mut title).max(0) as usize;
+                let internal = ["windows-notifyicon", "TransientMenuHost"]
+                    .contains(&String::from_utf16_lossy(&title[..title_len]).as_str())
+                    || String::from_utf16_lossy(&class[..class_len]) == "TesseraRuntime";
+                process == GetCurrentProcessId()
+                    && !internal
+                    && GetWindow(hwnd, GW_OWNER).is_err()
+                    && IsWindowVisible(hwnd).as_bool()
+            };
+            if ours {
+                *found = Some(hwnd);
+                BOOL(0)
+            } else {
+                BOOL(1)
+            }
+        }
+
+        let mut found = None;
+        // SAFETY: `collect` only touches the `Option` behind the parameter.
+        let _ = unsafe { EnumWindows(Some(collect), LPARAM((&raw mut found) as isize)) };
+        found
+    }
+
+    /// The UI Automation root of the preview's window, read from an apartment this thread
+    /// initializes: the window lives on the runtime's thread, as for every out-of-process
+    /// reader.
+    fn uia_root(
+        window: windows::Win32::Foundation::HWND,
+    ) -> windows::core::Result<(
+        windows::Win32::UI::Accessibility::IUIAutomation,
+        windows::Win32::UI::Accessibility::IUIAutomationElement,
+    )> {
+        use windows::Win32::System::Com::{
+            CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+        };
+        use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
+        // SAFETY: plain apartment initialization of this fresh thread.
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+            let automation: IUIAutomation =
+                CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let root = automation.ElementFromHandle(window)?;
+            Ok((automation, root))
+        }
+    }
+
+    /// The condition that matches an element by its exact accessible name, as the shared
+    /// test helper builds it.
+    fn named_condition(
+        automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+        name: &str,
+    ) -> windows::core::Result<windows::Win32::UI::Accessibility::IUIAutomationCondition> {
+        use windows::Win32::System::Variant::{VARIANT, VT_BSTR};
+        use windows::Win32::UI::Accessibility::{PropertyConditionFlags_None, UIA_NamePropertyId};
+        let mut value = VARIANT::default();
+        // SAFETY: the zeroed variant is empty; its union is set to the BSTR it owns, as
+        // VT_BSTR, and the condition is built over a live automation object.
+        unsafe {
+            let fields = &mut *value.Anonymous.Anonymous;
+            fields.vt = VT_BSTR;
+            fields.Anonymous.bstrVal = std::mem::ManuallyDrop::new(windows::core::BSTR::from(name));
+            automation.CreatePropertyConditionEx(
+                UIA_NamePropertyId,
+                &value,
+                PropertyConditionFlags_None,
+            )
+        }
+    }
+
+    /// Presses the button exactly named `name` through its invoke pattern, as the shared
+    /// test helper does.
+    fn invoke_named(
+        automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+        root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+        name: &str,
+    ) -> windows::core::Result<()> {
+        use windows::Win32::UI::Accessibility::{
+            IUIAutomationInvokePattern, TreeScope_Descendants, UIA_InvokePatternId,
+        };
+        use windows::core::Interface;
+        // SAFETY: the pattern acts on the live button of the preview's window.
+        unsafe {
+            let condition = named_condition(automation, name)?;
+            root.FindFirst(TreeScope_Descendants, &condition)?
+                .GetCurrentPattern(UIA_InvokePatternId)?
+                .cast::<IUIAutomationInvokePattern>()?
+                .Invoke()?;
+        }
+        Ok(())
+    }
+
+    /// The failure code of a UI Automation call, for timeout diagnostics: a bare "no control"
+    /// never says whether the tree was unreachable or the name just absent.
+    fn hresult(error: &windows::core::Error) -> String {
+        format!("HRESULT 0x{:08X}", error.code().0 as u32)
+    }
+
+    /// The text the edit field exactly named `name` currently exposes, if it exposes one.
+    /// The name alone never identifies the field: the sidebar row and the group title
+    /// share it, so every same-named element is walked and only the edit one is read,
+    /// as the `winui_rule_dialog_focus` test reads it.
+    fn field_value(
+        automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+        root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+        name: &str,
+    ) -> Option<String> {
+        use windows::Win32::UI::Accessibility::{
+            IUIAutomationValuePattern, TreeScope_Descendants, UIA_EditControlTypeId,
+            UIA_ValuePatternId,
+        };
+        use windows::core::Interface;
+        // SAFETY: plain reads over the live tree of the preview's window.
+        unsafe {
+            let all = root
+                .FindAll(
+                    TreeScope_Descendants,
+                    &automation.CreateTrueCondition().ok()?,
+                )
+                .ok()?;
+            for index in 0..all.Length().ok()? {
+                let element = all.GetElement(index).ok()?;
+                if element.CurrentName().ok()? != name
+                    || element.CurrentControlType().ok()? != UIA_EditControlTypeId
+                {
+                    continue;
+                }
+                let value = element
+                    .GetCurrentPattern(UIA_ValuePatternId)
+                    .ok()?
+                    .cast::<IUIAutomationValuePattern>()
+                    .ok()?
+                    .CurrentValue()
+                    .ok()?;
+                return Some(String::from_utf16_lossy(&value));
+            }
+            None
+        }
+    }
+
+    /// Polls `probe` until it answers or `timeout` passes, one UI Automation round trip at a
+    /// time: the window opens and settles on the runtime's thread, not on this one.
+    fn wait_until<T>(timeout: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
+        let end = std::time::Instant::now() + timeout;
+        loop {
+            if let found @ Some(_) = probe() {
+                return found;
+            }
+            if std::time::Instant::now() >= end {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Presses the open Rules page to `which` and waits for its rule editor: `lang` is the
+    /// preview's locale, so the driver presses the same labels the reader hears.
+    fn reach_regra_editor(which: &'static str, lang: &str) -> Result<(), String> {
+        use tessera_ui::preferences::capture::{Needle, Text};
+
+        let localizer = Localizer::with_locale(lang);
+        let window = wait_until(Duration::from_secs(15), preview_window)
+            .ok_or_else(|| "no window of this process".to_owned())?;
+        let (automation, root) =
+            uia_root(window).map_err(|error| format!("UI Automation failed: {error:?}"))?;
+        let press = |name: &str| -> Result<(), String> {
+            if wait_until(Duration::from_secs(10), || {
+                invoke_named(&automation, &root, name).ok()
+            })
+            .is_some()
+            {
+                return Ok(());
+            }
+            let detail = invoke_named(&automation, &root, name).unwrap_err();
+            Err(format!(
+                "no control named {name} on window {window:?}: {}",
+                hresult(&detail)
+            ))
+        };
+        let press_nth = |needle: &Needle, nth: usize| -> Result<(), String> {
+            use windows::Win32::UI::Accessibility::{
+                IUIAutomationInvokePattern, TreeScope_Descendants, UIA_InvokePatternId,
+            };
+            use windows::core::Interface;
+            let attempt = || -> windows::core::Result<()> {
+                // SAFETY: plain reads and one invoke over the live tree of the preview's window.
+                unsafe {
+                    let all =
+                        root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                    let mut seen = 0;
+                    for index in 0..all.Length()? {
+                        let element = all.GetElement(index)?;
+                        let name = String::from_utf16_lossy(&element.CurrentName()?);
+                        if !needle.matches(&name, false) || element.CurrentIsOffscreen()?.as_bool()
+                        {
+                            continue;
+                        }
+                        if seen == nth {
+                            element
+                                .GetCurrentPattern(UIA_InvokePatternId)?
+                                .cast::<IUIAutomationInvokePattern>()?
+                                .Invoke()?;
+                            return Ok(());
+                        }
+                        seen += 1;
+                    }
+                    Err(windows::core::Error::from(
+                        windows::Win32::Foundation::E_FAIL,
+                    ))
+                }
+            };
+            if wait_until(Duration::from_secs(10), || attempt().ok()).is_some() {
+                return Ok(());
+            }
+            let detail = attempt().unwrap_err();
+            Err(format!(
+                "no matching rule control (#{nth}) on window {window:?}: {}",
+                hresult(&detail)
+            ))
+        };
+        let dialog = |title: &str| -> Result<(), String> {
+            let attempt = || {
+                // SAFETY: a plain read over the live tree of the preview's window.
+                unsafe {
+                    named_condition(&automation, title).and_then(|condition| {
+                        root.FindFirst(
+                            windows::Win32::UI::Accessibility::TreeScope_Descendants,
+                            &condition,
+                        )
+                        .map(|_| ())
+                    })
+                }
+            };
+            if wait_until(Duration::from_secs(10), || attempt().ok()).is_some() {
+                return Ok(());
+            }
+            let detail = attempt().unwrap_err();
+            Err(format!(
+                "no dialog titled {title} on window {window:?}: {}",
+                hresult(&detail)
+            ))
+        };
+        match which {
+            "regras-editor-regra-nova" => {
+                press(&localizer.text("ui-rules-new"))?;
+                dialog(&localizer.text("ui-rules-dialog-new"))?;
+            }
+            "regras-editor-editar-regra" => {
+                press_nth(
+                    &Text::Named("ui-rules-edit-for", &["app"]).needle(&localizer),
+                    0,
+                )?;
+                dialog(&localizer.text("ui-rules-edit"))?;
+            }
+            "regras-editor-escolher-janela-com-clique" => {
+                press(&localizer.text("ui-rules-new"))?;
+                dialog(&localizer.text("ui-rules-dialog-new"))?;
+                press(&localizer.text("ui-button-pick-by-click"))?;
+                // The preview's picker answers at once; the filled application field proves
+                // the pick landed, without a fixed sleep.
+                let field = localizer.text("ui-label-assignment-id");
+                wait_until(Duration::from_secs(10), || {
+                    field_value(&automation, &root, &field).filter(|value| !value.is_empty())
+                })
+                .ok_or_else(|| {
+                    format!("the pick by click left {field} of window {window:?} empty")
+                })?;
+            }
+            "regras-editor-regra-escrita-a-mao" => {
+                press_nth(
+                    &Text::Named("ui-rules-edit-for", &["app"]).needle(&localizer),
+                    1,
+                )?;
+                dialog(&localizer.text("ui-rules-edit"))?;
+            }
+            _ => return Err(format!("unknown TESSERA_PREVIEW_STATE {which}")),
+        }
+        Ok(())
+    }
+
     /// Opens the window with the sections of `extension`, in the state it leaves.
     pub fn main(
         tessera_ui_test_support::test_support::extension::PreviewExtension {
@@ -152,6 +504,24 @@ pub(crate) mod imp {
         let mut model = PreferencesModel::from_config(Settings::default(), &localizer);
         tessera_ui::preferences::preview_monitors(&mut model);
         tessera_ui::preferences::capture::reference(&mut model);
+
+        // A state of the shared capture table that drives no control: its facts and its page,
+        // as the Qt preview applies them before the window opens.
+        let state = match std::env::var("TESSERA_PREVIEW_STATE") {
+            Err(_) => None,
+            // The capture clears the variable for resting runs; an empty value left by
+            // other means is the resting look, not an unknown state.
+            Ok(name) if name.is_empty() => None,
+            Ok(name) => Some(
+                tessera_ui::preferences::capture::find(&name)
+                    .unwrap_or_else(|| panic!("unknown TESSERA_PREVIEW_STATE {name}")),
+            ),
+        };
+        if let Some(state) = state.filter(|state| state.steps.is_empty()) {
+            (state.prepare)(&mut model);
+        }
+        let page = state.map_or(page, |state| state.page);
+
         // A Free install keeps the custom layouts locked; TESSERA_PREVIEW_PRO_STATE=licensed
         // grants them. No backend is consulted and no real key exists.
         model.custom_layouts = match std::env::var("TESSERA_PREVIEW_PRO_STATE").as_deref() {
@@ -227,14 +597,41 @@ pub(crate) mod imp {
         let adapter = Win32RuntimeAdapter::new();
         adapter.set_sections(sections);
         let taken = model.clone();
+        let preview_lang = lang.clone();
+        // The pick-by-click state answers with the first open window, as the Qt preview does.
+        let click_picker = state
+            .is_some_and(|state| state.name == "regras-editor-escolher-janela-com-clique")
+            .then(|| {
+                Rc::new(PreviewPicker(
+                    sample_windows()
+                        .into_iter()
+                        .next()
+                        .expect("a sample window"),
+                )) as Rc<dyn WindowPicker>
+            });
         adapter.configure_preferences(
-            model,
-            Rc::new(move || taken.clone()),
-            Rc::new(|| OpenWindows::Listed(sample_windows())),
-            None,
-            Rc::new(|_| Ok(())),
-        );
+        model,
+        Rc::new(move || taken.clone()),
+        Rc::new(move || OpenWindows::Listed(sample_windows(&preview_lang))),
+        click_picker,
+        Rc::new(|_| Ok(())),
+    );
         adapter.activate_action(&preferences_page_action(page));
+        // The regras-editor states press the page's own controls once the window is up, as the
+        // Qt preview's probe branch does; any other state with steps needs its Windows driver.
+        if let Some(which) = state
+            .filter(|state| !state.steps.is_empty())
+            .map(|state| state.name)
+        {
+            assert_eq!(page, SectionId::Rules, "{which} is a Rules state");
+            match which {
+                "regras-editor-regra-nova"
+                | "regras-editor-editar-regra"
+                | "regras-editor-regra-escrita-a-mao"
+                | "regras-editor-escolher-janela-com-clique" => drive_regra_editor(which, lang),
+                _ => panic!("TESSERA_PREVIEW_STATE {which} needs its Windows driver"),
+            }
+        }
         adapter.run(&[]);
     }
 }

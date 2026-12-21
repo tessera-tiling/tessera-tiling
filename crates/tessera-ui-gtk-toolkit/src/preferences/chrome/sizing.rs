@@ -129,21 +129,21 @@ pub fn hold_width(window: &gtk4::ApplicationWindow, width: i32) {
 }
 
 pub(super) fn apply_held_width(window: &gtk4::ApplicationWindow, held: &Cell<(i32, i32)>) {
-    let (width, applied) = held.get();
+    let (asked, applied) = held.get();
     let monitor = window
         .surface()
         .and_then(|surface| gtk4::prelude::WidgetExt::display(window).monitor_at_surface(&surface));
     let spec = WindowSpec::PREFERENCES;
     // The shadow is outside the requested content size, but still uses work-area space.
     let surface_margin = 2 * client_shadow(window);
-    let (width, min_height) = monitor.map_or((width, px(spec.min_height())), |monitor| {
+    let (width, min_height) = monitor.map_or((asked, px(spec.min_height())), |monitor| {
         let area = work_area(&monitor);
         let room = Size {
             width: u32::try_from(area.width()).unwrap_or(0),
             height: u32::try_from(area.height() - surface_margin).unwrap_or(0),
         };
         (
-            width.min((area.width() - surface_margin).max(0)),
+            asked.min((area.width() - surface_margin).max(0)),
             px(spec.fit_min_height(room)),
         )
     });
@@ -156,7 +156,9 @@ pub(super) fn apply_held_width(window: &gtk4::ApplicationWindow, held: &Cell<(i3
         height if height > 0 => height + chrome - applied,
         height => height,
     };
-    held.set((width, chrome));
+    // The clamp is per apply. The asked width stays: a monitor that is narrower for a moment
+    // must not erase it, or the next apply asks for the clamp and the window never grows back.
+    held.set((asked, chrome));
     if width_request_changed {
         // Let the width notification choose the matching form before measuring its minimum.
         window.set_default_size(width + chrome, height);

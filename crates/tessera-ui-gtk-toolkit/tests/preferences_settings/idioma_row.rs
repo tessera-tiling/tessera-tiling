@@ -3,14 +3,15 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
 
 use crate::support::{OpenPreferences, descendants, pump_frames, section_stack};
 
-/// The core pads a row by 13 px above and below its text (the prototype's `--row-pad`) and
-/// draws a hairline above every row but the first of a card (1e07a39e5). The stylesheet adds no
-/// height or padding of its own: the Language row, the first of its card, is its two text lines
-/// plus that pad. The core's least row height (55) counts the pad, so it adds nothing here.
+/// The core pads a row by 10 px above and below its text
+/// (`DesignValues::LIST_ROW_PAD_BLOCK`) and draws a hairline above every row but
+/// the first of a card. The stylesheet adds no height or padding of its own:
+/// the Language row, the first of its card, is its two text lines plus that pad.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn xfce_language_row_height_comes_from_the_core_pad() {
@@ -53,7 +54,7 @@ fn xfce_language_row_height_comes_from_the_core_pad() {
         let pitch = row.height();
         assert_eq!(
             pitch,
-            lines + 2 * 13,
+            lines + 2 * DesignValues::LIST_ROW_PAD_BLOCK as i32,
             "the Language row is its text, and the core pad"
         );
     });
