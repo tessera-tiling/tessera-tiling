@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.0-alpha.6](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.5...1.0.0-alpha.6) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **gtk,winui:** keep card-title heading at card-title size on alpha ([549b0c4](https://github.com/tessera-tiling/tessera-tiling/commit/549b0c4a51b1195e6501089ef41415c958bb08bd))
+* **gtk:** mark rules order hint key row as inline run ([a318320](https://github.com/tessera-tiling/tessera-tiling/commit/a31832045f9fe52742b392a90011ea20d9425b38))
+* **gtk:** restore navigation host compilation ([88466c8](https://github.com/tessera-tiling/tessera-tiling/commit/88466c88ee1f266982fd5a74e780b217be0486c4))
+* **i18n:** align About copy with prototype English ([df1a564](https://github.com/tessera-tiling/tessera-tiling/commit/df1a564da996e0604d89260089b44ff4b2e7a02d))
+* **macos:** assert toast dismisses when core lifetime ends ([40d1b48](https://github.com/tessera-tiling/tessera-tiling/commit/40d1b488222dd1f3fa5564a1eee79c22a632bad3))
+* **qt:** draw a described row at the core height ([0118f22](https://github.com/tessera-tiling/tessera-tiling/commit/0118f22c1ae9ad4f94054d76b2ac5fdc4e547a1d))
+* **tessera-ui-qt:** forward key releases to shortcut capture ([30f1a1d](https://github.com/tessera-tiling/tessera-tiling/commit/30f1a1db9ee330effa4e855f91df2d56a0fed983))
+* **ui-adwaita:** report icon load state in the parity dump ([ee98963](https://github.com/tessera-tiling/tessera-tiling/commit/ee98963ff660a9408c78b3808ca828d9abe43ccb))
+* **ui-adwaita:** report paint only for widgets that drew ([c42baf8](https://github.com/tessera-tiling/tessera-tiling/commit/c42baf879aca470b55c1a88e0a3785df19341df4))
+* **ui-adwaita:** report painted colour in the parity dump ([e7abd67](https://github.com/tessera-tiling/tessera-tiling/commit/e7abd67cfa5e403ec9ffce100189f76ed65dd740))
+* **ui-gtk:** give a form row the row block pad ([e665eb0](https://github.com/tessera-tiling/tessera-tiling/commit/e665eb0ffb567b0a3dfaacd183109f5f0db4aebc))
+* **ui-gtk:** paint the checked switch in the user accent ([e6bd98f](https://github.com/tessera-tiling/tessera-tiling/commit/e6bd98fb9ccbf1a9753c123781062f612e9693bb))
+* **ui-macos:** state the AppKit preview's own macOS session ([e1a32b2](https://github.com/tessera-tiling/tessera-tiling/commit/e1a32b2d8669a55bdfba8fe8c9a76afa676a0056))
+* **ui-qt:** offer the About clipboard copy with a real Wayland serial ([42f9ae5](https://github.com/tessera-tiling/tessera-tiling/commit/42f9ae5834f14a8028cfc054616c3021b23cbab7))
+* **ui-qt:** report foreground and fill in probe tree dump ([f5f9ccb](https://github.com/tessera-tiling/tessera-tiling/commit/f5f9ccb818d4451ba3cfa590acadf2e168b52836))
+* **ui-qt:** report rendered font size in probe tree dump ([fe9f8cf](https://github.com/tessera-tiling/tessera-tiling/commit/fe9f8cfd53ae8141b387bc73dedca355568a0064))
+* **ui:** space the sidebar separator like the prototype ([1d9f53a](https://github.com/tessera-tiling/tessera-tiling/commit/1d9f53aff04d2ac2c3dcf60902e545500f56728f))
+* **winui:** name the sidebar group caption for assistive technology ([c064b32](https://github.com/tessera-tiling/tessera-tiling/commit/c064b327c167f90aea05bf650537f128e00f7dcc))
+
 ## [1.0.0-alpha.5](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.4...1.0.0-alpha.5) (2026-12-21)
 
 ### ✨ Features
