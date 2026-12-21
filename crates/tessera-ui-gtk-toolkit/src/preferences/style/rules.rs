@@ -9,9 +9,7 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{
-    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*,
-};
+use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -270,8 +268,6 @@ pub fn alpha_css(percent: u8) -> String {
 /// [`XFCE_CLASS`] takes the Greybird radius and row heights, and wins by its extra class.
 pub fn xfce_rules() -> String {
     let table = XfceGreybird;
-    let dark_card = XfceGreybird::dark_css(Color::Card);
-    let dark_text = XfceGreybird::dark_css(Color::Text);
     let window = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}");
     // Every colour is a named colour of the GTK theme (Greybird names them `@theme_*` and
     // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
@@ -318,6 +314,7 @@ pub fn xfce_rules() -> String {
         "\
 {window} {{ font-size: {body_px}; background-color: {bg}; color: {fg}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar {{ background-color: {sidebar}; background-image: none; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: {sidebar}; background-image: none; }}
 {window} .heading {{ color: {fg}; font-size: {body_px}; }}
 {window} .heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}
 {window} .tessera-search-bar {{ padding: {XFCE_SEARCH_BAR_PADDING}; }}
@@ -375,8 +372,6 @@ pub fn xfce_rules() -> String {
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
-{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} list.tessera-window-list {{ \
- background-color: {dark_card}; color: {dark_text}; }}
 {window} list.tessera-window-list > row {{ box-shadow: none; }}
 {window} .tessera-drawn-card.tessera-card-bare > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
@@ -398,18 +393,6 @@ pub fn xfce_rules() -> String {
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
 {window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
-{window} {{ background-color: #cecece; }}
-{window}.{DARK_CLASS} {{ background-color: #3b3e3f; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #dae0e6; }}
-{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #222222; }}
-{window} frame.tessera-group-frame, {window} {plain_card}, {window} list.tessera-window-list {{ background-color: #fcfcfc; }}
-{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} {plain_card}, {window}.{DARK_CLASS} list.tessera-window-list {{ background-color: #2d2e30; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #b1b7bd; background-image: linear-gradient(to bottom, #b1b7bd, #b8bdc1); }}
-{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #5f5f5f; background-image: none; }}
-{window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ color: #3c3c3c; }}
-{window}.{DARK_CLASS} .tessera-search-bar entry, {window}.{DARK_CLASS} .tessera-search-bar entry > text {{ color: #eeeeec; }}
-{window} .tessera-sidebar .navigation-sidebar row image {{ color: #3c3c3c; }}
-{window}.{DARK_CLASS} .tessera-sidebar .navigation-sidebar row image {{ color: #eeeeec; }}
 {window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
 "
     )
@@ -467,5 +450,36 @@ mod drop_shadow_format {
             ),
             TOAST_SHADOW_DEFAULT
         );
+    }
+}
+
+#[cfg(test)]
+mod xfce_theme_tokens {
+    use super::xfce_rules;
+
+    /// The XFCE sheet follows the active GTK theme: the generated CSS resolves
+    /// themed surfaces from symbolic tokens, never from frozen Greybird hexes.
+    #[test]
+    fn xfce_rules_use_theme_tokens_not_greybird_hex() {
+        let css = xfce_rules();
+        for token in [
+            "@theme_bg_color",
+            "@theme_fg_color",
+            "@theme_base_color",
+            "@theme_selected_bg_color",
+            "@borders",
+        ] {
+            assert!(css.contains(token), "missing GTK theme token {token}");
+        }
+        let lower = css.to_lowercase();
+        for hex in [
+            "#cecece", "#3b3e3f", "#dae0e6", "#222222", "#fcfcfc", "#2d2e30", "#b1b7bd", "#b8bdc1",
+            "#5f5f5f", "#3c3c3c", "#eeeeec",
+        ] {
+            assert!(
+                !lower.contains(hex),
+                "frozen Greybird hex {hex} in generated CSS"
+            );
+        }
     }
 }
