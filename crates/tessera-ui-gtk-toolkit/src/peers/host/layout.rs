@@ -430,14 +430,21 @@ impl Host {
                 };
             }
             // A row of a list holds its parts in by the side pad and the row pad, unless a look
-            // gives it a box of its own: the core's hint carries the pads of a look's box, but
+            // gives it a box of its own. The core's hint carries the pads of a look's box, but
             // the row pads come from the table, which the hint does not see, so the row takes
-            // them from the table by the core's names.
-            if node.kind == NodeKind::ListRow && hint.pad.is_none() {
+            // them from the table by the core's names. A form row's look box carries the card's
+            // block pad; the prototype's row pad is taller. The inline pad stays the look box's:
+            // the table's 12px inline pad shifts an end-aligned control past the alignment tolerance.
+            if node.kind == NodeKind::ListRow && (hint.pad.is_none() || node.look == Look::FormRow)
+            {
                 let table = self.table();
+                let inline = match hint.pad {
+                    Some(Inset::Drawn { inline, .. }) => inline,
+                    _ => table.spacing(Spacing::RowPadH),
+                };
                 return ContainerHint {
                     pad: Some(Inset::Drawn {
-                        inline: table.spacing(Spacing::RowPadH),
+                        inline,
                         block: table.spacing(Spacing::RowPadV),
                         top: 0,
                     }),

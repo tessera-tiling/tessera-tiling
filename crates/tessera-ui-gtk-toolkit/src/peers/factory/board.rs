@@ -320,10 +320,11 @@ pub(super) fn list_row() -> Built {
     title.set_visible(false);
     title.set_hexpand(true);
     let under = flow(gtk4::Orientation::Vertical);
-    // The description line stands the core's row-description gap under the title.
     under.set_spacing(px(GnomeHig.spacing(Spacing::RowDescription)));
     let texts = flow(gtk4::Orientation::Vertical);
     texts.set_hexpand(true);
+    // The note stands the core's row-description gap under the title.
+    texts.set_spacing(px(GnomeHig.spacing(Spacing::RowDescription)));
     texts.append(&title);
     texts.append(&under);
     texts.set_valign(gtk4::Align::Center);
