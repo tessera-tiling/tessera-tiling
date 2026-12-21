@@ -142,6 +142,7 @@ QtObject {
     // Page title (`h1`, 1.35em) and description (14 px), in points.
     readonly property real fontPointSizeTitle: fontPointSizeBody * 1.35
     readonly property real fontPointSizeDescription: 10.5
+    readonly property real fontPointSizeCardTitle: fontPointSizeBody * 1.15 // `Text::CARD_TITLE_EM`
     readonly property real fontPointSizeKey: fontPointSizeBody * 0.85
     // The mark of a regular expression (`.tag`, 0.78em) and the effect of a rule (`.fx`, 0.88em).
     readonly property real fontPointSizeHealthTitle: fontPointSizeBody * 0.9 // `.health-card strong`

@@ -944,7 +944,7 @@ QQC2.ScrollView {
                                     // A longer name wraps to the next line instead of being cut,
                                     // as the prototype's title does; the tag stays beside it.
                                     wrapMode: Text.WordWrap
-                                    font.pointSize: Math.round(Kirigami.Theme.defaultFont.pointSize * Translation.textSheetTitle / Translation.textBody)
+                                    font.pointSize: Translation.fontPointSizeCardTitle
                                     font.weight: Font.Bold
                                     color: Kirigami.Theme.textColor
                                     text: Ui.text(Ui.part(Ui.part(detail.head, "heading"), "title"))
