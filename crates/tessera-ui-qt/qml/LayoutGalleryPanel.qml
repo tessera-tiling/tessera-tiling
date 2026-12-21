@@ -1324,11 +1324,14 @@ QQC2.ScrollView {
 
                 InfoRow {
                     required property var modelData
+                    readonly property var statusNode: Ui.part(modelData, "status")
                     objectName: "layouts-custom-script-" + (modelData.key ?? "")
                     Layout.fillWidth: true
                     enabled: modelData.enabled
                     text: Ui.text(modelData)
-                    body: Ui.text(Ui.part(modelData, "error")) || Ui.text(Ui.part(modelData, "status"))
+                    body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
+                    // The valid status draws the core's tag pill; an error keeps the muted label.
+                    tagPill: statusNode && statusNode.tag ? statusNode.tag : null
                     Accessible.name: text
                     Accessible.description: body
                 }

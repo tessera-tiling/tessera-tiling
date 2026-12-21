@@ -356,6 +356,64 @@ fn qml_gets_the_frame_and_the_dialog_behaviour_the_core_declares() {
     assert!(dialogs > 0, "the trees hold a dialog");
 }
 
+/// QML draws a valid custom-script status as the core's tag pill and keeps any other status a
+/// plain label: the JSON carries the core's tag measures only for a brand tag.
+#[test]
+fn qml_gets_the_tag_pill_only_for_a_brand_tag() {
+    use serde_json::json;
+    use tessera_ui::toolkit::component::{Level, Look, NodeKind, TagTone, TextRef};
+    use tessera_ui_qt::peers::json::node_json;
+
+    let root = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences);
+    let valid = TreeNode::new(root.child("valid"), NodeKind::Info)
+        .with_look(Look::Tag(TagTone::Brand))
+        .with_text(TextRef::verbatim("Valid"));
+    let error = TreeNode::new(root.child("error"), NodeKind::Info)
+        .with_level(Level::Failure)
+        .with_look(Look::Tag(TagTone::Muted))
+        .with_text(TextRef::verbatim("Error"));
+    let plain =
+        TreeNode::new(root.child("plain"), NodeKind::Note).with_text(TextRef::verbatim("Note"));
+    let tree = Tree::new(
+        TreeNode::new(root.clone(), NodeKind::Page).with_children(vec![valid, error, plain]),
+    )
+    .expect("tree builds");
+
+    let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+    realizer
+        .realize(
+            &tree,
+            &DrawnValues::DEFAULT,
+            &Localizer::with_locale("en"),
+            Placement::Containers,
+        )
+        .expect("tree realizes");
+    let factory = realizer.factory();
+
+    let tag = DrawnValues::DEFAULT.areas.tag;
+    let valid_json = node_json(factory, tree.get(&root.child("valid")).unwrap()).unwrap();
+    assert_eq!(
+        valid_json["tag"],
+        json!({
+            "radius": tag.radius,
+            "paddingBlock": tag.padding_block,
+            "paddingInline": tag.padding_inline,
+            "borderWidth": tag.border_width,
+            "textPercent": tag.text_percent,
+            "weight": tag.text_weight.css(),
+        }),
+        "a brand tag carries the core's tag measures",
+    );
+
+    let error_json = node_json(factory, tree.get(&root.child("error")).unwrap()).unwrap();
+    assert!(
+        error_json["tag"].is_null(),
+        "an error keeps its muted label"
+    );
+    let plain_json = node_json(factory, tree.get(&root.child("plain")).unwrap()).unwrap();
+    assert!(plain_json["tag"].is_null(), "a plain note draws no pill");
+}
+
 /// QML places an overlay, lines up a question's buttons and wraps a description as the core
 /// declares them on the node (`LayoutSpec::anchor`, `buttons`, `wrap_at`): the JSON it gets
 /// carries those, with the toast's gap as the pixels the core's drawn values give.
