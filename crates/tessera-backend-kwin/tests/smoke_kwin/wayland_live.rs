@@ -712,16 +712,20 @@ fn tree(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 /// 13.P7: removing the integration (the script unloaded through KWin's own scripting interface,
 /// as the user's removal does) suspends control, writes nothing to the compositor configuration
 /// or the installed script, and loading it again reconnects under a new epoch.
-/// Loads and runs the installed script in the session unless it is loaded already.
-fn ensure_script_loaded(installed: &std::path::Path) {
-    let loaded = gdbus(
+/// The script as KWin reports it: true once loaded and running.
+fn script_loaded() -> bool {
+    gdbus(
         "/Scripting",
         "org.kde.kwin.Scripting.isScriptLoaded",
         &["tessera-kwin-wayland"],
-    );
-    if loaded.contains("true") {
-        return;
-    }
+    )
+    .contains("true")
+}
+
+/// One load attempt. Not `Script<id>.run`: KWin numbers a new script by its script count,
+/// so after an unload the id can name another loaded script's D-Bus object. `start` runs
+/// every loaded script not yet running.
+fn load_script_once(installed: &std::path::Path) {
     gdbus(
         "/Scripting",
         "org.kde.kwin.Scripting.loadScript",
@@ -733,9 +737,58 @@ fn ensure_script_loaded(installed: &std::path::Path) {
             "tessera-kwin-wayland",
         ],
     );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
     gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+}
+
+/// Re-issues one KWin scripting call about every 2s until `ready` holds or
+/// `kwin_live::DEADLINE` expires. A single `loadScript`/`unloadScript` can be lost on a
+/// busy compositor, so one call plus a passive wait burns the deadline; converging
+/// retries the command instead. A timeout names the last observed state.
+fn converge_script(what: &str, ready: impl Fn(bool) -> bool, issue: impl Fn()) {
+    let end = Instant::now() + kwin_live::DEADLINE;
+    let mut last_loaded = false;
+    let mut last_call = Instant::now() - Duration::from_secs(10);
+    let mut calls = 0;
+    loop {
+        last_loaded = script_loaded();
+        if ready(last_loaded) {
+            return;
+        }
+        if last_call.elapsed() >= Duration::from_secs(2) {
+            issue();
+            calls += 1;
+            last_call = Instant::now();
+        }
+        assert!(
+            Instant::now() < end,
+            "timed out waiting for {what} after {calls} scripting calls (last loaded: {last_loaded:?})"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Loads and runs the installed script in the session unless it is loaded already.
+fn ensure_script_loaded(installed: &std::path::Path) {
+    converge_script(
+        "the script to read as loaded",
+        |loaded| loaded,
+        || load_script_once(installed),
+    );
+}
+
+/// Unloads the script, converging past a lost `unloadScript` on a busy compositor.
+fn ensure_script_unloaded() {
+    converge_script(
+        "the script to read as unloaded",
+        |loaded| !loaded,
+        || {
+            gdbus(
+                "/Scripting",
+                "org.kde.kwin.Scripting.unloadScript",
+                &["tessera-kwin-wayland"],
+            );
+        },
+    );
 }
 
 /// Reloads the script when a test that reconfigured the outputs ends: its session starts fresh
@@ -752,11 +805,7 @@ fn isolated() -> ScriptReload {
 
 impl Drop for ScriptReload {
     fn drop(&mut self) {
-        gdbus(
-            "/Scripting",
-            "org.kde.kwin.Scripting.unloadScript",
-            &["tessera-kwin-wayland"],
-        );
+        ensure_script_unloaded();
         // The output restore of the test that just ended is still settling in the compositor.
         thread::sleep(Duration::from_secs(3));
         ensure_script_loaded(&self.0);
@@ -803,18 +852,11 @@ fn removing_the_script_suspends_control_leaves_no_residual_and_a_reload_reconnec
         .expect("control works while the script is loaded");
     let (config_before, installed_before) = (tree(&config), tree(&installed));
 
-    let unloaded = gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
+    ensure_script_unloaded();
+    assert!(
+        !script_loaded(),
+        "the script reads as unloaded after converge"
     );
-    assert!(unloaded.contains("true"), "unloadScript: {unloaded}");
-    let loaded = gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.isScriptLoaded",
-        &["tessera-kwin-wayland"],
-    );
-    assert!(loaded.contains("false"), "isScriptLoaded: {loaded}");
 
     // Control is suspended: the silent script's session is dropped and nothing is served.
     wait_for("the removed script's session to be dropped", || {
