@@ -9,7 +9,7 @@ impl PreferencesWindow {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
         let title = self.app.window_title();
-        context.window_title(title.clone());
+        context.window_title(title);
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
@@ -218,12 +218,13 @@ impl PreferencesWindow {
             .preferred_height(WindowTitleBarHeight::Standard)
             .grid_row(0)
             .left_header(title_bar_mark_icon());
-        // Narrow, the title would push the header under the caption buttons; the window
-        // keeps its title for the taskbar and assistive technology.
+        // The bar names the application, as the prototype's does; the window keeps its own title
+        // for the taskbar and assistive technology. Narrow, the name would push the header under
+        // the caption buttons.
         let title_bar = if compact {
             title_bar
         } else {
-            title_bar.title(title.as_str())
+            title_bar.title(ShellText::Brand.text(&localizer, 0))
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),

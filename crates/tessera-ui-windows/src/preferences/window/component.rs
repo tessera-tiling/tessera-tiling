@@ -22,6 +22,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{NavGroup, SectionId};
 use tessera_ui::preferences::pages::dialogs::{DialogRequest, initial_focus};
 use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::window_chrome::ShellText;
 use tessera_ui::preferences::window_controller::{PageOpenId, TimerId, WindowCommand, WindowInput};
 use tessera_ui::preferences::{ClickPickOutcome, OpenWindows, PreferencesModel};
 use tessera_ui::provider::Design;
