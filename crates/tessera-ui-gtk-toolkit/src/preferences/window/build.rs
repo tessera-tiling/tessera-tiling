@@ -190,12 +190,7 @@ impl App {
             shown: Cell::new(None),
         });
         // A window that was narrow before it was built again stays so until the width says.
-        for (_, view) in &ui.views {
-            view.set_compact(self.narrow.get());
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(self.narrow.get());
-        }
+        ui.show_form(self.narrow.get());
         let me = self.me.clone();
         *ui.tick.borrow_mut() = Some(glib::timeout_add_local(
             Duration::from_millis(1000),
@@ -266,12 +261,7 @@ impl App {
     pub(super) fn form(&self, narrow: bool) {
         self.narrow.set(narrow);
         let Some(ui) = self.ui() else { return };
-        for (_, view) in &ui.views {
-            view.set_compact(narrow);
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(narrow);
-        }
+        ui.show_form(narrow);
         for fit in ui.fitters.borrow().iter() {
             fit(narrow);
         }
