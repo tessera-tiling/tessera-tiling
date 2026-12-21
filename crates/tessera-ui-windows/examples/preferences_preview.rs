@@ -525,8 +525,11 @@ pub(crate) mod imp {
                     .unwrap_or_else(|| panic!("unknown TESSERA_PREVIEW_STATE {name}")),
             ),
         };
-        if let Some(state) = state {
-            (state.prepare)(&mut model);
+        match state {
+            Some(state) => (state.prepare)(&mut model),
+            // The one combination the prototype's system holds belongs to the areas, which Windows
+            // does not offer: at rest its Shortcuts page counts no conflict.
+            None => model.shortcuts.collisions.clear(),
         }
         let page = state.map_or(page, |state| state.page);
 
