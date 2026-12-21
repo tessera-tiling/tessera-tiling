@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TESSERA_PREVIEW_DUMP=<file>`: one line per view of the window, for the numeric comparison:
-//! `depth class x y w h hidden radius font size text`, the rectangle in
-//! points from the top-left corner of the content view.
+//! `depth class x y w h hidden radius font size text iconLoaded`, the rectangle in
+//! points from the top-left corner of the content view. `iconLoaded` is `1` an image view
+//! holds an image, `0` it holds none, `-` a view that is not an image view.
 
 use std::fmt::Write as _;
 
 use objc2::msg_send;
-use objc2_app_kit::{NSButton, NSTextField, NSView, NSWindow};
+use objc2_app_kit::{NSButton, NSImageView, NSTextField, NSView, NSWindow};
 
 fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     if view.isHidden() {
@@ -35,9 +36,14 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     } else if let Some(button) = view.downcast_ref::<NSButton>() {
         text = button.title().to_string();
     }
+    // No image is how AppKit reports a symbol that did not resolve.
+    let icon_loaded = icon_load_state(
+        view.downcast_ref::<NSImageView>()
+            .map(|icon| icon.image().is_some()),
+    );
     let _ = writeln!(
         out,
-        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}",
+        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}\t{icon_loaded}",
         r.origin.x,
         y,
         r.size.width,
@@ -47,6 +53,29 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     );
     for sub in view.subviews().iter() {
         walk(&sub, root, depth + 1, out);
+    }
+}
+
+/// The `iconLoaded` column: the numeric comparison parses `1` and `0` only, and `-` marks a
+/// view the column does not describe.
+fn icon_load_state(image_present: Option<bool>) -> &'static str {
+    match image_present {
+        Some(true) => "1",
+        Some(false) => "0",
+        None => "-",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::icon_load_state;
+
+    /// An image view reports its load state as `1` or `0`, every other view as `-`.
+    #[test]
+    fn the_icon_column_carries_the_load_state_the_comparison_parses() {
+        assert_eq!(icon_load_state(Some(true)), "1");
+        assert_eq!(icon_load_state(Some(false)), "0");
+        assert_eq!(icon_load_state(None), "-");
     }
 }
 /// The content dump plus the window's titlebar accessories, in the same
