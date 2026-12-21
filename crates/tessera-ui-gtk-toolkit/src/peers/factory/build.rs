@@ -30,6 +30,9 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
             if let Some(label) = button.child().and_downcast::<gtk4::Label>() {
                 label.set_wrap(true);
                 label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+                // A row taller than one line asks for the width that fits its height: the label
+                // answers with its one line, so only a lack of room wraps it (`white-space: nowrap`).
+                label.set_natural_wrap_mode(gtk4::NaturalWrapMode::None);
             }
         });
     }
