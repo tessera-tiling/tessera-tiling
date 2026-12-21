@@ -145,9 +145,9 @@ rpm)
     # The layout worker ships only with pro/packaging.env staged; an empty -f list
     # fails rpmbuild, so the spec gates it behind the `worker` bcond (same known-empty
     # precedent as _debugsource_packages above).
-    worker_flag=--without-worker
-    if [ -f pro/packaging.env ]; then worker_flag=--with-worker; fi
-    rpmbuild -bb --nodeps "$worker_flag" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
+    worker_flag=(--without worker)
+    if [ -f pro/packaging.env ]; then worker_flag=(--with worker); fi
+    rpmbuild -bb --nodeps "${worker_flag[@]}" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     find "$work/rpmbuild/RPMS" -name '*.rpm' -exec cp {} "$out_dir" \;
