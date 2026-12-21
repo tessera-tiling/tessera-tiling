@@ -465,6 +465,9 @@ QQC2.ScrollView {
 
                     QQC2.Label {
                         Layout.fillWidth: true
+                        Layout.leftMargin: Ui.formRowPaddingInline
+                        Layout.rightMargin: Ui.formRowPaddingInline
+                        Layout.topMargin: Ui.formRowPadding
                         wrapMode: Text.Wrap
                         text: Ui.text(settingsCard.mode)
                         Accessible.ignored: true
@@ -484,6 +487,8 @@ QQC2.ScrollView {
                     QQC2.Label {
                         objectName: "rules-default-note"
                         Layout.fillWidth: true
+                        Layout.leftMargin: Ui.formRowPaddingInline
+                        Layout.rightMargin: Ui.formRowPaddingInline
                         visible: settingsCard.defaultNote !== null
                         wrapMode: Text.Wrap
                         text: Ui.text(settingsCard.defaultNote)
