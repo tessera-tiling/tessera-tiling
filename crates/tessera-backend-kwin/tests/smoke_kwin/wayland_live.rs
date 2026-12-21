@@ -746,7 +746,7 @@ fn load_script_once(installed: &std::path::Path) {
 /// retries the command instead. A timeout names the last observed state.
 fn converge_script(what: &str, ready: impl Fn(bool) -> bool, issue: impl Fn()) {
     let end = Instant::now() + kwin_live::DEADLINE;
-    let mut last_loaded = false;
+    let mut last_loaded: bool;
     let mut last_call = Instant::now() - Duration::from_secs(10);
     let mut calls = 0;
     loop {
