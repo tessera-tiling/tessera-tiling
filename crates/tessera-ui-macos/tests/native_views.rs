@@ -337,6 +337,11 @@ mod prefs_rules_window_pick;
 mod prefs_single_window;
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code, unused_imports, clippy::items_after_test_module)]
+#[path = "../examples/preferences_preview/dump.rs"]
+mod dump;
+
+#[cfg(target_os = "macos")]
 #[path = "parity/preview_dump.rs"]
 mod preview_dump;
 

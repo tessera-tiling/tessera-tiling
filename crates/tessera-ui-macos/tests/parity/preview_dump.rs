@@ -3,11 +3,6 @@
 //! its own: this case opens no window.
 
 #[cfg(target_os = "macos")]
-#[allow(dead_code, unused_imports, clippy::items_after_test_module)]
-#[path = "../../examples/preferences_preview/dump.rs"]
-mod dump;
-
-#[cfg(target_os = "macos")]
 mod native {
     use std::rc::Rc;
     use std::sync::Arc;
@@ -23,7 +18,7 @@ mod native {
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::peers::AppKitFactory;
 
-    use super::dump;
+    use crate::dump;
 
     /// The columns of the rows of `view`, dumped inside a root view.
     fn rows(mtm: MainThreadMarker, view: &NSView) -> Vec<Vec<String>> {
