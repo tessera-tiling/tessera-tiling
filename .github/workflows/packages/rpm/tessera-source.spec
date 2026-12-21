@@ -14,8 +14,9 @@
 # The build host name is stamped in the header (the container id on CI): fix it.
 # The layout worker ships only in the official build (pro/packaging.env staged).
 # An empty -f list fails the build, so the worker file list lives behind the
-# `worker` bcond, which package.sh sets from the staged tree. Default off: the
-# core build has no worker.
+# `worker` bcond, which package.sh sets from the staged tree. The flag selects
+# the branch: rpm 6 (Fedora 43) leaves the bcond default out of the `with`
+# macro, so the core branch only holds when package.sh passes --without worker.
 %bcond_without worker
 Name:           tessera
 Version:        0.1.0~alpha.4
