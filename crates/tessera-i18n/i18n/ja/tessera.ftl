@@ -1229,6 +1229,7 @@ ui-rules-badge-float = フローティング
 ui-rules-dialog-new = 新しいルール
 ui-rules-dialog-pick = 開いているウィンドウを選択…
 ui-rules-edit = ルールを編集
+ui-rules-verdict-edit = 編集
 ui-rules-edit-title = タイトルのテキスト
 ui-rules-edit-for = { $app } のルールを編集
 ui-rules-remove-for = { $app } のルールを削除

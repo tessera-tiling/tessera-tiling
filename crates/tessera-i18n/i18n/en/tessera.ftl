@@ -1248,6 +1248,7 @@ ui-rules-badge-float = Float
 ui-rules-dialog-new = New rule
 ui-rules-dialog-pick = Choose an open window…
 ui-rules-edit = Edit rule
+ui-rules-verdict-edit = Edit
 ui-rules-edit-title = Title text
 ui-rules-edit-for = Edit rule for { $app }
 ui-rules-remove-for = Remove rule for { $app }

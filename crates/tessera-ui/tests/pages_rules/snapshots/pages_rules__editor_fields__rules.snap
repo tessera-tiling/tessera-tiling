@@ -20,7 +20,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
-              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-edit
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
               preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
@@ -141,7 +141,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
-              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-edit
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
               preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
@@ -326,7 +326,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
-              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-edit
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
               preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default

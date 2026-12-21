@@ -131,7 +131,7 @@ mod native {
         unsafe { picker.sendAction_to(picker.action(), picker.target().as_deref()) };
         settle(&window);
         let localizer = tessera_i18n::Localizer::with_locale("en");
-        let edit = localizer.text("ui-rules-edit");
+        let edit = localizer.text("ui-rules-verdict-edit");
         let button = find(&content, &|view| {
             !view.isHiddenOrHasHiddenAncestor()
                 && view
