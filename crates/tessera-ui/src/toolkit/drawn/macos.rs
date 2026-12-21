@@ -28,10 +28,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             // `.codeline code`: `--r-ctl` of macOS.
             rules: RulesValues {
                 code: TagValues {

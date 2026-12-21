@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The CSS of one scheme of the preferences window.
 
+use tessera_ui::Design;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -302,6 +303,7 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
+    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -327,6 +329,13 @@ pub fn xfce_rules() -> String {
 {window} switch {{ min-width: {XFCE_SWITCH_WIDTH}; min-height: {XFCE_SWITCH_HEIGHT}; }}
 {window} switch > slider {{ min-width: {XFCE_SWITCH_SLIDER_SIZE}; min-height: {XFCE_SWITCH_SLIDER_SIZE}; }}
 {window} button:not(.tessera-icon-button), {window} button.text-button:not(.tessera-icon-button) {{ min-height: {btn_height}; padding: {XFCE_BUTTON_PADDING}; border-radius: {radius}; font-size: {body_px}; }}
+{window} button.tessera-drawn-chip {{ border-radius: {chip_radius}px; }}
+{window} .tessera-mon-nodes button.tessera-drawn-chip {{ border-radius: {radius}; }}
+{window} .tessera-stepper {{ border: {hairline} solid {line}; border-radius: {radius}; background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
+{window} .tessera-stepper > button.tessera-stepper-button {{ border: none; border-radius: {SQUARE_RADIUS}; background: none; box-shadow: none; }}
+{window} .tessera-stepper > button.tessera-stepper-button:not(:first-child) {{ border-left: {hairline} solid {line}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}

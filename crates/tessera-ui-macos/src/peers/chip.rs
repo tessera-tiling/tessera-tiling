@@ -42,6 +42,8 @@ pub(super) struct ChipIvars {
     inline: Cell<f64>,
     /// The fill of a chip that is on, as its node declares it; `None` while it is off.
     on: Cell<Option<Tint>>,
+    /// The radius the drawn values ask for: the corners take it up to half the height.
+    radius: Cell<f64>,
 }
 
 define_class!(
@@ -60,6 +62,13 @@ define_class!(
         fn intrinsic_content_size(&self) -> CGSize {
             let ivars = self.ivars();
             CGSize::new(ivars.natural.get() + 2.0 * ivars.inline.get(), -1.0)
+        }
+
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: `NSView`'s own method, no arguments.
+            unsafe { let _: () = msg_send![super(self), layout]; }
+            self.round();
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
@@ -85,6 +94,7 @@ impl ChipButton {
             natural: Cell::new(0.0),
             inline: Cell::new(0.0),
             on: Cell::new(None),
+            radius: Cell::new(0.0),
         });
         // SAFETY: `this` is a freshly allocated `NSButton` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
@@ -203,12 +213,21 @@ impl ChipButton {
         {
             constraint.setConstant(constant);
         }
+        self.ivars().radius.set(f64::from(values.radius));
+        self.round();
         if let Some(layer) = self.layer() {
-            layer.setCornerRadius(f64::from(values.radius));
             layer.setBorderWidth(f64::from(values.border_width));
         }
         self.ivars().on.set(on);
         self.paint();
+    }
+
+    /// A radius past half the height makes the ends of a layer elliptical, so it stops there.
+    fn round(&self) {
+        if let Some(layer) = self.layer() {
+            let half = self.frame().size.height / 2.0;
+            layer.setCornerRadius(self.ivars().radius.get().min(half));
+        }
     }
 
     /// Sets the layer's outline and fill, resolved in the chip's own appearance: a `CGColor`
