@@ -353,12 +353,9 @@ impl<C: AxClient> MacOsAxSession<C> {
                 state.last.entry(w.window_id).or_insert(w.frame);
             }
         }
-        // The inventory is the core's managed projection: a modal, child, fixed-size or system
-        // window stays observed (metadata, press hit-test) but is not listed.
-        for win in windows
-            .iter()
-            .filter(|win| win.kind.verdict(win.traits()).is_managed())
-        {
+        // The inventory lists every observed window, managed or not (a modal the core
+        // verdict leaves unmanaged is still listed); the verdict decides tiling, not listing.
+        for win in windows.iter() {
             if win.focused {
                 active_window = Some(win.window_id);
             }
