@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.0-alpha.3](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.2...1.0.0-alpha.3) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **app-test-support:** drop the duplicate replay_dirs the alpha merge left behind ([e5d7ee5](https://github.com/tessera-tiling/tessera-tiling/commit/e5d7ee5ccc960d7c6c36cdefc1ae4476a595d834))
+* **app-test-support:** resolve ui plugin profile from replayed target on lookup miss ([0501958](https://github.com/tessera-tiling/tessera-tiling/commit/05019588b7f3327867b746248478b00d43200a3f))
+* **app-test-support:** resolve ui plugin profile from replayed target on lookup miss ([c8a46e1](https://github.com/tessera-tiling/tessera-tiling/commit/c8a46e155d7d7dd9b9488e48a55eb980417662df))
+* **app-test-support:** stage replayed ui plugin from the staged workspace copy ([d2a7a54](https://github.com/tessera-tiling/tessera-tiling/commit/d2a7a54fe7c05ca8c24891df99955e4e32edcca5))
+* **qt:** integrate shortcut recorder release events ([e34346f](https://github.com/tessera-tiling/tessera-tiling/commit/e34346f8f5e58f3f9ee7e23064d61a3b202efe79))
+* **tessera-app:** resolve CLI test binary from Nextest runtime path ([f24bf4e](https://github.com/tessera-tiling/tessera-tiling/commit/f24bf4e9254a4ced87f43f2dd793fcb8a4d59c23))
+* **tessera-app:** resolve test binary from Nextest runtime path in startup and parity helpers ([afffcde](https://github.com/tessera-tiling/tessera-tiling/commit/afffcdee12046bc85a74641d8d16fb81a85a98c9))
+* **tessera-ui-qt:** forward key releases to shortcut capture ([44121e6](https://github.com/tessera-tiling/tessera-tiling/commit/44121e67c4f03b2ebb2cdf7afe00453fc274c11a))
+* **ui-gtk:** render nav badge as filled pill from core values ([6db0b76](https://github.com/tessera-tiling/tessera-tiling/commit/6db0b7683f88dcc05878d93a0b3108bf5dbe26cf))
+* **ui-iced:** size and colour the sidebar nav badge from the core ([3380c48](https://github.com/tessera-tiling/tessera-tiling/commit/3380c48aa98c5661b54aedc31ad37d09d6c1180e))
+* **ui-macos:** draw the sidebar conflict badge as a filled warn pill ([368468a](https://github.com/tessera-tiling/tessera-tiling/commit/368468a40f8625f21adc5d0c22c54d5107771e60))
+* **ui-macos:** gate Look import on macos for Linux clippy gate ([8959aa5](https://github.com/tessera-tiling/tessera-tiling/commit/8959aa5821e0de241125e9698f7379d984355639))
+* **ui-macos:** round the pill surface to what the box can show ([c9a984f](https://github.com/tessera-tiling/tessera-tiling/commit/c9a984f6d39f6b13bfd1fc681ef577221a9cd702))
+* **ui-qt:** render nav badge as filled pill from core values ([6d16cd3](https://github.com/tessera-tiling/tessera-tiling/commit/6d16cd3fddbe6c65a36bd7f090975e5966999e1a))
+* **ui-windows:** render nav badge as filled pill from core values ([d456930](https://github.com/tessera-tiling/tessera-tiling/commit/d4569305f90b6679439f60bbc95693d4b6fb0fb0))
+* **ui:** declare the sidebar conflict badge as the prototype's filled warn pill ([c6741ec](https://github.com/tessera-tiling/tessera-tiling/commit/c6741ec8ae64b8b24191089732ed946f266d9c0c))
+* **vm-test-runner:** make other-crate fixture helpers compile on Linux ([cd55705](https://github.com/tessera-tiling/tessera-tiling/commit/cd55705ad5995428474a8061bbdcf6dbbac3e74e))
+* **vm-test-runner:** read replay fixtures from runtime manifest dir in other crates ([6a2e846](https://github.com/tessera-tiling/tessera-tiling/commit/6a2e84611e55686a6f6d42d43697bde175c71e49))
+
 ## [1.0.0-alpha.2](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.1...1.0.0-alpha.2) (2026-12-20)
 
 ### 🐛 Bug Fixes
