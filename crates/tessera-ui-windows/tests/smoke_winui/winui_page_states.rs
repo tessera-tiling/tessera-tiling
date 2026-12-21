@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Page states a test sets up itself, in pt-BR: the toast of a window move with and without a
-//! failure, the line above the sidebar's last row, the "each side" strip of the spacing page, the layouts page with two monitors and
+//! failure, the line above the sidebar's last row, the hint over the layout cycle, the "each side" strip of the spacing page, the layouts page with two monitors and
 //! the padding of the rows in its organization card.
 
 use std::rc::Rc;
@@ -25,7 +25,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     UIA_ValuePatternId,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowRect};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetDesktopWindow, GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+};
 use windows::core::Interface;
 
 use crate::common;
@@ -38,6 +40,7 @@ const CHECK_BOX: i32 = 50002;
 const COMBO_BOX: i32 = 50003;
 const EDIT: i32 = 50004;
 const LIST_ITEM: i32 = 50007;
+const LIST: i32 = 50008;
 const TEXT: i32 = 50020;
 
 type Sink = Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>;
@@ -617,6 +620,70 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
         }),
         "the line {ink:?} is not the core line over {paper:?}"
     );
+}
+
+/// Every part of the hint over the cycle shows inside the cycle's column, in the window's own
+/// width and at 430 px: the sentence breaks its lines there and none of it is cut.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_reorder_hint_shows_whole_in_the_cycle_column() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let cycle = localizer.text("ui-section-layouts-cycle");
+    let parts = [
+        localizer.text("ui-layouts-reorder-hint-before-alt"),
+        localizer.text("ui-key-alt"),
+        "\u{2191}".to_owned(),
+        "\u{2193}".to_owned(),
+        localizer.text("ui-layouts-reorder-hint-after-down"),
+    ];
+    for narrow in [false, true] {
+        if narrow {
+            // SAFETY: the window is live and owned by this process.
+            unsafe {
+                SetWindowPos(
+                    window,
+                    None,
+                    0,
+                    0,
+                    px(window, 430),
+                    px(window, 760),
+                    SWP_NOMOVE | SWP_NOZORDER,
+                )
+            }
+            .expect("the window takes the narrow size");
+        }
+        let mut raw = String::new();
+        let whole = wait_until(Duration::from_secs(10), || {
+            let page = frame(window);
+            let column = rects(window, &cycle, Some(LIST)).into_iter().next()?;
+            let shown: Vec<_> = parts
+                .iter()
+                .map(|part| rects(window, part, Some(TEXT)).into_iter().next())
+                .collect();
+            raw = format!("window {page:?}, column {column:?}, parts {shown:?}");
+            shown
+                .iter()
+                .all(|part| {
+                    part.is_some_and(|part| {
+                        part.left >= column.left - 1
+                            && part.right < column.right
+                            && part.bottom <= column.top
+                    })
+                })
+                .then_some(())
+        });
+        eprintln!("reorder hint raw, narrow {narrow}: {raw}");
+        assert!(
+            whole.is_some(),
+            "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
+        );
+    }
 }
 
 /// The search box's text, set through its value pattern.

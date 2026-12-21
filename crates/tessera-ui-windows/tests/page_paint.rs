@@ -332,3 +332,24 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
         "a titled row with several parts stays a line"
     );
 }
+
+/// The hint over the cycle stands beside its heading in the first of two columns: its room is
+/// that column less the heading, not the page column.
+#[test]
+fn a_flow_in_a_column_has_the_room_of_the_column() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let sidebar = Win32Translation.metric(Measure::SidebarWidth);
+    let page = paint::page_room(sidebar + 2 * drawn.page_padding + 796, false, &drawn);
+    assert_eq!(page, 796);
+    let column = paint::star_room(page, 14, &[None, None]);
+    assert_eq!(column, 391);
+    assert_eq!(paint::star_room(column, 8, &[Some(64), None]), 319);
+    assert_eq!(paint::star_room(60, 8, &[Some(64), None]), 0);
+
+    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, true, &drawn);
+    assert_eq!(narrow, 400, "the narrow page has no sidebar");
+    assert_eq!(
+        paint::page_room(4000, false, &drawn),
+        Win32Translation.metric(Measure::PageColumnMaxWidth)
+    );
+}

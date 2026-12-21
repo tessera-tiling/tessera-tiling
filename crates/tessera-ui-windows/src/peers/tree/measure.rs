@@ -39,6 +39,24 @@ pub(super) fn chip_width(text: &str) -> u32 {
     ) + drawn.chip_padding
 }
 
+/// The width `node` asks for on one line of a flow, `text` being what it shows: a sentence and a
+/// heading take their text, a key cap its frame too, and any other part stands as a chip.
+pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation) -> u32 {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let measured =
+        |weight: Weight| text::text_width(text, Win32Translation::FONT_PIXELS, weight.css().into());
+    match (node.kind, node.look) {
+        (NodeKind::Info, Look::Keycap) => {
+            let shape = drawn.keycap.shape;
+            measured(Weight::Regular) + 2 * (shape.padding_inline + shape.border_width)
+        }
+        (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
+        (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
+        (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
+        _ => chip_width(text),
+    }
+}
+
 /// Whether `node` is a titled group whose rows are cards: the core frames it, it runs down
 /// the page and no card already frames it.
 pub(super) fn frames_rows(node: &TreeNode, in_card: bool, axis: Axis) -> bool {

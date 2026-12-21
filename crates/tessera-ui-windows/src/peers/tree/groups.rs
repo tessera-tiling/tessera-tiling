@@ -136,7 +136,7 @@ impl Painter<'_, '_> {
                         .narrow_width()
                         .saturating_sub(2 * drawn.page_padding_compact)
                 } else {
-                    self.table.metric(Measure::PageColumnMaxWidth)
+                    self.room.get()
                 };
                 let room = available.saturating_sub(
                     2 * self
@@ -149,11 +149,7 @@ impl Painter<'_, '_> {
                         // A field that fills or spans the compact wrapping line asks for the whole line.
                         SizeRule::Fill => room,
                         _ if compact_wrap && self.child_hint(child).own_line => room,
-                        _ if child.kind == NodeKind::Radio => {
-                            chip_width(&self.text(child))
-                                + self.table.metric(Measure::RadioTitleInset)
-                        }
-                        _ => chip_width(&self.text(child)),
+                        _ => asked_width(child, &self.text(child), &self.table),
                     })
                     .collect();
                 let lines = flow_lines(
@@ -163,8 +159,10 @@ impl Painter<'_, '_> {
                     |index| self.child_hint(kids[index]).keeps_with_previous,
                 );
                 for (line, run) in lines.into_iter().enumerate() {
+                    // A text alone on its line wraps in it; a stack would let it run past the end.
                     if let [only] = &kids[run.clone()]
-                        && matches!(self.child_hint(only).size, SizeRule::Fill)
+                        && (matches!(self.child_hint(only).size, SizeRule::Fill)
+                            || matches!(only.kind, NodeKind::Info | NodeKind::Note))
                     {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
@@ -248,10 +246,21 @@ impl Painter<'_, '_> {
                         GridLength::Auto
                     }
                 });
+                let asked: Vec<Option<u32>> = kids
+                    .iter()
+                    .map(|child| {
+                        (!takes_the_room(child))
+                            .then(|| asked_width(child, &self.text(child), &self.table))
+                    })
+                    .collect();
+                let row = self.room.get();
+                let star = paint::star_room(row, self.gap(node) as u32, &asked);
                 let cells: Vec<KeyedView> = kids
                     .iter()
+                    .zip(&asked)
                     .enumerate()
-                    .map(|(column, child)| {
+                    .map(|(column, (child, asked))| {
+                        self.room.set(asked.map_or(star, |_| row));
                         KeyedView::new(
                             child.id.to_string(),
                             Border::new()
@@ -264,6 +273,7 @@ impl Painter<'_, '_> {
                         )
                     })
                     .collect();
+                self.room.set(row);
                 return Grid::new()
                     .columns(columns)
                     .column_spacing(self.gap(node))

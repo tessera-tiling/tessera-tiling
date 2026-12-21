@@ -95,7 +95,8 @@ pub(crate) fn render_focused(
     compact: bool,
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
 ) -> View {
-    render_with_focus(node, localizer, context, compact, focus, None)
+    let room = WinUiTranslation::default().metric(Measure::PageColumnMaxWidth);
+    render_with_focus(node, localizer, context, (compact, room), focus, None)
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
@@ -115,17 +116,19 @@ pub(crate) fn render_inspectable(
         in_area_card: Cell::new(false),
         focus: None,
         focus_button: None,
+        room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
     }
     .node(node)
 }
 
 /// Like [`render`], allowing focus on either an initial dialog field or a returning opener button.
+/// The form is whether the window is narrow and the width `node` is drawn in.
 pub(crate) fn render_with_focus(
     node: &TreeNode,
     localizer: &Localizer,
     context: &ViewContext<'_, PreferencesWindow>,
-    compact: bool,
+    (compact, room): (bool, u32),
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
     focus_button: Option<(NodeId, &ElementRef)>,
 ) -> View {
@@ -138,6 +141,7 @@ pub(crate) fn render_with_focus(
         in_area_card: Cell::new(false),
         focus,
         focus_button,
+        room: Cell::new(room),
         expose_ids: false,
     }
     .node(node)
@@ -196,6 +200,8 @@ struct Painter<'a, 'ctx> {
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
     focus_button: Option<(NodeId, &'a ElementRef)>,
+    /// The width the node being drawn has, for a flow that breaks its lines by measured text.
+    room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.
     expose_ids: bool,
 }

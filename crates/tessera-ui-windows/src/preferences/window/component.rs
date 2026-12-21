@@ -141,6 +141,8 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
+    /// The width of the window in logical pixels, as it last reported it.
+    width: u32,
 }
 
 impl Drop for PreferencesWindow {
@@ -319,6 +321,7 @@ impl Component for PreferencesWindow {
             nav_item: RefCell::new(None),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
+            width: WindowSpec::PREFERENCES.width(),
         };
         for (question, reply) in queued_asks {
             window.handle_external_ask(question, reply);

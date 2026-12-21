@@ -454,6 +454,7 @@ impl PreferencesWindow {
         };
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
+        let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
         let return_ref: ElementRef = ElementRef::new();
         let host = self.app.host();
         let focus_button = if let Some(target) = host.focused()
@@ -473,7 +474,14 @@ impl PreferencesWindow {
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(
             "controls",
-            render_with_focus(tree, localizer, context, compact, None, focus_button),
+            render_with_focus(
+                tree,
+                localizer,
+                context,
+                (compact, room),
+                None,
+                focus_button,
+            ),
         )];
         let side = f64::from(if compact {
             drawn.page_padding_compact
