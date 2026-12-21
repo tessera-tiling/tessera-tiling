@@ -9,7 +9,9 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
+use tessera_ui_tables::gtk::{
+    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*,
+};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -317,6 +319,7 @@ pub fn xfce_rules() -> String {
 {window} {{ font-size: {body_px}; background-color: {bg}; color: {fg}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar {{ background-color: {sidebar}; background-image: none; }}
 {window} .heading {{ color: {fg}; font-size: {body_px}; }}
+{window} .heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}
 {window} .tessera-search-bar {{ padding: {XFCE_SEARCH_BAR_PADDING}; }}
 {window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ min-width: {NO_MIN_SIZE}; padding-right: {NO_PADDING}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ min-height: {nav_row}; min-width: {NO_MIN_SIZE}; margin: {XFCE_NAV_ROW_MARGIN}; font-size: {body_px}; }}
@@ -410,6 +413,29 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
 "
     )
+}
+
+#[cfg(test)]
+mod detail_card_title_size {
+    use super::xfce_rules;
+    use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, xfce::XFCE_CARD_TITLE_FONT};
+
+    /// `.detail h3` reads at 1.15 em of the body text (15.33 px), not at the body size of
+    /// every other heading.
+    #[test]
+    fn detail_card_titles_read_at_card_title_size_not_body_size() {
+        let css = xfce_rules();
+        assert!(
+            css.contains(&format!(
+                ".heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}"
+            )),
+            "the card-title heading keeps its own size"
+        );
+        assert!(
+            css.contains("font-size: 15.33px"),
+            "the card-title size is the prototype 15.3295 px rounded"
+        );
+    }
 }
 
 #[cfg(test)]

@@ -91,6 +91,11 @@ impl Painter<'_, '_> {
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
             .font_weight(weight(self.child_hint(node).weight));
+        // A heading reads at its role's share of the body font (`.detail h3` at 1.15 em):
+        // plain notes keep the default body size.
+        if node.heading.is_some() {
+            text = text.font_size(text_size(node));
+        }
         if node.level == Level::Success {
             text = text.foreground(role(Role::Success));
         } else if matches!(node.look, Look::Help) {

@@ -182,6 +182,11 @@ impl GtkFactory {
             }
         {
             let title = common::heading_with_level("", level);
+            // `.detail h3`: the title of a detail card reads at 1.15 em of the body text,
+            // not at the body size of every other heading.
+            if matches!(child(node).text, Some(Text::CardTitle)) {
+                title.add_css_class(CARD_TITLE_CLASS);
+            }
             // The name of a group is one line, however narrow its column: it asks its own width
             // and the controls below take the rest (`.knobs h3`). A name longer than the window
             // is cut at the end (the peer gives it a tooltip with the whole name) and never widens the window.
