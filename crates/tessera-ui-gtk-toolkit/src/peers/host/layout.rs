@@ -441,7 +441,7 @@ impl Host {
             // them from the table by the core's names. A form row's look box carries the card's
             // block pad; the prototype's row pad is taller. The inline pad stays the look box's:
             // the table's 12px inline pad shifts an end-aligned control past the alignment tolerance.
-            if node.kind == NodeKind::ListRow && (hint.pad.is_none() || node.look == Look::FormRow)
+            if node.look == Look::FormRow || (node.kind == NodeKind::ListRow && hint.pad.is_none())
             {
                 let table = self.table();
                 let inline = match hint.pad {
