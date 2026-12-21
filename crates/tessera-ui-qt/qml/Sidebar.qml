@@ -169,7 +169,7 @@ Rectangle {
                     anchors.rightMargin: Translation.spacingComfortable
                     anchors.verticalCenter: parent.verticalCenter
                     text: Ui.tr("ui-nav-search-shortcut")
-                    color: Ui.mutedText
+                    color: StyleCatalog.keyHintInk(Ui.dark)
                     font.pointSize: Translation.fontPointSizeKey
                     leftPadding: Translation.measureKeyHintInlineInset
                     rightPadding: Translation.measureKeyHintInlineInset
@@ -178,9 +178,11 @@ Rectangle {
                     Accessible.ignored: true
                     background: Rectangle {
                         radius: Translation.measureKeyHintRadius
-                        color: "transparent"
+                        Kirigami.Theme.colorSet: Kirigami.Theme.View
+                        Kirigami.Theme.inherit: false
+                        color: Kirigami.Theme.backgroundColor
                         border.width: Translation.measureCardBorder
-                        border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHint)
+                        border.color: Qt.alpha(Ui.textColor, Translation.opacityHint)
                     }
                 }
             }
