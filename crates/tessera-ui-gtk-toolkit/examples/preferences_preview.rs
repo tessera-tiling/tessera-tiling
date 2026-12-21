@@ -436,7 +436,6 @@ pub(crate) mod imp {
                 }
             }
         };
-        let preview_lang = lang.clone();
         let services =
             PreferencesServices::new(Rc::new(move || taken.borrow().clone()), Rc::new(on_change))
                 .with_sections(extension)
