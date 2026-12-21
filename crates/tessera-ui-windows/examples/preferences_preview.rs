@@ -132,12 +132,19 @@ pub(crate) mod imp {
             ),
             // Named by the system, placed by no one: the rule of the tester that names it by title.
             OpenWindowRow {
-                identity: Default::default(),
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class("gimp.exe"),
                 app_name: Some("Gimp".to_owned()),
                 size: None,
                 app: "gimp.exe".to_owned(),
                 instance: "gimp".to_owned(),
-                title: Some("Caixa de ferramentas".to_owned()),
+                title: Some(
+                    if lang.starts_with("en") {
+                        "Toolbox"
+                    } else {
+                        "Caixa de ferramentas"
+                    }
+                    .to_owned(),
+                ),
                 placement: None,
                 workspace: None,
             },

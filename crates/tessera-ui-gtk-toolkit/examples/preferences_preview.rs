@@ -106,6 +106,11 @@ pub(crate) mod imp {
     }
 
     pub(super) fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
+        let toolbox_title = if lang.starts_with("en") {
+            "Toolbox"
+        } else {
+            "Caixa de ferramentas"
+        };
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 // The rules match a window by this identity, as the session reports it.
@@ -187,7 +192,7 @@ pub(crate) mod imp {
                 size: None,
                 app: "org.gimp.GIMP".to_owned(),
                 instance: "gimp".to_owned(),
-                title: Some("Caixa de ferramentas".to_owned()),
+                title: Some(toolbox_title.to_owned()),
                 placement: None,
                 workspace: None,
             },
@@ -431,6 +436,7 @@ pub(crate) mod imp {
                 }
             }
         };
+        let preview_lang = lang.clone();
         let services =
             PreferencesServices::new(Rc::new(move || taken.borrow().clone()), Rc::new(on_change))
                 .with_sections(extension)
@@ -530,6 +536,17 @@ mod tests {
         let windows = super::imp::sample_windows("pt-BR");
         assert_eq!(app_display_name(&windows, "org.mozilla.firefox"), "Firefox");
         assert_eq!(app_display_name(&windows, "org.xfce.Terminal"), "Terminal");
+        let windows = super::imp::sample_windows("en");
+        let toolbox = windows
+            .iter()
+            .find(|window| window.app == "org.gimp.GIMP")
+            .expect("the Rules preview includes the Gimp toolbox window");
+        let rule = tessera_core::rules::WindowRule::with_titles("org.gimp.GIMP", ["^Toolbox"]);
+        assert!(rule.matches(
+            &toolbox.identity,
+            tessera_core::model::WindowRole::Normal,
+            toolbox.title.as_deref(),
+        ));
     }
 
     #[test]
