@@ -44,6 +44,7 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
             .map(|icon| icon.image().is_some()),
     );
     let button = view.downcast_ref::<NSButton>();
+    let is_bordered = button.is_some_and(NSButton::isBordered);
     let bezel_style = button.map(|button| button.bezelStyle());
     let bezel_color = button
         .filter(|_| bezel_style == Some(NSBezelStyle::Push))
@@ -53,6 +54,7 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
         .and_then(|layer| layer.backgroundColor())
         .and_then(|color| NSColor::colorWithCGColor(&color));
     let fill = fill_column(
+        is_bordered,
         bezel_style,
         bezel_color.as_deref(),
         background_color.as_deref(),
@@ -87,11 +89,12 @@ fn rgba(color: &NSColor) -> String {
 
 /// The dump's fill column reports only a bezel color that the button paints.
 pub(super) fn fill_column(
+    is_bordered: bool,
     bezel_style: Option<NSBezelStyle>,
     bezel_color: Option<&NSColor>,
     background_color: Option<&NSColor>,
 ) -> String {
-    let painted_bezel = if bezel_style == Some(NSBezelStyle::Push) {
+    let painted_bezel = if is_bordered && bezel_style == Some(NSBezelStyle::Push) {
         bezel_color
     } else {
         None
