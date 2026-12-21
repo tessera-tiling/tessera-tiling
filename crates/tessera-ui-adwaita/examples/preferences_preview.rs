@@ -412,9 +412,6 @@ pub(crate) mod imp {
             // The dump writer lives in the GTK toolkit crate, which this change may not edit, so
             // the icon load state is joined onto its output here.
             annotate_icon_load(shown.upcast_ref(), &path);
-            // The same writer samples a rendered surface only for the window and the sidebar, so a
-            // label, a box or a row reports no paint and the colour rule reads it as unmeasured.
-            annotate_paint(shown.upcast_ref(), &path);
         }
         eprintln!("preferences_preview: wrote {}", out.display());
         if cfg.editor() {
@@ -828,92 +825,6 @@ pub(crate) mod imp {
         std::fs::write(path, super::annotate_dump(&dump, &loaded))
             .expect("the measure file is written");
     }
-
-    fn annotate_paint(root: &gtk4::Widget, path: &std::path::Path) {
-        let paints = paint_samples(root);
-        let dump = std::fs::read_to_string(path).expect("the measure file is readable");
-        std::fs::write(path, super::fill_paint(&dump, &paints))
-            .expect("the measure file is written");
-    }
-
-    /// The toolkit ink of a widget as the JSON RGBA array the dump reports.
-    fn rgba_json(color: gtk4::gdk::RGBA) -> String {
-        let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-        format!(
-            "[{},{},{},{}]",
-            channel(color.red()),
-            channel(color.green()),
-            channel(color.blue()),
-            channel(color.alpha())
-        )
-    }
-
-    /// The paint each dump entry still lacks, in the order the dump writer emits them.
-    fn paint_samples(root: &gtk4::Widget) -> Vec<super::Paint> {
-        let owner = root
-            .root()
-            .and_then(|root| root.downcast::<gtk4::Window>().ok())
-            .expect("the measured widget has a window root");
-        let (width, height) = (root.width().max(1), root.height().max(1));
-        let snapshot = gtk4::Snapshot::new();
-        gtk4::WidgetPaintable::new(Some(root)).snapshot(
-            &snapshot,
-            f64::from(width),
-            f64::from(height),
-        );
-        let node = snapshot.to_node().expect("the preview has a render node");
-        let texture = owner
-            .native()
-            .and_then(|native| native.renderer())
-            .expect("the preview has a renderer")
-            .render_texture(
-                &node,
-                Some(&gtk4::graphene::Rect::new(
-                    0.0,
-                    0.0,
-                    width as f32,
-                    height as f32,
-                )),
-            );
-        let (pixel_width, pixel_height) = (texture.width() as usize, texture.height() as usize);
-        let (scale_x, scale_y) = (
-            pixel_width as f64 / f64::from(width),
-            pixel_height as f64 / f64::from(height),
-        );
-        let mut pixels = vec![0; pixel_width * pixel_height * 4];
-        texture.download(&mut pixels, pixel_width * 4);
-        widget_order(root)
-            .iter()
-            .map(|widget| {
-                // A widget that is not mapped or has no area draws nothing, so it reports no paint:
-                // a sample from its box would claim a paint it never made.
-                if !super::is_painted(widget.is_mapped(), widget.width(), widget.height()) {
-                    return super::Paint {
-                        surface: None,
-                        foreground: None,
-                    };
-                }
-                let (x, y) = widget
-                    .compute_point(root, &gtk4::graphene::Point::new(0.0, 0.0))
-                    .map_or((0.0, 0.0), |point| {
-                        (f64::from(point.x()), f64::from(point.y()))
-                    });
-                super::Paint {
-                    surface: super::rendered_rgba(
-                        &pixels,
-                        pixel_width,
-                        scale_x,
-                        scale_y,
-                        x + 1.0,
-                        y + 1.0,
-                    ),
-                    // The toolkit's own ink of the widget: the text colour of a label, the theme
-                    // foreground of any other node. The writer reports it only for group titles.
-                    foreground: Some(rgba_json(widget.color())),
-                }
-            })
-            .collect()
-    }
 }
 
 /// Joins the icon load state onto a measure dump. `loaded[i]` describes the widget at dump index
@@ -951,104 +862,9 @@ fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
     format!("[\n{}\n]\n", entries.join(",\n"))
 }
 
-/// The paint one dump entry still lacks, as the JSON arrays the dump already reports. `None` where
-/// the dump writer reported one.
-#[cfg(any(target_os = "linux", test))]
-struct Paint {
-    surface: Option<String>,
-    foreground: Option<String>,
-}
-
-/// Fills the `surface_rgba` and `foreground_rgba` the dump writer left `null`, entry by entry.
-/// `paints[i]` describes the widget at dump index `i`. The dump writer emits one JSON object per
-/// line in that same order and nothing else; a dump of any other shape is refused rather than
-/// mislabelled. A field the writer already reports is never overwritten.
-#[cfg(any(target_os = "linux", test))]
-fn fill_paint(dump: &str, paints: &[Paint]) -> String {
-    let entries: Vec<&str> = dump
-        .lines()
-        .filter(|line| line.starts_with('{'))
-        .map(|line| line.strip_suffix(',').unwrap_or(line))
-        .collect();
-    assert_eq!(
-        entries.len(),
-        paints.len(),
-        "the measure dump has {} entries but the widget tree has {}",
-        entries.len(),
-        paints.len(),
-    );
-    let entries: Vec<String> = entries
-        .iter()
-        .zip(paints)
-        .map(|(entry, paint)| {
-            let mut body = entry.to_string();
-            for (field, value) in [
-                ("surface_rgba", paint.surface.as_deref()),
-                ("foreground_rgba", paint.foreground.as_deref()),
-            ] {
-                let Some(value) = value else { continue };
-                body = body.replace(
-                    &format!("\"{field}\":null"),
-                    &format!("\"{field}\":{value}"),
-                );
-            }
-            body
-        })
-        .collect();
-    format!("[\n{}\n]\n", entries.join(",\n"))
-}
-
-/// Whether a widget draws anything the dump may sample. A widget that is not mapped or has no
-/// area paints no pixel of its own, so reporting a colour for it would claim a paint it never made.
-#[cfg(any(target_os = "linux", test))]
-fn is_painted(mapped: bool, width: i32, height: i32) -> bool {
-    mapped && width > 0 && height > 0
-}
-
-/// The rendered colour at window point (`x`, `y`) as a JSON RGBA array, or `None` outside the
-/// snapshot. The texture is BGRA and the dump reports RGBA.
-#[cfg(target_os = "linux")]
-fn rendered_rgba(
-    pixels: &[u8],
-    width: usize,
-    scale_x: f64,
-    scale_y: f64,
-    x: f64,
-    y: f64,
-) -> Option<String> {
-    let (x, y) = (
-        (x * scale_x).round() as usize,
-        (y * scale_y).round() as usize,
-    );
-    if x >= width {
-        return None;
-    }
-    let index = (y * width + x) * 4;
-    if index + 3 >= pixels.len() {
-        return None;
-    }
-    Some(format!(
-        "[{},{},{},{}]",
-        pixels[index + 2],
-        pixels[index + 1],
-        pixels[index],
-        pixels[index + 3]
-    ))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Paint, annotate_dump, fill_paint, is_painted};
-
-    /// Only a widget that is on screen and has an area draws a pixel worth reporting. A real
-    /// Adwaita dump is mostly widgets that are not mapped or have no area.
-    #[test]
-    fn only_a_drawn_widget_reports_its_paint() {
-        assert!(is_painted(true, 120, 24));
-        assert!(!is_painted(false, 120, 24));
-        assert!(!is_painted(true, 0, 24));
-        assert!(!is_painted(true, 120, 0));
-    }
+    use super::annotate_dump;
 
     /// An image gains the boolean the icon rule reads; a widget that is not an image is unchanged.
     #[test]
@@ -1058,30 +874,6 @@ mod tests {
         assert_eq!(
             annotated,
             "[\n{\"scroll\":null},\n{\"scroll\":1.0,\"icon_loaded\":true},\n{\"scroll\":null,\"icon_loaded\":false}\n]\n",
-        );
-    }
-
-    /// The colour rule reads `surface_rgba` and `foreground_rgba` as four channels; a field the
-    /// writer already reported keeps its value, and one no sample reaches stays `null`.
-    #[test]
-    fn the_paint_is_joined_only_where_the_writer_reported_none() {
-        let dump = "[\n{\"surface_rgba\":null,\"foreground_rgba\":null},\n{\"surface_rgba\":[1,2,3,255],\"foreground_rgba\":null}\n]\n";
-        let annotated = fill_paint(
-            dump,
-            &[
-                Paint {
-                    surface: Some("[220,220,220,255]".to_owned()),
-                    foreground: Some("[10,10,10,255]".to_owned()),
-                },
-                Paint {
-                    surface: Some("[9,9,9,255]".to_owned()),
-                    foreground: None,
-                },
-            ],
-        );
-        assert_eq!(
-            annotated,
-            "[\n{\"surface_rgba\":[220,220,220,255],\"foreground_rgba\":[10,10,10,255]},\n{\"surface_rgba\":[1,2,3,255],\"foreground_rgba\":null}\n]\n",
         );
     }
 }
