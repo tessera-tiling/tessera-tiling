@@ -296,10 +296,6 @@ impl WindowChrome for PlainChrome {
         if self.0 == Design::Xfce {
             window.add_css_class(crate::preferences::style::XFCE_CLASS);
         }
-        window.set_default_size(parts.size.0, parts.size.1);
-        hold_width(&window, parts.size.0);
-        present_window(&window, parts.forward);
-
         // The realization lives as long as the window: its stylesheet goes with it.
         let tiling_text = nodes.tiling.as_ref().and_then(|(_, state)| {
             realizer
@@ -452,13 +448,17 @@ impl WindowChrome for PlainChrome {
             });
         }
 
-        // `present_window` already showed the window, but GTK sizes it in its first layout, from
-        // the minimum of the form built, and never shrinks it back: a width asked for after that
-        // (a test, a narrow monitor) puts the window in the form that fits it at once, so the
-        // wide form's minimum never sizes it.
+        // GTK sizes the window in its first layout, from the minimum of the form built, and never
+        // shrinks it back, so the width asked for puts the window in the form that fits it before
+        // that layout: `hold_width` then measures the form the width chose, and the wide form's
+        // minimum never sizes a window asked to be narrow.
         window.connect_default_width_notify(move |window| {
             apply_width(window.default_width() - default_chrome(window));
         });
+
+        window.set_default_size(parts.size.0, parts.size.1);
+        hold_width(&window, parts.size.0);
+        present_window(&window, parts.forward);
 
         let focus_navigation: Rc<dyn Fn() -> bool> = Rc::new(move || {
             let shown = strip.parent().is_some();

@@ -106,6 +106,34 @@ fn the_xfce_bar_titles_the_page_and_the_application_whole() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_narrower_monitor_does_not_erase_the_asked_width() {
+    use crate::preferences::test_support::display_available;
+    if !display_available("a_narrower_monitor_does_not_erase_the_asked_width") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        if gtk4::init().is_err() {
+            return;
+        }
+        let app = gtk4::Application::builder()
+            .application_id("app.tessera.test.holdWidth")
+            .build();
+        let window = gtk4::ApplicationWindow::new(&app);
+        window.set_child(Some(&gtk4::Label::new(Some("content"))));
+        window.present();
+        let held = Cell::new((100_000, 0));
+        apply_held_width(&window, &held);
+        assert_eq!(
+            held.get().0,
+            100_000,
+            "a monitor narrower than the asked width must not erase the ask"
+        );
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn plain_look_provides_page_and_chrome() {
     use crate::preferences::test_support::display_available;
     if !display_available("plain_look_provides_page_and_chrome") {
