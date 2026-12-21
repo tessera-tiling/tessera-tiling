@@ -24,70 +24,173 @@ fn for_each_widget(widget: &gtk4::Widget, visit: &mut impl FnMut(&gtk4::Widget))
     }
 }
 
-/// The colours of a rendered preview, as `(red, green, blue)`, with how
-/// often each appears.
+/// The colours of a rendered preview, as `(red, green, blue)`.
 fn rendered_colours(widget: &gtk4::Widget) -> Vec<(u8, u8, u8)> {
-    let bytes = support::painted_pixels(widget);
-
-    // Cairo's ARGB32 in memory order on a little-endian host: B, G, R, A.
-    bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .filter(|[_, _, _, alpha]| *alpha == 255)
-        .map(|&[blue, green, red, _]| (red, green, blue))
-        .collect()
+    PaintGrid::snapshot(widget)
+        .map(|grid| grid.opaque())
+        .unwrap_or_default()
+}
+/// Opaque paint of a widget on its pixel grid: `None` is a transparent pixel.
+struct PaintGrid {
+    width: usize,
+    height: usize,
+    /// Row-major paint, `None` where the snapshot stays transparent.
+    cells: Vec<Option<[u8; 3]>>,
 }
 
-/// The flatly painted colours of a rendered preview: opaque pixels whose eight neighbours are
-/// opaque and the same colour within the palette tolerance. Border coverage and subpixel text
-/// fringes reproduce the plan's exact borders instead of palette entries, so the palette scans
-/// judge only flat paint.
-fn flat_colours(widget: &gtk4::Widget) -> Vec<(u8, u8, u8)> {
-    let bytes = support::painted_pixels(widget);
-    let (width, height) = (
-        widget.width().max(0) as usize,
-        widget.height().max(0) as usize,
-    );
-    let stride = width * 4;
-    if bytes.len() < stride * height || stride == 0 {
-        return Vec::new();
-    }
-    let at = |x: usize, y: usize| -> Option<(u8, u8, u8)> {
-        let o = y * stride + x * 4;
-        let px = bytes.get(o..o + 4)?;
-        if px[3] != 255 {
+/// Whether two colours match within the palette tolerance of the scans below.
+fn close_enough(first: [u8; 3], second: [u8; 3]) -> bool {
+    first[0].abs_diff(second[0]) <= 2
+        && first[1].abs_diff(second[1]) <= 2
+        && first[2].abs_diff(second[2]) <= 2
+}
+/// A painted position with its colour.
+type PaintPoint = ((usize, usize), (u8, u8, u8));
+
+impl PaintGrid {
+    /// The opaque paint of `widget`: `None` when the snapshot is smaller than the widget.
+    /// Cairo's ARGB32 in memory order on a little-endian host: B, G, R, A.
+    fn snapshot(widget: &gtk4::Widget) -> Option<Self> {
+        let bytes = support::painted_pixels(widget);
+        let (width, height) = (
+            widget.width().max(0) as usize,
+            widget.height().max(0) as usize,
+        );
+        let stride = width * 4;
+        if bytes.len() < stride * height || stride == 0 {
             return None;
         }
-        Some((px[2], px[1], px[0]))
-    };
-    let close = |a: (u8, u8, u8), b: (u8, u8, u8)| {
-        a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2 && a.2.abs_diff(b.2) <= 2
-    };
-    let mut kept = Vec::new();
-    for y in 0..height {
-        for x in 0..width {
-            let Some(colour) = at(x, y) else {
-                continue;
-            };
-            let flat = (-1..=1).all(|dy| {
-                (-1..=1).all(|dx| {
-                    if dx == 0 && dy == 0 {
-                        return true;
-                    }
-                    let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                    if nx < 0 || ny < 0 {
-                        return false;
-                    }
-                    at(nx as usize, ny as usize).is_some_and(|near| close(colour, near))
-                })
-            });
-            if flat {
-                kept.push(colour);
+        let mut cells = Vec::with_capacity(width * height);
+        for y in 0..height {
+            for x in 0..width {
+                let offset = y * stride + x * 4;
+                cells.push(
+                    bytes.get(offset..offset + 4).and_then(|pixel| {
+                        (pixel[3] == 255).then_some([pixel[2], pixel[1], pixel[0]])
+                    }),
+                );
             }
         }
+        Some(Self {
+            width,
+            height,
+            cells,
+        })
     }
-    kept
+
+    fn at(&self, x: usize, y: usize) -> Option<[u8; 3]> {
+        self.cells.get(y * self.width + x).copied().flatten()
+    }
+
+    /// Every opaque pixel, flat or border.
+    fn opaque(&self) -> Vec<(u8, u8, u8)> {
+        self.cells
+            .iter()
+            .filter_map(|cell| cell.map(|[red, green, blue]| (red, green, blue)))
+            .collect()
+    }
+
+    /// Whether the opaque pixel at `x, y` has eight opaque neighbours of the same colour within
+    /// the palette tolerance.
+    fn is_flat(&self, x: usize, y: usize) -> bool {
+        let Some(colour) = self.at(x, y) else {
+            return false;
+        };
+        (-1..=1).all(|dy| {
+            (-1..=1).all(|dx| {
+                if dx == 0 && dy == 0 {
+                    return true;
+                }
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if nx < 0 || ny < 0 {
+                    return false;
+                }
+                self.at(nx as usize, ny as usize)
+                    .is_some_and(|near| close_enough(colour, near))
+            })
+        })
+    }
+
+    /// The flatly painted colours: opaque pixels whose eight neighbours are opaque and the same
+    /// colour within the palette tolerance. Border coverage and subpixel text fringes reproduce
+    /// the plan's exact borders instead of palette entries, so the palette scans judge only flat
+    /// paint.
+    fn flat(&self) -> Vec<(u8, u8, u8)> {
+        let mut kept = Vec::new();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if let Some(colour) = self.at(x, y)
+                    && self.is_flat(x, y)
+                {
+                    kept.push((colour[0], colour[1], colour[2]));
+                }
+            }
+        }
+        kept
+    }
+
+    /// Border pixels the plan does not explain: the unexplained count with the first positions
+    /// and colours. A border pixel answers to the plan, not the palette: opaque and not flat, it
+    /// either reproduces a flat colour of the same picture exactly (coverage of a plan border) or
+    /// blends the opaque paint around it (fringes blend the flat paint they sit in).
+    fn unexplained_border(
+        &self,
+        flats: &std::collections::BTreeSet<[u8; 3]>,
+    ) -> (usize, Vec<PaintPoint>) {
+        // Stacked compositing rounds to whole bytes; foreign paint differs from its neighbours by
+        // tens, so a blend stays within a few levels of their per-channel range.
+        const BLEND_EPS: u8 = 4;
+        let mut unexplained = 0;
+        let mut first: Vec<PaintPoint> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let Some(colour) = self.at(x, y) else {
+                    continue;
+                };
+                if self.is_flat(x, y) {
+                    continue;
+                }
+                if flats.iter().any(|flat| close_enough(colour, *flat)) {
+                    continue;
+                }
+                let mut ranges = [(u8::MAX, u8::MIN); 3];
+                let mut neighbours = 0;
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                        if nx < 0 || ny < 0 {
+                            continue;
+                        }
+                        let Some(near) = self.at(nx as usize, ny as usize) else {
+                            continue;
+                        };
+                        neighbours += 1;
+                        for (channel, range) in std::iter::zip(near, &mut ranges) {
+                            range.0 = range.0.min(channel);
+                            range.1 = range.1.max(channel);
+                        }
+                    }
+                }
+                let blends = neighbours > 0
+                    && std::iter::zip(colour, ranges).all(|(channel, (low, high))| {
+                        channel >= low.saturating_sub(BLEND_EPS)
+                            && channel <= high.saturating_add(BLEND_EPS)
+                    });
+                if !blends {
+                    unexplained += 1;
+                    let rgb = (colour[0], colour[1], colour[2]);
+                    if seen.insert(rgb) && first.len() < 8 {
+                        first.push(((x, y), rgb));
+                    }
+                }
+            }
+        }
+        (unexplained, first)
+    }
 }
 
 /// Hue in degrees and saturation of an opaque colour.
@@ -114,7 +217,8 @@ fn hue_and_saturation((red, green, blue): (u8, u8, u8)) -> (f64, f64) {
 }
 
 /// The preview keeps the mosaic's palette inside the frame of every
-/// compiled look: the same scene colours, the theme accent, no violet.
+/// compiled look: the same scene colours, the theme accent, no violet, and no border pixel the
+/// plan does not explain.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_preview_keeps_its_palette_in_both_looks() {
@@ -167,6 +271,7 @@ fn the_preview_keeps_its_palette_in_both_looks() {
             let root = window.clone().upcast::<gtk4::Widget>();
             let mut colours = Vec::new();
             let mut picture: Vec<(u8, u8, u8)> = Vec::new();
+            let mut picture_grid = None;
             let mut picture_len = 0;
             for_each_widget(&root, &mut |widget| {
                 if widget.is::<gtk4::DrawingArea>()
@@ -174,10 +279,14 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     && widget.width() > 0
                     && !widget.has_css_class("row-diagram")
                 {
-                    let area = rendered_colours(widget);
+                    let Some(grid) = PaintGrid::snapshot(widget) else {
+                        return;
+                    };
+                    let area = grid.opaque();
                     if area.len() > picture_len {
                         picture_len = area.len();
-                        picture = flat_colours(widget);
+                        picture = grid.flat();
+                        picture_grid = Some(grid);
                     }
                     colours.extend(area);
                 }
@@ -189,6 +298,20 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 (250.0..=320.0).contains(&hue) && saturation > 0.2
             });
             assert_eq!(violet, None, "{look}: the preview draws no violet");
+            // Border pixels answer to the plan, not the palette: each one either reproduces a
+            // flat colour of the same picture or blends the flat paint around it.
+            let flats: std::collections::BTreeSet<[u8; 3]> = picture
+                .iter()
+                .map(|&(red, green, blue)| [red, green, blue])
+                .collect();
+            let (unexplained, first) = picture_grid
+                .as_ref()
+                .map(|grid| grid.unexplained_border(&flats))
+                .unwrap_or_default();
+            assert_eq!(
+                unexplained, 0,
+                "{look}: every border pixel blends the flat paint around it: {unexplained} unexplained, first {first:?}"
+            );
             // The core swaps the brand teal for the system accent in every picture
             // (`DrawnValues::with_accent`); the GTK window passes the theme's selected colour,
             // then the accent in force painted legible in each scheme once one is known
