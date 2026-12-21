@@ -27,7 +27,7 @@ import Meta from 'gi://Meta';
 
 import { HotkeyGrabs } from './hotkeys.js';
 import { PanelIndicator } from './indicator.js';
-import { Inspection, isManaged } from './inspection.js';
+import { Inspection, isManaged, windowState } from './inspection.js';
 import { Mutations } from './mutations.js';
 import { POLICY } from './policy.js';
 import { Transport } from './transport.js';
@@ -359,9 +359,18 @@ export default class TesseraExtension {
             const r = win.get_frame_rect();
             this._emitWindow(win, 'window_frame_changed', { frame: { x: r.x, y: r.y, width: r.width, height: r.height } });
         };
+        // State facts are re-read at emission, so each event carries what the snapshot reads.
+        const state = () => {
+            this._emitWindow(win, 'window_state_changed', { state: windowState(win) });
+        };
         this._frameSignals.set(win, [
             win.connect('position-changed', frame),
             win.connect('size-changed', frame),
+            win.connect('notify::maximized-horizontally', state),
+            win.connect('notify::maximized-vertically', state),
+            win.connect('notify::minimized', state),
+            win.connect('notify::fullscreen', state),
+            win.connect('notify::on-all-workspaces', state),
             win.connect('unmanaged', () => {
                 this._emitWindow(win, 'window_disappeared');
                 this._unwatchWindow(win);

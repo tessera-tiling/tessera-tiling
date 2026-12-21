@@ -135,7 +135,7 @@ function fact(read) {
 }
 
 // One window's state facts, the same for the snapshot and the inspection.
-function windowState(win) {
+export function windowState(win) {
     const horizontal = fact(() => win.maximized_horizontally);
     const vertical = fact(() => win.maximized_vertically);
     const fullscreen = fact(() => win.is_fullscreen());
