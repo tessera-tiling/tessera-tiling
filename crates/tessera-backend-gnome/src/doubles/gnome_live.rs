@@ -260,20 +260,42 @@ struct PeersGuard {
 }
 
 fn reload_extension() {
-    assert!(
-        extension_call("DisableExtension"),
-        "the Shell refused DisableExtension"
+    converge_extension(
+        "DisableExtension",
+        "the extension to read as inactive",
+        |state| state == Some(2.0),
     );
-    wait_for("the extension to read as inactive", || {
-        (extension_state() == Some(2.0)).then_some(())
-    });
-    assert!(
-        extension_call("EnableExtension"),
-        "the Shell refused EnableExtension"
+    converge_extension(
+        "EnableExtension",
+        "the extension to be active again",
+        |state| state == Some(1.0) && socket().exists(),
     );
-    wait_for("the extension to be active again", || {
-        (extension_state() == Some(1.0) && socket().exists()).then_some(())
-    });
+}
+
+/// Re-issues one Shell extension call about every 2s until `ready` holds or `DEADLINE` expires.
+/// A single `DisableExtension` can be lost on a busy Shell, so one call plus a passive wait burns
+/// the deadline; converging retries the command instead. A timeout names the last observed state.
+fn converge_extension(method: &str, what: &str, ready: impl Fn(Option<f64>) -> bool) {
+    let end = Instant::now() + DEADLINE;
+    let mut last_state: Option<f64>;
+    let mut last_call = Instant::now() - Duration::from_secs(10);
+    let mut calls = 0;
+    loop {
+        last_state = extension_state();
+        if ready(last_state) {
+            return;
+        }
+        if last_call.elapsed() >= Duration::from_secs(2) {
+            assert!(extension_call(method), "the Shell refused {method}");
+            calls += 1;
+            last_call = Instant::now();
+        }
+        assert!(
+            Instant::now() < end,
+            "timed out waiting for {what} after {calls} {method} calls (last extension state: {last_state:?})"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
 }
 
 impl PeersGuard {
