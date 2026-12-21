@@ -142,4 +142,27 @@ crate::support::qt_tests! {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    fn tree_dump_reports_a_rendered_font_size_for_text() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let mut labels = 0;
+        let mut missing = Vec::new();
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            assert!(fields.len() == 11, "the dump keeps fill columns 11-12 absent");
+            let is_text = fields
+                .get(1)
+                .is_some_and(|class| class.contains("Label") || class.contains("Text"));
+            if !is_text || fields.get(7).unwrap_or(&"").trim_end_matches(':').is_empty() {
+                continue;
+            }
+            labels += 1;
+            if fields.get(10).unwrap_or(&"").parse::<f64>().unwrap_or(0.0) <= 0.0 && missing.len() < 5 {
+                missing.push(format!("{} {}", fields[1], fields[2]));
+            }
+        }
+        assert!(labels > 0, "the Rules page shows no label text");
+        assert!(missing.is_empty(), "the dump names no font size for {}", missing.join(", "));
+    }
+
 }
