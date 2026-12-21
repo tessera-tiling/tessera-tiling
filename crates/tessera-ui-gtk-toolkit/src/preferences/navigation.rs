@@ -17,8 +17,8 @@ use tessera_ui::Design;
 use tessera_ui::preferences::navigation::{
     NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SectionId, navigation_rows,
 };
+use tessera_ui::preferences::pages::shell::NavBadge;
 use tessera_ui::preferences::pages::state::Escape;
-use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
