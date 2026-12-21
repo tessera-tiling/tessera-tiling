@@ -65,6 +65,26 @@ fn the_xfce_chips_are_pills_and_the_stepper_buttons_are_square() {
     radius(".tessera-stepper > button.tessera-stepper-button", "0");
 }
 
+/// The primary button paints the gradient of the prototype in the selection colour of the theme, so
+/// a theme switch repaints it. The pressed face stays with the theme.
+#[test]
+fn the_xfce_primary_button_paints_the_selection_colour_of_the_theme() {
+    let css = xfce_rules();
+    let gradient = |target: &str, top: &str, bottom: &str| {
+        let rule = xfce_rule(&css, target);
+        let paint = format!(
+            "background-image: linear-gradient(to bottom, shade(@theme_selected_bg_color, {top}), shade(@theme_selected_bg_color, {bottom}));"
+        );
+        assert!(rule.contains(&paint), "{target}: {rule}");
+    };
+    gradient("button.suggested-action:not(:active)", "1.07", "0.99");
+    gradient(
+        "button.suggested-action:hover:not(:disabled):not(:active)",
+        "1.13",
+        "1.05",
+    );
+}
+
 /// On a window that leaves the accent to its provider the selected Layouts row paints the
 /// selection fill, and the accent ring appears only on keyboard focus.
 #[test]

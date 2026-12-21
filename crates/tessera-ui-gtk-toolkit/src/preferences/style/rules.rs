@@ -289,6 +289,10 @@ pub fn xfce_rules() -> String {
         "linear-gradient(to bottom, shade(@theme_bg_color, 1.16), shade(@theme_bg_color, 1.06))";
     let pressed =
         "linear-gradient(to bottom, shade(@theme_bg_color, 0.9), shade(@theme_bg_color, 0.82))";
+    // The primary button of the prototype. Greybird compiles its own gradient, which is darker than
+    // this one in the dark scheme.
+    let primary = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.07), shade(@theme_selected_bg_color, 0.99))";
+    let primary_hover = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.13), shade(@theme_selected_bg_color, 1.05))";
     let radius = format!("{}px", table.metric(Measure::CardRadius));
     let nav_row = format!("{}px", table.metric(Measure::NavRowHeight));
     // GTK adds the hairline of the XFCE row to its content height: the row itself keeps the
@@ -392,6 +396,8 @@ pub fn xfce_rules() -> String {
  background-image: {hover}; }}
 {window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):active, {window} dropdown > button:active {{ \
  background-image: {pressed}; box-shadow: {PRESSED_INSET} {shade}; }}
+{window} button.suggested-action:not(:active) {{ background-image: {primary}; }}
+{window} button.suggested-action:hover:not(:disabled):not(:active) {{ background-image: {primary_hover}; }}
 {window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
 {window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}
 {window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {dim}; }}
