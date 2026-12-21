@@ -11,11 +11,11 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    OpenWindow, Probe, ScriptedPicker, ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, PANEL,
+    ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
 };
 use tessera_ui::SectionId;
 use tessera_ui_qt::platform::{bridge, shim};
-use tessera_ui_qt::preferences::navigation::{panel_of, Panel};
+use tessera_ui_qt::preferences::navigation::{Panel, panel_of};
 
 use super::navigation_common::{builder, open};
 
