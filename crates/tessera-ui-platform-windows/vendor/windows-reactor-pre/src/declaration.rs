@@ -2691,6 +2691,18 @@ pub(crate) mod generated_declarations {
     impl NavigationViewItem {
         reference_methods!(NavigationViewItem);
     }
+
+    // Tessera patch: a navigation view takes resource overrides, as a button does, so an
+    // application can restyle the parts its template draws.
+    impl NavigationView {
+        pub fn resource_overrides(mut self, resource_overrides: ResourceOverrides) -> Self {
+            self.0 = self.0.property(
+                PropertyId::Resources,
+                PropertyValue::ResourceOverrides(resource_overrides),
+            );
+            self
+        }
+    }
 }
 
 pub use generated_declarations::*;
