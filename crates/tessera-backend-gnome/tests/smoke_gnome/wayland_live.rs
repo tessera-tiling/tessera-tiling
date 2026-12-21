@@ -11,21 +11,22 @@
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::process::Command;
-use tessera_backend_bridge::{submit_focus, submit_geometry};
+use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{
     FocusOutcome, GeometryOutcome, GeometryStatus, WindowInfo, WindowMetadata,
 };
 use tessera_backend::operation::{Clock, OperationId};
-use tessera_backend::registry::BackendFactory;
+use tessera_backend::registry::{BackendEvent, BackendFactory};
 use tessera_backend_gnome::client::GnomeTraceClock;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::model::{OutputId, WorkspaceId};
-use tessera_core::observed::{ParentRelation, Window};
+use tessera_core::observed::{Observed, ParentRelation, Window};
 use tessera_core::rules::PlacementVerdict;
 
+use crate::support;
 use crate::test_env;
 use tessera_backend_gnome::doubles::gnome_live;
 
@@ -590,4 +591,108 @@ fn work_area_excludes_the_top_bar_in_live_gnome_shell() {
         }),
         "at least the primary monitor must exclude the top bar"
     );
+}
+
+/// Live: maximizing then restoring a window announces the state the snapshot reads.
+/// The first harnessed GNOME state check: the extension emits `window_state_changed` on the
+/// Shell's state notifies, and the driver surfaces each as `BackendEvent::WindowStateChanged`.
+/// A maximize fires two notifies (horizontal then vertical); an intermediate event may carry
+/// the pre-flip state, so each direction waits for the settled event the snapshot agrees with.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_maximized_window_announces_the_state_the_snapshot_reads() {
+    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _exclusive = crate::exclusive();
+    let (client, epoch) = connect(&socket());
+    let adapter = tessera_backend_gnome::adapter::GnomeWaylandAdapter::with_client(client);
+    let probe = adapter.probe();
+    let driver = adapter.open(&probe).expect("session driver");
+    let mut next = OperationId::FIRST.0;
+    let mut id = || {
+        let op = OperationId(next);
+        next += 1;
+        op
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let _window = Client::spawn(&[], dir.path(), "tessera-state-live");
+    let info = {
+        let locked = adapter.client();
+        let mut guard = locked.lock().unwrap();
+        window_titled(&mut guard, "tessera-state-live")
+    };
+    assert_eq!(
+        info.state.maximized,
+        Observed::Known(false),
+        "a fresh probe window starts unmaximized: {info:?}"
+    );
+    // Prime the off_space judge: it reads the last snapshot's membership, so the probe
+    // window must be in a snapshot the driver read before its state flips.
+    wait_for("the driver snapshot to list the probe window", || {
+        driver.snapshot().ok()?.window(info.window).map(|_| ())
+    });
+    for maximized in [true, false] {
+        {
+            let locked = adapter.client();
+            let mut guard = locked.lock().unwrap();
+            applied(
+                submitted(&mut guard, |t| {
+                    submit_maximize(t, epoch, id(), info.window, maximized)
+                })
+                .unwrap(),
+            );
+        }
+        let seen = support::tick::events_until(
+            &*driver,
+            "the announced window state",
+            gnome_live::DEADLINE,
+            std::time::Duration::from_millis(50),
+            |events| {
+                events.iter().any(|event| {
+                    matches!(
+                        event,
+                        BackendEvent::WindowStateChanged { window, state }
+                        if *window == info.window
+                            && state.maximized == Observed::Known(maximized)
+                    )
+                })
+            },
+        );
+        // The last state event for the window is the settled one: a maximize fires two
+        // notifies and an earlier one may still carry the pre-flip state.
+        let announced = seen
+            .iter()
+            .filter_map(|event| match event {
+                BackendEvent::WindowStateChanged { window, state } if *window == info.window => {
+                    Some(*state)
+                }
+                _ => None,
+            })
+            .next_back();
+        let snapshot = {
+            let locked = adapter.client();
+            let mut guard = locked.lock().unwrap();
+            guard
+                .fetch_snapshot()
+                .expect("the Shell answers a snapshot")
+                .window(info.window)
+                .expect("the probe window is listed")
+                .state
+        };
+        let trail: Vec<_> = seen
+            .iter()
+            .filter_map(|event| match event {
+                BackendEvent::WindowStateChanged { window, state } if *window == info.window => {
+                    Some(state.maximized)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            announced,
+            Some(snapshot),
+            "the announced state is what the snapshot reads (maximized={maximized}); state trail: {trail:?}"
+        );
+    }
 }
