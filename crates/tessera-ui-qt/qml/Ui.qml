@@ -123,6 +123,7 @@ QtObject {
         switch (name) {
         case "headergap": return Translation.measureHeaderGap;
         case "minrowheight": return Translation.measureMinRowHeight;
+        case "describedrowheight": return Translation.measureDescribedRowHeight;
         case "singlerowheight": return Translation.measureSingleRowHeight;
         case "apptilesize": return Translation.measureAppTileSize;
         case "rulerowminheight": return Translation.measureRuleRowMinHeight;

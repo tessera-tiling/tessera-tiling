@@ -391,6 +391,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "numberBoxWidth"]
         fn number_box_width(self: &StyleCatalog) -> u32;
+        /// The core height of a row that carries a description note.
+        #[qinvokable]
+        #[cxx_name = "describedRowHeight"]
+        fn described_row_height(self: &StyleCatalog) -> u32;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

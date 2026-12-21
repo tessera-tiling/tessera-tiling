@@ -206,7 +206,7 @@ QQC2.ApplicationWindow {
             "iconSmall", "iconRegular", "iconLarge",
             "textTitle", "textBrand", "textHeading", "textBody", "textCaption", "textMono",
             "textHint", "textNote", "textStatus", "textSubhead", "textCardTitle", "textSheetTitle",
-            "measureHeaderGap", "measureMinRowHeight", "measureSingleRowHeight", "measureAppTileSize", "measureSidebarWidth",
+            "measureHeaderGap", "measureMinRowHeight", "measureDescribedRowHeight", "measureSingleRowHeight", "measureAppTileSize", "measureSidebarWidth",
             "measureFooterHeight", "measureValueWidth", "measureSwatchWidth", "measureEntryMinWidth", "measureFilterFieldMinWidth",
             "measureNumberBoxWidth", "measureSelectorWidth",
             "measureAgentCommandMinWidth", "measureSliderWidth", "measureSliderPreferredWidth",
