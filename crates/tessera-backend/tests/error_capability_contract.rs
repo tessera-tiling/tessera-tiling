@@ -7,8 +7,8 @@ use std::time::Instant;
 use strum::VariantArray;
 use tessera_backend::{
     BackendError, BackendOperation, Facet, FaultKind, FocusOutcome, GeometryOutcome,
-    GeometryRequest, OperationResult, OperationSet, OutputId, Probe, WindowFocusRead,
-    WindowFocusRequest, WindowId,
+    GeometryRequest, OperationResult, OperationSet, OutputId, Probe, WindowFacts, WindowFocusRead,
+    WindowFocusRequest, WindowId, WindowState,
 };
 use tessera_backend_test_support::contract::fakes::{
     FACET_DRIVER_FACETS, FACET_DRIVER_OPERATIONS, FACET_DRIVER_UNIMPLEMENTED_FACETS, FacetDriver,
@@ -20,8 +20,10 @@ use tessera_backend_test_support::contract::{
 };
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
-use tessera_core::rules::WindowType;
-use tessera_core::rules::{Eligibility, IneligibleReason, ManageabilityFacts, TitleKnowledge};
+use tessera_core::observed::Observed;
+use tessera_core::rules::{
+    Eligibility, IneligibleReason, ManageabilityFacts, TitleKnowledge, WindowType,
+};
 
 const GONE: WindowId = WindowId::new(0xdead);
 
@@ -267,6 +269,51 @@ fn a_snapshot_lists_only_manageable_windows() {
     assert_eq!(
         dock.eligibility(),
         Eligibility::Ineligible(IneligibleReason::NonTileableType)
+    );
+    // A listed modal that holds its application's input is unmanaged by report, not by
+    // omission: the snapshot's modal flag exempts its ineligible facts.
+    let mut modal_snapshot = snapshot.clone();
+    modal_snapshot.windows[0].state = WindowState::observed(WindowFacts {
+        iconic: Observed::Known(false),
+        fullscreen: Observed::Known(false),
+        maximized: Observed::Known(false),
+        modal: Observed::Known(true),
+        sticky: Observed::Known(false),
+        off_space: Observed::Known(false),
+        fixed_size: Observed::Known(false),
+    });
+    let transient = ManageabilityFacts {
+        transient: true,
+        ..titled
+    };
+    assert_eq!(
+        transient.eligibility(),
+        Eligibility::Ineligible(IneligibleReason::Transient)
+    );
+    assert_eq!(
+        inventory_eligibility_violations(&modal_snapshot, |_| transient),
+        Vec::<String>::new()
+    );
+    // The same facts with no modal flag in the snapshot still violate.
+    assert_eq!(
+        inventory_eligibility_violations(&snapshot, |_| transient),
+        [format!(
+            "inventory.eligibility: window {} is listed but ineligible (transient)",
+            listed.raw()
+        )]
+    );
+    // An undecided title is no reported unmanaged reason, modal flag or not.
+    let unknown = ManageabilityFacts {
+        title: TitleKnowledge::Unknown,
+        ..titled
+    };
+    assert_eq!(unknown.eligibility(), Eligibility::Undecided);
+    assert_eq!(
+        inventory_eligibility_violations(&modal_snapshot, |_| unknown),
+        [format!(
+            "inventory.eligibility: window {} is listed with an undecided title",
+            listed.raw()
+        )]
     );
 }
 
