@@ -164,6 +164,9 @@ impl PageView {
         }
         let keys = gtk4::Box::new(gtk4::Orientation::Horizontal, self.order_key_gap);
         keys.set_widget_name(ORDER_KEYS);
+        // The core declares this phrase an inline run of the sentence before it: mark it so
+        // the wrapping layout runs it on in that sentence's last line when it fits there.
+        keys.add_css_class(crate::peers::INLINE_RUN);
         keys.set_valign(gtk4::Align::Center);
         for segment in &segments[lead..] {
             let (text, cap) = match segment {
