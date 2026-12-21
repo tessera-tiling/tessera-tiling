@@ -513,13 +513,16 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
     const auto clean = [](QString text) {
         return text.replace('\t', ' ').replace('\n', ' ').toUtf8();
     };
+    const QByteArray icon = clean(icon_name(item));
+    const bool icon_loaded = !icon.isEmpty() && tessera_qt_icon_resolves(icon.constData()) != 0;
     lines << QByteArray::number(depth) + '\t' + item->metaObject()->className() + '\t' +
                  item->objectName().toUtf8() + '\t' + QByteArray::number(at.x()) + '\t' +
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +
                  QByteArray::number(item->height()) + '\t' +
-                 clean(item->property("text").toString()) + '\t' + clean(icon_name(item)) + '\t' +
+                 clean(item->property("text").toString()) + '\t' + icon + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
-                 font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth);
+                 font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + '\t' +
+                 QByteArray::number(icon_loaded ? 1 : 0);
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
