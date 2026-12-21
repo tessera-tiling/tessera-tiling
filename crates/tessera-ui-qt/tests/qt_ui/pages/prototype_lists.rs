@@ -142,6 +142,21 @@ crate::support::qt_tests! {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    /// The design leaves a form list unpainted (`.list.form`: transparent, no shadow).
+    fn the_application_lists_paint_no_card() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Application);
+        support::settle();
+        let nodes = nodes(open.root);
+        let is_block = |node: &Node| node.name.starts_with("settings-block-");
+        assert!(nodes.iter().any(is_block), "the page shows no list");
+        let painted = (0..nodes.len())
+            .filter(|&i| nodes[i].class.starts_with("CardSegment"))
+            .filter(|&i| ancestors(&nodes, i).any(|parent| is_block(&nodes[parent])))
+            .count();
+        assert_eq!(painted, 0, "lists that paint a card");
+    }
+
     fn tree_dump_reports_a_rendered_font_size_for_text() {
         let open = shown(SectionId::Rules, "RulesPagePanel");
         let dump = open.root.tree_dump().expect("the window's tree");
