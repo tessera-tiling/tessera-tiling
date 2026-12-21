@@ -337,6 +337,10 @@ mod prefs_rules_window_pick;
 mod prefs_single_window;
 
 #[cfg(target_os = "macos")]
+#[path = "parity/preview_dump.rs"]
+mod preview_dump;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/preview_plan.rs"]
 mod preview_plan;
 
@@ -558,6 +562,7 @@ fn main() -> std::process::ExitCode {
             ("prefs_rules_window_pick", prefs_rules_window_pick::run),
             ("prefs_single_window", prefs_single_window::run),
             ("preview_accent", preview_accent::run),
+            ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),

@@ -2,16 +2,18 @@
 //! `TESSERA_PREVIEW_DUMP=<file>`: one line per view of the window, for the numeric comparison:
 //! `depth class x y w h hidden radius font size text iconLoaded foreground fill`, the rectangle in
 //! points from the top-left corner of the content view. `iconLoaded` is `1` an image view
-//! holds an image, `0` it holds none, `-` a view that is not an image view.
+//! holds an image, `0` it holds none, `-` a view that is not an image view. A segment of a
+//! segmented control is a `SegmentButton` row under the control.
 
 use std::fmt::Write as _;
 
-use objc2::msg_send;
+use objc2::{msg_send, sel};
 use objc2_app_kit::{
     NSBezelStyle, NSButton, NSColor, NSColorSpace, NSImageView, NSTextField, NSView, NSWindow,
 };
+use objc2_foundation::{NSObjectProtocol, NSRect};
 
-fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
+pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     if view.isHidden() {
         return;
     }
@@ -69,8 +71,40 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
         u8::from(view.isHidden()),
         text.replace(['\n', '\t'], " ")
     );
+    if let Some(control) = view.downcast_ref::<objc2_app_kit::NSSegmentedControl>() {
+        segments(control, root, depth + 1, out);
+    }
     for sub in view.subviews().iter() {
         walk(&sub, root, depth + 1, out);
+    }
+}
+
+/// One row per segment the control draws: AppKit gives a segment no view of its own.
+/// The control exposes no radius for a segment, so that column stays unmeasured.
+fn segments(
+    control: &objc2_app_kit::NSSegmentedControl,
+    root: &NSView,
+    depth: usize,
+    out: &mut String,
+) {
+    if !control.respondsToSelector(sel!(tesseraCellAt:)) {
+        return;
+    }
+    for at in 0..control.segmentCount() {
+        // SAFETY: the control answers the selector with this type (`peers::segmented`).
+        let cell: NSRect = unsafe { msg_send![control, tesseraCellAt: at] };
+        let r = control.convertRect_toView(cell, Some(root));
+        let y = if root.isFlipped() {
+            r.origin.y
+        } else {
+            root.bounds().size.height - r.origin.y - r.size.height
+        };
+        let label = control.labelForSegment(at).unwrap_or_default();
+        let _ = writeln!(
+            out,
+            "{depth}\tSegmentButton\t{:.1}\t{y:.1}\t{:.1}\t{:.1}\t0\t-\t-\t{label}\t-\t-\t-",
+            r.origin.x, r.size.width, r.size.height,
+        );
     }
 }
 
