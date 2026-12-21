@@ -10,7 +10,9 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     NavGroup, NavRow, SectionAnchors, SectionDescriptor, SectionId, navigation_rows,
 };
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ShortcutAction, ShortcutActionExt};
+use tessera_ui_tables::windows::Win32Translation;
 
 /// One row of a page: the catalog id of its label and the localized text.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -89,6 +91,35 @@ pub fn navigation_panes(entries: &[NavEntry]) -> (Vec<NavSlot<'_>>, Vec<&NavEntr
     (menu, footer)
 }
 
+/// The line between the menu and the footer (`.nav-sep`), in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaneRule {
+    pub height: f64,
+    /// Left, top, right and bottom margin of the line in the footer slot of the pane.
+    pub margin: [f64; 4],
+    /// The opacity of the line and its ink, `0x00BBGGRR`.
+    pub fill: (u8, u32),
+}
+
+/// The line as the footer slot of the pane draws it. The core measures its gaps from the line to
+/// the sidebar rows, so what WinUI already keeps between that slot and the rows comes off them.
+pub fn pane_rule(drawn: &DrawnValues, dark: bool) -> PaneRule {
+    let line = drawn.sidebar_separator;
+    let row = f64::from(Win32Translation::NAV_ROW_MARGIN_BLOCK);
+    let inset =
+        f64::from(Win32Translation::NAV_ROW_MARGIN_INLINE + drawn.sidebar_item.padding.inline);
+    PaneRule {
+        height: f64::from(line.thickness),
+        margin: [
+            inset,
+            f64::from(line.gap_above) - row,
+            inset,
+            f64::from(line.gap_below) - row - f64::from(Win32Translation::PANE_FOOTER_GAP),
+        ],
+        fill: Win32Translation::line(dark),
+    }
+}
+
 /// The Segoe Fluent Icons glyph of a section's navigation item: one per core section, the
 /// registered icon bundle's glyph for a contributed one, else the puzzle piece.
 pub fn nav_glyph(section: SectionId) -> &'static str {
@@ -151,6 +182,26 @@ mod tests {
         glyphs.sort_unstable();
         glyphs.dedup();
         assert_eq!(glyphs.len(), SectionId::all().len());
+    }
+
+    #[test]
+    fn the_pane_rule_keeps_the_core_distance_to_the_rows() {
+        let mut drawn = DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+        let rule = pane_rule(&drawn, false);
+        assert_eq!(rule.height, 1.0);
+        // 10 px to the row above and 4 px to the row below, less WinUI's own 2 px and 6 px.
+        assert_eq!(rule.margin, [14.0, 8.0, 14.0, -2.0]);
+        // `--line`: `#00000017` and `#ffffff17`.
+        assert_eq!(rule.fill, (0x17, 0x0000_0000));
+        assert_eq!(pane_rule(&drawn, true).fill, (0x17, 0x00ff_ffff));
+
+        drawn.sidebar_separator.thickness = 3;
+        drawn.sidebar_separator.gap_above += 5;
+        drawn.sidebar_separator.gap_below += 7;
+        drawn.sidebar_item.padding.inline += 1;
+        let moved = pane_rule(&drawn, false);
+        assert_eq!(moved.height, 3.0);
+        assert_eq!(moved.margin, [15.0, 13.0, 15.0, 5.0]);
     }
 
     #[test]
