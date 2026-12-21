@@ -6,6 +6,8 @@
 pub const XFCE_BODY_FONT: &str = "13.33px";
 /// The font of a caption and of the title of a group.
 pub const XFCE_CAPTION_FONT: &str = "10.4px";
+/// The font of the title of a detail card: the body text at 1.15 em (`.detail h3`).
+pub const XFCE_CARD_TITLE_FONT: &str = "15.33px";
 /// The font of the label of the toolbar.
 pub const XFCE_TOOLBAR_FONT: &str = "11px";
 /// The padding of the search bar.

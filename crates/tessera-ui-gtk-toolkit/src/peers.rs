@@ -9,6 +9,7 @@
 
 pub(crate) mod factory;
 mod hud;
+pub(crate) use inline_flow::INLINE_RUN;
 mod inline_flow;
 mod least_width;
 mod recorder;

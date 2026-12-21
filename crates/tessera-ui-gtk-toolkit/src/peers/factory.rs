@@ -109,8 +109,8 @@ use tessera_ui_tables::gtk::chrome::{
     NO_MIN_SIZE, NO_PADDING, SQUARE_RADIUS, WEIGHT_MEDIUM,
 };
 use tessera_ui_tables::gtk::{
-    CARD_CLASS, CHIP_CLASS, FAILURE_CLASS, GnomeHig, SECONDARY_CLASS, TOAST_CLASS,
-    UNMEASURED_HEIGHT,
+    CARD_CLASS, CARD_TITLE_CLASS, CHIP_CLASS, FAILURE_CLASS, GnomeHig, SECONDARY_CLASS,
+    TOAST_CLASS, UNMEASURED_HEIGHT,
 };
 
 /// The peer a factory made for a node: which node, of which kind, and the GTK type of its

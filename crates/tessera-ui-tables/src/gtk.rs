@@ -26,6 +26,9 @@ pub const PREVIEW_ACCENT_CLASS: &str = "tessera-preview-accent";
 pub const TOAST_CLASS: &str = "tessera-drawn-toast";
 /// The class of a line of secondary text.
 pub const SECONDARY_CLASS: &str = "tessera-secondary";
+/// The class of the title of a detail card (`.detail h3`): it reads at 1.15 em of the body
+/// text, not at the body size of every other heading.
+pub const CARD_TITLE_CLASS: &str = "tessera-card-title";
 /// The GTK value that clears a default window size, so the window takes its natural one.
 pub const UNSET_SIZE: i32 = -1;
 /// The height of a viewport that only its width matters for.
