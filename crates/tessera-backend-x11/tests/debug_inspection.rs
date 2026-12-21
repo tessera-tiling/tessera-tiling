@@ -30,7 +30,6 @@ fn raw(id: u32) -> RawWindow {
         state: tessera_backend_test_support::ordinary(),
         parent: ParentRelation::KnownNone,
         desktop: Some(0),
-        fullscreen: Observed::Known(false),
         pid: None,
     }
 }
