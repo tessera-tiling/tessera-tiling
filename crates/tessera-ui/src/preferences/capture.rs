@@ -164,9 +164,10 @@ pub fn reference(model: &mut PreferencesModel) {
     model.application.autostart = crate::autostart::AutostartState::Enabled;
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;
     model.general.language = None;
-    // A different application owns one shortcut so the Conflicts tab and About warning appear.
+    // The one combination the prototype's system holds moves a window to the next area. A session
+    // without areas lists no such command, so its pages count no conflict.
     model.shortcuts.registration = crate::ShortcutRegistration::Registered;
-    shortcut_conflict(model);
+    hold_shortcut(model, tessera_core::actions::ids::THROW_SPACE_RIGHT);
     model.debug.diagnostic_summary = Some(crate::preferences::DiagnosticSummary {
         outputs: model.outputs.clone(),
         window_count: 9,
@@ -239,8 +240,13 @@ fn monitor_label(model: &PreferencesModel, connector: &str) -> String {
 
 fn nothing(_: &mut PreferencesModel) {}
 
+/// A conflict on a command every session offers.
 fn shortcut_conflict(model: &mut PreferencesModel) {
-    let command = "swap-screen-cw";
+    hold_shortcut(model, tessera_core::actions::ids::SWAP_SCREEN_CW);
+}
+
+/// Another application holds the combination of `command`.
+fn hold_shortcut(model: &mut PreferencesModel, command: &str) {
     let accelerator = model
         .shortcuts
         .command_accelerators
