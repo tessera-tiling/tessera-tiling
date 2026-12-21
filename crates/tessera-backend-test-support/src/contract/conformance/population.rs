@@ -324,6 +324,9 @@ mod tests {
             is_managed: reason.is_none(),
             unmanaged_reason: reason,
             placement: WindowPlacementClass::Excluded,
+            fullscreen: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             pid: None,
         }]
     }

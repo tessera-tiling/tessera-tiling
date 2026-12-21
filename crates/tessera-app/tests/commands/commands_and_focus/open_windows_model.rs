@@ -47,6 +47,9 @@ fn debug_window(id: u64, title: &str, class: &str, instance: &str) -> WindowDebu
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: None,
     }
 }

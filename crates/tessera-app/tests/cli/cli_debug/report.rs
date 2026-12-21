@@ -28,6 +28,9 @@ fn window(id: u64, title: &str, class: &str, managed: bool, floating: bool) -> W
         } else {
             tessera_core::rules::WindowPlacementClass::Tiled
         },
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: None,
     }
 }

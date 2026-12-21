@@ -118,6 +118,7 @@ pub fn describe_window(
         is_managed,
         unmanaged_reason,
         placement: placement_class_under_rules(&snapshot, rules, None),
+        fullscreen: snapshot.observed.fullscreen,
         pid: raw.pid,
     };
     info.apply_redaction(redact_titles);
