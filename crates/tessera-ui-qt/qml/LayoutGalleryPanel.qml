@@ -1131,9 +1131,11 @@ QQC2.ScrollView {
                                 visible: knobsColumn.ratioNode !== null
                                 Repeater {
                                     model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
-                                    QQC2.Button {
+                                    OutlineButton {
                                         id: presetChip
                                         required property var modelData
+                                        radius: root.drawn ? root.drawn.pill.radius : height / 2
+                                        face: Kirigami.Theme.backgroundColor
                                         objectName: "layout-ratio-preset-" + modelData.key
                                         implicitWidth: implicitContentWidth + 2 * Translation.spacingRelated
                                         readonly property bool selected: modelData.checked === true

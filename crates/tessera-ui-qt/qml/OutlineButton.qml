@@ -8,6 +8,9 @@ import app.tesseratiling.tessera
 QQC2.Button {
     id: button
 
+    property real radius: Translation.measureControlRadius
+    property color face: Ui.surfaceBackground
+
     implicitHeight: Translation.measureControlHeight
     leftPadding: Translation.spacingControlPadH
     rightPadding: Translation.spacingControlPadH
@@ -15,9 +18,9 @@ QQC2.Button {
 
     background: Rectangle {
         implicitHeight: Translation.measureControlHeight
-        radius: Translation.measureControlRadius
-        color: button.down ? Ui.controlPressedBackground : button.hovered ? Ui.controlHoverBackground : Ui.surfaceBackground
+        radius: button.radius
+        color: button.down ? Ui.controlPressedBackground : button.checked ? Ui.selectionColor : button.hovered ? Ui.controlHoverBackground : button.face
         border.width: Translation.measureCardBorder
-        border.color: button.hovered ? Ui.accentColor : Ui.borderColor
+        border.color: button.hovered || button.checked || button.visualFocus ? Ui.accentColor : Ui.borderColor
     }
 }

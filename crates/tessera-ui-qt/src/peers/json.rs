@@ -326,6 +326,8 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingBlock": chip.padding_block,
             "paddingInline": chip.padding_inline,
         },
+        // A ratio preset of the layout card (`.chip-btn`), drawn as a pill.
+        "pill": { "radius": drawn.pill.radius },
         // The card of the identity on the About page (`.about`).
         "identity": {
             "paddingBlock": drawn.identity.padding_block,
