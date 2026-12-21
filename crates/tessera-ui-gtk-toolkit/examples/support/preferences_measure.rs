@@ -103,7 +103,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let icon = image
             .and_then(|image| image.icon_name())
             .map(|name| json_str(&name));
-        let icon_loaded = image.map(icon_loaded);
+        let icon_loaded = image.and_then(icon_loaded);
         let scroll = widget
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
@@ -232,15 +232,20 @@ fn rgba_array(color: [u8; 4]) -> String {
 fn channel(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
-/// `true` when the image resolved an icon. `GtkImage::paintable` is empty for a named icon,
-/// which is how the sidebar stores its icons, so the storage type decides.
-fn icon_loaded(image: &gtk4::Image) -> bool {
+/// `None` means GTK cannot establish an icon load state for the stored representation.
+fn icon_loaded(image: &gtk4::Image) -> Option<bool> {
     match image.storage_type() {
+        gtk4::ImageType::Empty => Some(false),
         gtk4::ImageType::IconName => image
             .icon_name()
-            .is_some_and(|name| gtk4::IconTheme::for_display(&image.display()).has_icon(&name)),
-        gtk4::ImageType::Paintable | gtk4::ImageType::Gicon => true,
-        _ => false,
+            .map(|name| gtk4::IconTheme::for_display(&image.display()).has_icon(&name)),
+        gtk4::ImageType::Gicon => image.gicon().and_then(|icon| {
+            icon.downcast::<gtk4::gio::ThemedIcon>()
+                .ok()
+                .map(|icon| gtk4::IconTheme::for_display(&image.display()).has_gicon(&icon))
+        }),
+        gtk4::ImageType::Paintable => None,
+        _ => None,
     }
 }
 
@@ -268,7 +273,34 @@ fn json_str(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::icon_loaded_json;
+    use super::{icon_loaded, icon_loaded_json};
+
+    #[test]
+    fn empty_paintable_is_reported_as_unmeasured() {
+        gtk4::init().expect("GTK display is available");
+        let paintable = gtk4::gdk::Paintable::new_empty(16, 16);
+        let image = gtk4::Image::from_paintable(Some(&paintable));
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "null");
+    }
+
+    #[test]
+    fn file_gicon_is_reported_as_unmeasured() {
+        gtk4::init().expect("GTK display is available");
+        let icon = gtk4::gio::FileIcon::new(&gtk4::gio::File::for_path("/tmp/icon.png"));
+        let image = gtk4::Image::from_gicon(&icon);
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "null");
+    }
+
+    #[test]
+    fn icon_loaded_reports_missing_gicon_as_unloaded() {
+        gtk4::init().expect("GTK display is available");
+        let icon = gtk4::gio::ThemedIcon::new("tessera-test-icon-that-does-not-exist");
+        let image = gtk4::Image::from_gicon(&icon);
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
+    }
 
     #[test]
     fn icon_loaded_serializes_without_a_display() {
