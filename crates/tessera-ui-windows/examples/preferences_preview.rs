@@ -610,12 +610,12 @@ pub(crate) mod imp {
                 )) as Rc<dyn WindowPicker>
             });
         adapter.configure_preferences(
-        model,
-        Rc::new(move || taken.clone()),
-        Rc::new(move || OpenWindows::Listed(sample_windows(&preview_lang))),
-        click_picker,
-        Rc::new(|_| Ok(())),
-    );
+            model,
+            Rc::new(move || taken.clone()),
+            Rc::new(move || OpenWindows::Listed(sample_windows(&preview_lang))),
+            click_picker,
+            Rc::new(|_| Ok(())),
+        );
         adapter.activate_action(&preferences_page_action(page));
         // The regras-editor states press the page's own controls once the window is up, as the
         // Qt preview's probe branch does; any other state with steps needs its Windows driver.
