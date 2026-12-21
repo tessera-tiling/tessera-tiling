@@ -9,8 +9,7 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{
-    CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*, };
+use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -453,6 +452,7 @@ mod drop_shadow_format {
         );
     }
 }
+
 #[cfg(test)]
 mod xfce_theme_tokens {
     use super::xfce_rules;
