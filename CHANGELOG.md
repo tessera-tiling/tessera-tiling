@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.0.0-alpha.2](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.1...1.0.0-alpha.2) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* **app:** report the observed MCP listener state on every platform ([24460d0](https://github.com/tessera-tiling/tessera-tiling/commit/24460d0ab6a94a33ce0eff11fbbf62bc3645e24f))
+* **ci:** check Rust formatting per package on Windows ([344ee8b](https://github.com/tessera-tiling/tessera-tiling/commit/344ee8bdedcd3a07c205c8864d81b8fa488c61f0))
+* **gtk:** give health cards the core's glyph gap and banner padding ([d0c65ad](https://github.com/tessera-tiling/tessera-tiling/commit/d0c65ad47f140028aa6e70fc0f4476ac303725d8))
+* **gtk:** lay out grid columns by the core's track rule ([907c604](https://github.com/tessera-tiling/tessera-tiling/commit/907c604e5797259ab94fd2fc8298e3fb2bd199df))
+* **i18n:** describe the layout HUD control as the prototype does ([ad16730](https://github.com/tessera-tiling/tessera-tiling/commit/ad16730fa36f7a9b0dc84ea0aac905dcabd4f2ee))
+* **i18n:** label the diagnostics Shortcuts action as the prototype does ([6cd7001](https://github.com/tessera-tiling/tessera-tiling/commit/6cd7001a89189fa54da3eac754291e3fc4e08810))
+* **i18n:** match the Layouts page description to the prototype ([8ba018b](https://github.com/tessera-tiling/tessera-tiling/commit/8ba018b1064fe525e3fc3d7ddf3336fc07a79a11))
+* **i18n:** match the Mouse page description to the prototype ([bfb0228](https://github.com/tessera-tiling/tessera-tiling/commit/bfb0228d3b18689cb520a74f90e5e1b1af8b78f8))
+* **i18n:** match the Rules and Shortcuts subtitles to the prototype ([344045f](https://github.com/tessera-tiling/tessera-tiling/commit/344045fae0c80d656a251b0ef0c7b415d7bffdb9))
+* **i18n:** match the shared-monitor layout hint to the prototype ([97ed00f](https://github.com/tessera-tiling/tessera-tiling/commit/97ed00f4824882f29e8e5f4425fb519d5f710e4b))
+* **i18n:** match the uniform window margin hint to the prototype ([5831e47](https://github.com/tessera-tiling/tessera-tiling/commit/5831e471d7bdb03affd5923c1320024e7d95ee06))
+* **i18n:** point the small-window rule at both minimum sizes ([bacfa82](https://github.com/tessera-tiling/tessera-tiling/commit/bacfa8217b2cdc39b8ff886b0746b5f58ea320ef))
+* **i18n:** word the Rules exceptions preview as the prototype does ([a578341](https://github.com/tessera-tiling/tessera-tiling/commit/a5783416c67e5ded977b077053618c97587dc4bd))
+* **macos:** hide the HUD panel when its surface is dropped ([18ee603](https://github.com/tessera-tiling/tessera-tiling/commit/18ee6036779cc72f25f486ba62d8e51313e15f46))
+* **qt:** draw the JS Studio row in the Custom layouts card ([281326d](https://github.com/tessera-tiling/tessera-tiling/commit/281326d425bfcbb8d1074ad5ad13766eb818342c))
+* **test:** opt live-session regressions out of hermetic runs ([a770afc](https://github.com/tessera-tiling/tessera-tiling/commit/a770afcc06978086d25efb4346790091b4fec4ab))
+* **ui-adwaita:** measure the last line of a wrapped label in the Adwaita probe inventory ([00a9054](https://github.com/tessera-tiling/tessera-tiling/commit/00a9054be4143bb343b845bfcf70eb7e3a0c0112))
+* **ui-adwaita:** measure the shortcut row title in the probe inventory ([606bbbb](https://github.com/tessera-tiling/tessera-tiling/commit/606bbbb79768cdf81e695833f1b66a430975e721))
+* **ui-gtk-toolkit:** describe the layouts limit boxes by their unit on GTK and libadwaita ([f7266e5](https://github.com/tessera-tiling/tessera-tiling/commit/f7266e5bb0f1705cc9d53029c5e1856f82f4c123))
+* **ui-gtk-toolkit:** read the inline run from the resolved child hint ([f37b488](https://github.com/tessera-tiling/tessera-tiling/commit/f37b48895ac368598ff8ba5be4ffbb20ecd6156d))
+* **ui-linux-test-support:** raise the window before a page is read ([f4174d7](https://github.com/tessera-tiling/tessera-tiling/commit/f4174d7b64498a94b698580d8eb0d74d0b416e88))
+* **ui-qt:** create shortcut keycaps only once the row holds the core's keycap values ([989066b](https://github.com/tessera-tiling/tessera-tiling/commit/989066ba490fbd7f072e94e386a0f582cfc4bb3e))
+* **ui-windows:** wait for the banner button's accent fill before reading it ([f5befad](https://github.com/tessera-tiling/tessera-tiling/commit/f5befad57dea2274445854912037e1a3df59f911))
+* **ui:** declare the reorder hint keycap an inline run of its sentence ([aded94a](https://github.com/tessera-tiling/tessera-tiling/commit/aded94a61a10f3ae741ecbd762952347d0330dcd))
+* **ui:** keep the box width of a row's number box in a column ([77c8d59](https://github.com/tessera-tiling/tessera-tiling/commit/77c8d593895bce367273cadc276818f3448fbfaa))
+* **ui:** name the desktop in the GTK and Adwaita preview panels row ([2c1edd7](https://github.com/tessera-tiling/tessera-tiling/commit/2c1edd7bd52d1c48b9bfb24d545dfad33cca7ec3))
+* **ui:** name the focused monitor with its connector in the Layouts badge ([8a3c2b9](https://github.com/tessera-tiling/tessera-tiling/commit/8a3c2b9b60ae0ac3d6317fc9b803e93760fd928f))
+* **windows:** name tray flyout items by their label alone ([acde9c9](https://github.com/tessera-tiling/tessera-tiling/commit/acde9c99abf3412062f10dede4164e9e5b5f7050))
+
+### ♻️ Refactoring
+
+* **ui-test-support:** move the list and row invariants into their own module ([7b29ca5](https://github.com/tessera-tiling/tessera-tiling/commit/7b29ca5127914b9ec27b6896f3983d0b2d1df6f4))
+
+### 📝 Documentation
+
+* **ui-test-support:** list the layout invariant modules in the conformance charter ([47cc28a](https://github.com/tessera-tiling/tessera-tiling/commit/47cc28af60e79ae04fd8d6fceb124bf2dcd5435b))
+
 ## 1.0.0-alpha.1 (2026-12-19)
 
 ### ✨ Features
