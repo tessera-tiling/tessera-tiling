@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The small-windows and other-windows sections of the Rules page.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The small-window rule: a row that says what it does, with the size, its unit and the switch
@@ -11,6 +12,7 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
     let (low, high) = NumericField::SmallWindowThreshold.bounds();
     let help = id.child("description");
     TreeNode::new(id.clone(), NodeKind::ListRow)
+        .with_layout(LINE_ROW)
         .with_text(TextRef::new(
             tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
         ))

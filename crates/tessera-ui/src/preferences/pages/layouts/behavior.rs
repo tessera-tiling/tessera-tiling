@@ -159,6 +159,7 @@ pub(super) fn number_fields(node: &mut TreeNode) {
                 control.accessible_name = None;
                 control.description = unit.clone();
                 node.layout.wrap = false;
+                node.layout.compact = Compact::Keep;
             }
         }
     }

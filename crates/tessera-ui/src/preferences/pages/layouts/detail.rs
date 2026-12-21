@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The detail of the layout chosen in the gallery: its options, split and monitors.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The card of the layout shown, as the `.detail`: its preview with the stepper of
@@ -231,7 +232,7 @@ pub(super) fn switch_row(
         .with_text(title.clone())
         .with_layout(LayoutSpec {
             divider: true,
-            ..LayoutSpec::of(NodeKind::ListRow)
+            ..LINE_ROW
         })
         .with_child(
             TreeNode::new(row.child("description"), NodeKind::Note)

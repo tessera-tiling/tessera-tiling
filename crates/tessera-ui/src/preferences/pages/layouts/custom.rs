@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The custom layout card: the folder it reads, the sample it offers and the command that checks it.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The key, under the head of the card shown, of the button that puts its layout in use.
@@ -119,7 +120,7 @@ pub(super) fn custom(
                 .with_look(Look::FormRow)
                 .with_layout(LayoutSpec {
                     divider: true,
-                    ..LayoutSpec::of(NodeKind::ListRow)
+                    ..LINE_ROW
                 })
                 .with_text(requires_pro())
                 .with_child(
@@ -157,7 +158,7 @@ pub(super) fn custom(
                 .with_look(Look::FormRow)
                 .with_layout(LayoutSpec {
                     divider: true,
-                    ..LayoutSpec::of(NodeKind::ListRow)
+                    ..LINE_ROW
                 })
                 .with_text(TextRef::verbatim(&script.name))
                 .with_enabled(!locked)
@@ -244,6 +245,7 @@ pub(super) fn custom(
         .with_child(
             TreeNode::new(row, NodeKind::ListRow)
                 .with_look(Look::FormRow)
+                .with_layout(LINE_ROW)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_LABEL))
                 // `.copy>p { max-width: 64ch }`, as the line of every row of settings.
                 .with_child(
