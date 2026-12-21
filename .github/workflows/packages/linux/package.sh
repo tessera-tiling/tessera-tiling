@@ -142,9 +142,12 @@ rpm)
     tree_files | LC_ALL=C tar -C "$root" --null -T - -cf - --transform "s,^,tessera-$native/," \
         --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=go-w |
         gzip -n >"$sources/tessera-$native.tar.gz"
-    # [profile.release] strips the binaries, so the debugsource list is empty and rpm 4.20 fails on
-    # it ("Empty %files file debugsourcefiles.list", seen on x86_64 Fedora 43): no debugsource package.
-    rpmbuild -bb --nodeps --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
+    # The layout worker ships only with pro/packaging.env staged; an empty -f list
+    # fails rpmbuild, so the spec gates it behind the `worker` bcond (same known-empty
+    # precedent as _debugsource_packages above).
+    worker_flag=--without-worker
+    if [ -f pro/packaging.env ]; then worker_flag=--with-worker; fi
+    rpmbuild -bb --nodeps "$worker_flag" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     find "$work/rpmbuild/RPMS" -name '*.rpm' -exec cp {} "$out_dir" \;
