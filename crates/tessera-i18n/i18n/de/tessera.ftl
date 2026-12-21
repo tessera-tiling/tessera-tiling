@@ -1240,6 +1240,7 @@ ui-rules-badge-float = Schweben
 ui-rules-dialog-new = Neue Regel
 ui-rules-dialog-pick = Geöffnetes Fenster wählen…
 ui-rules-edit = Regel bearbeiten
+ui-rules-verdict-edit = Bearbeiten
 ui-rules-edit-title = Titeltext
 ui-rules-edit-for = Regel für { $app } bearbeiten
 ui-rules-remove-for = Regel für { $app } entfernen

@@ -105,6 +105,33 @@ fn the_xfce_bar_titles_the_page_and_the_application_whole() {
 }
 
 #[test]
+fn a_height_cut_by_the_work_area_comes_back_when_the_area_grows() {
+    let mut held = Held::at_width(1120);
+    assert_eq!(held.follow_height(780, 0, 1000), 780);
+    assert_eq!(held.follow_height(700, 0, 700), 700, "GTK cut the default");
+    assert_eq!(held.follow_height(700, 0, 740), 740, "part of the way");
+    assert_eq!(held.follow_height(740, 0, 1000), 780, "the asked height");
+}
+
+#[test]
+fn a_height_the_reader_chose_is_the_new_ask() {
+    let mut held = Held::at_width(1120);
+    held.follow_height(780, 0, 700);
+    held.follow_height(700, 0, 700);
+    assert_eq!(held.follow_height(600, 0, 700), 600, "dragged while cut");
+    assert_eq!(held.follow_height(600, 0, 1000), 600);
+}
+
+#[test]
+fn the_height_carries_the_chrome_that_settles_later() {
+    let mut held = Held::at_width(1120);
+    assert_eq!(held.follow_height(780, 0, i32::MAX), 780);
+    assert_eq!(held.follow_height(780, 20, 1000), 800);
+    assert_eq!(held.follow_height(700, 20, 700), 700, "GTK cut the default");
+    assert_eq!(held.follow_height(700, 20, 1000), 800);
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_narrower_monitor_does_not_erase_the_asked_width() {
     use crate::preferences::test_support::display_available;
@@ -121,10 +148,10 @@ fn a_narrower_monitor_does_not_erase_the_asked_width() {
         let window = gtk4::ApplicationWindow::new(&app);
         window.set_child(Some(&gtk4::Label::new(Some("content"))));
         window.present();
-        let held = Cell::new((100_000, 0));
+        let held = Cell::new(Held::at_width(100_000));
         apply_held_width(&window, &held);
         assert_eq!(
-            held.get().0,
+            held.get().width,
             100_000,
             "a monitor narrower than the asked width must not erase the ask"
         );

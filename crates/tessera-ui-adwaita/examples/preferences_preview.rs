@@ -352,12 +352,7 @@ pub(crate) mod imp {
         if is_sheet {
             driver::settle_rounds(10, std::time::Duration::from_millis(50));
         }
-        let in_window_sheet = is_sheet
-            && find_widget(window.upcast_ref(), &|w| {
-                w.widget_name() == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
-                    && w.is_mapped()
-            })
-            .is_some();
+        let in_window_sheet = is_sheet && driver::has_mapped_sheet_layer(window.upcast_ref());
         let shown: gtk4::Window = if is_sheet && !in_window_sheet {
             driver::open_sheet(window.upcast_ref())
                 .or_else(|| {
@@ -409,6 +404,9 @@ pub(crate) mod imp {
             }
         }
         render_png(&shown, shot_width, shot_height, &out);
+        if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            driver::prepare_interaction(shown.upcast_ref(), &localizer, interaction);
+        }
         if let Some(path) = cfg.measure() {
             super::preferences_measure::dump(shown.upcast_ref(), &path);
             // The dump writer lives in the GTK toolkit crate, which this change may not edit, so
@@ -574,7 +572,7 @@ pub(crate) mod imp {
         model.floating.add_application("org.gimp.GIMP");
         let _ = model
             .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+            .set_rule_titles(1, vec![tr(lang, "^Caixa de ferramentas")]);
         model.shortcuts.registration = tessera_ui::ShortcutRegistration::Registered;
         // The window-manager adapter hides decorations, so the page offers the title bars.
         model.general.decorations_support =
@@ -621,6 +619,7 @@ pub(crate) mod imp {
             (true, "Calculadora") => "Calculator",
             (true, "Arquivos") => "Files",
             (true, "Caixa de entrada") => "Inbox",
+            (true, "^Caixa de ferramentas") => "^Toolbox",
             _ => pt,
         }
         .to_owned()
@@ -629,7 +628,7 @@ pub(crate) mod imp {
     fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
-                identity: Default::default(),
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
                 app_name: Some(tr(lang, name)),
                 size: None,
                 app: app.to_owned(),
@@ -921,6 +920,7 @@ pub(crate) mod imp {
 /// `i`: `Some` for an image, `None` for anything else. The dump writer emits one JSON object per
 /// line in that same order and nothing else; a dump of any other shape is refused rather than
 /// mislabelled.
+#[cfg(any(target_os = "linux", test))]
 fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
     let entries: Vec<&str> = dump
         .lines()
@@ -953,6 +953,7 @@ fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
 
 /// The paint one dump entry still lacks, as the JSON arrays the dump already reports. `None` where
 /// the dump writer reported one.
+#[cfg(any(target_os = "linux", test))]
 struct Paint {
     surface: Option<String>,
     foreground: Option<String>,
@@ -962,6 +963,7 @@ struct Paint {
 /// `paints[i]` describes the widget at dump index `i`. The dump writer emits one JSON object per
 /// line in that same order and nothing else; a dump of any other shape is refused rather than
 /// mislabelled. A field the writer already reports is never overwritten.
+#[cfg(any(target_os = "linux", test))]
 fn fill_paint(dump: &str, paints: &[Paint]) -> String {
     let entries: Vec<&str> = dump
         .lines()
@@ -998,12 +1000,14 @@ fn fill_paint(dump: &str, paints: &[Paint]) -> String {
 
 /// Whether a widget draws anything the dump may sample. A widget that is not mapped or has no
 /// area paints no pixel of its own, so reporting a colour for it would claim a paint it never made.
+#[cfg(any(target_os = "linux", test))]
 fn is_painted(mapped: bool, width: i32, height: i32) -> bool {
     mapped && width > 0 && height > 0
 }
 
 /// The rendered colour at window point (`x`, `y`) as a JSON RGBA array, or `None` outside the
 /// snapshot. The texture is BGRA and the dump reports RGBA.
+#[cfg(target_os = "linux")]
 fn rendered_rgba(
     pixels: &[u8],
     width: usize,

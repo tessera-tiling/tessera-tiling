@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Page states a test sets up itself, in pt-BR: the toast of a window move with and without a
-//! failure, the "each side" strip of the spacing page, the layouts page with two monitors and
+//! failure, the line above the sidebar's last row, the "each side" strip of the spacing page, the layouts page with two monitors and
 //! the padding of the rows in its organization card.
 
 use std::rc::Rc;
@@ -385,6 +385,16 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
     let left_column: Vec<_> = (0..8)
         .map(|step| pixel(edge_left, edge_top + step))
         .collect();
+    let theme = if near(side, fills[1], 2) {
+        "dark"
+    } else {
+        "light"
+    };
+    eprintln!(
+        "{what}: toast corner raw: {theme} theme, {} px per 100 dip, corner {corner:?} at \
+         ({edge_left}, {edge_top}), fills {fills:?}, top row {top_row:?}, left column {left_column:?}",
+        px(window, 100)
+    );
     assert!(
         !filled(edge_left, edge_top),
         "{what}: the toast's corner {corner:?} at ({edge_left}, {edge_top}) is square, in its \
@@ -515,6 +525,95 @@ fn the_each_side_strip_sits_over_its_fields() {
     assert!(
         dip(window, (strip_rect.left - top.left).abs()) <= 4.0,
         "the strip {strip_rect:?} does not start where its field {top:?} does"
+    );
+}
+
+/// The line above "About and diagnostics" keeps the core's distance to that row, its thickness
+/// and its inset, in the translucent line colour.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
+    let localizer = Localizer::with_locale("pt-BR");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Application);
+    let about = SectionId::About.title(&localizer);
+    let row = seek(window, &about, Some(LIST_ITEM)).expect("the About row shows");
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let line = drawn.sidebar_separator;
+    let above = RECT {
+        top: row.top - px(window, line.gap_above),
+        bottom: row.top,
+        ..row
+    };
+    // The pane's backdrop is not one flat colour: each pixel is compared with the top of its column.
+    let mut painted = Vec::new();
+    let shot = wait_until(TIMEOUT, || {
+        let shot = grab(above);
+        painted = (0..shot.len())
+            .filter(|&y| !near(shot[y][shot[y].len() / 2], shot[0][shot[y].len() / 2], 8))
+            .collect();
+        (!painted.is_empty()).then_some(shot)
+    })
+    .unwrap_or_else(|| panic!("no line is painted in {above:?}, above {row:?}"));
+    let inked: Vec<usize> = (0..shot[0].len())
+        .filter(|&x| !near(shot[painted[0]][x], shot[0][x], 8))
+        .collect();
+    let (paper, ink) = (
+        shot[0][shot[0].len() / 2],
+        shot[painted[0]][shot[0].len() / 2],
+    );
+    eprintln!(
+        "sidebar line raw: row {row:?}, band {above:?}, painted rows {painted:?}, columns {:?} to {:?}, paper {paper:?}, ink {ink:?}",
+        inked.first(),
+        inked.last()
+    );
+    let close = |found: usize, wanted: u32| {
+        (i32::try_from(found).unwrap_or(i32::MAX) - px(window, wanted)).abs() <= 1
+    };
+    assert_eq!(
+        painted.len(),
+        usize::try_from(px(window, line.thickness)).unwrap_or(0),
+        "the thickness of the line, painted at {painted:?}"
+    );
+    assert!(
+        close(
+            shot.len() - 1 - painted[painted.len() - 1],
+            line.gap_below - Win32Translation::NAV_ROW_MARGIN_BLOCK
+        ),
+        "the space under the line, painted at {painted:?} of {}",
+        shot.len()
+    );
+    let inset = Win32Translation::NAV_ROW_MARGIN_INLINE + drawn.sidebar_item.padding.inline;
+    assert!(
+        close(inked[0], inset) && close(shot[0].len() - 1 - inked[inked.len() - 1], inset),
+        "the line runs from {} to {} of {}, not {inset} px in from each end",
+        inked[0],
+        inked[inked.len() - 1],
+        shot[0].len()
+    );
+    assert!(
+        [false, true].into_iter().any(|dark| {
+            let (alpha, line) = Win32Translation::line(dark);
+            let over = |under: u8, ink: u8| {
+                let (under, ink, alpha) = (u32::from(under), u32::from(ink), u32::from(alpha));
+                ((under * (255 - alpha) + ink * alpha + 127) / 255) as u8
+            };
+            let line = bgr(line);
+            near(
+                ink,
+                (
+                    over(paper.0, line.0),
+                    over(paper.1, line.1),
+                    over(paper.2, line.2),
+                ),
+                3,
+            )
+        }),
+        "the line {ink:?} is not the core line over {paper:?}"
     );
 }
 

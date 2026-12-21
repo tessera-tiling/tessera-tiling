@@ -382,11 +382,13 @@ pub(crate) mod imp {
         tessera_ui::preferences::preview_monitors(&mut prefs);
         tessera_ui::preferences::capture::reference(&mut prefs);
         reference(&mut prefs);
-        // A state of the shared capture table that drives no control: its facts and its page.
+        // Reuse the shared fixtures for static states and native moves.
         let shared = std::env::var("TESSERA_PREVIEW_STATE")
             .ok()
             .and_then(|name| tessera_ui::preferences::capture::find(&name))
-            .filter(|state| state.steps.is_empty());
+            .filter(|state| {
+                state.steps.is_empty() || state.name == "areas-janela-movida-com-desfazer"
+            });
         if let Some(state) = shared {
             (state.prepare)(&mut prefs);
         }
@@ -503,8 +505,12 @@ pub(crate) mod imp {
         });
         let write_fails =
             std::env::var("TESSERA_PREVIEW_STATE").is_ok_and(|s| s == "aparencia-falha-ao-salvar");
-        let pick_window = std::env::var("TESSERA_PREVIEW_STATE")
-            .is_ok_and(|s| s == "regras-editor-escolher-janela-com-clique");
+        let pick_window = std::env::var("TESSERA_PREVIEW_STATE").is_ok_and(|state| {
+            matches!(
+                state.as_str(),
+                "regras-editor-regra-nova" | "regras-editor-escolher-janela-com-clique"
+            )
+        });
         if write_fails {
             // The page offers the four edges once they differ; the failing edit is on one of them.
             prefs.general.screen_padding.top += 4;
@@ -637,6 +643,13 @@ pub(crate) mod imp {
                                 ArrangementChoice::IndependentPerOutput,
                             ),
                         ),
+                    );
+                }
+                "areas-janela-movida-com-desfazer" => {
+                    assert_eq!(target, SectionId::Session, "{which} is an Areas state");
+                    assert!(
+                        retry(|| root.emit_int("areas-move-1", "activated", 0)),
+                        "the first fixture window moves to its first offered destination"
                     );
                 }
                 "regras-removida-com-desfazer" => {

@@ -1229,6 +1229,7 @@ ui-rules-badge-float = 플로팅
 ui-rules-dialog-new = 새 규칙
 ui-rules-dialog-pick = 열린 창 선택…
 ui-rules-edit = 규칙 편집
+ui-rules-verdict-edit = 편집
 ui-rules-edit-title = 제목 텍스트
 ui-rules-edit-for = { $app } 규칙 편집
 ui-rules-remove-for = { $app } 규칙 삭제

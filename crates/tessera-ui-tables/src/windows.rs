@@ -89,10 +89,29 @@ impl Win32Translation {
     /// Reads as the row's ink at 9 % over the card's fill.
     pub const CARD_LINE_PERCENT: u32 = 9;
 
+    /// What a WinUI `NavigationViewItem` keeps around the row it paints
+    /// (`NavigationViewItemButtonMargin`, `4,2`), and what the `NavigationView` template keeps
+    /// under its pane footer.
+    pub const NAV_ROW_MARGIN_INLINE: u32 = 4;
+    pub const NAV_ROW_MARGIN_BLOCK: u32 = 2;
+    pub const PANE_FOOTER_GAP: u32 = 4;
+
     /// The fallback face of the Fluent type ramp, present on every Windows.
     pub const FALLBACK_FACE: &str = "Segoe UI";
     /// The face of the Fluent type ramp on Windows 11, absent on Windows 10.
     pub const VARIABLE_FACE: &str = "Segoe UI Variable Text";
+
+    /// The `--line` of the prototype for a brush that takes alpha: its opacity and its ink,
+    /// `0x00BBGGRR`.
+    #[must_use]
+    pub const fn line(dark: bool) -> (u8, u32) {
+        let ink = if dark {
+            Self::INK_DARK
+        } else {
+            Self::INK_LIGHT
+        };
+        (((Self::CARD_LINE_PERCENT * 255 + 50) / 100) as u8, ink)
+    }
 
     /// A colour of `tessera-ui` as the `0x00BBGGRR` value GDI takes.
     #[must_use]

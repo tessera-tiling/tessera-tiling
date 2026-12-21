@@ -337,6 +337,15 @@ mod prefs_rules_window_pick;
 mod prefs_single_window;
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code, unused_imports, clippy::items_after_test_module)]
+#[path = "../examples/preferences_preview/dump.rs"]
+mod dump;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preview_dump.rs"]
+mod preview_dump;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/preview_plan.rs"]
 mod preview_plan;
 
@@ -391,6 +400,10 @@ mod sidebar_selection_fits;
 #[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_nav_badge.rs"]
 mod sidebar_nav_badge;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_separator_width.rs"]
+mod sidebar_separator_width;
 
 #[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_single_line.rs"]
@@ -554,6 +567,7 @@ fn main() -> std::process::ExitCode {
             ("prefs_rules_window_pick", prefs_rules_window_pick::run),
             ("prefs_single_window", prefs_single_window::run),
             ("preview_accent", preview_accent::run),
+            ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
@@ -567,6 +581,7 @@ fn main() -> std::process::ExitCode {
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
             ("sidebar_selected_line", sidebar_selected_line::run),
             ("sidebar_selection_fits", sidebar_selection_fits::run),
+            ("sidebar_separator_width", sidebar_separator_width::run),
             ("sidebar_single_line", sidebar_single_line::run),
             ("spacing_rects", spacing_rects::run),
             ("spacing_units_fit", spacing_units_fit::run),

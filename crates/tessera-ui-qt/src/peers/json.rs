@@ -9,7 +9,8 @@ use tessera_ui::preview::{
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
-    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TreeNode,
+    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TagTone,
+    TreeNode,
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
@@ -102,6 +103,9 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "boxed": node.look == Look::Boxed,
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
+        // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
+        // measures; null for any other look, so an error keeps its muted label.
+        "tag": tag_json(&record.drawn, node.look),
         // Whether the core draws this node as the call to action of its surface: QML
         // highlights the control instead of deciding the emphasis itself.
         "prominent": node.prominent,
@@ -383,6 +387,25 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "light": palette_json(&drawn.light.preview),
             "dark": palette_json(&drawn.dark.preview),
         },
+    })
+}
+
+/// The pill of a fact the core draws as a tag (`.tag`) of `look`: its shape and text from the
+/// core's drawn values; null for any other look. The Layouts custom-script rows are the only
+/// QML readers, so only a valid custom-script status draws a pill; an error status keeps the
+/// muted label the row already draws.
+pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
+    if !matches!(look, Look::Tag(TagTone::Brand)) {
+        return serde_json::Value::Null;
+    }
+    let tag = drawn.areas.tag;
+    serde_json::json!({
+        "radius": tag.radius,
+        "paddingBlock": tag.padding_block,
+        "paddingInline": tag.padding_inline,
+        "borderWidth": tag.border_width,
+        "textPercent": tag.text_percent,
+        "weight": tag.text_weight.css(),
     })
 }
 
