@@ -11,10 +11,13 @@
 #include <QtCore/QTimer>
 #include <QtGui/QAccessible>
 #include <QtGui/QClipboard>
+#include <QtGui/QColor>
+#include <QtGui/QFont>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -404,6 +407,72 @@ static QString icon_name(QQuickItem *item) {
     const int index = gadget ? gadget->indexOfProperty("name") : -1;
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();
 }
+// The rendered size of the font of `item`, in px (empty when it names none). A point size
+// becomes px through the dots per inch of the screen showing it (96 when there is none),
+// the same rule the GTK measure uses; a pixel size is already px.
+static QByteArray font_px(QQuickItem *item) {
+    const QVariant styled = item->property("font");
+    if (!styled.isValid() || !styled.canConvert<QFont>()) {
+        return QByteArray();
+    }
+    const QFont font = qvariant_cast<QFont>(styled);
+    if (font.pixelSize() > 0) {
+        return QByteArray::number(font.pixelSize());
+    }
+    const qreal points = font.pointSizeF();
+    if (!(points > 0)) {
+        return QByteArray();
+    }
+    qreal dpi = 96.0;
+    if (QWindow *window = item->window()) {
+        if (QScreen *screen = window->screen()) {
+            dpi = screen->logicalDotsPerInch();
+        }
+    }
+    if (!(dpi > 0)) {
+        dpi = 96.0;
+    }
+    return QByteArray::number(points * dpi / 72.0);
+}
+// A `color` as `r,g,b,a` in 0-255, the shape the parity adapter splits on commas.
+static QByteArray color_rgba(const QColor &color) {
+    return QByteArray::number(color.red()) + ',' + QByteArray::number(color.green()) + ',' +
+           QByteArray::number(color.blue()) + ',' + QByteArray::number(color.alpha());
+}
+// The text color of `item` (empty for a fill or a colorless item): the `color` of
+// anything but a rectangle, which carries its fill there.
+static QByteArray foreground_rgba(QQuickItem *item) {
+    if (item->inherits("QQuickRectangle")) {
+        return QByteArray();
+    }
+    const QVariant styled = item->property("color");
+    if (!styled.isValid() || !styled.canConvert<QColor>()) {
+        return QByteArray();
+    }
+    return color_rgba(qvariant_cast<QColor>(styled));
+}
+// The fill `item` paints (empty when neither it nor its background names one): the
+// `color` of a rectangle, or of the `background` item a control paints through (a QQC2
+// button carries no color of its own; its background rectangle does, and the gate
+// matches the button row, never that rectangle on its own).
+static QByteArray fill_rgba(QQuickItem *item) {
+    const auto color_of = [](QQuickItem *at) {
+        const QVariant styled = at->property("color");
+        if (!styled.isValid() || !styled.canConvert<QColor>()) {
+            return QByteArray();
+        }
+        return color_rgba(qvariant_cast<QColor>(styled));
+    };
+    if (item->inherits("QQuickRectangle")) {
+        return color_of(item);
+    }
+    if (QQuickItem *behind =
+            qobject_cast<QQuickItem *>(item->property("background").value<QObject *>())) {
+        return color_of(behind);
+    }
+    return QByteArray();
+}
+
 
 static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArrayList &lines) {
     if (!item || !item->isVisible()) {
@@ -419,7 +488,8 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + clean(icon_name(item)) + '\t' +
-                 (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray());
+                 (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
+                 font_px(item) + '\t' + foreground_rgba(item) + '\t' + fill_rgba(item);
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
