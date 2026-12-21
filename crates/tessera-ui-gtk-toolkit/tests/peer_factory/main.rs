@@ -14,6 +14,7 @@ mod test_env;
 
 mod app_glyph;
 mod box_only_number;
+mod button_one_line;
 mod overlays;
 mod own_app_icon;
 mod owner_hide;
