@@ -15,8 +15,6 @@ use tessera_ui::preferences::pages::nav::{list_id, selector_id};
 use tessera_ui::preferences::pages::shell::section_badges;
 use tessera_ui::preferences::pages::shell::{NavBadge, ShellOptions, shell_with};
 use tessera_ui::preferences::pages::shell_state::ShellState;
-#[cfg(target_os = "macos")]
-use tessera_ui::toolkit::component::Look;
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Symbol, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
