@@ -20,6 +20,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::tray::{tray_items, tray_menu};
+use tessera_ui::tray::{TrayError, TrayFailure};
 use tessera_ui::{TrayHost, TrayMenuModel, TrayShortcut};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -74,17 +75,21 @@ fn a_tray_right_click_opens_the_popup_menu_and_escape_closes_it() {
     assert!(!checked.is_empty(), "one layout choice is checked");
     let actions = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&actions);
-    let _tray = adapter
-        .create_tray(
-            tray_model.icon(),
-            &tree,
-            Arc::new(Localizer::with_locale("en")),
-            Arc::new(move |_| {
-                counted.fetch_add(1, Ordering::SeqCst);
-            }),
-            DrawnValues::DEFAULT,
-        )
-        .expect("the tray icon is created");
+    let _tray = match adapter.create_tray(
+        tray_model.icon(),
+        &tree,
+        Arc::new(Localizer::with_locale("en")),
+        Arc::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+        }),
+        DrawnValues::DEFAULT,
+    ) {
+        Err(TrayError::ServiceUnavailable(TrayFailure::Host(_))) => {
+            eprintln!("SKIP tray_popup_menu: the WinUI shell cannot run in this session");
+            return;
+        }
+        result => result.expect("the tray icon is created"),
+    };
     let host = wait_until(APPEAR, tray_host).expect("the tray host window exists");
 
     assert!(
