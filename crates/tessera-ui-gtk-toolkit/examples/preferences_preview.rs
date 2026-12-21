@@ -293,6 +293,7 @@ pub(crate) mod imp {
         ];
         model.mouse.mouse_swaps_windows = true;
         model.mouse.mouse_resizes_windows = true;
+        let english = lang.starts_with("en");
         model.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
@@ -315,9 +316,17 @@ pub(crate) mod imp {
         ];
         model.floating.add_application("org.xfce.Calculator");
         model.floating.add_application("org.gimp.GIMP");
-        let _ = model
-            .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+        let _ = model.floating.set_rule_titles(
+            1,
+            vec![
+                if english {
+                    "^Toolbox"
+                } else {
+                    "^Caixa de ferramentas"
+                }
+                .to_owned(),
+            ],
+        );
         model.workspace_layout_rows = vec![
             WorkspaceLayoutRow {
                 workspace: 0,

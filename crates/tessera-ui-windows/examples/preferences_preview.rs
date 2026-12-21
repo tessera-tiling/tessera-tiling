@@ -65,7 +65,7 @@ pub(crate) mod imp {
     fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
-                identity: Default::default(),
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
                 app_name: Some(tr(lang, name).to_owned()),
                 size: None,
                 app: app.to_owned(),
@@ -87,7 +87,16 @@ pub(crate) mod imp {
             }
         };
         vec![
-            // The window the tester opens on (the first).
+            // The window the tester opens on (the first): it matches an exception,
+            // so the verdict shows the winning rule and its Edit button.
+            row(
+                "CalculatorApp.exe",
+                "Calculadora",
+                "Calculadora",
+                4,
+                0,
+                true,
+            ),
             row("firefox.exe", "Firefox", "Caixa de entrada", 7, 2, false),
             row(
                 "firefox.exe",
@@ -112,14 +121,6 @@ pub(crate) mod imp {
                 3,
                 0,
                 false,
-            ),
-            row(
-                "CalculatorApp.exe",
-                "Calculadora",
-                "Calculadora",
-                4,
-                0,
-                true,
             ),
             row(
                 "notepad.exe",
@@ -540,9 +541,12 @@ pub(crate) mod imp {
         model.mouse.mouse_resizes_windows = true;
         model.floating.add_application("CalculatorApp.exe");
         model.floating.add_application("gimp.exe");
-        let _ = model
-            .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+        let toolbox = if lang.starts_with("en") {
+            "^Toolbox"
+        } else {
+            "^Caixa de ferramentas"
+        };
+        let _ = model.floating.set_rule_titles(1, vec![toolbox.to_owned()]);
         model.workspace_layout_rows = vec![
             WorkspaceLayoutRow {
                 workspace: 0,

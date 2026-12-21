@@ -574,7 +574,7 @@ pub(crate) mod imp {
         model.floating.add_application("org.gimp.GIMP");
         let _ = model
             .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+            .set_rule_titles(1, vec![tr(lang, "^Caixa de ferramentas")]);
         model.shortcuts.registration = tessera_ui::ShortcutRegistration::Registered;
         // The window-manager adapter hides decorations, so the page offers the title bars.
         model.general.decorations_support =
@@ -621,6 +621,7 @@ pub(crate) mod imp {
             (true, "Calculadora") => "Calculator",
             (true, "Arquivos") => "Files",
             (true, "Caixa de entrada") => "Inbox",
+            (true, "^Caixa de ferramentas") => "^Toolbox",
             _ => pt,
         }
         .to_owned()
@@ -629,7 +630,7 @@ pub(crate) mod imp {
     fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
-                identity: Default::default(),
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
                 app_name: Some(tr(lang, name)),
                 size: None,
                 app: app.to_owned(),
