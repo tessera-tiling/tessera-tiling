@@ -107,6 +107,9 @@ pub(crate) mod imp {
                     } else {
                         tessera_ui::preferences::PlacementState::Tiled
                     },
+                    scratchpad: title == "Calculadora",
+                    sticky: title == "Downloads",
+                    zoomed: title == "Caixa de entrada",
                     ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
                 }),
                 workspace: Some(area),

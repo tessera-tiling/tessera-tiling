@@ -704,6 +704,9 @@ fn sample_windows() -> Vec<OpenWindowRow> {
             } else {
                 tessera_ui::preferences::PlacementState::Tiled
             },
+            scratchpad: title == Some("Calculadora"),
+            sticky: title == Some("Downloads"),
+            zoomed: title == Some("Caixa de entrada"),
             ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), 0)
         }),
         workspace: Some(0),
