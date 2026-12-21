@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use objc2::msg_send;
-use objc2_app_kit::{NSButton, NSTextField, NSView};
+use objc2_app_kit::{NSButton, NSTextField, NSView, NSWindow};
 
 fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     if view.isHidden() {
@@ -49,9 +49,22 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
         walk(&sub, root, depth + 1, out);
     }
 }
-
-pub fn write(root: &NSView, path: &std::path::Path) -> Result<(), String> {
+/// The content dump plus the window's titlebar accessories, in the same
+/// content-origin coordinates (accessories map to positive y 0-40,
+/// overlapping the top header). Appended at depth 1 so existing content rows
+/// keep their depths and parents; read-only, the window keeps its root,
+/// order and sizes.
+pub fn write_window(
+    window: &NSWindow,
+    root: &NSView,
+    path: &std::path::Path,
+) -> Result<(), String> {
     let mut out = String::new();
     walk(root, root, 0, &mut out);
+    for accessory in window.titlebarAccessoryViewControllers() {
+        let view = accessory.view();
+        view.layoutSubtreeIfNeeded();
+        walk(&view, root, 1, &mut out);
+    }
     std::fs::write(path, out).map_err(|e| e.to_string())
 }

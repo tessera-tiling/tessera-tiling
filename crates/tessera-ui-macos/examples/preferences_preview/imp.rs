@@ -607,7 +607,7 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     }
     if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-        crate::dump::write(&content, std::path::Path::new(&path))?;
+        crate::dump::write_window(&window, &content, std::path::Path::new(&path))?;
     }
     window.display();
     let path = std::env::var_os("TESSERA_PREVIEW_WID").ok_or("TESSERA_PREVIEW_WID is not set")?;
