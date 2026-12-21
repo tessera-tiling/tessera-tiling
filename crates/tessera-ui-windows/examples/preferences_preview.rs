@@ -517,7 +517,7 @@ pub(crate) mod imp {
                     .unwrap_or_else(|| panic!("unknown TESSERA_PREVIEW_STATE {name}")),
             ),
         };
-        if let Some(state) = state.filter(|state| state.steps.is_empty()) {
+        if let Some(state) = state {
             (state.prepare)(&mut model);
         }
         let page = state.map_or(page, |state| state.page);
@@ -598,17 +598,15 @@ pub(crate) mod imp {
         adapter.set_sections(sections);
         let taken = model.clone();
         let preview_lang = lang.clone();
-        // The pick-by-click state answers with the first open window, as the Qt preview does.
-        let click_picker = state
-            .is_some_and(|state| state.name == "regras-editor-escolher-janela-com-clique")
-            .then(|| {
-                Rc::new(PreviewPicker(
-                    sample_windows()
-                        .into_iter()
-                        .next()
-                        .expect("a sample window"),
-                )) as Rc<dyn WindowPicker>
-            });
+        // Every state offers the click picker, as the GTK and AppKit previews do: the
+        // new-rule dialog shows its "Click a window" button only then, which the gate
+        // requires for the regras-editor-regra-nova cell.
+        let click_picker = Some(Rc::new(PreviewPicker(
+            sample_windows(&preview_lang)
+                .into_iter()
+                .next()
+                .expect("a sample window"),
+        )) as Rc<dyn WindowPicker>);
         adapter.configure_preferences(
         model,
         Rc::new(move || taken.clone()),
