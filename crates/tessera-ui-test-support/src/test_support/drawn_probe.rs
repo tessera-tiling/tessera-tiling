@@ -8,7 +8,8 @@ use crate::toolkit::drawn::{
     AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
     LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
     RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, SidebarSeparatorValues,
-    ThumbnailValues, TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    ThumbnailValues,
+    TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;

@@ -341,6 +341,35 @@ pub(crate) fn nav_badge(
     stack
 }
 
+/// How the badge at the end of a sidebar row is drawn (`.nav-badge`): filled with the colour of
+/// its level at the share the core declares, no outline, its text in that colour.
+pub(super) fn nav_badge_look(drawn: &DrawnValues, level: Level, role: Text) -> PillLook<'_> {
+    let badge = &drawn.nav_badge;
+    let ink = super::helpers::spec_color(ColorSpec::role(NavBadgeValues::ink(level)));
+    PillLook {
+        values: &badge.pill,
+        fill: Some(super::helpers::spec_color(badge.fill(level))),
+        outline: ink.clone(),
+        ink,
+        role,
+    }
+}
+
+/// The badge at the end of a sidebar row, showing `text`. A decoration: the row's accessible
+/// name carries the count.
+pub(crate) fn nav_badge(
+    mtm: MainThreadMarker,
+    drawn: &DrawnValues,
+    level: Level,
+    text: &str,
+) -> Retained<NSStackView> {
+    let (stack, label) = pill(mtm, &nav_badge_look(drawn, level, Text::Body));
+    label.setStringValue(&NSString::from_str(text));
+    label.setAccessibilityElement(false);
+    stack.setAccessibilityElement(false);
+    stack
+}
+
 /// The ivars of a pill's surface: the radius the core declares.
 struct PillSurfaceIvars {
     radius: Cell<f64>,
