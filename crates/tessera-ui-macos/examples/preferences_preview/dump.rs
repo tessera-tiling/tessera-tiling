@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TESSERA_PREVIEW_DUMP=<file>`: one line per view of the window, for the numeric comparison:
-//! `depth class x y w h hidden radius font size text iconLoaded`, the rectangle in
+//! `depth class x y w h hidden radius font size text iconLoaded foreground fill`, the rectangle in
 //! points from the top-left corner of the content view. `iconLoaded` is `1` an image view
 //! holds an image, `0` it holds none, `-` a view that is not an image view.
 
 use std::fmt::Write as _;
 
 use objc2::msg_send;
-use objc2_app_kit::{NSButton, NSImageView, NSTextField, NSView, NSWindow};
+use objc2_app_kit::{
+    NSBezelStyle, NSButton, NSColor, NSColorSpace, NSImageView, NSTextField, NSView, NSWindow,
+};
 
 fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     if view.isHidden() {
@@ -41,9 +43,25 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
         view.downcast_ref::<NSImageView>()
             .map(|icon| icon.image().is_some()),
     );
+    let button = view.downcast_ref::<NSButton>();
+    let is_bordered = button.is_some_and(NSButton::isBordered);
+    let bezel_style = button.map(|button| button.bezelStyle());
+    let bezel_color = button
+        .filter(|_| bezel_style == Some(NSBezelStyle::Push))
+        .and_then(NSButton::bezelColor);
+    let background_color = view
+        .layer()
+        .and_then(|layer| layer.backgroundColor())
+        .and_then(|color| NSColor::colorWithCGColor(&color));
+    let fill = fill_column(
+        is_bordered,
+        bezel_style,
+        bezel_color.as_deref(),
+        background_color.as_deref(),
+    );
     let _ = writeln!(
         out,
-        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}\t{icon_loaded}",
+        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius:.1}\t{font}\t{}\t{icon_loaded}\t-\t{fill}",
         r.origin.x,
         y,
         r.size.width,
@@ -54,6 +72,36 @@ fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     for sub in view.subviews().iter() {
         walk(&sub, root, depth + 1, out);
     }
+}
+
+fn rgba(color: &NSColor) -> String {
+    let Some(color) = color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) else {
+        return "-".to_owned();
+    };
+    format!(
+        "{:.0},{:.0},{:.0},{:.0}",
+        color.redComponent() * 255.0,
+        color.greenComponent() * 255.0,
+        color.blueComponent() * 255.0,
+        color.alphaComponent() * 255.0
+    )
+}
+
+/// The dump's fill column reports only a bezel color that the button paints.
+pub(super) fn fill_column(
+    is_bordered: bool,
+    bezel_style: Option<NSBezelStyle>,
+    bezel_color: Option<&NSColor>,
+    background_color: Option<&NSColor>,
+) -> String {
+    let painted_bezel = if is_bordered && bezel_style == Some(NSBezelStyle::Push) {
+        bezel_color
+    } else {
+        None
+    };
+    painted_bezel
+        .or(background_color)
+        .map_or_else(|| "-".to_owned(), rgba)
 }
 
 /// The `iconLoaded` column: the numeric comparison parses `1` and `0` only, and `-` marks a
