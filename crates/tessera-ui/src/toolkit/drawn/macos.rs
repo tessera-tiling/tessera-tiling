@@ -59,8 +59,8 @@ impl DrawnValues {
                 page: Some(ColorSpec::role(Color::WindowBackground)),
                 // Dark inset: white at 7% over the sheet #1e1e1e = #2e2e2e; light: white.
                 inset_fill: ColorSpec::role(Color::Inset),
-                // `--field`: white at 7% over the card #292929 = #383838; light: #fcfcfc.
-                field: ColorSpec::role(Color::Field),
+                // `--field`: white at 7% over the card #292929 = #383838.
+                field: ColorSpec::role(Color::Text).alpha(7),
                 ..base.dark
             },
             light: SchemeValues {

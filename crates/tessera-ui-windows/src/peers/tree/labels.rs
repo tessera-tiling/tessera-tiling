@@ -184,7 +184,7 @@ impl Painter<'_, '_> {
     pub(super) fn keycap(&self, node: &TreeNode) -> View {
         let (padding, radius, border) =
             keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
-        let label = TextBlock::new().text(self.text(node));
+        let label = key_label(self.text(node));
         let label = if self.expose_ids {
             label.automation_id(format!("{}#keycap", node.id))
         } else {
@@ -201,6 +201,13 @@ impl Painter<'_, '_> {
             .content(label)
             .into()
     }
+}
+
+/// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
+/// is darker in the light scheme.
+pub(super) fn key_label(key: String) -> TextBlock {
+    let cap = DrawnValues::for_design(Design::Windows).keycap;
+    TextBlock::new().text(key).foreground(role(cap.ink))
 }
 
 /// The padding, corner radius and border of a key cap: the border is thicker at the bottom.

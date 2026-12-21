@@ -258,6 +258,14 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
 }
 
 #[test]
+fn a_key_reads_in_the_ink_the_core_declares() {
+    assert_eq!(
+        super::labels::key_label("Alt".to_owned()),
+        TextBlock::new().text("Alt").foreground(role(Role::Text))
+    );
+}
+
+#[test]
 fn title_bar_layout_mark_follows_system_accent() {
     use tessera_ui::preview::PreviewColor;
     // Synthetic non-teal accents: the mark takes each one and never a brand teal.

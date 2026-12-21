@@ -238,6 +238,20 @@ mod tests {
             assert!((part[3] - 0.08).abs() < 1e-6);
         }
     }
+
+    /// A key cap in the dark is a veil of white over its card, not the text background of the
+    /// system, which is darker than the card.
+    #[test]
+    fn a_key_cap_is_lighter_than_a_dark_card() {
+        // SAFETY: system appearance names.
+        let (dark, light) = unsafe { (NSAppearanceNameDarkAqua, NSAppearanceNameAqua) };
+        let fill = crate::peers::chip::key_fill();
+        let [red, green, blue, alpha] = drawn_in(dark, &fill);
+        assert_eq!([red, green, blue], [1.0; 3]);
+        assert!((alpha - 0.07).abs() < 1e-6, "{alpha}");
+        assert_eq!(drawn_in(light, &fill), [1.0; 4]);
+    }
+
     /// The warning color is the amber the core declares in each scheme, not `systemOrange`.
     #[test]
     fn the_warning_color_is_the_core_amber_in_both_schemes() {

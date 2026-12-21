@@ -246,6 +246,15 @@ impl ChipButton {
     }
 }
 
+/// The fill of a key cap (`--field`), read from the scheme it is drawn in: the text background of
+/// the system is darker than a card in the dark scheme.
+pub(crate) fn key_fill() -> Retained<NSColor> {
+    scheme_color(
+        &DrawnValues::for_design(tessera_ui::Design::MacOs),
+        |scheme| scheme.field,
+    )
+}
+
 /// One key cap: the chip of the node's drawn values around `text`. Its label draws at the
 /// scale the values declare (a share of the body text) on the line the core lays that text
 /// on, and not on the line of the caption font the row carries: the padding makes up the
@@ -258,7 +267,7 @@ pub(super) fn cap(
     let surface = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
     widgets::style_surface(
         &surface,
-        Some(&super::helpers::system_color(chip.fill)),
+        Some(&key_fill()),
         Some((
             f64::from(chip.shape.border_width),
             &NSColor::separatorColor(),
