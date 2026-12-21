@@ -28,8 +28,9 @@ fn scheme_rules(scope: &str, accent: [u8; 3]) -> String {
 {w} .tessera-sidebar .navigation-results button:focus-visible \
 {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
-{w} switch:checked {{ background-color: {a}; }}
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
+{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
+{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
+{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}
 {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image \
 {{ color: {a}; }}
 {w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: alpha({a}, {WASH}); }}
@@ -96,6 +97,10 @@ mod tests {
             css.matches("--accent-bg-color: #336699").count(),
             1,
             "light keeps the pick"
+        );
+        assert!(
+            css.contains("switch:checked { background-color: #336699; background-image: none;"),
+            "the checked switch track is a solid light accent, covering a theme image"
         );
         assert!(
             css.contains(&format!(".{DARK_CLASS} {{ --accent-color")),
