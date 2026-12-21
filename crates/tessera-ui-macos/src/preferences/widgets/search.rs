@@ -255,7 +255,7 @@ pub fn search_box_hinted(
             hint,
             tessera_ui_tables::macos::font_size_percent(cap.text_percent),
         );
-        key.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        key.setTextColor(Some(&crate::peers::system_color(cap.ink)));
         // A decoration: Command-K works from the window's key equivalent, and VoiceOver would
         // read the glyphs as a stray text beside the field.
         key.setAccessibilityElement(false);
@@ -273,7 +273,7 @@ pub fn search_box_hinted(
         let badge = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
         style_surface(
             &badge,
-            None,
+            Some(&crate::peers::key_fill()),
             Some((
                 f64::from(cap.shape.border_width),
                 &NSColor::separatorColor(),

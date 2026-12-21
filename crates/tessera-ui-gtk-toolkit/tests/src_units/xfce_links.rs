@@ -85,6 +85,30 @@ fn the_xfce_primary_button_paints_the_selection_colour_of_the_theme() {
     );
 }
 
+/// The key of the search is muted ink on a filled cap (`.sidebar kbd`).
+#[test]
+fn the_search_key_is_muted_ink_on_a_filled_cap() {
+    let css = stylesheet(&custom_drawn());
+    let shared = css
+        .lines()
+        .find(|line| line.starts_with(".tessera-kbd {"))
+        .expect("the shared rule of the key");
+    assert!(
+        shared.contains("background-color: alpha(@window_fg_color, 0.06);"),
+        "{shared}"
+    );
+    let css = xfce_rules();
+    let light = xfce_rule(&css, ".tessera-kbd");
+    assert!(
+        light.contains("color: alpha(@window_fg_color, 0.8);"),
+        "{light}"
+    );
+    let dark = format!(
+        "window.{WINDOW_CLASS}.{XFCE_CLASS}.tessera-dark .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}"
+    );
+    assert!(css.contains(&dark), "{dark}");
+}
+
 /// On a window that leaves the accent to its provider the selected Layouts row paints the
 /// selection fill, and the accent ring appears only on keyboard focus.
 #[test]

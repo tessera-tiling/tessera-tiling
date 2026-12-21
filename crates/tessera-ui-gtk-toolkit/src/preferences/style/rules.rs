@@ -10,7 +10,10 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
+use tessera_ui_tables::gtk::{
+    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, SMALL_MUTED_LIGHT, XfceGreybird,
+    xfce::*,
+};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -99,7 +102,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {plain_rows}:selected label:not(.tessera-nav-badge) {{ color: {ink}; }}
 {scope}.tessera-group-title {{ color: {muted}; font-size: {TEXT_GROUP_TITLE}; \
  font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
-{scope}.tessera-kbd {{ color: {muted}; border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
+{scope}.tessera-kbd {{ color: {muted}; background-color: alpha(@window_fg_color, {TINT}); border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
  padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
 {window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
  border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; \
@@ -371,7 +374,8 @@ pub fn xfce_rules() -> String {
  border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
 {window} .tessera-search-bar entry > text {{ margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
- background-image: {button}; color: {fg}; font-family: inherit; }}
+ background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
