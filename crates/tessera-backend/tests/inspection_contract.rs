@@ -56,6 +56,9 @@ impl InspectionFacet for Driver {
             frame_extents: None,
             is_managed: true,
             unmanaged_reason: None,
+            fullscreen: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
             pid: None,
         };

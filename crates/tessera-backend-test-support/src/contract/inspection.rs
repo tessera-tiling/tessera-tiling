@@ -314,6 +314,7 @@ impl InspectionFacet for FacetDriver {
                     is_managed: verdict.is_managed(),
                     unmanaged_reason: verdict.unmanaged_reason(),
                     placement: tessera_core::rules::WindowPlacementClass::Tiled,
+                    fullscreen: info.state.fullscreen,
                     pid: None,
                 };
                 window.apply_redaction(request.titles.is_redacted());

@@ -267,6 +267,7 @@ impl ReferenceSession {
             is_managed: managed,
             unmanaged_reason: (!managed).then_some(UnmanagedReason::NonTileableType),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
+            fullscreen: tessera_core::observed::Observed::Known(false),
             pid: None,
         }
     }

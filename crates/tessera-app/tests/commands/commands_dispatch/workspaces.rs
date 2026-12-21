@@ -804,6 +804,9 @@ impl tessera_backend::InspectionFacet for PreferencesInspection {
                 is_managed: true,
                 unmanaged_reason: None,
                 placement: tessera_core::rules::WindowPlacementClass::Floating,
+                fullscreen: tessera_core::observed::Observed::Unknown(
+                    tessera_core::observed::Unobserved::Unread,
+                ),
                 pid: (id == 3).then(std::process::id),
             })
             .collect())

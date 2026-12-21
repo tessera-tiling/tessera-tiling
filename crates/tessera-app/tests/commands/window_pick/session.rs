@@ -244,6 +244,9 @@ fn a_click_on_a_tessera_window_picks_nothing() {
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid,
     };
     *inspected.lock().unwrap() = vec![

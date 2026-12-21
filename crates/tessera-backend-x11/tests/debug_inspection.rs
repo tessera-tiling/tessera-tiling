@@ -45,6 +45,7 @@ fn info(id: u64, class: &str) -> WindowDebugInfo {
         is_managed: true,
         unmanaged_reason: None,
         placement: WindowPlacementClass::Tiled,
+        fullscreen: Observed::Known(false),
         pid: None,
     }
 }
@@ -61,6 +62,7 @@ fn inspect_windows_redacts_titles_when_flag_is_set() {
         is_managed: true,
         unmanaged_reason: None,
         placement: WindowPlacementClass::Tiled,
+        fullscreen: Observed::Known(false),
         pid: None,
     };
     info.apply_redaction(false);
@@ -321,5 +323,17 @@ fn the_inspection_reports_the_pid_the_client_published() {
     assert_eq!(
         describe_window(&raw(8), &WindowRuleSet::default(), false).pid,
         None
+    );
+}
+
+#[test]
+fn fullscreen_window_reports_its_fullscreen_fact_for_the_badge() {
+    let mut window = raw(9);
+    window.state.fullscreen = Observed::Known(true);
+    let described = describe_window(&window, &WindowRuleSet::default(), false);
+    assert_eq!(described.fullscreen, Observed::Known(true));
+    assert_eq!(
+        describe_window(&raw(10), &WindowRuleSet::default(), false).fullscreen,
+        Observed::Known(false)
     );
 }
