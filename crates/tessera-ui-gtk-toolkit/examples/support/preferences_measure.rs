@@ -68,11 +68,18 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                     .and_then(|button| button.label())
                     .map(Into::into)
             });
-        let (x, y) = widget
-            .compute_point(root, &gtk4::graphene::Point::new(0.0, 0.0))
-            .map_or((0.0, 0.0), |point| {
-                (f64::from(point.x()), f64::from(point.y()))
-            });
+        // The border box, as the prototype measures it: `Widget::width` leaves out CSS padding.
+        let (x, y, box_width, box_height) =
+            widget
+                .compute_bounds(root)
+                .map_or((0.0, 0.0, 0.0, 0.0), |bounds| {
+                    (
+                        f64::from(bounds.x()),
+                        f64::from(bounds.y()),
+                        f64::from(bounds.width()),
+                        f64::from(bounds.height()),
+                    )
+                });
         let classes: Vec<String> = widget
             .css_classes()
             .iter()
@@ -85,7 +92,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             "button" | "spinbutton" | "label" | "separator"
         );
         let (button_fill, button_radius) = if widget.is_mapped() && painted {
-            control_paint(&widget, &renderer)
+            control_paint(&widget, box_width, box_height, &renderer)
         } else {
             (None, None)
         };
@@ -110,7 +117,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 &pixels,
                 pixel_width,
                 (x + 2.0) * scale_x,
-                (y + f64::from(widget.height()) / 2.0) * scale_y,
+                (y + box_height / 2.0) * scale_y,
             )
         } else {
             button_fill
@@ -127,7 +134,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
         let radius = if matches!(css_name.as_str(), "button" | "spinbutton") {
-            button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+            button_radius.or_else(|| rendered.border_radius_px(x, y, box_width))
         } else if painted && widget.is_mapped() {
             Some(button_radius.unwrap_or(0.0))
         } else {
@@ -139,8 +146,8 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
-            widget.width(),
-            widget.height(),
+            box_width,
+            box_height,
             font_px.map_or("null".to_owned(), |px| format!("{px:.2}")),
             text.map_or("null".to_owned(), |text| json_str(&text)),
             surface.map_or("null".to_owned(), rgba_array),
@@ -163,10 +170,10 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
 #[allow(deprecated)] // Snapshot CSS rendering takes the widget's live style context.
 fn control_paint(
     widget: &gtk4::Widget,
+    width: f64,
+    height: f64,
     renderer: &gtk4::gsk::Renderer,
 ) -> (Option<[u8; 4]>, Option<f64>) {
-    let width = f64::from(widget.width());
-    let height = f64::from(widget.height());
     if width <= 0.0 || height <= 0.0 {
         return (None, None);
     }
