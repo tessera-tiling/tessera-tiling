@@ -437,7 +437,6 @@ ui-label-ignore-menu-bar-plasma = Использовать область, за�
 ui-label-ignore-menu-bar-xfce = Использовать область, занятую панелями Xfce
 ui-label-ignore-menu-bar-windows = Использовать область, занятую панелями Windows
 ui-tooltip-ignore-menu-bar = Окна могут оказаться под системными панелями и полосами.
-ui-tooltip-ignore-taskbar = Окна могут оказаться под панелью задач.
 ui-tooltip-ignore-menu-bar-macos = Может размещать окна под строкой меню и Dock.
 ui-label-enables-layout-hud = При смене раскладки
 ui-tooltip-enables-layout-hud = Показывает название и схему выбранной раскладки.

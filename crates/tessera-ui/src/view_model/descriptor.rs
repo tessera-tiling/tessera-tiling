@@ -45,7 +45,6 @@ pub const fn usable_area_tooltip_id_on(
         crate::preferences::ReservedArea::MenuBarAndDock => {
             tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR_MACOS
         }
-        crate::preferences::ReservedArea::Taskbar => tessera_i18n::ids::UI_TOOLTIP_IGNORE_TASKBAR,
         _ => tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR,
     }
 }

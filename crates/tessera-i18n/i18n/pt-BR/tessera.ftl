@@ -429,7 +429,6 @@ ui-label-ignore-menu-bar-plasma = Usar a área reservada pelos painéis do Plasm
 ui-label-ignore-menu-bar-xfce = Usar a área reservada pelos painéis do Xfce
 ui-label-ignore-menu-bar-windows = Usar a área reservada pelos painéis do Windows
 ui-tooltip-ignore-menu-bar = As janelas podem ficar sob os painéis e as barras do sistema.
-ui-tooltip-ignore-taskbar = As janelas podem ficar sob a barra de tarefas.
 ui-tooltip-ignore-menu-bar-macos = Pode posicionar janelas sob a barra de menus e o Dock.
 ui-label-enables-layout-hud = Ao trocar de layout
 ui-tooltip-enables-layout-hud = Mostra o nome e o desenho do layout escolhido.

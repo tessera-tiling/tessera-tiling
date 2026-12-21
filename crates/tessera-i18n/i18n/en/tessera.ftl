@@ -435,7 +435,6 @@ ui-label-ignore-menu-bar-plasma = Use area reserved by KDE panels
 ui-label-ignore-menu-bar-xfce = Use area reserved by XFCE panels
 ui-label-ignore-menu-bar-windows = Use area reserved by Windows panels
 ui-tooltip-ignore-menu-bar = Windows may appear under system panels and bars.
-ui-tooltip-ignore-taskbar = Windows may sit under the taskbar.
 ui-tooltip-ignore-menu-bar-macos = Can place windows under the menu bar and the Dock.
 ui-label-enables-layout-hud = When switching layouts
 ui-tooltip-enables-layout-hud = Shows the name and diagram of the chosen layout.

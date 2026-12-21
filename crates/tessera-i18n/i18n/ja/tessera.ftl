@@ -429,7 +429,6 @@ ui-label-ignore-menu-bar-plasma = Plasma のパネルが確保する領域を使
 ui-label-ignore-menu-bar-xfce = XFCE のパネルが確保する領域を使う
 ui-label-ignore-menu-bar-windows = Windows のパネルが確保する領域を使う
 ui-tooltip-ignore-menu-bar = ウィンドウがシステムのパネルやバーの下に入ることがあります。
-ui-tooltip-ignore-taskbar = ウィンドウがタスクバーの下に入ることがあります。
 ui-tooltip-ignore-menu-bar-macos = ウィンドウをメニューバーや Dock の下に配置できます。
 ui-label-enables-layout-hud = レイアウト切り替え時
 ui-tooltip-enables-layout-hud = 選んだレイアウトの名前と図を表示します。

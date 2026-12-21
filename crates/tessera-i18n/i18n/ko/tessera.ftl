@@ -429,7 +429,6 @@ ui-label-ignore-menu-bar-plasma = Plasma 패널이 예약한 영역 사용
 ui-label-ignore-menu-bar-xfce = XFCE 패널이 예약한 영역 사용
 ui-label-ignore-menu-bar-windows = Windows 패널이 예약한 영역 사용
 ui-tooltip-ignore-menu-bar = 창이 시스템 패널과 막대 아래에 놓일 수 있습니다.
-ui-tooltip-ignore-taskbar = 창이 작업 표시줄 아래에 놓일 수 있습니다.
 ui-tooltip-ignore-menu-bar-macos = 창을 메뉴 막대와 Dock 아래에 배치할 수 있습니다.
 ui-label-enables-layout-hud = 레이아웃을 바꿀 때
 ui-tooltip-enables-layout-hud = 선택한 레이아웃의 이름과 그림을 보여 줍니다.

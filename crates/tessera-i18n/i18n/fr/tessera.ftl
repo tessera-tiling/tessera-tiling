@@ -433,7 +433,6 @@ ui-label-ignore-menu-bar-plasma = Utiliser la zone réservée par les tableaux d
 ui-label-ignore-menu-bar-xfce = Utiliser la zone réservée par les tableaux de bord de XFCE
 ui-label-ignore-menu-bar-windows = Utiliser la zone réservée par les barres de Windows
 ui-tooltip-ignore-menu-bar = Les fenêtres peuvent passer sous les panneaux et barres du système.
-ui-tooltip-ignore-taskbar = Les fenêtres peuvent passer sous la barre des tâches.
 ui-tooltip-ignore-menu-bar-macos = Peut placer des fenêtres sous la barre des menus et le Dock.
 ui-label-enables-layout-hud = Au changement de disposition
 ui-tooltip-enables-layout-hud = Affiche le nom et le dessin de la disposition choisie.

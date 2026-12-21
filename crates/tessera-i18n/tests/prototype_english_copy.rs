@@ -145,6 +145,20 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-label-ignore-menu-bar-windows",
     "Use area reserved by Windows panels"
 )]
+#[case::panels_help(
+    "ui-tooltip-ignore-menu-bar",
+    "Windows may appear under system panels and bars."
+)]
+#[case::spacing_description(
+    "ui-header-desc-spacing",
+    "Spacing between windows, screen edges and titlebars."
+)]
+#[case::titlebars_keep("ui-window-decorations-keep", "Keep on all windows")]
+#[case::titlebars_hide("ui-window-decorations-hide-tiled", "Hide on arranged windows")]
+#[case::titlebars_hide_help(
+    "ui-window-decorations-hide-tiled-help",
+    "Arranged windows get the full space. Floating windows keep theirs."
+)]
 #[case::titlebars_group("ui-section-spacing-title-bars", "Titlebars")]
 #[case::titlebars_label("ui-label-window-decorations", "Titlebars and borders")]
 #[case::dragging_group("ui-section-mouse-movement", "Dragging")]

@@ -429,7 +429,6 @@ ui-label-ignore-menu-bar-plasma = 使用 Plasma 面板预留的区域
 ui-label-ignore-menu-bar-xfce = 使用 Xfce 面板预留的区域
 ui-label-ignore-menu-bar-windows = 使用 Windows 面板预留的区域
 ui-tooltip-ignore-menu-bar = 窗口可能位于系统面板和栏下方。
-ui-tooltip-ignore-taskbar = 窗口可能位于任务栏下方。
 ui-tooltip-ignore-menu-bar-macos = 可将窗口放置在菜单栏和 Dock 之下。
 ui-label-enables-layout-hud = 切换布局时
 ui-tooltip-enables-layout-hud = 显示所选布局的名称和示意图。
