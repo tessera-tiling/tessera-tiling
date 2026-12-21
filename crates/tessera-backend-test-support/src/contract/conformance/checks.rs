@@ -142,11 +142,7 @@ pub(super) fn population_check(
     let driver = session.subject.driver;
     match before {
         Some(Ok(snapshot)) => match check {
-            Check::Population => fixture_violations(
-                &session.population,
-                snapshot,
-                &inspected(session.subject.inspection),
-            ),
+            Check::Population => fixture_violations(&session.population, snapshot),
             Check::StateFacts => state_violations(
                 &session.population,
                 snapshot,

@@ -111,15 +111,11 @@ fn unmanaged(dump: &[WindowDebugInfo], window: WindowId) -> Option<&WindowDebugI
 }
 
 /// `fixture.*`: the population spans two outputs and, where the platform has them, two
-/// workspaces, and the snapshot lists every window of it the core verdict manages. The inventory
-/// is a projection of the managed verdict, so a window the inspection `dump` shows unmanaged (the
-/// modal transient one, on an adapter that reads the modal fact or the parent) may be left out;
-/// without that evidence every window is listed.
-pub(super) fn fixture_violations(
-    population: &Population,
-    snapshot: &Snapshot,
-    dump: &[WindowDebugInfo],
-) -> Vec<String> {
+/// workspaces, and the snapshot lists every window of it. Listing is observation, not a
+/// managed-verdict projection: a modal the inspection `dump` shows unmanaged (the modal
+/// transient one, on an adapter that reads the modal fact or the parent) is still listed;
+/// a missing window always fails.
+pub(super) fn fixture_violations(population: &Population, snapshot: &Snapshot) -> Vec<String> {
     let mut found = Vec::new();
     if population.outputs.len() != 2
         || population.outputs.iter().any(|output| {
@@ -154,9 +150,7 @@ pub(super) fn fixture_violations(
         }
         match population.window(*role) {
             None => found.push(format!("fixture.window-missing: {role:?}")),
-            Some(window)
-                if snapshot.window(window).is_none() && unmanaged(dump, window).is_none() =>
-            {
+            Some(window) if snapshot.window(window).is_none() => {
                 found.push(format!("fixture.window-unlisted: {role:?} {window:?}"));
             }
             Some(_) => {}
@@ -335,22 +329,10 @@ mod tests {
     }
 
     #[test]
-    fn an_unlisted_window_needs_an_unmanaged_verdict() {
+    fn an_unlisted_window_always_fails() {
         let (snapshot, population, modal) = without_modal();
         let unlisted = vec![format!("fixture.window-unlisted: Transient {modal:?}")];
-        assert_eq!(fixture_violations(&population, &snapshot, &[]), unlisted);
-        assert_eq!(
-            fixture_violations(&population, &snapshot, &inspected_as(modal, None)),
-            unlisted
-        );
-        assert!(
-            fixture_violations(
-                &population,
-                &snapshot,
-                &inspected_as(modal, Some(UnmanagedReason::Modal))
-            )
-            .is_empty()
-        );
+        assert_eq!(fixture_violations(&population, &snapshot), unlisted);
     }
 
     #[test]
