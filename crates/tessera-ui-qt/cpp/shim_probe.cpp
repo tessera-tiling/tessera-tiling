@@ -537,6 +537,26 @@ static QByteArray fill_color(QQuickItem *item, int depth) {
     return QByteArray();
 }
 
+// The corner radius `item` paints (empty when it names none): its own `radius`
+// first — card segments are plain items carrying the token — then the
+// `background` rectangle a control paints through (a QQC2 button carries no
+// radius of its own; its background rectangle does, and the gate matches the
+// button row, never that rectangle on its own).
+static QByteArray corner_radius(QQuickItem *item) {
+    const auto radius_of = [](QObject *at) {
+        const QVariant styled = at ? at->property("radius") : QVariant();
+        const QMetaType type = styled.metaType();
+        if (type != QMetaType::fromType<qreal>() && type != QMetaType::fromType<int>()) {
+            return QByteArray();
+        }
+        return QByteArray::number(styled.toReal());
+    };
+    if (QByteArray own = radius_of(item); !own.isEmpty()) {
+        return own;
+    }
+    return radius_of(item->property("background").value<QObject *>());
+}
+
 static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArrayList &lines) {
     if (!item || !item->isVisible()) {
         return;
@@ -555,7 +575,7 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + icon + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
-                 font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + '\t' +
+                 font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + corner_radius(item) + '\t' +
                  loaded_field;
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
