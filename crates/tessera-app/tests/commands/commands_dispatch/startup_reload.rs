@@ -1263,15 +1263,13 @@ fn window_dropped_drag_swap_respects_learned_minimums_without_overlap() {
 #[cfg(unix)]
 #[test]
 fn failed_save_keeps_value_and_reports_error() {
-    use std::os::unix::fs::PermissionsExt;
-
     let mut fx = fixture("layouts:\n  - tall\nfocus-follows-mouse: false\n");
-    let dir = fx.config.parent().unwrap().to_path_buf();
-    let original = std::fs::metadata(&dir).unwrap().permissions();
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // The config path is a directory, so the save fails for every uid:
+    // permission bits alone do not stop root (`CAP_DAC_OVERRIDE`).
+    std::fs::remove_file(&fx.config).unwrap();
+    std::fs::create_dir(&fx.config).unwrap();
 
     let result = fx.handle(Input::Action("toggle-focus-follows-mouse".into()));
-    std::fs::set_permissions(&dir, original).unwrap();
 
     assert_eq!(result, Ok(Reply::Applied));
     assert!(
