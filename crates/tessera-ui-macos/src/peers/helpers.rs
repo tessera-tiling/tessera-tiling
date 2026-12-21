@@ -49,7 +49,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
     match color {
         Color::WindowBackground => NSColor::windowBackgroundColor(),
         Color::Text => NSColor::labelColor(),
-        Color::SecondaryText => NSColor::secondaryLabelColor(),
+        Color::SecondaryText => declared_color(AppKitTable::muted),
         Color::Outline => NSColor::quaternaryLabelColor(),
         Color::Separator => NSColor::separatorColor(),
         Color::Accent => super::accent_color(),
@@ -250,6 +250,23 @@ mod tests {
         assert_eq!([red, green, blue], [1.0; 3]);
         assert!((alpha - 0.07).abs() < 1e-6, "{alpha}");
         assert_eq!(drawn_in(light, &fill), [1.0; 4]);
+    }
+
+    /// A muted text reads at 4.5:1 on the card in both schemes.
+    #[test]
+    fn a_muted_text_is_readable_on_the_card() {
+        use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
+        // SAFETY: system appearance names.
+        let (dark, light) = unsafe { (NSAppearanceNameDarkAqua, NSAppearanceNameAqua) };
+        for name in [light, dark] {
+            let bytes = |color| {
+                let [red, green, blue, alpha] = drawn_in(name, &system_color(color));
+                assert_eq!(alpha, 1.0, "{color:?}");
+                [red, green, blue].map(|channel| channel * 255.0)
+            };
+            let ratio = contrast_ratio(bytes(Color::SecondaryText), bytes(Color::Card));
+            assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{name:?} {ratio}");
+        }
     }
 
     /// The warning color is the amber the core declares in each scheme, not `systemOrange`.
