@@ -162,12 +162,20 @@ impl PreferencesWindow {
             );
             KeyedView::new(
                 format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                TextBlock::new()
-                    .text(group.title(&localizer))
-                    .font_size(11.0)
-                    .font_weight(FontWeight::SEMI_BOLD)
-                    .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
-                    .foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)),
+                {
+                    let title = group.title(&localizer);
+                    TextBlock::new()
+                        .text(title.as_str())
+                        .automation_name(title.as_str())
+                }
+                .font_size(11.0)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
+                .foreground(Color::rgb(
+                    bgr as u8,
+                    (bgr >> 8) as u8,
+                    (bgr >> 16) as u8,
+                )),
             )
         };
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
