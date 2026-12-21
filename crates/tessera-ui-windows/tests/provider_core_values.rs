@@ -385,12 +385,19 @@ fn pixels_in(window: HWND, areas: &[windows::Win32::Foundation::RECT]) -> Vec<[u
     out
 }
 
+/// The live window's DPI.
+fn raw_cycle_dpi(window: HWND) -> u32 {
+    // SAFETY: reads the DPI of this process's own live window.
+    unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
+}
+
 /// The cycle rows of the live window: per list item, its widest picture in logical pixels and
-/// the texts it shows, with the item's screen rectangle.
+/// the texts it shows, with the item's screen rectangle and that picture's.
 fn cycle_rows(
     window: HWND,
 ) -> Vec<(
     tessera_ui_test_support::conformance::RealizedCycleRow,
+    [i32; 4],
     [i32; 4],
 )> {
     use windows::Win32::UI::Accessibility::{
@@ -411,6 +418,7 @@ fn cycle_rows(
                 }
                 let inside = item.FindAll(TreeScope_Descendants, &all)?;
                 let mut picture = [0.0_f64; 2];
+                let mut widest = [0_i32; 4];
                 let mut shown = Vec::new();
                 for at in 0..inside.Length()? {
                     let element = inside.GetElement(at)?;
@@ -420,6 +428,7 @@ fn cycle_rows(
                         let width = f64::from(rect.right - rect.left) / scale;
                         if width > picture[0] {
                             picture = [width, f64::from(rect.bottom - rect.top) / scale];
+                            widest = [rect.left, rect.top, rect.right, rect.bottom];
                         }
                     } else if kind == UIA_TextControlTypeId {
                         let text = element.CurrentName()?.display().to_string();
@@ -434,6 +443,7 @@ fn cycle_rows(
                     rows.push((
                         tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
                         [place.left, place.top, place.right, place.bottom],
+                        widest,
                     ));
                 }
             }
@@ -469,11 +479,22 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
         let rows = cycle_rows(open.1);
         let drawn: Vec<_> = rows
             .iter()
-            .map(|(row, place)| (row.picture, *place))
+            .map(|(row, place, _)| (row.picture, *place))
             .collect();
         let settled = rows.len() == 3 && drawn == last;
         last = drawn;
-        settled.then(|| rows.into_iter().map(|(row, _)| row).collect::<Vec<_>>())
+        settled.then(|| {
+            // A width that misses the core box shows here whether the DPI, the picture or its
+            // row is off.
+            eprintln!(
+                "cycle-row raw: dpi {:?}, rows {:?}",
+                raw_cycle_dpi(open.1),
+                rows.iter()
+                    .map(|(row, place, widest)| (row.picture, *place, *widest))
+                    .collect::<Vec<_>>()
+            );
+            rows.into_iter().map(|(row, _, _)| row).collect::<Vec<_>>()
+        })
     })
     .expect("the page shows the three cycle rows with their pictures");
     destroy_live(Some(open));
