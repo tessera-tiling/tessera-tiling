@@ -203,6 +203,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: false
                         Layout.maximumWidth: block.width
                         level: Ui.heading(block.headingNode)
+                        font.pointSize: Translation.fontPointSizeBody
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         text: Ui.text(block.headingNode)
@@ -336,6 +337,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: false
                     Layout.maximumWidth: othersBlock.width
                     level: Ui.heading(root.others)
+                    font.pointSize: Translation.fontPointSizeBody
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                     text: Ui.text(root.others)
