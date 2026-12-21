@@ -149,6 +149,18 @@ for state in "$@"; do
     shot "$out/estados/$state.png" TESSERA_PREVIEW_APPEARANCE=light \
         TESSERA_PREVIEW_STATE="$state" TESSERA_PREVIEW_SIZE=1120x780
 done
+# The parity gate's pointer states: the primary button of the Rules page.
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [[ " ${pages[*]} " == *" rules "* ]]; then
+    for theme in light dark; do
+        for interaction in hover pressed; do
+            name="rules-$theme@03-regras-$interaction"
+            shot "$out/estados/$name.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                TESSERA_PREVIEW_PAGE=rules TESSERA_PREVIEW_SIZE=1120x780 \
+                TESSERA_PREVIEW_MEASURE_INTERACTION=$interaction \
+                TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$name.tsv"
+        done
+    done
+fi
 # The toast with its Undo action and the failure band, dark and compact (the light, wide ones
 # are in estados/). Runs after a full capture, or alone with TESSERA_CAPTURE_NOTICES=1.
 if [ -z "$all" ] && [ -z "${TESSERA_CAPTURE_NOTICES:-}" ]; then notices=(); else

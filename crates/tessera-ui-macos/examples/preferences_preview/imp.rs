@@ -562,6 +562,32 @@ fn open_color_panel(view: &NSView, mtm: MainThreadMarker) -> Result<(), String> 
     std::fs::write(path, format!("{}\n", panel.windowNumber())).map_err(|error| error.to_string())
 }
 
+/// `TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed`: puts the "New rule" button in that state
+/// and returns what AppKit then says of it, as the prototype parity gate reads it.
+fn measure_interaction(interaction: &str) -> Result<String, String> {
+    let locale =
+        std::env::var("TESSERA_LANG").unwrap_or_else(|_| tessera_i18n::FALLBACK_LOCALE.to_owned());
+    let needle = Text::Id("ui-rules-new").needle(&Localizer::with_locale(&locale));
+    let view = nth_view(None, 0, |view| {
+        view.downcast_ref::<objc2_app_kit::NSButton>()
+            .is_some_and(|button| needle.matches(&button.title().to_string(), false))
+    })?;
+    let button = view
+        .downcast_ref::<objc2_app_kit::NSButton>()
+        .ok_or("not a button")?;
+    match interaction {
+        "pressed" => {
+            button.highlight(true);
+            Ok(format!("{{\"present\":{}}}\n", button.isHighlighted()))
+        }
+        "hover" => Ok(
+            "{\"present\":false,\"reason\":\"an AppKit push button has no pointer-over state\"}\n"
+                .to_owned(),
+        ),
+        other => Err(format!("unknown interaction {other}")),
+    }
+}
+
 /// Readies the window `window_of(sheet)` finds for the capture and writes its window number
 /// and the pid to `TESSERA_PREVIEW_WID`, where the capture script waits for them.
 fn hand_over(sheet: Option<&str>) -> Result<(), String> {
@@ -607,7 +633,15 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     }
     if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-        crate::dump::write_window(&window, &content, std::path::Path::new(&path))?;
+        let path = std::path::Path::new(&path);
+        if let Ok(interaction) = std::env::var("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            std::fs::write(
+                path.with_extension("state.json"),
+                measure_interaction(&interaction)?,
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        crate::dump::write_window(&window, &content, path)?;
     }
     window.display();
     let path = std::env::var_os("TESSERA_PREVIEW_WID").ok_or("TESSERA_PREVIEW_WID is not set")?;
