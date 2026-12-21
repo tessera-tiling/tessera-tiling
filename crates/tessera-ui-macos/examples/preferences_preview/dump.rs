@@ -167,6 +167,7 @@ pub fn write_window(
         view.layoutSubtreeIfNeeded();
         walk(&view, root, 1, &mut out);
     }
+    // SAFETY: Still on the AppKit main thread; this puts the caller's appearance back.
     #[allow(deprecated)]
     unsafe {
         NSAppearance::setCurrentAppearance(previous.as_deref());
