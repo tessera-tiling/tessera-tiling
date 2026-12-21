@@ -39,10 +39,10 @@ use windows_reactor::{
     DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt, FlyoutPlacement,
     FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton, Image, InfoBar,
     InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView, ListViewSelectionMode,
-    Menu, MenuExt, MenuItem, NumberBox, Orientation, PointerEventInfo, RadioButton,
-    ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
-    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
-    VerticalAlignment, View, ViewContext,
+    Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode, Orientation,
+    PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider,
+    StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush,
+    Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
 };
 
 mod bar;

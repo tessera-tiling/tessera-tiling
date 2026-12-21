@@ -20,9 +20,10 @@ use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
+    IUIAutomationRangeValuePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ExpandCollapsePatternId,
+    UIA_InvokePatternId, UIA_RangeValuePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -36,6 +37,7 @@ use common::uia::{process_window, wait_until, with_uia};
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// UI Automation control types.
+const BUTTON: i32 = 50000;
 const CHECK_BOX: i32 = 50002;
 const COMBO_BOX: i32 = 50003;
 const EDIT: i32 = 50004;
@@ -684,6 +686,92 @@ fn the_reorder_hint_shows_whole_in_the_cycle_column() {
             "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
         );
     }
+}
+
+/// The number box named `name`: its value and the buttons it shows, by automation id. `press` is
+/// the button to invoke first.
+fn number_box(window: HWND, name: &str, press: Option<&str>) -> Option<(f64, Vec<String>)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries and one press over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, name)?,
+            )?;
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if !String::from_utf16_lossy(&element.CurrentClassName()?).ends_with("NumberBox") {
+                    continue;
+                }
+                let parts =
+                    element.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut buttons = Vec::new();
+                for index in 0..parts.Length()? {
+                    let part = parts.GetElement(index)?;
+                    if part.CurrentControlType()?.0 != BUTTON {
+                        continue;
+                    }
+                    let id = String::from_utf16_lossy(&part.CurrentAutomationId()?);
+                    if press == Some(id.as_str()) {
+                        part.GetCurrentPattern(UIA_InvokePatternId)?
+                            .cast::<IUIAutomationInvokePattern>()?
+                            .Invoke()?;
+                    }
+                    let rect = part.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        buttons.push(id);
+                    }
+                }
+                let value = element
+                    .GetCurrentPattern(UIA_RangeValuePatternId)?
+                    .cast::<IUIAutomationRangeValuePattern>()?
+                    .CurrentValue()?;
+                return Ok((value, buttons));
+            }
+            Err(windows::core::Error::empty())
+        }
+    })
+}
+
+/// The two numbers the core declares steppers show the buttons that step them, a press steps the
+/// value by one, and a plain number shows none.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_steppers_of_the_layouts_page_show_their_buttons() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let sample = localizer.text("ui-layouts-sample-windows");
+    let (before, _) = wait_until(TIMEOUT, || number_box(window, &sample, None))
+        .unwrap_or_else(|| panic!("the number {sample:?} shows"));
+    for name in [
+        sample.clone(),
+        localizer.text("ui-label-main-pane-count"),
+        localizer.text("ui-label-window-resize-interval"),
+    ] {
+        let (value, mut buttons) = wait_until(TIMEOUT, || number_box(window, &name, None))
+            .unwrap_or_else(|| panic!("the number {name:?} shows"));
+        buttons.sort();
+        eprintln!("stepper raw: {name:?} value {value}, buttons {buttons:?}");
+        if name == localizer.text("ui-label-window-resize-interval") {
+            assert!(buttons.is_empty(), "the plain number {name:?}: {buttons:?}");
+        } else {
+            assert_eq!(buttons, ["DownSpinButton", "UpSpinButton"], "{name:?}");
+        }
+    }
+    number_box(window, &sample, Some("UpSpinButton")).expect("the up button takes a press");
+    let after = wait_until(TIMEOUT, || {
+        number_box(window, &sample, None).filter(|(value, _)| *value > before)
+    });
+    assert_eq!(
+        after.map(|(value, _)| value),
+        Some(before + 1.0),
+        "one press adds one sample window"
+    );
 }
 
 /// The search box's text, set through its value pattern.
