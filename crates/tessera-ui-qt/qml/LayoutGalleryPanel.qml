@@ -944,7 +944,7 @@ QQC2.ScrollView {
                                     // A longer name wraps to the next line instead of being cut,
                                     // as the prototype's title does; the tag stays beside it.
                                     wrapMode: Text.WordWrap
-                                    font.pointSize: Math.round(Kirigami.Theme.defaultFont.pointSize * Translation.textSheetTitle / Translation.textBody)
+                                    font.pointSize: Translation.fontPointSizeCardTitle
                                     font.weight: Font.Bold
                                     color: Kirigami.Theme.textColor
                                     text: Ui.text(Ui.part(Ui.part(detail.head, "heading"), "title"))
@@ -1131,9 +1131,11 @@ QQC2.ScrollView {
                                 visible: knobsColumn.ratioNode !== null
                                 Repeater {
                                     model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
-                                    QQC2.Button {
+                                    OutlineButton {
                                         id: presetChip
                                         required property var modelData
+                                        radius: root.drawn ? root.drawn.pill.radius : height / 2
+                                        face: Kirigami.Theme.backgroundColor
                                         objectName: "layout-ratio-preset-" + modelData.key
                                         implicitWidth: implicitContentWidth + 2 * Translation.spacingRelated
                                         readonly property bool selected: modelData.checked === true

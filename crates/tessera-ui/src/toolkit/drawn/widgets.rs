@@ -473,6 +473,17 @@ impl NavBadgeValues {
         }
     }
 
+    /// The ink of a warning badge (`--warn`): it reads on its own tint, where the warning colour
+    /// of a theme, made for marks, is too faint for small text.
+    #[must_use]
+    pub const fn warning_ink(dark: bool) -> PreviewColor {
+        if dark {
+            PreviewColor(0xf3, 0xcf, 0x73)
+        } else {
+            PreviewColor(0x7a, 0x4f, 0x00)
+        }
+    }
+
     /// The fill behind the text of a badge of `level`.
     pub const fn fill(&self, level: Level) -> ColorSpec {
         ColorSpec {

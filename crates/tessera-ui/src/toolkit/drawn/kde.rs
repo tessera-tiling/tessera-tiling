@@ -102,4 +102,15 @@ impl DrawnValues {
             ..base
         }
     };
+
+    /// The ink of the key hint in the search field (`--muted` of the KDE block), opaque: the
+    /// theme's secondary text is translucent and reads too faint on the key cap.
+    #[must_use]
+    pub const fn kde_key_hint_ink(dark: bool) -> PreviewColor {
+        if dark {
+            PreviewColor(0xa4, 0xab, 0xb3)
+        } else {
+            PreviewColor(0x56, 0x5a, 0x5e)
+        }
+    }
 }
