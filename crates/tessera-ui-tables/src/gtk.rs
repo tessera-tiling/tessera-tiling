@@ -118,6 +118,9 @@ impl TranslationTable for GnomeHig {
         match name {
             Measure::HeaderGap => 0,
             Measure::MinRowHeight => 50,
+            // A row that carries a description under its title: the description's line makes
+            // the row taller than the one line of a row without it.
+            Measure::DescribedRowHeight => 50,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             // A rule row is as tall as a row.
@@ -305,6 +308,7 @@ impl TranslationTable for XfceGreybird {
             Measure::NavRowHeight => 36,
             Measure::MinRowHeight => 55,
             // A row is `min-height: 50px`; only a row with a description reaches 55.
+            Measure::DescribedRowHeight => 55,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             Measure::RuleRowMinHeight => 58,

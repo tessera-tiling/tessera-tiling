@@ -1255,7 +1255,59 @@ fn a_row_with_no_description_is_one_line_high() {
     );
     assert_eq!(
         row_size(&described),
-        SizeRule::AtLeast(Measure::MinRowHeight)
+        SizeRule::AtLeast(Measure::DescribedRowHeight)
+    );
+}
+
+/// The frame of a row that carries a description note of `lines` lines: the library measures
+/// the note as a line per line of text, and the core measures the row from that content.
+fn described_row(lines: usize) -> u32 {
+    let id = NodeId::root(Surface::Preferences).child("row");
+    let note = TreeNode::new(id.child("description"), NodeKind::Note).with_text(
+        crate::toolkit::component::TextRef::verbatim("a".repeat(lines * 40)),
+    );
+    let mut row = TreeNode::new(id, NodeKind::ListRow).with_child(note);
+    row.layout.size = SizeRule::AtLeast(Measure::DescribedRowHeight);
+    let root = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Group).with_child(row);
+    let tree = Tree::new(root).expect("tree of unique ids");
+    let frames = solve(
+        &tree,
+        &Table,
+        Viewport {
+            size: Size {
+                width: 200,
+                height: 200,
+            },
+            compact: false,
+        },
+        Direction::Ltr,
+        &DrawnValues::DEFAULT,
+        |node, _| {
+            let lines = node.text.as_ref().map_or(1, |text| {
+                let text = text.resolve(&tessera_i18n::Localizer::with_locale("en"));
+                text.len() / 40
+            });
+            Size {
+                width: 10,
+                height: 10 * u32::try_from(lines.max(1)).unwrap_or(1),
+            }
+        },
+    );
+    frames
+        .iter()
+        .find(|frame| frame.id == NodeId::root(Surface::Preferences).child("row"))
+        .expect("a frame for the row")
+        .rect
+        .height
+}
+
+#[test]
+fn a_described_row_is_taller_with_a_longer_note() {
+    let one = described_row(1);
+    let two = described_row(2);
+    assert!(
+        two > one,
+        "a note of two lines is taller than a note of one: {two} against {one}"
     );
 }
 
@@ -1534,6 +1586,7 @@ impl TranslationTable for RowTable {
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::MinRowHeight => 70,
+            Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
             _ => Table.metric(name),
         }
@@ -1606,7 +1659,9 @@ fn the_solver_sizes_a_row_by_whether_a_description_stands_under_it() {
             .height
     };
     assert_eq!(height("plain"), 50);
-    assert_eq!(height("described"), 70);
+    // The row that carries a description is as tall as the height the core declares for it:
+    // the title's line and the note's line, with the row's insets.
+    assert_eq!(height("described"), 60);
 }
 
 #[test]

@@ -145,17 +145,20 @@ pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
 
 /// The size rule of `node` once it is known whether a description stands under its title: a
 /// `ListRow` with none is one line, [`Measure::SingleRowHeight`], where the rule of the kind
-/// holds the title and the description. A library reads it through [`placed_layout`] or the
-/// layout of its resolved node and never looks at the text of the row.
+/// holds the title and the description. A row that carries a description is as tall as the
+/// content the core resolved, [`Measure::DescribedRowHeight`], so the rule never overrides it
+/// and a note that takes more lines raises the row above it. A library reads it through
+/// [`placed_layout`] or the layout of its resolved node and never looks at the text of the row.
 pub fn row_size(node: &TreeNode) -> SizeRule {
     let described = node
         .children
         .iter()
         .any(|child| describes_row(&node.id, &child.id, child.kind));
     match node.layout.size {
-        SizeRule::AtLeast(Measure::MinRowHeight)
-            if node.kind == NodeKind::ListRow && !described =>
-        {
+        SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow && described => {
+            SizeRule::AtLeast(Measure::DescribedRowHeight)
+        }
+        SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow => {
             SizeRule::AtLeast(Measure::SingleRowHeight)
         }
         size => size,

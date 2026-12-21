@@ -192,6 +192,9 @@ impl TranslationTable for AppKitTable {
             Measure::HeaderGap => 20,
             // The row of the app is as tall as a plain row.
             Measure::MinRowHeight => 50,
+            // A row that holds a description under its title is as tall as the row of a
+            // single line: the description's line stands inside the row's own insets.
+            Measure::DescribedRowHeight => 50,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             // A rule row is as tall as a rule card row.
