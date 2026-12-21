@@ -80,6 +80,20 @@ impl LookTable {
             _ => Self::default(),
         }
     }
+
+    /// The sidebar rule for this look. XFCE is the only table whose regular control is 24;
+    /// every other table this toolkit draws is the GNOME rule (10 above the line, 4 below).
+    pub fn sidebar_separator(&self) -> (u32, u32, u32) {
+        let design = if self.control_size(ControlSize::Regular)
+            == XfceGreybird.control_size(ControlSize::Regular)
+        {
+            Design::Xfce
+        } else {
+            Design::Gnome
+        };
+        let rule = DrawnValues::for_design(design).sidebar_separator;
+        (rule.gap_above, rule.thickness, rule.gap_below)
+    }
 }
 
 impl Default for LookTable {

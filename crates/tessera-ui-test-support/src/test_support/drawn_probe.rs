@@ -7,8 +7,8 @@ use crate::preferences::diagram::LineEnds;
 use crate::toolkit::drawn::{
     AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
     LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
-    RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, ThumbnailValues,
-    TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, SidebarSeparatorValues,
+    ThumbnailValues, TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
@@ -225,6 +225,11 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         },
         gap: 354,
         radius: 355,
+    },
+    sidebar_separator: SidebarSeparatorValues {
+        thickness: 961,
+        gap_above: 962,
+        gap_below: 963,
     },
     areas: AreasValues {
         card_padding: 300,

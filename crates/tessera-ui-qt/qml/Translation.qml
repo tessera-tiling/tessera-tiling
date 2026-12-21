@@ -55,6 +55,11 @@ QtObject {
     // The inset of a keycap's words (`.key`).
     readonly property real spacingKeyCapH: 7
     readonly property real spacingNavBand: 4
+    // The sidebar rule, as DrawnValues::sidebar_separator draws it on KDE (the default
+    // 10 above the line, 4 below, a line of 1). Not the list gap.
+    readonly property real spacingSidebarSepAbove: 10
+    readonly property real spacingSidebarSepBelow: 4
+    readonly property real measureSidebarSep: 1
     // The panels spaced the rows of a group by `Spacing::Related` before this name; unmeasured
     // against a Kirigami list, which puts none, so QtLib sets it when it measures.
     readonly property real spacingListRowGap: spacingRelated

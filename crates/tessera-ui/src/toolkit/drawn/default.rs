@@ -231,6 +231,13 @@ impl DrawnValues {
             gap: 10,
             radius: CONTROL_RADIUS,
         },
+        // `.nav-sep` in `.sidebar`: the line's margin (8 above, 2 below) plus the column's
+        // 2px gap. A design whose sidebar column has no gap overrides it.
+        sidebar_separator: SidebarSeparatorValues {
+            thickness: 1,
+            gap_above: 10,
+            gap_below: 4,
+        },
         areas: DEFAULT_AREAS,
         layouts: DEFAULT_LAYOUTS,
         // `.sc-row { gap: 12px; padding: 9px 14px; min-height: 52px }`

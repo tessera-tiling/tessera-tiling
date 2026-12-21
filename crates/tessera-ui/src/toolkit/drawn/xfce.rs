@@ -111,6 +111,12 @@ impl DrawnValues {
             button_radius: 3,
             // `body[data-platform=xfce] .segc { gap: 0 }`: GtkBox `.linked`, one bordered block.
             segmented_gap: Some(0),
+            // `body[data-platform=xfce] .sidebar { gap: 0 }`: only the line's own margin.
+            sidebar_separator: SidebarSeparatorValues {
+                gap_above: 8,
+                gap_below: 2,
+                ..base.sidebar_separator
+            },
             ..base
         }
     };

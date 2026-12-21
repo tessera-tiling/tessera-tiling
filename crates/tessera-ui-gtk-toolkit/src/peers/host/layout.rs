@@ -308,12 +308,22 @@ impl Host {
         let axis = self.slots.axis(slot, hint);
         if self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)) {
             let space = |name| px(self.table().spacing(name));
+            let rule = self.table().sidebar_separator();
+            let follows_rule = at > 0 && entries[at - 1].kind == NodeKind::Separator;
             // The drawn gap of the look box first, as `solve` reads it: the spacing
             // name is the fallback where the look box draws no gap of its own.
-            let before = match (first, entry.hint.lead) {
-                (false, Some(name)) => space(name),
-                (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
-                _ => 0,
+            // A sidebar rule keeps the prototype's gaps, not the list gap: `gap_above`
+            // over the line and `gap_below` under it.
+            let before = if entry.kind == NodeKind::Separator && !first {
+                px(rule.0)
+            } else if follows_rule {
+                px(rule.2)
+            } else {
+                match (first, entry.hint.lead) {
+                    (false, Some(name)) => space(name),
+                    (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
+                    _ => 0,
+                }
             };
             let (start, top) = match axis {
                 Axis::Horizontal => (before, 0),

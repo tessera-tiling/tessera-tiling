@@ -352,7 +352,7 @@ Rectangle {
             readonly property string group: item.ListView.section
             readonly property bool opensGroup: item.group !== "" && item.group !== item.ListView.previousSection
             readonly property bool opensUntitled: item.group === "" && item.ListView.previousSection !== ""
-            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? rule.height + 2 * Translation.spacingRelated : 0)
+            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
             implicitHeight: Math.max(Translation.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
             topPadding: item.captionHeight + item.verticalPadding
             // The control puts its background below this inset. A style sets the place and size
@@ -407,7 +407,8 @@ Rectangle {
                 objectName: item.opensUntitled ? "group-separator" : ""
                 visible: item.opensUntitled
                 x: Translation.spacingRelated
-                y: Translation.spacingRelated
+                y: Translation.spacingSidebarSepAbove
+                height: Translation.measureSidebarSep
                 width: item.width - 2 * Translation.spacingRelated
                 activeFocusOnTab: false
                 Accessible.ignored: true
