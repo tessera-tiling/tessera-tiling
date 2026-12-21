@@ -72,7 +72,7 @@ FormCard.AbstractFormDelegate {
         when: (root.flow || root.formRow) && !root.ownCard
     }
 
-    implicitHeight: root.formRow || root.card ? contentItem.implicitHeight + topPadding + bottomPadding : Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureEntryRowMinHeight)
+    implicitHeight: root.formRow ? Math.max(contentItem.implicitHeight + topPadding + bottomPadding, root.description !== "" ? Translation.measureDescribedRowHeight : Translation.measureSingleRowHeight) : root.card ? contentItem.implicitHeight + topPadding + bottomPadding : Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureEntryRowMinHeight)
     font.pointSize: Translation.fontPointSizeBody
 
     contentItem: FormRow {
