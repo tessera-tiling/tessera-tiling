@@ -6,11 +6,11 @@ use super::*;
 impl Painter<'_, '_> {
     /// The node's text drawn as the core lays it out: the size, weight and ink of its role.
     pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
-        let dark = is_dark();
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
-            .font_size(text_size(node));
+            .font_size(text_size(node))
+            .foreground(role(self.child_hint(node).ink.unwrap_or(Role::Text)));
         if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
             block = block.font_weight(weight);
         }
@@ -19,10 +19,6 @@ impl Painter<'_, '_> {
             block = block
                 .max_lines(i32::from(lines.get()))
                 .text_trimming(TextTrimming::CharacterEllipsis);
-        }
-        if let Some(ink) = self.child_hint(node).ink {
-            let bgr = Win32Translation::role(ink, dark);
-            block = block.foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8));
         }
         with_heading_level(block, node)
     }
@@ -94,16 +90,12 @@ impl Painter<'_, '_> {
         let mut text = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
-            .font_weight(weight(self.child_hint(node).weight));
+            .font_weight(weight(self.child_hint(node).weight))
+            .foreground(role(note_ink(node)));
         // A heading reads at its role's share of the body font (`.detail h3` at 1.15 em):
         // plain notes keep the default body size.
         if node.heading.is_some() {
             text = text.font_size(text_size(node));
-        }
-        if node.level == Level::Success {
-            text = text.foreground(role(Role::Success));
-        } else if matches!(node.look, Look::Help) {
-            text = text.foreground(role(Role::SecondaryText));
         }
         if let SizeRule::Metric(measure) = self.child_hint(node).size {
             text = text.width(f64::from(self.table.metric(measure)));
@@ -200,6 +192,18 @@ impl Painter<'_, '_> {
             .vertical_alignment(VerticalAlignment::Center)
             .content(label)
             .into()
+    }
+}
+
+/// The ink of a note or of a heading: the text role of the core unless its level or look names
+/// another, never the default of the theme, which is darker in the light scheme.
+pub(super) fn note_ink(node: &TreeNode) -> Role {
+    if node.level == Level::Success {
+        Role::Success
+    } else if matches!(node.look, Look::Help) {
+        Role::SecondaryText
+    } else {
+        Role::Text
     }
 }
 

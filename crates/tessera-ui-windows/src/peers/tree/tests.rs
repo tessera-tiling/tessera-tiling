@@ -266,6 +266,22 @@ fn a_key_reads_in_the_ink_the_core_declares() {
 }
 
 #[test]
+fn a_heading_reads_in_the_text_ink_and_a_help_line_in_the_muted_one() {
+    let note = || TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Note);
+    let mut heading = note();
+    heading.heading = Some(HeadingLevel::Two);
+    assert_eq!(super::labels::note_ink(&heading), Role::Text);
+    assert_eq!(
+        super::labels::note_ink(&note().with_look(Look::Help)),
+        Role::SecondaryText
+    );
+    assert_eq!(
+        super::labels::note_ink(&note().with_level(Level::Success)),
+        Role::Success
+    );
+}
+
+#[test]
 fn title_bar_layout_mark_follows_system_accent() {
     use tessera_ui::preview::PreviewColor;
     // Synthetic non-teal accents: the mark takes each one and never a brand teal.
