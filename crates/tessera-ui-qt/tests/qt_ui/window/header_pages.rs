@@ -467,7 +467,7 @@ crate::support::qt_tests! {
         // The action: copy the version and environment.
         let private_kwin = std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "wayland")
             && std::env::var("TESSERA_TEST_ENV").is_ok_and(|env| env.starts_with("kwin-wayland:"));
-        if private_kwin && !support::input::inject_serial() {
+        if private_kwin && !support::input::inject_serial_for(open.root) {
             support::unrun::Unrun::Profile(
                 "ydotool does not send a key on this session, so the Wayland clipboard gets no input serial".into(),
             )
