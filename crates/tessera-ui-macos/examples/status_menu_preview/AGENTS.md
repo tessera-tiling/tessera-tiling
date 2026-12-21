@@ -10,7 +10,7 @@ Photographs the real status menu: the menu the core builds for the tray, as AppK
 | File | Description |
 |---|---|
 | `main.rs` | Entry point; a no-op off macOS. |
-| `imp.rs` | Builds the tray model, opens the menu and captures it. |
+| `imp.rs` | Builds the tray model, opens the menu and captures it, or reports the tray, menu and notice states to the parity gate (`TESSERA_PREVIEW_EVIDENCE`). |
 
 ## For AI Agents
 

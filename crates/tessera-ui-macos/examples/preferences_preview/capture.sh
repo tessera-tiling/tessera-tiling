@@ -19,7 +19,12 @@ exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
 shift 2
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+target=$(dirname "$exe")/../..
 if [ -z "${TESSERA_CAPTURE_LOCKED:-}" ]; then
+    if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
+        cargo build --locked -q --manifest-path "$repo/Cargo.toml" --target-dir "$target" \
+            -p tessera-ui-macos --example status_menu_preview
+    fi
     TESSERA_CAPTURE_LOCKED=1 exec lockf -k /tmp/tessera-mac-ax.lock \
         timeout 1500 "$0" "$exe" "$out" "$@"
 fi
@@ -160,6 +165,14 @@ if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [[ " ${pages[*]} " == *" rules "* ]]; t
                 TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$name.tsv"
         done
     done
+fi
+# The tray menu and the on-screen notice open outside the window: their own preview reports them.
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
+    TESSERA_LANG=$lang TESSERA_PREVIEW_EVIDENCE=$TESSERA_CAPTURE_DUMP \
+        timeout -k 2 120 "$target/debug/examples/status_menu_preview" || {
+        echo "FAILED status_menu_preview" >&2
+        failed=$((failed + 1))
+    }
 fi
 # The toast with its Undo action and the failure band, dark and compact (the light, wide ones
 # are in estados/). Runs after a full capture, or alone with TESSERA_CAPTURE_NOTICES=1.
