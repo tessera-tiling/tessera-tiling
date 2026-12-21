@@ -88,7 +88,13 @@ mod imp {
                         Some(run) if line.from + at + 1 == line.to => {
                             gtk4::Allocation::new(run.x, top + run.y, *wide, run.height)
                         }
-                        _ => gtk4::Allocation::new(start, top, *wide, line.height),
+                        // A label centres its text in its box, so the sentence keeps its own
+                        // height: a taller phrase would move the words away from it.
+                        Some(_) => {
+                            let own = child.widget.measure(gtk4::Orientation::Vertical, *wide).1;
+                            gtk4::Allocation::new(start, top, *wide, own)
+                        }
+                        None => gtk4::Allocation::new(start, top, *wide, line.height),
                     };
                     child.widget.size_allocate(&place, -1);
                     start += wide + column;
