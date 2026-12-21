@@ -185,11 +185,9 @@ fn control_paint(
             pixel.download(&mut bytes, 4);
             let alpha = u16::from(bytes[3]);
             let channel = |value| {
-                if alpha == 0 {
-                    0
-                } else {
-                    ((u16::from(value) * 255 + alpha / 2) / alpha) as u8
-                }
+                (u16::from(value) * 255 + alpha / 2)
+                    .checked_div(alpha)
+                    .unwrap_or(0) as u8
             };
             Some([
                 channel(bytes[2]),
