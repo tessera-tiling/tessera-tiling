@@ -105,6 +105,33 @@ fn a_slider_row_wraps_so_its_number_keeps_its_width_in_a_700_px_window() {
     assert!(sliders > 0, "a page has a slider row");
 }
 
+/// In the narrow window a row stacks only for a control that asks for the whole line (a pop-up, a
+/// slider); any other control stays at the end of its row, beside the text that wraps.
+#[test]
+fn only_a_row_with_a_pop_up_or_a_slider_stacks_in_the_narrow_window() {
+    let mut kept = 0;
+    for (page, nodes) in titled_pages() {
+        let tree = tree_of(nodes);
+        for control in &page.controls {
+            let Some(row) = tree.get(&rows_page::row_id(&content(), control)) else {
+                continue;
+            };
+            let keeps = matches!(
+                control.kind,
+                ControlKind::Toggle
+                    | ControlKind::Action
+                    | ControlKind::Color
+                    | ControlKind::TextEntry
+            );
+            if row.layout.axis == Axis::Horizontal {
+                assert_eq!(row.layout.compact == Compact::Keep, keeps, "{}", control.id);
+                kept += usize::from(keeps);
+            }
+        }
+    }
+    assert!(kept > 0, "a page has a row that keeps its line");
+}
+
 /// The rows that stack their parts under their title space them by [`Spacing::Stacked`]: the
 /// channel row of the notices.
 #[test]
