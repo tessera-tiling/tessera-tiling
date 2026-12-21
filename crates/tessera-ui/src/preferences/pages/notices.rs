@@ -221,7 +221,7 @@ pub(super) fn layout_suggestion_band(
 
 /// `page` with the failure band of `notices` at the end of the page head, under the
 /// description: the one way the band enters a
-/// page. The rest of the page stands a banner gap under the band (`.banner`'s
+/// page. The layout suggestion joins it on the Layouts page only. The rest of the page stands a banner gap under the band (`.banner`'s
 /// `margin-bottom`), where it stands a page-head gap under a head with no band. The library
 /// builds the page shown with it and every other page with the plain tree, so the window has
 /// one band.
@@ -229,10 +229,15 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
     fn place(node: &mut TreeNode, notices: &NoticesState) -> bool {
         let head = page_head_id(&node.id);
         if let Some(at) = node.children.iter().position(|child| child.id == head) {
+            let layouts = node.id.key("page")
+                == Some(crate::preferences::navigation::SectionId::Layouts.id());
+            let suggestion = layouts
+                .then(|| notices.layout_suggestion_band_under(&node.children[at].id))
+                .flatten();
             let band: Vec<TreeNode> = notices
                 .band_under(&node.children[at].id)
                 .into_iter()
-                .chain(notices.layout_suggestion_band_under(&node.children[at].id))
+                .chain(suggestion)
                 .collect();
             if !band.is_empty()
                 && let Some(next) = node.children.get_mut(at + 1)
