@@ -217,10 +217,10 @@ mod native {
         let appearance = window.effectiveAppearance();
         let owed = resolved(ColorSpec::role(Color::Text), &appearance);
         assert_eq!(fill(&pill), rgba(&owed), "toast fill is the inverted label");
-        let label = notice.downcast_ref::<NSTextField>().expect("a label");
+        let field = notice.downcast_ref::<NSTextField>().expect("a label");
         // SAFETY: the localized text is nonempty and the range pointer may be null.
         let attributes = unsafe {
-            label
+            field
                 .attributedStringValue()
                 .attributesAtIndex_effectiveRange(0, std::ptr::null_mut())
         };
@@ -228,7 +228,7 @@ mod native {
         let ink = attributes
             .objectForKey(unsafe { objc2_app_kit::NSForegroundColorAttributeName })
             .and_then(|color| color.downcast::<NSColor>().ok())
-            .or_else(|| label.textColor())
+            .or_else(|| field.textColor())
             .and_then(|color| color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
             .expect("the toast text has an sRGB colour");
         let byte = |color: &NSColor| {
@@ -292,8 +292,12 @@ mod native {
             held,
             "the toast moved the keyboard focus"
         );
-        // The toast's timer holds the window until the core's lifetime ends it.
+        // The core's lifetime ends the toast: the timer asks the state to expire it.
         spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        assert!(
+            label(&content, &saved).is_none(),
+            "the toast is gone when its lifetime ends"
+        );
         window.close();
     }
 
@@ -310,7 +314,12 @@ mod native {
             pill.frame().size.width >= notice.frame().size.width,
             "the toast cuts its text"
         );
+        // The core's lifetime ends the toast: the timer asks the state to expire it.
         spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        assert!(
+            label(&content, &saved).is_none(),
+            "the toast is gone when its lifetime ends"
+        );
         window.close();
     }
 
@@ -480,7 +489,12 @@ mod native {
                 && frame.origin.x + frame.size.width <= bounds.size.width - edge + 0.5,
             "the toast {frame:?} is closer than {edge} pt to a side of {bounds:?}"
         );
+        // The core's lifetime ends the toast: the timer asks the state to expire it.
         spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        assert!(
+            label(&content, &text).is_none(),
+            "the toast is gone when its lifetime ends"
+        );
         window.close();
     }
 
