@@ -279,7 +279,7 @@ fn xfce_two_commands_on_one_chord_make_a_conflict_list() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn xfce_notices_card_puts_see_in_shortcuts_under_the_conflict_count() {
+fn xfce_notices_card_puts_see_in_shortcuts_beside_the_conflict_count() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         for width in [430, 680] {
@@ -315,10 +315,8 @@ fn xfce_notices_card_puts_see_in_shortcuts_under_the_conflict_count() {
             let at = |w: &gtk4::Widget| w.compute_bounds(&page).expect("bounds");
             let (count, see) = (at(&count), at(see.upcast_ref()));
             assert!(
-                see.y() >= count.y() + count.height() - 1.0,
-                "{width}: the action sits at {} under a count ending at {}",
-                see.y(),
-                count.y() + count.height()
+                see.x() >= count.x() + count.width() && see.y() < count.y() + count.height(),
+                "{width}: the action {see:?} stands beside the count {count:?}"
             );
         }
     });
