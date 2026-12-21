@@ -1253,6 +1253,7 @@ ui-rules-badge-float = Flutuar
 ui-rules-dialog-new = Nova regra
 ui-rules-dialog-pick = Escolher janela aberta…
 ui-rules-edit = Editar regra
+ui-rules-verdict-edit = Editar
 ui-rules-edit-title = Texto do título
 ui-rules-edit-for = Editar a regra de { $app }
 ui-rules-remove-for = Remover a regra de { $app }

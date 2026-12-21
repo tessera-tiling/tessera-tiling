@@ -1275,6 +1275,7 @@ ui-rules-badge-float = Плавающее
 ui-rules-dialog-new = Новое правило
 ui-rules-dialog-pick = Выбрать открытое окно…
 ui-rules-edit = Изменить правило
+ui-rules-verdict-edit = Правка
 ui-rules-edit-title = Текст заголовка
 ui-rules-edit-for = Изменить правило для { $app }
 ui-rules-remove-for = Удалить правило для { $app }

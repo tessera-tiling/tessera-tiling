@@ -729,6 +729,16 @@ fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         workspace: Some(0),
     };
     vec![
+        // The window the tester opens on (the first): it matches an exception,
+        // so the verdict shows the winning rule and its Edit button.
+        row(
+            "com.apple.calculator",
+            "Calculadora",
+            Some("Calculadora"),
+            4,
+            1,
+            true,
+        ),
         row(
             "org.mozilla.firefox",
             "Firefox",
@@ -752,14 +762,6 @@ fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
             3,
             1,
             false,
-        ),
-        row(
-            "com.apple.calculator",
-            "Calculadora",
-            Some("Calculadora"),
-            4,
-            1,
-            true,
         ),
         row(
             "com.apple.TextEdit",
@@ -863,9 +865,14 @@ pub(crate) fn main(extension: PreviewExtension) {
     };
     model.about.language = tessera_i18n::language_name(locale);
     // Rules that float, which a Mac keeps: the app by its bundle id, with or without a title.
+    let toolbox = if tag.starts_with("en") {
+        "^Toolbox"
+    } else {
+        "^Caixa de ferramentas"
+    };
     model.floating.applications = [
         ("com.apple.calculator", Vec::new()),
-        ("Gimp", vec!["^Caixa de ferramentas".to_owned()]),
+        ("Gimp", vec![toolbox.to_owned()]),
     ]
     .into_iter()
     .map(
