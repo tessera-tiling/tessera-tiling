@@ -220,7 +220,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw preferencespage clamp > box { margin-top: %PAGE_TOP_GAP%; margin-bottom: {PAGE_BOTTOM}px; margin-left: {PAGE_PAD}px; margin-right: {PAGE_PAD}px; }\n\
             window.tessera-adw preferencespage.{BARE_END} clamp > box { margin-bottom: {PAGE_TAIL}px; }\n\
             window.tessera-adw preferencesgroup > box > box.header { min-height: %NONE%; padding: 0; margin: 0; }\n\
-            window.tessera-adw preferencesgroup > box > box > label.heading { padding: 0; margin: 0; min-height: %HEADING_LINE%; line-height: %HEADING_LINE%; }\n";
+            window.tessera-adw preferencesgroup > box > box > label.heading { padding: 0; margin: 0; min-height: %HEADING_LINE%; line-height: %HEADING_LINE%; }\n\
+            window.tessera-adw label.heading { color: {TEXT}; }\n";
     let mut css = table
         .fill_lengths(css)
         .replace(
@@ -241,6 +242,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         )
         .replace("{SEPARATOR}", &table.color(Color::Separator))
         .replace("{HOVER}", &table.color(Color::Hover))
+        .replace("{TEXT}", &table.color(Color::Text))
         .replace("{CARD}", &table.color(Color::Card))
         .replace("{CARD_INLINE}", &format!("{}px", drawn.card.padding_inline))
         // The block pad the core gives a row (`container_hints`): the row stands it above and

@@ -6,6 +6,7 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "{ACCENT}",
         "{CARD}",
         "{SEPARATOR}",
+        "{TEXT}",
         "{TITLEBAR_HEIGHT}",
         "{PAGE_BOTTOM}",
         "{PAGE_TAIL}",
@@ -27,6 +28,10 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
     );
     assert!(css.contains("min-height: 47px"), "titlebar");
     assert!(css.contains("margin-bottom: 112px"), "page tail");
+    assert!(
+        css.contains("label.heading { color: @window_fg_color; }"),
+        "group heading takes the table text ink"
+    );
     assert!(
         css.contains("preferencespage.tessera-page-bare-end clamp > box { margin-bottom: 90px; }"),
         "bare end"
