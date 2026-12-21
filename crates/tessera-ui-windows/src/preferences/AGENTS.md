@@ -9,7 +9,7 @@ The parts of the WinUI Preferences window. The host-neutral helpers extract the 
 ## Key Files
 | File | Description |
 |---|---|
-| `pages.rs` | `NavEntry`, `PageShell`, `RowShell`; `navigation_entries`, `nav_glyph`, `page_shell`: read from `tessera_ui::preferences::navigation`, decide nothing. |
+| `pages.rs` | `NavEntry`, `PageShell`, `RowShell`; `PaneRule`; `navigation_entries`, `nav_glyph`, `page_shell`, `pane_rule`: read from `tessera_ui::preferences::navigation`, decide nothing. |
 | `paint.rs` | `PlacedMonitor`, `MonitorPaint`, `monitor_paint`, `description_note`, `is_consumed_description`, `verbatim`, `MONITOR_BORDER_DIP`. |
 | `../preferences.rs` | `WinUiThemePalette`: semantic colour palette for WinUI 3 / Win32 surfaces (tests in `tests.rs`). |
 | `window.rs`, `window/` | `WinUiApp`, the controller-driven coordinator, with `owner.rs`, `change_port.rs`, `host.rs`, `reads.rs` (host-neutral); Windows only: `component.rs` (`PreferencesWindow`, `Message`; `component/chrome.rs`, `component/messages.rs`), `confirm.rs` (`ConfirmDialog`), `remote.rs` (live bridge and asks). |

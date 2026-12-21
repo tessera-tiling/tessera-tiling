@@ -307,7 +307,7 @@ impl App {
         };
         let Some(window) = self.window() else { return };
         // The new window adds its own chrome to the height it is given.
-        let height = window.default_height() - crate::preferences::chrome::default_chrome(&window);
+        let height = crate::preferences::chrome::asked_height(&window);
         let carried = self.controller.borrow().carried();
         self.drop_ui();
         self.build_window(&*look, Some(height));

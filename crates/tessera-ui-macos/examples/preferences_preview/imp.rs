@@ -562,6 +562,32 @@ fn open_color_panel(view: &NSView, mtm: MainThreadMarker) -> Result<(), String> 
     std::fs::write(path, format!("{}\n", panel.windowNumber())).map_err(|error| error.to_string())
 }
 
+/// `TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed`: puts the "New rule" button in that state
+/// and returns what AppKit then says of it, as the prototype parity gate reads it.
+fn measure_interaction(interaction: &str) -> Result<String, String> {
+    let locale =
+        std::env::var("TESSERA_LANG").unwrap_or_else(|_| tessera_i18n::FALLBACK_LOCALE.to_owned());
+    let needle = Text::Id("ui-rules-new").needle(&Localizer::with_locale(&locale));
+    let view = nth_view(None, 0, |view| {
+        view.downcast_ref::<objc2_app_kit::NSButton>()
+            .is_some_and(|button| needle.matches(&button.title().to_string(), false))
+    })?;
+    let button = view
+        .downcast_ref::<objc2_app_kit::NSButton>()
+        .ok_or("not a button")?;
+    match interaction {
+        "pressed" => {
+            button.highlight(true);
+            Ok(format!("{{\"present\":{}}}\n", button.isHighlighted()))
+        }
+        "hover" => Ok(
+            "{\"present\":false,\"reason\":\"an AppKit push button has no pointer-over state\"}\n"
+                .to_owned(),
+        ),
+        other => Err(format!("unknown interaction {other}")),
+    }
+}
+
 /// Readies the window `window_of(sheet)` finds for the capture and writes its window number
 /// and the pid to `TESSERA_PREVIEW_WID`, where the capture script waits for them.
 fn hand_over(sheet: Option<&str>) -> Result<(), String> {
@@ -607,7 +633,15 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     }
     if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-        crate::dump::write_window(&window, &content, std::path::Path::new(&path))?;
+        let path = std::path::Path::new(&path);
+        if let Ok(interaction) = std::env::var("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            std::fs::write(
+                path.with_extension("state.json"),
+                measure_interaction(&interaction)?,
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        crate::dump::write_window(&window, &content, path)?;
     }
     window.display();
     let path = std::env::var_os("TESSERA_PREVIEW_WID").ok_or("TESSERA_PREVIEW_WID is not set")?;
@@ -729,6 +763,16 @@ fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         workspace: Some(0),
     };
     vec![
+        // The window the tester opens on (the first): it matches an exception,
+        // so the verdict shows the winning rule and its Edit button.
+        row(
+            "com.apple.calculator",
+            "Calculadora",
+            Some("Calculadora"),
+            4,
+            1,
+            true,
+        ),
         row(
             "org.mozilla.firefox",
             "Firefox",
@@ -752,14 +796,6 @@ fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
             3,
             1,
             false,
-        ),
-        row(
-            "com.apple.calculator",
-            "Calculadora",
-            Some("Calculadora"),
-            4,
-            1,
-            true,
         ),
         row(
             "com.apple.TextEdit",
@@ -863,9 +899,14 @@ pub(crate) fn main(extension: PreviewExtension) {
     };
     model.about.language = tessera_i18n::language_name(locale);
     // Rules that float, which a Mac keeps: the app by its bundle id, with or without a title.
+    let toolbox = if tag.starts_with("en") {
+        "^Toolbox"
+    } else {
+        "^Caixa de ferramentas"
+    };
     model.floating.applications = [
         ("com.apple.calculator", Vec::new()),
-        ("Gimp", vec!["^Caixa de ferramentas".to_owned()]),
+        ("Gimp", vec![toolbox.to_owned()]),
     ]
     .into_iter()
     .map(
@@ -905,8 +946,11 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     tessera_ui::preferences::capture::reference(&mut model);
     (extension.reference)(&mut model);
-    if let Some(state) = state {
-        (state.prepare)(&mut model);
+    match state {
+        Some(state) => (state.prepare)(&mut model),
+        // The one combination the prototype's system holds belongs to the areas, which macOS does
+        // not offer: at rest its Shortcuts page counts no conflict.
+        None => model.shortcuts.collisions.clear(),
     }
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();

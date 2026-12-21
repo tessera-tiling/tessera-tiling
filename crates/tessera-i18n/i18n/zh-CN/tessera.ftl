@@ -1229,6 +1229,7 @@ ui-rules-badge-float = 浮动
 ui-rules-dialog-new = 新建规则
 ui-rules-dialog-pick = 选择打开的窗口…
 ui-rules-edit = 编辑规则
+ui-rules-verdict-edit = 编辑
 ui-rules-edit-title = 标题文本
 ui-rules-edit-for = 编辑 { $app } 的规则
 ui-rules-remove-for = 删除 { $app } 的规则

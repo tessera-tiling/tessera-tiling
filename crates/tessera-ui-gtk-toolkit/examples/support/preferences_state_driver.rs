@@ -15,7 +15,7 @@ use std::time::Duration;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::Platform;
-use tessera_ui::preferences::capture::{self, Needle, STATES, State, Step};
+use tessera_ui::preferences::capture::{self, Needle, STATES, State, Step, Text};
 
 // The accessible name has no public getter; the helper reads it through GTK's test API.
 use tessera_ui_linux_test_support::gtk::accessible;
@@ -73,6 +73,20 @@ pub fn switch_page(window: &gtk4::Widget, page: &str) {
         .unwrap_or_else(|| panic!("the sidebar has a {page} row"));
     row.activate();
     settle_rounds(20, Duration::from_millis(25));
+}
+
+/// Put the actual native button in the GTK CSS state before the paint probe snapshots it.
+pub fn prepare_interaction(root: &gtk4::Widget, localizer: &Localizer, interaction: &str) {
+    let flags = match interaction {
+        "hover" => gtk4::StateFlags::PRELIGHT,
+        "pressed" => gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE,
+        _ => panic!("unknown paint interaction {interaction}"),
+    };
+    let needle = Text::Id("ui-rules-new").needle(localizer);
+    let button = nth::<gtk4::Button>("new rule button", root, &needle, 0, false)
+        .expect("the interaction probe has a mapped button");
+    button.set_state_flags(flags, false);
+    settle_rounds(10, Duration::from_millis(30));
 }
 
 /// The widgets under `root`, `root` first.
@@ -196,6 +210,14 @@ pub fn open_sheet(main: &gtk4::Window) -> Option<gtk4::Window> {
         .into_iter()
         .filter_map(|toplevel| toplevel.downcast::<gtk4::Window>().ok())
         .find(|dialog| dialog != main && dialog.is_visible())
+}
+
+/// A plain GTK sheet can be rendered inside the Preferences window.
+pub fn has_mapped_sheet_layer(main: &gtk4::Window) -> bool {
+    descendants(main.upcast_ref()).into_iter().any(|widget| {
+        widget.widget_name() == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
+            && widget.is_mapped()
+    })
 }
 
 /// Does one step in the window, or in the sheet while one is open, as a pointer or keys would.

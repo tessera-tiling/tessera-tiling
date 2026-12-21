@@ -11,6 +11,10 @@
 //! `TESSERA_PREVIEW_APPEARANCE=light|dark`; `TESSERA_LANG` picks the language (default pt-BR).
 //! It captures with `screencapture`, so it needs a logged-in session and the Screen Recording
 //! permission of the terminal that runs it; the menu opens over a plain backdrop window.
+//!
+//! `TESSERA_PREVIEW_EVIDENCE=<dir>` photographs nothing: it walks every tray state, then shows the
+//! on-screen notice, and writes what AppKit shows of each as the prototype parity gate reads it,
+//! `<cell>.state.json`.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -25,16 +29,20 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent,
-    NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSMenu, NSScreen, NSWindow,
-    NSWindowStyleMask,
+    NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSScreen,
+    NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::NativeTrayBackend;
+use tessera_ui::hud::{Hud, HudNotice};
+use tessera_ui::preferences::HUD_TIMEOUT;
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::tray::tray_menu;
+use tessera_ui::toolkit::tray::{tray_items, tray_menu};
 use tessera_ui::tray::{TrayLayoutPlace, TrayMenuModel, TrayShortcut};
+use tessera_ui::{HudSurface, NativeTrayBackend};
+use tessera_ui_macos::AppKitHudSurface;
 use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
 use tessera_ui_test_support::macos::status_item;
 
@@ -109,6 +117,128 @@ fn real() -> bool {
     std::env::var_os("TESSERA_PREVIEW_REAL").is_some()
 }
 
+/// `TESSERA_PREVIEW_EVIDENCE=<dir>`: the directory the parity gate reads the states from.
+fn evidence() -> Option<PathBuf> {
+    std::env::var_os("TESSERA_PREVIEW_EVIDENCE").map(PathBuf::from)
+}
+
+/// Writes whether AppKit shows the state of the checklist cell `<page>-<theme>@<state>`.
+fn report(page: &str, theme: &str, state: &str, present: bool) {
+    let dir = evidence().unwrap_or_else(|| fail("TESSERA_PREVIEW_EVIDENCE is not set"));
+    let path = dir.join(format!("{page}-{theme}@{state}.state.json"));
+    std::fs::write(&path, format!("{{\"present\":{present}}}\n"))
+        .unwrap_or_else(|error| fail(&format!("cannot write {}: {error}", path.display())));
+}
+
+/// The windows AppKit draws the open menus in.
+fn menu_windows(app: &NSApplication) -> Vec<Retained<NSWindow>> {
+    app.windows()
+        .into_iter()
+        .filter(|window| {
+            window.isVisible()
+                && window
+                    .class()
+                    .name()
+                    .to_string_lossy()
+                    .contains("PopupMenu")
+        })
+        .collect()
+}
+
+/// Reports the cells the open menu stands for at `moment` of `state`: the status line is the one
+/// the core words for that state, and a submenu cell needs that submenu's own window.
+fn report_menu(
+    mtm: MainThreadMarker,
+    menu: &NSMenu,
+    theme: &str,
+    state: &str,
+    moment: &str,
+    line: &str,
+) {
+    let windows = menu_windows(&NSApplication::sharedApplication(mtm)).len();
+    let worded = menu
+        .itemAtIndex(0)
+        .is_some_and(|item| item.title().to_string() == line);
+    let submenus: Vec<_> = menu
+        .itemArray()
+        .into_iter()
+        .filter(|item| item.hasSubmenu())
+        .collect();
+    let chosen = menu.highlightedItem();
+    let open = |submenu: Option<&Retained<NSMenuItem>>| {
+        worded && windows == 2 && submenu.is_some() && submenu == chosen.as_ref()
+    };
+    let alone = worded && windows == 1;
+    match (state, moment) {
+        ("normal", "status-menu") => {
+            report("areas", theme, "11-bandeja-menu", alone);
+            report("bandeja", theme, "13-bandeja-normal", alone);
+        }
+        ("normal", "status-menu-layouts") => {
+            let present = open(submenus.first());
+            report("areas", theme, "11-bandeja-menu-layout-aberto", present);
+            report("bandeja", theme, "13-bandeja-submenu-layouts", present);
+        }
+        ("normal", "status-menu-help") => {
+            let present = open(submenus.last());
+            report("areas", theme, "11-bandeja-menu-ajuda-aberta", present);
+            report("bandeja", theme, "13-bandeja-submenu-ajuda", present);
+        }
+        ("off", _) => report("bandeja", theme, "13-bandeja-organizacao-desativada", alone),
+        ("pending", _) => report("bandeja", theme, "13-bandeja-permissao-pendente", alone),
+        _ => {}
+    }
+}
+
+/// Shows the notice of a layout change, without and with its count of windows, and reports
+/// whether a window on screen carries its words.
+fn report_notices(mtm: MainThreadMarker, theme: &str, locale: &str) {
+    fn texts(view: &NSView, found: &mut Vec<String>) {
+        for sub in view.subviews().iter().filter(|sub| !sub.isHidden()) {
+            if let Some(field) = sub.downcast_ref::<NSTextField>() {
+                found.push(field.stringValue().to_string());
+            }
+            texts(&sub, found);
+        }
+    }
+    let localizer = Localizer::with_locale(locale);
+    for (page, cell, windows) in [
+        ("areas", "10-aviso-na-tela-troca-de-layout", None),
+        ("app", "10-aviso-na-tela-com-contagem-de-janelas", Some(6)),
+    ] {
+        let notice =
+            HudNotice::layout_card(LayoutId::Tall, Some("Primary (DP-2)"), windows, &localizer);
+        let hud = AppKitHudSurface::new(
+            HUD_TIMEOUT,
+            Arc::new(Localizer::with_locale(locale)),
+            DrawnValues::for_design(Design::MacOs),
+        );
+        hud.show(&Hud::tree(&notice));
+        wait(0.3);
+        let present = NSApplication::sharedApplication(mtm)
+            .windows()
+            .iter()
+            .filter(|window| window.isVisible())
+            .filter_map(|window| window.contentView())
+            .any(|content| {
+                let mut found = Vec::new();
+                texts(&content, &mut found);
+                [&notice.title, &notice.detail]
+                    .into_iter()
+                    .all(|line| line.as_ref().is_some_and(|line| found.contains(line)))
+            });
+        report(page, theme, cell, present);
+        hud.destroy();
+        wait(0.3);
+    }
+}
+
+/// Turns the run loop for `seconds`.
+fn wait(seconds: f64) {
+    let until = objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(seconds);
+    NSRunLoop::currentRunLoop().runUntilDate(&until);
+}
+
 /// Writes the screen region the open menu windows cover, with room for their shadow.
 fn shoot(mtm: MainThreadMarker, path: &Path, button: Option<NSRect>) {
     const SHADOW: f64 = 16.0;
@@ -117,19 +247,12 @@ fn shoot(mtm: MainThreadMarker, path: &Path, button: Option<NSRect>) {
         .firstObject()
         .unwrap_or_else(|| fail("no screen"));
     let (mut left, mut bottom, mut right, mut top) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for window in app.windows().iter() {
-        if window
-            .class()
-            .name()
-            .to_string_lossy()
-            .contains("PopupMenu")
-        {
-            let frame = window.frame();
-            left = left.min(frame.origin.x);
-            bottom = bottom.min(frame.origin.y);
-            right = right.max(frame.origin.x + frame.size.width);
-            top = top.max(frame.origin.y + frame.size.height);
-        }
+    for window in menu_windows(&app) {
+        let frame = window.frame();
+        left = left.min(frame.origin.x);
+        bottom = bottom.min(frame.origin.y);
+        right = right.max(frame.origin.x + frame.size.width);
+        top = top.max(frame.origin.y + frame.size.height);
     }
     if let Some(item) = button {
         // Keep the menu bar strip and the item itself in the picture.
@@ -216,8 +339,9 @@ fn photograph(
     backend: &NativeStatusBarBackend,
     menu: &Rc<Retained<NSMenu>>,
     out: &Path,
-    theme: &str,
+    theme: &'static str,
     state: &str,
+    line: &str,
 ) {
     let app = NSApplication::sharedApplication(mtm);
     let ms = Duration::from_millis;
@@ -237,11 +361,16 @@ fn photograph(
             item,
         );
     }
-    let shot = |name: &str| {
+    let shot = |name: &'static str| {
         let path = out.join(format!("{name}{tag}-{theme}.png"));
-        let taken = Rc::clone(&taken);
+        let (taken, menu) = (Rc::clone(&taken), Rc::clone(menu));
+        let (state, line) = (state.to_owned(), line.to_owned());
         move || {
-            shoot(mtm, &path, item);
+            if evidence().is_some() {
+                report_menu(mtm, &menu, theme, &state, name, &line);
+            } else {
+                shoot(mtm, &path, item);
+            }
             taken.set(taken.get() + 1);
         }
     };
@@ -292,6 +421,18 @@ fn photograph_no_tray(
     out: &Path,
     theme: &str,
 ) {
+    if evidence().is_some() {
+        // An item the menu bar never placed proves nothing about taking it off: no cell is written.
+        if backend.item_visible() {
+            backend
+                .remove()
+                .unwrap_or_else(|error| fail(&format!("remove: {error:?}")));
+            wait(1.0);
+            let present = !backend.item_visible();
+            report("bandeja", theme, "13-bandeja-sem-area-de-bandeja", present);
+        }
+        return;
+    }
     if !real() {
         fail("no-tray needs TESSERA_PREVIEW_REAL=1: the menu bar must place the item first");
     }
@@ -309,8 +450,7 @@ fn photograph_no_tray(
     backend
         .remove()
         .unwrap_or_else(|error| fail(&format!("remove: {error:?}")));
-    let until = objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(1.0);
-    NSRunLoop::currentRunLoop().runUntilDate(&until);
+    wait(1.0);
     if backend.item_visible() {
         fail("the status item is still visible in the no-tray state");
     }
@@ -332,9 +472,8 @@ fn themes() -> Vec<(&'static str, bool)> {
 
 fn run(mtm: MainThreadMarker, out: &Path) {
     let app = NSApplication::sharedApplication(mtm);
-    let localizer = Localizer::with_locale(
-        &std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".to_owned()),
-    );
+    let locale = std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".to_owned());
+    let localizer = Localizer::with_locale(&locale);
     let screen = NSScreen::mainScreen(mtm).unwrap_or_else(|| fail("no screen"));
     // SAFETY: a plain borderless window on the main thread; it is kept until the process exits.
     let backdrop = unsafe {
@@ -354,8 +493,13 @@ fn run(mtm: MainThreadMarker, out: &Path) {
     app.activate();
     let backend = NativeStatusBarBackend::new(DrawnValues::DEFAULT);
     backend.set_action_sink(Arc::new(|_| {}));
-    let state = state();
-    let model = model(&state);
+    let states = if evidence().is_some() {
+        ["normal", "off", "pending", "no-tray"]
+            .map(str::to_owned)
+            .to_vec()
+    } else {
+        vec![state()]
+    };
     for (theme, dark) in themes() {
         // SAFETY: AppKit name constants, never mutated.
         let name = unsafe {
@@ -366,24 +510,31 @@ fn run(mtm: MainThreadMarker, out: &Path) {
             }
         };
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        backend
-            .publish(model.icon(), &tray_menu(&model), &localizer)
-            .unwrap_or_else(|error| fail(&format!("publish: {error:?}")));
-        if real() {
-            // Let the menu bar place the item before its frame is read.
-            let until = objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(2.0);
-            NSRunLoop::currentRunLoop().runUntilDate(&until);
+        for state in &states {
+            let model = model(state);
+            let tree = tray_menu(&model);
+            backend
+                .publish(model.icon(), &tree, &localizer)
+                .unwrap_or_else(|error| fail(&format!("publish: {error:?}")));
+            if real() || state == "no-tray" {
+                // Let the menu bar place the item before its frame is read.
+                wait(2.0);
+            }
+            if state == "no-tray" {
+                photograph_no_tray(mtm, &backend, out, theme);
+                continue;
+            }
+            let menu = backend
+                .attached_menu()
+                .unwrap_or_else(|| fail("the backend attached no menu"));
+            // A status-item menu follows the menu bar look unless it is pinned itself.
+            menu.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+            let line = &tray_items(&tree, &localizer)[0].label;
+            photograph(mtm, &backend, &Rc::new(menu), out, theme, state, line);
         }
-        if state == "no-tray" {
-            photograph_no_tray(mtm, &backend, out, theme);
-            continue;
+        if evidence().is_some() {
+            report_notices(mtm, theme, &locale);
         }
-        let menu = backend
-            .attached_menu()
-            .unwrap_or_else(|| fail("the backend attached no menu"));
-        // A status-item menu follows the menu bar look unless it is pinned itself.
-        menu.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        photograph(mtm, &backend, &Rc::new(menu), out, theme, &state);
     }
     backend
         .remove()
@@ -392,7 +543,8 @@ fn run(mtm: MainThreadMarker, out: &Path) {
 
 pub fn main() {
     let out = PathBuf::from(
-        std::env::var_os("TESSERA_PREVIEW_OUT")
+        std::env::var_os("TESSERA_PREVIEW_EVIDENCE")
+            .or_else(|| std::env::var_os("TESSERA_PREVIEW_OUT"))
             .unwrap_or_else(|| fail("set TESSERA_PREVIEW_OUT=<dir> to export the PNGs")),
     );
     if let Err(error) = std::fs::create_dir_all(&out) {

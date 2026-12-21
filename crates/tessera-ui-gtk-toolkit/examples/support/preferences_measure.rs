@@ -5,7 +5,7 @@ use gtk4::gdk::prelude::PaintableExt;
 use gtk4::prelude::*;
 
 /// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
-/// each widget's parent, mapped state, icon and scroll offset so a reader can rebuild the tree.
+/// each widget's parent, mapped state, icon name, whether that icon loaded, and scroll offset.
 pub fn dump(root: &gtk4::Widget, path: &Path) {
     let owner = root
         .root()
@@ -16,19 +16,19 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
     let snapshot = gtk4::Snapshot::new();
     gtk4::WidgetPaintable::new(Some(root)).snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().expect("the preview has a render node");
-    let texture = owner
+    let renderer = owner
         .native()
         .and_then(|native| native.renderer())
-        .expect("the preview has a renderer")
-        .render_texture(
-            &node,
-            Some(&gtk4::graphene::Rect::new(
-                0.0,
-                0.0,
-                width as f32,
-                height as f32,
-            )),
-        );
+        .expect("the preview has a renderer");
+    let texture = renderer.render_texture(
+        &node,
+        Some(&gtk4::graphene::Rect::new(
+            0.0,
+            0.0,
+            width as f32,
+            height as f32,
+        )),
+    );
     let (pixel_width, pixel_height) = (texture.width() as usize, texture.height() as usize);
     let (scale_x, scale_y) = (
         pixel_width as f64 / f64::from(width),
@@ -79,13 +79,32 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .map(|class| json_str(class))
             .collect();
         let css_name = widget.css_name();
+        // Labels and separators carry the sidebar pills, keycaps, tags and rules, painted by CSS alone.
+        let painted = matches!(
+            css_name.as_str(),
+            "button" | "spinbutton" | "label" | "separator"
+        );
+        let (button_fill, button_radius) = if widget.is_mapped() && painted {
+            control_paint(&widget, &renderer)
+        } else {
+            (None, None)
+        };
         let surface = if css_name == "window" {
-            pixel_rgba(
-                &pixels,
-                pixel_width,
-                (f64::from(width) - 2.0) * scale_x,
-                (f64::from(height) - 2.0) * scale_y,
-            )
+            // Client-side decorations may leave a translucent shadow at the outer corner.
+            [
+                (2.0, f64::from(height) - 2.0),
+                (12.0, f64::from(height) / 2.0),
+            ]
+            .into_iter()
+            .find_map(|(right_inset, sample_y)| {
+                pixel_rgba(
+                    &pixels,
+                    pixel_width,
+                    (f64::from(width) - right_inset) * scale_x,
+                    sample_y * scale_y,
+                )
+                .filter(|rgba| rgba[3] == 255)
+            })
         } else if widget.has_css_class("tessera-sidebar") {
             pixel_rgba(
                 &pixels,
@@ -94,23 +113,29 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 (y + f64::from(widget.height()) / 2.0) * scale_y,
             )
         } else {
-            None
+            button_fill
         };
         let foreground = widget
-            .has_css_class("tessera-group-title")
+            .is::<gtk4::Label>()
             .then(|| rgba_json(widget.color()));
-        let icon = widget
-            .downcast_ref::<gtk4::Image>()
+        let image = widget.downcast_ref::<gtk4::Image>();
+        let icon = image
             .and_then(|image| image.icon_name())
             .map(|name| json_str(&name));
+        let icon_loaded = image.and_then(icon_loaded);
         let scroll = widget
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
-        let radius = matches!(css_name.as_str(), "button" | "spinbutton")
-            .then(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
-            .flatten();
+        let radius = if matches!(css_name.as_str(), "button" | "spinbutton") {
+            button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+        } else if painted && widget.is_mapped() {
+            Some(button_radius.unwrap_or(0.0))
+        } else {
+            None
+        };
+        let state = widget.state_flags();
         entries.push(format!(
-            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"icon\":{},\"scroll\":{}}}",
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{}}}",
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
@@ -123,12 +148,89 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             radius.map_or("null".to_owned(), |px| format!("{px:.2}")),
             parent.map_or("null".to_owned(), |index| index.to_string()),
             widget.is_mapped(),
+            state.contains(gtk4::StateFlags::PRELIGHT),
+            state.contains(gtk4::StateFlags::ACTIVE),
             icon.unwrap_or_else(|| "null".to_owned()),
+            icon_loaded_json(icon_loaded),
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
         ));
     }
     std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
         .expect("the measure file is written");
+}
+
+/// Inspect GTK's own CSS render nodes for the control, including controls below the viewport.
+#[allow(deprecated)] // Snapshot CSS rendering takes the widget's live style context.
+fn control_paint(
+    widget: &gtk4::Widget,
+    renderer: &gtk4::gsk::Renderer,
+) -> (Option<[u8; 4]>, Option<f64>) {
+    let width = f64::from(widget.width());
+    let height = f64::from(widget.height());
+    if width <= 0.0 || height <= 0.0 {
+        return (None, None);
+    }
+    let style = widget.style_context();
+    let background = gtk4::Snapshot::new();
+    background.render_background(&style, 0.0, 0.0, width, height);
+    let frame = gtk4::Snapshot::new();
+    frame.render_frame(&style, 0.0, 0.0, width, height);
+
+    let background = background.to_node();
+    let fill = match &background {
+        Some(node) => {
+            // Sample the style layer without glyphs, including theme gradients and images.
+            let viewport =
+                gtk4::graphene::Rect::new(width as f32 / 2.0, height as f32 / 2.0, 1.0, 1.0);
+            let pixel = renderer.render_texture(node, Some(&viewport));
+            let mut bytes = [0; 4];
+            pixel.download(&mut bytes, 4);
+            let alpha = u16::from(bytes[3]);
+            let channel = |value| {
+                (u16::from(value) * 255 + alpha / 2)
+                    .checked_div(alpha)
+                    .unwrap_or(0) as u8
+            };
+            Some([
+                channel(bytes[2]),
+                channel(bytes[1]),
+                channel(bytes[0]),
+                bytes[3],
+            ])
+        }
+        None => Some([0, 0, 0, 0]),
+    };
+    let mut radius = None;
+    let mut nodes: Vec<_> = [background, frame.to_node()]
+        .into_iter()
+        .flatten()
+        .collect();
+    while let Some(node) = nodes.pop() {
+        use gtk4::gsk::{BorderNode, ContainerNode, RenderNodeType, RoundedClipNode};
+        match node.node_type() {
+            RenderNodeType::ContainerNode => {
+                let container = node.downcast::<ContainerNode>().expect("container node");
+                nodes.extend(
+                    (0..container.n_children())
+                        .rev()
+                        .map(|i| container.child(i)),
+                );
+            }
+            RenderNodeType::RoundedClipNode => {
+                let clip = node
+                    .downcast::<RoundedClipNode>()
+                    .expect("rounded clip node");
+                radius = Some(f64::from(clip.clip().corner()[0].width()));
+                nodes.push(clip.child());
+            }
+            RenderNodeType::BorderNode => {
+                let border = node.downcast::<BorderNode>().expect("border node");
+                radius.get_or_insert_with(|| f64::from(border.outline().corner()[0].width()));
+            }
+            _ => {}
+        }
+    }
+    (fill, radius)
 }
 
 /// Every widget under `root`, with the index of its parent in the returned list.
@@ -230,6 +332,30 @@ fn rgba_array(color: [u8; 4]) -> String {
 fn channel(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
+/// `None` means GTK cannot establish an icon load state for the stored representation.
+fn icon_loaded(image: &gtk4::Image) -> Option<bool> {
+    match image.storage_type() {
+        gtk4::ImageType::Empty => Some(false),
+        gtk4::ImageType::IconName => image
+            .icon_name()
+            .map(|name| gtk4::IconTheme::for_display(&image.display()).has_icon(&name)),
+        gtk4::ImageType::Gicon => image.gicon().and_then(|icon| {
+            icon.downcast::<gtk4::gio::ThemedIcon>()
+                .ok()
+                .map(|icon| gtk4::IconTheme::for_display(&image.display()).has_gicon(&icon))
+        }),
+        gtk4::ImageType::Paintable => None,
+        _ => None,
+    }
+}
+
+fn icon_loaded_json(loaded: Option<bool>) -> &'static str {
+    match loaded {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "null",
+    }
+}
 
 fn json_str(text: &str) -> String {
     let mut out = String::from("\"");
@@ -243,4 +369,43 @@ fn json_str(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{icon_loaded, icon_loaded_json};
+
+    #[test]
+    fn empty_paintable_is_reported_as_unmeasured() {
+        gtk4::init().expect("GTK display is available");
+        let paintable = gtk4::gdk::Paintable::new_empty(16, 16);
+        let image = gtk4::Image::from_paintable(Some(&paintable));
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "null");
+    }
+
+    #[test]
+    fn file_gicon_is_reported_as_unmeasured() {
+        gtk4::init().expect("GTK display is available");
+        let icon = gtk4::gio::FileIcon::new(&gtk4::gio::File::for_path("/tmp/icon.png"));
+        let image = gtk4::Image::from_gicon(&icon);
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "null");
+    }
+
+    #[test]
+    fn icon_loaded_reports_missing_gicon_as_unloaded() {
+        gtk4::init().expect("GTK display is available");
+        let icon = gtk4::gio::ThemedIcon::new("tessera-test-icon-that-does-not-exist");
+        let image = gtk4::Image::from_gicon(&icon);
+
+        assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
+    }
+
+    #[test]
+    fn icon_loaded_serializes_without_a_display() {
+        assert_eq!(icon_loaded_json(None), "null");
+        assert_eq!(icon_loaded_json(Some(true)), "true");
+        assert_eq!(icon_loaded_json(Some(false)), "false");
+    }
 }

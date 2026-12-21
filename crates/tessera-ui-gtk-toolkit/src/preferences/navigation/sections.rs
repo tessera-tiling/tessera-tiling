@@ -111,7 +111,6 @@ pub(super) fn install_group_headers(
             Some(NavRow::Separator) => {
                 let rule =
                     tessera_ui::toolkit::drawn::DrawnValues::for_design(design).sidebar_separator;
-                let tight = u32::try_from(gap(Spacing::Tight)).unwrap_or(0);
                 let line = row
                     .header()
                     .and_downcast::<gtk4::Separator>()
@@ -121,16 +120,10 @@ pub(super) fn install_group_headers(
                         row.set_header(Some(&line));
                         line
                     });
-                // The row above already keeps Tight under its content. The rest of the
-                // prototype gap sits on the line. The row under the line keeps gap_below,
-                // not Tight.
-                line.set_margin_top(
-                    i32::try_from(rule.gap_above.saturating_sub(tight)).unwrap_or(0),
-                );
-                line.set_margin_bottom(0);
-                if let Some(child) = row.child() {
-                    child.set_margin_top(i32::try_from(rule.gap_below).unwrap_or(0));
-                }
+                // The core measures both gaps from the line to the rows. They belong to the line:
+                // a gap put inside the row under it makes that row's name taller than the others.
+                line.set_margin_top(i32::try_from(rule.gap_above).unwrap_or(0));
+                line.set_margin_bottom(i32::try_from(rule.gap_below).unwrap_or(0));
             }
             Some(NavRow::Item(_)) | None => row.set_header(gtk4::Widget::NONE),
         }

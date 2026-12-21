@@ -206,6 +206,12 @@ QQC2.ScrollView {
         return ["Switch", "Number", "Choice", "Button"].includes(control.kind) || (control.kind === "Entry" && control.enabled);
     }
 
+    // Whether the Application `page` paints its grouped cards: it carries no picture, yet its
+    // groups keep the core card face the parity gate reads (`content/card:0/1/2`).
+    function paintsGroupedCards(page) {
+        return !!page && page.id.split("/").pop() === "page:application";
+    }
+
     // Whether the block of `items` is drawn as the tree solves it: a lone row in the flow, or a
     // group whose card holds only such rows.
     function blockFlows(group, items) {
@@ -421,7 +427,10 @@ QQC2.ScrollView {
                     CardSegment {
                         position: "only"
                         card: root.drawn ? root.drawn.card : null
-                        visible: root.cards
+                        // The grouped card keeps its face on the Application page, which draws
+                        // the core card paint with no picture; `root.cards` stays the picture
+                        // predicate the layout reads, so geometry never moves.
+                        visible: root.cards || (block.grouped && paintsGroupedCards(root.page))
                     }
 
                     // The card of the rows, without the heading the block puts above it.
