@@ -77,6 +77,7 @@ impl Painter<'_, '_> {
         HyperlinkButton::new()
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
+            .automation_name(self.spoken(node))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
