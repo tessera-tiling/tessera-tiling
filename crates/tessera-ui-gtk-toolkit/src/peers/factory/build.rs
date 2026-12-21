@@ -9,6 +9,9 @@ pub(super) fn chip() -> Built {
     Built::new(&chip, TextSink::Toggle(chip.clone()))
 }
 
+/// The longest button label that never breaks: half of the narrow window at most.
+const ONE_LINE_CHARS: usize = 24;
+
 pub(super) fn button(link: bool, disclosure: bool) -> Built {
     let button = gtk4::Button::new();
     if link {
@@ -25,10 +28,12 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
         button.set_child(Some(&content));
     } else {
         // The label GTK makes inside a button never wraps, so a long text sets the button's
-        // minimum width. Let it break at a word, or inside one when a word is too long.
+        // minimum width. Let a long one break at a word, or inside one when a word is too long.
+        // A short one keeps its line, and its row takes the room from the text beside it
+        // (`.btn { white-space: nowrap }`, `.ctl { flex: none }`).
         button.connect_notify_local(Some("label"), |button, _| {
             if let Some(label) = button.child().and_downcast::<gtk4::Label>() {
-                label.set_wrap(true);
+                label.set_wrap(label.text().chars().count() > ONE_LINE_CHARS);
                 label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 // A row taller than one line asks for the width that fits its height: the label
                 // answers with its one line, so only a lack of room wraps it (`white-space: nowrap`).
