@@ -614,6 +614,13 @@ pub(crate) mod imp {
                         "the first recorder starts listening"
                     );
                 }
+                "atalhos-conflitos" => {
+                    assert_eq!(target, SectionId::Shortcuts, "{which} is a Shortcuts state");
+                    assert!(
+                        retry(|| root.emit("shortcuts-group-conflicts", "clicked")),
+                        "the conflicts group is selected"
+                    );
+                }
                 "layouts-adicionar-ao-ciclo" => {
                     assert_eq!(target, SectionId::Layouts, "{which} is a Layouts state");
                     assert!(
