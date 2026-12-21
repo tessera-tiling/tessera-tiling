@@ -37,6 +37,10 @@ int tessera_qt_windows(char *out, int capacity);
 // the application delivers (type, key, receiver, accepted); without, stops and copies the record
 // into `out`.
 int tessera_qt_key_trace(int on, char *out, int capacity);
+// Whether the running key record holds the injected Shift press and later release, both
+// compositor-delivered to the window `root` shows in (pointer equality at event capture,
+// never an object name). Peeks without stopping the record.
+int tessera_qt_key_shift_pair_for(void *root);
 // Emits (calls) the signal or function `method` of the child `object_name` of `root`.
 int tessera_qt_emit(void *root, const char *object_name, const char *method);
 // As `tessera_qt_emit` for a signal or function taking one `int` (`activated(int index)`).

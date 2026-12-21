@@ -146,6 +146,13 @@ namespace {
 class KeyTrace final : public QObject {
 public:
     QByteArrayList lines;
+    struct Entry {
+        int type;
+        int key;
+        QWindow *win;
+        bool spontaneous;
+    };
+    QList<Entry> entries;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
@@ -153,6 +160,15 @@ protected:
         if (type == QEvent::KeyPress || type == QEvent::KeyRelease || type == QEvent::ShortcutOverride
             || type == QEvent::Shortcut) {
             const int key = type == QEvent::Shortcut ? 0 : static_cast<QKeyEvent *>(event)->key();
+            // The receiving surface at capture: a window itself, or the window showing a
+            // watched item. An object name is not compared: names repeat across windows.
+            QWindow *win = nullptr;
+            if (auto *window = qobject_cast<QWindow *>(watched)) {
+                win = window;
+            } else if (auto *item = qobject_cast<QQuickItem *>(watched)) {
+                win = item->window();
+            }
+            entries << Entry{int(type), key, win, event->spontaneous()};
             lines << QByteArray::number(int(type)) + " key " + QByteArray::number(key, 16) + " to "
                     + watched->metaObject()->className() + " '" + watched->objectName().toUtf8() + "'"
                     + (event->spontaneous() ? " spontaneous" : "");
@@ -163,6 +179,18 @@ protected:
 
 KeyTrace *g_key_trace = nullptr;
 
+// The window `root` shows in: the window itself, or the window showing the item.
+static QWindow *trace_window_of(void *root) {
+    auto *object = static_cast<QObject *>(root);
+    if (auto *window = qobject_cast<QWindow *>(object)) {
+        return window;
+    }
+    if (auto *item = qobject_cast<QQuickItem *>(object)) {
+        return item->window();
+    }
+    return nullptr;
+}
+
 } // namespace
 
 int tessera_qt_key_trace(int on, char *out, int capacity) {
@@ -171,6 +199,7 @@ int tessera_qt_key_trace(int on, char *out, int capacity) {
             g_key_trace = new KeyTrace;
         }
         g_key_trace->lines.clear();
+        g_key_trace->entries.clear();
         QCoreApplication::instance()->installEventFilter(g_key_trace);
         return 0;
     }
@@ -185,6 +214,33 @@ int tessera_qt_key_trace(int on, char *out, int capacity) {
         g_key_trace = nullptr;
     }
     return length;
+}
+
+// Whether the running record holds the injected Shift press and later release, both
+// compositor-delivered (`spontaneous`) to the window `root` shows in. Pointer equality
+// against the `QWindow` taken at event capture: never an object name. Peeks: the record
+// keeps running so a press and release split across pumps still pair.
+int tessera_qt_key_shift_pair_for(void *root) {
+    if (!g_key_trace) {
+        return 0;
+    }
+    QWindow *expected = trace_window_of(root);
+    if (!expected) {
+        return 0;
+    }
+    constexpr int shift = 0x01000020;
+    bool press = false;
+    for (const auto &entry : g_key_trace->entries) {
+        if (entry.win != expected || !entry.spontaneous || entry.key != shift) {
+            continue;
+        }
+        if (!press && entry.type == int(QEvent::KeyPress)) {
+            press = true;
+        } else if (press && entry.type == int(QEvent::KeyRelease)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int tessera_qt_windows(char *out, int capacity) {
