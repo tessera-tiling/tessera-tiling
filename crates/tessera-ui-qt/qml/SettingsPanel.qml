@@ -424,7 +424,8 @@ QQC2.ScrollView {
                         visible: root.cards
                     }
 
-                    ColumnLayout {
+                    // The card of the rows, without the heading the block puts above it.
+                    FormListCard {
                         id: rows
                         width: cardFrame.width
                         spacing: root.cards ? Translation.measureHairline : Translation.spacingNone
