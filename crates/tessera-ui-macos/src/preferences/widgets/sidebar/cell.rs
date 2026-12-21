@@ -57,6 +57,8 @@ pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView>
     line.setBoxType(NSBoxType::Separator);
     line.setAccessibilityElement(false);
     line.setTranslatesAutoresizingMaskIntoConstraints(false);
+    // The box hugs its own width harder than the table holds the cell to the width of the row.
+    line.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     cell.addSubview(&line);
     activate(&[
         line.leadingAnchor()

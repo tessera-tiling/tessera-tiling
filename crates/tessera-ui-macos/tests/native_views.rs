@@ -393,6 +393,10 @@ mod sidebar_selection_fits;
 mod sidebar_nav_badge;
 
 #[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_separator_width.rs"]
+mod sidebar_separator_width;
+
+#[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_single_line.rs"]
 mod sidebar_single_line;
 
@@ -567,6 +571,7 @@ fn main() -> std::process::ExitCode {
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
             ("sidebar_selected_line", sidebar_selected_line::run),
             ("sidebar_selection_fits", sidebar_selection_fits::run),
+            ("sidebar_separator_width", sidebar_separator_width::run),
             ("sidebar_single_line", sidebar_single_line::run),
             ("spacing_rects", spacing_rects::run),
             ("spacing_units_fit", spacing_units_fit::run),
