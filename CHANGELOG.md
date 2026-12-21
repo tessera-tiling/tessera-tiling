@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0-alpha.4](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.3...1.0.0-alpha.4) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **app:** make failed-save test hermetic to uid 0 ([1038e46](https://github.com/tessera-tiling/tessera-tiling/commit/1038e46083d28ed632bc869277a017c3c05e12d9))
+* **backend-gnome:** converge live-harness extension reload on Shell state ([e0c54c1](https://github.com/tessera-tiling/tessera-tiling/commit/e0c54c1f57b36d9b870ce09be1e5c4a57e767f62))
+* **backend-kwin:** converge live-harness script reload on KWin state ([796ce62](https://github.com/tessera-tiling/tessera-tiling/commit/796ce626bc207b455317bea00b94f17a6733a078))
+* **backend-kwin:** drop dead initial assignment in live-harness converge loop ([579c392](https://github.com/tessera-tiling/tessera-tiling/commit/579c3924f938438ff7db21b73a6032eacf4b1640))
+* **backend-macos:** list every observed window in the snapshot inventory ([0bae870](https://github.com/tessera-tiling/tessera-tiling/commit/0bae87099957120e3777950ba1f1870e18c0ade2))
+* **backend-test-support:** exempt listed modal from inventory eligibility ([553b2fa](https://github.com/tessera-tiling/tessera-tiling/commit/553b2fa5bff6c62c26db49ed6380e4ab4670b2c5))
+* **backend-x11:** list every observed window in inventory ([21131c6](https://github.com/tessera-tiling/tessera-tiling/commit/21131c6bfb8d779a0221fe783dc72f7c591cef2f))
+* **conformance-kit:** fail inventory that drops modal shown unmanaged ([95782dd](https://github.com/tessera-tiling/tessera-tiling/commit/95782dd4d07fb643431c1d298aa99086a5456498))
+* **debian:** lower tessera-ui-qt floors to trixie snapshot ([5185a6b](https://github.com/tessera-tiling/tessera-tiling/commit/5185a6b66e966b6e1046c1ed8c2f608f3e09f40e))
+* **packaging:** pass rpmbuild worker bcond as separate words ([e3f6f53](https://github.com/tessera-tiling/tessera-tiling/commit/e3f6f5367a2b83ce456767ccdceecf0bc9f0a68c))
+* **rpm:** gate worker file list behind worker bcond ([bbc9726](https://github.com/tessera-tiling/tessera-tiling/commit/bbc9726633b262f8740f86d7cd0fc42b9641cd1d))
+* **ui-contract:** pin sidebar order after saved toast ([0a034ab](https://github.com/tessera-tiling/tessera-tiling/commit/0a034abf253ed9e5e1057fbb2db8ca4e2868e4d4))
+
 ## [1.0.0-alpha.3](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.2...1.0.0-alpha.3) (2026-12-21)
 
 ### 🐛 Bug Fixes
