@@ -247,6 +247,17 @@ pub(crate) mod imp {
             .unwrap_or(client)
     }
 
+    /// Deletes the window on every way out of `main`: its render thread must stop before `exit`
+    /// unloads EGL under the last frame.
+    struct DeleteOnExit(shim::Root);
+
+    impl Drop for DeleteOnExit {
+        fn drop(&mut self) {
+            self.0.invoke("deleteLater");
+            shim::flush_deferred_deletes();
+        }
+    }
+
     fn settle() {
         #[cfg(feature = "probe")]
         shim::process_events(Duration::from_millis(200));
@@ -555,6 +566,7 @@ pub(crate) mod imp {
             ],
         )
         .unwrap_or_else(|error| panic!("{PREFERENCES_URL} does not load: {error}"));
+        let _delete_on_exit = DeleteOnExit(root);
         assert!(root.invoke("present"));
         settle();
 
