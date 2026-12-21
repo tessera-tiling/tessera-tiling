@@ -922,6 +922,7 @@ pub(crate) mod imp {
 /// `i`: `Some` for an image, `None` for anything else. The dump writer emits one JSON object per
 /// line in that same order and nothing else; a dump of any other shape is refused rather than
 /// mislabelled.
+#[cfg(any(target_os = "linux", test))]
 fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
     let entries: Vec<&str> = dump
         .lines()
@@ -954,6 +955,7 @@ fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
 
 /// The paint one dump entry still lacks, as the JSON arrays the dump already reports. `None` where
 /// the dump writer reported one.
+#[cfg(any(target_os = "linux", test))]
 struct Paint {
     surface: Option<String>,
     foreground: Option<String>,
@@ -963,6 +965,7 @@ struct Paint {
 /// `paints[i]` describes the widget at dump index `i`. The dump writer emits one JSON object per
 /// line in that same order and nothing else; a dump of any other shape is refused rather than
 /// mislabelled. A field the writer already reports is never overwritten.
+#[cfg(any(target_os = "linux", test))]
 fn fill_paint(dump: &str, paints: &[Paint]) -> String {
     let entries: Vec<&str> = dump
         .lines()
@@ -999,12 +1002,14 @@ fn fill_paint(dump: &str, paints: &[Paint]) -> String {
 
 /// Whether a widget draws anything the dump may sample. A widget that is not mapped or has no
 /// area paints no pixel of its own, so reporting a colour for it would claim a paint it never made.
+#[cfg(any(target_os = "linux", test))]
 fn is_painted(mapped: bool, width: i32, height: i32) -> bool {
     mapped && width > 0 && height > 0
 }
 
 /// The rendered colour at window point (`x`, `y`) as a JSON RGBA array, or `None` outside the
 /// snapshot. The texture is BGRA and the dump reports RGBA.
+#[cfg(target_os = "linux")]
 fn rendered_rgba(
     pixels: &[u8],
     width: usize,
