@@ -385,6 +385,16 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
     let left_column: Vec<_> = (0..8)
         .map(|step| pixel(edge_left, edge_top + step))
         .collect();
+    let theme = if near(side, fills[1], 2) {
+        "dark"
+    } else {
+        "light"
+    };
+    eprintln!(
+        "{what}: toast corner raw: {theme} theme, {} px per 100 dip, corner {corner:?} at \
+         ({edge_left}, {edge_top}), fills {fills:?}, top row {top_row:?}, left column {left_column:?}",
+        px(window, 100)
+    );
     assert!(
         !filled(edge_left, edge_top),
         "{what}: the toast's corner {corner:?} at ({edge_left}, {edge_top}) is square, in its \
