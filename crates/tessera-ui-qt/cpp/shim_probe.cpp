@@ -11,6 +11,7 @@
 #include <QtCore/QTimer>
 #include <QtGui/QAccessible>
 #include <QtGui/QClipboard>
+#include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
 #include <QtGui/QImage>
@@ -404,6 +405,75 @@ static QString icon_name(QQuickItem *item) {
     const int index = gadget ? gadget->indexOfProperty("name") : -1;
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();
 }
+// A QML `color` read through `name` on `object`, as `r,g,b,a` in 0-255 (the adapter splits on
+// commas); empty when the property names no color. Only true QColors count: a string or a number
+// a binding holds is not the painted value.
+static QByteArray color_property(const QObject *object, const char *name) {
+    const QVariant value = object ? object->property(name) : QVariant();
+    if (value.metaType() != QMetaType::fromType<QColor>()) {
+        return QByteArray();
+    }
+    const QColor color = qvariant_cast<QColor>(value);
+    if (!color.isValid()) {
+        return QByteArray();
+    }
+    return QByteArray::number(color.red()) + ',' + QByteArray::number(color.green()) + ',' +
+           QByteArray::number(color.blue()) + ',' + QByteArray::number(color.alpha());
+}
+static bool is_text_item(const QObject *object) {
+    return object && (object->inherits("QQuickText") || object->inherits("QQuickTextEdit") ||
+                      object->inherits("QQuickTextInput"));
+}
+// The ink of `item`: the `color` of a text item, or of the label a control draws (its
+// `contentItem`); empty when the item draws no text of its own.
+static QByteArray foreground_color(QQuickItem *item) {
+    if (is_text_item(item)) {
+        return color_property(item, "color");
+    }
+    if (QObject *label = item->property("contentItem").value<QObject *>()) {
+        if (is_text_item(label)) {
+            return color_property(label, "color");
+        }
+    }
+    return QByteArray();
+}
+// The face of `item`: its own `fill` (the card convention), the `color` of a rectangle, or the
+// `color` of the face a control draws (`background`, then `indicator`); empty when the item
+// paints no face of its own. A text item's `color` is its ink, never its face. The window
+// (depth 0) draws its face from the style, out of the item tree: its `palette` names the
+// painted window color once no `background` item covers it.
+static QByteArray fill_color(QQuickItem *item, int depth) {
+    if (QByteArray fill = color_property(item, "fill"); !fill.isEmpty()) {
+        return fill;
+    }
+    if (item->inherits("QQuickRectangle") && !is_text_item(item)) {
+        if (QByteArray face = color_property(item, "color"); !face.isEmpty()) {
+            return face;
+        }
+    }
+    for (const char *part : {"background", "indicator"}) {
+        QObject *face = item->property(part).value<QObject *>();
+        if (face && !is_text_item(face)) {
+            if (QByteArray fill = color_property(face, "color"); !fill.isEmpty()) {
+                return fill;
+            }
+        }
+    }
+    if (depth == 0) {
+        if (QQuickWindow *window = item->window()) {
+            QObject *face = window->property("background").value<QObject *>();
+            if (face && !is_text_item(face)) {
+                if (QByteArray fill = color_property(face, "color"); !fill.isEmpty()) {
+                    return fill;
+                }
+            }
+            if (QObject *palette = window->property("palette").value<QObject *>()) {
+                return color_property(palette, "window");
+            }
+        }
+    }
+    return QByteArray();
+}
 
 static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArrayList &lines) {
     if (!item || !item->isVisible()) {
@@ -419,7 +489,11 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +
                  QByteArray::number(item->height()) + '\t' +
                  clean(item->property("text").toString()) + '\t' + clean(icon_name(item)) + '\t' +
-                 (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray());
+                 (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) +
+                 // Columns 11-13 of the gate's qt adapter (`parity-native.mjs`): font is the
+                 // sibling font-size lane's column, kept empty here so foreground and fill keep
+                 // their positions; radius and iconLoaded are later lanes' trailing columns.
+                 '\t' + QByteArray() + '\t' + foreground_color(item) + '\t' + fill_color(item, depth);
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
