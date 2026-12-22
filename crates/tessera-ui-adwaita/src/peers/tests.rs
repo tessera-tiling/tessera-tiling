@@ -13,6 +13,9 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "{BARE_END}",
         "{ROW_BLOCK}",
         "{FORM_ROW_BLOCK}",
+        "{ROW_GAP}",
+        "{ROW_GAP_COMPACT}",
+        "{COMPACT}",
     ] {
         assert!(!css.contains(placeholder), "unfilled {placeholder}");
     }
@@ -37,6 +40,16 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "bare end"
     );
     assert!(!css.contains("#0003"), "hard-coded shadow colour");
+    assert!(
+        css.contains("window.tessera-adw row:not(.entry) > box.header { border-spacing: 16px; }"),
+        "the text of a row stands the core's row gap from its control"
+    );
+    assert!(
+        css.contains(
+            "window.tessera-adw.tessera-compact row:not(.entry) > box.header { border-spacing: 10px; }"
+        ),
+        "the compact form brings them closer"
+    );
 }
 
 /// A chip that stands alone is a pill; a monitor of the map and a segment keep `--r-ctl`.

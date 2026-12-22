@@ -20,7 +20,7 @@ pub enum Spacing {
     Group,
     /// Between a heading and the block it heads.
     Heading,
-    /// Between the text of a row and the control beside it.
+    /// Between the text of a row and the control beside it (`.row { gap: 16px }`).
     Row,
     /// Between a title and the help line under it.
     Help,
@@ -77,6 +77,9 @@ pub enum Spacing {
     /// Between the key caps of a combination and the sign that joins them (`.keys`): the gap
     /// of the drawn key cap.
     Keycap,
+    /// [`Self::Row`] in the compact form (`.row { gap: 10px }`): the form gives it, a node
+    /// names [`Self::Row`].
+    RowCompact,
 }
 
 impl Spacing {
@@ -119,6 +122,7 @@ impl Spacing {
         Self::OptionColumn,
         Self::RowDescription,
         Self::Keycap,
+        Self::RowCompact,
     ];
 }
 

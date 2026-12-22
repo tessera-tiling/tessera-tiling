@@ -4,7 +4,7 @@ use crate::toolkit::component::{NodeKind, TreeNode};
 use crate::toolkit::id::Surface;
 use crate::toolkit::names::{ControlSize, Measure, Spacing, Text};
 
-/// The table supplies Section, Related, Heading, Tight and ListRowGap spacing; every control
+/// The table supplies Section, Related, Row, Heading, Tight and ListRowGap spacing; every control
 /// size and text role; and GroupTitleBand, ParagraphMaxWidth, MinTextWidth and RadioTitleInset
 /// metrics. Other names resolve to zero.
 struct Table;
@@ -13,7 +13,7 @@ impl TranslationTable for Table {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
             Spacing::Section => 20,
-            Spacing::Related => 8,
+            Spacing::Related | Spacing::Row => 8,
             Spacing::Heading => 6,
             Spacing::Tight => 4,
             Spacing::ListRowGap => 3,
@@ -2049,4 +2049,24 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
         }
     }
     insta::assert_snapshot!("reference_frames", reference_frames());
+}
+
+#[test]
+fn a_row_parts_its_text_from_its_control_by_the_row_gap_in_both_forms() {
+    let row = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("row"),
+        NodeKind::ListRow,
+    );
+    let gap = |compact| {
+        container_hints(&row, compact, &DrawnValues::DEFAULT)
+            .gap
+            .map(DesignValues::spacing)
+    };
+
+    assert_eq!(gap(false), Some(16), "the gap of `.row`");
+    assert_eq!(
+        gap(true),
+        Some(10),
+        "the gap of `.row` in the narrow window"
+    );
 }

@@ -566,6 +566,28 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
     assert_eq!(custom_group.kind, NodeKind::Group);
     assert!(custom_group.summary.is_none());
 
+    // The scripts, then the folder they live in, then the studio.
+    let card = find_node(custom_group, &|n| n.kind == NodeKind::Card).expect("the card of rows");
+    let rows: Vec<_> = card
+        .children
+        .iter()
+        .map(|row| {
+            row.id
+                .key("script")
+                .or_else(|| row.id.key("row"))
+                .unwrap_or("cli")
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "grid-plus",
+            "broken",
+            "layouts.custom-layouts-folder",
+            "cli"
+        ]
+    );
+
     let valid_tag = find_node(&page, &|n| {
         n.id.to_string().ends_with("script:grid-plus/status")
     })

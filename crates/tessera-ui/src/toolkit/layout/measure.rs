@@ -11,6 +11,15 @@ pub(super) const fn axis_of(layout: &LayoutSpec, compact: bool) -> Axis {
     }
 }
 
+/// The space between the children in the form (`compact` or wide): the compact form brings the
+/// text of a row and its control closer.
+pub(super) const fn gap_of(layout: &LayoutSpec, compact: bool) -> Option<Spacing> {
+    match layout.gap {
+        Some(Spacing::Row) if compact => Some(Spacing::RowCompact),
+        gap => gap,
+    }
+}
+
 pub(super) const fn align_of(layout: &LayoutSpec, compact: bool) -> Align {
     if compact && matches!(layout.compact, Compact::Stack) {
         Align::Stretch
@@ -221,7 +230,7 @@ pub const fn container_form(
     ContainerHint {
         axis,
         align: align_of(layout, compact),
-        gap: layout.gap,
+        gap: gap_of(layout, compact),
         drawn_gap: match boxed {
             // The gap of a status banner's look stands between its glyph, text and button along
             // the row; the lines of a stacked status banner stand the gap it declares.

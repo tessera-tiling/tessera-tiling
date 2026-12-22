@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The custom layout card: the folder it reads, the sample it offers and the command that checks it.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The key, under the head of the card shown, of the button that puts its layout in use.
@@ -116,11 +117,7 @@ pub(super) fn custom(
         .map(|pro| {
             let pro_id = list.child("pro");
             TreeNode::new(pro_id.clone(), NodeKind::ListRow)
-                .with_look(Look::FormRow)
-                .with_layout(LayoutSpec {
-                    divider: true,
-                    ..LayoutSpec::of(NodeKind::ListRow)
-                })
+                .with_layout(LINE_ROW)
                 .with_text(requires_pro())
                 .with_child(
                     TreeNode::new(pro_id.child("open"), NodeKind::Link)
@@ -154,11 +151,7 @@ pub(super) fn custom(
                     .with_text(TextRef::verbatim(err))
             });
             TreeNode::new(script_id, NodeKind::ListRow)
-                .with_look(Look::FormRow)
-                .with_layout(LayoutSpec {
-                    divider: true,
-                    ..LayoutSpec::of(NodeKind::ListRow)
-                })
+                .with_layout(LINE_ROW)
                 .with_text(TextRef::verbatim(&script.name))
                 .with_enabled(!locked)
                 .with_disabled_reason(locked.then(requires_pro))
@@ -213,9 +206,7 @@ pub(super) fn custom(
         );
     // `.row.stack`: the title and its line, then the tabs and the command under them.
     let cli_group = TreeNode::new(cli_id.clone(), NodeKind::ListRow)
-        .with_look(Look::FormRow)
         .with_layout(LayoutSpec {
-            divider: true,
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
@@ -234,42 +225,39 @@ pub(super) fn custom(
         )
         .with_child(tabs)
         .with_child(command_row);
-    let rows = TreeNode::new(list, NodeKind::Card)
-        .with_layout(LayoutSpec {
-            pad: None,
-            gap: None,
-            flush: true,
-            ..LayoutSpec::of(NodeKind::Card)
-        })
+    let folder_row = TreeNode::new(row, NodeKind::ListRow)
+        .with_layout(LINE_ROW)
+        .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_LABEL))
+        // `.copy>p { max-width: 64ch }`, as the line of every row of settings.
         .with_child(
-            TreeNode::new(row, NodeKind::ListRow)
-                .with_look(Look::FormRow)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_LABEL))
-                // `.copy>p { max-width: 64ch }`, as the line of every row of settings.
-                .with_child(
-                    TreeNode::new(description.clone(), NodeKind::Note)
-                        .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_HINT))
-                        .with_look(Look::Help)
-                        .with_layout(LayoutSpec {
-                            wrap_at: Some(Measure::RowDescriptionChars),
-                            ..LayoutSpec::of(NodeKind::Note)
-                        }),
-                )
-                .with_child(
-                    TreeNode::new(folder_button(page), NodeKind::Button)
-                        .with_text(TextRef::new(
-                            tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
-                        ))
-                        .with_accessible_name(TextRef::new(
-                            tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
-                        ))
-                        .with_described_by([description])
-                        .with_anchor(FOLDER),
-                ),
+            TreeNode::new(description.clone(), NodeKind::Note)
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_HINT))
+                .with_look(Look::Help)
+                .with_layout(LayoutSpec {
+                    wrap_at: Some(Measure::RowDescriptionChars),
+                    ..LayoutSpec::of(NodeKind::Note)
+                }),
         )
-        .with_children(pro_row)
-        .with_children(script_rows)
-        .with_child(cli_group);
+        .with_child(
+            TreeNode::new(folder_button(page), NodeKind::Button)
+                .with_text(TextRef::new(
+                    tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
+                ))
+                .with_accessible_name(TextRef::new(
+                    tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
+                ))
+                .with_described_by([description])
+                .with_anchor(FOLDER),
+        );
+    // The scripts, then where they live and how to make one (`scriptRows + row(...)`).
+    let rows = super::super::rows::card_at(
+        list,
+        pro_row
+            .into_iter()
+            .chain(script_rows)
+            .chain([folder_row, cli_group])
+            .collect(),
+    );
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SECTION_LAYOUTS_CUSTOM))
         .with_heading(HeadingLevel::Two)

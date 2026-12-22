@@ -146,7 +146,7 @@ fn the_small_window_rule_is_a_row_with_its_help_then_the_limit_its_unit_and_the_
                 .collect::<Vec<_>>(),
             ["description", "threshold", "unit", "switch"].map(|part| line.child(part))
         );
-        assert_eq!(row.layout.compact, Compact::Stack);
+        assert_eq!(row.layout.compact, Compact::Keep);
         assert_eq!(
             node_of(&tree, &line.child("description")).text,
             Some(TextRef::new(

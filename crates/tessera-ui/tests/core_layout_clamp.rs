@@ -34,9 +34,10 @@ use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::view_model::{PreferencesDraft, UiModel};
 use tessera_ui_test_support::test_support::FlatTable;
 
-/// Related spacing 8, a body line 19, the least width of a title 40 and a pop-up 400 wide; the rest is zero.
+/// Row and related spacing 8, a body line 19, the least width of a title 40 and a pop-up 400 wide; the rest is zero.
 fn table() -> FlatTable {
     FlatTable::new(0, 32, 0, 0)
+        .with_spacing(Spacing::Row, 8)
         .with_spacing(Spacing::Related, 8)
         .with_text(Text::Body, 19)
         .with_metric(Measure::MinTextWidth, 40)

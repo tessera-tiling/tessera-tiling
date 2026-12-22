@@ -57,7 +57,7 @@ use super::navigation::NavigationShell;
 use super::sheet::open_layer;
 use super::toast::Toasts;
 use super::widgets::common::run_command_action;
-use crate::peers::px;
+use crate::peers::{COMPACT_CLASS, px};
 use crate::profile::GtkProfile;
 
 mod native;
@@ -155,6 +155,24 @@ struct Ui {
 impl Ui {
     fn window(&self) -> Option<gtk4::ApplicationWindow> {
         self.window.upgrade()
+    }
+
+    /// Lays the pages and the toasts out in the narrow or wide form, and names it on the window:
+    /// the rules of a look that has rows of its own read the class.
+    fn show_form(&self, narrow: bool) {
+        if let Some(window) = self.window() {
+            if narrow {
+                window.add_css_class(COMPACT_CLASS);
+            } else {
+                window.remove_css_class(COMPACT_CLASS);
+            }
+        }
+        for (_, view) in &self.views {
+            view.set_compact(narrow);
+        }
+        if let Some(toasts) = &self.toasts {
+            toasts.set_narrow(narrow);
+        }
     }
 
     fn visible(&self) -> bool {

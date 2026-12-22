@@ -325,7 +325,7 @@ pub fn space_before(
         None if parent.kind == NodeKind::Fold => divider_space(child, table, drawn),
         None => 0,
         Some(previous) => {
-            let lead = child.layout.lead.or(parent.layout.gap);
+            let lead = child.layout.lead.or(gap_of(&parent.layout, compact));
             child.layout.lead_frame.map_or_else(
                 || lead.map_or(0, |name| table.spacing(name)),
                 |role| table.shell_frame(role),

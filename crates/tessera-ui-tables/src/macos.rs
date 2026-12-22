@@ -142,7 +142,7 @@ impl TranslationTable for AppKitTable {
             Spacing::Banner => 16,
             Spacing::Group => 22,
             Spacing::Heading => 8,
-            Spacing::Row => 16,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
             // The title line to its description: `.copy>p { margin-top: 2px }`,
             // now that both lines hold the 1.45 line height the core declares.
             Spacing::Help => 2,

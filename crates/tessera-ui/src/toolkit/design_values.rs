@@ -36,7 +36,6 @@ impl DesignValues {
             Spacing::Page => 28,
             Spacing::Section | Spacing::Banner | Spacing::Group => 22,
             Spacing::Related
-            | Spacing::Row
             | Spacing::RowPadH
             | Spacing::RowPadV
             | Spacing::RuleRowPadH
@@ -51,7 +50,8 @@ impl DesignValues {
             | Spacing::Symbol
             | Spacing::InlineOptionLine => 6,
             Spacing::Head => 18,
-            Spacing::ControlPadV | Spacing::PanelInset => 10,
+            Spacing::Row => 16,
+            Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
             Spacing::ControlPadH => 12,
             Spacing::TextInset => 9,
             Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,

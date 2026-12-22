@@ -2,7 +2,7 @@
 use super::*;
 
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
-use tessera_ui::toolkit::layout::Axis;
+use tessera_ui::toolkit::layout::{Axis, Compact};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
@@ -467,8 +467,8 @@ fn the_resize_step_is_a_number_field_beside_its_title_in_the_detail_card() {
         .keyed("row", ControlId::ResizeInterval.id());
     let found = node(&state, &row).expect("the resize step row");
     assert_eq!(
-        (found.layout.axis, found.layout.wrap),
-        (Axis::Horizontal, false)
+        (found.layout.axis, found.layout.wrap, found.layout.compact),
+        (Axis::Horizontal, false, Compact::Keep)
     );
     let field = node(&state, &row.child("control")).expect("the resize step field");
     assert_eq!(field.kind, NodeKind::Number);

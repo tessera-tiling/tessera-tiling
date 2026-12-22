@@ -153,6 +153,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw .tessera-row-card list > row { min-height: %NONE%; }\n\
             window.tessera-adw list > row > .header \
             { padding-top: {ROW_BLOCK}; padding-bottom: {ROW_BLOCK}; }\n\
+            window.tessera-adw row:not(.entry) > box.header { border-spacing: {ROW_GAP}; }\n\
+            window.tessera-adw.{COMPACT} row:not(.entry) > box.header { border-spacing: {ROW_GAP_COMPACT}; }\n\
             window.tessera-adw .tessera-form-row box.header \
             { min-height: %NONE%; padding-top: {FORM_ROW_BLOCK}; padding-bottom: {FORM_ROW_BLOCK}; }\n\
             window.tessera-adw .tessera-form-row list > row:not(.entry) > box.header \
@@ -266,6 +268,13 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
                     .look_box(Look::FormRow)
                     .map_or(0, |pad| pad.padding_block)
             ),
+        )
+        // Between the text of a row and its control: a libadwaita row spaces its header itself.
+        .replace("{COMPACT}", tessera_ui_gtk_toolkit::peers::COMPACT_CLASS)
+        .replace("{ROW_GAP}", &format!("{}px", table.spacing(Spacing::Row)))
+        .replace(
+            "{ROW_GAP_COMPACT}",
+            &format!("{}px", table.spacing(Spacing::RowCompact)),
         )
         .replace("{CHIP_PAD_V}", &format!("{}px", drawn.chip.padding_block))
         .replace("{CHIP_PAD_H}", &format!("{}px", drawn.chip.padding_inline))

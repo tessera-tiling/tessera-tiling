@@ -71,7 +71,7 @@ const FLUSH_ROW_CLASS: &str = "tessera-flush-row";
 
 /// The class of the window while it is in the compact form: a framed group pads its rows only
 /// there, where the wide form's resolver expects the control to span the row.
-const COMPACT_CLASS: &str = "tessera-compact";
+pub const COMPACT_CLASS: &str = "tessera-compact";
 
 /// The class of the body of a banner, whose strip carries the padding.
 pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
