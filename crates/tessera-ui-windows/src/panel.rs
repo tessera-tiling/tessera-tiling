@@ -16,8 +16,8 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
-    RoutedCallback, ScreenPoint, ScrollViewer, TextBlock, TextWrapping, VerticalAlignment, View,
-    ViewContext, WindowVisuals,
+    RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock, TextWrapping,
+    VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 const KEY: &str = "shortcuts";
@@ -116,16 +116,22 @@ impl Component for Window {
         self.result = input.result.clone();
     }
     fn update(&mut self, message: Message, ctx: &ComponentContext<Self>) {
+        // The first answer stays: "Change" also takes the focus away.
+        let answer = |with| {
+            let _ = self
+                .result
+                .compare_exchange(0, with, Ordering::AcqRel, Ordering::Acquire);
+        };
         match message {
-            Message::Change => self.result.store(2, Ordering::Release),
-            Message::Close => self.result.store(1, Ordering::Release),
+            Message::Change => answer(2),
+            Message::Close => answer(1),
             Message::Check => {
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
                 if let Some(active) = self.active {
                     if active != foreground.0 as isize {
-                        self.result.store(1, Ordering::Release);
+                        answer(1);
                     }
                 } else if !current.0.is_null() && current == foreground {
                     self.active = Some(current.0 as isize);
@@ -193,12 +199,14 @@ impl Component for Window {
                 info.key.0 == 27 && sender.send(Message::Close)
             }))
             .content(
-                ScrollViewer::new().content(
-                    Canvas::new()
-                        .width(scene.width.into())
-                        .height(scene.height.into())
-                        .children(cells),
-                ),
+                ScrollViewer::new()
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .content(
+                        Canvas::new()
+                            .width(scene.width.into())
+                            .height(scene.height.into())
+                            .children(cells),
+                    ),
             )
             .into()
     }
