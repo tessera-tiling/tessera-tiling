@@ -136,7 +136,8 @@ tessera-ui-linux-test-support = { version = "0.1.0-alpha.4", path = "crates/tess
 # reference on `NavigationViewItem` so the Preferences window can focus a sidebar row, and a
 # `ListView` whose drag reorder no longer puts one row's content in two containers (WinUI fails
 # fast with E_INVALIDARG in `CContentPresenter::ApplyTemplate`), and a shown overlay that moves to
-# its new bounds, and resource overrides on `NavigationView`; drop the patch when upstream has all
-# six.
+# its new bounds, and resource overrides on `NavigationView`, and the type names of `CornerRadius`
+# and `Thickness`, without which XAML ignores them as resources; drop the patch when upstream has
+# all seven.
 [patch.crates-io]
 windows-reactor-pre = { path = "crates/tessera-ui-platform-windows/vendor/windows-reactor-pre" }
