@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A change the session could not write still moves the page: the draft keeps the value the
-//! reader chose, so the rows that depend on it follow it, and the failure is still reported.
+//! A change the session could not write stays in the control that asked for it, and the failure
+//! is still reported. The session is as it was, so the rows that depend on that value are too.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -81,7 +81,7 @@ fn control(state: &SettingsState<Plain>, id: ControlId, kind: NodeKind) -> (Node
 }
 
 #[test]
-fn a_change_that_was_not_saved_keeps_the_value_in_the_draft() {
+fn an_unsaved_value_of_a_switch_stays_and_moves_no_row_that_depends_on_it() {
     let mut state = appearance_state(Err(not_saved()));
     let (margins, _) = control(&state, ControlId::OuterMargins, NodeKind::Switch);
     let (_, open) = control(&state, ControlId::SmartMargins, NodeKind::Switch);
@@ -95,8 +95,10 @@ fn a_change_that_was_not_saved_keeps_the_value_in_the_draft() {
             .iter()
             .any(|effect| matches!(effect, PageEffect::RefreshControl(_)))
     );
+    let shown = &state.tree().get(&margins).expect("the switch").state;
+    assert_eq!(*shown, NodeState::Checked(true), "the value given stays");
     let (_, open) = control(&state, ControlId::SmartMargins, NodeKind::Switch);
-    assert!(open, "the row that depends on the margins opens with them");
+    assert!(!open, "the margins in force are still off");
 }
 
 #[test]
