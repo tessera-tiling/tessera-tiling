@@ -197,6 +197,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
             window_ids: Vec::new(),
             carries_state: false,
             retile_again: false,
+            last_try: true,
             deferred_commands: Vec::new(),
             result,
         })
