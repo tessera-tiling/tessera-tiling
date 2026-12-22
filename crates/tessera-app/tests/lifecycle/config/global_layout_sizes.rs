@@ -396,3 +396,43 @@ fn a_repeated_pick_for_one_monitor_keeps_its_main_pane(
     fx.handle(Input::Reload).expect("the file reloads");
     assert_eq!(arranged(&fx.session), left, "reload");
 }
+
+/// Two windows that a flipped split puts one above the other stay so, and a second flip leaves
+/// nothing in the file.
+#[rstest]
+fn the_direction_of_a_bsp_split_survives_a_restart(
+    #[values(true, false)] per_workspace: bool,
+    #[values(true, false)] independent: bool,
+) {
+    let mut fx = fixture_with(
+        &format!(
+            "per-workspace-layouts: {per_workspace}\nindependent-layouts-per-output: {independent}\n\
+             layouts: [tall, bsp]\nfloat-small-windows: false\n"
+        ),
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let tick = |fx: &mut Fixture| drop(fx.handle(Input::Tick).expect("the tick runs"));
+    fx.handle(Input::Start).expect("the session starts");
+    run(&mut fx, Command::SelectLayout(LayoutId::Bsp));
+    tick(&mut fx);
+    let side_by_side = arranged(&fx.session);
+    run(&mut fx, Command::FlipBspSplit);
+    tick(&mut fx);
+    let stacked = arranged(&fx.session);
+    assert_eq!(
+        stacked[0].0[0].frame.x(),
+        stacked[0].0[1].frame.x(),
+        "one above the other"
+    );
+
+    fx.write_scheduled_save();
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), stacked);
+
+    run(&mut fx, Command::FlipBspSplit);
+    tick(&mut fx);
+    fx.write_scheduled_save();
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), side_by_side);
+    let file = std::fs::read_to_string(&fx.config).expect("the file reads");
+    assert!(!file.contains("bsp-"), "{file}");
+}
