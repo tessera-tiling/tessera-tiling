@@ -252,7 +252,7 @@ impl Measure {
     }
 
     /// The width of the preferences sidebar, in logical pixels.
-    pub const SIDEBAR_WIDTH: u32 = 220;
+    pub const SIDEBAR_WIDTH: u32 = 232;
     /// The minimum width of a wrapped combo-row value, in characters.
     pub const COMBO_VALUE_MIN_CHARS: i32 = 12;
 
