@@ -548,7 +548,6 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
     let cycle = CycleState::new(&model, &localizer);
     let content = NodeId::root(Surface::Preferences).child("content");
     let refusals = Refusals {
-        custom_layout_error: Some(TextRef::verbatim("Load failed")),
         cli_command: CustomCliCommand::Watch,
         ..Refusals::default()
     };
@@ -560,6 +559,23 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
     .expect("custom-layout-error banner");
     assert_eq!(err_banner.level, Level::Failure);
     assert_eq!(err_banner.look, Look::StatusBanner);
+    assert_eq!(
+        err_banner.accessible_name,
+        Some(TextRef::lines([TextRef::verbatim("Broken: SyntaxError")])),
+        "it names the script that fails and why, and no other"
+    );
+    for gate in [
+        tessera_ui::extension::FeatureGate::Locked,
+        tessera_ui::extension::FeatureGate::Unsupported,
+    ] {
+        let mut model = model.clone();
+        model.custom_layouts = gate;
+        let page = layouts::page(&content, &cycle, &model, &refusals, Vec::new());
+        assert!(
+            find_node(&page, &|n| n.id.key("banner").is_some()).is_none(),
+            "{gate:?}: no script runs, so none failed"
+        );
+    }
 
     let custom_group =
         find_node(&page, &|n| n.id.to_string().ends_with("card/custom")).expect("custom group");
