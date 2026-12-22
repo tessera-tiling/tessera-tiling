@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tessera_ui::integration::IntegrationProvider;
 use tessera_ui::preferences::navigation::SectionId;
@@ -25,6 +25,8 @@ use crate::platform::LoopWaker;
 /// How long a connection waits for the main loop to answer one request.
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const QUEUE_CAPACITY: usize = 32;
+/// How long a page waits for the window process that is starting to subscribe.
+const AWAITED_FOR: Duration = Duration::from_secs(30);
 
 /// What a connection asks of the main loop.
 enum Ask {
@@ -46,9 +48,17 @@ struct Job {
     reply: Sender<Answer>,
 }
 
-/// The subscribed windows, each under the id of its session so that it leaves the list when
-/// its connection ends (a window that exited is then no window, not a dead one to wake).
-type Subscribers = Arc<Mutex<Vec<(u64, Sender<String>)>>>;
+/// The windows that hear the controller.
+#[derive(Default)]
+struct Windows {
+    /// Each under the id of its session so that it leaves the list when its connection ends (a
+    /// window that exited is then no window, not a dead one to wake).
+    subscribed: Vec<(u64, Sender<String>)>,
+    /// The last page asked while no window was subscribed, and when: the window process may be
+    /// starting, and hears it as it subscribes.
+    awaited: Option<(Instant, SectionId)>,
+}
+type Subscribers = Arc<Mutex<Windows>>;
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 /// What closes one connection from outside its reading thread.
 type Closers = Arc<Mutex<Vec<Box<dyn Fn() + Send>>>>;
@@ -131,22 +141,55 @@ impl PreferencesHub {
         self.push(&service.update_line());
     }
 
-    /// Asks every subscribed window to come forward, on `page` when it names one.
-    pub(crate) fn activate(&self, page: Option<SectionId>) {
-        self.push(&PreferencesService::activate_line(page));
+    /// Asks every subscribed window to come forward, on `page` when it names one; `false` when
+    /// none is subscribed. The page then waits for the window that is starting.
+    pub(crate) fn activate(&self, page: Option<SectionId>) -> bool {
+        let Ok(mut windows) = self.subscribers.lock() else {
+            return false;
+        };
+        windows.push(&PreferencesService::activate_line(page));
+        let heard = !windows.subscribed.is_empty();
+        if !heard && let Some(page) = page {
+            windows.awaited = Some((Instant::now(), page));
+        }
+        heard
+    }
+
+    /// Makes the page that waits for a window `age` older.
+    #[cfg(test)]
+    fn age_awaited(&self, age: Duration) {
+        if let Some((asked, _)) = &mut self.subscribers.lock().expect("no panic").awaited {
+            *asked = asked.checked_sub(age).expect("the clock runs long enough");
+        }
     }
 
     /// Whether a window is connected and subscribed.
     pub(crate) fn has_window(&self) -> bool {
         self.subscribers
             .lock()
-            .is_ok_and(|subscribers| !subscribers.is_empty())
+            .is_ok_and(|windows| !windows.subscribed.is_empty())
     }
 
     fn push(&self, line: &str) {
-        if let Ok(mut subscribers) = self.subscribers.lock() {
-            subscribers.retain(|(_, subscriber)| subscriber.send(line.to_owned()).is_ok());
+        if let Ok(mut windows) = self.subscribers.lock() {
+            windows.push(line);
         }
+    }
+}
+
+impl Windows {
+    fn push(&mut self, line: &str) {
+        self.subscribed
+            .retain(|(_, subscriber)| subscriber.send(line.to_owned()).is_ok());
+    }
+
+    /// Adds a window; the line that takes it to the page that waited for it, if one did.
+    fn subscribe(&mut self, id: u64, out: Sender<String>) -> Option<String> {
+        self.subscribed.push((id, out));
+        self.awaited
+            .take()
+            .filter(|(asked, _)| asked.elapsed() < AWAITED_FOR)
+            .map(|(_, page)| PreferencesService::activate_line(Some(page)))
     }
 }
 
@@ -238,17 +281,25 @@ pub(crate) fn serve_session(
         let Some(Some(reply)) = feed.ask_line(request) else {
             break;
         };
-        if reply.subscribes
-            && let Ok(mut subscribers) = feed.subscribers.lock()
+        // The list stays locked until both lines are out, so a later page never overtakes them.
+        let mut windows = reply
+            .subscribes
+            .then(|| feed.subscribers.lock().ok())
+            .flatten();
+        let page = windows
+            .as_mut()
+            .and_then(|windows| windows.subscribe(id, out.clone()));
+        if std::iter::once(reply.line)
+            .chain(page)
+            .any(|line| out.send(line).is_err())
         {
-            subscribers.push((id, out.clone()));
-        }
-        if out.send(reply.line).is_err() {
             break;
         }
     }
-    if let Ok(mut subscribers) = feed.subscribers.lock() {
-        subscribers.retain(|(subscribed, _)| *subscribed != id);
+    if let Ok(mut windows) = feed.subscribers.lock() {
+        windows
+            .subscribed
+            .retain(|(subscribed, _)| *subscribed != id);
     }
     drop(out);
     let _ = writing.join();
@@ -456,8 +507,46 @@ mod tests {
         }
         controller.model.borrow_mut().main_pane_count = 7;
         controller.hub.publish(&controller.service);
-        controller.hub.activate(Some(SectionId::Shortcuts));
+        assert!(controller.hub.activate(Some(SectionId::Shortcuts)));
         serve(&controller, window);
+    }
+
+    /// The pages a window hears about once it subscribes, after the controller was asked for
+    /// each of `asked` while no window was there.
+    fn heard_after(asked: &[SectionId], age: Duration) -> Vec<Push> {
+        let controller = controller();
+        for page in asked {
+            assert!(!controller.hub.activate(Some(*page)), "no window is there");
+        }
+        controller.hub.age_awaited(age);
+        let (told, heard) = channel();
+        let window = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            for _ in 0..40 {
+                for push in session.poll().expect("the link holds") {
+                    told.send(push).expect("the test listens");
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        serve(&controller, window);
+        heard.iter().collect()
+    }
+
+    /// The window process starts on the first page; the pages asked before it subscribes are not
+    /// lost: it goes to the last one.
+    #[test]
+    fn a_window_that_subscribes_late_goes_to_the_last_page_asked() {
+        assert_eq!(
+            heard_after(&[SectionId::Shortcuts, SectionId::Layouts], Duration::ZERO),
+            [Push::Activate(Some(SectionId::Layouts))]
+        );
+    }
+
+    /// A page asked long ago was for another window: a window that starts now keeps its own page.
+    #[test]
+    fn a_window_that_starts_much_later_keeps_its_own_page() {
+        assert_eq!(heard_after(&[SectionId::Shortcuts], AWAITED_FOR), []);
     }
 
     #[test]
