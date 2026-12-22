@@ -10,9 +10,8 @@ Fixtures the integration tests share, included by `mod common;` in the test targ
 | File | Description |
 |---|---|
 | `mod.rs` | Shared window rows, and the Windows-only helpers behind `#[cfg(windows)]`. |
-| `hud_area.rs` | The work area handed to `HudSurface::place_within` for tests that show a card. |
 | `uia.rs` | Windows-only UI Automation and message-pump helpers for live-window tests. |
-| `work_area.rs` | Narrows the desktop work area for the compact-layout live tests (`SPI_SETWORKAREA`). |
+| `work_area.rs` | The one place that reads, narrows and restores the desktop work area (`SPI_SETWORKAREA`), and gives the test process the DPI awareness of the application first. |
 
 ## For AI Agents
 

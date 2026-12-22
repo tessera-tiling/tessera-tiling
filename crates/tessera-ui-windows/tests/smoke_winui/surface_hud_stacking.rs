@@ -41,7 +41,7 @@ fn create_hud_paints_the_card_and_stacks_it_as_the_core_says() {
     );
     let notice = HudNotice::layout_card(LayoutId::Grid, Some("DP-1"), Some(3), &en);
     let tree = Hud::tree(&notice);
-    hud.place_within(crate::hud_area::primary_work_area());
+    hud.place_within(crate::common::work_area::primary_work_area());
     hud.show(&tree);
     assert!(adapter.take_failures().is_empty(), "the card was shown");
 

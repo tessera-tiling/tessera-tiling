@@ -96,107 +96,100 @@ fn compact_areas_keep_every_monitor_button_inside_the_window() {
     );
 }
 
+/// Reads the work area in physical pixels without a change to the awareness of the process.
+fn physical_work_area() -> RECT {
+    use windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
+    let mut area = RECT::default();
+    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` into `area`; the context of this thread is put
+    // back right after.
+    unsafe {
+        let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let read = SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some((&raw mut area).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        SetThreadDpiAwarenessContext(before);
+        read
+    }
+    .expect("read work area");
+    area
+}
+
+/// The window under test makes the process DPI aware while the area is narrow. Above 100 % an
+/// area read before that came back as a smaller one, halved by each test at 200 %.
+#[test]
+fn the_work_area_comes_back_whole_after_the_window_makes_the_process_dpi_aware() {
+    let before = physical_work_area();
+    {
+        let _guard = common::work_area::narrow_work_area();
+        let narrow = physical_work_area();
+        assert_eq!(
+            narrow.right - narrow.left,
+            common::work_area::compact_width(),
+            "the area is 430 logical pixels wide"
+        );
+        // What the WinUI host does when it opens the first window.
+        common::work_area::declare_dpi_awareness();
+    }
+    assert_eq!(physical_work_area(), before);
+}
+
 #[test]
 fn work_area_recovers_compact_width_left_by_a_killed_run() {
-    use windows::Win32::UI::HiDpi::GetDpiForSystem;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXSCREEN, SPI_GETWORKAREA, SPI_SETWORKAREA,
-        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
-
-    fn get_work_area() -> RECT {
-        let mut rect = RECT::default();
-        // SAFETY: `SPI_GETWORKAREA` writes one `RECT` into `rect`.
-        unsafe {
-            SystemParametersInfoW(
-                SPI_GETWORKAREA,
-                0,
-                Some((&raw mut rect).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-        }
-        .expect("read work area");
-        rect
-    }
-
-    fn set_work_area(mut rect: RECT) {
-        // SAFETY: `SPI_SETWORKAREA` reads one `RECT` without persisting to profile.
-        unsafe {
-            SystemParametersInfoW(
-                SPI_SETWORKAREA,
-                0,
-                Some((&raw mut rect).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-        }
-        .expect("set work area");
-    }
+    use common::work_area::{compact_width, narrow_work_area, set_work_area, work_area};
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN};
 
     struct OuterRestore(RECT);
     impl Drop for OuterRestore {
         fn drop(&mut self) {
-            // SAFETY: restores the work area the test set, through the same live system parameters.
-            let _ = unsafe {
-                SystemParametersInfoW(
-                    SPI_SETWORKAREA,
-                    0,
-                    Some((&raw mut self.0).cast()),
-                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-                )
-            };
+            let _ = set_work_area(self.0);
         }
     }
 
-    let original = get_work_area();
+    let original = work_area();
     let _outer = OuterRestore(original);
 
-    {
-        let _guard = common::work_area::narrow_work_area();
-    }
-    let after_normal = get_work_area();
+    drop(narrow_work_area());
     assert_eq!(
-        (
-            after_normal.left,
-            after_normal.top,
-            after_normal.right,
-            after_normal.bottom
-        ),
-        (original.left, original.top, original.right, original.bottom),
+        work_area(),
+        original,
         "normal-width work area round-trips unchanged"
     );
 
-    // SAFETY: `GetDpiForSystem` and `GetSystemMetrics` take no pointers and read system metrics.
-    let dpi = unsafe { GetDpiForSystem() } as i32;
     // SAFETY: `SM_CXSCREEN` queries primary screen width in pixels.
     let screen_width = unsafe { GetSystemMetrics(SM_CXSCREEN) };
-    let narrow_width = 430 * dpi / 96;
-    let mut stale = original;
-    stale.right = stale.left + narrow_width;
-    set_work_area(stale);
-
-    {
-        let _guard = common::work_area::narrow_work_area();
-    }
-    let restored = get_work_area();
-    assert_eq!(restored.right, stale.left + screen_width);
-    assert_eq!(
-        (restored.left, restored.top, restored.bottom),
-        (stale.left, stale.top, stale.bottom)
-    );
+    let stale = RECT {
+        right: original.left + compact_width(),
+        ..original
+    };
+    let widened = RECT {
+        right: original.left + screen_width,
+        ..original
+    };
+    set_work_area(stale).expect("set work area");
+    drop(narrow_work_area());
+    assert_eq!(work_area(), widened);
 
     // A live test that never narrows looks its window up through `process_window`: the
     // compact width a killed run left must not open its window in the compact form.
-    set_work_area(stale);
+    set_work_area(stale).expect("set work area");
     let _ = common::uia::process_window();
     assert_eq!(
-        get_work_area().right,
-        stale.left + screen_width,
+        work_area(),
+        widened,
         "looking up the live window widens a work area a killed run left compact"
     );
 
     // The work area this process narrowed itself stays narrow while it holds it.
-    let narrowed = common::work_area::narrow_work_area();
+    let narrowed = narrow_work_area();
     let _ = common::uia::process_window();
-    assert_eq!(get_work_area().right, stale.left + narrow_width);
+    assert_eq!(work_area(), stale);
     drop(narrowed);
 }
