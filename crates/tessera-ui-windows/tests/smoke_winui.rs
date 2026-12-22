@@ -32,6 +32,8 @@ mod winui_headings;
 mod winui_layouts_main_size;
 #[path = "smoke_winui/winui_layouts_matrix.rs"]
 mod winui_layouts_matrix;
+#[path = "smoke_winui/winui_layouts_press.rs"]
+mod winui_layouts_press;
 #[path = "smoke_winui/winui_mouse_link.rs"]
 mod winui_mouse_link;
 #[path = "smoke_winui/winui_page_states.rs"]
