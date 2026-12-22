@@ -72,5 +72,8 @@ mod rule_enabled_switch;
 #[path = "config/rules_cache.rs"]
 mod rules_cache;
 #[cfg(unix)]
+#[path = "config/saved_layout_matrix.rs"]
+mod saved_layout_matrix;
+#[cfg(unix)]
 #[path = "config/window_limit_shortcut.rs"]
 mod window_limit_shortcut;
