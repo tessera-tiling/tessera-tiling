@@ -156,6 +156,10 @@ impl App {
             {
                 self.drop_hold.cancel(*window);
             }
+            // The gesture ended with no drop: where it began says nothing about the next one.
+            if let BackendEvent::WindowResizedByMouse { .. } = event {
+                self.drag_origin = None;
+            }
             match event {
                 // A backend with no workspace of its own (macOS Spaces) reports a switch as a
                 // change of the one workspace it has: `select_workspace` never runs, so the

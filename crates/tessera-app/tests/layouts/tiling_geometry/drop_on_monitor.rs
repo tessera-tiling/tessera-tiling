@@ -238,3 +238,29 @@ fn a_drag_inside_a_monitor_out_of_scope_is_no_choice_to_float() {
     let inside = state.window(WindowId::new(4)).unwrap();
     assert_eq!(inside.model.user_float(), None);
 }
+
+/// A gesture that ends as a resize has no drop: the monitor it began on says nothing about the
+/// next drag of the window.
+#[test]
+fn a_drag_that_ended_as_a_resize_does_not_decide_the_next_drop() {
+    let mut fx = desk();
+    let window = WindowId::new(DRAGGED);
+    let frame = frame_of(&fx, DRAGGED);
+    fx.push_event(BackendEvent::WindowDragged { window, frame });
+    fx.push_event(BackendEvent::WindowResizedByMouse { window, frame });
+    fx.tick();
+    let output = output_id(&fx.session, "B");
+    fx.handle(Input::Command(Command::MoveWindowToOutput {
+        window,
+        output,
+    }))
+    .unwrap();
+    fx.tick();
+    assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7, 2], "the setup");
+
+    let over = DropTarget::OverWindow(WindowId::new(4));
+    fx.push_event(BackendEvent::WindowDragged { window, frame });
+    drop_at(&mut fx, over, true);
+    assert_eq!(tiled(&fx, "A"), [1, 3]);
+    assert_eq!(tiled(&fx, "B"), [2, 5, 6, 7, 4]);
+}
