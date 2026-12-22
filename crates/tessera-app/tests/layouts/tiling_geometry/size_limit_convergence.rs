@@ -211,3 +211,40 @@ fn a_floated_window_whose_minimum_still_does_not_fit_stays_floating() {
         assert!(floats(&fx, SETTINGS), "no flapping");
     }
 }
+
+/// Records what the overflow rule does today with a window the user forced tiled: it picks
+/// the largest minimum, the choice of the user wins, and no window leaves the layout.
+#[test]
+fn the_overflow_rule_picks_a_window_the_user_forced_tiled_and_nothing_floats() {
+    let mut fx = fixture_with("layouts:\n  - column\n", Some(two_windows()));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    for floating in [true, false] {
+        fx.handle(Input::Command(Command::SetWindowFloating {
+            window: WindowId::new(SETTINGS),
+            floating,
+        }))
+        .unwrap();
+    }
+    settle(&mut fx);
+    let before = frames(&fx);
+    fx.take_feedback();
+
+    declare(&fx, &[(1, 700), (SETTINGS, 800)]);
+    settle(&mut fx);
+
+    let state = fx.session.state();
+    for id in [1, SETTINGS] {
+        assert!(!state.window(WindowId::new(id)).unwrap().is_floating());
+    }
+    assert_eq!(
+        frames(&fx),
+        before,
+        "the layout cannot run, so nothing moves"
+    );
+    let notices = fx.take_feedback().join("\n");
+    assert!(
+        notices.contains("W2") && !notices.contains("W1"),
+        "the notice names the picked window: {notices:?}"
+    );
+}
