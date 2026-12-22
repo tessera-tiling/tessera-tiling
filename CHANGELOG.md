@@ -1,5 +1,77 @@
 # Changelog
 
+## 1.0.0-beta.1 (2026-12-22)
+
+### ✨ Features
+
+* initial open-core release of Tessera ([ff98b21](https://github.com/tessera-tiling/tessera-tiling/commit/ff98b21f8d15077f2569f16b887ccfd00ad17143))
+
+### 🐛 Bug Fixes
+
+* **release:** give the official-tree relicense UTF-8 IO and python3 in the containers ([19045a2](https://github.com/tessera-tiling/tessera-tiling/commit/19045a2933c230eca4972f2ab4ee26c49e44c3aa))
+* **release:** set the AUR recipe's pkgver from the release version ([d2d867d](https://github.com/tessera-tiling/tessera-tiling/commit/d2d867dd547ea1be387bf2289f63267860893a1f))
+
+## [1.0.0-alpha.7](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.6...1.0.0-alpha.7) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **capture:** read mapped GTK sheets and opaque window pixels ([f5ad712](https://github.com/tessera-tiling/tessera-tiling/commit/f5ad71280d5121e663258e4be8839491c3495245))
+* **capture:** supply the window picker in the Qt rule editor fixture ([181a473](https://github.com/tessera-tiling/tessera-tiling/commit/181a473b0fc3e031b7694ed844034d92e2b702e5))
+* **cross-platform-heading:** WinUI is_dark() + Adwaita heading text ink ([f414549](https://github.com/tessera-tiling/tessera-tiling/commit/f41454974e796116c0f540a340b57f301e9acf41))
+* **gtk:** drop the duplicate preview language clone ([67d3d2b](https://github.com/tessera-tiling/tessera-tiling/commit/67d3d2b5b4e69ad877f727bf835a1ee720ed5158))
+* **gtk:** judge preview palette on flat paint of layout picture ([9f7d049](https://github.com/tessera-tiling/tessera-tiling/commit/9f7d049d27dc0497ed1dc8cc39aa54072412b4b9))
+* **gtk:** report icon state only when known ([114294f](https://github.com/tessera-tiling/tessera-tiling/commit/114294fa2af395e98279c4f4378914bbabf1041c))
+* **macos-capture:** write narrow dumps in parity-gate dump mode ([dc23264](https://github.com/tessera-tiling/tessera-tiling/commit/dc23264d48fe1fe7e674f62a48fa79014f1519ee))
+* **macos-capture:** write narrow dumps in parity-gate dump mode ([7248902](https://github.com/tessera-tiling/tessera-tiling/commit/7248902e5c18293e3e6b7b20faa19a96b1feee0b))
+* **macos-preview:** report the box radius and leave system bezels unmeasured ([7d8036a](https://github.com/tessera-tiling/tessera-tiling/commit/7d8036a323cc098ee162356e33821c7d332a1ef1))
+* **macos:** dump accent fill for parity ([da9790b](https://github.com/tessera-tiling/tessera-tiling/commit/da9790bd332ae3fb790f04085647f82146bb1c06))
+* **macos:** ignore unbordered bezel fill ([02508fe](https://github.com/tessera-tiling/tessera-tiling/commit/02508fe12da6bfe6866971f54eed25e695e768ff))
+* **macos:** report painted bezel fill in parity dump ([b34f1eb](https://github.com/tessera-tiling/tessera-tiling/commit/b34f1eb5644909ac5852acf27e8e868ef66c78cf))
+* **previews:** match localized Rules test windows ([30c6748](https://github.com/tessera-tiling/tessera-tiling/commit/30c67486719187d064a0cee293e46683317ff262))
+* **previews:** render the Rules parity fixtures in English under TESSERA_LANG=en ([6c4fda0](https://github.com/tessera-tiling/tessera-tiling/commit/6c4fda00d78386748b381022b2ae6a8573d0d2d9))
+* **previews:** show no shortcut conflict at rest on Windows and macOS ([bf0fee6](https://github.com/tessera-tiling/tessera-tiling/commit/bf0fee6e7ea6186996cee0bee7523d17f6c10946))
+* **preview:** translate sample window names via TESSERA_LANG ([9d826c9](https://github.com/tessera-tiling/tessera-tiling/commit/9d826c9fe68dbaf16a64480e420a3f73da5e58b6))
+* **qt:** conditional row floor mirrors core row_size ([63fb011](https://github.com/tessera-tiling/tessera-tiling/commit/63fb011e8365b5f4e2cd430e40a337e39666b0b0))
+* **qt:** draw a rule above every sidebar group caption ([eeb4a94](https://github.com/tessera-tiling/tessera-tiling/commit/eeb4a9444d3f8346b7f7398fe0104e8b0ee2769a))
+* **qt:** draw Rules section headings at body text size ([a57e5fb](https://github.com/tessera-tiling/tessera-tiling/commit/a57e5fb87f4433c1827ec1b0547603c5f4948513))
+* **qt:** report foreground and fill in the parity tree dump ([526ad52](https://github.com/tessera-tiling/tessera-tiling/commit/526ad525311568466d2ced5bd1f414e2c4ca40d6))
+* **qt:** report HUD presence from the preview probe ([e8d5cbe](https://github.com/tessera-tiling/tessera-tiling/commit/e8d5cbe83af11c81eef7e47addc61059241d9eaa))
+* **qt:** report icon resolution in parity dump ([a866737](https://github.com/tessera-tiling/tessera-tiling/commit/a86673782f32bd9eac4b6fcdb3651b300b4b23fa))
+* **qt:** report observed icon state ([0c01e25](https://github.com/tessera-tiling/tessera-tiling/commit/0c01e25b496f9c1b64e6a98e152fbc11bc75c368))
+* **tessera-app:** resolve CLI test binary from Nextest runtime path ([fa9dbd7](https://github.com/tessera-tiling/tessera-tiling/commit/fa9dbd7fb4650d0e84ca5f2a10a018205b1397f4))
+* **tessera-ui-qt:** accept the shared shortcut-conflict preview state ([85ae8b0](https://github.com/tessera-tiling/tessera-tiling/commit/85ae8b007149db8e9eded0841744ae489da69441))
+* **toolkit:** solve sidebar separator lead from core values ([b2abe70](https://github.com/tessera-tiling/tessera-tiling/commit/b2abe70d173eafb91938b293951c6501e888d2e1))
+* **ui-adwaita:** build the preview dump helpers only where they are used ([7ee2373](https://github.com/tessera-tiling/tessera-tiling/commit/7ee2373a3b08a7d357f9b4457477d51a919f37d1))
+* **ui-gtk:** drop unused DARK_CLASS after XFCE token cleanup ([332129d](https://github.com/tessera-tiling/tessera-tiling/commit/332129dbec16dc24792b217e44807886f1221fe9))
+* **ui-gtk:** give the preferences window its height back when the work area grows ([f76c319](https://github.com/tessera-tiling/tessera-tiling/commit/f76c3196cb18a1a0da38da88b95eb4dc99656dae))
+* **ui-gtk:** hold the asked window width and its form before layout ([7d34e84](https://github.com/tessera-tiling/tessera-tiling/commit/7d34e84f42beb63813f1dac7560fd52ef3842f97))
+* **ui-gtk:** keep the sidebar row under the line as tall as the others ([2933a1f](https://github.com/tessera-tiling/tessera-tiling/commit/2933a1f220f33a0a607df91e833cc7c731bdb5c6))
+* **ui-gtk:** render nav badge as filled pill from core values ([8cd0f7f](https://github.com/tessera-tiling/tessera-tiling/commit/8cd0f7f5df2c1aa0a69a566feca66bbf3326c584))
+* **ui-gtk:** report whether a dumped icon loaded ([d0e2612](https://github.com/tessera-tiling/tessera-tiling/commit/d0e2612c04d9c2882b1528715d21bb5914ede109))
+* **ui-gtk:** resolve XFCE colors from GTK theme tokens ([1dc0297](https://github.com/tessera-tiling/tessera-tiling/commit/1dc0297a812bc8779754abb25558de0c636be893))
+* **ui-iced:** size and colour the sidebar nav badge from the core ([1473d4b](https://github.com/tessera-tiling/tessera-tiling/commit/1473d4ba545adc35fda1623a6a13ba8f5f17d465))
+* **ui-macos:** draw the sidebar conflict badge as a filled warn pill ([ca75869](https://github.com/tessera-tiling/tessera-tiling/commit/ca75869d338ca8f83f7fedf94a075dcdb2614e78))
+* **ui-macos:** remove duplicate nav-badge definitions ([31c70dd](https://github.com/tessera-tiling/tessera-tiling/commit/31c70dd67e7cd7d7a36ac7411aeb7594572eedef))
+* **ui-macos:** run the sidebar separator across its row ([1ab2473](https://github.com/tessera-tiling/tessera-tiling/commit/1ab247378809a3806755e934d3a09f8b56a80ebc))
+* **ui-preview:** set the areas window state flags in the provider previews ([4408b1c](https://github.com/tessera-tiling/tessera-tiling/commit/4408b1cd04f1b75fc58c86e5a9de24322e73b237))
+* **ui-qt:** draw valid custom-script status as core tag pill ([bcaad15](https://github.com/tessera-tiling/tessera-tiling/commit/bcaad157043176a0465bebb5c212d26c92ca3201))
+* **ui-qt:** paint grouped card face on the picture-less Application page ([a8d8d64](https://github.com/tessera-tiling/tessera-tiling/commit/a8d8d645399e06154fbfc50f9b0b96e89439d241))
+* **ui-qt:** render nav badge as filled pill from core values ([d9dd67e](https://github.com/tessera-tiling/tessera-tiling/commit/d9dd67e8878f680474974c09a0ed5a673c1bf063))
+* **ui-qt:** report corner radius in the parity tree dump ([ba532fa](https://github.com/tessera-tiling/tessera-tiling/commit/ba532fac22467ad475191a5809373014d2d4e10f))
+* **ui-windows:** draw the sidebar line above About ([f4aa897](https://github.com/tessera-tiling/tessera-tiling/commit/f4aa897008e13a220a4da8bf32e8fe15dc1cb82e))
+* **ui-windows:** keep one line above About in a full pane ([8c2909c](https://github.com/tessera-tiling/tessera-tiling/commit/8c2909c598cbdbc014465a60c9cfe2b1cb14f9b8))
+* **ui-windows:** offer click picker in every preview state for new-rule dialog gate ([858182b](https://github.com/tessera-tiling/tessera-tiling/commit/858182be985e1765fb7f376a9688d310d74b035f))
+* **ui-windows:** paint headings in the text role ([952fb39](https://github.com/tessera-tiling/tessera-tiling/commit/952fb39df1a5c63693db064f8a43dc154af64f11))
+* **ui-windows:** render nav badge as filled pill from core values ([cab167e](https://github.com/tessera-tiling/tessera-tiling/commit/cab167e74a86197af8adb993a8ef7540c2528696))
+* **ui-windows:** set tree hyperlink automation name to spoken text ([9529fd2](https://github.com/tessera-tiling/tessera-tiling/commit/9529fd2e22f3b87eba0aba193a48eb318ddffaae))
+* **ui:** declare the sidebar conflict badge as the prototype's filled warn pill ([8a090eb](https://github.com/tessera-tiling/tessera-tiling/commit/8a090eb70d6c910be1736c0edd14d3ac67fe1092))
+* **ui:** drop duplicate NavBadgeValues definition breaking the build ([25541e6](https://github.com/tessera-tiling/tessera-tiling/commit/25541e6bc79266c538b3f0bf4ae5c72102d34ace))
+* **ui:** word the Rules verdict chain button Edit like the prototype ([bfdc250](https://github.com/tessera-tiling/tessera-tiling/commit/bfdc2508d8925ca0eb577ab067301e72ba82d2f4))
+
+### 📝 Documentation
+
+* **macos:** state why the appearance restore is safe ([75dac7d](https://github.com/tessera-tiling/tessera-tiling/commit/75dac7df24332f40c39d4a129e84b54da62204c7))
+
 ## [1.0.0-alpha.6](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-alpha.5...1.0.0-alpha.6) (2026-12-21)
 
 ### 🐛 Bug Fixes
