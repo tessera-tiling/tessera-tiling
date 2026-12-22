@@ -261,7 +261,7 @@ fn without_uuid(list: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// Parses a GVariant string array as `gsettings get` prints it (`['a', 'b']`, `@as []`).
+/// Parses a GVariant string array as `gsettings get` prints it (`['a', "it's"]`, `@as []`).
 fn parse_string_list(text: &str) -> Option<Vec<String>> {
     let text = text.trim();
     let text = text.strip_prefix("@as").map_or(text, str::trim);
@@ -269,11 +269,9 @@ fn parse_string_list(text: &str) -> Option<Vec<String>> {
     let mut items = Vec::new();
     let mut rest = inner.trim();
     while !rest.is_empty() {
-        let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-        let body = &rest[1..];
-        let end = body.find(quote)?;
-        items.push(body[..end].to_owned());
-        rest = body[end + 1..].trim_start();
+        let (item, after) = parse_string(rest)?;
+        items.push(item);
+        rest = after.trim_start();
         match rest.strip_prefix(',') {
             Some(after) => rest = after.trim_start(),
             None if rest.is_empty() => {}
@@ -283,33 +281,93 @@ fn parse_string_list(text: &str) -> Option<Vec<String>> {
     Some(items)
 }
 
+/// The quoted GVariant string `text` starts with, and what follows it.
+fn parse_string(text: &str) -> Option<(String, &str)> {
+    let mut chars = text.chars();
+    let quote = chars.next().filter(|c| matches!(c, '\'' | '"'))?;
+    let mut item = String::new();
+    loop {
+        item.push(match chars.next()? {
+            c if c == quote => return Some((item, chars.as_str())),
+            '\\' => match chars.next()? {
+                c @ ('\\' | '\'' | '"') => c,
+                'a' => '\u{7}',
+                'b' => '\u{8}',
+                'f' => '\u{c}',
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'v' => '\u{b}',
+                c @ ('u' | 'U') => {
+                    let (code, after) =
+                        chars
+                            .as_str()
+                            .split_at_checked(if c == 'u' { 4 } else { 8 })?;
+                    chars = after.chars();
+                    char::from_u32(u32::from_str_radix(code, 16).ok()?)?
+                }
+                _ => return None,
+            },
+            c => c,
+        });
+    }
+}
+
 fn format_string_list(items: &[String]) -> String {
     if items.is_empty() {
         return "@as []".to_owned();
     }
-    let quoted: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|item| {
+            let escaped: String = item
+                .chars()
+                .map(|c| match c {
+                    '\\' | '\'' => format!("\\{c}"),
+                    c if c.is_control() => format!("\\u{:04x}", u32::from(c)),
+                    c => c.to_string(),
+                })
+                .collect();
+            format!("'{escaped}'")
+        })
+        .collect();
     format!("[{}]", quoted.join(", "))
 }
 
-fn write_extension_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
-    std::fs::rename(&tmp, path)
-}
-
-/// Writes every shipped file and the peers file into the extension directory, replacing earlier
-/// copies.
+/// Writes every shipped file and the peers file into a new directory and puts it in the place
+/// of the earlier copy, so a failure leaves the earlier copy whole. A link in that place is
+/// replaced, never followed.
 pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result<()> {
     let dir = extension_dir(data_home);
+    let shell = data_home.join("gnome-shell");
+    std::fs::create_dir_all(shell.join("extensions"))?;
+    // On the same file system, and out of the directory where the Shell looks for extensions.
+    let stage = tempfile::Builder::new()
+        .prefix(".tessera-")
+        .tempdir_in(&shell)?;
+    let (new, old) = (stage.path().join("new"), stage.path().join("old"));
+    std::fs::create_dir(&new)?;
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
     let peers = peers_manifest(home);
-    std::fs::create_dir_all(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))?;
     let shipped = SHIPPED_EXTENSION_FILES
         .iter()
         .map(|file| (file.name, file.bytes));
     for (name, bytes) in shipped.chain([(PEERS_FILE, peers.as_slice())]) {
-        write_extension_file(&dir.join(name), bytes)?;
+        let path = new.join(name);
+        std::fs::write(&path, bytes)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
+    }
+    let replaced = match std::fs::rename(&dir, &old) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = std::fs::rename(&new, &dir) {
+        if replaced && std::fs::rename(&old, &dir).is_err() {
+            // The earlier copy could not go back: keep it on the disk.
+            let _ = stage.keep();
+        }
+        return Err(error);
     }
     Ok(())
 }
@@ -610,15 +668,50 @@ mod tests {
         for file in before {
             std::fs::write(dir.join(file.name), b"old").unwrap();
         }
-        // The last file cannot be replaced.
+        // A file cannot take the place of the directory that has the name of the last one.
         std::fs::create_dir_all(dir.join(last.name).join("blocked")).unwrap();
-        assert!(install_files_with_home(data.path(), home.path()).is_err());
-        let changed: Vec<_> = before
-            .iter()
-            .filter(|file| std::fs::read(dir.join(file.name)).unwrap() != b"old")
-            .map(|file| file.name)
-            .collect();
-        assert!(changed.is_empty(), "new files among old ones: {changed:?}");
+        let whole = || {
+            before
+                .iter()
+                .all(|file| std::fs::read(dir.join(file.name)).unwrap() == b"old")
+        };
+
+        // The earlier copy cannot leave its place.
+        let extensions = dir.parent().unwrap();
+        let mode = |mode| {
+            std::fs::set_permissions(extensions, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode(0o555);
+        let refused = install_files_with_home(data.path(), home.path());
+        mode(0o755);
+        assert!(refused.is_err());
+        assert!(whole(), "new files among old ones");
+
+        install_files_with_home(data.path(), home.path()).unwrap();
+        assert_eq!(
+            inspect_with_home(data.path(), home.path()),
+            Installed::Current
+        );
+        // Nothing but the extension stays.
+        let left = std::fs::read_dir(data.path().join("gnome-shell")).unwrap();
+        assert_eq!(left.count(), 1);
+    }
+
+    /// The files a link leads to are not the ones of Tessera.
+    #[test]
+    fn a_link_in_the_place_of_the_extension_is_replaced_and_not_followed() {
+        let data = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(other.path().join(EXTENSION_FILE), b"mine").unwrap();
+        let dir = extension_dir(data.path());
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(other.path(), &dir).unwrap();
+        install_files_with_home(data.path(), data.path()).unwrap();
+        assert!(!dir.is_symlink());
+        assert_eq!(
+            std::fs::read(other.path().join(EXTENSION_FILE)).unwrap(),
+            b"mine"
+        );
     }
 
     /// No extension was there, so a failed install leaves none.
