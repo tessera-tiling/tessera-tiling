@@ -86,15 +86,21 @@ pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Opt
     )
 }
 
-pub(super) fn apply_guide(state: &mut State, placed: Option<Placed>) -> Task<Message> {
+pub(super) fn apply_guide(
+    state: &mut State,
+    placed: Option<Placed>,
+    shared: &Arc<Shared>,
+) -> Task<Message> {
     let Some((panel, area)) = placed else {
-        return state
-            .guide
-            .take()
-            .map_or_else(Task::none, |g| window::close(g.id));
+        return state.guide.take().map_or_else(Task::none, |g| {
+            a11y::adapter::detach(g.id);
+            window::close(g.id)
+        });
     };
     let canvas = panel.scene(&[]);
+    let tree = a11y::guide(&panel.title, &canvas);
     if let Some(g) = &mut state.guide {
+        a11y::adapter::update(g.id, tree);
         g.canvas = canvas;
         g.title = panel.title;
         return Task::none();
@@ -106,10 +112,20 @@ pub(super) fn apply_guide(state: &mut State, placed: Option<Placed>) -> Task<Mes
         decorations: false,
         transparent: true,
         level: window::Level::AlwaysOnTop,
+        // Until the accessibility adapter is attached, as for a pane window.
+        visible: false,
         ..Default::default()
     });
     state.guide = Some(GuideWindow::new(id, panel.title, canvas));
-    task.map(|_| Message::Sink)
+    let shared = Arc::clone(shared);
+    task.then(move |window| {
+        let (tree, shared) = (tree.clone(), Arc::clone(&shared));
+        window::run(window, move |handle| {
+            a11y::adapter::attach(handle, window, tree, shared);
+        })
+        .then(move |()| window::set_mode(window, window::Mode::Windowed))
+        .chain(window::gain_focus(window))
+    })
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
@@ -173,6 +189,33 @@ mod tests {
         let _ = g.key(GuideKey::of(&Key::Named(Named::Tab)).unwrap(), ());
         assert!(g.focused);
         assert_eq!(g.key(press, ()).units(), 1);
+    }
+
+    /// "The shortcuts panel SHALL be a dialog with a name", with each line whole.
+    #[test]
+    fn a_screen_reader_finds_a_dialog_with_the_name_of_each_line() {
+        use accesskit::{Action, Role};
+        let g = guide();
+        let tree = a11y::guide("Shortcuts", &g.canvas);
+        let (_, root) = &tree.nodes[0];
+        assert_eq!(
+            (root.role(), root.label()),
+            (Role::Dialog, Some("Shortcuts"))
+        );
+        let names: Vec<_> = tree.nodes[1..]
+            .iter()
+            .filter_map(|(_, n)| n.label())
+            .collect();
+        for cell in g.canvas.cells.iter().filter(|c| !c.name.is_empty()) {
+            assert!(names.contains(&cell.name.as_str()), "{}", cell.name);
+        }
+        let pressed: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(id, _)| a11y::guide_press(&g.canvas, *id, Action::Click))
+            .map(|(_, node)| node.role())
+            .collect();
+        assert_eq!(pressed, [Role::Button]);
     }
 
     #[test]

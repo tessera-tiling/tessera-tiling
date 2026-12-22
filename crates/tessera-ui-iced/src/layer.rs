@@ -154,6 +154,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             tessera_ui::panel::PanelEvent::Closed
         });
         let id = g.id;
+        crate::a11y::adapter::detach(id);
         state.guide = None;
         return Task::done(Message::RemoveWindow(id));
     }
@@ -186,7 +187,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Queued::Guide(panel) => {
                 if let Some((panel, area)) = panel.map(|placed| *placed) {
                     let canvas = panel.scene(&[]);
+                    let tree = crate::a11y::guide(&panel.title, &canvas);
                     if let Some(g) = &mut state.guide {
+                        crate::a11y::adapter::update(g.id, tree);
                         g.canvas = canvas;
                     } else {
                         let (size, _) = crate::shell::guide::frame(&canvas, area);
@@ -202,9 +205,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                             panel.title,
                             canvas,
                         ));
+                        crate::a11y::adapter::attach_surface(id, tree, Arc::clone(shared));
                         tasks.push(task);
                     }
                 } else if let Some(g) = state.guide.take() {
+                    crate::a11y::adapter::detach(g.id);
                     tasks.push(Task::done(Message::RemoveWindow(g.id)));
                 }
             }
@@ -213,8 +218,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             // The layer-shell daemon hosts the HUD only: a window needs the preferences process
             // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
-            // No pane window here, so no adapter queues an action.
-            Queued::Action(..) => {}
+            // Only the panel has an adapter here.
+            Queued::Action(_, request) => {
+                if state.guide.as_ref().is_some_and(|g| {
+                    crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
+                }) {
+                    tasks.push(Task::done(Message::ChangeKeys));
+                }
+            }
         }
     }
     let now = Instant::now();

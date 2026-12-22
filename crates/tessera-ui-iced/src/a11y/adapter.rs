@@ -106,6 +106,15 @@ pub(crate) fn attach(
     }
 }
 
+/// [`attach`] for a layer-shell surface, which has no window handle; AT-SPI needs none.
+#[cfg(target_os = "linux")]
+pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Shared>) {
+    let latest = Latest(Arc::new(Mutex::new(tree)));
+    let actions = Actions { shared, window: id };
+    let adapter = accesskit_unix::Adapter::new(latest.clone(), actions, Deactivated);
+    ADAPTERS.with_borrow_mut(|adapters| adapters.insert(id, Attached { adapter, latest }));
+}
+
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     let events = ADAPTERS.with_borrow_mut(|adapters| {

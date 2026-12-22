@@ -362,7 +362,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             } else {
                 tessera_ui::panel::PanelEvent::Closed
             });
-            return guide::apply_guide(state, None);
+            return guide::apply_guide(state, None, shared);
         }
     }
     if let Message::Press(window, press) = message {
@@ -444,9 +444,20 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     for queued in batch {
         match queued {
-            Queued::Guide(panel) => tasks.push(guide::apply_guide(state, panel.map(|p| *p))),
+            Queued::Guide(panel) => {
+                tasks.push(guide::apply_guide(state, panel.map(|p| *p), shared))
+            }
             Queued::Quit => tasks.push(iced::exit()),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
+            Queued::Action(window, request)
+                if state.guide.as_ref().is_some_and(|g| g.id == window) =>
+            {
+                if state.guide.as_ref().is_some_and(|g| {
+                    a11y::guide_press(&g.canvas, request.target_node, request.action)
+                }) {
+                    tasks.push(update(state, Message::ChangeKeys, shared));
+                }
+            }
             Queued::Action(window, request) => {
                 // Replayed as the control a pointer press sends, so the modal rule holds.
                 let msg = state.panes.scene_of(window).and_then(|scene| {
