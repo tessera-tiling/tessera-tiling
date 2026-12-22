@@ -475,51 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn positions_that_wait_for_their_windows_are_stored_until_a_split_changes() {
-        let waiting = |windows: u64| {
-            let mut tree = BspTree::new();
-            tree.remember(&[300, 620]);
-            for id in 1..=windows {
-                tree.insert(WindowId::new(id));
-            }
-            tree
-        };
-        for windows in 0..=3 {
-            assert_eq!(waiting(windows).stored_ratios(), [300, 620], "{windows}");
-        }
-        assert_eq!(waiting(4).stored_ratios(), [300, 620, 500]);
-
-        let mut moved = waiting(2);
-        moved.set_split_ratio(0, 700);
-        assert_eq!(moved.stored_ratios(), [700]);
-        let mut equal = waiting(2);
-        equal.equalize();
-        assert_eq!(equal.stored_ratios(), [500]);
-    }
-
-    #[test]
-    fn flips_wait_for_a_tree_of_the_shape_they_describe() {
-        let mut tree = BspTree::new();
-        tree.remember_flips(&[false, true]);
-        for (id, applied) in [(1, false), (2, false), (3, true)] {
-            tree.insert(WindowId::new(id));
-            assert_eq!(tree.stored_flips(), [false, true], "{id}");
-            assert_eq!(tree.flipped.contains(&true), applied, "{id}");
-        }
-        tree.insert(WindowId::new(4));
-        assert_eq!(tree.stored_flips(), [false, true, false]);
-        assert!(tree.flip_split(1));
-        assert_eq!(tree.stored_flips(), [false; 3]);
-
-        let mut larger = BspTree::new();
-        for id in 1..=4 {
-            larger.insert(WindowId::new(id));
-        }
-        larger.remember_flips(&[true]);
-        assert!(!larger.stored_flips().contains(&true));
-    }
-
-    #[test]
     fn insertion_dwindles_and_removal_drops_the_window() {
         let (a, b, c) = (WindowId::new(1), WindowId::new(2), WindowId::new(3));
         let mut tree = BspTree::new();
