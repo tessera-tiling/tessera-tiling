@@ -84,6 +84,7 @@ struct McpFacts {
 
 /// The session's values an open preferences window shows.
 struct PreferencesSeen {
+    welcome: Option<tessera_ui::preferences::Welcome>,
     reached: bool,
     waiting: bool,
     workspace: CoreWorkspaceId,
@@ -158,6 +159,8 @@ pub struct App {
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
     first_question: bool,
+    welcome_visible: bool,
+    welcome_login: bool,
     autostart_provider: LoginProvider,
     autostart: tessera_ui::autostart::AutostartState,
     /// The last tray registration result, independent of the icon visibility preference.

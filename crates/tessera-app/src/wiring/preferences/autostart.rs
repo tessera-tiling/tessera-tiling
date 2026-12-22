@@ -10,6 +10,39 @@ pub(super) fn apply(
 ) -> Result<Option<Announcement>, AppError> {
     let locale = session.localizer().locale();
     match change {
+        PreferencesChange::WelcomeShown => {
+            session.welcome_visible = session.first_question;
+            Ok(None)
+        }
+        PreferencesChange::SetWelcomeStartAtLogin(value) => {
+            if session.first_question {
+                session.welcome_login = value;
+            }
+            Ok(None)
+        }
+        PreferencesChange::PressWelcome(press) => {
+            use tessera_ui::preferences::WelcomePress;
+            let Some(welcome) = session.welcome() else {
+                return Ok(None);
+            };
+            let arrange = press == WelcomePress::Arrange;
+            if arrange && !welcome.can_arrange {
+                return Ok(None);
+            }
+            if press != WelcomePress::Closed {
+                session.accept_login_choice();
+            }
+            session.welcome_visible = false;
+            dispatch(
+                session,
+                if arrange {
+                    Command::EnableTiling
+                } else {
+                    Command::DisableTiling
+                },
+            )?;
+            Ok(None)
+        }
         PreferencesChange::SetAutostart(val) => {
             let provider = (session.autostart_provider)(locale)?;
             set_autostart(session, val, provider)
@@ -46,6 +79,31 @@ fn set_autostart(
         AutostartState::Unavailable { reason } => return Err(failed(reason)),
     }
     Ok(None)
+}
+
+impl App {
+    pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
+        self.first_question
+            .then(|| tessera_ui::preferences::Welcome {
+                start_at_login: (!matches!(
+                    self.autostart,
+                    tessera_ui::autostart::AutostartState::Unavailable { .. }
+                ))
+                .then_some(self.welcome_login),
+                can_arrange: self.missing_tiling_operations().is_empty()
+                    && !self.state.validity.resync_required(),
+                needs_permission: self.accessibility_withheld(),
+            })
+    }
+
+    pub(in crate::wiring) fn accept_login_choice(&mut self) {
+        if let Some(value) = self.welcome().and_then(|w| w.start_at_login)
+            && self.autostart_enabled() != value
+            && let Err(error) = apply(self, PreferencesChange::SetAutostart(value))
+        {
+            self.push_feedback(error.render(&self.localizer));
+        }
+    }
 }
 
 #[cfg(test)]

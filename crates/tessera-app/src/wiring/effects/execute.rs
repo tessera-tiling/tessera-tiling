@@ -203,6 +203,10 @@ impl App {
                 ));
             }
             Effect::SetTilingEnabled { enabled } => {
+                if enabled && self.welcome_visible {
+                    self.accept_login_choice();
+                }
+                self.welcome_visible = false;
                 self.first_question = false;
                 self.store.config.tiling_enabled = enabled;
                 let saved = self.save();

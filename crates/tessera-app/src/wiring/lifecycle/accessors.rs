@@ -108,7 +108,8 @@ impl App {
     pub(super) fn compare_integration_values(&mut self, reached: bool, waiting: bool) {
         let state = &self.state;
         if self.preferences_seen.as_ref().is_some_and(|seen| {
-            seen.waiting == waiting
+            seen.welcome == self.welcome()
+                && seen.waiting == waiting
                 && seen.reached == reached
                 && seen.workspace == state.workspace
                 && seen.policy == state.policy
@@ -118,6 +119,7 @@ impl App {
             return;
         }
         let seen = PreferencesSeen {
+            welcome: self.welcome(),
             reached,
             waiting,
             workspace: state.workspace,

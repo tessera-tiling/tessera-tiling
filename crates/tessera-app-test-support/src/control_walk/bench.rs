@@ -58,7 +58,8 @@ pub(super) struct Bench {
 pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
     matches!(
         change,
-        PreferencesChange::SetAutostart(_)
+        PreferencesChange::PressWelcome(_)
+            | PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
             | PreferencesChange::OpenCustomLayoutsFolder

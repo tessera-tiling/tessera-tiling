@@ -101,6 +101,8 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    #[serde(default)]
+    pub welcome: Option<super::Welcome>,
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -559,6 +561,7 @@ impl PreferencesModel {
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
+            welcome: None,
             tiling_enabled: config.tiling_enabled,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),

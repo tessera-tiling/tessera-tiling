@@ -131,6 +131,7 @@ fn preferences_model_with(
             .unwrap_or(tessera_settings::UiStyle::AUTO);
     }
     model.drawn = session.drawn();
+    model.welcome = session.welcome();
     // What the last registration reported, kept by the session: no new read
     // of the display server. A registration that did not happen is carried
     // as such, never as "no collisions". Each collision lands on the command
