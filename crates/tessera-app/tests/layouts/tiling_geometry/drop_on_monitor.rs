@@ -264,3 +264,6 @@ fn a_drag_that_ended_as_a_resize_does_not_decide_the_next_drop() {
     assert_eq!(tiled(&fx, "A"), [1, 3]);
     assert_eq!(tiled(&fx, "B"), [2, 5, 6, 7, 4]);
 }
+
+#[path = "drop_on_monitor/tiling_off.rs"]
+mod tiling_off;
