@@ -1381,7 +1381,7 @@
       "default": 500,
       "description": "Size threshold in pixels for float-small-windows; 0 reads as the default 500.",
       "maximum": 4096,
-      "minimum": 0,
+      "minimum": 1,
       "type": "integer"
     },
     "smart-gaps": {
@@ -1750,6 +1750,10 @@
                 "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
                 "type": "object"
               },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
               "layout": {
                 "type": "string"
               },
@@ -1794,6 +1798,10 @@
                 "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
                 "type": "object"
               },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
               "layout": {
                 "type": "string"
               },
@@ -1816,6 +1824,10 @@
                     {
                       "additionalProperties": true,
                       "properties": {
+                        "custom-layout": {
+                          "description": "Custom layout in force; `layout` is used without it",
+                          "type": "string"
+                        },
                         "layout": {
                           "type": "string"
                         },

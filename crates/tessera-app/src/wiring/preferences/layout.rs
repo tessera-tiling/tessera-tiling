@@ -265,7 +265,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         session
             .store
             .config
-            .set_workspace_output_layout_entry(workspace, &key, entry)
+            .set_workspace_output_layout_entry(workspace, &key, entry.clone())
             .and_then(|stored| {
                 if stored {
                     return Ok(true);
@@ -277,7 +277,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .set_workspace_output_layout_entry(workspace, &key, entry)
             })
     } else {
-        session.store.config.set_output_layout(&key, layout)
+        session.store.config.set_output_layout(&key, layout, None)
     };
     saved.map_err(|malformed| AppError::malformed_layout(&malformed))?;
     session.save()?;
