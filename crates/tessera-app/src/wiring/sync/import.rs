@@ -122,7 +122,7 @@ impl App {
     /// reloads once, then exports when the merge left state the others do not have. A refused
     /// file stops only the snapshot that holds it, and a file unread here only itself.
     pub(super) fn sync_poll(&mut self) -> Result<(), SyncError> {
-        let restored = self.restore_lost()?;
+        self.restore_lost()?;
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
         link.leave_shared_id()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
@@ -133,9 +133,6 @@ impl App {
         let refused_here = self.sync_export()?;
         if let Some(error) = refused.or(refused_here) {
             return Err(error);
-        }
-        if let Some(path) = restored {
-            return Err(SyncError::Restored(path));
         }
         match self.sync.invalid.first_key_value() {
             Some((machine, path)) => Err(SyncError::InvalidSession {

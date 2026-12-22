@@ -37,6 +37,9 @@ pub(super) struct Base {
     /// case has the name. The user never saw them here, so their absence is no edit.
     #[serde(default)]
     pub(super) displaced: BTreeSet<String>,
+    /// The files and folders that were missing and came back, until the user closes the notice.
+    #[serde(default)]
+    pub(super) restored: BTreeSet<String>,
     #[serde(skip)]
     pub(super) published: bool,
 }

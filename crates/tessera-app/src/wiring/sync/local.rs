@@ -226,24 +226,24 @@ impl App {
 
     /// Brings back from the record what was lost as a whole: the settings of a configuration
     /// file that was missing, and the files of a synced folder. A setting changed since then
-    /// stays. A file whose name is free again gets its place. Returns the first thing brought
-    /// back.
-    pub(super) fn restore_lost(&mut self) -> Result<Option<PathBuf>, SyncError> {
+    /// stays. A file whose name is free again gets its place. The record keeps what came back,
+    /// for the notice.
+    pub(super) fn restore_lost(&mut self) -> Result<(), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.recorded();
-        let mut restored = None;
+        let mut restored = BTreeSet::new();
         let missing = self.local_sync_files(&base)?.missing;
         let before = base.displaced.clone();
         for (name, text) in base.files.clone() {
             let lost = missing.iter().find(|(prefix, _)| name.starts_with(prefix));
             if let Some((_, dir)) = lost {
                 self.keep_file(&mut base, name, text)?;
-                restored = Some(dir.clone());
+                restored.insert(dir.display().to_string());
             } else if before.contains(&name)
                 && let Some(path) = self.synced_path(&name).filter(|path| !is_there(path))
             {
                 self.keep_file(&mut base, name, text)?;
-                restored = Some(path);
+                restored.insert(path.display().to_string());
             }
         }
         if base.displaced != before {
@@ -270,7 +270,7 @@ impl App {
                 .collect();
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
-                restored = Some(path);
+                restored.insert(path.display().to_string());
             }
             // A key without a record was pinned in the lost file: its built-in value is no edit.
             for (key, value) in defaults {
@@ -282,10 +282,13 @@ impl App {
             let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
             link.save_base(&base)?;
         }
-        if restored.is_some() {
+        if !restored.is_empty() {
+            base.restored.extend(restored);
+            let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
+            link.save_base(&base)?;
             self.reload_config()?;
         }
-        Ok(restored)
+        Ok(())
     }
 }
 
