@@ -992,6 +992,7 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    tessera_ui_test_support::conformance::assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 

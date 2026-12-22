@@ -7,6 +7,7 @@ use super::*;
 /// announcement and the timer that hides it. The factory builds it with the HUD node; the card
 /// inside is what the realization fills.
 pub(crate) struct HudWindow {
+    pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
     pub(super) card: gtk4::Box,
     /// The card's size in application pixels, as of the last announcement.
@@ -86,6 +87,7 @@ impl HudWindow {
             card,
             style: Cell::new(style),
             work: Cell::new(None),
+            press: Default::default(),
             card_size: Cell::new((1, 1)),
             generation: Rc::new(Cell::new(0)),
             timeout: Cell::new(HUD_TIMEOUT),
@@ -286,14 +288,17 @@ impl HudWindow {
                 0
             };
             let (width, height) = self.card_size.get();
-            surface.set_input_region(Some(&gtk4::cairo::Region::create_rectangle(
-                &gtk4::cairo::RectangleInt::new(
+            let input = if self.press.borrow().enabled() {
+                gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
                     margin,
                     margin,
                     (width - 2 * margin).max(1),
                     (height - 2 * margin).max(1),
-                ),
-            )));
+                ))
+            } else {
+                gtk4::cairo::Region::create()
+            };
+            surface.set_input_region(Some(&input));
         }
         if let Some(x11) = surface
             .as_ref()

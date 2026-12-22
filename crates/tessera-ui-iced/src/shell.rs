@@ -33,6 +33,7 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
+    pub(crate) press: tessera_ui::hud::HudPress,
     pub(crate) title: String,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
@@ -97,6 +98,7 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
+    Press(window::Id, tessera_ui::hud::HudPress),
     Tick,
     Opened(window::Id),
     Sink,
@@ -316,6 +318,14 @@ fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Press(window, press) = message {
+        if let Some(id) = state.windows.get(&window).copied()
+            && press.activate()
+        {
+            return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
+        }
+        return Task::none();
+    }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);
         // A window the daemon closed itself (or a HUD) is no pane event.
@@ -336,7 +346,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
-            state.dressed = platform::dress_hud_window(None);
+            state.dressed = platform::dress_hud_window(
+                state.slots.values().any(|slot| slot.view.press.enabled()),
+            );
         }
         return Task::none();
     }
@@ -367,12 +379,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         // Only the HUD is dressed see-through and click-through; a painted window keeps its
         // frame and its focus.
         if !state.panes.windows.contains_key(&window) {
-            state.dressed = platform::dress_hud_window(None);
+            state.dressed = platform::dress_hud_window(
+                state.slots.values().any(|slot| slot.view.press.enabled()),
+            );
         }
         return Task::none();
     }
     if !state.dressed && !state.windows.is_empty() {
-        state.dressed = platform::dress_hud_window(None);
+        state.dressed =
+            platform::dress_hud_window(state.slots.values().any(|slot| slot.view.press.enabled()));
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
@@ -418,6 +433,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
 fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     match command {
         HudCommand::Show(id, view) => {
+            state.dressed = false;
             let now = Instant::now();
             let area = state.slots.get(&id).and_then(|slot| slot.area);
             let slot = state.slots.entry(id).or_insert(Slot {
@@ -578,7 +594,14 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     else {
         return iced::widget::text("").into();
     };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed())
+    let card = hud_draw::card_element(&slot.view, slot.shown.elapsed());
+    if slot.view.press.enabled() {
+        iced::widget::mouse_area(card)
+            .on_press(Message::Press(window, slot.view.press.clone()))
+            .into()
+    } else {
+        card
+    }
 }
 
 #[cfg(test)]
