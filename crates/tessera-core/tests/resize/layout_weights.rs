@@ -11,6 +11,7 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::{
     LayoutId, LayoutOptions, LayoutRequest, WindowFrameMargins, WindowId, WindowMinimumSize,
     WindowTile, compute_layout_with_floors, compute_layout_with_weights, weight_slot_count,
+    weights_are_usable,
 };
 use tessera_core::model::{OutputId, Session, WorkspaceId};
 use tessera_core::observed::Window;
@@ -298,6 +299,24 @@ fn no_sequence_of_resizes_leaves_a_strip() {
             );
         }
     }
+}
+
+/// A list an earlier version saved can hold more than an equal share per line;
+/// a drag on it must not store a list the next load drops as a strip.
+#[test]
+fn a_drag_on_a_heavier_stored_list_leaves_no_strip() {
+    let mut state = state(LayoutId::Column, 3);
+    let area = state
+        .areas
+        .entry((WorkspaceId::new(0), OUTPUT))
+        .or_default();
+    area.weights.insert(LayoutId::Column, vec![500, 1166, 500]);
+    for width in (700..1000).step_by(20) {
+        state.resize_line_weights(WindowId::new(1), rect(1000, 0, width, 1000));
+        let weights = weights(&state, LayoutId::Column).unwrap();
+        assert!(weights_are_usable(weights), "{width}: {weights:?}");
+    }
+    assert!(frames(&state)[1].width() > 850, "{:?}", frames(&state));
 }
 
 /// A corner drag asks for two edges: the one the layout can move follows, the

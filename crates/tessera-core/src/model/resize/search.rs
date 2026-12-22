@@ -139,9 +139,29 @@ pub(super) fn frame_distance(frame: Rect, target: Rect, width: bool, height: boo
     error
 }
 
+/// Pixels an edge may end from the pointer and still count as following it, in
+/// `work_area`: a parameter moves an edge in steps of about a thousandth of it.
+pub(super) fn landing_slack(work_area: Rect) -> i64 {
+    RESIZE_TOLERANCE.max(i64::from(work_area.width().max(work_area.height())) / 500) + 1
+}
+
+/// Whether every edge that differs between `current` and `reached` ends within
+/// `slack` of `target`. An edge the change leaves alone says nothing: a client
+/// that rounds its size never fills its tile.
+fn moved_edges_land(current: Rect, reached: Rect, target: Rect, slack: i64) -> bool {
+    [(false, false), (true, false), (false, true), (true, true)]
+        .into_iter()
+        .all(|(far, vertical)| {
+            let edge = |frame: Rect| frame_edge(frame, far, vertical);
+            edge(reached) == edge(current) || (edge(reached) - edge(target)).abs() <= slack
+        })
+}
+
 /// The value, among `values` (one per entry of `frames`), that brings the
 /// dragged frame closest to `target`, with how much closer than `current` it
-/// gets; `None` when no value gains more than the tolerance.
+/// gets; `None` when no value gains more than the tolerance, or when the
+/// closest one still leaves an edge it moves more than `slack` from `target`:
+/// the nearest value to a frame the layout cannot give is a limit, not a drag.
 ///
 /// Only the axes the parameter can move say how good a value is, and the
 /// midpoint of the best plateau keeps the position stable across rounds.
@@ -150,6 +170,7 @@ pub(super) fn best_value(
     frames: &[Option<Rect>],
     current: Rect,
     target: Rect,
+    slack: i64,
 ) -> Option<(i64, u16)> {
     let first_frame = frames.iter().flatten().next().copied()?;
     let width = frames
@@ -161,19 +182,20 @@ pub(super) fn best_value(
         .flatten()
         .any(|frame| frame.height() != first_frame.height() || frame.y() != first_frame.y());
     let mut lowest = i64::MAX;
-    let mut plateau: Option<(u16, u16)> = None;
+    let mut plateau: Option<(u16, u16, Rect)> = None;
     for (value, frame) in values.zip(frames) {
         let Some(frame) = *frame else {
             continue;
         };
         let error = frame_distance(frame, target, width, height);
         if error < lowest {
-            (lowest, plateau) = (error, Some((value, value)));
+            (lowest, plateau) = (error, Some((value, value, frame)));
         } else if error == lowest {
-            plateau = plateau.map(|(first, _)| (first, value));
+            plateau = plateau.map(|(first, _, nearest)| (first, value, nearest));
         }
     }
-    let (first, last) = plateau?;
+    let (first, last, nearest) = plateau?;
     let gain = frame_distance(current, target, width, height) - lowest;
-    (gain > RESIZE_TOLERANCE).then(|| (gain, u16::midpoint(first, last)))
+    (gain > RESIZE_TOLERANCE && moved_edges_land(current, nearest, target, slack))
+        .then(|| (gain, u16::midpoint(first, last)))
 }
