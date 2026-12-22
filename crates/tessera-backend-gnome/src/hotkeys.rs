@@ -22,7 +22,7 @@ use tessera_core::actions::keys;
 use crate::client::HotkeyReply;
 use crate::client::bridge::GnomeBridgeClient;
 use crate::error::GnomeIpcError;
-use crate::error::{extension_gone, protocol_error};
+use crate::error::read_error;
 use crate::session::{GnomePlatform, lock_client};
 
 /// One accelerator the daemon asks the Shell to grab; `id` is the daemon's own handle for it
@@ -436,11 +436,7 @@ fn lost_connection(error: &GnomeIpcError) -> bool {
 }
 
 fn hotkey_error(error: GnomeIpcError) -> BackendError {
-    if lost_connection(&error) {
-        extension_gone()
-    } else {
-        protocol_error(error)
-    }
+    read_error("hotkeys", error)
 }
 
 impl GnomePlatform {
