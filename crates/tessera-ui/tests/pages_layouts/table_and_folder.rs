@@ -134,15 +134,15 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
         .nodes()
         .find(|node| node.text == Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE)))
         .expect("the row of the CLI helper");
-    let tabs = tree
+    let line = tree
         .nodes()
-        .find(|node| node.id.to_string().ends_with("cli/tabs"))
-        .expect("the tabs of the CLI helper");
+        .find(|node| node.id.to_string().ends_with("cli/row"))
+        .expect("the line of the command");
     assert_eq!(
-        (studio.layout.gap, tabs.layout.lead),
+        (studio.layout.gap, line.layout.lead),
         (
-            Some(tessera_ui::toolkit::names::Spacing::Tight),
-            Some(tessera_ui::toolkit::names::Spacing::Stacked)
+            Some(tessera_ui::toolkit::names::Spacing::Stacked),
+            Some(tessera_ui::toolkit::names::Spacing::Tight)
         )
     );
 

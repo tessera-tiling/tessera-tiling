@@ -166,7 +166,6 @@ pub(super) fn custom(
         // `.cli-studio { display: grid }`: the tabs take the line and share it.
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
-            lead: Some(Spacing::Stacked),
             span: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
@@ -186,6 +185,8 @@ pub(super) fn custom(
             align: Align::Center,
             // `.codeline { gap: 8px }`: the command keeps the room for its one line.
             gap: Some(Spacing::Tight),
+            // `.cli-studio { gap: 8px }`: nearer to the tabs than the tabs are to the text.
+            lead: Some(Spacing::Tight),
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,
@@ -214,7 +215,7 @@ pub(super) fn custom(
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
-            gap: Some(Spacing::Tight),
+            gap: Some(Spacing::Stacked),
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE))
