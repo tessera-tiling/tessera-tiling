@@ -87,9 +87,17 @@ pub(super) fn frame_effects(
                 .into_iter()
                 .map(|window| Effect::MinimizeWindow { window }),
         );
-        effects.push(Effect::ApplyFrames {
-            output: *output,
-            placements: state.placements_for_output(*output)?,
+        effects.push(match state.placements_for_output(*output) {
+            Ok(placements) => Effect::ApplyFrames {
+                output: *output,
+                placements,
+            },
+            // The windows of this output do not fit: the session applies the overflow policy
+            // to it, and the other outputs keep their frames.
+            Err(CoreError::Layout(error)) if error.is_refusal() => {
+                Effect::Retile { output: *output }
+            }
+            Err(error) => return Err(error),
         });
     }
     Ok(effects)

@@ -271,9 +271,14 @@ impl App {
             // An output whose layout cannot run would end the pass for the ones after it.
             let runs = !matches!(
                 self.state.placements_for_output(output),
-                Err(CoreError::Layout(error)) if error != LayoutError::FloorsExceedArea
+                Err(CoreError::Layout(error)) if !error.is_refusal()
             );
             if runs || !native {
+                if native {
+                    // The result names a monitor that stays refused: no second notice does.
+                    // A layout that runs clears the mark.
+                    self.overflow.note_stuck(output, true);
+                }
                 self.push_retile(output, RelayoutCause::ReevaluateWindows);
             }
         }

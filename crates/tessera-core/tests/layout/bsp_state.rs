@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::layout::commands_support::apply_and_confirm as apply_command;
-use tessera_core::commands::{Command, CoreError, Direction};
+use tessera_core::commands::{Command, CoreError, Direction, Effect};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::bsp::BspTree;
 use tessera_core::layout::{LayoutId, WindowId};
@@ -93,16 +93,15 @@ fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
 }
 
 #[test]
-fn failed_bsp_reflow_rolls_back_window_and_tree_state() {
+fn a_window_added_while_the_area_refuses_it_gets_its_leaf_when_the_area_grows() {
     let mut s = state();
-    s.set_work_area(OutputId::new(0), Rect::new(0, 0, 1, 1).unwrap());
+    let output = OutputId::new(0);
+    s.set_work_area(output, Rect::new(0, 0, 1, 1).unwrap());
     add(&mut s, 1, 0, 0);
-    let before = s.clone();
-    assert!(matches!(
-        apply_command(&mut s, Command::AddWindow(Box::new(win(2, 0, 0)))),
-        Err(CoreError::Layout(_))
-    ));
-    assert_eq!(s, before);
+    let effects = apply_command(&mut s, Command::AddWindow(Box::new(win(2, 0, 0)))).unwrap();
+    assert!(effects.contains(&Effect::Retile { output }), "{effects:?}");
+    s.set_work_area(output, Rect::new(0, 0, 1000, 800).unwrap());
+    assert_eq!(s.placements_for_output(output).unwrap().len(), 2);
 }
 
 #[test]

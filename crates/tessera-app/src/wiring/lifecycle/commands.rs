@@ -78,7 +78,8 @@ impl App {
         };
         let arrangement = self.state.policy.arrangement;
         let ran = self.extensions.run_command(&mut self.state, command);
-        if let Err(CoreError::Layout(LayoutError::FloorsExceedArea)) = &ran
+        if let Err(CoreError::Layout(error)) = &ran
+            && error.is_refusal()
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
                 .map(Window::output)
@@ -88,6 +89,10 @@ impl App {
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {
+                // The windows do not fit what the user asked for: the state is unchanged.
+                CoreError::Layout(error) if error.is_refusal() => {
+                    EffectFailure::Transient(app_error)
+                }
                 // Stale or absent target: the window/output vanished or nothing is focused.
                 CoreError::UnknownWindow(_)
                 | CoreError::UnknownOutput(_)
@@ -106,11 +111,7 @@ impl App {
                 | CoreError::InvalidScreenIndex(_)
                 // Hotplug or desktop without workspaces: the session state, not a failing backend.
                 | CoreError::NoOutputs
-                | CoreError::WorkspaceTopologyUnavailable
-                // The windows do not fit what the user asked for: the state is unchanged.
-                | CoreError::Layout(LayoutError::FloorsExceedArea) => {
-                    EffectFailure::Transient(app_error)
-                }
+                | CoreError::WorkspaceTopologyUnavailable => EffectFailure::Transient(app_error),
                 // Configuration invariants (set_configured_layouts / set_resize_step reject these): reaching them is a bug.
                 CoreError::EmptyConfiguredLayouts | CoreError::InvalidResizeStep => {
                     EffectFailure::Fatal(app_error)

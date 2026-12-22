@@ -185,6 +185,14 @@ impl App {
                 // reported instead of silently dropped, and the retile the
                 // policy queues replaces them.
                 Err(CoreError::Layout(error)) if error.is_refusal() => {
+                    tracing::debug!(
+                        event = "LayoutRefused",
+                        %error,
+                        ?output,
+                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        windows = self.state.tiled_window_ids(output).len(),
+                        area = ?self.state.output_work_area(output),
+                    );
                     self.apply_overflow_policy_for_output(output)?;
                     Ok(None)
                 }

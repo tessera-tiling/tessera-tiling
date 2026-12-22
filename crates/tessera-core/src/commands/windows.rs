@@ -2,7 +2,6 @@
 //! Commands that register, remove, focus, float and pin windows.
 
 use super::*;
-use crate::layout::LayoutError;
 
 pub(super) fn add_window(
     state: &mut Session,
@@ -188,13 +187,11 @@ pub(super) fn set_window_floating(
         .ok_or(CoreError::UnknownWindow(window))?
         .model
         .set_user_float(floating);
-    match frame_effects(state, &[output]) {
-        // The others may still not fit, which is no reason to hold back the float.
-        Err(CoreError::Layout(LayoutError::FloorsExceedArea)) if floating => {
-            Ok(vec![Effect::Retile { output }])
-        }
-        effects => effects,
+    if !floating && state.policy.tiling_enabled {
+        // The user asks for a tile there is no room for: the window keeps floating.
+        state.placements_for_output(output)?;
     }
+    frame_effects(state, &[output])
 }
 
 pub(super) fn toggle_sticky(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
