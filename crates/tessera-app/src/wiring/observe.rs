@@ -273,6 +273,8 @@ impl App {
             .collect();
         let target_before = self.state.resolve_scope(None).ok();
         let custom_layouts = self.state.custom_layout_keys();
+        let moved = self.translator.renumbered_workspaces(&snapshot);
+        self.follow_renumbered_workspaces(&moved);
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
         // An open Layouts page shows the layout its controls change, which follows the focus.

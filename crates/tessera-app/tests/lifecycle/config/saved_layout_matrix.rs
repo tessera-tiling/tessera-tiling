@@ -677,3 +677,47 @@ fn a_desktop_that_does_not_count_from_zero_has_its_saved_layout() {
     .unwrap();
     assert_eq!(shown(&fx.session).0, Tall, "picked in the settings");
 }
+
+/// `desk` with an identity for each workspace.
+fn keyed(mut desk: tessera_backend::Snapshot, keys: &[&str]) -> tessera_backend::Snapshot {
+    desk.workspace_keys = keys.iter().map(ToString::to_string).collect();
+    desk
+}
+
+/// The desktop gives the number of a removed workspace to the next one.
+#[test]
+fn a_workspace_whose_number_moves_takes_its_layout_along() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1, 2], 0, 0), &["a", "b", "c"]));
+    plug(&mut fx, keyed(desk(&[0, 1], 1, 1), &["a", "c"]));
+    assert_eq!(shown(&fx.session), (Column, 0.7));
+    fx.write_scheduled_save();
+    assert_eq!(shown(&restart(&fx)), (Column, 0.7), "restart");
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 2, 2), &["a", "c", "d"]));
+    fx.handle(Input::Command(Command::SelectLayout(Tall)))
+        .unwrap();
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 1, 1), &["a", "c", "d"]));
+    assert_eq!(
+        shown(&fx.session),
+        (Column, 0.7),
+        "the new workspace is another one"
+    );
+}
+
+/// The active workspace is removed, and the next one is active under the same number.
+#[test]
+fn the_workspace_after_a_removed_active_one_shows_its_own_layout() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1, 2], 1, 1), &["a", "b", "c"]));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    plug(&mut fx, keyed(desk(&[0, 1], 1, 1), &["a", "c"]));
+    assert_eq!(shown(&fx.session), (Column, 0.7));
+    let inventory = fx.shared.inventory.lock().unwrap().clone().unwrap();
+    assert_eq!(inventory.windows[0].frame.width(), 700, "the window moved");
+}
+
+/// A workspace put before the others takes no layout with it.
+#[test]
+fn a_workspace_inserted_before_the_last_moves_the_last_one() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1], 1, 1), &["a", "b"]));
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 2, 2), &["a", "new", "b"]));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+}

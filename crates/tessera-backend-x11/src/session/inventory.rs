@@ -200,6 +200,7 @@ impl Xfwm4Session {
             workspace,
             workspaces,
             workspace_names,
+            workspace_keys: Vec::new(),
             outputs,
         })
     }

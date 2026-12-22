@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The saved layouts of workspaces that appear while the session runs.
+//! The saved layouts of workspaces that appear, or change their number, while the session runs.
+
+use std::collections::BTreeMap;
 
 use super::*;
 use tessera_core::observed::Workspace;
@@ -34,6 +36,22 @@ impl App {
             return Ok(());
         }
         self.seed_layouts_from_config(true, Some(&late), None)
+    }
+
+    /// Gives each workspace of `moved` its layouts under its new number, in the session and in
+    /// the file. A desktop that removes a workspace gives its number to the next one.
+    pub(super) fn follow_renumbered_workspaces(
+        &mut self,
+        moved: &BTreeMap<CoreWorkspaceId, CoreWorkspaceId>,
+    ) {
+        if moved.is_empty() {
+            return;
+        }
+        self.state.renumber_workspaces(moved);
+        let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
+        if self.store.config.renumber_workspaces(&numbers.collect()) {
+            self.schedule_save();
+        }
     }
 
     pub(super) fn known_workspaces(&self) -> BTreeSet<CoreWorkspaceId> {

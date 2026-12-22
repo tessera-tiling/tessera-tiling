@@ -17,7 +17,7 @@ use crate::{AppConfig, OUTPUT_LAYOUTS_KEY, RawValue};
 
 /// The entry of every output: what the shared arrangement uses, and the splits, which belong to
 /// a workspace and an output.
-const EVERY_OUTPUT: &str = "*";
+pub(super) const EVERY_OUTPUT: &str = "*";
 
 impl AppConfig {
     /// Layouts chosen per output for `IndependentPerOutput`, keyed by the
