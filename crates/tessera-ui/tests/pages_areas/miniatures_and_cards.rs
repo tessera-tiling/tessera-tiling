@@ -616,6 +616,109 @@ fn every_card_of_a_board_holds_its_picture_in_a_band_of_one_height_and_its_capti
     }
 }
 
+/// The mark of the card the user is on is taller than a name here, and the name of one monitor
+/// is longer than its line: neither moves what stands under it.
+#[test]
+fn the_lines_of_the_cards_of_a_row_start_at_one_height() {
+    let (_, mut model) = two_monitors();
+    model.monitor_sizes.insert(9, (1080, 1920));
+    let mut state = AreasState::new(areas(), &monitor_rows(), 0);
+    state.use_monitors(vec![
+        (7, "Left".to_owned()),
+        (
+            9,
+            "A monitor with a name longer than the line of its card".to_owned(),
+        ),
+    ]);
+    let tree = tree_of(page(&content(), &state, &model, None, None));
+    let frames = solve(
+        &tree,
+        &Table,
+        Viewport {
+            size: Size {
+                width: 700,
+                height: 500,
+            },
+            compact: false,
+        },
+        Direction::Ltr,
+        &DrawnValues::DEFAULT,
+        |node, limit| Size {
+            width: 120.min(limit),
+            height: if node.look == Look::Here {
+                2 * LINE_HEIGHT
+            } else if node.id.name() == Some("title") && node.layout.lines.is_none() {
+                3 * LINE_HEIGHT
+            } else {
+                LINE_HEIGHT
+            },
+        },
+    );
+
+    let board = tree
+        .nodes()
+        .find(|node| node.id.name() == Some("board"))
+        .expect("the page has a board");
+    let [marked, plain] = board.children.as_slice() else {
+        panic!("one card per monitor");
+    };
+    let marks = |card: &TreeNode| card.children[1].children.len();
+    assert_eq!(
+        (marks(marked), marks(plain)),
+        (1, 0),
+        "one card has the mark"
+    );
+    for part in ["head", "caption", "layout"] {
+        assert_eq!(
+            rect_of(&frames, &marked.id.child(part)).y,
+            rect_of(&frames, &plain.id.child(part)).y,
+            "the {part} of both cards"
+        );
+    }
+    assert_eq!(
+        rect_of(&frames, &plain.id.child("head")).height,
+        2 * LINE_HEIGHT,
+        "a long name stays on its line, as tall as the mark of the other card"
+    );
+}
+
+/// Whatever the layout draws, the picture of a portrait monitor stands in the centre of the band
+/// of its card, as tall as the band.
+#[test]
+fn the_picture_of_a_portrait_monitor_is_centred_in_every_layout() {
+    use tessera_ui::preview::{miniature_cells, thumbnail_plan};
+
+    let drawn = &DrawnValues::DEFAULT;
+    for layout in LayoutId::ALL {
+        let mut model = model();
+        model.selected_layout = layout;
+        let miniature = miniature_of(&model, &tiled_card(3));
+        for (width, height) in [(170.0, 106.0), (316.0, 198.0)] {
+            let plan = thumbnail_plan(
+                &miniature_cells(&miniature),
+                miniature.hidden,
+                drawn,
+                width,
+                height,
+                Some(drawn.areas.tall_aspect),
+            )
+            .expect("the band has room");
+            let ground = plan.canvas.expect("the picture has a ground").shape.rect;
+            let shown = |length: f64| length * plan.fit.scale;
+            let left = plan.fit.left + shown(ground.x);
+            let right = width - left - shown(ground.width);
+            assert!(
+                (left - right).abs() < 0.01 && left > 0.0,
+                "{layout:?}: {left} and {right}"
+            );
+            assert!(
+                (shown(ground.height) - height).abs() < 0.01 && ground.height > ground.width,
+                "{layout:?}: {ground:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_empty_output_list_draws_no_board() {
     let model = model();
