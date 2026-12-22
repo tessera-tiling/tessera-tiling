@@ -378,10 +378,24 @@ fn a_layout_offers_only_the_main_pane_controls_it_uses(
     );
 }
 
-#[test]
-fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts() {
+#[rstest]
+fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts(
+    #[values(
+        LayoutId::Column,
+        LayoutId::Tall,
+        LayoutId::ThreeColumnRight,
+        LayoutId::Wide,
+        LayoutId::MiddleWide,
+        LayoutId::Grid,
+        LayoutId::Maximized,
+        LayoutId::WidescreenTall,
+        LayoutId::WidescreenTallRight,
+        LayoutId::Floating
+    )]
+    layout: LayoutId,
+) {
     let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
-    window.put_in_use(LayoutId::Column);
+    window.put_in_use(layout);
     let detail = detail_id(&page());
 
     let before = window.picture();
@@ -397,15 +411,19 @@ fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts() 
     assert_eq!(file.preferences().unwrap().window_resize_step, 12.0);
     assert!((window.fx.borrow().session.state().policy.resize_step - 0.12).abs() < 1e-9);
 
+    let cycle = |window: &Window| window.fx.borrow().session.config().layouts.clone();
+    let before = cycle(&window);
     window.act(&layouts::move_id(&page()), Edit::Choice(0));
-    assert_eq!(
-        window.fx.borrow().session.config().layouts[..2],
-        [LayoutId::Tall, LayoutId::Column]
+    let moved = cycle(&window);
+    assert_ne!(
+        moved.iter().position(|id| *id == layout),
+        before.iter().position(|id| *id == layout)
     );
+    assert_eq!(moved.len(), before.len());
     window.act(&layouts::remove_id(&page()), Edit::Press);
     let (file, _) = load_config(&window.fx.borrow().config).expect("the file reads back");
-    assert!(!file.layouts.contains(&LayoutId::Column));
-    assert_eq!(file.layouts[0], LayoutId::Tall);
+    let kept: Vec<_> = moved.into_iter().filter(|id| *id != layout).collect();
+    assert_eq!(file.layouts, kept);
 }
 
 #[test]
