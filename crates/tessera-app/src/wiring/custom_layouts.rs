@@ -432,7 +432,7 @@ impl App {
                 }
                 Next::Plan => {
                     if let Some(done) = outcome.take() {
-                        self.plan_output_frames(output, done.placements)?;
+                        self.plan_output_frames(output, done.placements, Some(&layout.key))?;
                     }
                 }
                 Next::PushRetile => self.push_retile(output, RelayoutCause::CustomLayout),

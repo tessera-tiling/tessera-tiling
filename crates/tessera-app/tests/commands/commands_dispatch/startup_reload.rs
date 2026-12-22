@@ -798,13 +798,30 @@ fn a_window_with_a_minimum_that_refuses_a_large_enough_slot_does_not_flap() {
 #[test]
 fn a_window_refused_under_a_custom_layout_does_not_flap() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    let answers = tessera_app_test_support::LayoutAnswers::default();
     fx.session.install_custom_layouts(Box::new(
-        tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")]),
+        tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+            .answered_by(&answers),
     ));
     fx.handle(Input::Action("select-custom-spiral".into()))
         .unwrap();
     assert!(fx.session.custom_layout().is_some());
-    refuse(&fx, rect(0, 0, 300, 800));
+    let given = rect(0, 0, 300, 800);
+    let output = fx.session.state().window(OVERFLOW_WINDOW).unwrap().output();
+    let placement = tessera_core::layout::Placement {
+        window: OVERFLOW_WINDOW,
+        frame: given,
+    };
+    let outcome = tessera_app::EvaluationOutcome {
+        placements: vec![placement],
+        state: None,
+    };
+    answers
+        .lock()
+        .unwrap()
+        .push((output, tessera_app::LayoutResult::Done(outcome)));
+    fx.handle(Input::Tick).unwrap();
+    refuse(&fx, given);
     for _ in 0..3 {
         fx.session.handle(Input::Tick).result.unwrap();
         fx.handle(tessera_app::wiring::Input::Command(

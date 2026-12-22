@@ -223,7 +223,7 @@ fn reconcile_emits_structured_divergence_correction_and_give_up_diagnostics() {
         window: win,
         frame: requested_frame,
     }];
-    conciliation.plan_frames(OutputId::new(0), plan.clone());
+    conciliation.plan_frames(OutputId::new(0), plan.clone(), None);
     conciliation.conciliator.plan_frames(&plan);
 
     let start_time = std::time::Instant::now();
