@@ -386,6 +386,12 @@ impl PendingOps {
             }
             all_effects.extend(effects);
         }
+        // The stored choice can name a layout that is not loaded: selecting it loads it.
+        let in_force = custom.as_deref().is_none_or(|key| {
+            session
+                .custom_layout()
+                .is_some_and(|layout| layout.key == key)
+        });
         if let Some(key) = &custom {
             scratch.set_layout_choice(
                 scratch.command_output(),
@@ -393,6 +399,7 @@ impl PendingOps {
             );
         }
         if scratch == *session.state()
+            && in_force
             && (restoring
                 || all_effects
                     .iter()

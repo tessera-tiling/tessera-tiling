@@ -14,7 +14,7 @@ use tessera_app_test_support::harness::{
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
 use tessera_core::layout::LayoutId;
-use tessera_core::mcp::{Basis, Outcome};
+use tessera_core::mcp::{Basis, Outcome, RejectCode};
 use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
 use tessera_core::{ArrangementMode, Command, WorkspaceId};
 use tokio::sync::oneshot;
@@ -258,4 +258,44 @@ fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
     assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);
+}
+
+/// What selecting the custom layout `spiral` answers at once; `None` while it waits.
+fn select_spiral(fx: &mut Fixture, ops: &mut PendingOps) -> Option<Outcome> {
+    let request = Request::Agent(AgentRequest::SelectCustomLayout("spiral".to_owned()));
+    match submit(fx, ops, request).try_recv() {
+        Ok(Response::Mutation(outcome, _)) => Some(outcome),
+        Ok(other) => panic!("a selection answers with an outcome: {other:?}"),
+        Err(_) => None,
+    }
+}
+
+/// Only the custom layout that arranges the monitor is already there: a stored one that is not
+/// loaded is loaded, or refused when its script cannot be read.
+#[test]
+fn selecting_a_stored_custom_layout_that_is_not_in_force_is_no_repeat() {
+    let readable = || Box::new(FakeCustomLayouts::with_scripts(&[("spiral", "x")]));
+    let (mut fx, mut ops) = pointer_on_b();
+    fx.session.install_custom_layouts(readable());
+    assert_eq!(select_spiral(&mut fx, &mut ops), None);
+    assert_eq!(select_spiral(&mut fx, &mut ops), Some(Outcome::NoChange));
+
+    fx.session.install_custom_layouts(Box::new(
+        FakeCustomLayouts::default().with_unreadable("spiral"),
+    ));
+    let refused = select_spiral(&mut fx, &mut ops);
+    assert!(
+        matches!(
+            refused,
+            Some(Outcome::Rejected {
+                code: RejectCode::Layout,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+
+    fx.session.install_custom_layouts(readable());
+    assert_eq!(select_spiral(&mut fx, &mut ops), None);
+    assert!(fx.session.custom_layout().is_some());
 }
