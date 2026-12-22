@@ -54,7 +54,7 @@ pub(super) struct Secrets {
 
 /// A new secret for the port: 128 bits of the operating system's randomness, as hexadecimal
 /// digits. It takes no argument, so nothing another user can read enters it.
-#[cfg(any(not(unix), test))]
+#[cfg_attr(unix, allow(dead_code, reason = "a Unix socket needs no secret"))]
 pub(super) fn secret() -> std::io::Result<String> {
     let bits = crate::platform::machine_id_bits()?;
     Ok(format!("{:032x}", u128::from_be_bytes(bits)))

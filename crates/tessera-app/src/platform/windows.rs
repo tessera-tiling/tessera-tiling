@@ -207,12 +207,17 @@ fn terminate_in_session(pid: u32) {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
+
+    use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::WaitForSingleObject;
 
     /// The process id comes from an answer on the control port: a restart ends only Tessera.
     #[rstest::rstest]
     #[case::tessera(std::env::current_exe().expect("this program"), true)]
     #[case::another_program("cmd.exe".into(), false)]
+    #[allow(unsafe_code)]
     fn a_restart_ends_only_tessera(#[case] program: std::path::PathBuf, #[case] ended: bool) {
         const CREATE_SUSPENDED: u32 = 0x4;
         let mut child = std::process::Command::new(program)
@@ -222,10 +227,10 @@ mod tests {
 
         super::terminate_in_session(child.id());
 
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let gone = child.try_wait().expect("its state").is_some();
+        // SAFETY: `child` keeps its handle open for the whole wait.
+        let gone = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), 500) };
         let _ = child.kill();
         let _ = child.wait();
-        assert_eq!(gone, ended);
+        assert_eq!(gone == WAIT_OBJECT_0, ended);
     }
 }
