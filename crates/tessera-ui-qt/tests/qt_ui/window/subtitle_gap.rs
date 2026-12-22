@@ -10,7 +10,7 @@ use tessera_ui::SectionId;
 fn under_the_subtitle(open: &OpenWindow, section: SectionId, width: u32) -> (f64, f64) {
     assert!(
         open.root
-            .set_text("preferences", "width", &width.to_string())
+            .set_text("preferences", "fixedWidth", &width.to_string())
     );
     crate::support::settle();
     open.show(section);

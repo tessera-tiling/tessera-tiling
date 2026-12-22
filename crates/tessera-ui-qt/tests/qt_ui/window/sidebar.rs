@@ -159,7 +159,7 @@ crate::support::qt_tests! {
     fn the_rows_measure_the_page_column_width_the_core_names() {
         let open = open();
         // The window the prototype states: wide enough that the column is not shrunk.
-        assert!(open.root.set_text("preferences", "width", "1120"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         crate::support::settle();
         assert!(open.root.invoke("collectFrames"));
         let table: serde_json::Value =
@@ -831,7 +831,8 @@ crate::support::qt_tests! {
             end()
         );
 
-        // The reader scrolls straight to the end of the page.
+        // The page is at rest when the reader scrolls straight to its end.
+        support::settle();
         let reached = end();
         assert!(
             open.root

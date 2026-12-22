@@ -227,6 +227,19 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     (live, window)
 }
 
+/// Waits until the page shown stands where the resolver puts it, on a busy machine too, and still
+/// does so a moment later: a layout that moves the items back and forth is not at rest.
+fn wait_for_rest(open: &OpenWindow) {
+    let at_rest = || {
+        settings_tree(open).is_none_or(|tree| {
+            let (live, window) = read_window(open, &tree);
+            peer_violations::<QtProfile>(&tree, &live, &window).is_empty()
+        })
+    };
+    crate::support::until(at_rest);
+    crate::support::settle();
+}
+
 crate::support::qt_tests! {
     /// The live `Translation.qml` answers every number the core resolves.
     fn the_live_translation_answers_every_core_name() {
@@ -247,6 +260,7 @@ crate::support::qt_tests! {
         let mut without = Vec::new();
         for section in sections() {
             open.show(*section);
+            wait_for_rest(&open);
             let Some(tree) = settings_tree(&open) else {
                 without.push(format!("{section:?}"));
                 continue;
@@ -278,7 +292,7 @@ crate::support::qt_tests! {
                 let width = page.viewport.size.width.to_string();
                 assert!(open.root.set_text("preferences", "fixedWidth", &width));
                 open.show(page.section);
-                crate::support::settle();
+                wait_for_rest(&open);
                 let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
                 let Some(tree) = settings_tree(&open) else {
                     without.push(at);
