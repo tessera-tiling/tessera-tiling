@@ -158,3 +158,23 @@ fn a_file_with_only_the_names_of_the_layouts_starts_on_the_default_main_pane() {
         [(LayoutId::Column, 0.5, 1), (LayoutId::Wide, 0.5, 1)]
     );
 }
+
+fn review_layouts(session: &App) -> [LayoutId; 2] {
+    ["A", "B"].map(|name| {
+        let output = output_id(session, name);
+        session.state().effective(Some(output)).layout()
+    })
+}
+
+#[test]
+fn review_an_explicit_choice_replaces_the_layout_the_file_remembers() {
+    let mut fx = fixture_with(
+        "per-workspace-layouts: false\nindependent-layouts-per-output: true\nrestore-layouts-on-launch: false\nlayouts: [tall, wide]\ntessera-output-layouts: { A: wide }\n",
+        Some(snapshot()),
+    );
+    assert_eq!(review_layouts(&fx.session)[0], LayoutId::Tall);
+    run(&mut fx, Command::SelectLayout(LayoutId::Tall));
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).expect("the file reads back");
+    assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Tall));
+}

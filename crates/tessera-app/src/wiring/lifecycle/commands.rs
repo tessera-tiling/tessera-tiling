@@ -91,9 +91,6 @@ impl App {
             ClearsCustom::Always => true,
             ClearsCustom::WhenWorkspaceActive(workspace) => workspace == self.state.workspace,
         };
-        if clears_custom {
-            self.clear_custom_layout(target);
-        }
 
         let cause = footprint.relayout.map(|reason| match reason {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
@@ -152,6 +149,11 @@ impl App {
                 CoreError::Layout(_) => EffectFailure::Fatal(app_error),
             }
         })?;
+        let clears_custom = clears_custom
+            && !effects
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }));
         self.queue_command_effects(effects.effects, cause);
         // Configuration projection must not write a partially restored workspace back.
         if restoring {
@@ -193,13 +195,20 @@ impl App {
                 self.report_failed_save(saved);
             }
         }
-        if changed.layouts && changed.workspaces.contains(&self.state.workspace) {
+        let mut workspaces = changed.workspaces;
+        // A successful pick also replaces a different choice remembered only in the file.
+        // A refused command must leave the running script and the file alone.
+        if clears_custom {
+            self.clear_custom_layout(target);
+            workspaces.insert(self.state.workspace);
+        }
+        if clears_custom || (changed.layouts && workspaces.contains(&self.state.workspace)) {
             self.persist_output_layouts();
         }
-        if footprint.clears_custom_layout == ClearsCustom::Always {
+        if clears_custom && footprint.clears_custom_layout == ClearsCustom::Always {
             self.mark_layout_choice(target);
         }
-        for workspace in changed.workspaces {
+        for workspace in workspaces {
             self.persist_workspace_layout(workspace);
         }
         if changed.presets {
