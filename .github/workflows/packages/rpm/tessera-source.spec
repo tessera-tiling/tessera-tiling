@@ -16,6 +16,9 @@
 # the branch: rpm 6 (Fedora 43) leaves the bcond default out of the `with`
 # macro, so the core branch only holds when package.sh passes --without worker.
 %bcond_without worker
+# Cargo strips release binaries, leaving no files for the automatic debug package.
+%global debug_package %{nil}
+
 Name:           tessera
 Version:        0.1.0~alpha.4
 Release:        1%{?dist}
@@ -124,7 +127,12 @@ export CARGO_TARGET_DIR=%{_builddir}/%{name}-%{version}/target
 # SIGSEGV without one), so they run in the XFCE smoke procedure instead.
 cargo nextest run --locked --offline --workspace --exclude tessera-ui-gtk --exclude tessera-ui-gtk-toolkit --lib --bins
 desktop-file-validate crates/tessera-app/data/app.tesseratiling.Tessera.desktop
-appstream-util validate-relax --nonet crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml
+metainfo=crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml
+if command -v appstream-util >/dev/null; then
+    appstream-util validate-relax --nonet "$metainfo"
+else
+    appstreamcli validate --no-net --strict "$metainfo"
+fi
 
 %install
 %if %{with worker}
