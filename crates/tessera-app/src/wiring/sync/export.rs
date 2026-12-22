@@ -50,10 +50,11 @@ impl App {
             .map(|(path, text)| (path.clone(), text.clone().into_bytes()))
             .collect();
         base.remember(&manifest);
+        // An older version that runs after a stop here must not use this generation again.
+        base.seen.insert(link.machine.clone(), generation);
         link.save_base(&base)?;
         let manifest = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
         folder.publish(&bytes, &manifest)?;
-        base.seen.insert(link.machine.clone(), generation);
         base.exported = base.edits.clone();
         link.save_base(&base)?;
         self.sync.last_export = Some(unix_now());
