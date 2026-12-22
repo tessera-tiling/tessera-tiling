@@ -8,6 +8,7 @@ preferences/window/content/page:shortcuts Group Info enabled=true None
     preferences/window/content/page:shortcuts/page-head/line Group Info enabled=true None 
       preferences/window/content/page:shortcuts/page-head/line/description Note Info enabled=true None ui-header-desc-shortcuts
       preferences/window/content/page:shortcuts/page-head/line/cheat-sheet Button Info enabled=true None ui-shortcuts-cheat-sheet
+  preferences/window/content/page:shortcuts/register-again Button Info enabled=true None ui-problem-register
   preferences/window/content/page:shortcuts/filter-row Group Info enabled=true None 
     preferences/window/content/page:shortcuts/filter-row/search TextField Info enabled=true Text("") ui-shortcuts-filter-placeholder named=ui-shortcuts-filter
     preferences/window/content/page:shortcuts/filter-row/filters Group Info enabled=true None  named=ui-shortcuts-group-label

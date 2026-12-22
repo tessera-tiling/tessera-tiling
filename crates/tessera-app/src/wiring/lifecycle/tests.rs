@@ -420,6 +420,7 @@ fn broken_configuration_publishes_no_snapshot_until_a_real_correction() {
     .unwrap();
     let env = StartupEnv {
         sync_state: Some(state.path().into()),
+        sessions_dir: Some(state.path().join("sessions")),
         extensions: crate::Extensions::none()
             .with_sync_folder(|dir, _| Some(Box::new(Folder(dir.into())))),
         ..StartupEnv::hermetic()
