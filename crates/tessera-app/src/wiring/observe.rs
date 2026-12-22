@@ -274,6 +274,9 @@ impl App {
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);
         }
+        if self.output_layouts_unseeded && !self.translator.output_keys().is_empty() {
+            self.restore_output_layouts();
+        }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();

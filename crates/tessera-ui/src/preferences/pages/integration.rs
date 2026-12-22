@@ -92,6 +92,9 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
 
 /// The sentence that names the state, with the location the state names.
 fn state_text(status: &IntegrationStatus) -> TextRef {
+    if status.state == IntegrationState::Waiting {
+        return TextRef::new(status.reason());
+    }
     with_location(TextRef::new(status.state.message_id()), status)
 }
 
@@ -110,5 +113,287 @@ fn name_of(action: IntegrationAction) -> &'static str {
     match action {
         IntegrationAction::Install => "install",
         IntegrationAction::Remove => "remove",
+    }
+}
+
+pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) -> Option<TreeNode> {
+    use crate::toolkit::component::Level;
+    if reached {
+        return None;
+    }
+    let title = status.reason();
+    let action = IntegrationAction::Install;
+    let available = status.state.actions().contains(&action);
+    let mut lines = vec![TextRef::new(title)];
+    if available {
+        use tessera_i18n::ids as m;
+        lines.push(TextRef::new(match status.state {
+            IntegrationState::Installed => m::UI_INTEGRATION_OFF_DETAIL,
+            IntegrationState::Outdated => m::UI_INTEGRATION_OLD_DETAIL,
+            _ => m::UI_INTEGRATION_MISSING_DETAIL,
+        }));
+    }
+    let mut band = super::notices::banner_row(
+        group_id(page),
+        if available {
+            Level::Warning
+        } else {
+            Level::Info
+        },
+        lines,
+        available.then(|| TextRef::new(action_label_id(action, &status.state))),
+    );
+    if available {
+        band.children[1].id = action_id(page, action);
+        band.children[1].anchor = Some(crate::integration::action_anchor(action).to_owned());
+    }
+    super::notices::band_shape(&mut band, true);
+    Some(band)
+}
+
+/// The same pending change and last result back both presentations.
+#[derive(Default)]
+pub(crate) struct Change {
+    pub(crate) running: bool,
+    original: Option<IntegrationState>,
+    pub(crate) result: Option<crate::IntegrationResult>,
+    pub(crate) flow: crate::IntegrationFlow,
+}
+
+impl Change {
+    pub(crate) fn start(&mut self) {
+        self.running = true;
+        self.result = None;
+    }
+    pub(crate) fn finish(&mut self, result: &crate::IntegrationResult) {
+        self.flow.finish();
+        self.running = false;
+        self.result = Some(result.clone());
+    }
+    pub(super) fn ask(
+        &self,
+        model: &crate::preferences::PreferencesModel,
+        action: IntegrationAction,
+    ) -> Vec<super::driver::PageEffect> {
+        let Some(handle) = model.debug.integration.as_ref() else {
+            return Vec::new();
+        };
+        let status = handle.status();
+        if self.running || !status.state.actions().contains(&action) {
+            return Vec::new();
+        }
+        vec![super::driver::PageEffect::Ask(
+            super::dialogs::DialogRequest::Consent {
+                action,
+                status: status.clone(),
+            },
+        )]
+    }
+}
+
+impl Change {
+    pub(super) fn start_install(&mut self, model: &crate::preferences::PreferencesModel) {
+        self.original = model
+            .debug
+            .integration
+            .as_ref()
+            .map(|h| h.status().state.clone());
+        self.start();
+    }
+}
+
+pub(super) fn feedback_band(
+    page: &mut TreeNode,
+    model: &crate::preferences::PreferencesModel,
+    change: &Change,
+) {
+    use crate::IntegrationOutcome;
+    use crate::toolkit::component::Level;
+    use tessera_i18n::ids as m;
+    let Some(handle) = model.debug.integration.as_ref() else {
+        return;
+    };
+    let id = group_id(&page.id);
+    let action = action_id(&page.id, IntegrationAction::Install);
+    let (working, failed) = match change.original.as_ref().unwrap_or(&handle.status().state) {
+        IntegrationState::Outdated => (m::UI_INTEGRATION_UPDATING, m::UI_INTEGRATION_UPDATE_FAILED),
+        IntegrationState::Installed => {
+            (m::UI_INTEGRATION_ENABLING, m::UI_INTEGRATION_ENABLE_FAILED)
+        }
+        _ => (
+            m::UI_INTEGRATION_INSTALLING,
+            m::UI_INTEGRATION_INSTALL_FAILED,
+        ),
+    };
+    let (level, lines, button) = if change.running {
+        (
+            Level::Info,
+            vec![TextRef::new(working)],
+            Some((action, working)),
+        )
+    } else if let Some(result) = &change.result {
+        let (_, message) = crate::view_model::integration_outcome(result, &model.localizer());
+        let message = TextRef::verbatim(message);
+        match result {
+            Ok(IntegrationOutcome::Removed { .. }) => return,
+            Ok(IntegrationOutcome::Enabled) if !model.debug.window_manager_reachable() => return,
+            Ok(IntegrationOutcome::Enabled) => (
+                Level::Success,
+                vec![message],
+                Some((id.child("close"), m::UI_BUTTON_CLOSE)),
+            ),
+            Ok(IntegrationOutcome::NextLogin) => (Level::Info, vec![message], None),
+            _ => (
+                if result.is_ok() {
+                    Level::Warning
+                } else {
+                    Level::Failure
+                },
+                vec![TextRef::new(failed), message],
+                Some((action, m::UI_INTEGRATION_RETRY)),
+            ),
+        }
+    } else {
+        return;
+    };
+    let mut band = super::notices::banner_row(
+        id.clone(),
+        level,
+        lines,
+        button.as_ref().map(|(_, label)| TextRef::new(*label)),
+    );
+    if let Some((node, _)) = button {
+        band.children[1].id = node;
+        band.children[1].enabled = !change.running;
+    }
+    super::notices::band_shape(&mut band, true);
+    page.children.retain(|child| child.id != id);
+    let index = usize::from(
+        page.children
+            .first()
+            .is_some_and(|node| node.layout.page_head),
+    );
+    page.children.insert(index, band);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn integration_band_only_offers_a_change_when_unreachable() {
+        let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        let status = IntegrationStatus {
+            kind: crate::IntegrationKind::script(),
+            state: IntegrationState::Absent,
+            location: "/test".to_owned(),
+        };
+        let band = offer(&page, &status, false).unwrap();
+        assert_eq!(
+            band.children.last().unwrap().id,
+            action_id(&page, IntegrationAction::Install)
+        );
+        assert!(offer(&page, &status, true).is_none());
+    }
+
+    #[test]
+    fn integration_band_explains_absent_old_off_and_waiting() {
+        use crate::toolkit::layout::Compact;
+        let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        for (state, detail, button) in [
+            (
+                IntegrationState::Absent,
+                "ui-integration-missing-detail",
+                "ui-integration-action-install",
+            ),
+            (
+                IntegrationState::Outdated,
+                "ui-integration-old-detail",
+                "ui-integration-action-update",
+            ),
+            (
+                IntegrationState::Installed,
+                "ui-integration-off-detail",
+                "ui-integration-action-enable",
+            ),
+            (IntegrationState::Waiting, "", ""),
+        ] {
+            let status = IntegrationStatus {
+                kind: crate::IntegrationKind::script(),
+                state,
+                location: String::new(),
+            };
+            assert!(offer(&page, &status, true).is_none());
+            let band = offer(&page, &status, false).unwrap();
+            assert_eq!(band.layout.compact, Compact::Stack);
+            assert_eq!(
+                band.children[0].children[0].text,
+                Some(TextRef::new(status.reason()))
+            );
+            if button.is_empty() {
+                assert_eq!(band.children.len(), 1);
+            } else {
+                assert_eq!(
+                    band.children[0].children[1]
+                        .text
+                        .as_ref()
+                        .unwrap()
+                        .id
+                        .as_str(),
+                    detail
+                );
+                assert_eq!(band.children[1].text.as_ref().unwrap().id.as_str(), button);
+            }
+        }
+    }
+
+    #[test]
+    fn integration_band_keeps_feedback_below_the_heading_and_retries_only_on_press() {
+        use crate::IntegrationOutcome as Outcome;
+        use crate::toolkit::component::Level;
+        let mut model = crate::view_model::UiModel::for_locale("en").preferences;
+        let mut page = TreeNode::new(
+            NodeId::root(crate::toolkit::id::Surface::Preferences),
+            NodeKind::Group,
+        );
+        let mut heading = TreeNode::new(page.id.child("head"), NodeKind::Group);
+        heading.layout.page_head = true;
+        page.children.push(heading);
+        let mut change = Change::default();
+        change.start();
+        feedback_band(&mut page, &model, &change);
+        assert_eq!(page.children.len(), 1);
+        crate::preferences::capture::missing_integration(&mut model);
+        feedback_band(&mut page, &model, &change);
+        assert!(!page.children[1].children[1].enabled);
+        for (result, level, button) in [
+            (
+                Err(crate::IntegrationError {
+                    fault: crate::IntegrationFault::Files,
+                    detail: "denied".into(),
+                }),
+                Level::Failure,
+                true,
+            ),
+            (
+                Ok(Outcome::NotEnabled("refused".into())),
+                Level::Warning,
+                true,
+            ),
+            (Ok(Outcome::NextLogin), Level::Info, false),
+            (Ok(Outcome::Enabled), Level::Success, true),
+        ] {
+            if level == Level::Success {
+                model.debug.backend = None;
+            }
+            change.finish(&result);
+            feedback_band(&mut page, &model, &change);
+            assert_eq!(page.children.len(), 2);
+            let band = &page.children[1];
+            assert_eq!(band.level, level);
+            assert_eq!(band.children.len() > 1, button);
+            if button {
+                assert!(band.children[1].enabled);
+            }
+        }
     }
 }

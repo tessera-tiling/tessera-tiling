@@ -348,9 +348,7 @@ mod capabilities {
         ) -> Result<IntegrationOutcome, IntegrationError> {
             self.applied.lock().unwrap().push(confirmed.action());
             match confirmed.action() {
-                IntegrationAction::Install => Ok(IntegrationOutcome::Installed {
-                    enable_failure: None,
-                }),
+                IntegrationAction::Install => Ok(IntegrationOutcome::NextLogin),
                 IntegrationAction::Remove => Err(IntegrationError {
                     fault: IntegrationFault::Files,
                     detail: "denied".to_owned(),
@@ -392,12 +390,7 @@ mod capabilities {
             .expect("the window offers the integration row");
         assert_eq!(handle.status(), &status());
         let install = confirmed(IntegrationAction::Install);
-        assert_eq!(
-            remote.apply(install),
-            Ok(IntegrationOutcome::Installed {
-                enable_failure: None
-            })
-        );
+        assert_eq!(remote.apply(install), Ok(IntegrationOutcome::NextLogin));
         let remove = confirmed(IntegrationAction::Remove);
         assert_eq!(
             remote.apply(remove),

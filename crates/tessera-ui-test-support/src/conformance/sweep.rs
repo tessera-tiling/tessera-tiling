@@ -51,6 +51,7 @@ const SWEPT_HEIGHT: u32 = 800;
 pub enum SessionState {
     /// A fresh session with no open window.
     Fresh,
+    MissingIntegration,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
     /// which "Home" holds no window, nine windows of which three float, one with a long title,
     /// layouts per monitor and five rules. The first area is selected.
@@ -72,6 +73,7 @@ impl SessionState {
         match section {
             SectionId::Session => &[
                 Self::Fresh,
+                Self::MissingIntegration,
                 Self::Populated,
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
@@ -231,7 +233,10 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh | SessionState::Populated | SessionState::ShortcutsBasesOpen => {}
+        SessionState::MissingIntegration
+        | SessionState::Fresh
+        | SessionState::Populated
+        | SessionState::ShortcutsBasesOpen => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -278,6 +283,11 @@ fn populated_session(
 fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
         SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::MissingIntegration => {
+            let mut model = session(platform);
+            crate::preferences::capture::missing_integration(&mut model);
+            (model, Vec::new())
+        }
         populated => populated_session(populated, platform),
     }
 }

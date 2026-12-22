@@ -5,7 +5,7 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
-use tessera_ui::preferences::pages::shell::{section_badges, shell};
+use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_with};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -114,7 +114,15 @@ pub fn search(model: &PreferencesModel, localizer: &Localizer, query: &str) -> V
 
 /// The shell tree of the window for the session `model` says.
 fn tree(model: &PreferencesModel) -> Tree {
-    shell(|_| true, SectionId::all()[0], Some(model.tiling_enabled))
+    shell_with(
+        |_| true,
+        SectionId::all()[0],
+        Some(model.tiling_enabled),
+        &ShellOptions {
+            integration_reason: model.debug.integration_reason(),
+            ..ShellOptions::default()
+        },
+    )
 }
 
 /// The line beside the header's switch, in the shell's wording.

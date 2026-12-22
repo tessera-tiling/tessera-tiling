@@ -24,6 +24,18 @@ impl qobject::ShellActions {
     }
 
     /// Whether the session organizes windows now (the header's switch).
+    pub fn tiling_reason(&self) -> QString {
+        QString::from(
+            &app()
+                .and_then(|app| {
+                    app.model()
+                        .debug
+                        .integration_reason()
+                        .map(|reason| reason.text(&app.localizer()))
+                })
+                .unwrap_or_default(),
+        )
+    }
     pub fn tiling_enabled(&self) -> bool {
         app().is_some_and(|app| app.model().tiling_enabled)
     }

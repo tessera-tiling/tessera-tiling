@@ -8,7 +8,7 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
-use super::dialogs::DialogRequest;
+
 use super::driver::{PageEffect, PreferencesPage};
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
@@ -238,28 +238,10 @@ impl PreferencesPage for AboutPageState {
         if let Some(action) = about::action_of(&page_id, node) {
             return match action {
                 Action::Install | Action::Remove => {
-                    if self.state.integration_running() {
-                        return Vec::new();
-                    }
                     let Some(action) = action.integration() else {
                         return Vec::new();
                     };
-                    let model = (self.snapshot)();
-                    let Some(status) = model
-                        .debug
-                        .integration
-                        .as_ref()
-                        .map(|handle| handle.status())
-                    else {
-                        return Vec::new();
-                    };
-                    if !status.state.actions().contains(&action) {
-                        return Vec::new();
-                    }
-                    vec![PageEffect::Ask(DialogRequest::Consent {
-                        action,
-                        status: status.clone(),
-                    })]
+                    self.state.change.ask(&(self.snapshot)(), action)
                 }
                 Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                 Action::Copy => {

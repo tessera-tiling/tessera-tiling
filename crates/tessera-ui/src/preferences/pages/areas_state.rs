@@ -34,10 +34,11 @@ pub enum AreasRequest {
 
 /// The "Areas and windows" page under `parent`, with the state it shows.
 pub struct AreasPageState {
+    pub(super) change: super::integration::Change,
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
-    model: PreferencesModel,
+    pub(super) model: PreferencesModel,
     state: AreasState,
     tabs: MonitorTabs,
     /// Why the session listed no window, `None` when it listed (the list may be empty).
@@ -61,6 +62,7 @@ impl AreasPageState {
         let (state, tabs) = load(&model, &rows_of(windows));
         let tree = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
         Self {
+            change: Default::default(),
             parent,
             awaiting: Awaiting::default(),
             snapshot,
@@ -149,6 +151,17 @@ impl AreasPageState {
     /// as the request to open its editor.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.focus_return = None;
+        let page = areas::page_id(&self.parent);
+        if input == Edit::Press && self.tree.get(node).is_some() {
+            if *node == super::integration::group_id(&page).child("close") {
+                self.change.result = None;
+                self.rebuild();
+                return vec![PageEffect::Realize];
+            }
+            if let Some(action) = super::integration::action_of(&page, node) {
+                return self.change.ask(&self.model, action);
+            }
+        }
         let asked = self.dispatch(node, input);
         self.rebuild();
         let mut effects = vec![PageEffect::Realize];
@@ -462,7 +475,7 @@ impl AreasPageState {
     }
 
     fn rebuild(&mut self) {
-        self.tree = build(
+        let mut page = areas::page(
             &self.parent,
             &self.state,
             &self.model,
@@ -470,6 +483,8 @@ impl AreasPageState {
             self.unavailable.clone(),
             self.moved.as_ref(),
         );
+        super::integration::feedback_band(&mut page, &self.model, &self.change);
+        self.tree = Tree::new(page).expect("unique area nodes");
     }
 }
 

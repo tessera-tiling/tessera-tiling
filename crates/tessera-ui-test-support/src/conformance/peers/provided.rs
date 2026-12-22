@@ -323,3 +323,16 @@ pub(super) fn assert_provider_values_match(
 
 #[cfg(test)]
 mod tests;
+
+/// First page with the consent action available.
+pub fn integration_page_tree() -> Tree {
+    use crate::preferences::pages::areas_state::AreasPageState;
+    let mut model = crate::view_model::UiModel::for_locale("en").preferences;
+    crate::preferences::capture::missing_integration(&mut model);
+    AreasPageState::new(
+        NodeId::root(crate::toolkit::id::Surface::Preferences).child("content"),
+        Box::new(move || (model.clone(), crate::preferences::OpenWindows::Unsupported)),
+    )
+    .tree()
+    .clone()
+}

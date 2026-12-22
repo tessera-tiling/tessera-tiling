@@ -448,6 +448,8 @@ impl App {
                 }
                 BackendEvent::SnapshotReady { .. } => {
                     self.state.validity.validate();
+                    // A configuration projected while the integration was gone left tiling off.
+                    self.tile_as_the_backend_allows();
                     if std::mem::take(&mut self.shortcuts.disconnected) && self.shortcuts.wanted {
                         match self.register_shortcuts() {
                             Ok(collisions) => {

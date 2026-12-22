@@ -53,7 +53,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 
 ## Must not
 
-- Install, enable, disable, or write the GNOME Shell extension or touch `gsettings` or `gnome-extensions`. Consent and installation belong to `tessera-app`.
+- Install, enable, disable or remove the integration without an explicit request confirmed in the application or command line. Only the installer may change desktop settings.
 - Evaluate arbitrary JavaScript strings, run shell commands, or accept filesystem paths over IPC.
 - Claim `OperationResult::Applied` when the extension is absent, disconnected, in a sequence gap, or in a stale epoch, or before the settled state is observed.
 - Hold a second extension-drift policy, tiling policy, deadline classification, backoff math, or float verdict (`is_floating` rules belong to `tessera-core`).

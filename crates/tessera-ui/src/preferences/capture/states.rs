@@ -4,6 +4,15 @@
 use super::*;
 
 pub const STATES: &[State] = &[
+    with(
+        missing_integration,
+        on(
+            "areas-sem-integracao",
+            SectionId::Session,
+            Mode::Accept,
+            &[],
+        ),
+    ),
     // Application (S3e, S5)
     on(
         "aplicativo-salvo",

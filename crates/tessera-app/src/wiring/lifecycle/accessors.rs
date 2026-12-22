@@ -100,9 +100,17 @@ impl App {
     /// Records [`SessionChange::Values`] when a value the preferences show is no longer the one
     /// of the last call. Comparing here catches every input, so none has to announce its change.
     pub(in crate::wiring) fn compare_preferences_values(&mut self) {
+        let waiting = crate::platform::integration_deadline().is_some();
+        let reached = !self.backend.capabilities().operations().is_empty();
+        self.compare_integration_values(reached, waiting);
+    }
+
+    pub(super) fn compare_integration_values(&mut self, reached: bool, waiting: bool) {
         let state = &self.state;
         if self.preferences_seen.as_ref().is_some_and(|seen| {
-            seen.workspace == state.workspace
+            seen.waiting == waiting
+                && seen.reached == reached
+                && seen.workspace == state.workspace
                 && seen.policy == state.policy
                 && seen.layouts == *state.layouts()
                 && seen.config == self.store.config
@@ -110,6 +118,8 @@ impl App {
             return;
         }
         let seen = PreferencesSeen {
+            reached,
+            waiting,
             workspace: state.workspace,
             policy: Arc::clone(&state.policy),
             layouts: state.layouts().clone(),

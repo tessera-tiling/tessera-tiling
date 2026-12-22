@@ -22,7 +22,7 @@ use tessera_ui::tray::{TrayIcon, TrayLayoutPlace, TrayProfiles};
 pub fn tray_model(session: &App) -> TrayMenuModel {
     let state = session.state();
     let shortcuts = shortcut_pane(session);
-    TrayMenuModel::new(
+    let mut menu = TrayMenuModel::new(
         state.policy.tiling_enabled,
         displayed_layout(session),
         session.config().layouts.clone(),
@@ -60,7 +60,15 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
                     .collect()
             })
             .unwrap_or_default(),
-    )
+    );
+    if session.backend.capabilities().operations().is_empty() {
+        menu.integration = session
+            .ui
+            .integration
+            .as_ref()
+            .map(|provider| provider.status());
+    }
+    menu
 }
 
 /// The context profiles the tray offers: none where they are not offered at all, inert without
