@@ -467,9 +467,11 @@ crate::support::qt_tests! {
                 let top = |key| root.item_rect(&part(line, key)).expect("the line is drawn")[1];
                 assert!((top(1) - top(2)).abs() < 0.5, "at {width}: the {line} lines are at {} and {}", top(1), top(2));
             }
-            assert_eq!(root.text(&part("name", 2), "truncated"), "true");
-            assert!(root.text("areas-card-2", "Accessible.name").contains(LONG));
+            assert_eq!(root.text(&part("name", 2), "lineCount"), "1");
         }
+        assert_eq!(root.text(&part("name", 2), "truncated"), "true", "the long name is cut");
+        let spoken = root.accessible_name("areas-card-2").expect("the card is accessible");
+        assert!(plain(&spoken).contains(LONG), "the card speaks the whole name: {spoken}");
         keep_both_schemes(root, "areas-portrait");
     }
 

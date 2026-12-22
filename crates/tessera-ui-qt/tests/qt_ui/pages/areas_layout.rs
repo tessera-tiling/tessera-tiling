@@ -162,7 +162,8 @@ crate::support::qt_tests! {
             "the mark overlaps the name"
         );
         assert_eq!(root.text(name, "lineCount"), "1");
-        assert!(root.text("areas-card-0", "Accessible.name").contains("Área de trabalho 1"));
+        let spoken = root.accessible_name("areas-card-0").expect("the card is accessible");
+        assert!(plain(&spoken).contains("Área de trabalho 1"), "{spoken}");
     }
 
     fn the_board_columns_are_the_count_the_core_gives_for_the_window_width() {
