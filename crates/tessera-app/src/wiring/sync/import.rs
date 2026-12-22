@@ -106,9 +106,6 @@ impl App {
                 *self.sync.incomplete.entry(machine).or_default() += 1;
                 continue;
             };
-            for name in &absent {
-                files.remove(name);
-            }
             self.sync.incomplete.remove(&machine);
             if !is_applicable(&files, &self.store) {
                 refused.set(Some(invalid(SHARED_FILE)));
@@ -146,6 +143,7 @@ impl App {
             return Err(error);
         }
         match self.sync.invalid.first_key_value() {
+            // Session names have no capital letters, so only a script can lack a place.
             Some((machine, path)) if !path.starts_with(SESSIONS) => {
                 Err(SyncError::NameTaken(file_name(machine, path).into()))
             }
