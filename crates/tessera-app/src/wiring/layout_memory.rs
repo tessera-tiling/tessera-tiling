@@ -14,7 +14,8 @@ impl App {
     /// The file keys layouts by output name because core output ids are not
     /// stable across sessions. Entries for outputs that are not connected, and
     /// entries naming a layout this build does not know, are left alone in the
-    /// configuration. Only the layout is persisted: an output's options keep
+    /// configuration. Only the layout and the custom layout over it are
+    /// persisted: an output's options keep
     /// the in-memory value, or the shared options for a first sighting.
     ///
     /// The `restore-layouts-on-launch` preference decides whether the
@@ -25,19 +26,19 @@ impl App {
         if !self.restore_layouts_on_launch() {
             return;
         }
-        let stored = self.store.config.output_layouts();
+        let stored = self.store.config.output_layout_entries();
         let found: Vec<_> = self
             .translator
             .output_keys()
             .iter()
             .filter_map(|(output, key)| {
-                let layout = std::iter::once(&key.key)
+                let saved = std::iter::once(&key.key)
                     .chain(&key.legacy)
                     .find_map(|name| stored.get(name))?;
-                Some((*output, *layout))
+                Some((*output, saved.clone()))
             })
             .collect();
-        for (output, layout) in found {
+        for (output, saved) in found {
             let slot = LayoutSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: Some(output),
@@ -49,11 +50,11 @@ impl App {
                 .get(&slot)
                 .cloned()
                 .unwrap_or(SlotLayout {
-                    layout,
-                    choice: LayoutChoice::Native,
                     options: shared_options,
+                    ..SlotLayout::default()
                 });
-            entry.layout = layout;
+            entry.layout = saved.layout;
+            entry.choice = seeded_choice(saved.custom);
             if let Err(error) = self.apply(Command::RestoreSlot { slot, entry }) {
                 tracing::warn!(%error, "remembered output layout not restored");
             }
@@ -130,7 +131,9 @@ impl App {
             };
             if let Some(entry) = self.state.layouts().get(&slot) {
                 changed |= self.store.layout_changed(
-                    |config| config.set_output_layout(&key.key, entry.layout),
+                    |config| {
+                        config.set_output_layout(&key.key, entry.layout, custom_key(&entry.choice))
+                    },
                     &self.localizer,
                 );
             }
@@ -174,9 +177,19 @@ impl App {
             let Some(saved) = self.state.workspace_layout(workspace) else {
                 continue;
             };
+            let custom = |output| {
+                let slot = LayoutSlot {
+                    workspace: Some(workspace),
+                    output,
+                };
+                custom_key(&self.state.layouts().get(&slot)?.choice)
+            };
             changed |= self.store.layout_changed(
                 |config| {
-                    config.set_workspace_layout_entry(workspace.raw(), stored_entry(saved.shared))
+                    config.set_workspace_layout_entry(
+                        workspace.raw(),
+                        stored_entry(saved.shared, custom(None)),
+                    )
                 },
                 &self.localizer,
             );
@@ -188,7 +201,7 @@ impl App {
                             config.set_workspace_output_layout_entry(
                                 workspace.raw(),
                                 name,
-                                stored_entry(*layout),
+                                stored_entry(*layout, custom(Some(*output))),
                             )
                         },
                         &self.localizer,
@@ -250,6 +263,7 @@ impl App {
             .map_err(|error| AppError::command(&error))?;
         if turned_on {
             self.seed_layouts_from_config(false)?;
+            self.resume_custom_layouts();
             // The layout kept on screen is now what this workspace remembers;
             // the file must say so too, or a restart brings back the older
             // entry. Still before a reload's projection, so the state is what
@@ -296,7 +310,7 @@ impl App {
                 continue;
             }
             let base_options = self.state.shared_layout().options;
-            let options = seeded_options(base_options, entry);
+            let options = seeded_options(base_options, &entry);
             let target_ws = CoreWorkspaceId::new(index);
             // An entry an earlier build wrote under the legacy key goes first, so the entry
             // under the current key wins when both exist.
@@ -312,7 +326,7 @@ impl App {
                 .collect();
             entries.sort_by_key(|(_, legacy, _)| !legacy);
             for (output, _, stored) in entries {
-                let options = seeded_options(base_options, stored);
+                let options = seeded_options(base_options, &stored);
                 self.apply(Command::RestoreSlot {
                     slot: LayoutSlot {
                         workspace: Some(target_ws),
@@ -320,7 +334,7 @@ impl App {
                     },
                     entry: SlotLayout {
                         layout: stored.layout,
-                        choice: LayoutChoice::Native,
+                        choice: seeded_choice(stored.custom),
                         options,
                     },
                 })?;
@@ -332,7 +346,7 @@ impl App {
                 },
                 entry: SlotLayout {
                     layout: entry.layout,
-                    choice: LayoutChoice::Native,
+                    choice: seeded_choice(entry.custom),
                     options,
                 },
             })?;
@@ -407,12 +421,29 @@ impl App {
     }
 }
 
-/// The configuration form of a layout and its options.
-fn stored_entry(layout: tessera_core::OutputLayout) -> WorkspaceLayoutEntry {
+/// The key of the custom layout `choice` names, as the configuration stores it.
+fn custom_key(choice: &LayoutChoice) -> Option<String> {
+    match choice {
+        LayoutChoice::Custom(key) => Some(key.clone()),
+        LayoutChoice::Native => None,
+    }
+}
+
+/// The inverse of [`custom_key`].
+fn seeded_choice(custom: Option<String>) -> LayoutChoice {
+    custom.map_or(LayoutChoice::Native, LayoutChoice::Custom)
+}
+
+/// The configuration form of a layout, its options and the custom layout over it.
+fn stored_entry(
+    layout: tessera_core::OutputLayout,
+    custom: Option<String>,
+) -> WorkspaceLayoutEntry {
     WorkspaceLayoutEntry {
         layout: layout.layout,
         main_pane_ratio: Some(layout.options.main_pane_ratio),
         main_pane_count: u32::try_from(layout.options.main_pane_count).ok(),
+        custom,
     }
 }
 
@@ -420,7 +451,7 @@ fn stored_entry(layout: tessera_core::OutputLayout) -> WorkspaceLayoutEntry {
 /// defaults, so a missing one means the default, not the options in use.
 fn seeded_options(
     base: tessera_core::layout::LayoutOptions,
-    entry: WorkspaceLayoutEntry,
+    entry: &WorkspaceLayoutEntry,
 ) -> tessera_core::layout::LayoutOptions {
     let defaults = tessera_core::layout::LayoutOptions::default();
     tessera_core::layout::LayoutOptions {

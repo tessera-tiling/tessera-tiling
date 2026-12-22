@@ -170,6 +170,26 @@ impl Session {
         self.ensure_slot(&scope).choice = choice;
     }
 
+    /// Keys of the custom layouts the slots name, in force or not.
+    pub fn custom_layout_keys(&self) -> std::collections::BTreeSet<String> {
+        self.layouts
+            .values()
+            .filter_map(|entry| match &entry.choice {
+                LayoutChoice::Custom(key) => Some(key.clone()),
+                LayoutChoice::Native => None,
+            })
+            .collect()
+    }
+
+    /// Leaves every slot that names the custom layout `key` to its built-in layout.
+    pub fn forget_custom_layout(&mut self, key: &str) {
+        for entry in self.layouts.values_mut() {
+            if matches!(&entry.choice, LayoutChoice::Custom(named) if named == key) {
+                entry.choice = LayoutChoice::Native;
+            }
+        }
+    }
+
     /// The output the session considers focused: the active window's output
     /// first, then `focus_choice` when there is no active window.
     pub fn focused_output(&self) -> Option<OutputId> {

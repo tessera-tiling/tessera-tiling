@@ -1703,6 +1703,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = この機能には Tessera Pro が必要です。使用するにはライセンスキーを有効にしてください。
 error-access-platform-unavailable = このプラットフォームでは Tessera Pro を利用できません。
 ui-feature-gate-custom-layout-suspended = カスタムレイアウトを一時停止しました：Tessera Pro が必要です
+ui-custom-layout-not-restored = カスタムレイアウトを復元できませんでした。スクリプトがないか、読み取れません：{ $names }
+ui-custom-layout-not-restored-without-pro = カスタムレイアウトを復元できませんでした。Tessera Pro が必要です：{ $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 

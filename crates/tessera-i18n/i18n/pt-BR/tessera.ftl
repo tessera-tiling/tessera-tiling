@@ -1757,6 +1757,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Este recurso requer o Tessera Pro. Ative uma chave de licença para usá-lo.
 error-access-platform-unavailable = O Tessera Pro não está disponível nesta plataforma.
 ui-feature-gate-custom-layout-suspended = Layout personalizado suspenso: ele requer o Tessera Pro
+ui-custom-layout-not-restored = Layout personalizado não restaurado, o script não existe ou não pode ser lido: { $names }
+ui-custom-layout-not-restored-without-pro = Layout personalizado não restaurado, ele requer o Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 

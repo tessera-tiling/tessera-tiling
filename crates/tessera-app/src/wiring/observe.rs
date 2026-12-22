@@ -269,6 +269,7 @@ impl App {
         }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
+            self.resume_custom_layouts();
         }
         if delta.outputs_changed {
             self.record_preferences_change(SessionChange::Geometry);

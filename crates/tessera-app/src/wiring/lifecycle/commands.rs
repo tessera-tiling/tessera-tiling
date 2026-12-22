@@ -313,6 +313,7 @@ impl App {
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
+        self.resume_custom_layouts();
         Ok(())
     }
 
@@ -392,6 +393,12 @@ impl App {
                     tessera_core::model::LayoutChoice::Custom(key),
                 );
             }
+        }
+        if self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok()
+        {
+            self.resume_custom_layouts();
         }
         Ok(diagnostics)
     }

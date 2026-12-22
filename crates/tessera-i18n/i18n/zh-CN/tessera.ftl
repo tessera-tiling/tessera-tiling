@@ -1703,6 +1703,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = 此功能需要 Tessera Pro。请激活许可证密钥后使用。
 error-access-platform-unavailable = 此平台不提供 Tessera Pro。
 ui-feature-gate-custom-layout-suspended = 自定义布局已暂停：需要 Tessera Pro
+ui-custom-layout-not-restored = 未恢复自定义布局，脚本不存在或无法读取：{ $names }
+ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Tessera Pro：{ $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 

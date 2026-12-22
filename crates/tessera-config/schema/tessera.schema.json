@@ -1704,6 +1704,13 @@
       },
       "description": "Move active window to the clockwise screen."
     },
+    "sync-local-keys": {
+      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",
@@ -1722,17 +1729,39 @@
       "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
       "type": "object"
     },
-    "sync-local-keys": {
-      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
     "tessera-output-layouts": {
       "additionalProperties": {
-        "description": "Layout key identifier assigned to an output",
-        "type": "string"
+        "description": "Layout assigned to an output: a layout key, or a mapping that also carries its custom layout",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
+              "layout": {
+                "type": "string"
+              },
+              "main-pane-count": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "main-pane-ratio": {
+                "maximum": 0.95,
+                "minimum": 0.05,
+                "type": "number"
+              }
+            },
+            "required": [
+              "layout"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "description": "Map of output connector names to layout keys for persistent assignments.",
       "type": "object"
@@ -1758,6 +1787,10 @@
                 "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
                 "type": "object"
               },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
               "layout": {
                 "type": "string"
               },
@@ -1780,6 +1813,10 @@
                     {
                       "additionalProperties": true,
                       "properties": {
+                        "custom-layout": {
+                          "description": "Custom layout in force; `layout` is used without it",
+                          "type": "string"
+                        },
                         "layout": {
                           "type": "string"
                         },

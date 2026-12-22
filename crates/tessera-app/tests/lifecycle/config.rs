@@ -22,6 +22,8 @@ mod config_saved_unsynced;
 #[cfg(unix)]
 #[path = "config/custom_layout_per_monitor.rs"]
 mod custom_layout_per_monitor;
+#[path = "config/custom_layout_restart.rs"]
+mod custom_layout_restart;
 #[cfg(target_os = "linux")]
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
