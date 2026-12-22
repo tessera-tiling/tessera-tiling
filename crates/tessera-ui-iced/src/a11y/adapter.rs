@@ -132,6 +132,18 @@ pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     let _: Option<()> = events;
 }
 
+/// Serves `tree` of the panel `id`, which has the keyboard: AT-SPI tells the focus of a window
+/// only when it knows that; the other adapters learn it from the window.
+pub(crate) fn update_focused(id: window::Id, tree: TreeUpdate) {
+    #[cfg(target_os = "linux")]
+    ADAPTERS.with_borrow_mut(|adapters| {
+        if let Some(attached) = adapters.get_mut(&id) {
+            attached.adapter.update_window_focus_state(true);
+        }
+    });
+    update(id, tree);
+}
+
 /// Drops the adapter of window `id`, before the window closes.
 pub(crate) fn detach(id: window::Id) {
     ADAPTERS.with_borrow_mut(|adapters| adapters.remove(&id));

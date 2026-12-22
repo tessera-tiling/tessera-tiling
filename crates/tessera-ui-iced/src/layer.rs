@@ -187,7 +187,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Queued::Guide(panel) => {
                 if let Some((panel, area)) = panel.map(|placed| *placed) {
                     let canvas = panel.scene(&[]);
-                    let tree = crate::a11y::guide(&panel.title, &canvas);
+                    let tree = crate::a11y::guide(
+                        &panel.title,
+                        &canvas,
+                        state.guide.as_ref().is_some_and(|g| g.focused),
+                    );
                     if let Some(g) = &mut state.guide {
                         crate::a11y::adapter::update(g.id, tree);
                         g.canvas = canvas;
@@ -196,6 +200,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                         let (id, task) = Message::layershell_open(NewLayerShellSettings {
                             size: Some((size.width as u32, size.height as u32)),
                             anchor: Anchor::empty(),
+                            // Zero: the compositor centres the panel in the work area.
+                            exclusive_zone: Some(0),
                             keyboard_interactivity: KeyboardInteractivity::OnDemand,
                             events_transparent: false,
                             ..overlay_settings()

@@ -58,6 +58,10 @@ impl GuideWindow {
         match key {
             GuideKey::Focus => {
                 self.focused = !self.focused;
+                a11y::adapter::update_focused(
+                    self.id,
+                    a11y::guide(&self.title, &self.canvas, self.focused),
+                );
                 // The control stands at the foot of the guide.
                 operation::snap_to_end(SCROLL)
             }
@@ -86,6 +90,26 @@ pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Opt
     )
 }
 
+/// `area` in the units of a window position. X11 and Windows give the work area in the pixels of
+/// the device; macOS gives points.
+fn logical(area: Rect, scale: f32) -> Option<Rect> {
+    let scale = if cfg!(target_os = "macos") { 1. } else { scale };
+    let down = |v: f32| (v / scale) as i32;
+    Rect::new(
+        down(area.x() as f32),
+        down(area.y() as f32),
+        down(area.width() as f32).unsigned_abs(),
+        down(area.height() as f32).unsigned_abs(),
+    )
+}
+
+/// Puts the guide in its work area: only an open window knows the scale of its desktop.
+fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32) -> Task<Message> {
+    let (size, origin) = frame(canvas, area.and_then(|area| logical(area, scale)));
+    window::resize(window, size)
+        .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
+}
+
 pub(super) fn apply_guide(
     state: &mut State,
     placed: Option<Placed>,
@@ -98,17 +122,20 @@ pub(super) fn apply_guide(
         });
     };
     let canvas = panel.scene(&[]);
-    let tree = a11y::guide(&panel.title, &canvas);
+    let tree = a11y::guide(
+        &panel.title,
+        &canvas,
+        state.guide.as_ref().is_some_and(|g| g.focused),
+    );
     if let Some(g) = &mut state.guide {
         a11y::adapter::update(g.id, tree);
         g.canvas = canvas;
         g.title = panel.title;
         return Task::none();
     }
-    let (size, origin) = frame(&canvas, area);
     let (id, task) = window::open(window::Settings {
-        size,
-        position: origin.map_or(window::Position::Centered, window::Position::Specific),
+        size: frame(&canvas, area).0,
+        position: window::Position::Centered,
         decorations: false,
         transparent: true,
         level: window::Level::AlwaysOnTop,
@@ -116,14 +143,16 @@ pub(super) fn apply_guide(
         visible: false,
         ..Default::default()
     });
-    state.guide = Some(GuideWindow::new(id, panel.title, canvas));
+    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
     let shared = Arc::clone(shared);
     task.then(move |window| {
-        let (tree, shared) = (tree.clone(), Arc::clone(&shared));
+        let (tree, shared, canvas) = (tree.clone(), Arc::clone(&shared), canvas.clone());
         window::run(window, move |handle| {
             a11y::adapter::attach(handle, window, tree, shared);
         })
-        .then(move |()| window::set_mode(window, window::Mode::Windowed))
+        .then(move |()| window::scale_factor(window))
+        .then(move |scale| place(window, &canvas, area, scale))
+        .chain(window::set_mode(window, window::Mode::Windowed))
         .chain(window::gain_focus(window))
     })
 }
@@ -196,7 +225,8 @@ mod tests {
     fn a_screen_reader_finds_a_dialog_with_the_name_of_each_line() {
         use accesskit::{Action, Role};
         let g = guide();
-        let tree = a11y::guide("Shortcuts", &g.canvas);
+        let tree = a11y::guide("Shortcuts", &g.canvas, false);
+        assert_eq!(tree.focus, a11y::ROOT);
         let (_, root) = &tree.nodes[0];
         assert_eq!(
             (root.role(), root.label()),
@@ -216,6 +246,16 @@ mod tests {
             .map(|(_, node)| node.role())
             .collect();
         assert_eq!(pressed, [Role::Button]);
+        let focus = a11y::guide("Shortcuts", &g.canvas, true).focus;
+        assert!(a11y::guide_press(&g.canvas, focus, Action::Click));
+    }
+
+    /// The work area of a desktop at 200 % is twice as large as the units of its windows.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_scaled_desktop_holds_the_whole_window() {
+        let area = logical(Rect::new(3840, 0, 3840, 2160).unwrap(), 2.);
+        assert_eq!(area, Rect::new(1920, 0, 1920, 1080));
     }
 
     #[test]

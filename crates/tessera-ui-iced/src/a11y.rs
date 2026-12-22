@@ -159,9 +159,10 @@ pub(crate) fn input(items: &[Item], target: NodeId, action: Action) -> Option<Ms
 }
 
 /// The tree of the shortcuts panel: a dialog with a name, and one child for each cell that has
-/// something to say.
-pub(crate) fn guide(title: &str, canvas: &tessera_ui::panel::Scene) -> TreeUpdate {
+/// something to say. `focused` tells that the keyboard is on its control.
+pub(crate) fn guide(title: &str, canvas: &tessera_ui::panel::Scene, focused: bool) -> TreeUpdate {
     let mut nodes = Vec::new();
+    let mut focus = ROOT;
     for (id, cell) in guide_cells(canvas) {
         let mut node = Node::new(if cell.edit { Role::Button } else { Role::Label });
         node.set_label(cell.name.clone());
@@ -172,6 +173,9 @@ pub(crate) fn guide(title: &str, canvas: &tessera_ui::panel::Scene) -> TreeUpdat
             f64::from(cell.y + cell.height),
         ));
         if cell.edit {
+            if focused {
+                focus = id;
+            }
             node.add_action(Action::Click);
         }
         nodes.push((id, node));
@@ -184,7 +188,7 @@ pub(crate) fn guide(title: &str, canvas: &tessera_ui::panel::Scene) -> TreeUpdat
         nodes,
         tree: Some(TreeInfo::new(ROOT)),
         tree_id: TreeId::ROOT,
-        focus: ROOT,
+        focus,
     }
 }
 
