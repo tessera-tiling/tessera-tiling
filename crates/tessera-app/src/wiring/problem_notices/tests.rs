@@ -80,3 +80,73 @@ fn problem_notice_reload_refuses_broken_edit_and_applies_repair() {
     assert!(app.store.file_warnings.is_empty());
     assert_eq!(app.store.config.window_margin_size, 17);
 }
+
+#[test]
+fn problem_notice_rechecks_at_deadline_and_once_per_session() {
+    for repaired in [false, true] {
+        let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+        let clock = FakeClock::new();
+        app.set_clock(Box::new(clock.clone()));
+        app.handle(Input::Start).result.unwrap();
+        if repaired {
+            fs::write(app.store.path(), "layouts: [tall]\n").unwrap();
+            app.handle(Input::Reload).result.unwrap();
+        }
+        clock.advance(Duration::from_secs(2));
+        let first = app.handle(Input::Tick);
+        assert_eq!(
+            first.feedback.iter().filter(|n| n.unasked).count(),
+            usize::from(!repaired)
+        );
+        if !repaired {
+            assert!(
+                first
+                    .feedback
+                    .iter()
+                    .any(|n| n.text.contains("not-a-setting"))
+            );
+            assert!(
+                app.handle(Input::Reload)
+                    .feedback
+                    .iter()
+                    .all(|n| !n.unasked)
+            );
+        }
+    }
+}
+
+#[test]
+fn problem_notice_broken_hand_edit_is_not_a_disk_error() {
+    let (_home, mut app) = session_with_config("");
+    let path = app.store.path().to_owned();
+    fs::write(&path, "layouts: [tall").unwrap();
+    app.schedule_save();
+    app.flush_scheduled_save(true);
+    assert!(!app.store.window_sizes_unsaved);
+    assert!(app.store.last_write_failure.is_some());
+    let answer = app.handle(Input::Tick);
+    assert!(
+        answer
+            .feedback
+            .iter()
+            .any(|n| n.unasked && !n.text.contains("disk is full"))
+    );
+    let retry = app.handle(Input::Preferences(PreferencesChange::SaveNow));
+    assert!(retry.result.is_err());
+    assert!(!retry.feedback.iter().any(|n| n.unasked));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "layouts: [tall");
+    fs::write(&path, "layouts: [tall]\n").unwrap();
+    app.handle(Input::Preferences(PreferencesChange::SaveNow))
+        .result
+        .unwrap();
+    assert!(app.store.last_write_failure.is_none());
+}
+
+#[test]
+fn problem_notice_merge_adopts_the_corrected_document() {
+    let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+    assert!(!app.store.file_warnings.is_empty());
+    fs::write(app.store.path(), "layouts: [tall]\n").unwrap();
+    app.save().unwrap();
+    assert!(app.store.file_warnings.is_empty());
+}
