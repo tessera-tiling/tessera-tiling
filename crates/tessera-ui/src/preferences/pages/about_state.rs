@@ -8,8 +8,10 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
+use super::awaiting::Awaiting;
 use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{AboutState, ChangeFailure, PreferencesChange, PreferencesModel};
@@ -107,6 +109,11 @@ pub struct AboutPageState {
     state: AboutState,
     status: AboutStatus,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    awaiting: Awaiting<Self>,
+    /// The settings of the page the session could not write.
+    unsaved: UnsavedInputs,
     tree: Tree,
     bindings: super::bindings::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
@@ -133,11 +140,21 @@ impl AboutPageState {
             state,
             status,
             snapshot,
+            saved: model,
+            awaiting: Awaiting::default(),
+            unsaved: UnsavedInputs::default(),
             bindings,
             tree,
             copying: None,
             said: None,
         }
+    }
+
+    /// The model the page draws: the session's own with the values it could not write.
+    fn shown(&self) -> PreferencesModel {
+        let mut model = (self.snapshot)();
+        self.unsaved.apply(&mut model);
+        model
     }
 
     /// The status line as words, kept for assistive technology.
@@ -189,29 +206,44 @@ impl AboutPageState {
     /// Records the outcome of a copy action and rebuilds the tree.
     pub fn record_copy(&mut self, action: Action, outcome: Outcome) {
         self.status.copied(action, outcome);
-        let model = (self.snapshot)();
+        let model = self.shown();
         self.rebuild(&model);
     }
 
     /// Records a diagnostic refresh outcome and rebuilds the tree.
     pub fn record_refresh(&mut self, known: bool) {
         self.status.refreshed(known);
-        let model = (self.snapshot)();
+        let model = self.shown();
         self.rebuild(&model);
     }
 
     /// Updates the localizer and rebuilds the tree.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
         self.state.set_localizer(localizer);
-        let model = (self.snapshot)();
+        let model = self.shown();
         self.rebuild(&model);
     }
 
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
-        let model = (self.snapshot)();
+        let saved = (self.snapshot)();
+        self.unsaved.follow_model(&self.saved, &saved);
+        self.saved = saved;
+        let model = self.shown();
         self.state.session_changed(model.clone());
         self.rebuild(&model);
+    }
+
+    /// The switch shows what the session has now: the new value, the old one after a refusal, or
+    /// the value the session could not write.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        node: &NodeId,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        self.unsaved.answered(node, change, outcome);
+        PreferencesPage::session_changed(self)
     }
 }
 
@@ -230,8 +262,9 @@ impl PreferencesPage for AboutPageState {
         Some(match message {
             about::Message::Setting => {
                 // A setting the page shows (the debug information switch) sends its change.
-                let model = (self.snapshot)();
-                self.tree
+                let model = self.shown();
+                let change = self
+                    .tree
                     .nodes()
                     .find(|target| &target.id == node)
                     .and_then(|target| {
@@ -242,16 +275,23 @@ impl PreferencesPage for AboutPageState {
                             &model.localizer(),
                         )
                     })
-                    .and_then(Result::ok)
-                    .map(|change| vec![PageEffect::Submit(change)])
-                    .unwrap_or_default()
+                    .and_then(Result::ok);
+                change
+                    .map(|change| {
+                        let (asked, node) = (change.clone(), node.clone());
+                        self.awaiting.ask(change, move |page, outcome| {
+                            page.settle(&asked, &node, &outcome)
+                        })
+                    })
+                    .into_iter()
+                    .collect()
             }
             about::Message::Fold(open) => {
                 if input != Edit::Press {
                     return Some(Vec::new());
                 }
                 self.state.folds.toggle(node, open);
-                let model = (self.snapshot)();
+                let model = self.shown();
                 self.rebuild(&model);
                 vec![PageEffect::Realize]
             }
@@ -319,7 +359,7 @@ impl PreferencesPage for AboutPageState {
 
     fn reveal(&mut self, anchor: &str) -> Vec<PageEffect> {
         let parent = self.parent.clone();
-        let model = (self.snapshot)();
+        let model = self.shown();
         let opened = self.state.reveal(&mut self.tree, anchor, |state| {
             Some(Self::build_tree(
                 &mut self.bindings,
@@ -374,13 +414,18 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
-    /// The switch shows what the session has now: the new value, or the old one after a refusal.
     fn change_answered(
         &mut self,
-        _change: &PreferencesChange,
-        _outcome: &Result<(), ChangeFailure>,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        PreferencesPage::session_changed(self)
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
+        }
+        match self.unsaved.retried(change) {
+            Some(node) => self.settle(change, &node, outcome),
+            None => PreferencesPage::session_changed(self),
+        }
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {

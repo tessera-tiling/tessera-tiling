@@ -199,15 +199,19 @@ impl ShortcutsPageState {
 
     /// Asks the session for `accelerator` on `command` (empty turns it off), then reads the
     /// session again, so a collision the new combination makes shows on the row, and says what
-    /// the command has now: the confirmed combination (a refused one is never announced), or
-    /// the label and the owner of a row in conflict.
+    /// the command has now: the confirmed combination (one refused or not saved is never
+    /// announced), or the label and the owner of a row in conflict.
     pub(super) fn set(&mut self, command: &str, accelerator: String) -> Vec<PageEffect> {
         self.state.refused = None;
         let command = command.to_owned();
         let change = shortcut_change(&command, accelerator);
-        vec![self.awaiting.ask(change, move |state, _outcome| {
+        let node = super::super::recorder_id(&page_id(&self.parent), &command);
+        let asked = change.clone();
+        vec![self.awaiting.ask(change, move |state, outcome| {
+            state.unsaved.answered(&node, &asked, &outcome);
             state.reload();
-            state.announcement = state.announce(&command);
+            let saved = !state.unsaved.shown(&node);
+            state.announcement = saved.then(|| state.announce(&command)).flatten();
             state.rebuild();
             state.announce_empty();
             vec![PageEffect::Realize]

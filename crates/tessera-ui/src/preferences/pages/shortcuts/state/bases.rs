@@ -22,7 +22,11 @@ impl ShortcutsPageState {
                     .iter()
                     .map(|row| row.accelerator.clone())
                     .collect();
+                // The boxes of a group set one value: they keep it together.
+                let node = base_key_id(&page_id(&self.parent), group, BASE_KEYS[0].0);
+                let asked = change.clone();
                 vec![self.awaiting.ask(change, move |state, outcome| {
+                    state.unsaved.answered(&node, &asked, &outcome);
                     state.reload();
                     if outcome.is_ok() {
                         // Said once the session confirmed it: how many shortcuts the new base

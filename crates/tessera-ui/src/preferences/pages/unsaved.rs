@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use tessera_i18n::Localizer;
 
-use crate::preferences::PreferencesChange;
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
+use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::view_model::PreferencesDraft;
@@ -91,6 +91,26 @@ impl UnsavedInputs {
         }
     }
 
+    /// The session answered `change`, which `node` of a page drawn from the model alone asked for:
+    /// the page keeps a value the session could not write, and forgets the one before it.
+    pub(super) fn answered(
+        &mut self,
+        node: &NodeId,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
+    ) {
+        self.0.remove(node);
+        if outcome.as_ref().is_err_and(ChangeFailure::is_not_saved) {
+            let kept = Unsaved {
+                // The model shows the value: the control has no input of its own to put back.
+                input: Edit::Press,
+                option: None,
+                failed: Some(change.clone()),
+            };
+            self.0.insert(node.clone(), kept);
+        }
+    }
+
     /// Whether `node` held an input, which is gone now.
     pub(super) fn remove(&mut self, node: &NodeId) -> bool {
         self.0.remove(node).is_some()
@@ -128,6 +148,14 @@ impl UnsavedInputs {
         }
     }
 
+    /// The same as [`follow`](Self::follow), for a page drawn from the model alone.
+    pub(super) fn follow_model(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+        self.0.retain(|_, kept| {
+            let failed = kept.failed.as_ref();
+            failed.is_none_or(|change| capture::same_setting(change, before, now))
+        });
+    }
+
     /// The values the session could not write are gone from the controls whose setting `changed`.
     pub(super) fn give_way(&mut self, changed: impl Fn(&NodeId) -> bool) {
         self.0.retain(|node, kept| !kept.failed() || !changed(node));
@@ -137,10 +165,17 @@ impl UnsavedInputs {
     /// that depends on another one follows the value the reader sees.
     pub(super) fn over<'a>(&self, saved: &'a PreferencesDraft) -> Cow<'a, PreferencesDraft> {
         let mut shown = Cow::Borrowed(saved);
-        for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
-            capture::keep(&mut shown.to_mut().model.preferences, change);
+        if self.0.values().any(Unsaved::failed) {
+            self.apply(&mut shown.to_mut().model.preferences);
         }
         shown
+    }
+
+    /// Puts the values the session could not write in `model`.
+    pub(super) fn apply(&self, model: &mut PreferencesModel) {
+        for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
+            capture::keep(model, change);
+        }
     }
 
     /// Each input goes on the control it was given to; the other radios of that row go off. A

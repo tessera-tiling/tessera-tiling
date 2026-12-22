@@ -17,7 +17,8 @@ use tessera_i18n::Localizer;
 use crate::NotificationAccess;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{
-    Margins, McpListenerState, PreferencesChange, PreferencesModel, SessionTerms, SystemNotices,
+    Margins, McpListenerState, PreferencesChange, PreferencesModel, RuleSource, SessionTerms,
+    SystemNotices,
 };
 
 mod states;
@@ -468,6 +469,33 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         C::SetRestoreLayoutsOnLaunch(on) => model.general.restore_layouts_on_launch = *on,
         C::SetFloatingIsBlacklist(on) => model.floating.is_blacklist = *on,
+        C::SetRules(fields) => {
+            model.floating.float_small_windows = fields.small_window_threshold.is_some();
+            if let Some(limit) = fields.small_window_threshold {
+                model.floating.small_window_threshold = limit;
+            }
+        }
+        C::SetRuleEnabled { source, enabled } => {
+            model.set_rule_enabled(*source, *enabled);
+        }
+        C::SetShortcut {
+            shortcut,
+            accelerator,
+        } => keep_shortcut(model, shortcut.action_id(), accelerator),
+        C::SetCommandShortcut {
+            command,
+            accelerator,
+        } => keep_shortcut(model, command, accelerator),
+        C::SetModifierGroup { group, modifiers } => {
+            let keys = (!modifiers.is_empty()).then(|| modifiers.clone());
+            if let Some(held) =
+                group_index(*group).and_then(|index| model.shortcuts.modifier_groups.get_mut(index))
+            {
+                *held = keys;
+            }
+        }
+        C::SetDebugLayoutInfo(on) => model.debug.debug_layout_info = *on,
+        C::SetFollowSpaceThrownWindows(on) => model.general.follow_space_thrown_windows = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
             model.floating.applications.remove(*index);
         }
@@ -479,5 +507,90 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
                 .insert(at, removed.bundle.clone());
         }
         _ => {}
+    }
+}
+
+/// The combination of `command`. What the session said about the one before is not about this one.
+fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str) {
+    let shortcuts = &mut model.shortcuts;
+    shortcuts
+        .command_accelerators
+        .insert(command.to_owned(), accelerator.to_owned());
+    shortcuts.collisions.retain(|row| row.command != command);
+    shortcuts.collision_holders.remove(command);
+}
+
+/// The place of the base combination `group` (1 to 4).
+fn group_index(group: u8) -> Option<usize> {
+    group.checked_sub(1).map(usize::from)
+}
+
+/// Whether the setting that `change` sets has the same value in `before` and in `now`, for the
+/// changes of the pages drawn from the model alone. A rule counts as the same setting only while
+/// the same rule stands at its place.
+pub fn same_setting(
+    change: &PreferencesChange,
+    before: &PreferencesModel,
+    now: &PreferencesModel,
+) -> bool {
+    use PreferencesChange as C;
+    fn same<T: PartialEq>(
+        before: &PreferencesModel,
+        now: &PreferencesModel,
+        read: impl Fn(&PreferencesModel) -> T,
+    ) -> bool {
+        read(before) == read(now)
+    }
+    let same_shortcut = |command: &str| {
+        let held = |model: &PreferencesModel| {
+            let accelerators = &model.shortcuts.command_accelerators;
+            accelerators.get(command).cloned()
+        };
+        same(before, now, held)
+    };
+    match change {
+        C::SetFloatingIsBlacklist(_) => same(before, now, |model| model.floating.is_blacklist),
+        C::SetRules(_) => same(before, now, |model| {
+            let floating = &model.floating;
+            (
+                floating.float_small_windows,
+                floating.small_window_threshold,
+            )
+        }),
+        C::SetRuleEnabled { source, .. } => match *source {
+            RuleSource::Floating { index } => same(before, now, |model| {
+                model.floating.applications.get(index).cloned()
+            }),
+            RuleSource::Assignment { index } => same(before, now, |model| {
+                model.workspace_assignment_rows.get(index).cloned()
+            }),
+        },
+        C::SetShortcut { shortcut, .. } => same_shortcut(shortcut.action_id()),
+        C::SetCommandShortcut { command, .. } => same_shortcut(command),
+        C::SetModifierGroup { group, .. } => same(before, now, |model| {
+            let groups = &model.shortcuts.modifier_groups;
+            group_index(*group).and_then(|index| groups.get(index).cloned())
+        }),
+        C::SetDebugLayoutInfo(_) => same(before, now, |model| model.debug.debug_layout_info),
+        C::SetFollowSpaceThrownWindows(_) => same(before, now, |model| {
+            model.general.follow_space_thrown_windows
+        }),
+        C::SetWorkspaceAutoBackAndForth(_) => same(before, now, |model| {
+            model.general.workspace_auto_back_and_forth
+        }),
+        C::SetWorkspaceLayout { workspace, .. } => same(before, now, |model| {
+            let mut rows = model.workspace_layout_rows.iter();
+            rows.find(|row| row.workspace == *workspace)
+                .map(|row| row.layout)
+        }),
+        C::SetWorkspaceOutputLayout {
+            workspace, output, ..
+        } => same(before, now, |model| {
+            let mut cells = model.workspace_output_layouts.iter();
+            cells
+                .find(|(area, name, _)| area == workspace && name == output)
+                .map(|(_, _, layout)| *layout)
+        }),
+        _ => true,
     }
 }

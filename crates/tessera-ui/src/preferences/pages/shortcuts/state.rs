@@ -25,6 +25,7 @@ use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::state::Escape;
+use crate::preferences::pages::unsaved::UnsavedInputs;
 use crate::preferences::sections::{
     CommandShortcutRow, ShortcutFilter, base_tick_change, describe_command_shortcuts,
     shortcut_change, shortcut_filter_choices,
@@ -48,7 +49,11 @@ pub struct ShortcutsPageState {
     localizer: Rc<Localizer>,
     awaiting: Awaiting<Self>,
     snapshot: ShortcutsSnapshot,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    /// The model the page draws: `saved` with the values the session could not write.
     model: PreferencesModel,
+    unsaved: UnsavedInputs,
     rows: Vec<CommandShortcutRow>,
     state: ShortcutsState,
     tree: Tree,
@@ -72,7 +77,9 @@ impl ShortcutsPageState {
             localizer,
             awaiting: Awaiting::default(),
             snapshot,
+            saved: model.clone(),
             model,
+            unsaved: UnsavedInputs::default(),
             rows,
             state,
             tree,
@@ -99,8 +106,8 @@ impl ShortcutsPageState {
     }
 
     /// What a screen reader hears after the last input: the combination a command now has, or
-    /// that it is off, as the session confirmed it (a refused combination is never announced
-    /// as the shortcut). A row the reload marked with a conflict says its label and who holds
+    /// that it is off, as the session confirmed it (a combination refused or not saved is never
+    /// announced as the shortcut). A row the reload marked with a conflict says its label and who holds
     /// the combination. An input that leaves the page without a command says the two texts of
     /// the empty group, as two sentences. The next input replaces it, so a library reads it
     /// right after [`on_event`](Self::on_event) and says it through the platform's
@@ -183,7 +190,8 @@ impl ShortcutsPageState {
     /// What the user did to the node `node` of the page. An input that does not fit the node,
     /// or a node the tree does not offer, changes nothing. A combination the grammar refuses
     /// is said under its row; a change the session refused comes back as the failure, for the
-    /// window's feedback band, and the tree shows the confirmed combination.
+    /// window's feedback band, and the tree shows the confirmed combination, or the one the
+    /// session could not write.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
@@ -207,10 +215,15 @@ impl ShortcutsPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        match self.awaiting.answered(change) {
-            Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
         }
+        let Some(node) = self.unsaved.retried(change) else {
+            return Vec::new();
+        };
+        self.unsaved.answered(&node, change, outcome);
+        self.session_changed();
+        vec![PageEffect::Realize]
     }
 
     pub(crate) fn has_message(&self, node: &NodeId) -> bool {

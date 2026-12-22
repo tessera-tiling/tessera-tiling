@@ -13,6 +13,7 @@ use super::areas::{Bindings, Message};
 use super::awaiting::Awaiting;
 use super::driver::PageEffect;
 use super::state::Escape;
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::{Edit, follow_change};
 use crate::preferences::{
     AreaFilter, AreaMoveOutcome, AreasState, ChangeFailure, LAYOUT_ENTRIES, MoveStep,
@@ -37,7 +38,11 @@ pub struct AreasPageState {
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    /// The model the page draws: `saved` with the values the session could not write.
     model: PreferencesModel,
+    unsaved: UnsavedInputs,
     state: AreasState,
     tabs: MonitorTabs,
     /// Why the session listed no window, `None` when it listed (the list may be empty).
@@ -65,7 +70,9 @@ impl AreasPageState {
             parent,
             awaiting: Awaiting::default(),
             snapshot,
+            saved: model.clone(),
             model,
+            unsaved: UnsavedInputs::default(),
             state,
             tabs,
             unavailable,
@@ -117,7 +124,7 @@ impl AreasPageState {
     pub fn session_changed(&mut self) {
         let (model, windows) = (self.snapshot)();
         self.unavailable = areas::unavailable(&windows);
-        self.model = model;
+        self.take(model);
         self.state.refresh(&rows_of(windows));
         self.tabs = tabs_of(&self.model, &self.state, self.tabs.current);
         self.rebuild();
@@ -165,22 +172,43 @@ impl AreasPageState {
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
         self.focus_return = None;
-        match self.awaiting.answered(change) {
-            Some(then) => then(self, outcome.clone()),
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
+        }
+        match self.unsaved.retried(change) {
+            Some(node) => self.settle(change, &node, outcome),
             None => Vec::new(),
         }
     }
 
-    /// Asks for `change`, then reads the model again once the session took it.
-    fn follow(&mut self, change: PreferencesChange) -> Vec<PageEffect> {
-        vec![self.awaiting.ask(change, |state, outcome| {
-            if outcome.is_ok() {
-                let (model, _) = (state.snapshot)();
-                state.model = model;
-            }
-            state.rebuild();
-            vec![PageEffect::Realize]
+    /// Asks for the `change` of the control `node`.
+    fn follow(&mut self, node: &NodeId, change: PreferencesChange) -> Vec<PageEffect> {
+        let (asked, node) = (change.clone(), node.clone());
+        vec![self.awaiting.ask(change, move |state, outcome| {
+            state.settle(&asked, &node, &outcome)
         })]
+    }
+
+    /// The control `node` shows what the session has now, or the value it could not write.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        node: &NodeId,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        self.unsaved.answered(node, change, outcome);
+        let (model, _) = (self.snapshot)();
+        self.take(model);
+        self.rebuild();
+        vec![PageEffect::Realize]
+    }
+
+    /// The page draws `saved`, the model of the session, with the values it could not write.
+    fn take(&mut self, saved: PreferencesModel) {
+        self.unsaved.follow_model(&self.saved, &saved);
+        self.model = saved.clone();
+        self.unsaved.apply(&mut self.model);
+        self.saved = saved;
     }
 
     pub(crate) fn has_message(&self, id: &NodeId) -> bool {
@@ -224,7 +252,7 @@ impl AreasPageState {
                     })
                     && let Some(change) = follow_change(control, on)
                 {
-                    return self.follow(change);
+                    return self.follow(node, change);
                 }
             }
             Message::CycleMonitor => {
@@ -281,7 +309,7 @@ impl AreasPageState {
                         monitor.as_deref(),
                         layout,
                     );
-                    return self.follow(change);
+                    return self.follow(node, change);
                 }
             }
 

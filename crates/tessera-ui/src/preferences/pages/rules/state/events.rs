@@ -23,7 +23,9 @@ impl RulesPageState {
             }
             Message::Default(blacklist) => {
                 if input == Edit::Toggle(true) {
-                    return self.set_default(blacklist);
+                    // The two radios set one value: they keep it together.
+                    let radios = page_id(&self.content()).child("others");
+                    return self.set(radios, PreferencesChange::SetFloatingIsBlacklist(blacklist));
                 }
             }
             Message::Small => {
@@ -72,21 +74,6 @@ impl RulesPageState {
         Vec::new()
     }
 
-    /// The default for the windows no rule names: the session first, then the rows that say it.
-    pub(super) fn set_default(&mut self, is_blacklist: bool) -> Vec<PageEffect> {
-        vec![self.awaiting.ask(
-            PreferencesChange::SetFloatingIsBlacklist(is_blacklist),
-            move |page, outcome| {
-                if outcome.is_ok() {
-                    page.state.set_blacklist(is_blacklist);
-                    page.model.floating.is_blacklist = is_blacklist;
-                }
-                page.rebuild();
-                vec![PageEffect::Realize]
-            },
-        )]
-    }
-
     /// The limit the reader typed or turned: a number in the bounds goes to the session; any
     /// other text stays as the draft of the box and asks nothing.
     pub(super) fn set_limit(&mut self, input: Edit) -> Vec<PageEffect> {
@@ -108,18 +95,11 @@ impl RulesPageState {
         }
     }
 
-    /// The small-window rule: the session first, then the row that shows it.
+    /// The small-window rule. Its switch and its limit set one value: they keep it together.
     pub(super) fn set_small_windows(&mut self, float: bool, limit: u32) -> Vec<PageEffect> {
         let change =
             PreferencesChange::SetRules(floating_rule_fields(&self.model.floating, (float, limit)));
-        vec![self.awaiting.ask(change, move |page, outcome| {
-            if outcome.is_ok() {
-                page.model.floating.float_small_windows = float;
-                page.model.floating.small_window_threshold = limit;
-            }
-            page.rebuild();
-            vec![PageEffect::Realize]
-        })]
+        self.set(self.small_windows_ids().0, change)
     }
 
     /// One rule row: its switch, its edit, remove and move buttons.
@@ -142,7 +122,7 @@ impl RulesPageState {
                 if let Edit::Toggle(on) = input
                     && let Some(ask) = self.state.ask_set_enabled(place, on)
                 {
-                    return self.ask_rule(ask, |_, _| Vec::new());
+                    return self.set(node.clone(), ask.change);
                 }
             }
             RuleAction::Edit => {
