@@ -42,7 +42,7 @@ pub use types::{
     ScreenPadding, SmartGapsMode, WidthLimits, WindowFrameMargins, WindowId, WindowMinimumSize,
     WindowTile,
 };
-pub use weights::{DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT, scan_weights, weight_slot_count};
+pub use weights::{DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT, weight_slot_count, weights_are_usable};
 
 /// Maximum layout changes kept until a custom layout evaluation drains them.
 pub const MAX_QUEUED_LAYOUT_CHANGES: usize = 64;
