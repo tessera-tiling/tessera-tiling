@@ -116,6 +116,8 @@ pub(crate) struct Semantics {
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
+    /// What a reader hears after the name: the unit, the notes and why the control is off.
+    pub(crate) description: Option<String>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
@@ -131,6 +133,7 @@ impl Semantics {
                 .clone()
                 .or_else(|| node.text.clone())
                 .unwrap_or_default(),
+            description: node.description.clone(),
             live: node.live,
         }
     }
