@@ -71,7 +71,7 @@ esac || {
 }
 
 # `-c safe.directory`: the container runs as root while the checkout may belong to another uid.
-if [ ! -e "$root/.git" ]; then
+if ! git -C "$root" rev-parse --verify -q HEAD >/dev/null; then
     SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(stat -c %Y "$root/Cargo.toml")}
 fi
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -c safe.directory="$root" -C "$root" log -1 --format=%ct)}

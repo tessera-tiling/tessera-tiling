@@ -4,11 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 dest=${1:?new output directory required}
 mkdir "$dest"
-if [[ -e .git ]]; then
+if [[ -e .git ]] && git rev-parse --verify -q HEAD >/dev/null; then
     git archive HEAD -- . ':(exclude)crates/tessera-pro' | tar xf - -C "$dest"
 else
     # Batch submissions are source snapshots without repository metadata.
-    tar --exclude='./crates/tessera-pro' --exclude='./target' --exclude='./.vmsnap' -cf - . | tar xf - -C "$dest"
+    tar --exclude='./crates/tessera-pro' --exclude='./.git' --exclude='./wiki' --exclude='./target' --exclude='./.vmsnap' -cf - . | tar xf - -C "$dest"
 fi
 test ! -e "$dest/crates/tessera-pro"
 python3 - "$dest" <<'PY'
