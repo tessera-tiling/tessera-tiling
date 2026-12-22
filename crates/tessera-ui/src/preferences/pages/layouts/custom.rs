@@ -183,7 +183,8 @@ pub(super) fn custom(
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
+            // `.codeline { gap: 8px }`: the command keeps the room for its one line.
+            gap: Some(Spacing::Tight),
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,
