@@ -1826,6 +1826,7 @@ error-sync-folder-invalid = a pasta de sincronização deve ser uma pasta existe
 error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar dentro da pasta de configuração ou de estado do Tessera
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
+error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…
