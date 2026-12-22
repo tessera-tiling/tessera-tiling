@@ -366,7 +366,7 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
     let hud_effects = apply_command(&mut session, Command::DisplayLayoutHud)
         .unwrap()
         .effects;
-    assert_eq!(hud_effects, vec![Effect::Noop]);
+    assert_eq!(hud_effects, Vec::<Effect>::new());
 }
 
 #[test]

@@ -1381,7 +1381,7 @@
       "default": 500,
       "description": "Size threshold in pixels for float-small-windows; 0 reads as the default 500.",
       "maximum": 4096,
-      "minimum": 0,
+      "minimum": 1,
       "type": "integer"
     },
     "smart-gaps": {

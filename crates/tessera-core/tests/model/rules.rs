@@ -187,7 +187,7 @@ mod native_workspace_rules {
         let effects = apply_command(&mut state, Command::AddWindow(Box::new(unmatched)))
             .unwrap()
             .effects;
-        assert_eq!(effects, vec![Effect::Noop]);
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(30)).expect("window registered");
         assert_eq!(
             stored.observed.membership,
@@ -203,7 +203,7 @@ mod native_workspace_rules {
         let effects = apply_command(&mut state, Command::AddWindow(Box::new(matched)))
             .unwrap()
             .effects;
-        assert_eq!(effects, vec![Effect::Noop]);
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(31)).expect("window registered");
         assert_eq!(
             stored.observed.membership,

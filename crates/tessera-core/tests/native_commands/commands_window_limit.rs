@@ -94,7 +94,7 @@ fn window_max_count_while_tiling_disabled_emits_noop_but_keeps_the_value() {
     let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
         .unwrap()
         .effects;
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.policy.window_max_count, 1);
 }
 

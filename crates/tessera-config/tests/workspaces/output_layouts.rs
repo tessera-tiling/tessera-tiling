@@ -230,6 +230,7 @@ fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
         "the entry of every output names no output"
     );
 }
+
 #[test]
 fn the_custom_layout_of_an_output_round_trips_and_ends_with_a_built_in_one() {
     let dir = tempfile::tempdir().unwrap();

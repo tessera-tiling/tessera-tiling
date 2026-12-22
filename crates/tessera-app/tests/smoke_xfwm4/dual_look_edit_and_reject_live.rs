@@ -220,7 +220,10 @@ fn drive(style: &str, look: Rc<dyn GtkLook>, locale: &'static str) -> Outcome {
     }
     support::settle_until("the resize interval to show", || entry.is_mapped());
     scroll_into_view(&entry);
-    support::click_widget(&window, &entry);
+    // The centre of the narrow box of the GTK look is a step button: click the text.
+    let text = support::find_widget(&entry, &|widget| widget.is::<gtk4::Text>())
+        .expect("the resize interval has a text to type into");
+    support::click_widget(&window, &text);
     // The reader types the value and confirms it: the core judges it then.
     support::press_keys(&window, &["ctrl+a", "x", "Return"]);
     let rejection = Localizer::with_locale(locale).text("error-ui-window-resize-interval");

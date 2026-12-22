@@ -61,7 +61,7 @@ pub(super) fn target_effects(
             }
             Ok(effects)
         }
-        Target::Unchanged => Ok(vec![Effect::Noop]),
+        Target::Unchanged => Ok(Vec::new()),
     }
 }
 
@@ -70,7 +70,7 @@ pub(super) fn frame_effects(
     outputs: &[OutputId],
 ) -> Result<Vec<Effect>, CoreError> {
     if !state.policy.tiling_enabled {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let mut effects = Vec::new();
     for output in outputs {

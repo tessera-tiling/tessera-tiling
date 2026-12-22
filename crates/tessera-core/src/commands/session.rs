@@ -13,7 +13,7 @@ pub(super) fn select_scope(
         return Err(CoreError::UnknownOutput(output));
     }
     if scope == state.policy.scope {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
 
     let previous = state.tiled_outputs();
@@ -33,7 +33,7 @@ pub(super) fn select_arrangement(
     mode: ArrangementMode,
 ) -> Result<Vec<Effect>, CoreError> {
     if mode == state.policy.arrangement {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
 
     state.update_policy(|policy| policy.arrangement = mode);
@@ -64,7 +64,7 @@ pub(super) fn select_workspace(
         {
             return select_workspace(state, previous);
         }
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     if workspace != state.workspace {
         state.previous_workspace = Some(state.workspace);
@@ -78,10 +78,10 @@ pub(super) fn select_workspace(
 
 pub(super) fn select_previous_workspace(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
     let Some(previous) = state.previous_workspace else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     if previous == state.workspace {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     select_workspace(state, previous)
 }
@@ -115,7 +115,7 @@ pub(super) fn toggle_new_windows_to_main(state: &mut Session) -> Result<Vec<Effe
 
 /// The HUD request, when the user enabled that HUD.
 pub(super) fn hud_request(enabled: bool, effect: Effect) -> Vec<Effect> {
-    vec![if enabled { effect } else { Effect::Noop }]
+    enabled.then_some(effect).into_iter().collect()
 }
 
 /// Turns tiling on (`Some(true)`), off (`Some(false)`), or flips it (`None`).

@@ -341,7 +341,7 @@ fn workspace_throw_is_global_bounded_and_does_not_switch_workspace() {
     crate::model::commands_support::set_workspaces(&mut state, 2);
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     let effects =
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
@@ -397,7 +397,7 @@ fn swap_main_remembers_previous_main_not_previous_focus() {
         .expect("focus a known window");
     assert_eq!(
         apply_command(&mut state, Command::SwapMain).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(2)))).unwrap();
     apply_command(&mut state, Command::SwapMain).unwrap();

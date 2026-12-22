@@ -73,10 +73,14 @@ impl App {
         if let Some(stored) = self.store.config.every_output_entry()
             && stored.layout == shared.layout()
         {
-            let restored = Command::RestoreSlotOptions {
+            let restored = Command::RestoreSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: None,
-                options: seeded_options(shared.options, &stored),
+                entry: SlotLayout::new(
+                    stored.layout,
+                    stored.custom.clone(),
+                    seeded_options(shared.options, &stored),
+                ),
             };
             if let Err(error) = self.apply(restored) {
                 tracing::warn!(%error, "remembered main pane not restored");
@@ -194,35 +198,24 @@ impl App {
     /// it, and saves it: unlike a projection, the undo is a choice of the user.
     pub(crate) fn restore_arrangement(
         &mut self,
-        snapshot: tessera_control::ArrangementSnapshot,
-    ) -> Result<(), AppError> {
-        let mut custom = None;
-        for (slot, entry) in snapshot.entries {
-            if let Some(key) = entry.custom_key()
-                && self
-                    .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
-                    .is_ok()
-            {
-                custom = self.layouts.layout(key).cloned();
-            }
-            self.apply(Command::RestoreSlot {
-                workspace: slot.workspace,
-                output: slot.output,
-                entry,
-            })?;
-        }
-        match snapshot.tiling_enabled {
-            Some(true) => self.apply(Command::EnableTiling)?,
-            Some(false) => self.apply(Command::DisableTiling)?,
-            None => {}
-        }
+        snapshot: &tessera_control::ArrangementSnapshot,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        self.apply_control_commands(snapshot.commands(), None)?;
         self.persist_output_layouts();
         self.persist_workspace_layouts();
-        // An evaluation of the layout that was in force must not land on the restored one, and a
-        // restored custom layout is told that it owns the arrangement again.
-        match custom {
-            Some(layout) => self.layouts.activate(layout),
-            None => self.layouts.clear_pending(),
+        // A restored custom layout is told that it owns the arrangement again. A running
+        // evaluation of the layout it replaces is discarded when it ends.
+        if self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok()
+        {
+            for entry in snapshot.entries.values() {
+                if let Some(key) = entry.custom_key()
+                    && let Some(layout) = self.layouts.layout(key).cloned()
+                {
+                    self.layouts.activate(layout);
+                }
+            }
         }
         // A flush the backend fails leaves the rest queued for the next tick.
         let _ = self.retile_all(RelayoutCause::WorkspaceLayout);

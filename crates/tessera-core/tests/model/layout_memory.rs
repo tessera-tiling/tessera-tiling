@@ -123,7 +123,7 @@ fn turning_per_workspace_on_keeps_the_current_layout() {
         Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
     );
 
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.policy.layout_memory, LayoutMemory::PerWorkspace);
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     // The kept layout is what workspace 0 remembers from now on.
@@ -147,7 +147,7 @@ fn turning_per_workspace_off_promotes_the_current_layout_to_global() {
 
     let effects = run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
 
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     for workspace in [0, 2, 1] {

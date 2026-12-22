@@ -178,7 +178,7 @@ fn workspace_is_global_and_filters_every_output() {
     assert_no_write(
         &mut state,
         Command::SelectWorkspace(WorkspaceId::new(1)),
-        vec![Effect::Noop],
+        Vec::<Effect>::new(),
     );
 }
 
@@ -457,7 +457,7 @@ fn moving_a_window_retiles_both_outputs() {
             window: WindowId::new(2),
             output: B,
         },
-        vec![Effect::Noop],
+        Vec::<Effect>::new(),
     );
 }
 

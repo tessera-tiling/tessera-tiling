@@ -71,7 +71,7 @@ fn set_window_floating_is_idempotent() {
             window: W2,
             floating: false,
         },
-        vec![Effect::Noop],
+        Vec::<Effect>::new(),
     );
 
     let effects = apply_command(
@@ -83,7 +83,7 @@ fn set_window_floating_is_idempotent() {
     )
     .unwrap()
     .effects;
-    assert_ne!(effects, vec![Effect::Noop], "the flip retiles");
+    assert_ne!(effects, Vec::<Effect>::new(), "the flip retiles");
     assert!(state.window(W2).unwrap().is_floating());
 
     let again = apply_command(
@@ -95,7 +95,7 @@ fn set_window_floating_is_idempotent() {
     )
     .unwrap()
     .effects;
-    assert_eq!(again, vec![Effect::Noop]);
+    assert_eq!(again, Vec::<Effect>::new());
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn set_window_sticky_acts_on_a_window_that_is_not_focused_and_is_idempotent() {
         )
         .unwrap()
         .effects,
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 
@@ -213,7 +213,7 @@ fn move_window_to_workspace_to_its_own_workspace_is_a_noop() {
         )
         .unwrap()
         .effects,
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 

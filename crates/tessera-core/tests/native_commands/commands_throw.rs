@@ -91,7 +91,7 @@ fn throw_screen_to_the_same_output_is_a_noop() {
         )
         .unwrap()
         .effects,
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     assert_eq!(state, before);
 }
@@ -176,7 +176,7 @@ fn throw_workspace_relative_moves_do_not_wrap() {
     let mut state = state();
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     state
         .window_mut(WindowId::new(1))
@@ -186,7 +186,7 @@ fn throw_workspace_relative_moves_do_not_wrap() {
     state.workspace = WorkspaceId::new(2);
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 

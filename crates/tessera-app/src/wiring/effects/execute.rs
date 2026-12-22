@@ -234,15 +234,6 @@ impl App {
                 self.save_rule_for_window(window);
             }
             Effect::LeaveUntouched { .. } => {}
-            // Tiling off commits no plan, yet a command may still change the
-            // tiled set: record it so the next observation owes no relayout.
-            // With tiling on a Noop changed nothing, so recording would hide
-            // an inventory-only change.
-            Effect::Noop => {
-                if !self.state.policy.tiling_enabled {
-                    self.record_membership();
-                }
-            }
         }
 
         Ok(())

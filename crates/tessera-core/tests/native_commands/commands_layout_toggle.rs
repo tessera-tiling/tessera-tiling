@@ -53,7 +53,7 @@ fn toggle_back_without_a_previous_layout_is_a_noop() {
         tessera_core::commands::apply_command(&mut state, Command::ToggleLayout(LayoutId::Tall))
             .unwrap()
             .effects;
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state, before);
 }
 
@@ -64,7 +64,7 @@ fn cycling_does_not_record_a_previous_layout() {
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     let effects = apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
@@ -188,7 +188,7 @@ fn select_layout_of_the_current_layout_sets_it_without_toggling() {
         LayoutId::Wide,
         "set, not toggled back"
     );
-    assert_ne!(effects, vec![Effect::Noop]);
+    assert_ne!(effects, Vec::<Effect>::new());
     assert!(effects.contains(&Effect::ShowLayoutHud));
 }
 
@@ -197,7 +197,7 @@ fn select_layout_without_a_previous_layout_is_not_a_noop() {
     let mut state = state();
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert_eq!(state.effective(None).layout(), LayoutId::Tall);
-    assert_ne!(effects, vec![Effect::Noop]);
+    assert_ne!(effects, Vec::<Effect>::new());
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn select_layout_does_not_record_a_previous_layout() {
     assert!(state.previous_layouts.is_empty());
     // With nothing recorded, the shortcut for the current layout does nothing.
     let effects = apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
@@ -233,7 +233,7 @@ fn the_layout_hud_stays_silent_over_a_window_the_user_maximized() {
     assert!(!effects.contains(&Effect::ShowLayoutHud));
     assert_eq!(
         apply_command(&mut state, Command::DisplayLayoutHud).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 
@@ -248,7 +248,7 @@ fn the_layout_hud_stays_silent_over_a_fullscreen_window() {
     assert!(!effects.contains(&Effect::ShowLayoutHud));
     assert_eq!(
         apply_command(&mut state, Command::DisplayLayoutHud).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 
