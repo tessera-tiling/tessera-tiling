@@ -1052,7 +1052,6 @@ log-warning-decorations-restore-failed = could not restore the decorations of a 
 log-warning-decorations-restore-no-frame = no frame appeared on a window in time. The saved hints stay for a later restore
 log-warning-preferences-create-dir-failed = could not create the layouts folder
 log-warning-preferences-open-folder-failed = could not open the folder in the file manager
-log-warning-config-store-persist-layouts-failed = could not persist the remembered layouts
 log-warning-diagnostics-observation-failed = observation failed
 log-warning-effects-transient-tiling-failed = transient organization effect failed
 log-warning-events-shortcut-names-no-command = shortcut names no command

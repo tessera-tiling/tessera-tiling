@@ -1033,7 +1033,6 @@ log-warning-decorations-restore-failed = 无法恢复窗口的窗口装饰
 log-warning-decorations-restore-no-frame = 窗口的边框未及时出现。已保存的提示将留待以后恢复
 log-warning-preferences-create-dir-failed = 无法创建布局文件夹
 log-warning-preferences-open-folder-failed = 无法在文件管理器中打开该文件夹
-log-warning-config-store-persist-layouts-failed = 无法保存已记住的布局
 log-warning-diagnostics-observation-failed = 观测失败
 log-warning-effects-transient-tiling-failed = 临时窗口整理效果失败
 log-warning-events-shortcut-names-no-command = 快捷键未指定任何命令

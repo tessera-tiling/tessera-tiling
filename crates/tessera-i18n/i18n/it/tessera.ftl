@@ -1050,7 +1050,6 @@ log-warning-decorations-restore-failed = impossibile ripristinare le decorazioni
 log-warning-decorations-restore-no-frame = nessun frame è comparso su una finestra in tempo. I suggerimenti salvati restano per un ripristino successivo
 log-warning-preferences-create-dir-failed = impossibile creare la cartella dei layout
 log-warning-preferences-open-folder-failed = impossibile aprire la cartella nel gestore di file
-log-warning-config-store-persist-layouts-failed = impossibile salvare i layout memorizzati
 log-warning-diagnostics-observation-failed = osservazione non riuscita
 log-warning-effects-transient-tiling-failed = effetto transitorio dell'organizzazione non riuscito
 log-warning-events-shortcut-names-no-command = la scorciatoia non indica alcun comando

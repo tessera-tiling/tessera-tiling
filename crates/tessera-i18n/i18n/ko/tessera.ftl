@@ -1033,7 +1033,6 @@ log-warning-decorations-restore-failed = 창의 창 장식을 복원할 수 없�
 log-warning-decorations-restore-no-frame = 창의 프레임이 제때 나타나지 않았습니다. 저장된 힌트는 이후 복원을 위해 남습니다
 log-warning-preferences-create-dir-failed = 레이아웃 폴더를 만들 수 없습니다
 log-warning-preferences-open-folder-failed = 파일 관리자에서 폴더를 열 수 없습니다
-log-warning-config-store-persist-layouts-failed = 기억된 레이아웃을 저장할 수 없습니다
 log-warning-diagnostics-observation-failed = 관찰에 실패했습니다
 log-warning-effects-transient-tiling-failed = 일시적 창 정리 효과에 실패했습니다
 log-warning-events-shortcut-names-no-command = 단축키에 명령이 지정되어 있지 않습니다

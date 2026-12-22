@@ -1033,7 +1033,6 @@ log-warning-decorations-restore-failed = ウィンドウのウィンドウ装飾
 log-warning-decorations-restore-no-frame = ウィンドウのフレームが時間内に表示されませんでした。保存したヒントは後の復元のために残ります
 log-warning-preferences-create-dir-failed = レイアウトのフォルダーを作成できませんでした
 log-warning-preferences-open-folder-failed = ファイルマネージャーでフォルダーを開けませんでした
-log-warning-config-store-persist-layouts-failed = 記憶したレイアウトを保存できませんでした
 log-warning-diagnostics-observation-failed = 観測に失敗しました
 log-warning-effects-transient-tiling-failed = 一時的な整理処理の適用に失敗しました
 log-warning-events-shortcut-names-no-command = ショートカットにコマンドが指定されていません

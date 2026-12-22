@@ -1044,7 +1044,6 @@ log-warning-decorations-restore-failed = Fensterdekoration eines Fensters konnte
 log-warning-decorations-restore-no-frame = Kein Rahmen erschien rechtzeitig an einem Fenster. Die gespeicherten Hinweise bleiben für eine spätere Wiederherstellung
 log-warning-preferences-create-dir-failed = Ordner für Anordnungen konnte nicht erstellt werden
 log-warning-preferences-open-folder-failed = Ordner konnte nicht in der Dateiverwaltung geöffnet werden
-log-warning-config-store-persist-layouts-failed = gemerkte Anordnungen konnten nicht gespeichert werden
 log-warning-diagnostics-observation-failed = Beobachtung fehlgeschlagen
 log-warning-effects-transient-tiling-failed = vorübergehender Organisationseffekt fehlgeschlagen
 log-warning-events-shortcut-names-no-command = Tastenkürzel nennt keinen Befehl
