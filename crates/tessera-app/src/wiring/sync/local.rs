@@ -216,7 +216,11 @@ impl App {
             return;
         }
         let recorded = self.local_sync_files(&base).and_then(|local| {
+            let unsure = base.unsure.clone();
             base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
+            // Tessera itself removed this session.
+            base.unsure
+                .retain(|name| unsure.contains(name) || !name.starts_with(SESSIONS));
             link.save_base(&base)
         });
         if let Err(error) = recorded {

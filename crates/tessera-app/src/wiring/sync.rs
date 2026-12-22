@@ -487,6 +487,7 @@ impl App {
             link.machine.clone(),
             next_generation(base.seen.values().copied()),
         );
+        base.unsure.remove(&record.key);
         base.edits.insert(record.key, answer);
         link.save_base(&base)?;
         std::fs::remove_file(&file).map_err(file_error(&file))?;

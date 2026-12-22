@@ -34,7 +34,14 @@ impl App {
                 .collect(),
             edits: Some(base.edits.clone()),
             before_update: base.before_update.clone(),
-            open: link.conflicts().into_iter().map(|c| c.key).collect(),
+            open: link
+                .conflicts()
+                .into_iter()
+                .map(|conflict| conflict.key)
+                .chain(base.unsure.iter().cloned())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
             history: base.own.clone(),
         };
         let bytes = base

@@ -249,6 +249,18 @@ impl App {
         // The other machine has an open conflict on it, so the value here is one of the two that
         // the user has to choose from.
         for name in &manifest.open {
+            // Gone there, but maybe not by the user: an edit here keeps the text, and both ask.
+            if let Some(theirs) = remote.edits.get(name)
+                && is_synced_file(name)
+                && !remote.values.contains_key(name)
+                && local.values.contains_key(name)
+            {
+                let mine = local.edits.entry(name.clone()).or_default();
+                if !includes(mine, theirs) {
+                    mine.insert(link.machine.clone(), now);
+                }
+                continue;
+            }
             if remote.edits.contains_key(name) && local.values.get(name) != remote.values.get(name)
             {
                 local
@@ -316,6 +328,7 @@ impl App {
         }
         for key in &merged.settled {
             remove_file(&link.conflict_file(key))?;
+            base.unsure.remove(key);
         }
         if let Some(computer) = self.sync.computers.get_mut(&manifest.machine) {
             computer.imported_at = Some(unix_now());
