@@ -14,7 +14,7 @@ pub struct OutputState {
     pub tiling: bool,
     /// An evaluation for this output is in flight.
     pub job_in_flight: bool,
-    /// An evaluation that writes the layout state back is in flight, on any output.
+    /// An evaluation that writes the state of this output's layout back is in flight, on any output.
     pub stateful_job_in_flight: bool,
     /// The output has windows to lay out.
     pub has_windows: bool,
@@ -38,7 +38,7 @@ pub enum OutputAction {
 }
 
 /// Decides what happens to one output's placements. The order is fixed: no
-/// layout, tiling off, job on this output, changes behind a stateful job.
+/// layout, tiling off, job on this output, windows behind a stateful job.
 #[must_use]
 pub fn arbitrate_output(state: OutputState) -> OutputAction {
     if !state.layout_active {
@@ -52,8 +52,9 @@ pub fn arbitrate_output(state: OutputState) -> OutputAction {
     }
     // An output without windows leaves the changes for one that has them.
     let deliver = state.has_windows && state.has_changes;
-    // Two jobs writing the state back would each start from the same state.
-    if deliver && state.stateful_job_in_flight {
+    // The job in flight took the changes with it: before it writes the state back, this
+    // output would be placed by a layout that has not heard them, and stay so.
+    if state.has_windows && state.stateful_job_in_flight {
         return OutputAction::Defer;
     }
     OutputAction::Start { deliver }
