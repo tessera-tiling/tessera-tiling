@@ -365,6 +365,47 @@ fn a_client_that_never_reads_its_answer_blocks_nobody() {
     );
 }
 
+/// A client that takes a little now and then does not buy more time either: at the limit the port
+/// gives up the answer, and with it the thread and its place.
+#[test]
+fn a_client_that_reads_its_answer_slowly_is_given_up_at_the_time_limit() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::start_in(dir.path(), waker);
+    let (_, secrets) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(secrets.token.as_deref());
+    let mut slow = client(dir.path(), &format!("{line}\n"));
+    let job = port
+        .receiver
+        .as_ref()
+        .expect("the port listens")
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the request reaches the session");
+    let more_than_a_socket_holds = "x".repeat(16 * 1024 * 1024);
+    job.reply
+        .send(Response::Json(serde_json::json!({
+            "ok": true,
+            "profiles": more_than_a_socket_holds,
+        })))
+        .expect("the connection waits");
+    let asked = std::time::Instant::now();
+
+    let mut part = [0; 4096];
+    while asked.elapsed() < super::CONTROL_TIMEOUT + std::time::Duration::from_secs(1) {
+        let _ = slow.read(&mut part).expect("a part of the answer");
+        // The pace of the client is what is tested; no result waits for it.
+        std::thread::park_timeout(std::time::Duration::from_millis(20));
+    }
+    let mut rest = Vec::new();
+    slow.read_to_end(&mut rest).expect("the port closed");
+
+    assert!(
+        !rest.ends_with(b"\n"),
+        "the port still wrote after its time limit"
+    );
+}
+
 /// A client that never reads keeps its place until its time is over, so such clients cannot pile
 /// up beyond the commands the port answers at once.
 #[test]

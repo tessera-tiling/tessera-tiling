@@ -315,7 +315,7 @@ fn answer(stream: &ControlStream, reply: &ControlReply, proof: Option<&str>) {
     if let Some(proof) = proof {
         answer[PROOF] = proof.into();
     }
-    // One write: the parts of a large answer, each sent alone, can outlast its time.
+    // Built first: the many pieces of a large answer, each sent alone, can outlast its time.
     let _ = Bounded::new(stream).write_all(format!("{answer}\n").as_bytes());
 }
 
@@ -380,7 +380,8 @@ impl Read for Bounded<'_> {
 impl Write for Bounded<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let _ = self.stream.set_write_timeout(self.left()?);
-        self.stream.write(bytes)
+        // A small part: a Unix socket starts its timeout again inside one call, whenever it has room.
+        self.stream.write(&bytes[..bytes.len().min(8 * 1024)])
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
