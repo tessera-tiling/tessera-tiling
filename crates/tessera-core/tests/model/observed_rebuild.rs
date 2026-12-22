@@ -141,6 +141,29 @@ fn rebuild_replaces_all_observed_and_keeps_order() {
 }
 
 #[test]
+fn rebuild_keeps_the_automatic_float_with_the_slot_that_was_refused() {
+    let mut session = Session::default();
+    let window = || sample_window(1, 1, WindowMembership::One(WorkspaceId::new(0)));
+    let output = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let rebuild =
+        || ObservedChange::Rebuild(base_snapshot(vec![output.clone()], vec![window()], 0));
+    session.observe(rebuild());
+    let refused = tessera_core::overflow::LearnedMinimum {
+        width: 500,
+        height: 800,
+    };
+    let model = &mut session.window_mut(WindowId::new(1)).unwrap().model;
+    model.floating_by_overflow = true;
+    model.overflow_refused = refused;
+
+    session.observe(rebuild());
+
+    let model = &session.window(WindowId::new(1)).unwrap().model;
+    assert!(model.floating_by_overflow);
+    assert_eq!(model.overflow_refused, refused);
+}
+
+#[test]
 fn rebuild_increments_observed_seq() {
     let mut session = Session::default();
     assert_eq!(session.observed_seq, ObsSeq::ZERO);

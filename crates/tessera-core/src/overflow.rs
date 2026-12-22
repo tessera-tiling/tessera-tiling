@@ -13,6 +13,7 @@ use crate::geometry::Rect;
 use crate::layout::{LayoutError, WindowId};
 use crate::model::{OutputId, Session};
 use crate::observed::Window;
+use crate::window_limit::windows_to_minimize_for_output;
 
 /// Minimum size learned from the window manager for a single window.
 ///
@@ -141,63 +142,71 @@ pub fn floors_fit(state: &Session, output: OutputId) -> bool {
     )
 }
 
-/// Readmits overflow-floated windows in area order when their floors fit.
+/// Returns to the tiling of `output` the windows that wait for space there, and names them.
 ///
-/// Each candidate is tried independently: a rejected candidate remains
-/// floating, while an accepted one frees only the room its own floor needs.
-pub fn reclaim_overflow_windows(state: &mut Session, output: OutputId) -> Vec<WindowId> {
-    reclaim_overflow_windows_for_policy(state, output, OverflowPolicy::ShrinkNeighbors)
+/// Every layout pass of `output` calls it first: the decision reads the state, never the
+/// event that led to the pass. The windows of `output` come first in tiling order, then,
+/// under [`OverflowPolicy::MoveToOutput`], those that wait on the other outputs in scope.
+/// Each one is tried alone, so a window that still does not fit stops no other. A window
+/// the user or a rule floats never returns.
+pub fn readmit(state: &mut Session, output: OutputId, policy: OverflowPolicy) -> Vec<WindowId> {
+    let mut candidates = state.area_members(state.workspace, output);
+    if policy == OverflowPolicy::MoveToOutput {
+        let others = state.tiled_outputs().into_iter().filter(|o| *o != output);
+        candidates.extend(others.flat_map(|other| state.area_members(state.workspace, other)));
+    }
+    candidates.retain(|window| {
+        let Some(readmitted) = readmitted(state, output, policy, *window) else {
+            return false;
+        };
+        *state = readmitted;
+        true
+    });
+    candidates
 }
 
-/// Readmits overflow-floated windows in area order under `policy`.
-///
-/// Under [`OverflowPolicy::Float`], neighbours are not shrunk to make room, so
-/// the candidate's natural slot without its own floor must also fit its floor.
-pub fn reclaim_overflow_windows_for_policy(
-    state: &mut Session,
+/// The state with `window` tiled on `output`, when it waits for space and finds it there.
+fn readmitted(
+    state: &Session,
     output: OutputId,
     policy: OverflowPolicy,
-) -> Vec<WindowId> {
-    let candidates = state.area_members(state.workspace, output);
-    let mut reclaimed = Vec::new();
-
-    for window in candidates {
-        let Some(snapshot) = state.window(window) else {
-            continue;
-        };
-        if !snapshot.model.floating_by_overflow
-            || snapshot.model.floating_by_user.is_some()
-            || snapshot.model.floating_by_rule
-        {
-            continue;
-        }
-
-        state
-            .window_mut(window)
-            .expect("candidate came from the session")
-            .model
-            .floating_by_overflow = false;
-        let fits_policy =
-            policy != OverflowPolicy::Float || natural_slot_fits_floor(state, output, window);
-        if state
-            .window(window)
-            .is_some_and(|snapshot| state.window_placement(snapshot).is_tiled())
-            && floors_fit(state, output)
-            && fits_policy
-        {
-            reclaimed.push(window);
-        } else {
-            state
-                .window_mut(window)
-                .expect("candidate came from the session")
-                .model
-                .floating_by_overflow = true;
-        }
+    window: WindowId,
+) -> Option<Session> {
+    let snapshot = state.window(window)?;
+    let model = &snapshot.model;
+    if !model.floating_by_overflow || model.floating_by_user.is_some() || model.floating_by_rule {
+        return None;
     }
+    let refused = model.overflow_refused;
+    let mut probe = state.clone();
+    if snapshot.output() != output {
+        probe.move_window_to_output(window, output).ok()?;
+    }
+    let model = &mut probe.window_mut(window)?.model;
+    model.floating_by_overflow = false;
+    model.overflow_refused = LearnedMinimum::default();
 
-    reclaimed
+    let slot = slot_size(&probe, output, window)?;
+    // The window manager already refused this much space, so asking again would loop.
+    let larger = slot.width > refused.width || slot.height > refused.height;
+    let fits = larger
+        && windows_to_minimize_for_output(&probe, output).is_empty()
+        && (policy != OverflowPolicy::Float || natural_slot_fits_floor(&probe, output, window));
+    fits.then_some(probe)
 }
 
+/// The size of the slot the layout of `output` gives `window`, if it gives one.
+#[must_use]
+pub fn slot_size(state: &Session, output: OutputId, window: WindowId) -> Option<LearnedMinimum> {
+    let placements = state.placements_for_output(output).ok()?;
+    let placement = placements.iter().find(|p| p.window == window)?;
+    Some(LearnedMinimum {
+        width: placement.frame.width(),
+        height: placement.frame.height(),
+    })
+}
+
+/// Whether `window` fits the slot it gets when no neighbour shrinks for it.
 fn natural_slot_fits_floor(state: &Session, output: OutputId, window: WindowId) -> bool {
     let floor = state.minimum_floor(window);
     if floor.is_unknown() {
@@ -208,14 +217,8 @@ fn natural_slot_fits_floor(state: &Session, output: OutputId, window: WindowId) 
         target.model.learned_minimum = None;
         target.model.declared_minimum = None;
     }
-    let Ok(placements) = probe.placements_for_output(output) else {
-        return false;
-    };
-    placements.into_iter().any(|placement| {
-        placement.window == window
-            && placement.frame.width() >= floor.width
-            && placement.frame.height() >= floor.height
-    })
+    slot_size(&probe, output, window)
+        .is_some_and(|slot| slot.width >= floor.width && slot.height >= floor.height)
 }
 
 /// Which windows wait for the retile a refusal scheduled, and which ones the
@@ -236,7 +239,6 @@ pub struct OverflowDrain {
     pending: HashSet<WindowId>,
     handled: HashSet<WindowId>,
     floated: HashSet<WindowId>,
-    reclaim_armed: bool,
     /// The frame order and budget generation each refused window was last seen with.
     budgets: HashMap<WindowId, (Rect, u64)>,
     retiles: u64,
@@ -314,7 +316,7 @@ impl OverflowDrain {
     }
 
     /// Retires pending retiles of overflow-floated windows that returned to tiling.
-    pub fn sync_reclaimed(&mut self, state: &Session) {
+    pub fn sync_readmitted(&mut self, state: &Session) {
         self.floated.retain(|window| {
             let still_floating = state
                 .window(*window)
@@ -324,22 +326,6 @@ impl OverflowDrain {
             }
             still_floating
         });
-    }
-
-    /// Arms overflow readmission for the next space-freeing topology retile.
-    pub fn arm_reclaim(&mut self) {
-        self.reclaim_armed = true;
-    }
-
-    /// Clears the armed readmission flag after a retile pass.
-    pub fn disarm_reclaim(&mut self) {
-        self.reclaim_armed = false;
-    }
-
-    /// Whether a space-freeing topology change armed readmission.
-    #[must_use]
-    pub const fn is_reclaim_armed(&self) -> bool {
-        self.reclaim_armed
     }
 }
 

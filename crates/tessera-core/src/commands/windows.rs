@@ -94,7 +94,6 @@ pub(super) fn remove_window(
         state.clear_active_window();
     }
     if removed.observed.membership.contains(state.workspace) && state.scope_contains(output) {
-        crate::overflow::reclaim_overflow_windows(state, output);
         frame_effects(state, &[output])
     } else {
         Ok(vec![Effect::Noop])
@@ -182,6 +181,7 @@ pub(super) fn set_window_floating(
                 .model;
             model.floating_by_user = Some(true);
             model.floating_by_overflow = false;
+            model.overflow_refused = Default::default();
         }
         return Ok(vec![Effect::Noop]);
     }
@@ -191,9 +191,7 @@ pub(super) fn set_window_floating(
         .model;
     model.floating_by_user = Some(floating);
     model.floating_by_overflow = false;
-    if floating {
-        crate::overflow::reclaim_overflow_windows(state, output);
-    }
+    model.overflow_refused = Default::default();
     frame_effects(state, &[output])
 }
 

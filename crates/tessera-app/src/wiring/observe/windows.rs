@@ -119,10 +119,10 @@ impl App {
                     .state
                     .window(state.id())
                     .and_then(|w| w.model.floating_by_user);
-                state.model.floating_by_overflow = self
-                    .state
-                    .window(state.id())
-                    .is_some_and(|w| w.model.floating_by_overflow);
+                if let Some(previous) = self.state.window(state.id()) {
+                    state.model.floating_by_overflow = previous.model.floating_by_overflow;
+                    state.model.overflow_refused = previous.model.overflow_refused;
+                }
                 if self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
@@ -212,14 +212,6 @@ impl App {
             self.state.set_declared_minimum(window, minimum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-                let shrank = match (before, after) {
-                    (Some(_), None) => true,
-                    (Some(b), Some(a)) => a.width < b.width || a.height < b.height,
-                    _ => false,
-                };
-                if shrank {
-                    self.overflow.arm_reclaim();
-                }
             }
         }
         for (window, maximum) in declared_maximums {
@@ -234,18 +226,6 @@ impl App {
             self.state.set_declared_maximum(window, maximum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-            }
-        }
-        if self.observed_once {
-            let freed_by_change = self.state.windows.values().any(|prev| {
-                self.state.window_placement(prev).is_tiled()
-                    && refreshed
-                        .iter()
-                        .find(|w| w.id() == prev.id())
-                        .is_none_or(|w| !self.state.window_placement(w).is_tiled())
-            });
-            if freed_by_change {
-                self.overflow.arm_reclaim();
             }
         }
         if !snapshot.windows.is_empty() && without_metadata == snapshot.windows.len() {

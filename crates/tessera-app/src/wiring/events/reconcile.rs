@@ -259,7 +259,6 @@ impl App {
                     // Settled before the dispatch loop.
                 }
                 BackendEvent::WindowDisappeared(window) => {
-                    self.overflow.arm_reclaim();
                     self.diagnostics
                         .retain_geometry_pending(|pending| pending != *window);
                 }
@@ -292,9 +291,6 @@ impl App {
         let tail = observation
             .and_then(|()| settle_failure.map_or(Ok(()), Err))
             .and_then(|()| self.tile_after_tick(relayout, observed, now));
-        if observed {
-            self.overflow.disarm_reclaim();
-        }
         match failure.or_else(|| tail.err()) {
             Some(error) => Err(error),
             None => Ok(true),

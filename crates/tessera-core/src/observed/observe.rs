@@ -137,6 +137,7 @@ impl Session {
                 win.model.floating_by_user =
                     prev.model.floating_by_user.or(win.model.floating_by_user);
                 win.model.floating_by_overflow = prev.model.floating_by_overflow;
+                win.model.overflow_refused = prev.model.overflow_refused;
                 win.model.deferred_rules = prev
                     .model
                     .deferred_rules

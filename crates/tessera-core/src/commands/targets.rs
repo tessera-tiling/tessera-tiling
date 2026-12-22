@@ -61,9 +61,6 @@ pub(super) fn target_effects(
 ) -> Result<Vec<Effect>, CoreError> {
     match target {
         Target::InScope(outputs) => {
-            for output in &outputs {
-                crate::overflow::reclaim_overflow_windows(state, *output);
-            }
             let mut effects = frame_effects(state, &outputs)?;
             if layout_hud && state.policy.layout_hud && !state.layout_hud_silenced() {
                 effects.push(Effect::ShowLayoutHud);

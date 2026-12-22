@@ -11,7 +11,10 @@
 //! by the caller, so a re-tile that fails again cannot recurse into the policy.
 
 use tessera_core::conciliation::{Order, Verdict};
-use tessera_core::overflow::{OverflowAction, OverflowPolicy, floors_fit, resolve_for_window};
+use tessera_core::geometry::Rect;
+use tessera_core::overflow::{
+    LearnedMinimum, OverflowAction, OverflowPolicy, floors_fit, resolve_for_window, slot_size,
+};
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
@@ -121,11 +124,9 @@ impl App {
                             .state
                             .windows
                             .values()
-                            .any(|w| w.output() == output && w.model.floating_by_overflow)
+                            .any(|w| w.model.floating_by_overflow)
                     {
-                        self.overflow.arm_reclaim();
                         self.push_retile(output, RelayoutCause::WindowTopology);
-                        self.overflow.disarm_reclaim();
                     }
                 }
                 return Ok(());
@@ -174,8 +175,35 @@ impl App {
             .state
             .learned_minimum(outcome.window)
             .map_or(0, |minimum| minimum.width);
-        self.apply_overflow_policy(outcome.window, required_width)
+        self.apply_overflow_policy(
+            outcome.window,
+            required_width,
+            self.refused_slot(outcome.window, outcome.requested),
+        )
     }
+
+    /// The space `window` must not be offered again after it refused the frame `requested`.
+    fn refused_slot(&self, window: WindowId, requested: Rect) -> LearnedMinimum {
+        if self.custom_layout().is_some() {
+            // The readmission judges by the native layout and a custom one gives other frames:
+            // what counts as larger later is the native slot of today.
+            return self
+                .state
+                .window(window)
+                .and_then(|snapshot| slot_size(&self.state, snapshot.output(), window))
+                .unwrap_or_default();
+        }
+        let floor = self.state.minimum_floor(window);
+        if requested.width() < floor.width || requested.height() < floor.height {
+            // The minimum explains the refusal, and the layout holds every minimum.
+            return LearnedMinimum::default();
+        }
+        LearnedMinimum {
+            width: requested.width(),
+            height: requested.height(),
+        }
+    }
+
     /// Applies the configured overflow policy to a window the layout cannot fit.
     ///
     /// The policy never allows an overlap: the window either keeps its space
@@ -183,20 +211,19 @@ impl App {
     ///
     /// The effects it queues are executed by the caller, so a retile that
     /// fails again cannot recurse into this method.
+    ///
+    /// `refused` is the slot the window manager refused, zero when the minimum sizes
+    /// exceed the area.
     fn apply_overflow_policy(
         &mut self,
         window: WindowId,
         required_width: u32,
+        refused: LearnedMinimum,
     ) -> Result<(), EffectFailure> {
         // The window is now the overflow handling's business: a layout that
         // fails again for it is reported, never handled a second time.
         self.overflow.handle(window);
-        // A window past its size limits floats and is readmitted when its floor fits again
-        // (`reclaim_overflow_windows`); it is never minimized, which would hide it.
-        let policy = match self.overflow_policy() {
-            OverflowPolicy::Minimize => OverflowPolicy::Float,
-            other => other,
-        };
+        let policy = self.overflow_policy();
         let Some(snapshot) = self.state.window(window) else {
             return Ok(());
         };
@@ -214,12 +241,12 @@ impl App {
                 } else {
                     // The floors do not fit at all, so shrinking the
                     // neighbours is no longer an option.
-                    self.float_window(window);
+                    self.float_window(window, refused);
                     OverflowPolicy::Float
                 }
             }
             OverflowAction::Float => {
-                self.float_window(window);
+                self.float_window(window, refused);
                 OverflowPolicy::Float
             }
             OverflowAction::MoveToOutput(output) => {
@@ -246,9 +273,10 @@ impl App {
     }
 
     /// Takes `window` out of the tiling and leaves it floating due to overflow.
-    fn float_window(&mut self, window: WindowId) {
+    fn float_window(&mut self, window: WindowId, refused: LearnedMinimum) {
         if let Some(snapshot) = self.state.window_mut(window) {
             snapshot.model.floating_by_overflow = true;
+            snapshot.model.overflow_refused = refused;
         }
         self.overflow.note_floated(window);
         if let Some(output) = self.state.window(window).map(Window::output) {
@@ -319,14 +347,20 @@ impl App {
         self.overflow.retiles()
     }
 
-    /// The overflow policy the user configured.
+    /// The overflow policy in effect: the one the user configured, except that a window past
+    /// its size limits floats and is readmitted when it fits again (`overflow::readmit`); it
+    /// is never minimized, which would hide it.
     pub(in crate::wiring) fn overflow_policy(&self) -> OverflowPolicy {
-        self.store
+        match self
+            .store
             .config
             .preferences()
-            .map_or(OverflowPolicy::default(), |preferences| {
-                preferences.overflow_policy
-            })
+            .map(|preferences| preferences.overflow_policy)
+        {
+            Ok(OverflowPolicy::Minimize) => OverflowPolicy::Float,
+            Ok(policy) => policy,
+            Err(_) => OverflowPolicy::default(),
+        }
     }
 
     /// Announces the applied overflow policy in the HUD.
@@ -412,7 +446,7 @@ impl App {
             return Ok(());
         };
 
-        self.apply_overflow_policy(window, required_width)?;
+        self.apply_overflow_policy(window, required_width, LearnedMinimum::default())?;
         Ok(())
     }
 }

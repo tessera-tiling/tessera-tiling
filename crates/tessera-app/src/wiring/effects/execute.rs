@@ -94,11 +94,12 @@ impl App {
     fn execute_effect(&mut self, effect: Effect, now: Instant) -> Result<(), EffectFailure> {
         match effect {
             Effect::ApplyFrames { output, placements } => {
-                self.record_membership();
-                if placements.len() == 1
+                let scratchpad = placements.len() == 1
                     && self.state.scratchpad_window == Some(placements[0].window)
-                    && self.state.scratchpad_visible
-                {
+                    && self.state.scratchpad_visible;
+                let stale = !scratchpad && self.readmit_windows(output);
+                self.record_membership();
+                if scratchpad {
                     let placement = placements[0];
                     self.frames
                         .conciliator
@@ -106,7 +107,7 @@ impl App {
                     self.frames
                         .conciliator
                         .order_frame(placement.window, placement.frame);
-                } else if self.custom_layout().is_some() {
+                } else if stale || self.custom_layout().is_some() {
                     // A native placement list is stale while a JavaScript layout
                     // owns the arrangement: ask the layout for the geometry
                     // instead of overwriting its frames.
@@ -118,6 +119,7 @@ impl App {
                 }
             }
             Effect::Retile { output } => {
+                self.readmit_windows(output);
                 self.record_membership();
                 if let Some(placements) = self.output_placements(output)? {
                     self.plan_output_frames(output, placements)?;

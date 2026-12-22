@@ -346,6 +346,9 @@ pub struct WindowModel {
     pub floating_by_user: Option<bool>,
     pub floating_by_rule: bool,
     pub floating_by_overflow: bool,
+    /// The slot the window manager refused before the window floated for lack of space; zero
+    /// when the minimum sizes explain it, or while the window does not float for that.
+    pub overflow_refused: LearnedMinimum,
     pub deferred_rules: Option<Arc<WindowRuleSet>>,
     pub initial: Option<InitialFrame>,
     pub learned_minimum: Option<LearnedMinimum>,

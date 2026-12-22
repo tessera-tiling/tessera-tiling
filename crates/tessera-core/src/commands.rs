@@ -346,10 +346,7 @@ impl AsRef<str> for ForwardedCommand {
 /// On [`Err`] the state is unchanged.
 pub fn apply_command(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
     let mut candidate = state.clone();
-    let mut effects = reduce(&mut candidate, command.clone())?;
-    if command_may_free_space(&command) {
-        reclaim_effect_outputs(&mut candidate, &mut effects)?;
-    }
+    let effects = reduce(&mut candidate, command)?;
     *state = candidate;
     Ok(effects)
 }
@@ -438,45 +435,6 @@ pub fn apply_layout_preset(
     let effects = apply_preset(&mut candidate, preset)?;
     *state = candidate;
     Ok(effects)
-}
-
-fn command_may_free_space(command: &Command) -> bool {
-    if let Command::OnOutput { command, .. } = command {
-        return command_may_free_space(command);
-    }
-    matches!(
-        command,
-        Command::MoveWindowToOutput { .. }
-            | Command::MoveWindowToWorkspace { .. }
-            | Command::ThrowScreen(_)
-            | Command::ThrowWorkspace(_)
-            | Command::SetWorkspaceLayout { .. }
-            | Command::SetWorkspaceOutputLayout { .. }
-            | Command::SetMainPaneCount(_)
-            | Command::EqualizeSplits
-            | Command::FlipBspSplit
-            | Command::IncreaseWindowMaxCount
-            | Command::DecreaseWindowMaxCount
-            | Command::ToggleZoomFocused
-            | Command::AssignScratchpad
-    )
-}
-
-fn reclaim_effect_outputs(state: &mut Session, effects: &mut [Effect]) -> Result<(), CoreError> {
-    for effect in effects.iter_mut() {
-        match effect {
-            Effect::ApplyFrames { output, placements } => {
-                if !crate::overflow::reclaim_overflow_windows(state, *output).is_empty() {
-                    *placements = state.placements_for_output(*output)?;
-                }
-            }
-            Effect::Retile { output } => {
-                crate::overflow::reclaim_overflow_windows(state, *output);
-            }
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
 fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
