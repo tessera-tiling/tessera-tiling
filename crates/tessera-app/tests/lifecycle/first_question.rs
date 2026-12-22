@@ -91,3 +91,148 @@ fn first_question_at_login_ignores_a_closed_question() {
         .unwrap();
     assert!(!fx.session.take_welcome_at_login());
 }
+
+use tessera_backend::{BackendEvent as Event, SessionInvalidation as Reason, ShortcutAction};
+use tessera_core::SessionEpoch;
+use tessera_ui::preferences::PreferencesChange as Change;
+use tessera_ui::tray::TrayAction;
+
+fn tick(fx: &mut Fixture, event: Event) {
+    fx.shared.events.lock().unwrap().push(event);
+    fx.session.handle(Input::Tick).result.unwrap();
+}
+
+#[test]
+fn first_question_tray_and_shortcut_do_not_override_the_gate() {
+    let mut fx = waiting();
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.session
+        .handle(Input::Tray(TrayAction::Reevaluate))
+        .result
+        .unwrap();
+    still(&fx);
+    tick(
+        &mut fx,
+        Event::ShortcutTriggered(ShortcutAction::CycleLayoutForward),
+    );
+    still(&fx);
+    tick(&mut fx, Event::OutputsChanged);
+    still(&fx);
+}
+
+#[test]
+fn first_question_permission_and_integration_reconnect_preserve_the_hold() {
+    for reason in [Reason::PermissionGranted, Reason::IntegrationLost] {
+        let mut fx = waiting();
+        fx.session.handle(Input::Start).result.unwrap();
+        let epoch = SessionEpoch::initial();
+        tick(&mut fx, Event::SessionInvalidated { epoch, reason });
+        still(&fx);
+        tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
+        still(&fx);
+    }
+}
+
+#[test]
+fn first_question_disable_during_outage_is_saved_and_stays_off() {
+    let mut fx = waiting();
+    fx.session.handle(Input::Start).result.unwrap();
+    let epoch = SessionEpoch::initial();
+    tick(
+        &mut fx,
+        Event::SessionInvalidated {
+            epoch,
+            reason: Reason::IntegrationLost,
+        },
+    );
+    assert!(!fx.session.welcome().unwrap().can_arrange);
+    fx.session
+        .handle(Input::Command(Command::DisableTiling))
+        .result
+        .unwrap();
+    assert!(!fx.config.with_file_name("welcome-pending").exists());
+    assert!(!fx.session.config().tiling_enabled);
+    tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
+    assert!(!fx.shared.take().iter().any(|s| s.starts_with("geometry:")));
+}
+
+#[test]
+fn first_question_only_switch_edits_decide() {
+    for enabled in [true, false] {
+        let mut fx = waiting();
+        fx.session
+            .handle(Input::Preferences(Change::SetMouseFollowsFocus(true)))
+            .result
+            .unwrap();
+        still(&fx);
+        fx.session
+            .handle(Input::Preferences(Change::SetTilingEnabled(enabled)))
+            .result
+            .unwrap();
+        assert!(fx.session.welcome().is_none());
+        assert_eq!(fx.session.config().tiling_enabled, enabled);
+    }
+}
+
+#[test]
+fn first_question_tray_switch_accepts_and_saves() {
+    let mut fx = waiting();
+    fx.session
+        .handle(Input::Tray(TrayAction::ToggleTiling))
+        .result
+        .unwrap();
+    assert!(fx.session.state().policy.tiling_enabled);
+    assert!(!fx.config.with_file_name("welcome-pending").exists());
+}
+
+#[test]
+fn first_question_at_login_waits_for_reconnection() {
+    let mut fx = waiting();
+    let epoch = SessionEpoch::initial();
+    tick(
+        &mut fx,
+        Event::SessionInvalidated {
+            epoch,
+            reason: Reason::IntegrationLost,
+        },
+    );
+    fx.session.wait_for_welcome_at_login();
+    assert!(!fx.session.take_welcome_at_login());
+    tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
+    assert!(fx.session.take_welcome_at_login());
+    still(&fx);
+}
+
+#[test]
+fn first_question_window_appearing_with_sticky_rule_is_not_moved() {
+    let mut fx = waiting();
+    std::fs::write(
+        &fx.config,
+        "tiling-enabled: true\nfloating:\n  - id: Gimp\n    sticky: true\n",
+    )
+    .unwrap();
+    fx.session.handle(Input::Reload).result.unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut new = snapshot();
+    let added = window(71, SCREEN_A, rect(35, 50, 600, 400));
+    let id = added.window;
+    new.windows.push(added);
+    *fx.shared.inventory.lock().unwrap() = Some(new);
+    fx.shared.metadata.lock().unwrap().insert(
+        id,
+        tessera_backend::facets::WindowMetadata {
+            class: "Gimp".into(),
+            instance: "gimp".into(),
+            ..Default::default()
+        },
+    );
+    tick(&mut fx, Event::WindowAppeared(id));
+    let log = fx.shared.take();
+    assert!(
+        !log.iter().any(|e| e.starts_with("geometry:")
+            || e.contains("sticky")
+            || e.starts_with("move_workspace:")),
+        "{log:?}"
+    );
+    still(&fx);
+}
