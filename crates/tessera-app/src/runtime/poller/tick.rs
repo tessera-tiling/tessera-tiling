@@ -29,7 +29,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    open_page, poll_outcome, stop_after_backend_failure, stop_controller,
+    poll_outcome, show_page, stop_after_backend_failure, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -145,7 +145,7 @@ impl TickState {
         self.control.run_jobs(&self.session, &self.pending_mcp);
         self.control.run_preferences(&self.prefs_service);
         // A preferences window already open in its own process is raised instead of opened again.
-        if self.control.take_open_preferences() && !self.control.activate_preferences() {
+        if self.control.take_open_preferences() && !self.control.activate_preferences(None) {
             self.application
                 .actions()
                 .activate_action(PREFERENCES_ACTION);
@@ -264,7 +264,9 @@ impl TickState {
                         announcement,
                     );
                 }
-                Ok(Reply::OpenPage(section)) => open_page(&self.application, section),
+                Ok(Reply::OpenPage(section)) => {
+                    show_page(&self.control, &self.application, section);
+                }
                 Ok(Reply::OpenPermissions) => {
                     // A provider without a permissions page opens Preferences.
                     let action = if self

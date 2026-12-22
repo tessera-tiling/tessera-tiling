@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tessera_ui::integration::IntegrationProvider;
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{
     Link, PreferencesService, Reply, Wants, decode_server, integration_reply,
     is_integration_request,
@@ -130,9 +131,9 @@ impl PreferencesHub {
         self.push(&service.update_line());
     }
 
-    /// Asks every subscribed window to come forward.
-    pub(crate) fn activate(&self) {
-        self.push(&PreferencesService::activate_line());
+    /// Asks every subscribed window to come forward, on `page` when it names one.
+    pub(crate) fn activate(&self, page: Option<SectionId>) {
+        self.push(&PreferencesService::activate_line(page));
     }
 
     /// Whether a window is connected and subscribed.
@@ -443,7 +444,10 @@ mod tests {
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
-            assert_eq!(heard, vec![Push::Model, Push::Activate]);
+            assert_eq!(
+                heard,
+                vec![Push::Model, Push::Activate(Some(SectionId::Shortcuts))]
+            );
             assert_eq!(session.model().main_pane_count, 7);
         });
         while !controller.hub.has_window() {
@@ -452,7 +456,7 @@ mod tests {
         }
         controller.model.borrow_mut().main_pane_count = 7;
         controller.hub.publish(&controller.service);
-        controller.hub.activate();
+        controller.hub.activate(Some(SectionId::Shortcuts));
         serve(&controller, window);
     }
 

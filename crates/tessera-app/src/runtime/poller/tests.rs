@@ -174,3 +174,59 @@ fn confirm_reset_layouts_with_the_prompt_action_does_not_open_about() {
         [tessera_ui::RESET_LAYOUTS_ACTION]
     );
 }
+
+/// The window runs in a process of its own: while it is connected it hears the page of the tray
+/// entry, and the daemon starts nothing; once none is connected, the provider opens the page.
+#[cfg(unix)]
+#[test]
+fn a_tray_page_reaches_the_window_that_is_open() {
+    use crate::platform::control::connect_preferences_session;
+    use tessera_ui::preferences::remote::Push;
+
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let service = PreferencesService::new(
+        Rc::new(|| tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"))),
+        Rc::new(|_| Ok(())),
+    );
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let page_action = preferences_page_action(SectionId::Shortcuts);
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![Box::leak(page_action.clone().into_boxed_str())],
+    ));
+
+    show_page(&port, &application, SectionId::Shortcuts);
+    assert_eq!(ran.take(), [page_action]);
+
+    let runtime = dir.path().to_path_buf();
+    let (subscribed, ready) = std::sync::mpsc::channel();
+    let window = std::thread::spawn(move || {
+        let mut session = connect_preferences_session(&runtime).expect("connects");
+        session.subscribe().expect("subscribes");
+        subscribed.send(()).expect("the test listens");
+        for _ in 0..500 {
+            let heard = session.poll().expect("the link holds");
+            if !heard.is_empty() {
+                return heard;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        Vec::new()
+    });
+    while ready.try_recv().is_err() {
+        assert!(
+            !window.is_finished(),
+            "the window ended before it subscribed"
+        );
+        port.run_preferences(&service);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    show_page(&port, &application, SectionId::Shortcuts);
+    assert_eq!(
+        window.join().expect("the window thread"),
+        [Push::Activate(Some(SectionId::Shortcuts))]
+    );
+    assert!(ran.take().is_empty(), "the daemon opens nothing itself");
+}

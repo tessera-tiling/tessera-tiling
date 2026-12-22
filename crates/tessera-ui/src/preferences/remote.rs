@@ -18,6 +18,7 @@ use crate::integration::{
     Confirmed, IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
     IntegrationOutcome, IntegrationProvider, IntegrationStatus,
 };
+use crate::preferences::navigation::SectionId;
 use crate::preferences::wire::{self, WireError};
 use crate::preferences::{
     ChangeFailure, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange,
@@ -56,8 +57,9 @@ pub enum ServerMessage {
         result: Result<(), ChangeFailure>,
         model: PreferencesModel,
     },
-    /// The controller asks the window to come forward (a second open of Preferences).
-    Activate,
+    /// The controller asks the window to come forward (a second open of Preferences), on the
+    /// page named, if one is.
+    Activate(Option<SectionId>),
     /// The open windows.
     Windows(OpenWindows),
     /// Whether the pick started.
@@ -229,9 +231,9 @@ impl PreferencesService {
         wire::encode(&ServerMessage::Model((self.snapshot)()))
     }
 
-    /// The line pushed to ask the window to come forward.
-    pub fn activate_line() -> String {
-        wire::encode(&ServerMessage::Activate)
+    /// The line pushed to ask the window to come forward, on `page` when it names one.
+    pub fn activate_line(page: Option<SectionId>) -> String {
+        wire::encode(&ServerMessage::Activate(page))
     }
 }
 
@@ -279,8 +281,8 @@ pub fn decode_server(line: &str) -> Result<ServerMessage, WireError> {
 pub enum Push {
     /// The model was replaced.
     Model,
-    /// The controller asks the window to come forward.
-    Activate,
+    /// The controller asks the window to come forward, on the page named, if one is.
+    Activate(Option<SectionId>),
     /// A pick by click ended.
     Picked(ClickPickOutcome),
 }
@@ -428,7 +430,7 @@ impl<L: Link> RemoteSession<L> {
                 self.replace_model(model);
                 Ok(Push::Model)
             }
-            ServerMessage::Activate => Ok(Push::Activate),
+            ServerMessage::Activate(page) => Ok(Push::Activate(page)),
             ServerMessage::Picked(outcome) => Ok(Push::Picked(outcome)),
             _ => Err(RemoteError::Unexpected),
         }

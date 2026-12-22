@@ -98,6 +98,8 @@ pub(crate) fn miniature_json(miniature: &Miniature, drawn: &DrawnValues) -> Valu
         "tiled": pieces(&miniature.tiled),
         "floating": pieces(&miniature.floating),
         "badge": badge.as_ref().map(badge_json),
+        // Height over width of a picture narrower than its area, `null` for one that fills it.
+        "pictureAspect": miniature.picture_aspect,
     })
 }
 

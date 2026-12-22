@@ -30,6 +30,7 @@ use transport::{bind_and_spawn, send_wire_command};
 use wire::WireCommand;
 
 use super::preferences_session::{PreferencesHub, SocketLink, preferences_channel};
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -241,12 +242,13 @@ impl ControlPort {
         }
     }
 
-    /// Asks a connected preferences window to come forward; `false` when none is connected.
-    pub(crate) fn activate_preferences(&self) -> bool {
+    /// Asks a connected preferences window to come forward, on `page` when it names one; `false`
+    /// when none is connected.
+    pub(crate) fn activate_preferences(&self, page: Option<SectionId>) -> bool {
         self.hub.as_ref().is_some_and(|hub| {
             let connected = hub.has_window();
             if connected {
-                hub.activate();
+                hub.activate(page);
             }
             connected
         })
