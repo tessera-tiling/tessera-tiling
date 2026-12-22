@@ -151,30 +151,6 @@ pub fn rerun_with_env(
     child.status().expect("the child run starts")
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{tool_listed, unrun_line};
-
-    #[test]
-    fn a_profile_matches_whole_and_a_prefix_does_not() {
-        assert!(
-            unrun_line("x", &["x11"], None)
-                .unwrap()
-                .contains("TESSERA_TEST_ENV unset")
-        );
-        assert_eq!(unrun_line("x", &["x11"], Some("x11:12")), None);
-        assert!(unrun_line("x", &["x11"], Some("x11-extra:12")).is_some());
-    }
-
-    #[test]
-    fn tool_list_accepts_exact_names_or_all() {
-        assert!(tool_listed(Some("python, all"), "zsh"));
-        assert!(tool_listed(Some("python, zsh"), "zsh"));
-        assert!(!tool_listed(Some("python3"), "python"));
-        assert!(!tool_listed(None, "python"));
-    }
-}
-
 /// Start the exact Nextest case on its own bus before it opens any connections.
 /// Re-entering avoids changing the environment of a multithreaded Rust process.
 /// The supervisor owns the daemon and stops it even when the case panics.
@@ -207,5 +183,29 @@ pub fn private_session_bus(test: &str) {
         }
         Ok(status) => process::exit(status.code().unwrap_or(1)),
         Err(error) => unrun(test, "dbus-run-session", &error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{tool_listed, unrun_line};
+
+    #[test]
+    fn a_profile_matches_whole_and_a_prefix_does_not() {
+        assert!(
+            unrun_line("x", &["x11"], None)
+                .unwrap()
+                .contains("TESSERA_TEST_ENV unset")
+        );
+        assert_eq!(unrun_line("x", &["x11"], Some("x11:12")), None);
+        assert!(unrun_line("x", &["x11"], Some("x11-extra:12")).is_some());
+    }
+
+    #[test]
+    fn tool_list_accepts_exact_names_or_all() {
+        assert!(tool_listed(Some("python, all"), "zsh"));
+        assert!(tool_listed(Some("python, zsh"), "zsh"));
+        assert!(!tool_listed(Some("python3"), "python"));
+        assert!(!tool_listed(None, "python"));
     }
 }
