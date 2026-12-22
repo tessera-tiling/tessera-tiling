@@ -169,11 +169,14 @@ impl AppError {
         error: impl std::borrow::Borrow<tessera_backend::BackendError>,
     ) -> Self {
         let error = error.borrow();
-        if matches!(
-            error,
-            tessera_backend::BackendError::PermissionRequired { .. }
-        ) {
-            return Self::new(Self::operation_diagnostic_message_id(error.code()));
+        if let tessera_backend::BackendError::PermissionRequired { operation } = error {
+            return Self {
+                context: ErrorContext::Unsupported(
+                    *operation,
+                    tessera_backend::UnsupportedReason::PermissionRequired,
+                ),
+                ..Self::new(Self::operation_diagnostic_message_id(error.code()))
+            };
         }
         Self::backend_operation_with_detail(error, error_chain(error))
     }

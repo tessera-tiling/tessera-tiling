@@ -433,3 +433,50 @@ fn a_registration_that_works_clears_the_refusal() {
         assert!(!refused(&app), "late: {late}");
     }
 }
+
+/// The health card already says that the permission or the integration is missing: a start
+/// without one of them is no failed first arrangement.
+#[test]
+fn problem_notice_leaves_a_missing_permission_or_integration_to_the_health_card() {
+    use crate::wiring::session_helpers::scripted_session;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use tessera_app_test_support::harness::{Decorated, FULL_X11_OPERATIONS, Factory};
+    use tessera_backend::{
+        BackendError, BackendFactory, BackendOperation, BackendSlug, Probe, SessionDriver,
+    };
+    struct Refusing(BackendError, Arc<AtomicBool>);
+    impl BackendFactory for Refusing {
+        fn id(&self) -> BackendSlug {
+            BackendSlug::new("xfwm4")
+        }
+        fn probe(&self) -> Probe {
+            Probe::available(FULL_X11_OPERATIONS)
+        }
+        fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
+            let (error, refuses) = (self.0.clone(), Arc::clone(&self.1));
+            let driver = Factory(Default::default()).open(probe)?;
+            Ok(Box::new(Decorated::new(driver).on_snapshot(move |inner| {
+                if refuses.load(SeqCst) {
+                    Err(error.clone())
+                } else {
+                    inner.snapshot()
+                }
+            })))
+        }
+    }
+    let permission = BackendError::PermissionRequired {
+        operation: BackendOperation::WindowMove,
+    };
+    for error in [permission, BackendError::NoInventory] {
+        let refuses = Arc::new(AtomicBool::new(false));
+        let factory: &'static Refusing =
+            Box::leak(Box::new(Refusing(error.clone(), Arc::clone(&refuses))));
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = scripted_session(dir.path().join("tessera.yml"), factory);
+        refuses.store(true, SeqCst);
+        let started = app.handle(Input::Start).result.is_ok();
+        assert_eq!(started, error == BackendError::NoInventory);
+        assert_eq!(app.problems.first_failure, None, "{error:?}");
+    }
+}
