@@ -261,7 +261,7 @@ fn dependents_follow(
     let mut bench = Bench::open(&running, section);
     place.iter().for_each(|step| bench.edit(step));
     bench.settle();
-    let before = bench.enabled();
+    let before = controls(&bench);
     bench.sent.clear();
     crate::harness::block_saves(&running.config);
     bench.edit(step);
@@ -272,8 +272,15 @@ fn dependents_follow(
         return true;
     }
     let kept = bench.shown(&step.0) == *wanted;
-    // The warnings of the About page gain the row of the failed save.
-    let mut offered = bench.enabled();
-    offered.retain(|node| node.key("row") != Some("save-failed"));
-    offered == if kept { saved.enabled() } else { before }
+    controls(&bench) == if kept { controls(saved) } else { before }
+}
+
+/// The controls of the page the reader can act on, without the row that tells the failed save.
+fn controls(bench: &Bench) -> BTreeSet<NodeId> {
+    let nodes = bench.tree().nodes();
+    nodes
+        .filter(|node| node.enabled && !inputs(node).is_empty())
+        .filter(|node| node.id.key("row") != Some("save-failed"))
+        .map(|node| node.id.clone())
+        .collect()
 }

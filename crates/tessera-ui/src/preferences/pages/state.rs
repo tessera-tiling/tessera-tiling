@@ -140,7 +140,7 @@ impl<P: Profile> RowsState<P> {
         let Some(answer) = control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
         ) else {
             return Ok(Vec::new());
@@ -284,7 +284,8 @@ fn build<P: Profile>(
     refusals: &BTreeMap<String, tessera_i18n::Message>,
     unsaved: &UnsavedInputs,
 ) -> Result<Tree, RowsError> {
-    let mut nodes = match draft
+    let mut nodes = match unsaved
+        .over(draft)
         .pages(localizer)
         .into_iter()
         .find(|page| page.section == section)

@@ -16,7 +16,8 @@ impl<P: Profile> SettingsState<P> {
             return None;
         };
         if !sides {
-            let top = self.draft.model.preferences.general.screen_padding.top;
+            let shown = self.unsaved.over(&self.draft);
+            let top = shown.model.preferences.general.screen_padding.top;
             if let Some(switch) = self.tree.get(node) {
                 self.unsaved.keep(switch, input.clone());
             }
@@ -47,7 +48,7 @@ impl<P: Profile> SettingsState<P> {
         let Some(answer) = control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
         ) else {
             return Vec::new();
