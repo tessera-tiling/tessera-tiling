@@ -34,10 +34,10 @@ pub fn problem_trees() -> [Tree; 2] {
     let sheet = dialogs::file_warnings(&window, &model.debug.file_warnings);
     [
         Tree::new(
-            TreeNode::new(window, NodeKind::Window)
+            TreeNode::new(window.clone(), NodeKind::Window)
                 .with_child(TreeNode::new(content, NodeKind::Page).with_child(page)),
         )
         .unwrap(),
-        Tree::new(sheet).unwrap(),
+        Tree::new(TreeNode::new(window, NodeKind::Window).with_child(sheet)).unwrap(),
     ]
 }

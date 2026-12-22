@@ -137,3 +137,23 @@ fn a_provider_that_rewords_any_suggestion_text_fails_the_core_values_check() {
     assert!(!worded.is_empty(), "the suggestion tree shows words");
     assert_eq!(accepted, Vec::<&String>::new());
 }
+
+/// A provider that leaves out one text or button of a failure fails, whichever it is.
+#[test]
+fn a_provider_that_leaves_out_a_part_of_a_failure_fails_the_core_values_check() {
+    let localizer = Localizer::with_locale("en");
+    let [issues, sheet, band] = super::failure_parts();
+    let trees = [control_and_rule_form_tree(), issues, sheet, band];
+    let provided = faithful(&trees, &localizer);
+    assert_provider_values_match(&trees, &localizer, &provided);
+    let parts = super::drawn_in_full();
+    assert!(parts.len() > 15, "{parts:?}");
+    for part in parts {
+        let mut incomplete = provided.clone();
+        incomplete.retain(|node| node.id != part);
+        let failed = catch_unwind(AssertUnwindSafe(|| {
+            assert_provider_values_match(&trees, &localizer, &incomplete);
+        }));
+        assert!(failed.is_err(), "{part} may be missing");
+    }
+}
