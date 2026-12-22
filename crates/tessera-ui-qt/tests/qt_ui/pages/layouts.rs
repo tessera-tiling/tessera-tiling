@@ -12,7 +12,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{
-    LayoutSuggestionRow, LayoutsGallery, PreferencesChange, PreferencesModel,
+    CustomLayoutRow, LayoutSuggestionRow, LayoutsGallery, PreferencesChange, PreferencesModel,
 };
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
@@ -136,6 +136,44 @@ crate::support::qt_tests! {
                 "{button}: the band stays after its answer"
             );
         }
+    }
+
+    /// A custom layout that fails is a failure band over the cycle, with the script, the reason
+    /// and the button that opens the folder of the scripts.
+    fn a_custom_layout_that_fails_is_said_over_the_cycle() {
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.layouts.custom_layouts = vec![CustomLayoutRow {
+                    id: "broken".to_owned(),
+                    name: "broken.js".to_owned(),
+                    error: Some("SyntaxError".to_owned()),
+                }];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let band = rect("layouts-failure");
+        assert_eq!(window.text("layouts-failure", "visible"), "true");
+        assert_eq!(window.text("layouts-failure", "text"), "broken.js: SyntaxError");
+        assert_eq!(window.text("layouts-suggestion", "visible"), "false");
+        assert!(
+            band[1] + band[3] <= rect("layouts-cycle")[1],
+            "the band is over the cycle: {band:?}"
+        );
+        assert_eq!(
+            window.text("layouts-failure-action", "text"),
+            window.state.text("ui-button-open-custom-layouts-folder")
+        );
+        keep_both_schemes(window.root, "layouts-failure");
+        assert!(window.root.emit("layouts-failure-action", "click"));
+        support::settle();
+        assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
     }
 
     /// The footer of the card draws its Move menu and its remove button apart, the button with
