@@ -15,7 +15,6 @@ use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
-pub(crate) use tessera_ui_qt::hud::qml_color;
 use tessera_ui_qt::hud::{
     CardContent, HUD_LAYER_URL, HUD_URL, card_content, card_style_json, layout_frames_json, load,
     miniature_frames_json, show_card,
