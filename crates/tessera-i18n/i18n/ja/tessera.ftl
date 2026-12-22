@@ -46,6 +46,7 @@ error-layout-invalid-main-pane-count = メインペインのウィンドウ数�
 error-layout-invalid-main-pane-ratio = メインペインの比率は 0 から 1 の間の有限の値にしてください
 error-layout-degenerate-geometry = 領域が小さすぎて、要求されたレイアウトを適用できません
 error-layout-floors-exceed-area = ウィンドウを最小サイズにしても領域に収まりません
+error-control-stored-no-room = 値は保存されましたが、ウィンドウは動いていません: ディスプレイのウィンドウが収まりません
 
 
 ui-workspace-name = ワークスペース { $number }

@@ -77,13 +77,17 @@ pub(super) fn size_effects(
     on: Option<OutputId>,
     crowded: Option<OutputId>,
 ) -> Result<Vec<Effect>, CoreError> {
+    let mut kept = None;
     if let Target::InScope(outputs) = &mut target
         && let Some(own) = crowded
         && !floors_fit(state, own)
     {
         outputs.retain(|output| *output != own);
+        kept = Some(Effect::KeepCrowded { output: own });
     }
-    target_effects(state, target, on, false)
+    let mut effects = target_effects(state, target, on, false)?;
+    effects.extend(kept);
+    Ok(effects)
 }
 
 /// The output a layout command acts on when the tiling scope excludes it: the one the command

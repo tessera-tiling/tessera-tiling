@@ -46,6 +46,7 @@ error-layout-invalid-main-pane-count = el número de ventanas del panel principa
 error-layout-invalid-main-pane-ratio = la proporción del panel principal debe ser un valor finito entre 0 y 1
 error-layout-degenerate-geometry = el área es demasiado pequeña para la disposición solicitada
 error-layout-floors-exceed-area = las ventanas no caben en el área con su tamaño mínimo
+error-control-stored-no-room = el valor se guardó, pero no se movió ninguna ventana: las ventanas de la pantalla no caben
 
 
 ui-workspace-name = Espacio de trabajo { $number }

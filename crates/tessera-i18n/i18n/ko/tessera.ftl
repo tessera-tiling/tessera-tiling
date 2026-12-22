@@ -46,6 +46,7 @@ error-layout-invalid-main-pane-count = 주 영역 창 개수는 1 이상이어�
 error-layout-invalid-main-pane-ratio = 주 영역 비율은 0과 1 사이의 유한한 값이어야 함
 error-layout-degenerate-geometry = 요청한 레이아웃에 비해 영역이 너무 작음
 error-layout-floors-exceed-area = 창을 최소 크기로도 영역에 배치할 수 없음
+error-control-stored-no-room = 값은 저장되었지만 움직인 창이 없음: 디스플레이의 창이 모두 들어가지 않음
 
 
 ui-workspace-name = 작업 공간 { $number }

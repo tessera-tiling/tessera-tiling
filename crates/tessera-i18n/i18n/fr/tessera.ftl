@@ -46,6 +46,7 @@ error-layout-invalid-main-pane-count = le nombre de fenêtres dans la zone princ
 error-layout-invalid-main-pane-ratio = la proportion de la zone principale doit être une valeur finie comprise entre 0 et 1
 error-layout-degenerate-geometry = la zone est trop petite pour la disposition demandée
 error-layout-floors-exceed-area = les fenêtres ne tiennent pas dans la zone à leur taille minimale
+error-control-stored-no-room = la valeur est enregistrée, mais aucune fenêtre n’a bougé : les fenêtres de l’écran ne tiennent pas
 
 
 ui-workspace-name = Espace de travail { $number }
