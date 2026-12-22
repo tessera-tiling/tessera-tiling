@@ -228,6 +228,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(
                     "label",
                     Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
                         .grid_column(0)
                         .content(self.label_column(node)),
                 ),
@@ -338,7 +339,10 @@ impl Painter<'_, '_> {
             columns.push(GridLength::Auto);
             cells.push(KeyedView::new("lead", side(&before)));
         }
-        let label = Border::new().grid_column(columns.len() as i32);
+        // Stretched to the height of the control, a text of one line would stand at the top.
+        let label = Border::new()
+            .vertical_alignment(cross_vertical(hints.align, Span::Content))
+            .grid_column(columns.len() as i32);
         columns.push(GridLength::Star(1.0));
         cells.push(KeyedView::new("label", label.content(texts)));
         if !after.is_empty() {
