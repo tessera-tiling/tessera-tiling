@@ -100,7 +100,7 @@ impl App {
     /// Records [`SessionChange::Values`] when a value the preferences show is no longer the one
     /// of the last call. Comparing here catches every input, so none has to announce its change.
     pub(in crate::wiring) fn compare_preferences_values(&mut self) {
-        let waiting = crate::platform::waiting_for_integration();
+        let waiting = crate::platform::integration_deadline().is_some();
         let reached = !self.backend.capabilities().operations().is_empty();
         self.compare_integration_values(reached, waiting);
     }

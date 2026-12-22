@@ -332,14 +332,14 @@ pub fn wait_for_integrations() {
     native::wait_for_integrations();
 }
 
-pub(crate) fn waiting_for_integration() -> bool {
+pub(crate) fn integration_deadline() -> Option<std::time::Instant> {
     #[cfg(target_os = "linux")]
     {
-        native::waiting()
+        native::integration_deadline()
     }
     #[cfg(not(target_os = "linux"))]
     {
-        false
+        None
     }
 }
 

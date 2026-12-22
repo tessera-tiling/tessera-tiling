@@ -375,6 +375,16 @@ struct UnreachableDriver {
 }
 
 impl SessionDriver for UnreachableDriver {
+    // Keep the observer's event loop alive without exposing any of its operations.
+    #[cfg(any(unix, windows))]
+    fn wake_fd(&self) -> Option<super::WakeDescriptor<'_>> {
+        self.observer.as_deref()?.wake_fd()
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        self.observer.as_deref()?.next_deadline()
+    }
+
     /// Raises the signal once per connection and again every [`tessera_core::ops::RESELECT_AFTER`] while the
     /// connection holds: a connected observer yields a snapshot on every tick, and a signal
     /// per tick would make the caller probe and warn for a refusal that did not change.

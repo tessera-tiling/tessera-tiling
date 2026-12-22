@@ -226,18 +226,22 @@ fn awaiting_hello(start: Instant, now: Instant, connected: bool, refused: bool) 
     now.duration_since(start) < HELLO_GRACE && !connected && !refused
 }
 pub(super) fn waiting() -> bool {
-    let start = *HELLO_START
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    start.is_some_and(|(when, script)| {
-        awaiting_hello(
-            when,
-            Instant::now(),
-            false,
-            script && PROCESS.kwin.hello_refused(),
-        )
-    })
+    integration_deadline().is_some()
 }
+
+pub(super) fn integration_deadline() -> Option<Instant> {
+    let (start, script) = (*HELLO_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner))?;
+    awaiting_hello(
+        start,
+        Instant::now(),
+        false,
+        script && PROCESS.kwin.hello_refused(),
+    )
+    .then_some(start + HELLO_GRACE)
+}
+
 pub(super) fn reset_refusal() {
     PROCESS.kwin.reset_refusal();
 }

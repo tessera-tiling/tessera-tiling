@@ -128,3 +128,71 @@ fn a_script_that_is_incompatible_waits_for_the_daemon() {
         "an incompatible script keeps the daemon waiting"
     );
 }
+
+fn waiting_fixture() -> (common::Fixture, Arc<AtomicBool>) {
+    let shared = Arc::new(common::Shared::default());
+    *shared.faults.fail_snapshot.lock().unwrap() = true;
+    let present = Arc::new(AtomicBool::new(false));
+    let factory = Box::leak(Box::new(ScriptLater {
+        shared: shared.clone(),
+        present: present.clone(),
+        refusal: absent(),
+    }));
+    let fixture = common::load_fixture_in(
+        tempfile::tempdir().unwrap(),
+        "layouts:\n  - tall\n  - wide\nrestore-layouts-on-launch: true\nindependent-layouts-per-output: true\nper-workspace-layouts: false\ntessera-output-layouts:\n  A: grid\n  B: wide\n",
+        None,
+        shared,
+        factory,
+        "en",
+    );
+    (fixture, present)
+}
+
+#[test]
+fn waiting_integration_retains_the_observer_wake_and_deadline() {
+    let (mut fixture, present) = waiting_fixture();
+    let (_server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+    client.set_nonblocking(true).unwrap();
+    fixture.shared.socket.set(client).unwrap();
+    let due = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    *fixture.shared.next_deadline.lock().unwrap() = Some(due);
+    assert!(fixture.session.wake_fd().is_some());
+    assert_eq!(fixture.session.backend().next_deadline(), Some(due));
+    present.store(true, Ordering::SeqCst);
+    *fixture.shared.faults.fail_snapshot.lock().unwrap() = false;
+    fixture.tick();
+    assert!(fixture.session.wake_fd().is_some());
+}
+
+#[test]
+fn integration_reconnect_restores_output_layouts_before_the_first_save() {
+    use tessera_core::{Command, layout::LayoutId};
+    let (mut fixture, present) = waiting_fixture();
+    assert!(claims_nothing(&fixture.session));
+    present.store(true, Ordering::SeqCst);
+    *fixture.shared.faults.fail_snapshot.lock().unwrap() = false;
+    fixture.tick();
+    fixture.tick();
+    for (name, layout) in [("A", LayoutId::Grid), ("B", LayoutId::Wide)] {
+        let output = common::output_id(&fixture.session, name);
+        assert_eq!(
+            fixture
+                .session
+                .state()
+                .output_layout(output)
+                .unwrap()
+                .layout,
+            layout
+        );
+    }
+    fixture
+        .handle(common::Input::Command(Command::SelectLayout(
+            LayoutId::Column,
+        )))
+        .unwrap();
+    fixture.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fixture.config).unwrap();
+    assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Column));
+    assert_eq!(saved.output_layouts().get("B"), Some(&LayoutId::Wide));
+}
