@@ -128,19 +128,25 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     assert_eq!(
         sites("apply_command("),
         set(&[
-            "control.rs::mutate",
-            "control.rs::mutate_batch",
+            "extensions.rs::run_command",
             "wiring/config_apply.rs::apply_config",
             "wiring/config_apply.rs::apply_settings",
             "wiring/layout_memory.rs::sync_layout_memory",
+        ])
+    );
+    assert_eq!(
+        sites("extensions.run_command("),
+        set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
+            "wiring/lifecycle/commands.rs::try_command",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
-        sites("apply_command(&mut scratch"),
+        sites(".try_command(&mut scratch"),
         set(&["control.rs::mutate", "control.rs::mutate_batch"])
     );
+    assert_eq!(sites(".try_command("), sites(".try_command(&mut scratch"));
 }
 
 #[test]

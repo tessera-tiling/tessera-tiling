@@ -12,26 +12,37 @@ impl App {
             .map_err(EffectFailure::into_app_error)
     }
 
+    /// Refuses `command`, before any effect, when this build or the licence does not run it.
+    pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        if self.extensions.lacks_handler(command) {
+            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
+        }
+        // The handler asks the licence about the commands it sells, then the gate decides.
+        if let Some(handler) = self.extensions.handler(command) {
+            handler.admit(self.extensions.license(), &self.access, command)?;
+        }
+        if let GateDecision::Refused(refusal) = self.extensions.decide(command) {
+            return Err(AppError::gate_refused(refusal));
+        }
+        Ok(())
+    }
+
+    /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
+    pub(crate) fn try_command(
+        &self,
+        state: &mut Session,
+        command: Command,
+    ) -> Result<Vec<Effect>, CoreError> {
+        self.extensions.run_command(state, command)
+    }
+
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
             _ => None,
         };
-        if self.extensions.lacks_handler(&command) {
-            return Err(EffectFailure::Transient(AppError::new(
-                crate::message_ids::COMMAND_UNAVAILABLE,
-            )));
-        }
-        // The handler asks the licence about the commands it sells, then the gate decides.
-        if let Some(handler) = self.extensions.handler(&command) {
-            handler
-                .admit(self.extensions.license(), &self.access, &command)
-                .map_err(EffectFailure::Transient)?;
-        }
-        if let GateDecision::Refused(refusal) = self.extensions.decide(&command) {
-            return Err(EffectFailure::Transient(AppError::gate_refused(refusal)));
-        }
+        self.admit(&command).map_err(EffectFailure::Transient)?;
         let footprint = tessera_core::footprint::footprint(&command);
 
         // A session that cannot place windows keeps tiling off: turning it on
@@ -60,10 +71,7 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
-        let ran = match self.extensions.handler(&command) {
-            Some(handler) => handler.run(&mut self.state, command),
-            None => apply_command(&mut self.state, command),
-        };
+        let ran = self.extensions.run_command(&mut self.state, command);
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {

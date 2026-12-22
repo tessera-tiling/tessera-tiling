@@ -14,7 +14,7 @@ use tessera_core::commands::runs_in_extension;
 use tessera_core::gate::{AllowAll, CommandGate, GateDecision};
 use tessera_core::saved_session::{Launcher, UnsupportedLauncher};
 use tessera_core::sync::folder::SyncFolder;
-use tessera_core::{Command, CoreError, Effect, Session};
+use tessera_core::{Command, CoreError, Effect, Session, apply_command};
 use tessera_ui::Platform;
 use tessera_ui::extension::{
     FeatureGate, IconBundle, SectionContribution, TrayContribution, register_icons,
@@ -477,6 +477,19 @@ impl Extensions {
             .iter()
             .find(|handler| handler.handles(command))
             .map(|handler| handler.as_ref())
+    }
+
+    /// Runs `command` on `state` by the one route every input takes: the handler of this build
+    /// that runs it, else the reducer.
+    pub(crate) fn run_command(
+        &self,
+        state: &mut Session,
+        command: Command,
+    ) -> Result<Vec<Effect>, CoreError> {
+        match self.handler(&command) {
+            Some(handler) => handler.run(state, command),
+            None => apply_command(state, command),
+        }
     }
 
     /// The contribution that runs the subcommand `name`, if one does.
