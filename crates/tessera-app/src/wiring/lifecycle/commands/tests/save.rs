@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use tessera_app_test_support::harness::{Factory, Shared, pro};
 use tessera_app_test_support::{assert_eq, assert_ne};
+use tessera_backend_test_support::FakeClock;
 use tessera_config::load_config;
-use tessera_core::commands::Command;
+use tessera_core::commands::{Command, REMEMBERED_LAYOUT_SAVE_DELAY};
 use tessera_core::layout::LayoutId;
 
 use crate::wiring::{App, BackendRegistry, Input};
@@ -164,4 +165,44 @@ fn write_failure_reports_once_across_shortcut_and_scheduled_saves() {
     app.flush_scheduled_save(true);
     assert!(reason(&app).is_some());
     assert_eq!(app.feedback.len(), 1);
+}
+
+/// Puts a directory in the place of the file, so no save can replace it.
+fn block(config: &Path) {
+    fs::remove_file(config).unwrap();
+    fs::create_dir(config).unwrap();
+}
+
+#[test]
+fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let model = |session: &App| crate::wiring::preferences_model(session);
+    // The notices from the choice of `layout` up to the save the timer makes of it.
+    let choose = |session: &mut App, layout| {
+        select(session, layout);
+        clock.advance(REMEMBERED_LAYOUT_SAVE_DELAY);
+        let ticked = session.handle(Input::Tick);
+        ticked.result.unwrap();
+        assert_eq!(model(session).selected_layout, layout, "it stays in force");
+        let notices = ticked.feedback.into_iter();
+        notices.map(|notice| notice.text).collect::<Vec<_>>()
+    };
+    let not_saved = [session.localizer().text(crate::message_ids::CONFIG_SAVE)];
+
+    block(&config);
+    assert_eq!(choose(&mut session, LayoutId::Wide), not_saved);
+    let reason = model(&session).debug.last_write_failure;
+    assert!(reason.is_some_and(|reason| !reason.is_empty()));
+    assert_eq!(choose(&mut session, LayoutId::Tall), Vec::<String>::new());
+
+    fs::remove_dir(&config).unwrap();
+    assert_eq!(choose(&mut session, LayoutId::Wide), Vec::<String>::new());
+    assert_eq!(model(&session).debug.last_write_failure, None);
+    let (saved, _) = load_config(&config).unwrap();
+    assert_eq!(saved.workspace_layouts().get(&0), Some(&LayoutId::Wide));
+
+    block(&config);
+    assert_eq!(choose(&mut session, LayoutId::Tall), not_saved);
 }
