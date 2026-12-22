@@ -117,8 +117,6 @@ pub(crate) struct Semantics {
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
-    /// Why the control is off, while it is: the tooltip of the item.
-    pub(crate) disabled_reason: Option<String>,
 }
 
 impl Semantics {
@@ -134,7 +132,6 @@ impl Semantics {
                 .or_else(|| node.text.clone())
                 .unwrap_or_default(),
             live: node.live,
-            disabled_reason: node.disabled_reason.clone().filter(|_| !node.enabled),
         }
     }
 }
@@ -170,10 +167,6 @@ pub(crate) const HEADING_TWO: f32 = 17.0;
 /// The side of a check box, and the gap between it and its caption.
 pub(crate) const CHECK_SIDE: u32 = 16;
 pub(crate) const CHECK_GAP: u32 = 9;
-
-/// The widest line of the tooltip that says why a control is off, and the room around its text.
-const REASON_WIDTH: u32 = 320;
-const TOOLTIP_PADDING: u16 = 8;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(
@@ -518,21 +511,10 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        let held = container(drawn).width(width as f32).height(height as f32);
-        // A disabled widget takes no pointer; the tooltip reads it from the room of the item.
-        let held: Element<'a, Report> = match &item.semantics.disabled_reason {
-            Some(reason) => iced::widget::tooltip(
-                held,
-                container(text(reason.as_str()).size(BODY))
-                    .max_width(REASON_WIDTH)
-                    .padding(TOOLTIP_PADDING)
-                    .style(container::bordered_box),
-                iced::widget::tooltip::Position::Bottom,
-            )
-            .into(),
-            None => held.into(),
-        };
-        pin(held).x(x as f32).y(y as f32).into()
+        pin(container(drawn).width(width as f32).height(height as f32))
+            .x(x as f32)
+            .y(y as f32)
+            .into()
     });
     let accent = role(Color::Accent, dark);
     let line = drag

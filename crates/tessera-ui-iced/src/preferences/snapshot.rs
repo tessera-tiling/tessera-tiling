@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences window drawn off-screen with iced's own tiny-skia renderer: no display, no
 //! window. The pixels are what the live window paints for the same items and scheme.
-use iced::advanced::renderer::{Headless as _, Renderer as _, Style};
+use iced::advanced::renderer::{Headless as _, Style};
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, layout, mouse};
 use iced::{Pixels, Rectangle, Size};
@@ -11,11 +11,6 @@ use crate::surface_draw::{element, theme};
 
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
-    render_under(items, size, dark, mouse::Cursor::Unavailable)
-}
-
-/// The pixels of [`render`] with the pointer at `cursor`, the tooltip it opens included.
-fn render_under(items: &[Item], size: (u32, u32), dark: bool, cursor: mouse::Cursor) -> Vec<u8> {
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -41,40 +36,24 @@ fn render_under(items: &[Item], size: (u32, u32), dark: bool, cursor: mouse::Cur
             std::time::Instant::now(),
         )),
         Layout::new(&node),
-        cursor,
+        mouse::Cursor::Unavailable,
         &renderer,
         &mut iced::advanced::clipboard::Null,
         &mut iced::advanced::Shell::new(&mut messages),
         &Rectangle::with_size(bounds),
     );
     let palette = theme.palette();
-    let style = Style {
-        text_color: palette.text,
-    };
-    let viewport = Rectangle::with_size(bounds);
     drawn.as_widget().draw(
         &tree,
         &mut renderer,
         &theme,
-        &style,
+        &Style {
+            text_color: palette.text,
+        },
         Layout::new(&node),
-        cursor,
-        &viewport,
+        mouse::Cursor::Unavailable,
+        &Rectangle::with_size(bounds),
     );
-    if let Some(mut overlay) = drawn.as_widget_mut().overlay(
-        &mut tree,
-        Layout::new(&node),
-        &renderer,
-        &viewport,
-        iced::Vector::ZERO,
-    ) {
-        let over = overlay.as_overlay_mut().layout(&renderer, bounds);
-        renderer.with_layer(viewport, |renderer| {
-            overlay
-                .as_overlay()
-                .draw(renderer, &theme, &style, Layout::new(&over), cursor);
-        });
-    }
     renderer.screenshot(iced::Size::new(size.0, size.1), 1.0, palette.background)
 }
 
@@ -200,44 +179,6 @@ fn the_rule_editor_draws_the_caption_of_each_option() {
     }
 }
 
-/// A control that is off says why, in the words of the core, while the pointer is over it; an
-/// enabled control opens nothing.
-#[test]
-fn the_disabled_reason_opens_as_the_tooltip_of_the_control() {
-    let sink = Rc::new(RefCell::new(Vec::new()));
-    let localizer = Localizer::with_locale("en");
-    let mut model = tessera_ui::PreferencesModel::new(&localizer);
-    model.general.window_margins = false;
-    let reason = localizer.text(tessera_i18n::ids::UI_DISABLED_SMART_WINDOW_MARGINS);
-    let mut host = host_of(model, Rc::clone(&sink));
-    for dark in [false, true] {
-        host.set_dark(dark);
-        host.open(SectionId::Spacing);
-        let items = sink.borrow();
-        let size = (host.size.0, crate::surface_draw::content_height(&items));
-        let still = render(&items, size, dark);
-        let over = |item: &Item| {
-            let (x, y, width, height) = item.frame;
-            let at = iced::Point::new((x + width / 2) as f32, (y + height / 2) as f32);
-            render_under(&items, size, dark, mouse::Cursor::Available(at))
-        };
-        let off = items
-            .iter()
-            .find(|item| item.semantics.disabled_reason.as_ref() == Some(&reason))
-            .expect("the control the margins switch off");
-        assert!(!off.enabled);
-        let hovered = over(off);
-        assert!(hovered != still, "the tooltip is drawn");
-        let scheme = if dark { "dark" } else { "light" };
-        save(&format!("reason-{scheme}"), &hovered, size);
-        let enabled = items
-            .iter()
-            .find(|item| item.enabled && matches!(item.widget, Widget::Label(_)))
-            .expect("an enabled item");
-        assert!(over(enabled) == still, "an enabled item has no tooltip");
-    }
-}
-
 /// An enabled control draws as iced draws it live, in its full ink, not in the faded ink of a
 /// disabled one.
 #[test]
@@ -272,4 +213,3 @@ fn an_enabled_row_draws_in_full_ink() {
 }
 
 use super::tests::{host, host_of, monitors};
-use tessera_i18n::Localizer;

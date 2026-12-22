@@ -42,7 +42,7 @@ use windows_reactor::{
     Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode, Orientation,
     PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider,
     StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush,
-    Thickness, ToggleSwitch, TooltipExt as _, VerticalAlignment, View, ViewContext,
+    Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
 };
 
 mod bar;
@@ -206,15 +206,6 @@ struct Painter<'a, 'ctx> {
     expose_ids: bool,
 }
 
-/// `view` in a holder that shows `reason` as its tooltip. A disabled XAML control takes no pointer,
-/// so its own tooltip never opens; the transparent holder takes the pointer in its place.
-fn explained(reason: &str, view: View) -> View {
-    Border::new()
-        .background(Color::transparent())
-        .content(view)
-        .tooltip(reason)
-}
-
 impl Painter<'_, '_> {
     /// The container the core resolves for `node` in the form the window is in.
     fn container_hint(&self, node: &TreeNode) -> ContainerHint {
@@ -291,15 +282,7 @@ impl Painter<'_, '_> {
                 .content(view)
                 .into();
         }
-        self.named(node, self.explained(node, view))
-    }
-
-    /// `view` of `node`, with the reason the core gives while the node is disabled.
-    fn explained(&self, node: &TreeNode, view: View) -> View {
-        match node.disabled_reason.as_ref().filter(|_| !node.enabled) {
-            Some(reason) => explained(&reason.resolve(self.localizer), view),
-            None => view,
-        }
+        self.named(node, view)
     }
 
     /// `view` of `node`, named for UI Automation when `expose_ids` is set (see [`Self::node`]).

@@ -34,24 +34,21 @@ impl Painter<'_, '_> {
                 let view = match child.kind {
                     NodeKind::Switch => self.named(
                         child,
-                        self.explained(
-                            child,
-                            CheckBox::new()
-                                .min_width(0.0)
-                                .is_checked(matches!(child.state, NodeState::Checked(true)))
-                                .is_enabled(child.enabled)
-                                .automation_name(self.spoken(child))
-                                .on_is_checked_changed({
-                                    let id = child.id.clone();
-                                    self.context.callback(move |on: Option<bool>| {
-                                        Message::Control(
-                                            id.clone(),
-                                            Edit::Toggle(on.unwrap_or_default()),
-                                        )
-                                    })
+                        CheckBox::new()
+                            .min_width(0.0)
+                            .is_checked(matches!(child.state, NodeState::Checked(true)))
+                            .is_enabled(child.enabled)
+                            .automation_name(self.spoken(child))
+                            .on_is_checked_changed({
+                                let id = child.id.clone();
+                                self.context.callback(move |on: Option<bool>| {
+                                    Message::Control(
+                                        id.clone(),
+                                        Edit::Toggle(on.unwrap_or_default()),
+                                    )
                                 })
-                                .into(),
-                        ),
+                            })
+                            .into(),
                     ),
                     _ => self.member(child, &says.children),
                 };
@@ -377,7 +374,7 @@ impl Painter<'_, '_> {
     /// does not repeat it.
     pub(super) fn part(&self, child: &TreeNode) -> View {
         if let Some(view) = self.standalone(child) {
-            return self.explained(child, view);
+            return view;
         }
         match child.kind {
             NodeKind::Switch
@@ -385,7 +382,7 @@ impl Painter<'_, '_> {
             | NodeKind::Entry
             | NodeKind::TextField
             | NodeKind::Number
-            | NodeKind::Color => self.explained(child, self.control(child)),
+            | NodeKind::Color => self.control(child),
             _ => self.node(child),
         }
     }
