@@ -79,6 +79,7 @@ impl NativeNotificationBackend for ThreadBound {
         &self,
         _tree: &Tree,
         _localizer: &Localizer,
+        _callback: tessera_ui::tray::TrayActionCallback,
     ) -> Result<(), tessera_ui::NotificationError> {
         Ok(())
     }

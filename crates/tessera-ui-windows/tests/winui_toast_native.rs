@@ -46,7 +46,7 @@ fn the_toast_is_delivered_or_refused_as_unsupported_never_lost() {
             .filter(|window| !window.0.is_null())
     });
     assert!(up.is_some(), "the shell run is up");
-    let strategy = adapter.create_notifier(DrawnValues::DEFAULT);
+    let strategy = adapter.create_notifier(DrawnValues::DEFAULT, std::sync::Arc::new(|_| {}));
     let availability = NativeNotificationBackend::availability(&Win32TrayHost::shared());
     let outcome = strategy.try_deliver("Tessera", &HudNotice::from("Window moved".to_owned()));
     eprintln!("PROBE toast availability={availability:?} outcome={outcome:?}");

@@ -33,6 +33,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 pub struct AppKitHudSurface {
     #[cfg(target_os = "macos")]
     panel: Option<imp::Realized>,
+    input: tessera_ui::hud::HudInput,
     main_thread_only: std::marker::PhantomData<*const ()>,
 }
 
@@ -49,6 +50,7 @@ impl AppKitHudSurface {
         Self {
             #[cfg(target_os = "macos")]
             panel: imp::Realized::new(timeout, &localizer, drawn),
+            input: Default::default(),
             main_thread_only: std::marker::PhantomData,
         }
     }
@@ -56,16 +58,21 @@ impl AppKitHudSurface {
 
 impl HudSurface for AppKitHudSurface {
     /// Realizes `tree` in the card, then shows the panel and schedules its hiding.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         #[cfg(target_os = "macos")]
         if let Some(panel) = &self.panel {
-            panel.present(tree);
+            panel.present(tree, press);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = tree;
+        let _ = (tree, press);
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         #[cfg(target_os = "macos")]
         if let Some(panel) = &self.panel {
             panel.hide();

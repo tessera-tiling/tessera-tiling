@@ -349,6 +349,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setTiling"]
         fn set_tiling(self: &ShellActions, on: bool);
+        #[qinvokable]
+        #[cxx_name = "activateNotice"]
+        fn activate_notice(self: &ShellActions);
         /// The window went off the screen: the controller closes it too.
         #[qinvokable]
         #[cxx_name = "windowClosed"]

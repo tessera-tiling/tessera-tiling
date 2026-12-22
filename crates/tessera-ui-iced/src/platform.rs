@@ -5,16 +5,14 @@
 //! shortcut: title search instead of a native handle from winit, rename the
 //! window and dress breaks, get the handle from winit when a provider can.
 
-use tessera_core::geometry::Rect;
-
 /// Dresses the newest "Tessera HUD" window after it opens; `false` when the window was not
 /// found yet and the dress must be tried again.
-pub(crate) fn dress_hud_window(_area: Option<Rect>) -> bool {
-    dress()
+pub(crate) fn dress_hud_window(interactive: bool) -> bool {
+    dress(interactive)
 }
 
 #[cfg(target_os = "macos")]
-fn dress() -> bool {
+fn dress(interactive: bool) -> bool {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindowCollectionBehavior};
 
@@ -27,7 +25,7 @@ fn dress() -> bool {
         if !titled {
             continue;
         }
-        window.setIgnoresMouseEvents(true);
+        window.setIgnoresMouseEvents(!interactive);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
@@ -46,7 +44,7 @@ fn dress() -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn dress() -> bool {
+fn dress(interactive: bool) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE,
         SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -63,7 +61,12 @@ fn dress() -> bool {
     };
     // SAFETY: `hwnd` is the window `FindWindowW` just returned, checked non-null above.
     let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as usize
-        | WS_EX_TRANSPARENT.0 as usize
+        & !(WS_EX_TRANSPARENT.0 as usize)
+        | if interactive {
+            0
+        } else {
+            WS_EX_TRANSPARENT.0 as usize
+        }
         | WS_EX_NOACTIVATE.0 as usize
         | WS_EX_TOOLWINDOW.0 as usize;
     // SAFETY: same `hwnd` as above; style bits and placement flags are plain integers.
@@ -91,7 +94,7 @@ fn dress() -> bool {
 }
 
 #[cfg(all(target_os = "linux", not(target_os = "windows")))]
-fn dress() -> bool {
+fn dress(interactive: bool) -> bool {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
     use x11rb::protocol::xproto::ClipOrdering;
@@ -103,6 +106,10 @@ fn dress() -> bool {
     let Some(hud) = find_hud(&conn, root) else {
         return false;
     };
+    if interactive {
+        let _ = conn.shape_mask(SO::SET, SK::INPUT, hud, 0, 0, x11rb::NONE);
+        return conn.flush().is_ok();
+    }
     // Empty input shape: every click falls through to the windows below.
     let _ = conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, hud, 0, 0, &[]);
     // The dress counts once the server reads the empty shape back.

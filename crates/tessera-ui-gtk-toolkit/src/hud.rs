@@ -75,6 +75,7 @@ thread_local! {
 /// each semantic name to the native value. The surface keeps no text, no order and no rule of
 /// its own.
 pub struct GtkHud {
+    input: tessera_ui::hud::HudInput,
     realizer: RefCell<Realizer<GtkFactory>>,
     window: Rc<HudWindow>,
     driver: HudDriver<RcHudWindow>,
@@ -109,9 +110,21 @@ impl GtkHud {
             .factory()
             .hud_window()
             .expect("the tree of a notice holds the HUD node");
+        let click = gtk4::GestureClick::new();
+        click.set_button(1);
+        let weak = Rc::downgrade(&window);
+        click.connect_released(move |_, _, _, _| {
+            if let Some(window) = weak.upgrade()
+                && window.press.borrow().activate()
+            {
+                window.window.set_visible(false);
+            }
+        });
+        window.card.add_controller(click);
         window.set_timeout(timeout);
         let driver = HudDriver::new(RcHudWindow(Rc::clone(&window)), HUD_CARD, timeout);
         Self {
+            input: Default::default(),
             realizer: RefCell::new(realizer),
             window,
             driver,
@@ -171,7 +184,11 @@ fn realize(
 impl HudSurface for GtkHud {
     /// Realizes `tree` in the card, then shows the window and schedules the auto-hide after the
     /// configured timeout.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        self.window.press.replace(self.input.arm(tree));
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
@@ -192,6 +209,7 @@ impl HudSurface for GtkHud {
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
     }
     fn destroy(&self) {
+        self.input.current().cancel();
         self.driver.destroy();
     }
     fn set_timeout(&self, timeout: Duration) {

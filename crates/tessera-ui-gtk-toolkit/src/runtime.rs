@@ -326,8 +326,12 @@ impl TrayHost for GtkRuntimeAdapter {
         self.tray
             .create_tray(icon, tree, localizer, on_action, drawn)
     }
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
+        self.tray.create_notifier(drawn, callback)
     }
 }
 

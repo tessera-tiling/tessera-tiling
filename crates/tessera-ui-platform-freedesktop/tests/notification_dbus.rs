@@ -48,13 +48,18 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 
 /// The Notify calls an in-test `org.freedesktop.Notifications` server got.
 struct FakeDaemon {
+    actions: bool,
     summaries: Arc<Mutex<Vec<String>>>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl FakeDaemon {
     fn get_capabilities(&self) -> Vec<String> {
-        vec!["body".to_owned()]
+        if self.actions {
+            vec!["actions".into()]
+        } else {
+            vec!["body".into()]
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -69,6 +74,14 @@ impl FakeDaemon {
         _hints: HashMap<String, zbus::OwnedVariant>,
         _expire_timeout: i32,
     ) -> u32 {
+        if summary != "via-fake" {
+            assert_eq!(_body, "Content");
+            if self.actions {
+                assert_eq!(_actions, ["default", "", "0", "Open", "1", "Copy"]);
+            } else {
+                assert!(_actions.is_empty());
+            }
+        }
         let mut summaries = self.summaries.lock().expect("summaries lock");
         summaries.push(summary.to_owned());
         summaries.len() as u32
@@ -89,6 +102,40 @@ impl FakeDaemon {
 /// The child side of the fake-daemon case: a delivered system notification
 /// never reaches the HUD.
 fn fake_daemon_child_case() {
+    use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction::*};
+    let en = Localizer::with_locale("en");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let system = system_notification_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT)
+        .with_callback(Arc::new(move |action| tx.send(action).unwrap()));
+    let notice = HudNotice::from("Content".to_owned()).with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: OpenPreferences,
+        },
+        Some(NoticeAction {
+            label: TextRef::verbatim("Copy"),
+            action: CopyReport,
+        }),
+        &en,
+    );
+    let wait = std::time::Duration::from_secs(2);
+    if std::env::var(CASE_ENV).as_deref() == Ok("actions") {
+        for (key, expected) in [
+            ("0", OpenPreferences),
+            ("1", CopyReport),
+            ("default", OpenPreferences),
+        ] {
+            system.try_deliver(key, &notice).unwrap();
+            assert_eq!(rx.recv_timeout(wait).unwrap(), expected);
+        }
+        system.try_deliver("closed", &notice).unwrap();
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_millis(400))
+                .is_err()
+        );
+        return;
+    }
+    system.try_deliver("plain", &notice).unwrap();
     let hud = Rc::new(Hud::default());
     assert_eq!(
         notifier(NotificationStyle::System, &hud).try_notify(
@@ -104,13 +151,14 @@ fn fake_daemon_child_case() {
 
 #[test]
 fn system_notifications_reach_an_in_test_daemon() {
-    if std::env::var(CASE_ENV).as_deref() == Ok("fake-daemon") {
+    if std::env::var_os(CASE_ENV).is_some() {
         fake_daemon_child_case();
         return;
     }
-    let dir = tempfile::tempdir().expect("a private bus directory");
-    let conf = dir.path().join("bus.conf");
-    std::fs::write(
+    for actions in [false, true] {
+        let dir = tempfile::tempdir().expect("a private bus directory");
+        let conf = dir.path().join("bus.conf");
+        std::fs::write(
         &conf,
         format!(
             "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n \
@@ -122,41 +170,85 @@ fn system_notifications_reach_an_in_test_daemon() {
         ),
     )
     .expect("the bus config is written");
-    let mut daemon = Command::new("dbus-daemon")
-        .arg(format!("--config-file={}", conf.display()))
-        .args(["--nofork", "--print-address=1"])
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("dbus-daemon is installed");
-    let mut address = String::new();
-    BufReader::new(daemon.stdout.as_mut().expect("piped stdout"))
-        .read_line(&mut address)
-        .expect("the bus prints its address");
-    let address = address.trim().to_owned();
+        let mut daemon = Command::new("dbus-daemon")
+            .arg(format!("--config-file={}", conf.display()))
+            .args(["--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon is installed");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.as_mut().expect("piped stdout"))
+            .read_line(&mut address)
+            .expect("the bus prints its address");
+        let address = address.trim().to_owned();
 
-    let summaries = Arc::new(Mutex::new(Vec::new()));
-    let _server = futures_lite::future::block_on(
-        zbus::connection::Builder::address(address.as_str())
-            .name("org.freedesktop.Notifications")
-            .serve_at(
-                "/org/freedesktop/Notifications",
-                FakeDaemon {
-                    summaries: Arc::clone(&summaries),
-                },
-            )
-            .build(),
-    )
-    .expect("the fake daemon connects to the private bus");
+        let summaries = Arc::new(Mutex::new(Vec::new()));
+        let _server = futures_lite::future::block_on(
+            zbus::connection::Builder::address(address.as_str())
+                .name("org.freedesktop.Notifications")
+                .serve_at(
+                    "/org/freedesktop/Notifications",
+                    FakeDaemon {
+                        actions,
+                        actions: bool,
+                        summaries: Arc::clone(&summaries),
+                    },
+                )
+                .build(),
+        )
+        .expect("the fake daemon connects to the private bus");
 
-    let status = Command::new(std::env::current_exe().expect("the test binary path"))
-        .args(["--exact", IN_TEST_DAEMON, "--nocapture", "--test-threads=1"])
-        .env(CASE_ENV, "fake-daemon")
-        .env("DBUS_SESSION_BUS_ADDRESS", &address)
-        .status()
-        .expect("the test binary runs its own case");
-    assert!(status.success(), "fake-daemon: the child case failed");
+        let mut child = Command::new(std::env::current_exe().expect("the test binary path"))
+            .args(["--exact", IN_TEST_DAEMON, "--nocapture", "--test-threads=1"])
+            .env(CASE_ENV, if actions { "actions" } else { "fake-daemon" })
+            .env("DBUS_SESSION_BUS_ADDRESS", &address)
+            .spawn()
+            .expect("the test binary runs its own case");
+        if actions {
+            for id in 1..=4u32 {
+                for _ in 0..200 {
+                    if summaries.lock().unwrap().len() >= id as usize {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                let key = summaries.lock().unwrap()[id as usize - 1].clone();
+                // notify-rust starts listening after Notify returns.
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                let signal = |name: &'static str, value: &str| {
+                    futures_lite::future::block_on(_server.emit_signal(
+                        None::<&str>,
+                        "/org/freedesktop/Notifications",
+                        "org.freedesktop.Notifications",
+                        name,
+                        &(id, value),
+                    ))
+                    .unwrap()
+                };
+                if key == "closed" {
+                    futures_lite::future::block_on(_server.emit_signal(
+                        None::<&str>,
+                        "/org/freedesktop/Notifications",
+                        "org.freedesktop.Notifications",
+                        "NotificationClosed",
+                        &(id, 2u32),
+                    ))
+                    .unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    signal("ActionInvoked", "1");
+                } else {
+                    signal("ActionInvoked", &key);
+                    signal("ActionInvoked", &key);
+                }
+            }
+        }
+        let status = child.wait().unwrap();
+        assert!(status.success(), "fake-daemon: the child case failed");
 
-    daemon.kill().expect("the private bus stops");
-    daemon.wait().expect("the private bus is reaped");
-    assert_eq!(summaries.lock().unwrap().as_slice(), ["via-fake"]);
+        daemon.kill().expect("the private bus stops");
+        daemon.wait().expect("the private bus is reaped");
+        if !actions {
+            assert_eq!(summaries.lock().unwrap().as_slice(), ["plain", "via-fake"]);
+        }
+    }
 }

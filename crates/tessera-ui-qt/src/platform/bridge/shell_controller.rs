@@ -13,6 +13,9 @@ use crate::preferences::shell;
 pub struct ShellActionsRust {}
 
 impl qobject::ShellActions {
+    pub fn activate_notice(&self) {
+        crate::hud::activate_notice();
+    }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {
         let report = app()
