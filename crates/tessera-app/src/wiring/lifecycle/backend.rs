@@ -68,6 +68,9 @@ impl App {
                 self.state.validity.validate();
                 self.backend_reopened = true;
                 self.shortcuts.registration = None;
+                // A new session never announces the snapshot that ends a disconnection, so its
+                // hotkey facet answers instead.
+                self.shortcuts.disconnected &= self.backend.hotkey_register().is_err();
                 let tiling_enabled =
                     self.store.config.tiling_enabled && self.missing_tiling_operations().is_empty();
                 self.state
