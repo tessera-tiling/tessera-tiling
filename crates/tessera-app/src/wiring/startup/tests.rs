@@ -491,6 +491,38 @@ fn broken_configuration_startup_notice_has_both_recovery_actions() {
     );
 }
 
+/// Nobody asks for a reload: the loop alone finds the corrected file, within five seconds.
+#[test]
+fn broken_configuration_the_loop_applies_a_corrected_file_by_itself() {
+    let clock = tessera_backend_test_support::FakeClock::new();
+    let (dir, mut session) = session_with_config("window-max-count: ]");
+    session.set_clock(Box::new(clock.clone()));
+    let session = Rc::new(RefCell::new(session));
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::default(),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    let five_seconds = || {
+        for _ in 0..5 {
+            clock.advance(std::time::Duration::from_secs(1));
+            assert!(runtime.tick());
+        }
+        let session = session.borrow();
+        (
+            session.store.fault.is_some(),
+            session.state().policy.tiling_enabled,
+        )
+    };
+    assert_eq!(five_seconds(), (true, false));
+    std::fs::write(dir.path().join("tessera.yml"), "layouts: [tall]\n").unwrap();
+    assert_eq!(five_seconds(), (false, true));
+}
+
 #[test]
 fn restart_after_loss_reports_the_actual_policy() {
     for enabled in [true, false] {

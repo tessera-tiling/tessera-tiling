@@ -267,3 +267,102 @@ fn a_correction_is_told_once_after_the_windows_can_be_read(#[values(true, false)
     };
     assert_eq!(told, [app.localizer().text(expected)]);
 }
+
+/// Only the loop runs after the start: the notice comes with its own deadline, two seconds later,
+/// and presentation mode has none.
+#[test]
+fn problem_notice_has_the_deadline_two_seconds_after_the_start() {
+    let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    let start = app.clock.now();
+    app.handle(Input::Start).result.unwrap();
+    let due = Some(start + Duration::from_secs(2));
+    assert_eq!(app.problems.deadline(false), due);
+    assert_eq!(app.next_deadline(), due);
+    app.state.presentation_mode = true;
+    assert_ne!(app.next_deadline(), due);
+}
+
+/// A first use has no file, so nothing in it can be wrong.
+#[test]
+fn problem_notice_says_nothing_without_a_file() {
+    let (_home, mut app) = session_with_config("");
+    fs::remove_file(app.store.path()).unwrap();
+    app.handle(Input::Reload).result.unwrap();
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    let mut told = app.handle(Input::Start).feedback;
+    for _ in 0..4 {
+        clock.advance(Duration::from_secs(1));
+        told.extend(app.handle(Input::Tick).feedback);
+    }
+    assert!(told.iter().all(|notice| !notice.unasked), "{told:?}");
+}
+
+/// A save that the disk refuses says so in the notice and in the row, and the next good save
+/// takes both away.
+#[cfg(unix)]
+#[test]
+fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (home, mut app) = session_with_config("");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    let folder = |mode| fs::set_permissions(home.path(), fs::Permissions::from_mode(mode)).unwrap();
+    folder(0o500);
+    if fs::write(home.path().join("probe"), "").is_ok() {
+        folder(0o700);
+        panic!("this user writes into a read-only folder, so the test cannot refuse a save");
+    }
+    app.schedule_save();
+    app.flush_scheduled_save(true);
+    folder(0o700);
+    assert!(app.store.window_sizes_unsaved);
+    let reason = app.store.last_write_failure.clone().unwrap();
+    let model = crate::wiring::preferences_model(&app);
+    assert_eq!(model.debug.last_write_failure, Some(reason));
+    let mut told = app.handle(Input::Tick).feedback;
+    told.retain(|notice| notice.unasked);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0]
+            .text
+            .contains("The disk is full or the folder does not accept writes")
+    );
+
+    let change = PreferencesChange::SaveNow;
+    app.handle(Input::Preferences(change)).result.unwrap();
+    assert!(!app.store.window_sizes_unsaved && app.store.last_write_failure.is_none());
+}
+
+/// The first arrangement fails by itself: the page learns of it at once, and a complete
+/// arrangement that works takes the row away.
+#[test]
+fn a_failed_first_arrangement_shows_until_one_works() {
+    use crate::wiring::session_helpers::scripted_session;
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, Shared};
+    for recovery in [
+        Input::Reload,
+        Input::Preferences(PreferencesChange::ReevaluateWindows),
+    ] {
+        let shared = Arc::new(Shared::default());
+        let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = scripted_session(dir.path().join("tessera.yml"), factory);
+        let row = |app: &crate::wiring::App| {
+            crate::wiring::preferences_model(app)
+                .debug
+                .first_arrangement_failure
+        };
+        let _ = app.take_preferences_changes();
+        *shared.faults.fail_snapshot.lock().unwrap() = true;
+        app.handle(Input::Start).result.unwrap_err();
+        assert!(row(&app).is_some());
+        assert!(!app.take_preferences_changes().is_empty());
+        *shared.faults.fail_snapshot.lock().unwrap() = false;
+        app.handle(recovery.clone()).result.unwrap();
+        assert_eq!(row(&app), None, "{recovery:?}");
+    }
+}

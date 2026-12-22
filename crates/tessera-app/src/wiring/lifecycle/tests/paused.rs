@@ -93,6 +93,170 @@ fn routes(app: &mut App, expected: &str, unchanged: impl Fn()) {
     }
 }
 
+/// Each change of Preferences that writes a setting, and the restore of the layouts.
+fn edits() -> Vec<Change> {
+    use tessera_ui::preferences::{
+        ArrangementChoice, Margins, RuleCondition, RuleEffect, RuleSource, ScopeChoice,
+        WorkspaceAssignmentRow,
+    };
+    let switches = [
+        Change::SetTilingEnabled,
+        Change::SetWindowMargins,
+        Change::SetMouseFollowsFocus,
+        Change::SetFocusFollowsMouse,
+        Change::SetMouseSwapsWindows,
+        Change::SetMouseResizesWindows,
+        Change::SetSmartWindowMargins,
+        Change::SetNewWindowsToMain,
+        Change::SetFollowSpaceThrownWindows,
+        Change::SetWorkspaceAutoBackAndForth,
+        Change::SetDisablePaddingOnBuiltinDisplay,
+        Change::SetRestoreLayoutsOnLaunch,
+        Change::SetPerWorkspaceLayouts,
+        Change::SetHideMenuBarIcon,
+        Change::SetIgnoreMenuBar,
+        Change::SetEnablesLayoutHud,
+        Change::SetEnablesLayoutHudOnSpaceChange,
+        Change::SetEnablesWindowCountHud,
+        Change::SetDebugLayoutInfo,
+        Change::SetFloatingIsBlacklist,
+        Change::SetOverflowHudWarning,
+        Change::SetWindowSessionsLaunch,
+        Change::SetLayoutSuggestions,
+        Change::SetAccentFollow,
+        Change::SetMcpEnabled,
+        Change::SetAutostart,
+    ];
+    let numbers = [
+        Change::SetPadding,
+        Change::SetHudDuration,
+        Change::SetMainPaneCount,
+        Change::SetMainPaneRatio,
+        Change::SetWindowMinimumWidth,
+        Change::SetWindowMinimumHeight,
+        Change::SetWindowMaxCount,
+        Change::SetCenteredMaxWidth,
+        Change::SetAdaptiveColumnMinWidth,
+    ];
+    let mut edits: Vec<_> = switches.map(|change| change(true)).into();
+    edits.extend(numbers.map(|change| change(7)));
+    edits.extend([
+        Change::ResetLayouts,
+        Change::OnOutput {
+            output: 0,
+            change: Box::new(Change::SetMainPaneCount(2)),
+        },
+        Change::CycleLayout { forward: true },
+        Change::FocusMain,
+        Change::SwapFocused,
+        Change::SelectScope(ScopeChoice::AllOutputs),
+        Change::SetArrangement(ArrangementChoice::IndependentPerOutput),
+        Change::SetMargins(Margins::default()),
+        Change::RemoveFloatingRule { index: 0 },
+        Change::SetFloatingRuleTitles {
+            index: 0,
+            titles: Vec::new(),
+        },
+        Change::SetCommandShortcut {
+            command: "toggle-tiling".into(),
+            accelerator: String::new(),
+        },
+        Change::SetModifierGroup {
+            group: 1,
+            modifiers: Vec::new(),
+        },
+        Change::SetWorkspaceLayout {
+            workspace: 0,
+            layout: LayoutId::Tall,
+        },
+        Change::SetWorkspaceOutputLayout {
+            workspace: 0,
+            output: "DP-1".into(),
+            layout: LayoutId::Tall,
+        },
+        Change::SetWorkspaceAssignments(Vec::new()),
+        Change::RemoveWorkspaceAssignment { index: 0 },
+        Change::MoveWorkspaceAssignment { index: 0, to: 1 },
+        Change::SetWindowResizeStep(5.0),
+        Change::SetLayoutCycle(vec![LayoutId::Tall]),
+        Change::ApplyLayoutSuggestion {
+            output: "DP-1".into(),
+        },
+        Change::DismissLayoutSuggestion {
+            output: "DP-1".into(),
+        },
+        Change::SetLanguage(None),
+        Change::SetAccentColor("#112233".into()),
+        Change::SetMcpAllowedTools(Vec::new()),
+        Change::OpenPreferences,
+        Change::SelectLayout(LayoutId::Tall),
+        Change::SetPaddingSides {
+            top: 1,
+            right: 2,
+            bottom: 3,
+            left: 4,
+        },
+        Change::SetRules(Default::default()),
+        Change::AddRule {
+            app: "app".into(),
+            condition: RuleCondition::App,
+            effect: RuleEffect::Float,
+            open_in_main: false,
+            sticky: false,
+            open_fullscreen: false,
+            float_placement: None,
+        },
+        Change::ReplaceRule {
+            source: RuleSource::Floating { index: 0 },
+            title_position: 0,
+            app: "app".into(),
+            condition: RuleCondition::App,
+            effect: RuleEffect::Float,
+            open_in_main: false,
+            sticky: false,
+            open_fullscreen: false,
+            float_placement: None,
+        },
+        Change::ApplyRuleToOpenWindows {
+            app: "app".into(),
+            condition: RuleCondition::App,
+            effect: RuleEffect::Float,
+        },
+        Change::RestoreFloatingRule {
+            removed: tessera_settings::RemovedFloatingRule {
+                bundle: tessera_settings::FloatingBundle::new("app"),
+                template: None,
+                index: 0,
+            },
+        },
+        Change::SetRuleEnabled {
+            source: RuleSource::Floating { index: 0 },
+            enabled: false,
+        },
+        Change::SetShortcut {
+            shortcut: tessera_core::actions::ConfigurableAction::FocusMain,
+            accelerator: String::new(),
+        },
+        Change::RestoreWorkspaceAssignment {
+            index: 0,
+            row: WorkspaceAssignmentRow {
+                id: "app".into(),
+                window_titles: Vec::new(),
+                workspace: 0,
+                enabled: true,
+            },
+        },
+        Change::SetNotificationStyle(Default::default()),
+        Change::SetOverflowPolicy(Default::default()),
+        Change::SetUiStyle(Default::default()),
+        Change::SetWindowDecorations(Default::default()),
+        Change::SetSmartGaps(Default::default()),
+        Change::SetTheme(Default::default()),
+        Change::SetMcpMode(Default::default()),
+    ]);
+    edits
+}
+
 #[test]
 fn broken_configuration_refuses_every_command_route_without_writing() {
     static SCRIPT: Script = Script::new();
@@ -104,14 +268,8 @@ fn broken_configuration_refuses_every_command_route_without_writing() {
     let mut app = scripted_session(path.clone(), &FACTORY);
     let unchanged = || assert_eq!(std::fs::read(&path).unwrap(), bytes);
     routes(&mut app, "error-config-paused", unchanged);
-    for edit in [
-        Change::SetTilingEnabled(true),
-        Change::SetWindowMargins(true),
-        Change::SetWindowMaxCount(7),
-        Change::SetFocusFollowsMouse(true),
-        Change::SetNewWindowsToMain(true),
-        Change::ResetLayouts,
-    ] {
+    for edit in edits() {
+        assert!(edit.writes_preference() || edit == Change::ResetLayouts);
         refused(&mut app, Input::Preferences(edit), "error-config-paused");
         unchanged();
     }
