@@ -22,7 +22,7 @@ fn the_main_pane_set_in_the_preferences_is_saved_with_the_area() {
     set_main_pane(&mut fx);
 
     let (saved, _) = load_config(&fx.config).unwrap();
-    let entry = saved.workspace_layout_entries()[&0];
+    let entry = &saved.workspace_layout_entries()[&0];
     assert_eq!(entry.main_pane_ratio, Some(0.7));
     assert_eq!(entry.main_pane_count, Some(2));
 }

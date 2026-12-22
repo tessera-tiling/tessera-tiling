@@ -13,9 +13,15 @@ fn output_layouts_round_trip_without_diagnostics() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let mut config = AppConfig::default();
-    assert!(config.set_output_layout("HDMI-1", LayoutId::Wide).unwrap());
     assert!(
-        !config.set_output_layout("HDMI-1", LayoutId::Wide).unwrap(),
+        config
+            .set_output_layout("HDMI-1", LayoutId::Wide, None)
+            .unwrap()
+    );
+    assert!(
+        !config
+            .set_output_layout("HDMI-1", LayoutId::Wide, None)
+            .unwrap(),
         "unchanged"
     );
     save_config(&path, &config).unwrap();
@@ -41,7 +47,9 @@ fn unknown_entries_and_keys_survive_an_update() {
 
     let (mut config, _) = load_config(&path).unwrap();
     assert!(config.output_layouts().is_empty(), "unknown layout skipped");
-    config.set_output_layout("DP-1", LayoutId::Column).unwrap();
+    config
+        .set_output_layout("DP-1", LayoutId::Column, None)
+        .unwrap();
     save_config(&path, &config).unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
@@ -71,7 +79,7 @@ fn malformed_output_layouts_survive_an_update_and_are_reported() {
         "{diagnostics:?}"
     );
     assert_eq!(
-        config.set_output_layout("DP-1", LayoutId::Column),
+        config.set_output_layout("DP-1", LayoutId::Column, None),
         Err(MalformedExtension {
             key: OUTPUT_LAYOUTS_KEY
         }),
@@ -90,7 +98,11 @@ fn a_malformed_entry_of_another_output_survives_an_update() {
     std::fs::write(&path, "tessera-output-layouts:\n  HDMI-1: [column]\n").unwrap();
 
     let (mut config, _) = load_config(&path).unwrap();
-    assert!(config.set_output_layout("DP-1", LayoutId::Column).unwrap());
+    assert!(
+        config
+            .set_output_layout("DP-1", LayoutId::Column, None)
+            .unwrap()
+    );
     save_config(&path, &config).unwrap();
 
     let (reloaded, _) = load_config(&path).unwrap();
@@ -109,14 +121,18 @@ fn the_setter_refuses_an_unreadable_output_and_keeps_it_byte_for_byte() {
         let (mut config, _) = load_config(&path).unwrap();
 
         assert_eq!(
-            config.set_output_layout("B", LayoutId::Wide),
+            config.set_output_layout("B", LayoutId::Wide, None),
             Err(MalformedExtension {
                 key: OUTPUT_LAYOUTS_KEY
             }),
             "`B: {stored}` must be refused, not replaced"
         );
         // A neighbouring key is still edited normally.
-        assert!(config.set_output_layout("A", LayoutId::Column).unwrap());
+        assert!(
+            config
+                .set_output_layout("A", LayoutId::Column, None)
+                .unwrap()
+        );
         save_config(&path, &config).unwrap();
 
         let text = std::fs::read_to_string(&path).unwrap();
@@ -139,7 +155,7 @@ fn a_retired_layout_remembered_per_output_reads_as_maximized() {
     );
     assert_eq!(diagnostics, Vec::new());
     assert_eq!(
-        loaded.set_output_layout("DP-1", LayoutId::Maximized),
+        loaded.set_output_layout("DP-1", LayoutId::Maximized, None),
         Ok(false)
     );
 }
@@ -167,15 +183,24 @@ fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let sized = WorkspaceLayoutEntry {
+        custom: None,
         layout: LayoutId::Tall,
         main_pane_ratio: Some(0.305),
         main_pane_count: Some(2),
     };
     let mut config = AppConfig::default();
-    assert!(config.set_output_layout_entry("DP-1", sized).unwrap());
-    assert!(config.set_output_layout("DP-2", LayoutId::Wide).unwrap());
+    assert!(
+        config
+            .set_output_layout_entry("DP-1", sized.clone())
+            .unwrap()
+    );
+    assert!(
+        config
+            .set_output_layout("DP-2", LayoutId::Wide, None)
+            .unwrap()
+    );
     let untouched = WorkspaceLayoutEntry::plain(LayoutId::Column);
-    assert!(!config.set_every_output_entry(untouched).unwrap());
+    assert!(!config.set_every_output_entry(untouched.clone()).unwrap());
     let splits = |ratios: &[u16]| (0, "DP-1:column".to_owned(), ratios.to_vec());
     for (ratios, changed) in [
         (&[500, 500], false),
@@ -204,4 +229,29 @@ fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
         ["DP-1", "DP-2"],
         "the entry of every output names no output"
     );
+}
+#[test]
+fn the_custom_layout_of_an_output_round_trips_and_ends_with_a_built_in_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let mut config = AppConfig::default();
+    config
+        .set_output_layout("DP-1", LayoutId::Wide, Some("spiral".into()))
+        .unwrap();
+    save_config(&path, &config).unwrap();
+
+    let (mut loaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(diagnostics, Vec::new());
+    let entry = &loaded.output_layout_entries()["DP-1"];
+    assert_eq!(
+        (entry.layout, entry.custom.as_deref()),
+        (LayoutId::Wide, Some("spiral"))
+    );
+
+    loaded
+        .set_output_layout("DP-1", LayoutId::Wide, None)
+        .unwrap();
+    save_config(&path, &loaded).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("DP-1: wide"), "{text}");
 }

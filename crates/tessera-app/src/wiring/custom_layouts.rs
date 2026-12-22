@@ -15,6 +15,7 @@ use tessera_core::commands::{
     CommandRoute, CompletionNow, CompletionPrev, ForwardedCommand, Next, OutputAction, OutputState,
     arbitrate_output, command_route, completion, keep_deferred,
 };
+use tessera_i18n::ids;
 
 impl App {
     /// Directory holding the user's `.js` layouts: `layouts/` beside the
@@ -69,7 +70,45 @@ impl App {
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
         self.adopt_custom_layout(layout)?;
+        self.persist_output_layouts();
+        self.persist_workspace_layouts();
         self.retile_all(RelayoutCause::CustomLayout)
+    }
+
+    /// Loads the custom layouts the slots name and the session has not loaded yet. The
+    /// slots of one that cannot be loaded go to their built-in layout, and one notice
+    /// names it. Without custom layouts the choices stay suspended, and one notice says so.
+    /// The caller retiles.
+    pub(super) fn resume_custom_layouts(&mut self) {
+        let named = self.state.custom_layout_keys();
+        let (message, names) = if self.require(Feature::CUSTOM_LAYOUTS).is_ok() {
+            let mut lost = Vec::new();
+            for key in named {
+                if self.layouts.layout(&key).is_some() && self.layouts.has_script(&key) {
+                    continue;
+                }
+                match self.layouts.load(&key, &self.localizer) {
+                    Ok(layout) => self.layouts.activate(layout),
+                    Err(error) => {
+                        tracing::warn!(%error, key, "custom layout not restored");
+                        self.state.forget_custom_layout(&key);
+                        lost.push(key);
+                    }
+                }
+            }
+            (ids::UI_CUSTOM_LAYOUT_NOT_RESTORED, lost)
+        } else {
+            (
+                ids::UI_CUSTOM_LAYOUT_NOT_RESTORED_WITHOUT_PRO,
+                named.into_iter().collect(),
+            )
+        };
+        if !names.is_empty() {
+            let notice = self
+                .localizer
+                .text_with_pairs(message, &[("names", names.join(", "))]);
+            self.push_feedback(notice);
+        }
     }
 
     /// Replaces the custom-layout engine of this session and discovers the

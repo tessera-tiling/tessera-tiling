@@ -1836,6 +1836,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Для этой функции нужен Tessera Pro. Активируйте лицензионный ключ, чтобы ею пользоваться.
 error-access-platform-unavailable = Tessera Pro недоступен на этой платформе.
 ui-feature-gate-custom-layout-suspended = Пользовательская раскладка приостановлена: для неё нужен Tessera Pro
+ui-custom-layout-not-restored = Пользовательская раскладка не восстановлена, скрипт отсутствует или не читается: { $names }
+ui-custom-layout-not-restored-without-pro = Пользовательская раскладка не восстановлена, для неё нужен Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
