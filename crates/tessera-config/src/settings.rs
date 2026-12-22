@@ -26,7 +26,7 @@ impl AppConfig {
     ///
     /// # Errors
     /// [`ConfigError`] when the configuration cannot be encoded.
-    pub fn document(&self, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    pub(crate) fn document(&self, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
         parse_raw(&encode_config(path, self)?, path)
     }
 
