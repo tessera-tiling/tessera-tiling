@@ -23,6 +23,10 @@ const DRAGGED: u64 = 2;
 const FREE_ON_B: DropTarget = DropTarget::Position { x: 1500, y: 20 };
 
 fn desk() -> Fixture {
+    desk_with("")
+}
+
+fn desk_with(extra: &str) -> Fixture {
     let mut inventory = snapshot();
     inventory.windows = (1..=7)
         .map(|id| {
@@ -34,7 +38,7 @@ fn desk() -> Fixture {
             window(id, output, rect(x, 10, 640, 600))
         })
         .collect();
-    let mut fx = fixture_with(DESK, Some(inventory));
+    let mut fx = fixture_with(&format!("{DESK}{extra}"), Some(inventory));
     *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     fx.tick();
@@ -137,4 +141,100 @@ fn a_window_the_user_floated_stays_floating_when_it_is_dropped_on_another_monito
         assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7], "{target:?}");
         assert_eq!(frame_of(&fx, DRAGGED), rect(1300, 10, 333, 700));
     }
+}
+
+/// Over window 6, the third of the grid of B.
+const OVER_6: DropTarget = DropTarget::Position { x: 1200, y: 600 };
+
+/// The user drags window 2 of A over B and releases it at `target`; `observed` tells whether
+/// an inventory read during the drag already lists it on B.
+fn drag_to_b(fx: &mut Fixture, target: DropTarget, observed: bool) {
+    let window = WindowId::new(DRAGGED);
+    let frame = rect(1300, 10, 333, 700);
+    fx.shared.held.lock().unwrap().insert(window);
+    fx.push_event(BackendEvent::WindowDragged { window, frame });
+    fx.tick();
+    if observed {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let windows = &mut inventory.as_mut().unwrap().windows;
+        let info = windows.iter_mut().find(|w| w.window == window).unwrap();
+        info.output = Some(SCREEN_B);
+        drop(inventory);
+        fx.push_event(BackendEvent::WindowDragged { window, frame });
+        fx.tick();
+    }
+    let seen = fx.session.state().window(window).unwrap().output();
+    assert_eq!(seen == output_id(&fx.session, "B"), observed, "the setup");
+    fx.shared.held.lock().unwrap().clear();
+    drop_at(fx, target, observed);
+}
+
+#[test]
+fn a_window_dropped_over_a_window_of_another_monitor_trades_places_with_it() {
+    let over = DropTarget::OverWindow(WindowId::new(6));
+    for (target, observed) in [(OVER_6, false), (OVER_6, true), (over, false), (over, true)] {
+        let mut fx = desk();
+        let (slot_2, slot_6) = (frame_of(&fx, 2), frame_of(&fx, 6));
+        drag_to_b(&mut fx, target, observed);
+        let case = format!("{target:?}, observed: {observed}");
+        assert_eq!(tiled(&fx, "A"), [1, 6, 3], "{case}");
+        assert_eq!(tiled(&fx, "B"), [4, 5, 2, 7], "{case}");
+        assert_eq!(frame_of(&fx, 6), slot_2, "{case}");
+        assert_eq!(frame_of(&fx, DRAGGED), slot_6, "{case}");
+    }
+}
+
+#[test]
+fn a_window_dropped_over_another_monitor_with_the_mouse_swap_off_joins_it() {
+    for observed in [false, true] {
+        let mut fx = desk_with("mouse-swaps-windows: false\n");
+        drag_to_b(&mut fx, OVER_6, observed);
+        assert_eq!(tiled(&fx, "A"), [1, 3], "observed: {observed}");
+        assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7, 2], "observed: {observed}");
+    }
+}
+
+#[test]
+fn a_drop_over_a_window_the_user_floated_leaves_that_window_alone() {
+    let mut fx = desk();
+    fx.handle(Input::Command(Command::SetWindowFloating {
+        window: WindowId::new(6),
+        floating: true,
+    }))
+    .unwrap();
+    fx.tick();
+    let floated = frame_of(&fx, 6);
+    drag_to_b(&mut fx, FREE_ON_B, false);
+    assert_eq!(frame_of(&fx, 6), floated);
+    assert_eq!(tiled(&fx, "A"), [1, 3]);
+    assert_eq!(tiled(&fx, "B"), [4, 5, 7, 2]);
+}
+
+fn only_a_in_scope() -> Fixture {
+    let mut fx = desk();
+    let a = output_id(&fx.session, "A");
+    fx.handle(Input::Command(Command::SelectScope(TilingScope::Output(a))))
+        .unwrap();
+    fx
+}
+
+#[test]
+fn a_window_of_a_monitor_out_of_scope_is_no_swap_partner() {
+    let mut fx = only_a_in_scope();
+    drag_to_b(&mut fx, OVER_6, false);
+    assert_eq!(user_float(&fx), Some(true));
+    assert_eq!(tiled(&fx, "A"), [1, 3]);
+}
+
+#[test]
+fn a_drag_inside_a_monitor_out_of_scope_is_no_choice_to_float() {
+    let mut fx = only_a_in_scope();
+    fx.push_event(BackendEvent::WindowDropped {
+        window: WindowId::new(4),
+        target: FREE_ON_B,
+    });
+    fx.tick();
+    let state = fx.session.state();
+    let inside = state.window(WindowId::new(4)).unwrap();
+    assert_eq!(inside.model.user_float(), None);
 }
