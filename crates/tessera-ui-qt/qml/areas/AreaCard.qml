@@ -155,6 +155,16 @@ QQC2.ItemDelegate {
                     centre(piece);
                 });
             }
+
+            // The count of the windows the layout covers lies over the picture, as far from its
+            // lower right corner as the core says.
+            HiddenBadge {
+                objectName: "areas-card-badge-" + card.modelData.key
+                badge: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.badge : null
+                palette: card.scheme ? card.scheme.palette : null
+                x: badge ? canvas.width - badge.right - width : 0
+                y: badge ? canvas.height - badge.bottom - height : 0
+            }
         }
         GridLayout {
             objectName: "areas-card-head-" + card.modelData.key

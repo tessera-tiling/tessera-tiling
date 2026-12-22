@@ -20,7 +20,7 @@
 //! KDE style.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::layout_label;
@@ -390,6 +390,44 @@ crate::support::qt_tests! {
             plain(data(root)["notice"]["text"].as_str().unwrap()),
             "Firefox moved to Workspace 2."
         );
+    }
+
+    /// Three windows under a layout that shows one: the picture of the card counts the other two
+    /// in a badge that lies inside it.
+    fn covered_windows_are_counted_in_a_badge_on_the_card() {
+        fn stacked() -> PreferencesModel {
+            let mut model = model();
+            model.workspace_layout_rows[0].layout = LayoutId::Maximized;
+            model
+        }
+        let three = OpenWindows::Listed(
+            (1..=3).map(|window| placed("Firefox", None, window, 0, false)).collect(),
+        );
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, stacked, three, &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert_eq!(card["miniature"]["badge"]["label"], "+2");
+        let badge = "areas-card-badge-0";
+        assert_eq!(root.text(badge, "visible"), "true");
+        assert_eq!(root.text(&format!("{badge}-text"), "text"), "+2");
+        let [x, y, width, height] = root.item_rect(badge).expect("the badge is drawn");
+        let [left, top, wide, tall] = root.item_rect("areas-card-preview-0").expect("the picture");
+        assert!(width > 0.0 && height > 0.0, "the badge has an area");
+        assert!(
+            x >= left && y >= top && x + width <= left + wide && y + height <= top + tall,
+            "the badge lies inside the picture"
+        );
+        let fill = root.item_pixel(badge, 2.0, height / 2.0).expect("the badge paints");
+        assert_eq!(fill[0], u8::MAX, "the badge is opaque (ARGB): {fill:?}");
+        keep_both_schemes(root, "areas-badge");
+    }
+
+    /// A layout that shows every window covers none, so the card has no badge.
+    fn a_card_without_covered_windows_has_no_badge() {
+        let (root, _) = open(windows(), &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert!(card["miniature"]["badge"].is_null());
+        assert_eq!(root.text("areas-card-badge-0", "visible"), "false");
     }
 
     /// The cards of one row stand as tall as the tallest. Only a page in a window has its board

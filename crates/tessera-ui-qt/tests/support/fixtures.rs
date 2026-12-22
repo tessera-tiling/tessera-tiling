@@ -938,6 +938,21 @@ pub fn screenshot_dir() -> (PathBuf, Option<tempfile::TempDir>) {
     (scratch.path().to_path_buf(), Some(scratch))
 }
 
+/// With `TESSERA_QML_SCREENSHOT_DIR` set, keeps the picture of `root` in both appearances:
+/// `<name>-light.png` and `<name>-dark.png`.
+pub fn keep_both_schemes(root: Root, name: &str) {
+    let Some(dir) = kept_screenshot_dir() else {
+        return;
+    };
+    for (dark, scheme) in [(false, "light"), (true, "dark")] {
+        let _pinned = PinnedScheme::new(dark);
+        // An inline message fades in: the picture is taken after it ends.
+        shim::process_events(std::time::Duration::from_millis(600));
+        let path = dir.join(format!("{name}-{scheme}.png"));
+        assert!(root.grab_png(&path), "the window renders to {path:?}");
+    }
+}
+
 unsafe extern "C" {
     fn dup(fd: i32) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
