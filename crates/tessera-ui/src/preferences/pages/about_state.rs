@@ -12,7 +12,7 @@ use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{AboutState, PreferencesModel};
+use crate::preferences::{AboutState, ChangeFailure, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
@@ -338,6 +338,15 @@ impl PreferencesPage for AboutPageState {
 
     fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
         self.state.integration_finished(result);
+        PreferencesPage::session_changed(self)
+    }
+
+    /// The switch shows what the session has now: the new value, or the old one after a refusal.
+    fn change_answered(
+        &mut self,
+        _change: &PreferencesChange,
+        _outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
         PreferencesPage::session_changed(self)
     }
 

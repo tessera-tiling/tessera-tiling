@@ -14,13 +14,6 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// lines from here; a fault that is not here fails the walk.
 const KNOWN: &[(&str, &[(&str, Fault)])] = &[
     (
-        "fix-about-debug-info-switch-shows-old-value",
-        &[(
-            "page:about/help/card/advanced/body/row:debug.show-info/control:debug.show-info",
-            Fault::NotShown,
-        )],
-    ),
-    (
         "fix-rule-editor-open-fullscreen-has-no-effect",
         &[(
             "preferences/window/dialog:rule-editor/then/open-fullscreen",
