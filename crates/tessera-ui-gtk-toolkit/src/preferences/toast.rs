@@ -254,8 +254,21 @@ fn extent(toast: &gtk4::Widget, room: i32) -> (i32, i32) {
 }
 
 pub(super) fn watch_action(button: &gtk4::Widget, report: Rc<dyn Fn(bool)>) {
+    // Rendering the same page again must not stack observers on its action.
+    let controllers = button.observe_controllers();
+    for index in 0..controllers.n_items() {
+        if let Some(controller) = controllers
+            .item(index)
+            .and_downcast::<gtk4::EventController>()
+            && controller.name().as_deref() == Some("tessera-toast-hold")
+        {
+            return;
+        }
+    }
     let pointer = gtk4::EventControllerMotion::new();
+    pointer.set_name(Some("tessera-toast-hold"));
     let focus = gtk4::EventControllerFocus::new();
+    focus.set_name(Some("tessera-toast-hold"));
     let state = Rc::new(Cell::new((false, false)));
     let update = move |hover: Option<bool>, focused: Option<bool>| {
         let (a, b) = state.get();

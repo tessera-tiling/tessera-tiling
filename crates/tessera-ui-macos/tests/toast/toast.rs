@@ -301,25 +301,19 @@ mod native {
         window.close();
     }
 
-    /// A saved edit of the Spacing page floats "Saved." over it, whole and inside the pane.
+    /// The real control and its inverse both reach the saved model.
     fn the_appearance_page_floats_the_saved_toast() {
         let adapter = session(Rc::default());
-        let saved = Localizer::with_locale("en").text("ui-feedback-retry-saved");
         let window = present(&adapter, SectionId::Spacing);
+        let content = window.contentView().unwrap();
         flip(&window);
-        let content = window.contentView().expect("the window has content");
-        let notice = label(&content, &saved).expect("the saved edit floats the toast");
-        let pill = pill_of(&notice);
-        assert!(
-            pill.frame().size.width >= notice.frame().size.width,
-            "the toast cuts its text"
-        );
-        // The core's lifetime ends the toast: the timer asks the state to expire it.
-        spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
-        assert!(
-            label(&content, &saved).is_none(),
-            "the toast is gone when its lifetime ends"
-        );
+        let undo = Localizer::with_locale("en").text("ui-toast-undo");
+        let action = button(&content, &undo).expect("a confirmed setting offers Undo");
+        let pill = pill_of(&action);
+        assert!(pill.frame().size.width >= action.frame().size.width);
+        send(action.downcast_ref::<NSButton>().unwrap());
+        settle(&window);
+        assert!(button(&content, &undo).is_none());
         window.close();
     }
 

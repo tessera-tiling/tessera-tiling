@@ -420,18 +420,23 @@ impl PreferencesWindow {
                 GridLength::Auto,
             ])
             .keyed_children(children);
-        let blocked = self.field_focus
-            || self
-                .app
-                .page_tree()
-                .as_ref()
-                .and_then(recording_recorder)
-                .is_some();
+        let editing = self.field_focus;
+        let recording = self
+            .app
+            .page_tree()
+            .as_ref()
+            .and_then(recording_recorder)
+            .is_some();
         let sender = context.sender();
         Border::new()
             .content(grid)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                if !blocked && info.key.0 == 0x5a && info.modifiers == InputModifiers::CONTROL {
+                if crate::preferences::window::settings_undo(
+                    info.key.0,
+                    info.modifiers == InputModifiers::CONTROL,
+                    editing,
+                    recording,
+                ) {
                     sender.send(Message::Undo)
                 } else {
                     false

@@ -98,27 +98,34 @@ define_class!(
 
     impl PrefsWindow {
         #[unsafe(method(sendEvent:))]
-        fn send_event(&self,event:&AnyObject){
-            // SAFETY: NSWindow handles the original event before the focus and pointer are read.
-            let _:()=unsafe{msg_send![super(self),sendEvent:event]};
-            if self.ivars().locked {crate::preferences::window::follow_undo(self);}
+        fn send_event(&self, event: &AnyObject) {
+            // SAFETY: AppKit handles the event before we read focus and pointer.
+            let _: () = unsafe { msg_send![super(self), sendEvent: event] };
+            if self.ivars().locked {
+                crate::preferences::window::follow_undo(self);
+            }
         }
 
         #[unsafe(method(undo:))]
- fn undo(&self,sender:Option<&AnyObject>){
- if self.owns_undo(){
- crate::preferences::window::history_input(tessera_ui::preferences::window_controller::WindowInput::Undo);
- }else{
- // SAFETY: Forward the original sender to the inherited action.
- let _:()=unsafe{msg_send![super(self),undo:sender]};
- }
- }
- #[unsafe(method(validateMenuItem:))]
- fn validate_menu(&self,item:&objc2_app_kit::NSMenuItem)->bool{
- if item.action()==Some(objc2::sel!(undo:)) && self.owns_undo(){crate::preferences::window::can_undo()}else{
- // SAFETY: The window validates all other menu actions as usual.
- unsafe{msg_send![super(self),validateMenuItem:item]}}
- }
+        fn undo(&self, sender: Option<&AnyObject>) {
+            if self.owns_undo() {
+                use tessera_ui::preferences::window_controller::WindowInput;
+                crate::preferences::window::history_input(WindowInput::Undo);
+            } else {
+                // SAFETY: Forward the original sender to the inherited action.
+                let _: () = unsafe { msg_send![super(self), undo: sender] };
+            }
+        }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
+            if item.action() == Some(objc2::sel!(undo:)) && self.owns_undo() {
+                crate::preferences::window::can_undo()
+            } else {
+                // SAFETY: The window validates other menu actions as usual.
+                unsafe { msg_send![super(self), validateMenuItem: item] }
+            }
+        }
 
         #[unsafe(method(makeFirstResponder:))]
         fn make_first_responder(&self, responder: Option<&NSResponder>) -> bool {
