@@ -132,6 +132,53 @@ fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {
     }
 }
 
+/// Each option of the rule editor is a check box with its caption beside it, not a bare control.
+#[test]
+fn the_rule_editor_draws_the_caption_of_each_option() {
+    let page = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&page));
+    let dialog = Rc::new(RefCell::new(Vec::new()));
+    host.services.paint_dialog = Rc::new({
+        let dialog = Rc::clone(&dialog);
+        move |items, _| *dialog.borrow_mut() = items.unwrap_or_default()
+    });
+    host.open(SectionId::Rules);
+    let add = page
+        .borrow()
+        .iter()
+        .find(|item| item.id.to_string().ends_with("/page-head/line/new"))
+        .expect("the button of a new rule")
+        .id
+        .clone();
+    for dark in [false, true] {
+        host.set_dark(dark);
+        host.event(crate::input::to_neutral(
+            &add,
+            crate::input::IcedInput::Press,
+        ));
+        let items = dialog.borrow().clone();
+        let size = (
+            crate::dialogs::SIZE.0,
+            crate::surface_draw::content_height(&items),
+        );
+        let pixels = render(&items, size, dark);
+        let scheme = if dark { "dark" } else { "light" };
+        save(&format!("rule-editor-{scheme}"), &pixels, size);
+        let options: Vec<_> = items
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Check { .. }))
+            .collect();
+        assert!(!options.is_empty(), "the editor offers its options");
+        for option in options {
+            assert!(
+                matches!(&option.widget, Widget::Check { caption: Some(caption), .. } if !caption.is_empty()),
+                "{option:?}"
+            );
+        }
+        host.dialog_closed();
+    }
+}
+
 /// An enabled control draws as iced draws it live, in its full ink, not in the faded ink of a
 /// disabled one.
 #[test]

@@ -78,7 +78,13 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     } else {
         width as f32
     };
-    let shaped_size = shaped(&text, line, size, bold);
+    // A caption starts after its check box, and wraps in what is left of the room.
+    let box_width = if node.look == Look::CaptionedCheckbox {
+        surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP
+    } else {
+        0
+    };
+    let shaped_size = shaped(&text, line - box_width as f32, size, bold);
     let (text_width, height) = (
         (shaped_size.width.ceil() as u32).min(width),
         shaped_size.height.ceil().max(18.0) as u32,
@@ -147,11 +153,13 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         }
         NodeKind::NavItem => (0, IcedTable.metric(Measure::NavRowHeight), 0),
         NodeKind::Switch if node.look == Look::Checkbox => (CHECK_WIDTH, CONTROL_HEIGHT, 0),
+        NodeKind::Switch if node.look == Look::CaptionedCheckbox => (0, CONTROL_HEIGHT, box_width),
         NodeKind::Switch => (SWITCH_WIDTH, CONTROL_HEIGHT, 0),
         _ => (0, 0, 0),
     };
-    // A switch's text is its row's title, drawn by the row: the control is only the toggler.
-    let text_width = if node.kind == NodeKind::Switch {
+    // The text of a switch without a caption is its row's title, drawn by the row: the control is
+    // only the toggler.
+    let text_width = if node.kind == NodeKind::Switch && box_width == 0 {
         0
     } else {
         text_width

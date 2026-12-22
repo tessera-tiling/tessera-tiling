@@ -2,7 +2,7 @@
 //! The items a surface's resolved nodes draw as: their widget, style and backdrop, at the frames
 //! the core solved.
 
-use tessera_ui::toolkit::component::{NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
@@ -15,7 +15,7 @@ use crate::picture::Picture;
 
 /// The surface a look draws behind its node, if any: a card, a field well, or the tint of a pill.
 fn backdrop(node: &ResolvedNode) -> Option<Color> {
-    use tessera_ui::toolkit::component::{GroupFrame, Look};
+    use tessera_ui::toolkit::component::GroupFrame;
     match node.look {
         Look::AreaCard
         | Look::WindowRow
@@ -55,7 +55,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else if matches!(backdrop(node), Some(Color::Selection)) {
             // A pill tinted with the selection fill reads in the ink laid over it.
             Some(Color::OnSelection)
-        } else if let tessera_ui::toolkit::component::Look::NavBadge(level) = node.look {
+        } else if let Look::NavBadge(level) = node.look {
             Some(tessera_ui::toolkit::drawn::NavBadgeValues::ink(level))
         } else {
             node.look.ink()
@@ -66,7 +66,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
             .text
             .clone()
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
-        flat: node.look == tessera_ui::toolkit::component::Look::Borderless,
+        flat: node.look == Look::Borderless,
         keycap: None,
     }
     .placed_in(node, above)
@@ -82,12 +82,10 @@ impl Style {
                 bold: true,
                 ..self
             },
-            (NodeKind::Info, _) if node.look == tessera_ui::toolkit::component::Look::Keycap => {
-                Self {
-                    keycap: Some(drawn.keycap),
-                    ..self
-                }
-            }
+            (NodeKind::Info, _) if node.look == Look::Keycap => Self {
+                keycap: Some(drawn.keycap),
+                ..self
+            },
             (NodeKind::Info, [Some(NodeKind::Search), _]) if node.accelerator.is_some() => Self {
                 keycap: Some(drawn.sidebar_keycap),
                 ..self
@@ -156,8 +154,11 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         }),
         // The board's cards are its children and draw at their own frames.
         NodeKind::AreaBoard => Widget::Container,
-        NodeKind::Switch if node.look == tessera_ui::toolkit::component::Look::Checkbox => {
-            Widget::Check(matches!(node.state, NodeState::Checked(true)))
+        NodeKind::Switch if matches!(node.look, Look::Checkbox | Look::CaptionedCheckbox) => {
+            Widget::Check {
+                checked: matches!(node.state, NodeState::Checked(true)),
+                caption: (node.look == Look::CaptionedCheckbox).then_some(text),
+            }
         }
         NodeKind::Switch => Widget::Switch(matches!(node.state, NodeState::Checked(true))),
         // A choice with no option of its own shows them as radio children and draws through them.
@@ -195,9 +196,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             open: matches!(node.state, NodeState::Checked(true)),
             row: node.drawn.sidebar_item,
         },
-        NodeKind::ListRow if node.look == tessera_ui::toolkit::component::Look::CycleRow => {
-            Widget::CycleRow(text)
-        }
+        NodeKind::ListRow if node.look == Look::CycleRow => Widget::CycleRow(text),
         NodeKind::Header => Widget::TitleBar {
             title: text,
             inset: IcedTable.metric(Measure::SidebarInset),

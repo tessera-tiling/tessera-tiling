@@ -687,6 +687,28 @@ fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
     assert_eq!(name.semantics.name, LONG);
 }
 
+/// A captioned check box is as wide as its box, the gap and its caption, and a caption wider than
+/// the room wraps beside the box.
+#[test]
+fn a_captioned_checkbox_is_measured_with_its_caption() {
+    let localizer = Localizer::with_locale("en");
+    let caption = "Only windows whose title matches the text above";
+    let check = TreeNode::new(window_id().child("check"), NodeKind::Switch)
+        .with_look(Look::CaptionedCheckbox)
+        .with_text(TextRef::verbatim(caption));
+    let text = |room| super::measure::shaped(caption, room, surface_draw::BODY, false);
+    let chrome = surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP;
+    let wide = measure(&check, 1000, &localizer);
+    assert_eq!(wide.width, text(1000.0).width.ceil() as u32 + chrome);
+    let narrow = measure(&check, 200, &localizer);
+    assert!(narrow.width <= 200, "{narrow:?}");
+    assert_eq!(
+        narrow.height,
+        text((200 - chrome) as f32).height.ceil() as u32
+    );
+    assert!(narrow.height > wide.height, "the caption wraps: {narrow:?}");
+}
+
 /// Each section draws its own page: the ids of a page hang under the content column of the shell.
 #[test]
 fn every_section_draws_its_page() {
