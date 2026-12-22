@@ -357,6 +357,36 @@ crate::support::qt_tests! {
         );
     }
 
+    /// Beside each other the hint stands over the card and both cards start on one line; in the
+    /// compact window the hint stands between the list and the card.
+    fn the_reorder_hint_stands_over_the_card() {
+        for (width, compact) in [(1400, false), (430, true)] {
+            let window = open_gallery(gallery_model(), width, 900, compact);
+            let rect = |name: &str| {
+                window
+                    .root
+                    .item_rect(name)
+                    .unwrap_or_else(|| panic!("the page draws no {name}"))
+            };
+            let foot = |[_, y, _, height]: [f64; 4]| y + height;
+            let [title, list, hint, card] = [
+                "layouts-cycle-title",
+                "layouts-gallery",
+                "layouts-reorder-hint",
+                "layouts-detail",
+            ]
+            .map(rect);
+            let places = format!("{width}: {title:?} {list:?} {hint:?} {card:?}");
+            assert!(foot(title) <= list[1] && foot(hint) <= card[1], "{places}");
+            if compact {
+                assert!(foot(list) <= hint[1], "{places}");
+            } else {
+                assert!((hint[0] - card[0]).abs() < 1.0, "{places}");
+                assert!((list[1] - card[1]).abs() < 1.0, "{places}");
+            }
+        }
+    }
+
     /// A cycle edit the session refuses is said by the line under the cycle, in words, and the
     /// cycle the session keeps is the one the rows draw.
     fn a_refused_cycle_edit_is_said_under_the_cycle() {

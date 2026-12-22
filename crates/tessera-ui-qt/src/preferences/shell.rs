@@ -171,6 +171,7 @@ pub(crate) fn split_cells_json(stacked: bool) -> String {
         "maxWidth": cells.max_width,
         "title": cell(cells.title),
         "gallery": cell(cells.gallery),
+        "hint": cell(cells.hint),
         "detail": cell(cells.detail),
     })
     .to_string()

@@ -13,13 +13,15 @@ use crate::peers::helpers::{child, container};
 use crate::profile::AppKitProfile;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
-use objc2_app_kit::{NSControl, NSView};
+use objc2_app_kit::{NSControl, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
 use tessera_ui::Opener;
-use tessera_ui::toolkit::component::{Look, NodeKind};
+use tessera_ui::toolkit::component::{Look, NodeKind, Tree};
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Axis, SizeRule, TranslationTable};
+use tessera_ui::toolkit::layout::{
+    Anchor, Axis, SharedExtent, SizeRule, TranslationTable, shared_peers,
+};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_tables::macos::AppKitTable;
@@ -131,6 +133,41 @@ impl AppKitFactory {
                 super::place::float_in(&view, host, float);
             }
         }
+    }
+
+    /// Gives the parts that share a height in `tree` ([`shared_peers`]) the tallest of theirs while
+    /// the stack that holds them runs along the line; a board places its own cards.
+    pub(super) fn share_heights(&self, tree: &Tree) {
+        let mut scene = self.scene.borrow_mut();
+        for constraint in scene.shared.drain(..) {
+            constraint.setActive(false);
+        }
+        let mut shared = Vec::new();
+        for (id, peers) in shared_peers(tree, false) {
+            // Each group is made once, from its first part.
+            if peers.first().is_none_or(|first| {
+                first.id != id || first.layout.shared_extent != Some(SharedExtent::Height)
+            }) {
+                continue;
+            }
+            let mut views = peers.iter().filter_map(|peer| scene.views.get(&peer.id));
+            let Some(first) = views.next() else { continue };
+            for other in views {
+                let holder = first
+                    .ancestorSharedWithView(other)
+                    .and_then(|holder| holder.downcast::<NSStackView>().ok());
+                if holder.is_some_and(|holder| {
+                    holder.orientation() == NSUserInterfaceLayoutOrientation::Horizontal
+                }) {
+                    let constraint = first
+                        .heightAnchor()
+                        .constraintEqualToAnchor(&other.heightAnchor());
+                    constraint.setActive(true);
+                    shared.push(constraint);
+                }
+            }
+        }
+        scene.shared = shared;
     }
 
     /// Every peer made so far, in creation order.

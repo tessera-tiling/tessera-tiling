@@ -362,17 +362,28 @@ fn the_cycle_column_holds_its_heading_the_list_and_the_hint_beside_the_card() {
             .iter()
             .map(|child| child.id.clone())
             .collect::<Vec<_>>(),
-        [cycle.id.clone(), detail_id.clone()],
-        "the cycle column, then the card beside it"
+        [cycle.id.clone(), split.id.child("shown")],
+        "the cycle column, then the column of the card"
     );
     assert!(
         !detail_id.is_under(&cycle.id),
         "the card is not in the cycle"
     );
     let head = find(cycle, &cycle.id.child("head"));
+    let head_id = head.id.clone();
     let heading = find(head, &head.id.child("heading"));
     let gallery_id = layouts::gallery_id(&page.id);
-    let hint = find(head, &head.id.child("reorder-hint"));
+    let shown = find(split, &split.id.child("shown"));
+    let hint = find(shown, &split.id.child("shown").child("reorder-hint"));
+    assert_eq!(
+        shown
+            .children
+            .iter()
+            .map(|child| child.id.clone())
+            .collect::<Vec<_>>(),
+        [hint.id.clone(), detail_id.clone()],
+        "the hint, then the card"
+    );
     assert_eq!(
         cycle
             .children
@@ -388,7 +399,7 @@ fn the_cycle_column_holds_its_heading_the_list_and_the_hint_beside_the_card() {
             .iter()
             .map(|child| child.id.clone())
             .collect::<Vec<_>>(),
-        [heading.id.clone(), hint.id.clone()],
+        std::slice::from_ref(&heading.id),
     );
 
     // `.list-head h3`: the heading over the cycle, over the boxed list.
@@ -400,7 +411,7 @@ fn the_cycle_column_holds_its_heading_the_list_and_the_hint_beside_the_card() {
     assert_eq!(heading.heading, Some(HeadingLevel::Two));
     assert_eq!(heading.look, Look::Headed);
 
-    // `.cycle-hint`: the wrapping sentence next to the heading.
+    // `.cycle-hint`: the wrapping sentence over the card.
     assert_eq!(hint.kind, NodeKind::Group);
     assert!(hint.layout.wrap);
     assert_eq!(
@@ -408,25 +419,47 @@ fn the_cycle_column_holds_its_heading_the_list_and_the_hint_beside_the_card() {
         "ui-layouts-reorder-hint(alt=ui-key-alt)"
     );
 
-    // The hint stands beside the heading, above the list.
+    // Wide: the heading over the list, the hint over the card, and both columns start at one
+    // height. Narrow: the hint stands between the list and the card.
     let (heading_id, hint_id) = (heading.id.clone(), hint.id.clone());
-    let frames = frames_of(&tree_of(page));
-    let heading_line = rect_of(&frames, &heading_id);
-    let gallery = rect_of(&frames, &gallery_id);
-    let hint_line = rect_of(&frames, &hint_id);
-    let detail = rect_of(&frames, &detail_id);
-    assert!(
-        gallery.y >= heading_line.y + heading_line.height,
-        "the list under the heading"
+    let tree = tree_of(page);
+    let frames = frames_of(&tree);
+    let [heading_line, gallery, hint_line, detail] =
+        [&heading_id, &gallery_id, &hint_id, &detail_id].map(|id| rect_of(&frames, id));
+    assert!(gallery.y >= heading_line.y + heading_line.height);
+    assert!(detail.y >= hint_line.y + hint_line.height);
+    assert_eq!(
+        gallery.y, detail.y,
+        "the list and the card start at one height"
     );
-    assert!(
-        gallery.y >= hint_line.y + hint_line.height,
-        "the list under the hint"
+    assert_eq!(hint_line.x, detail.x, "the hint starts where the card does");
+    let narrow = solve(
+        &tree,
+        &Table,
+        Viewport {
+            size: Size {
+                width: 430,
+                height: 900,
+            },
+            compact: true,
+        },
+        Direction::Ltr,
+        &DrawnValues::DEFAULT,
+        |node, limit| Size {
+            width: 120.min(limit),
+            // The keycaps of the hint are taller than the heading.
+            height: LINE_HEIGHT * if node.look == Look::Keycap { 3 } else { 1 },
+        },
     );
+    let [heading_line, gallery, hint_line, detail] =
+        [&heading_id, &gallery_id, &hint_id, &detail_id].map(|id| rect_of(&narrow, id));
+    assert!(gallery.y >= heading_line.y + heading_line.height);
+    assert!(hint_line.y >= gallery.y + gallery.height);
+    assert!(detail.y >= hint_line.y + hint_line.height);
+    let head_line = rect_of(&narrow, &head_id);
     assert!(
-        hint_line.x >= heading_line.x + heading_line.width
-            && hint_line.x + hint_line.width <= detail.x,
-        "the hint stands in the column beside the card"
+        head_line.height < 3 * LINE_HEIGHT,
+        "a stacked column shares no height with the other: {head_line:?}"
     );
 }
 
@@ -478,12 +511,18 @@ fn the_cycle_and_the_card_beside_it_are_as_tall_in_the_wide_form() {
         layouts::gallery_id(&page.id),
         layouts::detail_id(&page.id),
     );
+    let page_id = page.id.clone();
     let tree = tree_of(page);
     let wide = frames_of(&tree);
     assert_eq!(
         rect_of(&wide, &cycle).height,
-        rect_of(&wide, &detail).height,
+        rect_of(&wide, &layouts::shown_id(&page_id)).height,
         "the split stretches both columns to one height"
+    );
+    assert_eq!(
+        rect_of(&wide, &gallery).height,
+        rect_of(&wide, &detail).height,
+        "the list and the card end at one height"
     );
     let compact = compact_frames_of(&tree, 430);
     assert!(
@@ -501,10 +540,12 @@ fn the_cycle_column_carries_exactly_one_hint() {
     let split = find(&shown, &shown.id.child("split"));
     let cycle = find(split, &split.id.child("cycle"));
     let head = find(cycle, &cycle.id.child("head"));
+    let shown = find(split, &split.id.child("shown"));
     let hints: Vec<_> = cycle
         .children
         .iter()
         .chain(&head.children)
+        .chain(&shown.children)
         .filter(|node| {
             node.kind == NodeKind::Note
                 || node
@@ -650,7 +691,7 @@ fn layouts_page_keeps_the_reference_room_with_expanded_groups() {
     // The cycle head carries one reorder hint and no keys note, the detail card one Move menu,
     // custom layouts one list under a heading with a described JS Studio row, and the behavior
     // section no heading over its groups.
-    assert_eq!(count(&page), 89, "the default scene keeps its node count");
+    assert_eq!(count(&page), 90, "the default scene keeps its node count");
 }
 
 #[test]
@@ -806,13 +847,14 @@ fn the_reorder_hint_names_alt_the_way_the_session_does() {
         model.general.terms.modifier_names = names;
         let shown = page(&content(), &state(&model), &model);
         let split = find(&shown, &shown.id.child("split"));
-        let cycle = find(split, &split.id.child("cycle"));
-        let head = find(cycle, &cycle.id.child("head"));
-        let hint = find(head, &head.id.child("reorder-hint"))
-            .accessible_name
-            .as_ref()
-            .expect("the hint has text")
-            .resolve(&english());
+        let hint = find(
+            find(split, &split.id.child("shown")),
+            &split.id.child("shown").child("reorder-hint"),
+        )
+        .accessible_name
+        .as_ref()
+        .expect("the hint has text")
+        .resolve(&english());
         assert!(hint.contains(&format!("{alt} + ")), "{names:?}: {hint}");
         assert_eq!(
             hint.contains("Alt"),

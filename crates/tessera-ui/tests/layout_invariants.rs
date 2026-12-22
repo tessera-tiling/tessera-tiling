@@ -154,8 +154,9 @@ fn resolved<'a>(
     table: &impl TranslationTable,
     viewport: Viewport,
     drawn: &'a DrawnValues,
+    locale: &str,
 ) -> Resolved<'a> {
-    let localizer = Localizer::with_locale("en");
+    let localizer = Localizer::with_locale(locale);
     let least = table.metric(Measure::MinTarget);
     let rects = solve_with_last_lines(
         tree,
@@ -187,7 +188,7 @@ fn judged(
     drawn: &DrawnValues,
     place: &str,
 ) -> Vec<String> {
-    let inventory = resolved(tree, table, viewport, drawn);
+    let inventory = resolved(tree, table, viewport, drawn, "en");
     layout_violations::<Kinds>(tree, table, &inventory)
         .into_iter()
         .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
@@ -281,12 +282,13 @@ fn last_line_width(node: &TreeNode, width: u32, localizer: &Localizer) -> u32 {
 /// The inline phrases that run on in the last line of the sentence before them, in every swept
 /// page: how many were checked, and each one that stands elsewhere when it fits there.
 fn run_ons(table: &impl TranslationTable, drawn: &DrawnValues) -> (usize, Vec<String>) {
-    let localizer = Localizer::with_locale("en");
+    // In English the hint of the layout cycle fits one line of its column.
+    let localizer = Localizer::with_locale("de");
     let mut checked = 0;
     let mut wrong = Vec::new();
     for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
         for page in sweep::<Kinds>(platform) {
-            let inventory = resolved(&page.tree, table, page.viewport, drawn);
+            let inventory = resolved(&page.tree, table, page.viewport, drawn, "de");
             for node in page.tree.nodes() {
                 for pair in node.children.windows(2) {
                     let [text, phrase] = pair else { continue };

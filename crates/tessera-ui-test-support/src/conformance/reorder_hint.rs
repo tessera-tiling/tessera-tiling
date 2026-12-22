@@ -12,7 +12,7 @@ pub fn assert_reorder_hint_keycaps(
 ) {
     let hint = tree
         .nodes()
-        .find(|node| node.id.to_string().ends_with("/cycle/head/reorder-hint"))
+        .find(|node| node.id.to_string().ends_with("/split/shown/reorder-hint"))
         .expect("the Layouts cycle heading contains the reorder hint");
     let caps: Vec<_> = hint
         .children

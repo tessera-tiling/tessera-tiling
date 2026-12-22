@@ -46,15 +46,16 @@ QQC2.ScrollView {
     readonly property var split: Ui.part(page, "split")
     // The column of the cycle: its header and list.
     readonly property var cycle: Ui.part(split, "cycle")
-    readonly property var headRow: Ui.part(cycle, "head")
-    readonly property var cycleHeading: Ui.part(headRow, "heading")
-    readonly property var hintNode: Ui.part(headRow, "reorder-hint")
+    readonly property var cycleHeading: Ui.part(Ui.part(cycle, "head"), "heading")
+    // The column of the card: the hint, then the card of the layout shown.
+    readonly property var shown: Ui.part(split, "shown")
+    readonly property var hintNode: Ui.part(shown, "reorder-hint")
     readonly property var gallery: Ui.part(cycle, "gallery")
     // One row per layout of the cycle, in cycle order, then the row that adds one.
     readonly property var cards: Ui.parts(gallery, "card")
     readonly property var add: Ui.part(gallery, "add")
     // The card of the layout the rows show as chosen.
-    readonly property var detail: Ui.part(split, "detail")
+    readonly property var detail: Ui.part(shown, "detail")
     // Why the last cycle edit was refused; it exists only while the refusal stands.
     readonly property var galleryError: Ui.part(page, "error")
     readonly property var where: Ui.part(page, "where")
@@ -466,68 +467,64 @@ QQC2.ScrollView {
                 columnSpacing: Ui.space(root.split ? root.split.gap : null)
                 rowSpacing: columnSpacing
 
-                GridLayout {
-                    id: cycleHeader
+                QQC2.Label {
+                    objectName: "layouts-cycle-title"
                     Layout.row: splitGrid.cells.title.row
                     Layout.column: splitGrid.cells.title.column
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: splitGrid.stacked ? -1 : 1
                     Layout.maximumWidth: splitGrid.columnMaxWidth
-                    Layout.alignment: Qt.AlignTop
-                    columns: root.compact && root.headRow && root.headRow.stack ? 1 : 2
-                    columnSpacing: Ui.space(root.headRow ? root.headRow.gap : null)
-                    rowSpacing: columnSpacing
+                    Layout.alignment: Qt.AlignVCenter
+                    font.pointSize: Translation.fontPointSizeBody
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                    text: Ui.text(root.cycleHeading)
+                }
 
-                    QQC2.Label {
-                        objectName: "layouts-cycle-title"
-                        Layout.maximumWidth: cycleHeader.width
-                        font.pointSize: Translation.fontPointSizeBody
-                        font.weight: Font.DemiBold
-                        wrapMode: Text.Wrap
-                        text: Ui.text(root.cycleHeading)
-                    }
+                // The hint stands over the card; stacked, under the list.
+                Flow {
+                    id: hint
+                    objectName: "layouts-reorder-hint"
+                    Layout.row: splitGrid.cells.hint.row
+                    Layout.column: splitGrid.cells.hint.column
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: splitGrid.stacked ? -1 : 1
+                    Layout.maximumWidth: splitGrid.columnMaxWidth
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.hintNode !== null
+                    spacing: Ui.space(root.hintNode ? root.hintNode.gap : null)
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: root.hintNode ? (root.hintNode.accessibleName ?? "") : ""
 
-                    Flow {
-                        id: hint
-                        objectName: "layouts-reorder-hint"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: implicitWidth
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: root.hintNode !== null
-                        spacing: Ui.space(root.hintNode ? root.hintNode.gap : null)
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: root.hintNode ? (root.hintNode.accessibleName ?? "") : ""
+                    Repeater {
+                        model: root.hintNode ? root.hintNode.children : []
+                        Loader {
+                            id: part
+                            required property var modelData
+                            sourceComponent: modelData.keycap ? hintKeycap : hintText
 
-                        Repeater {
-                            model: root.hintNode ? root.hintNode.children : []
-                            Loader {
-                                id: part
-                                required property var modelData
-                                sourceComponent: modelData.keycap ? hintKeycap : hintText
-
-                                Component {
-                                    id: hintKeycap
-                                    Keycap {
-                                        objectName: part.modelData.id
-                                        cap: root.drawn.keycap
-                                        text: Ui.text(part.modelData)
-                                        Accessible.ignored: hint.Accessible.name !== ""
-                                    }
+                            Component {
+                                id: hintKeycap
+                                Keycap {
+                                    objectName: part.modelData.id
+                                    cap: root.drawn.keycap
+                                    text: Ui.text(part.modelData)
+                                    Accessible.ignored: hint.Accessible.name !== ""
                                 }
+                            }
 
-                                Component {
-                                    id: hintText
-                                    QQC2.Label {
-                                        width: Math.min(implicitWidth, hint.width)
-                                        text: Ui.text(part.modelData)
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.Wrap
-                                        font: Kirigami.Theme.smallFont
-                                        color: Ui.mutedText
-                                        Accessible.ignored: hint.Accessible.name !== ""
-                                    }
+                            Component {
+                                id: hintText
+                                QQC2.Label {
+                                    width: Math.min(implicitWidth, hint.width)
+                                    text: Ui.text(part.modelData)
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    font: Kirigami.Theme.smallFont
+                                    color: Ui.mutedText
+                                    Accessible.ignored: hint.Accessible.name !== ""
                                 }
                             }
                         }

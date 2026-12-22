@@ -388,8 +388,8 @@ mod native {
                 .find(|node| node.id.to_string().ends_with(suffix))
                 .expect("the split declares its part")
         };
-        // The column of the cycle (heading, list and hint) is the part beside the card.
-        let (cycle, detail) = (part("/split/cycle"), part("/split/detail"));
+        // The list of the cycle stands beside the card; the heading and the hint stand over them.
+        let (cycle, detail) = (part("/split/cycle/gallery"), part("/split/shown/detail"));
         let cycle = shown.rect(&shown.view(&cycle.id).expect("the cycle view"));
         let detail = shown.rect(&shown.view(&detail.id).expect("the detail view"));
         assert!(
