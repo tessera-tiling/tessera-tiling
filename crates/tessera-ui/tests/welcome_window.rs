@@ -4,8 +4,10 @@ use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
 #[test]
 fn welcome_window_has_five_named_commands_in_every_language() {
     for locale in shipped_locales() {
-        let mut model =
-            PreferencesModel::from_config(&Default::default(), &Localizer::with_locale(locale));
+        let mut model = PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &Localizer::with_locale(locale),
+        );
         assert!(welcome::tree(&model).is_none());
         model.welcome = Some(Welcome {
             start_at_login: Some(true),
@@ -44,8 +46,10 @@ fn welcome_window_tray_explains_the_hold_in_every_locale() {
 #[test]
 fn welcome_window_events_and_unavailable_login() {
     use tessera_ui::preferences::{PreferencesChange as C, WelcomePress, edit::Edit};
-    let mut model =
-        PreferencesModel::from_config(&Default::default(), &Localizer::with_locale("en"));
+    let mut model = PreferencesModel::from_config(
+        tessera_settings::Settings::default(),
+        &Localizer::with_locale("en"),
+    );
     let mut state = Welcome {
         start_at_login: None,
         needs_permission: false,

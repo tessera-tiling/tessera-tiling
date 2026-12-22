@@ -7,7 +7,7 @@ use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 #[test]
 fn welcome_window_draws_the_shared_commands_and_both_previews() {
     let mut model = PreferencesModel::from_config(
-        &Default::default(),
+        tessera_settings::Settings::default(),
         &tessera_i18n::Localizer::with_locale("en"),
     );
     model.welcome = Some(tessera_ui::preferences::Welcome {

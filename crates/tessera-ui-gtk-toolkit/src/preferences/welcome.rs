@@ -15,7 +15,7 @@ use tessera_ui::{
 #[test]
 fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
     let mut model = tessera_ui::preferences::PreferencesModel::from_config(
-        &Default::default(),
+        tessera_settings::Settings::default(),
         &tessera_i18n::Localizer::with_locale("en"),
     );
     model.welcome = Some(tessera_ui::preferences::Welcome {
