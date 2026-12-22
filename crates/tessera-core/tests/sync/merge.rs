@@ -93,6 +93,12 @@ const CASES: &[Case] = &[
         Want::Keep,
     ),
     (
+        "never edited here and not synced by the other machine",
+        (Some(1), &[]),
+        (None, &[]),
+        Want::Keep,
+    ),
+    (
         "removed remotely",
         (Some(1), &[]),
         (None, &[("b", 2)]),

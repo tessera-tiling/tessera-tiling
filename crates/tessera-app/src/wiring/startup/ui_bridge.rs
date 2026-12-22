@@ -3,37 +3,17 @@
 
 use super::*;
 
-/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects
-/// in force, as [`apply_configured_language`] does at startup.
-///
-/// After a successful [`Input::Reload`], [`crate::configured_locale`] answers
-/// again against the new file. When the answer is not the language in force,
-/// the session switches through [`Input::Language`] and the controller through
-/// `switch_language`, whose listeners follow it: the HUD, the running tray
-/// menu and an open preferences window. That switch happens after the session
-/// borrow is released, because those listeners borrow the session again. A
-/// refused reload keeps the running configuration and its language.
+/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects in force
+/// ([`follow_configured_language`](super::language::follow_configured_language)). A refused
+/// reload keeps the running configuration and its language.
 pub fn reload_configuration(
     session: &Rc<RefCell<App>>,
     links: &tessera_i18n::LocaleEnv,
 ) -> Handled {
-    let (mut handled, switched) = {
-        let mut session = session.borrow_mut();
-        let handled = session.handle(Input::Reload);
-        let locale = handled
-            .result
-            .is_ok()
-            .then(|| crate::configured_locale(session.config(), links))
-            .filter(|locale| *locale != session.localizer().locale());
-        let switched = locale.map(|locale| {
-            let feedback = session.handle(Input::Language(locale.to_owned())).feedback;
-            (locale, feedback)
-        });
-        (handled, switched)
-    };
-    if let Some((locale, feedback)) = switched {
+    let mut handled = session.borrow_mut().handle(Input::Reload);
+    if handled.result.is_ok() {
+        let feedback = super::language::follow_configured_language(session, links);
         handled.feedback.extend(feedback);
-        let _ = super::language::switch_language(locale);
     }
     handled
 }

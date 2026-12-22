@@ -368,6 +368,8 @@ QQC2.ScrollView {
         interactive: root.page && root.page.scrolls
         contentWidth: width
         contentHeight: body.implicitHeight + 2 * root.pageInset
+        // The space the core keeps under the last row, less the padding that is already there.
+        bottomMargin: root.host && root.host.pageTail !== undefined ? root.host.pageTail - root.pageInset : 0
         clip: true
 
     ColumnLayout {

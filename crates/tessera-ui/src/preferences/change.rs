@@ -223,6 +223,8 @@ pub enum PreferencesChange {
     SetNotificationStyle(tessera_settings::NotificationStyle),
     SetOverflowPolicy(OverflowPolicy),
     SetOverflowHudWarning(bool),
+    /// Whether restoring a window session starts the applications that are not running.
+    SetWindowSessionsLaunch(bool),
     /// The `layout-suggestions` preference: whether a layout is offered per output.
     SetLayoutSuggestions(bool),
     /// The share of the output width the Centered layout uses, in percent.
@@ -409,6 +411,7 @@ impl PreferencesChange {
             | Self::SetNotificationStyle(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
+            | Self::SetWindowSessionsLaunch(_)
             | Self::SetLayoutSuggestions(_)
             | Self::SetCenteredMaxWidth(_)
             | Self::SetAdaptiveColumnMinWidth(_)

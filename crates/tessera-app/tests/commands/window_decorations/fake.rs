@@ -82,6 +82,8 @@ pub(crate) struct Decor {
     pub(crate) fail: Mutex<HashSet<WindowId>>,
     /// Windows whose next restores, and only those, fail.
     pub(crate) fail_restore: Mutex<HashSet<WindowId>>,
+    /// The peer lost events: it refuses every restore until this many snapshots are read.
+    pub(crate) stale: Mutex<usize>,
     /// How long the fake window manager takes to apply a hide: the frame
     /// keeps its decorations until then, as xfwm4's does while it has not
     /// read the new hints yet. Zero applies it at once.
@@ -225,6 +227,13 @@ impl DecoratingFacets {
     ) -> Result<OperationResult<DecorationOutcome>, BackendError> {
         if !self.known(window) {
             return Err(BackendError::WindowGone { window });
+        }
+        if *self.decor.stale.lock().unwrap() > 0 {
+            return Err(BackendError::fault(
+                BackendOperation::WindowObserve,
+                tessera_backend::FaultKind::StaleState,
+                "mock resnapshot required",
+            ));
         }
         if self.decor.fail.lock().unwrap().contains(&window)
             || self.decor.fail_restore.lock().unwrap().contains(&window)
@@ -455,7 +464,10 @@ impl BackendFactory for DecoratingFactory {
             common::Decorated::new(common::Factory(Arc::clone(&self.shared)).open(probe)?)
                 .on_snapshot(move |inner| {
                     before_snapshot.before_snapshot()?;
-                    inner.snapshot()
+                    let snapshot = inner.snapshot()?;
+                    let mut stale = before_snapshot.decor.stale.lock().unwrap();
+                    *stale = stale.saturating_sub(1);
+                    Ok(snapshot)
                 })
                 .with_geometry_request(facets.clone())
                 .with_decorations(facets),

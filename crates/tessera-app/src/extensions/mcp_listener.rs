@@ -87,7 +87,7 @@ impl McpListenerPort for NoMcpListener {
             McpListenerState::Stopped
         };
         let presentation_mode = session.borrow().state().presentation_mode;
-        session.borrow_mut().set_mcp_listener(state);
+        session.borrow_mut().set_mcp_listener(state, None);
         if !presentation_mode {
             feedback.extend(
                 unsupported_feedback(self.unsupported, state, localizer).map(HudNotice::from),

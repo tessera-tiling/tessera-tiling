@@ -118,7 +118,9 @@ fn compact_rows_stretch_their_combo_and_keep_the_accent_title_on_one_line() {
     let language = localizer.text("ui-label-language");
     let accent = localizer.text("ui-label-accent-color");
     // (frame width, combo width, accent title height, one title line height)
-    let measured = wait_until(|| {
+    let mut last = None;
+    // The page is on screen before the window takes its narrow width: wait for the stacked row.
+    wait_until(|| {
         common::uia::with_uia(window, |automation, root| {
             // SAFETY: plain queries over the live UIA tree under `root`.
             unsafe {
@@ -145,17 +147,23 @@ fn compact_rows_stretch_their_combo_and_keep_the_accent_title_on_one_line() {
                 };
                 let title = text(&named)?;
                 let line = text(&lines)?;
-                Ok((
-                    frame.right - frame.left,
-                    combo.right - combo.left,
+                let (frame, combo) = (frame.right - frame.left, combo.right - combo.left);
+                last = Some((
+                    frame,
+                    combo,
                     title.bottom - title.top,
                     line.bottom - line.top,
-                ))
+                ));
+                if combo * 3 >= frame * 2 {
+                    Ok(())
+                } else {
+                    Err(windows::core::Error::empty())
+                }
             }
         })
-    })
-    .expect("the Language combo and the accent colour title are on the page");
-    let (frame, combo, title_height, line_height) = measured;
+    });
+    let (frame, combo, title_height, line_height) =
+        last.expect("the Language combo and the accent colour title are on the page");
     assert!(
         combo * 3 >= frame * 2,
         "the stacked Language combo spans the row: {combo} px in a {frame} px window"

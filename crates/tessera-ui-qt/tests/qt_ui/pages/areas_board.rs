@@ -20,7 +20,7 @@
 //! KDE style.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::layout_label;
@@ -390,6 +390,89 @@ crate::support::qt_tests! {
             plain(data(root)["notice"]["text"].as_str().unwrap()),
             "Firefox moved to Workspace 2."
         );
+    }
+
+    /// Three windows under a layout that shows one: the picture of the card counts the other two
+    /// in a badge that lies inside it.
+    fn covered_windows_are_counted_in_a_badge_on_the_card() {
+        fn stacked() -> PreferencesModel {
+            let mut model = model();
+            model.workspace_layout_rows[0].layout = LayoutId::Maximized;
+            model
+        }
+        let three = OpenWindows::Listed(
+            (1..=3).map(|window| placed("Firefox", None, window, 0, false)).collect(),
+        );
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, stacked, three, &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert_eq!(card["miniature"]["badge"]["label"], "+2");
+        let badge = "areas-card-badge-0";
+        assert_eq!(root.text(badge, "visible"), "true");
+        assert_eq!(root.text(&format!("{badge}-text"), "text"), "+2");
+        let [x, y, width, height] = root.item_rect(badge).expect("the badge is drawn");
+        let [left, top, wide, tall] = root.item_rect("areas-card-preview-0").expect("the picture");
+        assert!(width > 0.0 && height > 0.0, "the badge has an area");
+        assert!(
+            x >= left && y >= top && x + width <= left + wide && y + height <= top + tall,
+            "the badge lies inside the picture"
+        );
+        let fill = root.item_pixel(badge, 2.0, height / 2.0).expect("the badge paints");
+        assert_eq!(fill[0], u8::MAX, "the badge is opaque (ARGB): {fill:?}");
+        keep_both_schemes(root, "areas-badge");
+    }
+
+    /// A layout that shows every window covers none, so the card has no badge.
+    fn a_card_without_covered_windows_has_no_badge() {
+        let (root, _) = open(windows(), &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert!(card["miniature"]["badge"].is_null());
+        assert_eq!(root.text("areas-card-badge-0", "visible"), "false");
+    }
+
+    /// The card of a portrait monitor has a picture taller than wide in the middle of its picture
+    /// area, at each width of the window, and a long name and the mark move no line of the row.
+    fn a_portrait_monitor_has_a_centred_picture_and_the_lines_of_its_card_stand_level() {
+        const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+        fn monitors() -> PreferencesModel {
+            let mut model = model();
+            model.monitors = vec![(1, "Left".into()), (2, LONG.into())];
+            model.monitor_move_targets = model.monitors.clone();
+            model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+            model.focused_output = Some(1);
+            model.general.unavailable.insert("workspaces.assignments".into(), "monitors".into());
+            model
+        }
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, monitors, OpenWindows::Listed(Vec::new()), &[]);
+        let part = |part: &str, key: u32| format!("areas-card-{part}-{key}");
+        for width in ["900", "620"] {
+            assert!(root.set_text("wrapper", "width", width));
+            support::settle();
+            let area = part("preview", 2);
+            let (wide, tall) = (root.number(&area, "width"), root.number(&area, "height"));
+            let (left, drawn) = (root.number(&area, "pictureLeft"), root.number(&area, "pictureWidth"));
+            assert!(drawn < tall, "at {width}: the picture is {drawn} x {tall}");
+            assert!((left - (wide - drawn) / 2.0).abs() < 0.5, "at {width}: {left} of {wide}");
+            assert_eq!(root.number(&part("preview", 1), "pictureWidth"), root.number(&part("preview", 1), "width"));
+            // The ground of the picture is painted from one side to the other, and the card shows
+            // through at both sides of it.
+            let middle = tall / 2.0;
+            let pixel = |x: f64| root.item_pixel(&area, x, middle).expect("the area paints");
+            let ground = pixel(1.0);
+            assert_eq!(ground, pixel(wide - 2.0), "at {width}: the free sides differ");
+            assert_ne!(ground, pixel(left + 3.0), "at {width}: the picture starts at its left");
+            assert_ne!(ground, pixel(left + drawn - 3.0), "at {width}: the picture ends at its right");
+            for line in ["name", "caption", "layout"] {
+                let top = |key| root.item_rect(&part(line, key)).expect("the line is drawn")[1];
+                assert!((top(1) - top(2)).abs() < 0.5, "at {width}: the {line} lines are at {} and {}", top(1), top(2));
+            }
+            assert_eq!(root.text(&part("name", 2), "lineCount"), "1");
+        }
+        assert_eq!(root.text(&part("name", 2), "truncated"), "true", "the long name is cut");
+        let spoken = root.accessible_name("areas-card-2").expect("the card is accessible");
+        assert!(plain(&spoken).contains(LONG), "the card speaks the whole name: {spoken}");
+        keep_both_schemes(root, "areas-portrait");
     }
 
     /// The cards of one row stand as tall as the tallest. Only a page in a window has its board

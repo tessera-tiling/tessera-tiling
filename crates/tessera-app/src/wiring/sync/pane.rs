@@ -21,7 +21,7 @@ impl App {
             last_import_minutes: minutes(self.sync.last_import),
             machines: link
                 .map(|link| {
-                    link.base()
+                    link.recorded()
                         .seen
                         .into_keys()
                         .filter(|machine| *machine != link.machine)

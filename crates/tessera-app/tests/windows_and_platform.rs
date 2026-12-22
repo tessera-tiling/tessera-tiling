@@ -32,10 +32,8 @@ mod service_status;
 #[cfg(target_os = "linux")]
 #[path = "windows_and_platform/service_systemctl_quiet.rs"]
 mod service_systemctl_quiet;
-#[cfg(unix)]
 #[path = "windows_and_platform/win_look_row.rs"]
 mod win_look_row;
-#[cfg(target_os = "linux")]
 #[path = "windows_and_platform/windows_and_layouts_validation_parity.rs"]
 mod windows_and_layouts_validation_parity;
 #[path = "windows_and_platform/winui_runtime_stage.rs"]

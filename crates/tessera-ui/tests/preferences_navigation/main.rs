@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::preferences::PreferenceTab;
+use tessera_ui::preferences::edit::ControlId;
 use tessera_ui::preferences::navigation::{
     NavGroup, SECTIONS, SearchEntry, SearchIndex, SearchMatch, SectionAnchors, SectionId,
     build_search_index, navigation_result_label,

@@ -35,25 +35,59 @@ impl App {
         if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
             self.push_feedback(feedback);
         }
+        self.check_custom_layouts();
+    }
+
+    /// Forgets whether the discovered scripts load and asks the engine again, for each one that
+    /// can be read. A session that may not use custom layouts runs none.
+    pub(super) fn check_custom_layouts(&mut self) {
+        let allowed = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        let mut readable = Vec::new();
         self.discovered_layouts = self
             .layouts
             .keys()
             .into_iter()
-            .map(|key| {
-                let failure = self.layouts.load(&key, &self.localizer).err();
-                (key, failure)
+            .map(|key| match self.layouts.load(&key, &self.localizer) {
+                Ok(script) => {
+                    readable.push(script);
+                    (key, None)
+                }
+                Err(error) => (key, Some(Err(error))),
             })
             .collect();
+        if !allowed {
+            readable.clear();
+        }
+        self.layouts.check_scripts(readable);
+    }
+
+    /// Takes the answers of the load checks, and tells an open preferences window.
+    fn take_custom_layout_checks(&mut self) {
+        while let Some((key, answer)) = self.layouts.next_checked() {
+            if let Some((_, loads)) = self
+                .discovered_layouts
+                .iter_mut()
+                .find(|(discovered, _)| *discovered == key)
+            {
+                *loads = Some(answer);
+                self.record_preferences_change(SessionChange::Values);
+            }
+        }
     }
 
     /// The rows of the discovered layouts on the Layouts page.
     pub(crate) fn custom_layout_rows(&self) -> Vec<tessera_ui::preferences::CustomLayoutRow> {
+        use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus};
         self.discovered_layouts
             .iter()
-            .map(|(key, failure)| tessera_ui::preferences::CustomLayoutRow {
+            .map(|(key, loads)| CustomLayoutRow {
                 id: key.clone(),
                 name: format!("{key}.js"),
-                error: failure.as_ref().map(|error| error.render(&self.localizer)),
+                status: match loads {
+                    None => CustomLayoutStatus::Unknown,
+                    Some(Ok(())) => CustomLayoutStatus::Loads,
+                    Some(Err(error)) => CustomLayoutStatus::Fails(error.render(&self.localizer)),
+                },
             })
             .collect()
     }
@@ -67,12 +101,20 @@ impl App {
     /// tiles every output again. An unknown key or an unreadable script is
     /// refused and leaves the current arrangement untouched.
     pub(crate) fn select_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
+        self.choose_custom_layout(key)?;
+        self.flush_effects()
+    }
+
+    /// `select_custom_layout` with its retile left in the queue: what it refuses, it refuses
+    /// before anything changes.
+    pub(super) fn choose_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
         self.adopt_custom_layout(layout)?;
         self.persist_output_layouts();
         self.persist_workspace_layouts();
-        self.retile_all(RelayoutCause::CustomLayout)
+        self.push_retile_all(RelayoutCause::CustomLayout);
+        Ok(())
     }
 
     /// Loads the custom layouts the slots name and the session has not loaded yet. The
@@ -135,6 +177,7 @@ impl App {
 
     fn activate_custom_layout(&mut self, layout: ActiveCustomLayout) {
         let key = layout.key.clone();
+        self.failed_layouts.clear();
         self.layouts.activate(layout);
         self.state.set_layout_choice(
             self.state.command_output(),
@@ -155,6 +198,15 @@ impl App {
     /// How many custom-layout evaluations the sidecar is still answering.
     pub fn pending_custom_layouts(&self) -> usize {
         self.layouts.pending_jobs()
+    }
+
+    /// Why the custom layout of one of `outputs` left it as it was: its latest evaluation failed.
+    pub(crate) fn custom_layout_failure(&self, outputs: &[OutputId]) -> Option<&str> {
+        let failed = outputs
+            .iter()
+            .filter(|id| self.custom_layout_of(Some(**id)).is_some())
+            .find_map(|id| self.failed_layouts.get(id))?;
+        Some(failed)
     }
 
     /// The custom layout of the command output, if any.
@@ -199,6 +251,7 @@ impl App {
         &mut self,
         output: OutputId,
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
+        self.failed_layouts.remove(&output);
         let job_in_flight = self.layouts.job_in_flight(output);
         // A job in flight needs no window set: the retile waits for it.
         let layout = self.custom_layout_of(Some(output)).cloned();
@@ -278,6 +331,7 @@ impl App {
     /// Called from the tick; it never waits for an evaluation that is still
     /// running. Returns whether any evaluation completed.
     pub(super) fn poll_custom_layouts(&mut self) -> Result<bool, EffectFailure> {
+        self.take_custom_layout_checks();
         let mut completed = false;
         let mut cursor = 0;
         while let Some(job) = self.layouts.next_finished(&mut cursor, &self.localizer) {
@@ -315,6 +369,7 @@ impl App {
             window_ids,
             carries_state,
             retile_again,
+            last_try,
             deferred_commands,
             result,
         } = job;
@@ -335,10 +390,17 @@ impl App {
         let ok = matches!(result, LayoutResult::Done(_));
         let mut outcome = None;
         match result {
-            // A failure never falls back to a native layout.
-            LayoutResult::Failed { feedback } if still_chosen => self.push_feedback(feedback),
+            // A failure never falls back to a native layout. The user hears of one that no
+            // second try can heal.
+            LayoutResult::Failed { feedback } if still_chosen && last_try => {
+                self.failed_layouts.insert(output, feedback.clone());
+                self.push_feedback(feedback);
+            }
             LayoutResult::Failed { .. } => {}
-            LayoutResult::Done(done) => outcome = Some(done),
+            LayoutResult::Done(done) => {
+                self.failed_layouts.remove(&output);
+                outcome = Some(done);
+            }
         }
         // Windows that changed while the sidecar answered make its
         // placements describe a window set that no longer exists.
@@ -351,6 +413,7 @@ impl App {
             CompletionPrev {
                 carries_state,
                 retile_again,
+                last_try,
             },
             CompletionNow {
                 ok,

@@ -21,6 +21,10 @@ mod layout_not_kept;
 mod readmission;
 #[path = "size_limit_convergence/refusal_per_monitor.rs"]
 mod refusal_per_monitor;
+#[path = "size_limit_convergence/refused_command.rs"]
+mod refused_command;
+#[path = "size_limit_convergence/start_beside_a_full_monitor.rs"]
+mod start_beside_a_full_monitor;
 #[path = "size_limit_convergence/user_tiled.rs"]
 mod user_tiled;
 

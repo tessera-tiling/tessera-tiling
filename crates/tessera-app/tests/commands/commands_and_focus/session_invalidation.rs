@@ -3,11 +3,16 @@
 use crate::commands_and_focus::common;
 use common::*;
 
+use std::sync::Arc;
+
 use tessera_app::message_ids;
+use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
 use tessera_backend::{
-    BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation, WindowId,
+    BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation, ShortcutAction, WindowId,
 };
 use tessera_core::SessionEpoch;
+use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+use tessera_ui::preferences::PreferencesChange;
 
 fn push(fx: &Fixture, events: impl IntoIterator<Item = BackendEvent>) {
     fx.shared.events.lock().unwrap().extend(events);
@@ -246,4 +251,116 @@ fn recovery_reconciles_changed_inventory_gracefully() {
         !has(&log, "geometry:2:"),
         "stale window 2 was tiled unexpectedly: {log:?}"
     );
+}
+
+fn hide_geometry(fx: &Fixture, hidden: bool) {
+    *fx.shared.faults.hide_geometry_request.lock().unwrap() = hidden;
+    *fx.shared.faults.hide_geometry_submit.lock().unwrap() = hidden;
+}
+
+/// The inputs that project the configuration again.
+const PROJECTIONS: [&str; 3] = ["reload", "profile switch", "layout reset"];
+
+const WITH_A_PROFILE: &str = "layouts:\n  - tall\n  - wide\nprofiles:\n  - name: evening\n    \
+     when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    \
+     set:\n      layouts: [wide]\n";
+
+/// A Pro session at noon on [`WITH_A_PROFILE`]; the evening of the clock switches the profile.
+fn projecting_fixture() -> (Fixture, Arc<FakeWallClock>) {
+    let mut fx = fixture_off_plan(WITH_A_PROFILE);
+    let clock = Arc::new(FakeWallClock::default());
+    clock.set(monday(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
+    fx.session.with_feature_access(tessera_app::uniform_state(
+        tessera_ui::extension::FeatureGate::Available,
+    ));
+    (fx, clock)
+}
+
+fn monday(hour: u8) -> Fact<LocalTime> {
+    Fact::Known(LocalTime {
+        day: Weekday::Mon,
+        minute: LocalMinute::from_hm(hour, 0).unwrap(),
+    })
+}
+
+/// Loses the integration with the operations it served, projects the configuration again while
+/// it is gone, and brings it back with one more window.
+fn return_after_a_projection_in_the_gap(
+    fx: &mut Fixture,
+    clock: &FakeWallClock,
+    projection: &str,
+) -> Vec<String> {
+    hide_geometry(fx, true);
+    invalidate(fx, SessionInvalidation::IntegrationLost);
+    assert_suspended(&tick(fx), "the integration is gone");
+    let projected = match projection {
+        "reload" => fx.session.handle(Input::Reload),
+        "layout reset" => fx
+            .session
+            .handle(Input::Preferences(PreferencesChange::ResetLayouts)),
+        _ => {
+            clock.set(monday(19));
+            fx.session.handle(Input::Tick)
+        }
+    };
+    projected.result.unwrap();
+    assert_eq!(
+        fx.session.active_profile().is_some(),
+        projection == "profile switch",
+        "{projection}"
+    );
+    assert_suspended(&fx.shared.take(), projection);
+
+    hide_geometry(fx, false);
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .push(window(4, SCREEN_A, off_plan_frame()));
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    push(fx, [BackendEvent::WindowAppeared(WindowId::new(4))]);
+    resume(fx)
+}
+
+#[test]
+fn a_configuration_projected_while_the_integration_is_gone_does_not_stop_tiling() {
+    let mut stopped = Vec::new();
+    for projection in PROJECTIONS {
+        let (mut fx, clock) = projecting_fixture();
+        let returned = return_after_a_projection_in_the_gap(&mut fx, &clock, projection);
+        push(
+            &fx,
+            [BackendEvent::ShortcutTriggered(
+                ShortcutAction::CycleLayoutForward,
+            )],
+        );
+        let shortcut = tick(&mut fx);
+        if !has(&returned, "geometry:4:") || !has(&shortcut, "geometry:") {
+            stopped.push(projection);
+        }
+    }
+    assert_eq!(stopped, Vec::<&str>::new(), "tiling stopped after these");
+}
+
+#[test]
+fn tiling_the_user_turned_off_stays_off_when_the_integration_returns() {
+    for projection in PROJECTIONS {
+        for off_in_the_gap in [false, true] {
+            let (mut fx, clock) = projecting_fixture();
+            if off_in_the_gap {
+                invalidate(&fx, SessionInvalidation::IntegrationLost);
+                tick(&mut fx);
+            }
+            fx.session
+                .handle(Input::Command(tessera_core::Command::DisableTiling))
+                .result
+                .unwrap();
+            fx.shared.take();
+
+            let log = return_after_a_projection_in_the_gap(&mut fx, &clock, projection);
+            assert_suspended(&log, projection);
+            assert!(!fx.session.state().policy.tiling_enabled, "{projection}");
+        }
+    }
 }
