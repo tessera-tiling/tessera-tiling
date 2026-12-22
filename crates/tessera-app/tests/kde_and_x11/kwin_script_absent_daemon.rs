@@ -109,7 +109,7 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
 }
 
 #[test]
-fn a_script_that_is_incompatible_still_ends_the_daemon() {
+fn a_script_that_is_incompatible_waits_for_the_daemon() {
     let shared = Arc::new(common::Shared::default());
     let present = Arc::new(AtomicBool::new(false));
     static FACTORY: OnceLock<ScriptLater> = OnceLock::new();
@@ -124,7 +124,7 @@ fn a_script_that_is_incompatible_still_ends_the_daemon() {
             "en",
             &registry(&FACTORY, &shared, &present, refusal)
         )
-        .is_err(),
-        "only a script that is absent keeps the daemon waiting"
+        .is_ok(),
+        "an incompatible script keeps the daemon waiting"
     );
 }

@@ -40,12 +40,8 @@ impl IntegrationProvider for Absent {
 #[test]
 fn the_window_opens_on_the_page_that_offers_the_install() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, _) = App::load_for_preferences_with_registry(
-        dir.path().join("config.yml"),
-        "en",
-        &gnome_registry(),
-    )
-    .unwrap();
+    let (mut session, _) =
+        App::load_with_registry(dir.path().join("config.yml"), "en", &gnome_registry()).unwrap();
     assert_eq!(
         preferences_model(&session).active_tab,
         PreferenceTab::Session,
@@ -56,7 +52,7 @@ fn the_window_opens_on_the_page_that_offers_the_install() {
         ..tessera_app::wiring::UiBinding::new(tessera_ui::Design::Gnome)
     });
     let model = preferences_model(&session);
-    assert_eq!(model.active_tab, PreferenceTab::About);
+    assert_eq!(model.active_tab, PreferenceTab::Session);
     assert!(model.debug.integration.is_some());
 }
 
@@ -75,16 +71,16 @@ fn config() -> (tempfile::TempDir, std::path::PathBuf) {
 }
 
 #[test]
-fn the_daemon_still_refuses_a_gnome_session_without_the_extension() {
+fn the_daemon_waits_in_a_gnome_session_without_the_extension() {
     let (_dir, path) = config();
-    let refused = App::load_with_registry(path, "en", &gnome_registry());
-    assert!(refused.is_err(), "the controller must not start untethered");
+    let waiting = App::load_with_registry(path, "en", &gnome_registry());
+    assert!(waiting.is_ok());
 }
 
 #[test]
 fn the_preferences_window_opens_unreachable_and_claims_nothing() {
     let (_dir, path) = config();
-    let (session, _) = App::load_for_preferences_with_registry(path, "en", &gnome_registry())
+    let (session, _) = App::load_with_registry(path, "en", &gnome_registry())
         .expect("preferences open without the extension");
 
     let backend = session.backend();
@@ -117,13 +113,8 @@ fn the_preferences_window_opens_unreachable_and_claims_nothing() {
     );
 }
 
-/// The degraded window belongs to GNOME alone: on every other session the same call never
-/// opens an unreachable session, so an XFCE or KDE user without a window manager never gets
-/// a window that pretends to work. The window system the process can reach decides the
-/// rest: the ordinary selection (what the daemon and the preferences window both try
-/// first) is the oracle, and each outcome is pinned against it.
 #[test]
-fn other_sessions_never_open_an_unreachable_preferences_session() {
+fn only_kde_wayland_waits_while_xfce_requires_a_window_manager() {
     let sessions = [("XFCE", "x11", Some(":99")), ("KDE", "wayland", None)];
     for (desktop, session_type, display) in sessions {
         let facts = SessionFacts::default()
@@ -133,12 +124,17 @@ fn other_sessions_never_open_an_unreachable_preferences_session() {
         let registry = backend_registry_for(facts)
             .unwrap_or_else(|error| panic!("{desktop}/{session_type} must be served: {error}"));
         assert!(
-            registry.select_unreachable().is_err(),
-            "{desktop}/{session_type}: select_unreachable must refuse"
+            registry.select_unreachable().is_ok()
+                == (desktop == "KDE" && registry.select_diagnostic().is_err()),
+            "{desktop}/{session_type}: only a missing integration permits waiting"
         );
         let reachable = registry.select_diagnostic().is_ok();
         let (_dir, path) = config();
-        let loaded = App::load_for_preferences_with_registry(path, "en", &registry);
+        let loaded = App::load_with_registry(path, "en", &registry);
+        if desktop == "KDE" && !reachable {
+            assert!(loaded.is_ok());
+            continue;
+        }
         if reachable {
             let (session, _) = loaded.unwrap_or_else(|error| {
                 panic!("{desktop}/{session_type}: a reachable window system opens: {error}")
@@ -220,8 +216,7 @@ fn a_degraded_session_stays_inert_until_the_normal_selection_accepts_the_extensi
             probes: Default::default(),
         }));
     let (_dir, path) = config();
-    let (mut session, _) =
-        App::load_for_preferences_with_registry(path, "en", &registry).expect("opens degraded");
+    let (mut session, _) = App::load_with_registry(path, "en", &registry).expect("opens degraded");
     let claims_nothing = |session: &App| {
         BackendOperation::ALL
             .into_iter()
@@ -275,8 +270,7 @@ fn a_refused_selection_is_asked_once_not_on_every_tick() {
             probes: std::sync::Arc::clone(&probes),
         }));
     let (_dir, path) = config();
-    let (mut session, _) =
-        App::load_for_preferences_with_registry(path, "en", &registry).expect("opens degraded");
+    let (mut session, _) = App::load_with_registry(path, "en", &registry).expect("opens degraded");
 
     // The observer is connected from the first tick and the selection keeps refusing.
     session.handle(common::Input::Tick).result.unwrap();

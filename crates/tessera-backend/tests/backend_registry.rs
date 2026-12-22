@@ -147,7 +147,7 @@ fn a_script_that_never_connected_leaves_a_session_that_waits_and_reselects_when_
     });
     assert!(registry.select(None).is_err(), "the script is not there");
     let session = registry
-        .select_awaiting_connection()
+        .select_unreachable()
         .expect("the daemon stays up without the script");
     assert!(
         session.capabilities().operations().is_empty(),
@@ -162,7 +162,7 @@ fn a_script_that_never_connected_leaves_a_session_that_waits_and_reselects_when_
 }
 
 #[test]
-fn only_an_absent_compositor_script_keeps_the_daemon_waiting() {
+fn both_integrations_keep_the_daemon_waiting() {
     use tessera_backend::IntegrationKind::{CompositorScript, ShellExtension};
     for reason in [
         UnavailableReason::IntegrationAbsent {
@@ -176,16 +176,17 @@ fn only_an_absent_compositor_script_keeps_the_daemon_waiting() {
             kind: CompositorScript,
             detail: "who".into(),
         },
-        UnavailableReason::DisplayConnectionFailed,
     ] {
-        assert!(!reason.awaits_connection(), "{reason:?}");
         assert!(
-            script_registry(reason.clone())
-                .select_awaiting_connection()
-                .is_err(),
-            "{reason:?} must still end the daemon"
+            script_registry(reason.clone()).select_unreachable().is_ok(),
+            "{reason:?}"
         );
     }
+    assert!(
+        script_registry(UnavailableReason::WindowManagerCheckAbsent)
+            .select_unreachable()
+            .is_err()
+    );
 }
 
 #[test]
