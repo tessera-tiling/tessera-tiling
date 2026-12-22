@@ -24,6 +24,7 @@ fn manifest(files: &[(&str, &[u8])]) -> Manifest {
         edits: None,
         before_update: BTreeMap::new(),
         open: Vec::new(),
+        history: std::collections::BTreeMap::new(),
     }
 }
 
@@ -188,6 +189,7 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
     let before_update = Manifest {
         before_update: clock.clone(),
         open: Vec::new(),
+        history: std::collections::BTreeMap::new(),
         ..manifest(&[])
     };
     let edits = Manifest {

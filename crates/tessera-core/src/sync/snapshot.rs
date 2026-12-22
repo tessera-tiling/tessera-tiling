@@ -81,6 +81,9 @@ pub struct Manifest {
     /// The entries with a conflict that the user did not answer on the writer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<String>,
+    /// The [`Manifest::identity`] of the snapshots the writer published before, by generation.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub history: BTreeMap<u64, String>,
 }
 
 /// Why a snapshot cannot be imported. Every variant but
@@ -126,6 +129,20 @@ pub fn next_generation(seen: impl IntoIterator<Item = u64>) -> u64 {
 }
 
 impl Manifest {
+    /// What tells this snapshot from another one of the same machine id: the digest of its
+    /// generation, files and edits.
+    #[must_use]
+    pub fn identity(&self) -> String {
+        let mut content = format!("{}\n", self.generation);
+        for (path, digest) in &self.files {
+            content += &format!("{path:?} {} {}\n", digest.size, digest.sha256);
+        }
+        for (entry, clock) in self.edits.iter().flatten() {
+            content += &format!("{entry:?} {clock:?}\n");
+        }
+        FileDigest::of(content.as_bytes()).sha256
+    }
+
     /// Whether no number of the manifest is over [`MAX_GENERATION`], so the next generation
     /// of every machine is a new one.
     #[must_use]

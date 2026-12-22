@@ -5,6 +5,8 @@ impl App {
     /// Publishes this machine's files unless its last export or import holds the same
     /// edits. Returns why the first file that it left as it was published is not synced.
     pub(super) fn sync_export(&mut self) -> Result<Option<SyncError>, SyncError> {
+        let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+        link.leave_shared_id()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
@@ -33,12 +35,15 @@ impl App {
             edits: Some(base.edits.clone()),
             before_update: base.before_update.clone(),
             open: link.conflicts().into_iter().map(|c| c.key).collect(),
+            history: base.own.clone(),
         };
         let bytes = base
             .files
             .iter()
             .map(|(path, text)| (path.clone(), text.clone().into_bytes()))
             .collect();
+        base.remember(&manifest);
+        link.save_base(&base)?;
         let manifest = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
         folder.publish(&bytes, &manifest)?;
         base.seen.insert(link.machine.clone(), generation);

@@ -123,6 +123,8 @@ impl App {
     /// file stops only the snapshot that holds it, and a file unread here only itself.
     pub(super) fn sync_poll(&mut self) -> Result<(), SyncError> {
         let restored = self.restore_lost()?;
+        let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+        link.leave_shared_id()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {

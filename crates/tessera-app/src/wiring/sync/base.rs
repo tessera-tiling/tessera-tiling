@@ -24,6 +24,9 @@ pub(super) struct Base {
     /// since: an entry without edits may hold an edit up to it.
     #[serde(default)]
     pub(super) before_update: Clock,
+    /// The identity of the last snapshots this machine wrote, by generation.
+    #[serde(default)]
+    pub(super) own: BTreeMap<u64, String>,
     #[serde(default)]
     pub(super) computers: BTreeMap<String, SyncComputer>,
     /// The configuration file was missing: its settings were not removed by the user, and

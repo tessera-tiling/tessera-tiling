@@ -206,7 +206,8 @@ impl App {
     pub(in crate::wiring) fn record_removed_files(&self) {
         let Some(link) = &self.sync.link else { return };
         let mut base = link.base();
-        if base.files.is_empty() {
+        // The next poll records them under the new id.
+        if base.files.is_empty() || link.shares_its_id(&base) {
             return;
         }
         let recorded = self.local_sync_files(&base).and_then(|local| {

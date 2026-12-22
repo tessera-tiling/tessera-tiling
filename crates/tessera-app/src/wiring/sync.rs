@@ -46,6 +46,7 @@ mod error;
 mod export;
 mod import;
 mod local;
+mod own;
 mod pane;
 use base::Base;
 pub use error::SyncError;
@@ -239,41 +240,6 @@ impl SyncLink {
         let mut base: Base = serde_json::from_value(file).unwrap_or_default();
         if older {
             base.before_update = base.seen.clone();
-        }
-        base
-    }
-
-    /// What this machine recorded and the generation it published. A publish whose record
-    /// was lost used its generation already.
-    fn base(&self) -> Base {
-        let mut base = self.recorded();
-        let published = self
-            .folder
-            .as_ref()
-            .and_then(|folder| folder.read(&self.machine, MANIFEST_FILE).ok()?)
-            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
-        if let Some(own) = published.filter(Manifest::generations_in_range) {
-            base.published = own.format == FORMAT;
-            include(
-                &mut base.seen,
-                &Clock::from([(self.machine.clone(), own.generation)]),
-            );
-            // An older version that ran here since then may have changed settings and published
-            // nothing.
-            let last = base.before_update.get(&self.machine);
-            if base.published && last == Some(&own.generation) {
-                let changed = Clock::from([(self.machine.clone(), own.generation + 1)]);
-                include(&mut base.before_update, &changed);
-                include(&mut base.seen, &changed);
-            }
-        }
-        // The user chose neither value of an open conflict, so the one here is an edit that no
-        // other computer replaces.
-        let now = next_generation(base.seen.values().copied());
-        for conflict in self.conflicts() {
-            base.edits
-                .entry(conflict.key)
-                .or_insert_with(|| Clock::from([(self.machine.clone(), now)]));
         }
         base
     }
@@ -483,6 +449,11 @@ impl App {
         let record: ConflictRecord =
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
         self.restore_lost()?;
+        self.sync
+            .link
+            .as_mut()
+            .ok_or(SyncError::Off)?
+            .leave_shared_id()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
         if let Some(error) = self.local_sync_files(&base)?.refusal(key) {
             return Err(error);
