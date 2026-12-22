@@ -289,6 +289,7 @@ mod tests {
 
     fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
+            press: Default::default(),
             title: title.to_string(),
             detail: detail.map(str::to_string),
             thumbnail: None,

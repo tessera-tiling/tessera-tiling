@@ -31,6 +31,7 @@ use crate::render::miniature_svg;
 
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
+    pub(crate) press: tessera_ui::hud::HudPress,
     name: String,
     title: String,
     detail: Option<String>,
@@ -93,8 +94,13 @@ pub(crate) fn plan_show(
     // estimate leaves out, and the core's room is the longest a line may get.
     let room = stage.text_room(&card, thumbnail.is_some());
     let estimate = |text: &str, size: u32| {
-        let wide = (text.chars().count() as f32 * size as f32 * 0.56).ceil() as i32;
-        let lines = (wide + room.max(1) - 1) / room.max(1);
+        let mut wide = 0;
+        let mut lines = 0;
+        for line in text.split('\n') {
+            let width = (line.chars().count() as f32 * size as f32 * 0.56).ceil() as i32;
+            wide = wide.max(width);
+            lines += ((width + room.max(1) - 1) / room.max(1)).max(1);
+        }
         (
             wide.min(room),
             lines.max(1) * (size as f32 * 1.4).ceil() as i32,
@@ -123,6 +129,7 @@ pub(crate) fn plan_show(
         ),
         timeout,
         seq,
+        press: Default::default(),
         alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
     })
 }
@@ -293,6 +300,7 @@ pub(crate) enum Message {
     Expired,
     /// The card's window is open: compose it with the latest alpha.
     Present,
+    Press(u64),
 }
 
 impl Component for HudWindow {
@@ -319,12 +327,41 @@ impl Component for HudWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
+            Message::Press(seq) => {
+                if let Some(show) = &self.shown
+                    && show.seq == seq
+                    && show.press.activate()
+                {
+                    let _ = context.close_window();
+                }
+            }
             Message::Expired => {
                 let _ = context.close_window();
             }
             // The window now exists: compose it with the frame the fade reached meanwhile.
             Message::Present => {
                 if let Some(show) = &self.shown {
+                    if let Some(hwnd) = card_window(&show.name) {
+                        use windows::Win32::UI::WindowsAndMessaging::{
+                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+                            WS_EX_TRANSPARENT,
+                        };
+                        // SAFETY: the handle belongs to this process's overlay. Preserve no-activate on both paths.
+                        unsafe {
+                            let style =
+                                GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize;
+                            let mask = WS_EX_TRANSPARENT.0 as isize;
+                            SetWindowLongPtrW(
+                                hwnd,
+                                GWL_EXSTYLE,
+                                if show.press.enabled() {
+                                    style & !mask
+                                } else {
+                                    style | mask
+                                },
+                            );
+                        }
+                    }
                     let alpha = show.alpha.load(std::sync::atomic::Ordering::SeqCst);
                     set_opacity(&show.name, f64::from(alpha) / 255.0);
                 }
@@ -387,7 +424,11 @@ impl Component for HudWindow {
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
+        let seq = show.seq;
         Border::new()
+            .on_pointer_pressed(
+                context.callback(move |_: windows_reactor::PointerEventInfo| Message::Press(seq)),
+            )
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))

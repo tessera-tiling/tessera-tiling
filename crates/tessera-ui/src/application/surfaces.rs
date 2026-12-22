@@ -94,7 +94,11 @@ pub trait TrayHost {
     /// whose delivery fails, so the notifier falls back on the HUD.
     ///
     /// `drawn` is the active drawn values: the notice's display time is one of them.
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy>;
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: crate::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy>;
 }
 
 /// What the window asks the composition root to open.

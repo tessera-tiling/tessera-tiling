@@ -23,7 +23,7 @@ mod timeline;
 
 pub use card::{HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
-pub use notice::{HudNotice, HudPlacement, NativeWindow, Reorganized};
+pub use notice::{HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized};
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
 pub use timeline::{
     HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
@@ -108,6 +108,11 @@ pub fn spoken_text(tree: &Tree, localizer: &Localizer) -> String {
 
 /// Toolkit-independent surface required by the application HUD facade.
 pub trait HudSurface {
+    /// Pointer target of a card that can take a press without taking focus.
+    fn input(&self) -> Option<&HudInput> {
+        None
+    }
+
     /// Shows the announcement `tree` describes ([`Hud::tree`]). Its text is
     /// still `TextRef`s: the surface resolves them with its own `Localizer`
     /// (see [`texts`]), so a language switch hands over no new tree.
@@ -159,7 +164,11 @@ impl Hud {
     pub fn destroy(&self) {
         self.0.destroy();
     }
-    /// Shows `tree`, the tree of a notice ([`Hud::tree`]); see [`HudSurface::show`].
+    /// The input of the current surface, when available.
+    pub fn input(&self) -> Option<&HudInput> {
+        self.0.input()
+    }
+    /// Shows the announcement on this surface.
     pub fn show(&self, tree: &Tree) {
         self.0.show(tree);
     }
@@ -173,5 +182,64 @@ impl Hud {
     /// Tells the HUD which work area to appear on; see [`HudSurface::place_within`].
     pub fn place_within(&self, area: Rect) {
         self.0.place_within(area);
+    }
+}
+
+/// A surface binds the session queue once and arms a fresh target on each show.
+#[derive(Default)]
+pub struct HudInput {
+    callback: std::cell::RefCell<Option<crate::tray::TrayActionCallback>>,
+    current: std::cell::RefCell<HudPress>,
+}
+
+impl HudInput {
+    pub fn bind(&self, callback: crate::tray::TrayActionCallback) {
+        self.callback.replace(Some(callback));
+    }
+    pub fn current(&self) -> HudPress {
+        self.current.borrow().clone()
+    }
+    pub fn arm(&self, tree: &Tree) -> HudPress {
+        self.current.borrow().cancel();
+        let press = HudPress(std::sync::Arc::new(std::sync::Mutex::new(
+            tree.root()
+                .action
+                .clone()
+                .zip(self.callback.borrow().clone()),
+        )));
+        self.current.replace(press.clone());
+        press
+    }
+}
+
+type Activation = (crate::tray::TrayAction, crate::tray::TrayActionCallback);
+
+/// Native events can outlive the card or cross threads. Only the first press wins.
+#[derive(Default, Clone)]
+pub struct HudPress(std::sync::Arc<std::sync::Mutex<Option<Activation>>>);
+
+impl std::fmt::Debug for HudPress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HudPress")
+            .field("enabled", &self.enabled())
+            .finish()
+    }
+}
+
+impl HudPress {
+    pub fn enabled(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+    pub fn cancel(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+    pub fn activate(&self) -> bool {
+        let activation = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some((action, callback)) = activation {
+            callback(action);
+            true
+        } else {
+            false
+        }
     }
 }
