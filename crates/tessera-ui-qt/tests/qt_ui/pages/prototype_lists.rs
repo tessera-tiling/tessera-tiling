@@ -131,7 +131,7 @@ crate::support::qt_tests! {
         let faults = faults(
             open.root,
             Some(PANEL),
-            &["layouts-switch-row-", "layouts-rows", "layouts-custom-folder"],
+            &["layouts-switch-", "layouts-rows", "layouts-custom-folder"],
         );
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
