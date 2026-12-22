@@ -224,33 +224,34 @@ pub enum LocalRequest {
     RenameSession { from: String, to: String },
 }
 
-/// What one agent action changed in the arrangement, as it was before the action.
+/// What one agent action changed in the arrangement: the values before it and the ones it left.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArrangementSnapshot {
-    /// The layout entries the action changed, each on its workspace and monitor.
-    pub entries: BTreeMap<LayoutSlot, SlotLayout>,
+    /// The layout entries the action changed, each on its workspace and monitor: as they were
+    /// before the action and as it left them.
+    pub entries: BTreeMap<LayoutSlot, (SlotLayout, SlotLayout)>,
     /// The tiling switch, when the action changed it.
     pub tiling_enabled: Option<bool>,
 }
 
 impl ArrangementSnapshot {
-    /// What differs between `before` and `after` an action, with the values of `before`.
+    /// What differs between `before` and `after` an action.
     #[must_use]
     pub fn of_change(mut before: Session, after: &Session) -> Self {
         let entries = after
             .layouts()
             .iter()
             .filter(|(slot, entry)| before.layouts().get(slot) != Some(entry))
-            .map(|(slot, _)| *slot)
+            .map(|(slot, entry)| (*slot, entry.clone()))
             .collect::<Vec<_>>()
             .into_iter()
-            .map(|slot| {
+            .map(|(slot, left)| {
                 // A slot the action created showed the shared layout until then.
                 let scope = ResolvedScope {
                     slot,
                     reach: ScopeReach::ThisSlot,
                 };
-                (slot, before.ensure_slot(&scope).clone())
+                (slot, (before.ensure_slot(&scope).clone(), left))
             })
             .collect();
         let was_tiling = before.policy.tiling_enabled;
@@ -260,16 +261,34 @@ impl ArrangementSnapshot {
         }
     }
 
-    /// The commands that put the snapshot back.
+    /// The commands that undo the action in `now`: a value that somebody changed after the
+    /// action stays.
     #[must_use]
-    pub fn commands(&self) -> Vec<Command> {
-        let entries = self
-            .entries
-            .iter()
-            .map(|(slot, entry)| Command::RestoreSlot {
-                slot: *slot,
-                entry: entry.clone(),
-            });
+    pub fn commands(&self, now: &Session) -> Vec<Command> {
+        let entries = self.entries.iter().filter_map(|(slot, (before, left))| {
+            let mut entry = now.layouts().get(slot)?.clone();
+            let (was, set) = (before.options, left.options);
+            // Each layout has its own ratio: under another layout this is not the agent's.
+            if entry.layout == left.layout {
+                put_back(
+                    &mut entry.options.main_pane_ratio,
+                    was.main_pane_ratio,
+                    set.main_pane_ratio,
+                );
+            }
+            put_back(
+                &mut entry.options.main_pane_count,
+                was.main_pane_count,
+                set.main_pane_count,
+            );
+            put_back(&mut entry.options.margins, was.margins, set.margins);
+            // One pick sets the layout and the custom choice, so they go back together.
+            if (entry.layout, &entry.choice) == (left.layout, &left.choice) {
+                entry.layout = before.layout;
+                entry.choice = before.choice.clone();
+            }
+            Some(Command::RestoreSlot { slot: *slot, entry })
+        });
         let tiling = self.tiling_enabled.map(|enabled| {
             if enabled {
                 Command::EnableTiling
@@ -278,6 +297,13 @@ impl ArrangementSnapshot {
             }
         });
         entries.chain(tiling).collect()
+    }
+}
+
+/// Sets `value` back to `before` when it still is as the action `left` it.
+fn put_back<T: PartialEq>(value: &mut T, before: T, left: T) {
+    if *value == left {
+        *value = before;
     }
 }
 
