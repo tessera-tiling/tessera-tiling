@@ -41,6 +41,11 @@ impl LocalFiles {
         names.find_map(|name| self.refusal(name))
     }
 
+    /// The text of the file `name`, when it is here.
+    pub(super) fn text(&self, name: &str) -> Option<&str> {
+        self.texts.get(name).map(String::as_str)
+    }
+
     /// Whether the file `name` is here with its text.
     pub(super) fn holds(&self, name: &str) -> bool {
         self.texts.contains_key(name)
@@ -73,7 +78,7 @@ impl App {
     }
 
     /// Where the synced file `name` is on this machine, when it has the folder.
-    fn synced_path(&self, name: &str) -> Option<PathBuf> {
+    pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
         self.synced_folders()
             .into_iter()
             .find_map(|(prefix, dir)| Some(dir?.join(name.strip_prefix(prefix)?)))

@@ -8,7 +8,7 @@
 //! its files, the edits each entry includes and the generation seen of each
 //! machine. A conflict is one file under `<state>/sync/conflicts/`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -118,6 +118,8 @@ pub(super) struct SyncFollower {
     unreachable: bool,
     /// The file that is not a session in the last snapshot imported of each machine.
     invalid: BTreeMap<String, String>,
+    /// The value here of each conflict, as the page or the command listed it last.
+    listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,
     last_error: Option<String>,
     /// The catalog id of `last_error` and the file it refused, for the preferences window.
     last_error_shown: Option<(tessera_i18n::Message, Option<String>)>,
@@ -455,8 +457,18 @@ impl App {
             .ok_or(SyncError::Off)?
             .leave_shared_id()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
-        if let Some(error) = self.local_sync_files(&base)?.refusal(key) {
+        let here = self.local_sync_files(&base)?;
+        if let Some(error) = here.refusal(key) {
             return Err(error);
+        }
+        if take_remote && is_synced_file(key) {
+            let local = here.text(key).map(serde_json::Value::from);
+            let listed = self.sync.listed.borrow().get(key).cloned();
+            if local != listed.unwrap_or_else(|| record.local.clone()) {
+                // The text in the file now was not listed when the user answered.
+                let path = self.synced_path(key).unwrap_or_default();
+                return Err(ConfigError::ChangedDuringSave { path }.into());
+            }
         }
         if take_remote {
             self.take_remote(&record)?;
