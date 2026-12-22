@@ -16,7 +16,7 @@ use tessera_core::saved_session::{Launcher, UnsupportedLauncher};
 use tessera_core::sync::folder::SyncFolder;
 use tessera_core::{
     Command, CoreError, Effect, Session,
-    commands::{Applied, apply_with_changes as apply_command},
+    commands::{Applied, apply_command},
 };
 use tessera_ui::Platform;
 use tessera_ui::extension::{

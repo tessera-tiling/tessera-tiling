@@ -77,8 +77,8 @@ fn a_captured_layout_preset_applies_again_and_names_belong_to_an_extension() {
     apply_command(&mut s, Command::SetMainPaneCount(1)).unwrap();
 
     apply_layout_preset(&mut s, &preset).unwrap();
-    let active = s.shared_layout();
-    assert_eq!(active.layout, LayoutId::Wide);
+    let active = s.effective(None);
+    assert_eq!(active.layout(), LayoutId::Wide);
     assert!((active.options.main_pane_ratio - 0.65).abs() < 1e-6);
     assert_eq!(active.options.main_pane_count, 2);
 
@@ -104,6 +104,42 @@ fn a_captured_layout_preset_applies_again_and_names_belong_to_an_extension() {
 }
 
 #[test]
+fn flip_bsp_follows_the_focused_window_when_the_pointer_is_elsewhere() {
+    let mut s = seeded_session();
+    let out = OutputId::new(0);
+    let ws = WorkspaceId::new(0);
+    apply_command(
+        &mut s,
+        Command::AddWindow(Box::new(make_window(1, "A", out, ws))),
+    )
+    .unwrap();
+    apply_command(
+        &mut s,
+        Command::AddWindow(Box::new(make_window(2, "B", out, ws))),
+    )
+    .unwrap();
+    s.record_focus(Some(WindowId::new(1))).unwrap();
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
+    apply_command(&mut s, Command::SetMainPaneRatio(0.7)).unwrap();
+
+    let other = OutputId::new(1);
+    let mut monitor = s.outputs[0].clone();
+    monitor.id = other;
+    monitor.key = OutputKey::new("DP-2");
+    s.outputs.push(monitor);
+    s.update_policy(|policy| policy.focus_follows_mouse = true);
+    use tessera_core::observed::{Observed, ObservedChange};
+    s.observe(ObservedChange::PointerOutput(Observed::Known(other)));
+    assert_eq!(s.command_output(), Some(other));
+    let effects = apply_command(&mut s, Command::FlipBspSplit)
+        .unwrap()
+        .effects;
+    assert!(
+        matches!(effects.as_slice(), [Effect::ApplyFrames { output, .. }, ..] if *output == out)
+    );
+}
+
+#[test]
 fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     let mut s = seeded_session();
     let out = OutputId::new(0);
@@ -122,14 +158,16 @@ fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut s, Command::SetMainPaneRatio(0.7)).unwrap();
 
-    let effects_flip = apply_command(&mut s, Command::FlipBspSplit).unwrap();
+    let effects_flip = apply_command(&mut s, Command::FlipBspSplit)
+        .unwrap()
+        .effects;
     assert!(matches!(
         effects_flip.as_slice(),
         [Effect::ApplyFrames { .. }, ..]
     ));
 
     apply_command(&mut s, Command::EqualizeSplits).unwrap();
-    assert!((s.shared_layout().options.main_pane_ratio - 0.5).abs() < 1e-6);
+    assert!((s.effective(None).options.main_pane_ratio - 0.5).abs() < 1e-6);
 
     assert_eq!(
         apply_command(&mut s, Command::SetMainPaneCount(0)),
@@ -137,7 +175,7 @@ fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     );
     apply_command(&mut s, Command::SetMainPaneCount(3)).unwrap();
     apply_command(&mut s, Command::SetMainPaneCount(3)).unwrap();
-    assert_eq!(s.shared_layout().options.main_pane_count, 3);
+    assert_eq!(s.effective(None).options.main_pane_count, 3);
 }
 
 #[test]
@@ -167,7 +205,9 @@ fn mru_ring_and_same_app_cycling() {
     assert!(s.mru().len() <= MAX_MRU_LEN);
     assert_eq!(s.mru().front().copied(), Some(WindowId::new(3)));
 
-    let back = apply_command(&mut s, Command::FocusMruBack).unwrap();
+    let back = apply_command(&mut s, Command::FocusMruBack)
+        .unwrap()
+        .effects;
     assert_eq!(
         back,
         vec![Effect::FocusWindow {
@@ -175,7 +215,9 @@ fn mru_ring_and_same_app_cycling() {
         }]
     );
 
-    let next_same = apply_command(&mut s, Command::FocusNextSameApp { forward: true }).unwrap();
+    let next_same = apply_command(&mut s, Command::FocusNextSameApp { forward: true })
+        .unwrap()
+        .effects;
     assert_eq!(
         next_same,
         vec![Effect::FocusWindow {
@@ -198,7 +240,9 @@ fn save_focused_window_rule_and_float_placement_from_frame() {
     )
     .unwrap();
     s.record_focus(Some(WindowId::new(1))).unwrap();
-    let effects = apply_command(&mut s, Command::SaveFocusedWindowRule).unwrap();
+    let effects = apply_command(&mut s, Command::SaveFocusedWindowRule)
+        .unwrap()
+        .effects;
     assert_eq!(
         effects,
         vec![Effect::SaveFocusedWindowRule {

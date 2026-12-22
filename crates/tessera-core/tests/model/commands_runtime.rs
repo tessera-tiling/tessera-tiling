@@ -235,9 +235,9 @@ fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows(
     };
     for command in size_commands() {
         let (mut state, own) = focused_there();
-        let before = state.shared_layout();
+        let before = state.effective(None);
         let effects = apply_command(&mut state, command.clone()).unwrap();
-        assert_ne!(state.shared_layout(), before, "{command:?}");
+        assert_ne!(state.effective(None), before, "{command:?}");
         assert!(!effects.contains(&Effect::Retile { output: own }));
         let framed = |effect: &Effect| matches!(effect, Effect::ApplyFrames { .. });
         assert!(effects.iter().any(framed), "the other output: {effects:?}");
@@ -256,7 +256,7 @@ fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows(
     let effects = apply_command(&mut state, Command::EqualizeSplits).unwrap();
     assert!(!effects.contains(&Effect::Retile { output: own }));
     let default = tessera_core::layout::LayoutOptions::default().main_pane_ratio;
-    assert_eq!(state.shared_layout().options.main_pane_ratio, default);
+    assert_eq!(state.effective(None).options.main_pane_ratio, default);
 }
 
 #[test]
@@ -265,10 +265,10 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
     let layouts = layout_commands().into_iter().chain([cycle]);
     for command in size_commands().into_iter().chain(layouts) {
         let (mut state, output) = state_with_an_output_that_refuses();
-        let before = state.shared_layout();
+        let before = state.effective(None);
         let effects = apply_command(&mut state, command.clone()).unwrap();
         assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
-        assert_ne!(state.shared_layout(), before, "{command:?}");
+        assert_ne!(state.effective(None), before, "{command:?}");
     }
 }
 
@@ -297,7 +297,7 @@ fn the_layout_cycle_skips_the_layouts_without_room_and_remembers_nothing_of_them
         for shown in [Row, Wide, Row] {
             let effects = apply_command(&mut skips, cycle.clone()).unwrap();
             assert_eq!(effects, apply_command(&mut plain, cycle.clone()).unwrap());
-            assert_eq!(skips.shared_layout().layout, shown, "forward: {forward}");
+            assert_eq!(skips.effective(None).layout(), shown, "forward: {forward}");
         }
         skips.set_configured_layouts(vec![Wide, Row]).unwrap();
         assert_eq!(skips, plain);
@@ -374,7 +374,7 @@ fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
         .collect();
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Floating)).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Floating);
+    assert_eq!(state.effective(None).layout(), LayoutId::Floating);
     for (window, frame) in state.windows.values().zip(frames) {
         assert_eq!(window.observed.frame, frame);
     }
@@ -632,11 +632,11 @@ fn resize_step_is_configurable_validated_and_layout_options_survive_switching() 
     let mut state = state();
     state.set_resize_step(0.12).unwrap();
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
     for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.01] {
         assert_eq!(
             state.set_resize_step(step),
@@ -653,8 +653,8 @@ fn workspace_layout_and_options_survive_round_trip() {
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-    assert!((state.shared_layout().options.main_pane_ratio - 0.55).abs() < 1e-9);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+    assert!((state.effective(None).options.main_pane_ratio - 0.55).abs() < 1e-9);
 }
 
 #[test]
@@ -707,9 +707,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert!(
-        (state
-            .output_layout(OutputId::new(0))
-            .unwrap()
+        (state.layouts()[&state.layout_slot(Some(OutputId::new(0)))]
             .options
             .main_pane_ratio
             - 0.55)
@@ -717,9 +715,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
             < 1e-9
     );
     assert_eq!(
-        state
-            .output_layout(OutputId::new(1))
-            .unwrap()
+        state.layouts()[&state.layout_slot(Some(OutputId::new(1)))]
             .options
             .main_pane_ratio,
         0.5

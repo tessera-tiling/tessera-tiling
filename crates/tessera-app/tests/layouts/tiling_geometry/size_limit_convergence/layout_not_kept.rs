@@ -47,9 +47,12 @@ fn assert_everything_in_place(fx: &Fixture) {
 fn layout_of_a(fx: &Fixture) -> LayoutId {
     let state = fx.session.state();
     state
-        .output_layout(output_id(&fx.session, "A"))
+        .stored_layout(
+            state.layout_slot(None).workspace,
+            Some(output_id(&fx.session, "A")),
+        )
         .unwrap()
-        .layout
+        .layout()
 }
 
 fn tiled(fx: &Fixture, monitor: &str) -> Vec<u64> {

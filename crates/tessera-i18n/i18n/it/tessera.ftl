@@ -78,6 +78,7 @@ error-config-layout-shape = una voce di layout di spazio di lavoro memorizzata d
 error-config-layout-outputs-shape = i layout per schermo di uno spazio di lavoro devono associare nomi di schermo a layout, trovato { $got }
 error-config-layout-splits-shape = le posizioni di divisione di uno spazio di lavoro devono associare nomi di schermo a elenchi, trovato { $got }
 error-config-layout-splits-range = le posizioni di divisione devono essere numeri interi da { $low } a { $high }, trovato { $got }
+error-config-layout-flips-shape = le divisioni invertite di uno spazio di lavoro devono associare nomi di schermo a elenchi di true e false, trovato { $got }
 error-config-legacy-glob-window-title = i pattern del titolo della finestra richiedono espressioni regolari. Aggiorna manualmente i pattern glob legacy
 error-config-unknown-language = la configurazione indica una lingua che questa versione non include. Viene seguita la lingua del sistema
 error-config-unknown-preference-value = la configurazione assegna a un'impostazione un valore che questa versione non conosce. Viene usato il valore predefinito

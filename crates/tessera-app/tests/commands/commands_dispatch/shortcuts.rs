@@ -948,7 +948,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Column),
     );
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Column
     );
 

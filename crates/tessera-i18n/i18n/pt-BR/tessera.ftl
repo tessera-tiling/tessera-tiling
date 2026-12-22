@@ -73,6 +73,7 @@ error-config-layout-shape = uma entrada de layout de área de trabalho armazenad
 error-config-layout-outputs-shape = os layouts por monitor de uma área de trabalho devem associar nomes de monitor a layouts, encontrado { $got }
 error-config-layout-splits-shape = as posições de divisão de uma área de trabalho devem associar nomes de monitor a listas, encontrado { $got }
 error-config-layout-splits-range = as posições de divisão devem ser números inteiros de { $low } a { $high }, encontrado { $got }
+error-config-layout-flips-shape = as divisões invertidas de uma área de trabalho devem associar nomes de monitor a listas de true e false, encontrado { $got }
 error-config-legacy-glob-window-title = padrões de título de janela exigem expressões regulares. Atualize padrões glob legados manualmente
 error-config-unknown-language = a configuração cita um idioma que esta versão não inclui. Usando o idioma do sistema
 error-config-unknown-preference-value = a configuração dá a uma opção um valor desconhecido. Usando o padrão

@@ -6,8 +6,7 @@ use tessera_core::CoreError;
 use tessera_core::commands::{Command, Effect, apply_command};
 use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::model::{
-    ArrangementMode, LayoutMemory, LayoutSlot, OutputId, ScopeReach, Session, TilingScope,
-    WorkspaceId,
+    ArrangementMode, LayoutMemory, OutputId, Session, TilingScope, WorkspaceId,
 };
 use tessera_core::observed::{Observed, ObservedChange, Unobserved};
 
@@ -23,11 +22,8 @@ fn independent() -> Session {
     session
 }
 
-fn slot(output: Option<OutputId>) -> LayoutSlot {
-    LayoutSlot {
-        workspace: Some(WorkspaceId::new(0)),
-        output,
-    }
+fn slot(output: Option<OutputId>) -> (Option<WorkspaceId>, Option<OutputId>) {
+    (Some(WorkspaceId::new(0)), output)
 }
 
 #[test]
@@ -35,8 +31,7 @@ fn resolve_scope_shared_needs_no_output_and_reaches_every_output_of_the_workspac
     let mut session = unfocused_state();
     session.update_policy(|policy| policy.layout_memory = LayoutMemory::PerWorkspace);
     let scope = session.resolve_scope(None).expect("shared needs no output");
-    assert_eq!(scope.slot, slot(None));
-    assert_eq!(scope.reach, ScopeReach::AllOutputsOfWorkspace);
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(None));
 }
 
 #[test]
@@ -44,14 +39,7 @@ fn resolve_scope_global_memory_shared_reaches_everywhere() {
     let mut session = state();
     session.update_policy(|policy| policy.layout_memory = LayoutMemory::Global);
     let scope = session.resolve_scope(None).expect("shared resolves");
-    assert_eq!(
-        scope.slot,
-        LayoutSlot {
-            workspace: None,
-            output: None
-        }
-    );
-    assert_eq!(scope.reach, ScopeReach::Everywhere);
+    assert_eq!((scope.slot.workspace, scope.slot.output), (None, None));
 }
 
 #[test]
@@ -61,8 +49,7 @@ fn resolve_scope_independent_takes_the_focused_output_and_reaches_this_slot() {
         .record_focus(Some(WindowId::new(4)))
         .expect("focus B");
     let scope = session.resolve_scope(None).expect("focused output");
-    assert_eq!(scope.slot, slot(Some(B)));
-    assert_eq!(scope.reach, ScopeReach::ThisSlot);
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(Some(B)));
 }
 
 #[test]
@@ -72,7 +59,7 @@ fn resolve_scope_hint_wins_over_the_focused_output() {
         .record_focus(Some(WindowId::new(4)))
         .expect("focus B");
     let scope = session.resolve_scope(Some(A)).expect("hint");
-    assert_eq!(scope.slot, slot(Some(A)));
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(Some(A)));
 }
 
 #[test]
@@ -90,22 +77,17 @@ fn resolve_scope_global_independent_reaches_every_workspace_of_the_output() {
     let mut session = independent();
     session.update_policy(|policy| policy.layout_memory = LayoutMemory::Global);
     let scope = session.resolve_scope(Some(B)).expect("hint");
-    assert_eq!(
-        scope.slot,
-        LayoutSlot {
-            workspace: None,
-            output: Some(B)
-        }
-    );
-    assert_eq!(scope.reach, ScopeReach::AllWorkspacesOfOutput);
+    assert_eq!((scope.slot.workspace, scope.slot.output), (None, Some(B)));
 }
 
 #[test]
 fn resolve_scope_ensure_slot_keeps_the_slot_it_finds() {
     let mut session = independent();
     let scope = session.resolve_scope(Some(B)).expect("hint");
-    session.ensure_slot(&scope).layout = tessera_core::layout::LayoutId::Wide;
-    session.ensure_slot(&scope);
+    session
+        .slot_mut(scope.slot.output)
+        .pick(tessera_core::layout::LayoutId::Wide);
+    session.slot_mut(scope.slot.output);
     let layouts = session
         .workspace_layout(WorkspaceId::new(0))
         .expect("slot exists");
@@ -124,7 +106,7 @@ fn target_output_pointer_policy_acts_on_the_pointer_output() {
         .expect("focus A");
     session.observe(ObservedChange::PointerOutput(Observed::Known(B)));
     let scope = session.resolve_scope(None).expect("pointer output");
-    assert_eq!(scope.slot, slot(Some(B)));
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(Some(B)));
 }
 
 #[test]
@@ -138,7 +120,7 @@ fn target_output_unknown_pointer_falls_back_to_the_focused_output() {
         Unobserved::Unread,
     )));
     let scope = session.resolve_scope(None).expect("focused output");
-    assert_eq!(scope.slot, slot(Some(A)));
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(Some(A)));
 }
 
 #[test]
@@ -149,7 +131,7 @@ fn target_output_focused_window_policy_ignores_the_pointer() {
         .expect("focus A");
     session.observe(ObservedChange::PointerOutput(Observed::Known(B)));
     let scope = session.resolve_scope(None).expect("focused output");
-    assert_eq!(scope.slot, slot(Some(A)));
+    assert_eq!((scope.slot.workspace, scope.slot.output), slot(Some(A)));
 }
 
 #[test]
@@ -161,15 +143,118 @@ fn a_connected_output_has_its_slot_seeded_from_the_shared_layout() {
         late,
         tessera_core::geometry::Rect::new(2000, 0, 1000, 800).unwrap(),
     );
-    assert_eq!(session.output_layout(late), Some(session.shared_layout()),);
+    assert_eq!(
+        session.layouts()[&session.layout_slot(Some(late))],
+        session.effective(None)
+    );
 }
 
 #[test]
-fn a_lookup_for_an_absent_slot_returns_none() {
-    let session = independent();
+fn a_missing_slot_inherits_the_shared_choice_without_creating_an_entry() {
+    let mut session = independent();
+    session
+        .slot_mut(None)
+        .pick(tessera_core::layout::LayoutId::Grid);
     let absent = OutputId::new(9);
-    assert_eq!(session.output_layout(absent), None);
+    assert_eq!(session.effective(Some(absent)), session.effective(None));
     assert_eq!(session.layout_choice(Some(absent)), None);
+}
+
+#[test]
+fn layout_reader_matrix() {
+    for memory in [LayoutMemory::Global, LayoutMemory::PerWorkspace] {
+        for arrangement in [
+            ArrangementMode::Shared,
+            ArrangementMode::IndependentPerOutput,
+        ] {
+            for present in [false, true] {
+                let mut session = Session::default();
+                session.update_policy(|p| {
+                    p.layout_memory = memory;
+                    p.arrangement = arrangement;
+                });
+                session.slot_mut(Some(A)).pick(LayoutId::Wide);
+                if present {
+                    session.set_output_layout(B, LayoutId::Grid);
+                }
+                let scope = session.resolve_scope(Some(B)).unwrap();
+                let shared = arrangement == ArrangementMode::Shared;
+                let expected = if present {
+                    LayoutId::Grid
+                } else if shared {
+                    LayoutId::Wide
+                } else {
+                    LayoutId::Tall
+                };
+                assert_eq!(session.effective(scope.slot.output).layout(), expected);
+                assert_eq!(session.effective(Some(B)).layout(), expected);
+                assert_eq!(
+                    session.effective(None).layout(),
+                    if shared { expected } else { LayoutId::Tall }
+                );
+                assert_eq!(
+                    session.effective(session.command_output()),
+                    session.effective(None)
+                );
+                assert_eq!(
+                    session.effective(Some(B)).options.main_pane_ratio,
+                    session.effective(None).options.main_pane_ratio
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn restore_one_monitor_never_writes_an_invisible_choice() {
+    use tessera_core::model::SlotLayout;
+    let mut session = Session::default();
+    let before = session.clone();
+    let result = apply_command(
+        &mut session,
+        Command::RestoreSlot {
+            workspace: Some(WorkspaceId::new(0)),
+            output: Some(B),
+            entry: SlotLayout::new(LayoutId::Wide, None, Default::default()),
+        },
+    );
+    if result.is_err() {
+        assert_eq!(session, before);
+    } else {
+        assert_eq!(session.effective(Some(B)).layout(), LayoutId::Wide);
+    }
+}
+
+#[test]
+fn a_shared_layout_refuses_monitor_edits_without_reporting_a_connected_monitor_missing() {
+    let mut session = state();
+    let before = session.clone();
+    for (output, expected) in [
+        (B, CoreError::Unhandled),
+        (OutputId::new(9), CoreError::UnknownOutput(OutputId::new(9))),
+    ] {
+        let workspace = session.workspace;
+        for command in [
+            Command::SetWorkspaceOutputLayout {
+                workspace,
+                output,
+                layout: LayoutId::Wide,
+            },
+            Command::RestoreSlot {
+                workspace: Some(workspace),
+                output: Some(output),
+                entry: Default::default(),
+            },
+            Command::RestoreSlotOptions {
+                workspace: Some(workspace),
+                output: Some(output),
+                options: Default::default(),
+            },
+        ] {
+            assert_eq!(apply_command(&mut session, command).unwrap_err(), expected);
+            assert_eq!(session, before);
+        }
+    }
 }
 
 /// The commands that can name the output they change.
@@ -200,16 +285,16 @@ fn a_command_that_names_an_output_changes_only_that_one() {
             let before = session.clone();
             let effects = apply_command(&mut session, command.clone()).expect("B is connected");
             assert_ne!(
-                session.output_layout(B),
-                before.output_layout(B),
+                session.effective(Some(B)),
+                before.effective(Some(B)),
                 "{command:?}"
             );
             assert_eq!(
-                session.output_layout(A),
-                before.output_layout(A),
+                session.effective(Some(A)),
+                before.effective(Some(A)),
                 "{command:?}"
             );
-            for effect in effects {
+            for effect in effects.effects {
                 match effect {
                     Effect::ApplyFrames { output, .. }
                     | Effect::ForwardToCustomLayout { output, .. } => {
@@ -230,7 +315,7 @@ fn a_command_that_names_an_output_outside_the_scope_leaves_it_alone() {
         session.update_policy(|policy| policy.scope = TilingScope::Output(A));
         let before = session.clone();
         assert_eq!(
-            apply_command(&mut session, command.clone()),
+            apply_command(&mut session, command.clone()).map(|applied| applied.effects),
             Ok(vec![Effect::LeaveUntouched { output: B }]),
             "{command:?}"
         );

@@ -78,6 +78,7 @@ error-config-layout-shape = ein gespeicherter Arbeitsflächen-Layout-Eintrag mus
 error-config-layout-outputs-shape = die Layouts pro Bildschirm einer Arbeitsfläche müssen Bildschirmnamen Layouts zuordnen, gefunden: { $got }
 error-config-layout-splits-shape = die Teilungspositionen einer Arbeitsfläche müssen Bildschirmnamen Listen zuordnen, gefunden: { $got }
 error-config-layout-splits-range = Teilungspositionen müssen ganze Zahlen von { $low } bis { $high } sein, gefunden: { $got }
+error-config-layout-flips-shape = die umgedrehten Teilungen einer Arbeitsfläche müssen Bildschirmnamen Listen aus true und false zuordnen, gefunden: { $got }
 error-config-legacy-glob-window-title = Fenstertitelmuster erfordern reguläre Ausdrücke. Aktualisieren Sie veraltete Glob-Muster manuell
 error-config-unknown-language = die Konfiguration nennt eine Sprache, die diese Version nicht mitliefert. Die Systemsprache wird verwendet
 error-config-unknown-preference-value = die Konfiguration gibt einer Einstellung einen Wert, den diese Version nicht kennt. Der Standardwert wird verwendet

@@ -78,6 +78,7 @@ error-config-layout-shape = 저장된 작업 공간 레이아웃 항목은 레�
 error-config-layout-outputs-shape = 작업 공간의 디스플레이별 레이아웃은 디스플레이 이름을 레이아웃에 대응시키는 매핑이어야 함 (발견: { $got })
 error-config-layout-splits-shape = 작업 공간의 분할 위치는 디스플레이 이름을 목록에 대응시키는 매핑이어야 함 (발견: { $got })
 error-config-layout-splits-range = 분할 위치는 { $low }부터 { $high }까지의 정수여야 함 (발견: { $got })
+error-config-layout-flips-shape = 작업 공간의 뒤집힌 분할은 디스플레이 이름을 true와 false 목록에 대응시키는 매핑이어야 함 (발견: { $got })
 error-config-legacy-glob-window-title = 창 제목 패턴에는 정규 표현식이 필요합니다. 레거시 glob 패턴은 직접 업데이트하세요
 error-config-unknown-language = 설정에 이 빌드에 포함되지 않은 언어가 지정되어 있음. 시스템 언어를 따릅니다
 error-config-unknown-preference-value = 설정에 이 빌드가 알지 못하는 값이 지정되어 있음. 기본값을 사용합니다

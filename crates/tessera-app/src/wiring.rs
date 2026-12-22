@@ -85,7 +85,7 @@ struct McpFacts {
 struct PreferencesSeen {
     workspace: CoreWorkspaceId,
     policy: Arc<tessera_core::Policy>,
-    layouts: BTreeMap<tessera_core::model::LayoutSlot, tessera_core::model::SlotLayout>,
+    layouts: BTreeMap<tessera_core::model::LayoutAddress, tessera_core::model::SlotLayout>,
     config: AppConfig,
 }
 
@@ -434,6 +434,7 @@ pub use language::{
 };
 
 mod layout_memory;
+mod layout_splits;
 
 mod layout_suggestions;
 

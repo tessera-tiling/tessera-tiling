@@ -199,10 +199,10 @@ fn preferences_model_with(
         .any(|failure| failure.stage == ObservationStage::WindowList);
     // The look is neither configuration nor the session's: the selected UI
     // provider draws every snapshot in its own (`tessera_ui::UiRegistry`).
-    let shared = state.shared_layout();
+    let shared = state.effective(None);
     // What the controls of the Layouts page change, so the page shows the entry they write.
-    let in_use = state.command_layout();
-    model.selected_layout = in_use.layout;
+    let in_use = state.effective(state.command_output());
+    model.selected_layout = in_use.layout();
     // The choice the session started with, as `--debug-info` reports it.
     model.debug.ui_provider = session.ui.choice.clone();
     model.debug.runtime = runtime_facts(session);
@@ -302,25 +302,21 @@ fn preferences_model_with(
                     .map(String::as_str),
             ),
             layout: if workspace == state.workspace.raw() {
-                shared.layout
+                shared.layout()
             } else {
                 state
                     .workspace_layout(CoreWorkspaceId::new(workspace))
                     .map(|layouts| layouts.shared.layout)
                     .or_else(|| config.workspace_layouts().get(&workspace).copied())
-                    .unwrap_or(shared.layout)
+                    .unwrap_or(shared.layout())
             },
         })
         .collect();
     // On the workspace in use, the layout in force on each monitor.
-    let live = session
-        .translator
-        .output_names()
-        .iter()
-        .filter_map(|(id, label)| {
-            let entry = state.output_layout(*id)?;
-            Some((state.workspace.raw(), label.clone(), entry.layout))
-        });
+    let live = session.translator.output_names().iter().map(|(id, label)| {
+        let entry = state.effective(Some(*id));
+        (state.workspace.raw(), label.clone(), entry.layout())
+    });
     // The file keys a monitor by its storage key; the model names it by its label.
     let saved = model
         .workspace_layout_rows

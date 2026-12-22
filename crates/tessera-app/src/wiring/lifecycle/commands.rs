@@ -91,11 +91,6 @@ impl App {
             ClearsCustom::Always => true,
             ClearsCustom::WhenWorkspaceActive(workspace) => workspace == self.state.workspace,
         };
-        let mut replaced = None;
-        if clears_custom {
-            replaced = self.state.layout_choice(target).cloned();
-            self.clear_custom_layout(target);
-        }
 
         let cause = footprint.relayout.map(|reason| match reason {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
@@ -112,11 +107,6 @@ impl App {
         );
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if ran.is_err()
-            && let Some(choice) = replaced
-        {
-            self.state.set_layout_choice(target, choice);
-        }
         if let Err(CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
@@ -160,6 +150,11 @@ impl App {
                 CoreError::Layout(_) => EffectFailure::Fatal(app_error),
             }
         })?;
+        let clears_custom = clears_custom
+            && !effects
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }));
         self.queue_command_effects(effects.effects, cause);
         // Configuration projection must not write a partially restored workspace back.
         if restoring {
@@ -169,6 +164,9 @@ impl App {
         if changed.policy {
             let policy = self.state.policy.clone();
             if before.arrangement != policy.arrangement {
+                self.restore_monitors_after(before.arrangement)
+                    .map_err(EffectFailure::Transient)?;
+                self.resume_custom_layouts();
                 self.persist_arrangement();
             }
             if before.window_max_count != policy.window_max_count {
@@ -199,13 +197,20 @@ impl App {
                 self.report_failed_save(saved);
             }
         }
-        if changed.layouts && changed.workspaces.contains(&self.state.workspace) {
+        let mut workspaces = changed.workspaces;
+        // A successful pick also replaces a different choice remembered only in the file.
+        // A refused command must leave the running script and the file alone.
+        if clears_custom {
+            self.clear_custom_layout(target);
+            workspaces.insert(self.state.workspace);
+        }
+        if clears_custom || (changed.layouts && workspaces.contains(&self.state.workspace)) {
             self.persist_output_layouts();
         }
-        if footprint.clears_custom_layout == ClearsCustom::Always {
+        if clears_custom && footprint.clears_custom_layout == ClearsCustom::Always {
             self.mark_layout_choice(target);
         }
-        for workspace in changed.workspaces {
+        for workspace in workspaces {
             self.persist_workspace_layout(workspace);
         }
         if changed.presets {
@@ -429,7 +434,7 @@ impl App {
         apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(true)?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
         // The windows follow the layouts stored for the areas, not the selection before them.
@@ -468,9 +473,9 @@ impl App {
         // Turning the memory on is the same no-jump transition as in the
         // preferences window: the workspace keeps what it shows, whatever
         // older entry the file has.
-        let shared = self.state.shared_layout();
+        let shared = self.state.effective(None);
         let kept = (was_global && self.state.policy.layout_memory == LayoutMemory::PerWorkspace)
-            .then_some((shared.layout, shared.options));
+            .then_some((shared.layout(), shared.options));
         // Selecting the first configured layout rewrites the focused output's
         // entry; the persisted per-output layouts then win again — unless the
         // preference keeps them away. Restoring even when the projection
@@ -479,7 +484,7 @@ impl App {
         // One layout for every output is in force before the selection, so the selection
         // reaches it. A layout per output follows the seeding, which fills what an output lacks.
         if self.saved_arrangement() == ArrangementMode::Shared {
-            self.follow_saved_arrangement()?;
+            self.follow_saved_arrangement(true)?;
         }
         let projected = self.project_config();
         self.restore_output_layouts();
@@ -493,7 +498,7 @@ impl App {
             // while the memory is off.
             self.seed_workspace_layouts()?;
         }
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
@@ -600,15 +605,21 @@ impl App {
         layout: tessera_core::layout::LayoutId,
         options: tessera_core::layout::LayoutOptions,
     ) -> Result<(), AppError> {
-        let current = self.state.shared_layout();
-        if current.layout == layout && current.options == options {
+        let current = self.state.effective(None);
+        if current.layout() == layout && current.options == options {
             return Ok(());
         }
         let slot = self.state.layout_slot(None);
-        let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
-        entry.layout = layout;
-        entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })
+        let entry = tessera_core::model::SlotLayout::new(
+            layout,
+            current.custom_key().map(str::to_owned),
+            options,
+        );
+        self.apply(Command::RestoreSlot {
+            workspace: slot.workspace,
+            output: slot.output,
+            entry,
+        })
     }
 }
 

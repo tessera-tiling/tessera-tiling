@@ -151,7 +151,7 @@ fn bsp_navigation_order(state: &Session, output: OutputId) -> Vec<WindowId> {
         .areas
         .get(&(state.workspace, output))
         .and_then(|area| area.bsp.as_ref())
-        .filter(|_| state.output_layout(output).unwrap_or_default().layout == LayoutId::Bsp)
+        .filter(|_| state.effective(Some(output)).layout() == LayoutId::Bsp)
         .map(|tree| {
             tree.windows()
                 .into_iter()
@@ -281,8 +281,8 @@ pub(super) fn swap_window_order(
             .or_default()
             .previous_main = Some(*main);
     }
-    let swap_in_tree = left_output == right_output
-        && state.output_layout(left_output).unwrap_or_default().layout == LayoutId::Bsp;
+    let swap_in_tree =
+        left_output == right_output && state.effective(Some(left_output)).layout() == LayoutId::Bsp;
     // The tree that places the output is the active workspace's, whichever
     // workspace a sticky window reports; reconcile it before reordering, or a
     // tree built after the swap would be swapped back.

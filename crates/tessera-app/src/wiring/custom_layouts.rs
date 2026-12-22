@@ -220,10 +220,7 @@ impl App {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
-        match self.state.layout_choice(output) {
-            Some(tessera_core::model::LayoutChoice::Custom(key)) => self.layouts.layout(key),
-            Some(tessera_core::model::LayoutChoice::Native) | None => None,
-        }
+        self.layouts.layout(self.state.custom_layout_key(output)?)
     }
 
     /// Keys of the custom layouts that arrange an output.
@@ -237,10 +234,9 @@ impl App {
 
     /// The custom layout named by the slot layout commands change, suspended or not.
     pub fn stored_custom_key(&self) -> Option<String> {
-        match self.state.layout_choice(self.state.command_output()) {
-            Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
-            Some(tessera_core::model::LayoutChoice::Native) | None => None,
-        }
+        self.state
+            .custom_layout_key(self.state.command_output())
+            .map(str::to_owned)
     }
 
     /// Native placements for `output`, or the custom layout's geometry when one
@@ -289,7 +285,7 @@ impl App {
                         event = "LayoutRefused",
                         %error,
                         ?output,
-                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        layout = ?self.state.effective(Some(output)).layout(),
                         windows = self.state.tiled_window_ids(output).len(),
                         area = ?self.state.output_work_area(output),
                     );

@@ -135,7 +135,7 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
         Some(snapshot()),
     );
     let mut ops = PendingOps::default();
-    let count = |session: &App| session.state().shared_layout().options.main_pane_count;
+    let count = |session: &App| session.state().effective(None).options.main_pane_count;
     let before = count(&fx.session);
     let (reply, _receiver) = oneshot::channel();
     ops.submit(
@@ -191,7 +191,7 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             Instant::now(),
         );
         (
-            fx.session.state().shared_layout().options.main_pane_count,
+            fx.session.state().effective(None).options.main_pane_count,
             receiver.try_recv().ok(),
         )
     };
@@ -311,8 +311,15 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
         Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
     );
     assert_eq!(
-        fx.session.state().command_layout().options.main_pane_count,
-        before.command_layout().options.main_pane_count
+        fx.session
+            .state()
+            .effective(fx.session.state().command_output())
+            .options
+            .main_pane_count,
+        before
+            .effective(before.command_output())
+            .options
+            .main_pane_count
     );
     assert!(matches!(
         restored.try_recv(),
@@ -376,7 +383,12 @@ fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, O
 
 fn layouts(fx: &Fixture) -> [Option<LayoutId>; 2] {
     let state = fx.session.state();
-    [A, B].map(|output| state.output_layout(output).map(|slot| slot.layout))
+    [A, B].map(|output| {
+        state
+            .layouts()
+            .get(&state.layout_slot(Some(output)))
+            .map(|slot| slot.layout())
+    })
 }
 
 #[test]
@@ -491,7 +503,15 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
         )))
         .result
         .unwrap();
-    let slots = |fx: &Fixture| [A, B].map(|output| fx.session.state().output_layout(output));
+    let slots = |fx: &Fixture| {
+        let state = fx.session.state();
+        [A, B].map(|output| {
+            state
+                .layouts()
+                .get(&state.layout_slot(Some(output)))
+                .cloned()
+        })
+    };
     let before = slots(&fx);
     let on_b = |command| Command::OnOutput {
         output: B,
@@ -518,7 +538,7 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
     let named = named.expect("the monitor has a layout");
     assert_eq!(
         (
-            named.layout,
+            named.layout(),
             named.options.main_pane_ratio,
             named.options.main_pane_count
         ),

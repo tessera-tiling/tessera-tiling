@@ -10,15 +10,9 @@ use crate::overflow::floors_fit;
 use crate::window_limit::windows_to_minimize_for_output;
 
 /// Where a focused-output command is allowed to write.
-///
-/// `OutOfScope` carries the offending output so the adapter receives an
-/// explicit "leave it alone" effect instead of silence, and it guarantees no
-/// state was written.
 pub(super) enum Target {
     /// Writes happened; retile exactly these outputs.
     InScope(Vec<OutputId>),
-    /// The focused output is outside the tiling scope; nothing was written.
-    OutOfScope(OutputId),
     /// The command resolved to nothing to do (toggle-back with no previous).
     Unchanged,
 }
@@ -86,18 +80,6 @@ pub(super) fn size_effects(
     target_effects(state, target, on, false)
 }
 
-/// The output a layout command acts on when the tiling scope excludes it: the one the command
-/// names, else the focused window's.
-pub(super) fn excluded_target(
-    state: &Session,
-    named: Option<OutputId>,
-) -> Result<Option<OutputId>, CoreError> {
-    match named {
-        Some(output) => Ok(out_of_scope(state, output)),
-        None => excluded_focus(state),
-    }
-}
-
 /// Effects for a [`Target`], optionally announcing the layout HUD.
 ///
 /// A command the user gives to one output, `on` or the one that commands act on, is refused
@@ -126,7 +108,6 @@ pub(super) fn target_effects(
             }
             Ok(effects)
         }
-        Target::OutOfScope(output) => Ok(vec![Effect::LeaveUntouched { output }]),
         Target::Unchanged => Ok(Vec::new()),
     }
 }
