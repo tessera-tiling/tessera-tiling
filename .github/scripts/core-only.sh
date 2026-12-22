@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+dest=${1:?new output directory required}
+mkdir "$dest"
+git archive HEAD -- . ':(exclude)crates/tessera-pro' | tar xf - -C "$dest"
+test ! -e "$dest/crates/tessera-pro"
+python3 - "$dest" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]) / "Cargo.toml"
+s = p.read_text()
+pattern = ', "crates/tessera-pro/tessera-*"'
+assert s.count(pattern) == 1
+p.write_text(s.replace(pattern, ""))
+PY
+(
+    cd "$dest"
+    cargo metadata --offline --format-version 1 >/dev/null
+    cargo metadata --locked --format-version 1 >/dev/null
+)
+python3 - "$dest" <<'PY'
+import pathlib, sys, tomllib
+def versions(p):
+    return {(v["name"], v["version"], v.get("source")) for v in tomllib.loads(p.read_text())["package"]}
+extra = versions(pathlib.Path(sys.argv[1]) / "Cargo.lock") - versions(pathlib.Path("Cargo.lock"))
+if extra:
+    sys.exit(f"lock drift: {extra}")
+PY
+cd "$dest"
+if [[ ${2:-} != --metadata-only ]]; then
+    cargo build --locked
+    cargo nextest run --locked --workspace
+    cargo deny --locked check
+fi
