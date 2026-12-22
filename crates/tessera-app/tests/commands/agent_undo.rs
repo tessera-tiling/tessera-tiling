@@ -560,6 +560,8 @@ fn first_question_undo_of_a_layout_never_votes_on_tiling() {
     )
     .unwrap()
     .0;
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.shared.take();
     let _answer = submit(
         &mut fx,
         &mut ops,
@@ -573,6 +575,13 @@ fn first_question_undo_of_a_layout_never_votes_on_tiling() {
     assert!(fx.session.welcome().is_some());
     assert!(fx.session.config().tiling_enabled);
     assert!(marker.is_file());
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|s| s.starts_with("geometry:") || s.starts_with("minimize:")),
+        "{log:?}"
+    );
+    assert!(!fx.session.state().policy.tiling_enabled);
 }
 
 #[test]

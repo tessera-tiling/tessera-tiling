@@ -39,20 +39,22 @@ fn still(fx: &Fixture) {
     assert!(fx.config.with_file_name("welcome-pending").exists());
 }
 
-#[test]
-fn first_question_start_reload_and_tick_preserve_config() {
+#[rstest::rstest]
+#[case::start(Input::Start)]
+#[case::reload(Input::Reload)]
+#[case::tick(Input::Tick)]
+#[case::command_line(Input::Action("cycle-layout".into()))]
+#[case::tray(Input::Tray(TrayAction::Reevaluate))]
+fn first_question_preserves_config_on_each_route(#[case] input: Input) {
     let mut fx = waiting();
-    for input in [
-        Input::Start,
-        Input::Reload,
-        Input::Tick,
-        Input::Action("cycle-layout".into()),
-    ] {
-        fx.session.handle(input).result.unwrap();
-        assert!(fx.session.welcome().is_some());
-        assert!(fx.session.config().tiling_enabled);
-        still(&fx);
+    if !matches!(input, Input::Start) {
+        fx.session.handle(Input::Start).result.unwrap();
+        fx.shared.take();
     }
+    fx.session.handle(input).result.unwrap();
+    assert!(fx.session.welcome().is_some());
+    assert!(fx.session.config().tiling_enabled);
+    still(&fx);
 }
 
 #[test]
@@ -130,35 +132,30 @@ fn tick(fx: &mut Fixture, event: Event) {
     );
 }
 
-#[test]
-fn first_question_tray_and_shortcut_do_not_override_the_gate() {
+#[rstest::rstest]
+#[case::shortcut(Event::ShortcutTriggered(ShortcutAction::CycleLayoutForward))]
+#[case::monitor(Event::OutputsChanged)]
+fn first_question_backend_event_does_not_vote(#[case] event: Event) {
     let mut fx = waiting();
     fx.session.handle(Input::Start).result.unwrap();
-    fx.session
-        .handle(Input::Tray(TrayAction::Reevaluate))
-        .result
-        .unwrap();
-    still(&fx);
-    tick(
-        &mut fx,
-        Event::ShortcutTriggered(ShortcutAction::CycleLayoutForward),
-    );
-    still(&fx);
-    tick(&mut fx, Event::OutputsChanged);
+    fx.shared.take();
+    tick(&mut fx, event);
+    assert!(fx.session.welcome().is_some());
     still(&fx);
 }
 
-#[test]
-fn first_question_permission_and_integration_reconnect_preserve_the_hold() {
-    for reason in [Reason::PermissionGranted, Reason::IntegrationLost] {
-        let mut fx = waiting();
-        fx.session.handle(Input::Start).result.unwrap();
-        let epoch = SessionEpoch::initial();
-        tick(&mut fx, Event::SessionInvalidated { epoch, reason });
-        still(&fx);
-        tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
-        still(&fx);
-    }
+#[rstest::rstest]
+#[case::permission(Reason::PermissionGranted)]
+#[case::reconnect(Reason::IntegrationLost)]
+fn first_question_reconnect_preserves_the_hold(#[case] reason: Reason) {
+    let mut fx = waiting();
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.shared.take();
+    let epoch = SessionEpoch::initial();
+    tick(&mut fx, Event::SessionInvalidated { epoch, reason });
+    tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
+    assert!(fx.session.welcome().is_some());
+    still(&fx);
 }
 
 #[test]
