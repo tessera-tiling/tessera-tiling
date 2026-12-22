@@ -1942,3 +1942,4 @@ ui-welcome-off = Tessera è aperto con la disposizione disattivata
 ui-welcome-arranged = Le finestre sono disposte
 ui-welcome-tray = Menu di Tessera nell’area di notifica
 ui-welcome-menu = Menu di Tessera nella barra dei menu
+ui-welcome-tooltip = Tessera attende la tua risposta per disporre le finestre

@@ -26,3 +26,17 @@ fn welcome_window_has_five_named_commands_in_every_language() {
         assert!(!tree.children.last().unwrap().children[1].enabled);
     }
 }
+
+#[test]
+fn welcome_window_tray_explains_the_hold_in_every_locale() {
+    use tessera_ui::tray::TrayMenuModel;
+    let mut model = TrayMenuModel::new(false, tessera_core::layout::LayoutId::Floating, vec![]);
+    model.waiting_for_answer = true;
+    for locale in shipped_locales() {
+        let l = Localizer::with_locale(locale);
+        assert_eq!(
+            model.tooltip(&l),
+            l.text(tessera_i18n::ids::UI_WELCOME_TOOLTIP)
+        );
+    }
+}

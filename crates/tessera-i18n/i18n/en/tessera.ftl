@@ -1952,3 +1952,4 @@ ui-welcome-off = Tessera is open, with tiling off
 ui-welcome-arranged = Your windows are arranged
 ui-welcome-tray = Tessera menu in the tray
 ui-welcome-menu = Tessera menu in the menu bar
+ui-welcome-tooltip = Tessera: waiting for your answer to arrange the windows

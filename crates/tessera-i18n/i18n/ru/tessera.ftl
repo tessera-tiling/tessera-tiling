@@ -2011,3 +2011,4 @@ ui-welcome-off = Tessera работает, размещение окон отк�
 ui-welcome-arranged = Окна расположены
 ui-welcome-tray = Меню Tessera в области уведомлений
 ui-welcome-menu = Меню Tessera в строке меню
+ui-welcome-tooltip = Tessera ждёт вашего ответа, прежде чем упорядочить окна

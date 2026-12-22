@@ -1942,3 +1942,4 @@ ui-welcome-off = Tessera está abierto con la organización desactivada
 ui-welcome-arranged = Tus ventanas están organizadas
 ui-welcome-tray = Menú de Tessera en la bandeja
 ui-welcome-menu = Menú de Tessera en la barra de menús
+ui-welcome-tooltip = Tessera espera tu respuesta para organizar las ventanas

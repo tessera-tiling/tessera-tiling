@@ -1901,3 +1901,4 @@ ui-welcome-off = Tessera 已打开，窗口排列已关闭
 ui-welcome-arranged = 窗口已排列
 ui-welcome-tray = 托盘中的 Tessera 菜单
 ui-welcome-menu = 菜单栏中的 Tessera 菜单
+ui-welcome-tooltip = Tessera 正在等待您的答复以排列窗口

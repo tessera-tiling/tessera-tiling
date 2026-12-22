@@ -1936,3 +1936,4 @@ ui-welcome-off = Tessera ist geöffnet und die Anordnung ist deaktiviert
 ui-welcome-arranged = Ihre Fenster sind angeordnet
 ui-welcome-tray = Tessera-Menü im Infobereich
 ui-welcome-menu = Tessera-Menü in der Menüleiste
+ui-welcome-tooltip = Tessera wartet auf Ihre Antwort, bevor es die Fenster anordnet

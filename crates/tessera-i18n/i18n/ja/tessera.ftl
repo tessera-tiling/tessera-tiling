@@ -1901,3 +1901,4 @@ ui-welcome-off = Tessera は起動中で、整列はオフです
 ui-welcome-arranged = ウインドウを並べました
 ui-welcome-tray = トレイの Tessera メニュー
 ui-welcome-menu = メニューバーの Tessera メニュー
+ui-welcome-tooltip = Tessera はウィンドウを整列する前に回答を待っています

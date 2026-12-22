@@ -76,6 +76,9 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 fn status_line(model: &TrayMenuModel) -> TextRef {
+    if model.waiting_for_answer {
+        return TextRef::new(tessera_i18n::ids::UI_WELCOME_WAIT);
+    }
     if let Some(status) = &model.integration {
         return TextRef::new(status.reason());
     }
@@ -88,6 +91,9 @@ fn status_line(model: &TrayMenuModel) -> TextRef {
 
 /// The text of the tray icon itself, which the menu hangs from.
 fn tooltip(model: &TrayMenuModel) -> TextRef {
+    if model.waiting_for_answer {
+        return TextRef::new(tessera_i18n::ids::UI_WELCOME_TOOLTIP);
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
     } else {
@@ -273,7 +279,11 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let (text, action) = if model.permission_missing {
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
-            TrayAction::OpenPermissions,
+            if model.waiting_for_answer {
+                TrayAction::OpenPreferences
+            } else {
+                TrayAction::OpenPermissions
+            },
         )
     } else {
         (
@@ -294,7 +304,11 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 }
                 _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
             }),
-            TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session),
+            if model.waiting_for_answer {
+                TrayAction::OpenPreferences
+            } else {
+                TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
+            },
         )
         .with_attention(TextRef::new(status.reason()))
     } else if model.permission_missing {

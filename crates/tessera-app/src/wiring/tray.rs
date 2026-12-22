@@ -65,6 +65,7 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
             })
             .unwrap_or_default(),
     );
+    menu.waiting_for_answer = session.first_question;
     if session.backend.capabilities().operations().is_empty() {
         menu.integration = session
             .ui

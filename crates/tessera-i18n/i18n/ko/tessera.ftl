@@ -1901,3 +1901,4 @@ ui-welcome-off = Tessera가 열려 있으며 창 정렬은 꺼져 있습니다
 ui-welcome-arranged = 창을 정렬했습니다
 ui-welcome-tray = 트레이의 Tessera 메뉴
 ui-welcome-menu = 메뉴 막대의 Tessera 메뉴
+ui-welcome-tooltip = Tessera가 창을 정리하기 전에 응답을 기다리고 있습니다
