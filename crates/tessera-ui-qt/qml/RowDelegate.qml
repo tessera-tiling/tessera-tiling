@@ -24,6 +24,18 @@ DelegateChooser {
 
     // The `RowsModel` the delegates report to.
     required property var rowsModel
+    property var page: null
+    readonly property var nodes: {
+        const items = {};
+        function visit(node) {
+            if (node) {
+                items[node.id] = node;
+                node.children.forEach(visit);
+            }
+        }
+        visit(page);
+        return items;
+    }
     // How many switches of the page carry a picture; any turns the page into cards.
     property int pictures: 0
     // Rows a card of the page already holds (the About log group): they take the card row, a
@@ -54,6 +66,9 @@ DelegateChooser {
 
         Item {
             id: heading
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: (Ui.part(declared, "heading") ?? declared)?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -106,6 +121,12 @@ DelegateChooser {
 
         SwitchRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -174,6 +195,12 @@ DelegateChooser {
 
         ChoiceRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -253,6 +280,12 @@ DelegateChooser {
 
         EntryRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -305,6 +338,12 @@ DelegateChooser {
 
         ColorRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -339,6 +378,12 @@ DelegateChooser {
 
         NumberRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -397,6 +442,12 @@ DelegateChooser {
 
         ButtonRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition

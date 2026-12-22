@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 QQC2.Frame {
+    readonly property string nodeId: node?.id ?? ""
     id: tester
     objectName: "rules-tester"
     // The node the page declares for the test, and the controller that chooses the window.
@@ -37,6 +38,7 @@ QQC2.Frame {
     contentItem: ColumnLayout {
         spacing: tester.drawn ? tester.drawn.tester.gap : 0
         QQC2.Label {
+            readonly property string nodeId: tester.labelNode?.id ?? ""
             Layout.fillWidth: true
             // The core's `Look::TesterTitle` least height; the line sits in the middle of it.
             Layout.preferredHeight: Math.max(implicitHeight, tester.labelNode && tester.labelNode.lookBox ? tester.labelNode.lookBox.minHeight ?? 0 : 0)
@@ -47,6 +49,7 @@ QQC2.Frame {
             Accessible.ignored: true
         }
         ChoiceBox {
+            readonly property string nodeId: choice?.id ?? ""
             objectName: "rules-test"
             Layout.preferredHeight: Translation.values.measureControlHeight
             Layout.fillWidth: true
@@ -60,6 +63,7 @@ QQC2.Frame {
         }
         // What the rules do to the window: what happens, and why.
         QQC2.Frame {
+            readonly property string nodeId: tester.verdictNode?.id ?? ""
             objectName: "rules-verdict-panel"
             visible: tester.verdictNode !== null
             Layout.fillWidth: true
@@ -85,6 +89,7 @@ QQC2.Frame {
                 spacing: tester.drawn ? tester.drawn.verdict.gap : 0
 
                 Kirigami.Icon {
+                    readonly property string nodeId: tester.glyphNode?.id ?? ""
                     objectName: "rules-verdict-glyph"
                     visible: tester.glyphNode !== null
                     source: Ui.symbol(tester.glyphNode ? tester.glyphNode.symbol : "")
@@ -97,6 +102,7 @@ QQC2.Frame {
                 }
 
                 ColumnLayout {
+                    readonly property string nodeId: tester.linesNode?.id ?? ""
                     Layout.fillWidth: true
                     spacing: tester.linesNode && tester.linesNode.lookBox ? tester.linesNode.lookBox.gap ?? 0 : 0
 
@@ -104,6 +110,7 @@ QQC2.Frame {
                         model: tester.verdictLines
                         // The bold label and its detail ("— why") run on one line, wrapping together.
                         Flow {
+                            readonly property string nodeId: modelData?.id ?? ""
                             required property var modelData
                             readonly property real least: modelData.lookBox ? modelData.lookBox.minHeight ?? 0 : 0
                             Layout.fillWidth: true
@@ -111,6 +118,7 @@ QQC2.Frame {
                             Layout.preferredHeight: Math.max(childrenRect.height, least)
                             spacing: Translation.values.spacingTight
                             QQC2.Label {
+                                readonly property string nodeId: Ui.part(modelData, "what")?.id ?? ""
                                 objectName: "rules-verdict-" + modelData.key
                                 width: Math.min(implicitWidth, parent.width)
                                 height: Math.max(implicitHeight, parent.least)
@@ -120,6 +128,7 @@ QQC2.Frame {
                                 text: Ui.text(Ui.part(modelData, "what"))
                             }
                             QQC2.Label {
+                                readonly property string nodeId: Ui.part(modelData, "why")?.id ?? ""
                                 objectName: "rules-verdict-why-" + modelData.key
                                 width: Math.min(implicitWidth, parent.width)
                                 height: Math.max(implicitHeight, parent.least)
@@ -134,6 +143,7 @@ QQC2.Frame {
             }
         }
         QQC2.Label {
+            readonly property string nodeId: Ui.part(tester.node, "none")?.id ?? ""
             objectName: "rules-test-none"
             Layout.fillWidth: true
             visible: Ui.part(tester.node, "none") !== null

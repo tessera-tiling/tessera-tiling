@@ -187,7 +187,7 @@ QQC2.ApplicationWindow {
                 walk(child);
         };
         const anchor = page.mapToItem(null, 0, 0);
-        found.push({ id: "@anchor", x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
+        found.push({ id: "@anchor", compact: window.compact, x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
         walk(window.contentItem);
         frames = JSON.stringify(found);
         translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));

@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: session?.id ?? ""
     id: sessionCard
     // The session node of the tree, the values of the card and the compact form of the window.
     required property var session
@@ -52,6 +53,7 @@ Item {
 
             // A label and its value; a rule goes between neighbours.
             ColumnLayout {
+                readonly property string nodeId: modelData?.id ?? ""
                 id: fact
                 required property var modelData
                 required property int index
@@ -87,6 +89,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        readonly property string nodeId: Ui.part(fact.modelData, "value")?.id ?? ""
                         objectName: "diag-" + fact.modelData.key
                         Layout.fillWidth: true
                         text: fact.value

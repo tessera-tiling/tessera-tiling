@@ -15,6 +15,9 @@ import org.kde.kirigami as Kirigami
 // An item, not the layout: the box of `boxed` is anchored to the row, which a child of a layout
 // may not be.
 Item {
+    property var optionNodes: []
+    property string nodeId: ""
+    property string titleNodeId: ""
     id: root
 
     property string title: ""
@@ -69,6 +72,7 @@ Item {
         spacing: root.boxed ? Translation.values.spacingSymbol : Translation.spacingNone
 
         FormCard.AbstractFormDelegate {
+            readonly property string nodeId: root.titleNodeId
             id: titleRow
 
             Layout.fillWidth: true
@@ -117,6 +121,8 @@ Item {
             model: root.options
 
             FormCard.FormRadioDelegate {
+                readonly property var part: root.optionNodes[index] ?? null
+                readonly property string nodeId: part?.id ?? ""
                 id: option
                 Layout.fillWidth: true
                 objectName: root.optionNames[index] ?? root.objectName + "-option-" + index
@@ -146,6 +152,7 @@ Item {
                         spacing: Translation.values.spacingCaption
 
                         Item {
+                            readonly property string nodeId: Ui.part(option.part, "radio")?.id ?? ""
                             id: line
 
                             width: parent.width
@@ -204,6 +211,7 @@ Item {
 
                         // The help starts at the option's words, under them.
                         QQC2.Label {
+                            readonly property string nodeId: (Ui.part(option.part, "help") ?? Ui.part(option.part, "hint"))?.id ?? ""
                             id: descriptionLabel
 
                             x: button.width + Translation.values.spacingSymbol

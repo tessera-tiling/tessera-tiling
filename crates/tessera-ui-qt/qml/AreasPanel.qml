@@ -293,6 +293,7 @@ QQC2.ScrollView {
             }
         }
         GridLayout {
+            readonly property string nodeId: root.board?.id ?? ""
             objectName: "areas-board"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.board, root.page ? root.page.gap : null)
@@ -315,11 +316,13 @@ QQC2.ScrollView {
 
         // The title of the list with the search beside it; the compact window stacks them.
         GridLayout {
+            readonly property string nodeId: root.head?.id ?? ""
             objectName: "areas-list-head"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.head, root.page ? root.page.gap : null)
             columns: root.compact && root.head && root.head.stack ? 1 : 2
             QQC2.Label {
+                readonly property string nodeId: root.part(root.head, "title")?.id ?? ""
                 objectName: "areas-heading"
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
@@ -330,6 +333,7 @@ QQC2.ScrollView {
                 wrapMode: Text.Wrap
             }
             QQC2.TextField {
+                readonly property string nodeId: root.part(root.head, "search")?.id ?? ""
                 id: search
                 objectName: "areas-search"
                 Layout.fillWidth: root.compact
@@ -367,6 +371,7 @@ QQC2.ScrollView {
         }
 
         QQC2.Label {
+            readonly property string nodeId: root.unavailable?.id ?? ""
             objectName: "areas-unavailable"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.unavailable, root.page ? root.page.gap : null)
@@ -376,6 +381,7 @@ QQC2.ScrollView {
         }
 
         CardFrame {
+            readonly property string nodeId: root.windows?.id ?? ""
             objectName: "areas-list"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.windows, root.page ? root.page.gap : null)
@@ -404,6 +410,7 @@ QQC2.ScrollView {
                 }
                 // An empty list says so, centred, with what to do.
                 ColumnLayout {
+                    readonly property string nodeId: node?.id ?? ""
                     id: empty
                     readonly property var node: root.part(root.windows, "empty")
                     objectName: "areas-empty"
@@ -411,6 +418,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingSection
                     visible: node !== null
                     QQC2.Label {
+                        readonly property string nodeId: root.part(empty.node, "title")?.id ?? ""
                         objectName: "areas-empty-text"
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -419,6 +427,7 @@ QQC2.ScrollView {
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
+                        readonly property string nodeId: root.part(empty.node, "hint")?.id ?? ""
                         objectName: "areas-empty-hint"
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -441,6 +450,7 @@ QQC2.ScrollView {
             visible: root.selection !== null
         }
         QQC2.Frame {
+            readonly property string nodeId: root.selection?.id ?? ""
             id: bar
             objectName: "areas-selection-bar"
             readonly property var move: root.part(root.selection, "move")
@@ -461,6 +471,7 @@ QQC2.ScrollView {
             contentItem: RowLayout {
                 spacing: Ui.space(root.selection ? root.selection.gap : null)
                 QQC2.Label {
+                    readonly property string nodeId: root.part(root.selection, "count")?.id ?? ""
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -468,6 +479,7 @@ QQC2.ScrollView {
                     text: root.part(root.selection, "count") ? root.part(root.selection, "count").text : ""
                 }
                 ChoiceBox {
+                    readonly property string nodeId: bar.move?.id ?? ""
                     objectName: "areas-bar-move"
                     visible: bar.move !== null
                     displayText: bar.move ? bar.move.text : ""
@@ -477,6 +489,7 @@ QQC2.ScrollView {
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
+                    readonly property string nodeId: clear?.id ?? ""
                     objectName: "areas-clear"
                     readonly property var clear: root.part(root.selection, "clear")
                     flat: true
@@ -488,6 +501,7 @@ QQC2.ScrollView {
 
         // "When moving": the title with its rule, then the switches the tree declares in a Plasma form list.
         ColumnLayout {
+            readonly property string nodeId: group?.id ?? ""
             id: onMove
             objectName: "areas-on-move"
             readonly property var group: root.part(root.page, "on-move")
@@ -505,6 +519,9 @@ QQC2.ScrollView {
                 Repeater {
                     model: root.parts(onMove.group, "row")
                     SwitchRow {
+                        readonly property string nodeId: modelData.id
+                        controlNodeId: control?.id ?? ""
+                        descriptionNodeId: root.part(modelData, "description")?.id ?? ""
                         required property var modelData
                         readonly property var control: root.part(modelData, "control")
                         objectName: "areas-follow-" + modelData.key

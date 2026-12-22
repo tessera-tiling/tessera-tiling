@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 QQC2.ItemDelegate {
+    readonly property string nodeId: modelData?.id ?? ""
     id: card
 
     required property var modelData
@@ -79,6 +80,7 @@ QQC2.ItemDelegate {
         Kirigami.Theme.colorSet: Kirigami.Theme.View
         spacing: Ui.space(card.modelData.gap)
         Canvas {
+            readonly property string nodeId: card.part(card.modelData, "thumbnail")?.id ?? ""
             id: canvas
             objectName: "areas-card-preview-" + card.modelData.key
             Layout.fillWidth: true
@@ -157,6 +159,7 @@ QQC2.ItemDelegate {
             }
         }
         GridLayout {
+            readonly property string nodeId: card.head?.id ?? ""
             objectName: "areas-card-head-" + card.modelData.key
             Layout.fillWidth: true
             // The mark moves under the name when the longest word of the name does not fit
@@ -187,6 +190,7 @@ QQC2.ItemDelegate {
                 Accessible.ignored: true
             }
             Pill {
+                readonly property string nodeId: card.here?.id ?? ""
                 id: headMark
                 objectName: "areas-card-here-" + card.modelData.key
                 visible: card.here !== null
@@ -195,6 +199,7 @@ QQC2.ItemDelegate {
             }
         }
         QQC2.Label {
+            readonly property string nodeId: card.caption?.id ?? ""
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true
             visible: card.caption !== null
@@ -205,6 +210,7 @@ QQC2.ItemDelegate {
             Accessible.ignored: true
         }
         ChoiceBox {
+            readonly property string nodeId: card.layoutChoice?.id ?? ""
             id: layoutBox
             objectName: "areas-card-layout-" + card.modelData.key
             font.pointSize: Translation.fontPointSizeBody

@@ -11,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 GridLayout {
+    readonly property string nodeId: strip?.id ?? ""
     id: healthStrip
     // The strip node of the tree and the values of the card.
     required property var strip
@@ -34,6 +35,7 @@ GridLayout {
         model: healthStrip.cards
 
         Item {
+            readonly property string nodeId: modelData?.id ?? ""
             id: card
             required property var modelData
             readonly property var title: Ui.part(modelData, "title")
@@ -89,6 +91,7 @@ GridLayout {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        readonly property string nodeId: card.title?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.title)
                         font.pointSize: Translation.fontPointSizeHealthTitle
@@ -98,6 +101,7 @@ GridLayout {
                     }
 
                     QQC2.Label {
+                        readonly property string nodeId: card.status?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.status)
                         font.pointSize: Translation.fontPointSizeHealthStatus

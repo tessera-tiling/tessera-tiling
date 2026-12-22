@@ -182,6 +182,7 @@ QQC2.ScrollView {
         Repeater {
             model: root.lists
             ColumnLayout {
+                readonly property string nodeId: modelData?.id ?? ""
                 id: block
                 required property var modelData
                 readonly property var listNode: Ui.part(modelData, "list")
@@ -201,6 +202,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     spacing: Translation.values.spacingRelated
                     Kirigami.Heading {
+                        readonly property string nodeId: block.headingNode?.id ?? ""
                         objectName: "rules-" + block.modelData.name + "-title"
                         Layout.fillWidth: false
                         Layout.maximumWidth: block.width
@@ -213,6 +215,7 @@ QQC2.ScrollView {
                     Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.values.measureHairline; color: Ui.borderColor }
                 }
                 Flow {
+                    readonly property string nodeId: block.hintGroup?.id ?? ""
                     id: hint
                     objectName: "rules-" + block.modelData.name + "-hint"
                     readonly property string text: block.hintText
@@ -220,20 +223,33 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     spacing: Translation.values.spacingTight
 
-                    Repeater {
-                        model: parent.usesKeycaps ? root.model.orderHint : []
-                        Loader {
-                            required property var modelData
-                            sourceComponent: modelData.key ? keycapComponent : proseComponent
+                    Flow {
+                        readonly property string nodeId: block.hintSentence?.id ?? ""
+                        visible: block.hintSentence !== null
+                        width: parent.width
+                        spacing: parent.spacing
+                        Repeater {
+                            model: hint.usesKeycaps ? root.model.orderHint : []
+                            Loader {
+                                required property var modelData
+                                sourceComponent: modelData.key ? keycapComponent : proseComponent
+                            }
+                        }
+                        QQC2.Label {
+                            visible: !hint.usesKeycaps
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            color: Ui.mutedText
+                            text: Ui.text(block.hintSentence)
                         }
                     }
-
                     QQC2.Label {
-                        visible: !parent.usesKeycaps
+                        readonly property string nodeId: block.hintMore?.id ?? ""
+                        visible: block.hintMore !== null || block.hintSentence === null
                         width: parent.width
                         wrapMode: Text.Wrap
                         color: Ui.mutedText
-                        text: block.hintText
+                        text: Ui.text(block.hintMore ?? block.hintGroup)
                     }
 
                     // The words of a keycap and of the prose around it share one baseline: each
@@ -272,6 +288,7 @@ QQC2.ScrollView {
                     }
                 }
                 ColumnLayout {
+                    readonly property string nodeId: block.listNode?.id ?? ""
                     objectName: "rules-" + block.modelData.name + "-list"
                     Layout.fillWidth: true
                     spacing: Translation.spacingNone
@@ -290,11 +307,13 @@ QQC2.ScrollView {
                 }
                 // An empty list says so, centred, with what to do.
                 ColumnLayout {
+                    readonly property string nodeId: block.empty?.id ?? ""
                     objectName: "rules-" + block.modelData.name + "-empty"
                     Layout.fillWidth: true
                     Layout.margins: Translation.values.spacingSection
                     visible: block.empty !== null
                     QQC2.Label {
+                        readonly property string nodeId: Ui.part(block.empty, "title")?.id ?? ""
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
@@ -302,6 +321,7 @@ QQC2.ScrollView {
                         text: Ui.text(Ui.part(block.empty, "title")) || Ui.text(block.empty)
                     }
                     QQC2.Label {
+                        readonly property string nodeId: Ui.part(block.empty, "hint")?.id ?? ""
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
@@ -324,6 +344,7 @@ QQC2.ScrollView {
         // The default for the windows no rule names: one radio each, with its help, and what the
         // default makes of the exceptions.
         ColumnLayout {
+            readonly property string nodeId: root.others?.id ?? ""
             id: othersBlock
             objectName: "rules-others"
             Layout.fillWidth: true
@@ -347,6 +368,7 @@ QQC2.ScrollView {
                 Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.values.measureHairline; color: Ui.borderColor }
             }
             FormListCard {
+                readonly property string nodeId: root.othersCard?.id ?? ""
                 id: settingsCard
                 Layout.fillWidth: true
                 visible: root.othersCard !== null
@@ -358,6 +380,7 @@ QQC2.ScrollView {
                 // switch, then the help. The compact window keeps the line: the label with the help under
                 // it, both aligned left, and the controls at the end.
                 GridLayout {
+                    readonly property string nodeId: group?.id ?? ""
                     id: small
                     objectName: "rules-small-windows"
                     readonly property var group: Ui.part(root.othersCard, "small-windows")
@@ -388,6 +411,7 @@ QQC2.ScrollView {
                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                         spacing: Ui.space(small.switchNode ? small.switchNode.lead : null)
                         QQC2.SpinBox {
+                            readonly property string nodeId: small.thresholdNode?.id ?? ""
                             id: threshold
                             objectName: "rules-small-windows-threshold"
                             readonly property var number: small.thresholdNode ? small.thresholdNode.number : null
@@ -429,10 +453,12 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            readonly property string nodeId: Ui.part(small.group, "unit")?.id ?? ""
                             objectName: "rules-small-windows-unit"
                             text: Ui.text(Ui.part(small.group, "unit"))
                         }
                         PillSwitch {
+                            readonly property string nodeId: small.switchNode?.id ?? ""
                             id: floatSmall
                             objectName: "rules-small-windows-switch"
                             Accessible.name: Ui.text(small.switchNode)
@@ -449,6 +475,7 @@ QQC2.ScrollView {
                         }
                     }
                     QQC2.Label {
+                        readonly property string nodeId: Ui.part(small.group, "description")?.id ?? ""
                         objectName: "rules-small-windows-help"
                         Layout.row: root.compact ? 1 : 0
                         Layout.column: root.compact ? 0 : 2
@@ -462,6 +489,7 @@ QQC2.ScrollView {
 
                 // One row: its title, its options and what the choice does.
                 ColumnLayout {
+                    readonly property string nodeId: settingsCard.mode?.id ?? ""
                     objectName: "settings-row-rules-mode"
                     Layout.fillWidth: true
                     spacing: Translation.spacingNone
@@ -477,6 +505,7 @@ QQC2.ScrollView {
                     }
                     RadioRow {
                         id: modes
+                            optionNodes: parts
                         objectName: "rules-mode"
                         Layout.fillWidth: true
                         readonly property var parts: Ui.parts(settingsCard.mode, "option")
@@ -488,6 +517,7 @@ QQC2.ScrollView {
                         onChosen: position => rules.toggle(parts[position].id, true)
                     }
                     QQC2.Label {
+                        readonly property string nodeId: settingsCard.defaultNote?.id ?? ""
                         objectName: "rules-default-note"
                         Layout.fillWidth: true
                         Layout.leftMargin: Ui.formRowPaddingInline

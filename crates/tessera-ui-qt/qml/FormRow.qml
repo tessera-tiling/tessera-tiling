@@ -180,6 +180,7 @@ GridLayout {
     QQC2.Label {
         objectName: root.flowing ? "" : root.name + "-description"
         // Read back by the geometry probe: the live height of the text the font gives it.
+        readonly property string nodeId: root.descriptionNodeId
         readonly property string geometryProbeNodeId: root.flowing ? "" : root.descriptionProbeNodeId
         visible: root.description !== "" && !root.flowing
         Layout.row: root.helpBeside ? 0 : 1

@@ -11,6 +11,7 @@
 // the reader did to one. The pictures are the layouts' own drawing, a slot the
 // controller fills.
 import QtQuick
+import QtQml.Models
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -19,6 +20,24 @@ import app.tesseratiling.tessera
 
 QQC2.ScrollView {
     id: root
+
+    component LayoutRows: Column {
+        required property var modelData
+        readonly property string nodeId: modelData.id
+        Layout.fillWidth: true
+        function hostFor(id) {
+            return card.nodeId && id.startsWith(card.nodeId + "/") ? card : heading;
+        }
+        Column {
+            id: heading
+            width: parent.width
+        }
+        Column {
+            id: card
+            readonly property string nodeId: Ui.part(parent.modelData, "card")?.id ?? ""
+            width: parent.width
+        }
+    }
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -331,6 +350,7 @@ QQC2.ScrollView {
                             model: family.cards ? family.cards.children : []
 
                             QQC2.ItemDelegate {
+                                readonly property string nodeId: modelData?.id ?? ""
                                 id: card
 
                                 required property var modelData
@@ -351,6 +371,7 @@ QQC2.ScrollView {
                                     spacing: Translation.values.spacingTight
 
                                     Image {
+                                        readonly property string nodeId: card.picture?.id ?? ""
                                         source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
                                         fillMode: Image.PreserveAspectFit
                                         // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
@@ -361,6 +382,7 @@ QQC2.ScrollView {
                                     }
 
                                     QQC2.Label {
+                                        readonly property string nodeId: card.label?.id ?? ""
                                         objectName: "layouts-sheet-card-name-" + (card.picture ? card.picture.key : card.modelData.key)
                                         Layout.fillWidth: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -382,6 +404,7 @@ QQC2.ScrollView {
             model: root.sheetNotes
 
             QQC2.Label {
+                readonly property string nodeId: modelData?.id ?? ""
                 required property var modelData
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -449,12 +472,14 @@ QQC2.ScrollView {
         // The cycle: a title, the list of the cycle in one column and the card of the layout
         // shown in the other; in the compact window the card stacks under the list.
         ColumnLayout {
+            readonly property string nodeId: root.split?.id ?? ""
             objectName: "layouts-cycle"
             Layout.fillWidth: true
             visible: root.cycle !== null
             spacing: Ui.space(root.cycle ? root.cycle.gap : null)
 
             GridLayout {
+                readonly property string nodeId: root.cycle?.id ?? ""
                 id: splitGrid
                 objectName: "layouts-split"
                 Layout.fillWidth: true
@@ -471,6 +496,7 @@ QQC2.ScrollView {
                 rowSpacing: columnSpacing
 
                 GridLayout {
+                    readonly property string nodeId: root.headRow?.id ?? ""
                     id: cycleHeader
                     Layout.row: splitGrid.cells.title.row
                     Layout.column: splitGrid.cells.title.column
@@ -484,6 +510,7 @@ QQC2.ScrollView {
                     rowSpacing: columnSpacing
 
                     QQC2.Label {
+                        readonly property string nodeId: root.cycleHeading?.id ?? ""
                         objectName: "layouts-cycle-title"
                         Layout.maximumWidth: cycleHeader.width
                         font.pointSize: Translation.fontPointSizeBody
@@ -493,6 +520,7 @@ QQC2.ScrollView {
                     }
 
                     Flow {
+                        readonly property string nodeId: root.hintNode?.id ?? ""
                         id: hint
                         objectName: "layouts-reorder-hint"
                         Layout.fillWidth: true
@@ -507,6 +535,7 @@ QQC2.ScrollView {
                         Repeater {
                             model: root.hintNode ? root.hintNode.children : []
                             Loader {
+                                readonly property string nodeId: modelData?.id ?? ""
                                 id: part
                                 required property var modelData
                                 sourceComponent: modelData.keycap ? hintKeycap : hintText
@@ -541,6 +570,7 @@ QQC2.ScrollView {
                 // One row per layout of the cycle: its number, its picture, its name and where
                 // it is in use. The row of the layout the card shows is the checked one.
                 CardFrame {
+                    readonly property string nodeId: root.gallery?.id ?? ""
                     id: galleryFrame
                     objectName: "layouts-gallery"
                     Layout.fillWidth: true
@@ -692,6 +722,7 @@ QQC2.ScrollView {
                                         Layout.preferredHeight: Translation.iconSmall
                                         Layout.alignment: Qt.AlignVCenter
                                         Kirigami.Icon {
+                                            readonly property string nodeId: row.gripNode?.id ?? ""
                                             id: grip
 
                                             objectName: "layout-grip-" + row.modelData.key
@@ -732,6 +763,7 @@ QQC2.ScrollView {
 
                                     // The layout's own drawing: a slot, the picture is not the page's.
                                     Image {
+                                        readonly property string nodeId: row.picture?.id ?? ""
                                         id: thumb
 
                                         objectName: "layout-preview-" + row.modelData.key
@@ -779,12 +811,14 @@ QQC2.ScrollView {
                                     }
 
                                     ColumnLayout {
+                                        readonly property string nodeId: row.copy?.id ?? ""
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.alignment: Qt.AlignVCenter
                                         spacing: Translation.spacingNone
 
                                         QQC2.Label {
+                                            readonly property string nodeId: Ui.part(row.copy, "name")?.id ?? ""
                                             objectName: "layout-name-" + row.modelData.key
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
@@ -797,6 +831,7 @@ QQC2.ScrollView {
 
                                         // Where the layout is in use, while it is.
                                         QQC2.Label {
+                                            readonly property string nodeId: Ui.part(row.copy, "in-use")?.id ?? ""
                                             objectName: "layout-in-use-" + row.modelData.key
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
@@ -873,6 +908,7 @@ QQC2.ScrollView {
                 // windows, its name with the tag of where it is in use, what it does, the button
                 // that puts it in use, the main pane, and the buttons that move it or take it out.
                 CardFrame {
+                    readonly property string nodeId: root.detail?.id ?? ""
                     id: detail
 
                     objectName: "layouts-detail"
@@ -908,6 +944,7 @@ QQC2.ScrollView {
 
                         // The layout's own drawing, as big preview.
                         Image {
+                            readonly property string nodeId: detail.picture?.id ?? ""
                             objectName: "layout-detail-preview"
                             Layout.fillWidth: true
                             Layout.maximumWidth: detail.picture && detail.picture.preview && detail.picture.preview.capWidth ? detail.picture.preview.capWidth : Number.POSITIVE_INFINITY
@@ -923,6 +960,7 @@ QQC2.ScrollView {
 
                         // How many sample windows the picture opens, as a stepper of its own.
                         RowLayout {
+                            readonly property string nodeId: detail.prevBar?.id ?? ""
                             objectName: "layouts-sample-row"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -962,6 +1000,7 @@ QQC2.ScrollView {
                         // The name of the layout with the tag of where it is in use, what it
                         // does, and the button that puts it in use while it is not.
                         ColumnLayout {
+                            readonly property string nodeId: detail.head?.id ?? ""
                             objectName: "layout-detail-head"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -970,12 +1009,14 @@ QQC2.ScrollView {
 
                             // The name, then the tag of where it is in use beside it while both fit; a long name ends in an ellipsis.
                             RowLayout {
+                                readonly property string nodeId: Ui.part(detail.head, "heading")?.id ?? ""
                                 objectName: "layout-detail-heading"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: Translation.values.spacingRelated
 
                                 QQC2.Label {
+                                    readonly property string nodeId: Ui.part(Ui.part(detail.head, "heading"), "title")?.id ?? ""
                                     objectName: "layout-detail-title"
                                     // The tag keeps its width; a longer name gives way to it and wraps.
                                     Layout.fillWidth: true
@@ -993,6 +1034,7 @@ QQC2.ScrollView {
 
                                 // Where the layout is in use, as the tag under its name.
                                 Pill {
+                                    readonly property string nodeId: badge?.id ?? ""
                                     id: useTag
                                     objectName: "layout-detail-badge"
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
@@ -1004,6 +1046,7 @@ QQC2.ScrollView {
                             }
 
                             QQC2.Label {
+                                readonly property string nodeId: Ui.part(detail.head, "description")?.id ?? ""
                                 objectName: "layout-detail-description"
                                 Layout.fillWidth: true
                                 visible: Ui.part(detail.head, "description") !== null
@@ -1014,6 +1057,7 @@ QQC2.ScrollView {
                             }
 
                             QQC2.Button {
+                                readonly property string nodeId: node?.id ?? ""
                                 objectName: "layout-use"
                                 readonly property var useRow: Ui.part(detail.head, "use-row")
                                 readonly property var node: useRow ? Ui.part(useRow, "use") : null
@@ -1036,6 +1080,7 @@ QQC2.ScrollView {
                         // direct children of this column so their y is in the same space as the
                         // heading's, which the tests read.
                         ColumnLayout {
+                            readonly property string nodeId: detail.knobs?.id ?? ""
                             id: knobsColumn
                             objectName: "layout-detail-knobs"
                             Layout.fillWidth: true
@@ -1048,6 +1093,7 @@ QQC2.ScrollView {
                             readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
 
                             QQC2.Label {
+                                readonly property string nodeId: Ui.part(detail.knobs, "heading")?.id ?? ""
                                 objectName: "layout-detail-knobs-title"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -1062,6 +1108,7 @@ QQC2.ScrollView {
                                 model: knobsColumn.countNode ? [knobsColumn.countNode] : []
 
                                 RowLayout {
+                                    readonly property string nodeId: modelData?.id ?? ""
                                     required property var modelData
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
@@ -1103,6 +1150,7 @@ QQC2.ScrollView {
                                 // Slider line: the label with its value at the
                                 // right, then the slider across the whole width of the card.
                                 ColumnLayout {
+                                    readonly property string nodeId: modelData?.id ?? ""
                                     required property var modelData
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
@@ -1153,6 +1201,7 @@ QQC2.ScrollView {
                             }
 
                             QQC2.Label {
+                                readonly property string nodeId: reason?.id ?? ""
                                 objectName: "layout-no-main-pane"
                                 Layout.fillWidth: true
                                 readonly property var reason: Ui.part(detail.knobs, "no-main-pane") ?? Ui.part(detail.knobs, "main-pane-not-in-use")
@@ -1163,8 +1212,17 @@ QQC2.ScrollView {
                                 color: Ui.mutedText
                             }
 
+                            Column {
+                                id: stepRows
+                                readonly property string nodeId: Ui.part(detail.knobs, "step")?.id ?? ""
+                                Layout.fillWidth: true
+                                visible: nodeId !== ""
+                                function hostFor(id) { return stepRows; }
+                            }
+
                             // Presets of the ratio: the core's checked chip, and the core sets the size on a press.
                             Flow {
+                                readonly property string nodeId: Ui.part(detail.knobs, "ratio-presets")?.id ?? ""
                                 objectName: "layout-ratio-presets"
                                 Layout.fillWidth: true
                                 spacing: Translation.values.spacingTight
@@ -1172,6 +1230,7 @@ QQC2.ScrollView {
                                 Repeater {
                                     model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
                                     OutlineButton {
+                                        readonly property string nodeId: modelData?.id ?? ""
                                         id: presetChip
                                         required property var modelData
                                         radius: root.drawn ? root.drawn.pill.radius : height / 2
@@ -1200,6 +1259,7 @@ QQC2.ScrollView {
                         // The menu that moves the layout shown in the cycle, then the button that
                         // takes it out.
                         RowLayout {
+                            readonly property string nodeId: detail.actions?.id ?? ""
                             objectName: "layout-detail-actions"
                             Layout.fillWidth: true
                             visible: detail.actions !== null
@@ -1244,21 +1304,24 @@ QQC2.ScrollView {
 
                             // The Move menu stands at the left, the button that takes the layout
                             // out at the right.
-                            Repeater {
-                                model: detail.actions && Ui.part(detail.actions, "tools") ? Ui.part(detail.actions, "tools").children : []
+                            RowLayout {
+                                readonly property string nodeId: Ui.part(detail.actions, "tools")?.id ?? ""
+                                Repeater {
+                                    model: detail.actions && Ui.part(detail.actions, "tools") ? Ui.part(detail.actions, "tools").children : []
 
-                                ChoiceBox {
-                                    required property var modelData
-                                    readonly property string nodeId: modelData.id
-                                    objectName: "layout-" + modelData.name
-                                    enabled: modelData.enabled
-                                    displayText: modelData.text
-                                    Accessible.name: modelData.accessibleName || displayText
-                                    model: modelData.options ? modelData.options.map(option => option.text) : []
-                                    currentIndex: -1
-                                    onActivated: index => {
-                                        layouts.choose(nodeId, index);
-                                        currentIndex = -1;
+                                    ChoiceBox {
+                                        required property var modelData
+                                        readonly property string nodeId: modelData.id
+                                        objectName: "layout-" + modelData.name
+                                        enabled: modelData.enabled
+                                        displayText: modelData.text
+                                        Accessible.name: modelData.accessibleName || displayText
+                                        model: modelData.options ? modelData.options.map(option => option.text) : []
+                                        currentIndex: -1
+                                        onActivated: index => {
+                                            layouts.choose(nodeId, index);
+                                            currentIndex = -1;
+                                        }
                                     }
                                 }
                             }
@@ -1279,6 +1342,7 @@ QQC2.ScrollView {
 
         // Why a change of the cycle or of the main pane was refused.
         QQC2.Label {
+            readonly property string nodeId: root.galleryError?.id ?? ""
             objectName: "layouts-gallery-error"
             Layout.fillWidth: true
             visible: root.galleryError !== null
@@ -1291,6 +1355,7 @@ QQC2.ScrollView {
 
         // "Where to use": the switches, then the table of the areas and the monitors.
         WhereToUse {
+            dark: root.dark
             where: root.where
             table: root.table
             head: root.head
@@ -1298,191 +1363,250 @@ QQC2.ScrollView {
             controller: layouts
         }
 
-        // The rows of the model that belong to this page, after the parts the panel draws itself.
-        FormListCard {
-            Layout.fillWidth: true
-            ListView {
-                id: rowList
-
-                objectName: "layouts-rows"
-                Layout.fillWidth: true
-                Layout.preferredHeight: contentHeight
-                interactive: false
-                // Every row exists, so the accessibility tree and the tests see them all.
-                cacheBuffer: 1000000
-                // Rows of one group touch: the card behind them is one piece (CardSegment).
-                spacing: Translation.spacingNone
-                reuseItems: false
-                model: root.rowsModel
-
-                delegate: RowDelegate {
-                    rowsModel: root.rowsModel
-                    folds: root.folds
-                    onFoldPressed: id => root.press(id)
+        // The model owns editing and row order. Give its delegates the containers of
+        // their nodes, including the step row in the detail card.
+        Instantiator {
+            id: rowList
+            objectName: "layouts-rows"
+            model: root.rowsModel
+            delegate: RowDelegate {
+                page: root.page
+                rowsModel: root.rowsModel
+                folds: root.folds
+                onFoldPressed: id => root.press(id)
+            }
+            function itemAtIndex(index) { return objectAt(index); }
+            function attach() {
+                const groups = [stepRows];
+                for (const repeater of [initialGroups, behaviorGroups]) {
+                    for (let i = 0; i < repeater.count; ++i)
+                        groups.push(repeater.itemAt(i));
+                }
+                for (let i = 0; i < count; ++i) {
+                    const item = objectAt(i);
+                    if (!item)
+                        continue;
+                    const group = groups.find(g => g?.nodeId && (item.rowNodeId === g.nodeId || item.rowNodeId?.startsWith(g.nodeId + "/")));
+                    const host = group ? group.hostFor(item.rowNodeId) : extraRows;
+                    if (item.parent !== host) {
+                        item.parent = host;
+                        item.width = Qt.binding(() => host.width);
+                    }
                 }
             }
+            onObjectAdded: Qt.callLater(attach)
+        }
+        Connections {
+            target: root
+            function onPageChanged() { Qt.callLater(rowList.attach); }
         }
 
-        // The heading over the folds of the section's behavior.
-        GroupHeading {
-            objectName: "layouts-behavior"
+        Repeater {
+            id: initialGroups
+            model: Ui.parts(root.page, "group")
+            LayoutRows {}
+        }
+        Column {
+            id: extraRows
+            Layout.fillWidth: true
+            visible: children.length > 0
+        }
+
+        ColumnLayout {
+            readonly property string nodeId: root.behavior?.id ?? ""
             Layout.fillWidth: true
             visible: root.behavior !== null
-            title: Ui.text(Ui.part(root.behavior, "heading"))
-        }
-
-        // The folder of the reader's own layouts, the third group of "Behavior": a plain group
-        // of the tree under its heading; the button sends the press the GTK button sends.
-        GroupHeading {
-            objectName: "layouts-custom-heading"
-            Layout.fillWidth: true
-            visible: root.customFold !== null
-            title: Ui.text(Ui.part(root.customFold, "heading"))
-        }
-
-        FormListCard {
-            Layout.fillWidth: true
-            visible: root.customFold !== null
-
-            ButtonRow {
-                objectName: "layouts-custom-folder"
-                readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
-                readonly property var folderButton: Ui.part(folderRow, "control")
+            // The heading over the folds of the section's behavior.
+            GroupHeading {
+                readonly property string nodeId: Ui.part(root.behavior, "heading")?.id ?? ""
+                objectName: "layouts-behavior"
                 Layout.fillWidth: true
-                drawn: root.drawn
-                card: true
-                label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
-                description: Ui.text(Ui.part(folderRow, "description"))
-                buttonText: Ui.text(folderButton)
-                text: buttonText
-                Accessible.name: label
-                Accessible.description: description
-                onClicked: root.press(folderButton.id)
+                visible: root.behavior !== null
+                title: Ui.text(Ui.part(root.behavior, "heading"))
             }
 
-            // The reader's own layouts in the folder, one row each: the file's name over the
-            // error it fails with, or its state.
-            Repeater {
-                model: Ui.parts(Ui.part(root.customFold, "card"), "script")
-
-                InfoRow {
-                    required property var modelData
-                    readonly property var statusNode: Ui.part(modelData, "status")
-                    objectName: "layouts-custom-script-" + (modelData.key ?? "")
-                    Layout.fillWidth: true
-                    enabled: modelData.enabled
-                    text: Ui.text(modelData)
-                    body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
-                    // The valid status draws the core's tag pill; an error keeps the muted label.
-                    tagPill: statusNode && statusNode.tag ? statusNode.tag : null
-                    Accessible.name: text
-                    Accessible.description: body
+            ColumnLayout {
+                readonly property string nodeId: root.behaviorCard?.id ?? ""
+                Layout.fillWidth: true
+                Repeater {
+                    id: behaviorGroups
+                    model: Ui.parts(root.behaviorCard, "group")
+                    LayoutRows {}
                 }
-            }
-
-            // The JS Studio helper: its title and line, the segmented tabs of the command, then
-            // the command and the button that copies it. Each press goes to the core, which
-            // answers with the command of the tab, or with the text to copy.
-            FieldRow {
-                id: cliRow
-                readonly property var cli: Ui.part(Ui.part(root.customFold, "card"), "cli")
-                readonly property var tabs: Ui.part(cli, "tabs") ? Ui.part(cli, "tabs").children.filter(child => child.kind === "Chip") : []
-                readonly property var command: Ui.part(Ui.part(cli, "row"), "command")
-                readonly property var copy: Ui.part(Ui.part(cli, "row"), "copy")
-                objectName: "layouts-cli"
-                visible: cli !== null
-                Layout.fillWidth: true
-                card: true
-                stacked: true
-                fillField: true
-                label: Ui.text(cli)
-                description: Ui.text(Ui.part(cli, "description"))
-                focusPolicy: Qt.NoFocus
-                Accessible.name: label
-                Accessible.description: description
-
                 ColumnLayout {
-                    parent: cliRow.fieldHost
+                    readonly property string nodeId: root.customFold?.id ?? ""
                     Layout.fillWidth: true
-                    spacing: Translation.values.spacingTight
+                    visible: root.customFold !== null
 
-                    Rectangle {
-                        objectName: "layouts-cli-tabs"
+                    // The folder of the reader's own layouts, the third group of "Behavior": a plain group
+                    // of the tree under its heading; the button sends the press the GTK button sends.
+                    GroupHeading {
+                        readonly property string nodeId: Ui.part(root.customFold, "heading")?.id ?? ""
+                        objectName: "layouts-custom-heading"
                         Layout.fillWidth: true
-                        implicitHeight: cliTabs.implicitHeight + 2 * Translation.measureControlBorder
-                        color: Ui.surfaceBackground
-                        radius: Translation.measureControlRadius
-                        border.width: Translation.measureControlBorder
-                        border.color: Ui.borderColor
-                        Accessible.role: Accessible.Grouping
+                        visible: root.customFold !== null
+                        title: Ui.text(Ui.part(root.customFold, "heading"))
+                    }
 
-                        RowLayout {
-                            id: cliTabs
-                            anchors.fill: parent
-                            anchors.margins: Translation.measureControlBorder
-                            spacing: Translation.spacingNone
+                    FormListCard {
+                        readonly property string nodeId: Ui.part(root.customFold, "card")?.id ?? ""
+                        Layout.fillWidth: true
+                        visible: root.customFold !== null
 
-                            Repeater {
-                                model: cliRow.tabs
+                        ButtonRow {
+                            readonly property string nodeId: folderRow?.id ?? ""
+                            controlNodeId: folderButton?.id ?? ""
+                            descriptionNodeId: Ui.part(folderRow, "description")?.id ?? ""
+                            objectName: "layouts-custom-folder"
+                            readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
+                            readonly property var folderButton: Ui.part(folderRow, "control")
+                            Layout.fillWidth: true
+                            drawn: root.drawn
+                            card: true
+                            label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
+                            description: Ui.text(Ui.part(folderRow, "description"))
+                            buttonText: Ui.text(folderButton)
+                            text: buttonText
+                            Accessible.name: label
+                            Accessible.description: description
+                            onClicked: root.press(folderButton.id)
+                        }
 
-                                QQC2.Button {
-                                    required property var modelData
-                                    objectName: "layouts-cli-tab-" + (modelData.key ?? "")
+                        // The reader's own layouts in the folder, one row each: the file's name over the
+                        // error it fails with, or its state.
+                        Repeater {
+                            model: Ui.parts(Ui.part(root.customFold, "card"), "script")
+
+                            InfoRow {
+                                required property var modelData
+                                readonly property var statusNode: Ui.part(modelData, "status")
+                                objectName: "layouts-custom-script-" + (modelData.key ?? "")
+                                Layout.fillWidth: true
+                                enabled: modelData.enabled
+                                text: Ui.text(modelData)
+                                body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
+                                // The valid status draws the core's tag pill; an error keeps the muted label.
+                                tagPill: statusNode && statusNode.tag ? statusNode.tag : null
+                                Accessible.name: text
+                                Accessible.description: body
+                            }
+                        }
+
+                        // The JS Studio helper: its title and line, the segmented tabs of the command, then
+                        // the command and the button that copies it. Each press goes to the core, which
+                        // answers with the command of the tab, or with the text to copy.
+                        FieldRow {
+                            readonly property string nodeId: cli?.id ?? ""
+                            descriptionNodeId: Ui.part(cli, "description")?.id ?? ""
+                            id: cliRow
+                            readonly property var cli: Ui.part(Ui.part(root.customFold, "card"), "cli")
+                            readonly property var tabs: Ui.part(cli, "tabs") ? Ui.part(cli, "tabs").children.filter(child => child.kind === "Chip") : []
+                            readonly property var command: Ui.part(Ui.part(cli, "row"), "command")
+                            readonly property var copy: Ui.part(Ui.part(cli, "row"), "copy")
+                            objectName: "layouts-cli"
+                            visible: cli !== null
+                            Layout.fillWidth: true
+                            card: true
+                            stacked: true
+                            fillField: true
+                            label: Ui.text(cli)
+                            description: Ui.text(Ui.part(cli, "description"))
+                            focusPolicy: Qt.NoFocus
+                            Accessible.name: label
+                            Accessible.description: description
+
+                            ColumnLayout {
+                                parent: cliRow.fieldHost
+                                Layout.fillWidth: true
+                                spacing: Translation.values.spacingTight
+
+                                Rectangle {
+                                    readonly property string nodeId: Ui.part(cliRow.cli, "tabs")?.id ?? ""
+                                    objectName: "layouts-cli-tabs"
                                     Layout.fillWidth: true
-                                    flat: true
-                                    checkable: true
-                                    checked: modelData.checked === true
-                                    text: Ui.text(modelData)
-                                    background: Rectangle {
-                                        radius: Translation.measureControlRadius
-                                        color: parent.checked ? Qt.alpha(Ui.accentColor, Translation.opacityChipOnFill) : "transparent"
-                                        border.width: parent.checked ? Translation.measureControlBorder : 0
-                                        border.color: Ui.accentColor
+                                    implicitHeight: cliTabs.implicitHeight + 2 * Translation.measureControlBorder
+                                    color: Ui.surfaceBackground
+                                    radius: Translation.measureControlRadius
+                                    border.width: Translation.measureControlBorder
+                                    border.color: Ui.borderColor
+                                    Accessible.role: Accessible.Grouping
+
+                                    RowLayout {
+                                        id: cliTabs
+                                        anchors.fill: parent
+                                        anchors.margins: Translation.measureControlBorder
+                                        spacing: Translation.spacingNone
+
+                                        Repeater {
+                                            model: cliRow.tabs
+
+                                            QQC2.Button {
+                                                readonly property string nodeId: modelData?.id ?? ""
+                                                required property var modelData
+                                                objectName: "layouts-cli-tab-" + (modelData.key ?? "")
+                                                Layout.fillWidth: true
+                                                flat: true
+                                                checkable: true
+                                                checked: modelData.checked === true
+                                                text: Ui.text(modelData)
+                                                background: Rectangle {
+                                                    radius: Translation.measureControlRadius
+                                                    color: parent.checked ? Qt.alpha(Ui.accentColor, Translation.opacityChipOnFill) : "transparent"
+                                                    border.width: parent.checked ? Translation.measureControlBorder : 0
+                                                    border.color: Ui.accentColor
+                                                }
+                                                Accessible.name: text
+                                                Accessible.checked: checked
+                                                onClicked: root.press(modelData.id)
+                                            }
+                                        }
                                     }
-                                    Accessible.name: text
-                                    Accessible.checked: checked
-                                    onClicked: root.press(modelData.id)
+                                }
+
+                                RowLayout {
+                                    readonly property string nodeId: Ui.part(cliRow.cli, "row")?.id ?? ""
+                                    Layout.fillWidth: true
+                                    spacing: Translation.values.spacingTight
+
+                                    QQC2.TextField {
+                                        readonly property string nodeId: cliRow.command?.id ?? ""
+                                        objectName: "layouts-cli-command"
+                                        Layout.fillWidth: true
+                                        readOnly: true
+                                        selectByMouse: true
+                                        text: Ui.text(cliRow.command)
+                                        font: Kirigami.Theme.fixedWidthFont
+                                        Accessible.name: text
+                                    }
+
+                                    QQC2.Button {
+                                        readonly property string nodeId: cliRow.copy?.id ?? ""
+                                        objectName: "layouts-cli-copy"
+                                        visible: cliRow.copy !== null
+                                        icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
+                                        text: Ui.text(cliRow.copy)
+                                        Accessible.name: text
+                                        onClicked: root.press(cliRow.copy.id)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Translation.values.spacingTight
-
-                        QQC2.TextField {
-                            objectName: "layouts-cli-command"
+                        // The refusal of the folder button, next to the button.
+                        FormCard.FormTextDelegate {
+                            readonly property string nodeId: Ui.part(root.customFold, "error")?.id ?? ""
+                            objectName: "layouts-custom-folder-error"
                             Layout.fillWidth: true
-                            readOnly: true
-                            selectByMouse: true
-                            text: Ui.text(cliRow.command)
-                            font: Kirigami.Theme.fixedWidthFont
+                            visible: text !== ""
+                            text: Ui.text(Ui.part(root.customFold, "error"))
+                            textItem.wrapMode: Text.Wrap
+                            textItem.elide: Text.ElideNone
                             Accessible.name: text
-                        }
-
-                        QQC2.Button {
-                            objectName: "layouts-cli-copy"
-                            visible: cliRow.copy !== null
-                            icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
-                            text: Ui.text(cliRow.copy)
-                            Accessible.name: text
-                            onClicked: root.press(cliRow.copy.id)
                         }
                     }
                 }
             }
-
-            // The refusal of the folder button, next to the button.
-            FormCard.FormTextDelegate {
-                objectName: "layouts-custom-folder-error"
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: Ui.text(Ui.part(root.customFold, "error"))
-                textItem.wrapMode: Text.Wrap
-                textItem.elide: Text.ElideNone
-                Accessible.name: text
-            }
         }
+
     }
 }

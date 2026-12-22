@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 RowLayout {
+    readonly property string nodeId: page?.id ?? ""
     id: header
     // The node of the field, the page's node and the controller that carries what the reader
     // did back.
@@ -27,6 +28,7 @@ RowLayout {
         implicitHeight: filter.implicitHeight
 
         QQC2.TextField {
+            readonly property string nodeId: node?.id ?? ""
             id: filter
             objectName: "shortcuts-filter"
             readonly property var node: header.search
@@ -65,6 +67,7 @@ RowLayout {
         }
     }
     QQC2.Button {
+        readonly property string nodeId: node?.id ?? ""
         objectName: "shortcuts-filter-clear"
         readonly property var node: Ui.part(header.page, "clear")
         visible: node !== null

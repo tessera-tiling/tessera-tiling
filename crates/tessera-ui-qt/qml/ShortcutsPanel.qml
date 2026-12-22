@@ -150,6 +150,7 @@ QQC2.ScrollView {
     // One command: its name, the recorder, the menu, who holds its combination and why the last
     // one was refused.
     component CommandRow: Item {
+        readonly property string nodeId: modelData?.id ?? ""
         id: row
         required property int index
         readonly property var modelData: root.commands && root.commands.children && index >= 0 && index < root.commands.children.length ? root.commands.children[index] : ({ key: "", text: "", position: 0, stack: false })
@@ -203,6 +204,7 @@ QQC2.ScrollView {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    readonly property string nodeId: row.conflict?.id ?? ""
                     objectName: "shortcuts-conflict-" + row.modelData.key
                     Layout.fillWidth: true
                     // `.sc-row.rec` shows no conflict (the prototype swaps it for the recording error).
@@ -214,6 +216,7 @@ QQC2.ScrollView {
                     Accessible.role: Accessible.AlertMessage
                 }
                 QQC2.Label {
+                    readonly property string nodeId: row.refusal?.id ?? ""
                     objectName: "shortcuts-refusal-" + row.modelData.key
                     Layout.fillWidth: true
                     visible: row.refusal !== null
@@ -228,6 +231,7 @@ QQC2.ScrollView {
             // The recorder and the menu share a line; the menu goes under the recorder when the
             // line is full.
             Flow {
+                readonly property string nodeId: row.controlsNode?.id ?? ""
                 id: controls
                 objectName: "shortcuts-controls-" + row.modelData.key
                     readonly property real recorderWidth: recorder.recording ? recorderWrap.implicitWidth : keycapsRow.implicitWidth
@@ -408,6 +412,7 @@ QQC2.ScrollView {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: row.change?.id ?? ""
                         id: alterButton
                         objectName: "shortcuts-alter-" + row.modelData.key
                         visible: !recorder.recording
@@ -428,6 +433,7 @@ QQC2.ScrollView {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: row.cancel?.id ?? ""
                         id: cancelButton
                         objectName: "shortcuts-cancel-" + row.modelData.key
                         visible: recorder.recording && row.cancel !== null
@@ -441,6 +447,7 @@ QQC2.ScrollView {
 
                     // Restore and Disable; the box keeps showing "More…", never a choice.
                     ChoiceBox {
+                        readonly property string nodeId: row.more?.id ?? ""
                         id: more
                         objectName: "shortcuts-more-" + row.modelData.key
                         visible: row.more !== null
@@ -526,15 +533,29 @@ QQC2.ScrollView {
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
-        Kirigami.InlineMessage {
-            objectName: "shortcuts-conflicts"
+        ColumnLayout {
+            readonly property string nodeId: root.conflicts?.id ?? ""
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.conflicts, root.page ? root.page.gap : null)
             visible: root.conflicts !== null
-            type: Kirigami.MessageType.Information
-            text: root.conflicts ? (root.conflicts.accessibleName ?? "") : ""
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
+            ColumnLayout {
+                readonly property var group: Ui.part(root.conflicts, "text")
+                readonly property string nodeId: group?.id ?? ""
+                Layout.fillWidth: true
+                Repeater {
+                    model: Ui.parts(parent.group, "line")
+                    Kirigami.InlineMessage {
+                        required property var modelData
+                        readonly property string nodeId: modelData.id
+                        objectName: "shortcuts-conflicts"
+                        Layout.fillWidth: true
+                        visible: true
+                        type: Kirigami.MessageType.Information
+                        text: Ui.text(modelData)
+                        Accessible.name: text
+                    }
+                }
+            }
         }
 
         // The filter of the page: the field that narrows the list, and the button that clears
@@ -548,6 +569,7 @@ QQC2.ScrollView {
         // The filter of the page as `.segc`: a field that frames buttons which
         // wrap to another line when a translation is wider than the page.
         Rectangle {
+            readonly property string nodeId: root.filters?.id ?? ""
             objectName: "shortcuts-groups-box"
             // `.sc-filter`: the field and the tabs are one wrapping line with the gap the tree
             // names, not the page's section gap.
@@ -572,6 +594,7 @@ QQC2.ScrollView {
                     // A native button: its style draws the focus mark. It is not checkable, so a
                     // click never flips it ahead of the page's own answer.
                     QQC2.Button {
+                        readonly property string nodeId: modelData?.id ?? ""
                         id: chip
                         required property var modelData
                         required property int index
@@ -608,7 +631,17 @@ QQC2.ScrollView {
             }
         }
 
+        QQC2.Label {
+            readonly property var countNode: Ui.part(root.page, "count")
+            readonly property string nodeId: countNode?.id ?? ""
+            visible: countNode !== null
+            text: Ui.text(countNode)
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+        }
+
         ColumnLayout {
+            readonly property string nodeId: root.commands?.id ?? ""
             objectName: "shortcuts-list"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.commands, root.page ? root.page.gap : null)
@@ -622,11 +655,13 @@ QQC2.ScrollView {
 
         // No command matches what was asked: say so, with what to do.
         ColumnLayout {
+            readonly property string nodeId: root.empty?.id ?? ""
             objectName: "shortcuts-no-match"
             Layout.fillWidth: true
             Layout.margins: Translation.values.spacingSection
             visible: root.empty !== null
             QQC2.Label {
+                readonly property string nodeId: Ui.part(root.empty, "title")?.id ?? ""
                 objectName: "shortcuts-empty-title"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -635,6 +670,7 @@ QQC2.ScrollView {
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {
+                readonly property string nodeId: Ui.part(root.empty, "hint")?.id ?? ""
                 objectName: "shortcuts-empty-hint"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -647,6 +683,7 @@ QQC2.ScrollView {
         // The base combinations: a fold the page opens and closes; the header says what is
         // inside, and the body holds the hint and the four combinations.
         FormDelegateCollapsible {
+            readonly property string nodeId: root.bases?.id ?? ""
             objectName: "shortcuts-bases"
             Layout.fillWidth: true
             visible: root.bases !== null
@@ -671,6 +708,7 @@ QQC2.ScrollView {
                 width: parent.width
                 spacing: Ui.space(root.bases ? root.bases.gap : null)
                 QQC2.Label {
+                    readonly property string nodeId: Ui.part(root.bases, "hint")?.id ?? ""
                     objectName: "shortcuts-bases-hint"
                     Layout.fillWidth: true
                     visible: Ui.part(root.bases, "hint") !== null
@@ -681,6 +719,7 @@ QQC2.ScrollView {
                 Repeater {
                     model: Ui.parts(root.bases, "group")
                     ColumnLayout {
+                        readonly property string nodeId: modelData?.id ?? ""
                         required property var modelData
                         objectName: "shortcuts-combination-" + modelData.key
                         Layout.fillWidth: true
@@ -693,6 +732,7 @@ QQC2.ScrollView {
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {
+                            readonly property string nodeId: Ui.part(modelData, "uses")?.id ?? ""
                             objectName: "shortcuts-combination-uses-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
@@ -714,6 +754,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            readonly property string nodeId: Ui.part(modelData, "refusal")?.id ?? ""
                             objectName: "shortcuts-combination-refusal-" + modelData.key
                             Layout.fillWidth: true
                             visible: Ui.part(modelData, "refusal") !== null

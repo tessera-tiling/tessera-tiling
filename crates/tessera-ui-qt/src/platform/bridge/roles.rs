@@ -67,6 +67,7 @@ roles! {
     /// `RowDelegate.qml`).
     RowRole {
         Kind => "rowKind",
+        NodeId => "rowNodeId",
         Anchor => "rowAnchor",
         Title => "rowTitle",
         Description => "rowDescription",

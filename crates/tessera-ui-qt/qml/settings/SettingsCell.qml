@@ -339,6 +339,7 @@ Item {
         id: foldPart
 
         FormDelegateCollapsible {
+            readonly property string nodeId: cell.node?.id ?? ""
             objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
             label: Ui.text(cell.node)
             summary: Ui.text(Ui.part(cell.node, "badge"))
@@ -398,6 +399,7 @@ Item {
             }
 
             RowLayout {
+                readonly property string nodeId: cell.keys?.id ?? ""
                 id: line
                 x: row.padInline
                 y: row.padBlock
@@ -405,6 +407,7 @@ Item {
                 spacing: Translation.values.spacingTight
 
                 QQC2.Label {
+                    readonly property string nodeId: Ui.part(cell.keys, "label")?.id ?? ""
                     text: Ui.text(cell.keys ? cell.keys.children.find(child => child.kind === "Info") : null)
                     Accessible.name: text
                 }
@@ -419,6 +422,7 @@ Item {
                         spacing: cap.gap
 
                         QQC2.Label {
+                            readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
                             visible: index > 0
                             text: "+"
                             color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
@@ -426,6 +430,7 @@ Item {
 
                         // The key cap the shortcut recorder draws (`kbd`).
                         QQC2.Label {
+                            readonly property string nodeId: Ui.parts(cell.keys, "key")[index]?.id ?? ""
                             objectName: "mouse-drag-keycap-" + index
                             text: modelData
                             font.pointSize: Translation.fontPointSizeBody * cap.textPercent / 100
@@ -460,6 +465,7 @@ Item {
                 }
 
                 QQC2.ToolButton {
+                    readonly property string nodeId: cell.keyLink?.id ?? ""
                     objectName: row.objectName + "-link"
                     text: Ui.text(cell.keyLink)
                     flat: true
@@ -971,6 +977,9 @@ Item {
         id: radioPart
 
         RadioRow {
+            nodeId: cell.control?.id ?? ""
+            titleNodeId: Ui.part(cell.control, "title")?.id ?? ""
+            optionNodes: cell.options
             id: row
             objectName: "settings-row-" + cell.anchor
             title: Ui.text(Ui.part(cell.control, "title")) || Ui.text(cell.node)
@@ -992,6 +1001,7 @@ Item {
                 width: parent ? parent.width : 0
                 active: cell.footerGroup !== null
                 sourceComponent: Flow {
+                    readonly property string nodeId: cell.footerGroup?.id ?? ""
                     id: footerItem
                     readonly property var buttonNode: Ui.part(cell.footerGroup, "control")
                     readonly property var noteNode: Ui.part(cell.footerGroup, "description")
@@ -1008,6 +1018,7 @@ Item {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: footerItem.buttonNode?.id ?? ""
                         id: footerButton
 
                         objectName: footerItem.objectName + ".button"
@@ -1029,6 +1040,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        readonly property string nodeId: footerItem.noteNode?.id ?? ""
                         // In the compact window the note takes its own line, as the prototype's does.
                         width: Ui.compact ? footerItem.width : Math.min(implicitWidth, Math.max(0, footerItem.width))
                         text: Ui.text(footerItem.noteNode)

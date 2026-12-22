@@ -10,12 +10,14 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 ColumnLayout {
+    readonly property string nodeId: where?.id ?? ""
     id: group
     // The node of the group, the table it declares, the compact form of the window and the
     // controller that carries what the reader did back.
     required property var where
     required property var table
     required property var head
+    property bool dark: false
     required property bool compact
     required property var controller
 
@@ -32,12 +34,14 @@ ColumnLayout {
     }
 
     FormListCard {
+        readonly property string nodeId: Ui.part(group.where, "form")?.id ?? ""
         Layout.fillWidth: true
         Repeater {
             model: Ui.parts(Ui.part(group.where, "form"), "row")
 
             // The label, the switch and its hint on one line, as row.
             RowLayout {
+                readonly property string nodeId: modelData?.id ?? ""
                 id: switchRow
 
                 required property var modelData
@@ -76,6 +80,7 @@ ColumnLayout {
                 }
 
                 QQC2.Label {
+                    readonly property string nodeId: switchRow.description?.id ?? ""
                     objectName: "layouts-switch-help-" + switchRow.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -90,6 +95,7 @@ ColumnLayout {
     // The table: the monitors across (named only when there are several), one line for
     // each area with a choice of layout in each cell.
     ColumnLayout {
+        readonly property string nodeId: group.table?.id ?? ""
         id: whereTable
         objectName: "layouts-where-table"
         Layout.fillWidth: true
@@ -106,6 +112,7 @@ ColumnLayout {
         }
 
         RowLayout {
+            readonly property string nodeId: group.head?.id ?? ""
             id: headRow
             objectName: "layouts-where-head"
             Layout.fillWidth: true
@@ -122,6 +129,7 @@ ColumnLayout {
                 model: headRow.columns
 
                 QQC2.Label {
+                    readonly property string nodeId: modelData?.id ?? ""
                     required property var modelData
                     objectName: "layouts-where-column-" + modelData.key
                     Layout.fillWidth: true
@@ -137,6 +145,7 @@ ColumnLayout {
             model: Ui.parts(group.table, "row")
 
             GridLayout {
+                readonly property string nodeId: modelData?.id ?? ""
                 id: line
 
                 required property var modelData
@@ -161,6 +170,7 @@ ColumnLayout {
                     model: line.cells
 
                     ColumnLayout {
+                        readonly property string nodeId: modelData?.id ?? ""
                         id: cell
 
                         required property var modelData
@@ -175,6 +185,7 @@ ColumnLayout {
                         spacing: Translation.spacingNone
 
                         QQC2.Label {
+                            readonly property string nodeId: cell.monitor?.id ?? ""
                             objectName: "layouts-where-monitor-" + line.modelData.key + "-" + cell.modelData.key
                             Layout.fillWidth: true
                             visible: group.compact && cell.monitor !== null
@@ -182,6 +193,18 @@ ColumnLayout {
                             font: Kirigami.Theme.smallFont
                             color: Ui.mutedText
                             Accessible.ignored: true
+                        }
+
+                        Image {
+                            readonly property var picture: Ui.part(cell.modelData, "preview")
+                            readonly property string nodeId: picture?.id ?? ""
+                            readonly property var selected: cell.choice?.options[cell.choice.selected]
+                            visible: picture !== null
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: picture?.preview?.capWidth || cell.width
+                            Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
+                            fillMode: Image.PreserveAspectFit
+                            source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
                         }
 
                         ChoiceBox {
@@ -201,6 +224,7 @@ ColumnLayout {
 
     // Why a change of "Where to use" was refused.
     QQC2.Label {
+        readonly property string nodeId: error?.id ?? ""
         objectName: "layouts-where-error"
         Layout.fillWidth: true
         readonly property var error: Ui.part(group.where, "error")

@@ -12,6 +12,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import app.tesseratiling.tessera
 
 FormCard.FormCard {
+    property string nodeId: ""
     id: help
     // The nodes of the tree: the four folds.
     required property var report
@@ -77,6 +78,7 @@ FormCard.FormCard {
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.report?.id ?? ""
         id: reportToggle
         background: FoldBackground { control: reportToggle }
         objectName: "diag-details"
@@ -113,6 +115,7 @@ FormCard.FormCard {
 
             // Under the report it copies; the sentence that says so is its description.
             QQC2.Button {
+                readonly property string nodeId: node?.id ?? ""
                 objectName: "diag-copy"
                 readonly property var node: Ui.part(Ui.part(Ui.part(help.report, "body"), "actions"), "copy-report")
                 icon.name: Ui.symbol(node?.symbol ?? "")
@@ -130,6 +133,7 @@ FormCard.FormCard {
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.recovery?.id ?? ""
         id: recoveryToggle
         background: FoldBackground { control: recoveryToggle }
         objectName: "diag-recovery"
@@ -156,6 +160,7 @@ FormCard.FormCard {
                 spacing: Translation.values.spacingRelated
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-reset-layouts"
                     readonly property var node: Ui.part(help.buttons, "reset-layouts")
                     text: Ui.text(node)
@@ -165,6 +170,7 @@ FormCard.FormCard {
                 }
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-relaunch"
                     readonly property var node: Ui.part(help.buttons, "relaunch")
                     text: Ui.text(node)
@@ -174,6 +180,7 @@ FormCard.FormCard {
                 }
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-quit"
                     readonly property var node: Ui.part(help.buttons, "quit")
                     text: Ui.text(node)
@@ -190,6 +197,7 @@ FormCard.FormCard {
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.advanced?.id ?? ""
         id: logToggle
         background: FoldBackground { control: logToggle }
         objectName: "diag-log"
@@ -225,6 +233,7 @@ FormCard.FormCard {
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.license?.id ?? ""
         id: licenseToggle
         background: FoldBackground { control: licenseToggle }
         objectName: "about-license-toggle"
@@ -252,6 +261,7 @@ FormCard.FormCard {
                 spacing: Translation.values.spacingRelated
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "about-license-view"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "view-license")
                     text: Ui.text(node)
@@ -260,6 +270,7 @@ FormCard.FormCard {
                 }
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "about-third-party-licenses"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "third-party-licenses")
                     text: Ui.text(node)
@@ -269,6 +280,7 @@ FormCard.FormCard {
             }
 
             QQC2.Label {
+                readonly property string nodeId: node?.id ?? ""
                 objectName: "about-license-refusal"
                 readonly property var node: Ui.part(Ui.part(help.license, "body"), "open-failure")
                 Layout.fillWidth: true
