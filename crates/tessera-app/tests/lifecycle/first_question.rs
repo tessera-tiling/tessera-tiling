@@ -7,6 +7,11 @@ use tessera_core::commands::Command;
 fn waiting() -> Fixture {
     let mut fx = fixture_off_plan("tiling-enabled: true\nfloat-small-windows: false\n");
     std::fs::write(fx.config.with_file_name("welcome-pending"), "").unwrap();
+    restart(&mut fx);
+    fx
+}
+
+fn restart(fx: &mut Fixture) {
     let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
     fx.session = App::load_with_registry_and_env(
         fx.config.clone(),
@@ -20,7 +25,6 @@ fn waiting() -> Fixture {
     )
     .unwrap()
     .0;
-    fx
 }
 
 fn still(fx: &Fixture) {
@@ -67,9 +71,17 @@ fn first_question_commands_save_even_an_unchanged_switch() {
 #[test]
 fn first_question_save_failure_is_visible_and_keeps_the_marker() {
     let mut fx = waiting();
+    let previous = std::fs::read(&fx.config).unwrap();
     block_saves(&fx.config);
     let result = fx.session.handle(Input::Command(Command::DisableTiling));
     assert!(!result.feedback.is_empty());
+    assert!(fx.session.welcome().is_none());
+    still(&fx);
+    std::fs::remove_dir(&fx.config).unwrap();
+    std::fs::write(&fx.config, previous).unwrap();
+    restart(&mut fx);
+    fx.session.handle(Input::Start).result.unwrap();
+    assert!(fx.session.welcome().is_some());
     still(&fx);
 }
 
@@ -204,14 +216,41 @@ fn first_question_at_login_waits_for_reconnection() {
 }
 
 #[test]
-fn first_question_window_appearing_with_sticky_rule_is_not_moved() {
+fn first_question_quit_is_not_an_answer() {
     let mut fx = waiting();
-    std::fs::write(
-        &fx.config,
-        "tiling-enabled: true\nfloating:\n  - id: Gimp\n    sticky: true\n",
-    )
-    .unwrap();
+    let saved = std::fs::read(&fx.config).unwrap();
+    fx.session
+        .handle(Input::Tray(TrayAction::Quit))
+        .result
+        .unwrap();
+    assert_eq!(std::fs::read(&fx.config).unwrap(), saved);
+    still(&fx);
+}
+
+#[test]
+fn first_question_window_appearing_with_sticky_rule_is_not_moved() {
+    check_new_window("floating:\n  - id: Gimp\n    sticky: true\n");
+}
+
+#[test]
+fn first_question_window_appearing_with_placement_rule_is_not_moved() {
+    check_new_window(
+        "floating:\n  - id: Gimp\n    float-placement: { x_percent: 20, y_percent: 20, width_percent: 40, height_percent: 40 }\n",
+    );
+}
+
+#[test]
+fn first_question_window_appearing_with_workspace_rule_is_not_moved() {
+    check_new_window("workspace-assignments:\n  - id: Gimp\n    workspace: 2\n");
+}
+
+fn check_new_window(rule: &str) {
+    let mut fx = waiting();
+    std::fs::write(&fx.config, format!("tiling-enabled: true\n{rule}")).unwrap();
     fx.session.handle(Input::Reload).result.unwrap();
+    if rule.starts_with("workspace-assignments") {
+        assert_eq!(fx.session.config().window_workspaces().len(), 1);
+    }
     fx.session.handle(Input::Start).result.unwrap();
     let mut new = snapshot();
     let added = window(71, SCREEN_A, rect(35, 50, 600, 400));
@@ -267,4 +306,41 @@ fn first_question_missing_step_returns_to_welcome_without_a_second_save() {
         .unwrap();
     assert!(fx.session.welcome().is_none());
     assert_eq!(saved, std::fs::read(&fx.config).unwrap());
+}
+
+#[test]
+fn first_question_enable_applies_window_limit_only_after_the_answer() {
+    let mut fx = waiting();
+    let mut inventory = snapshot();
+    inventory.windows = (1..=5)
+        .map(|id| window(id, SCREEN_A, rect(0, 0, 500, 800)))
+        .collect();
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    std::fs::write(
+        &fx.config,
+        "tiling-enabled: true\nlayouts:\n  - tall\nwindow-max-count: 3\n",
+    )
+    .unwrap();
+    restart(&mut fx);
+    fx.session.handle(Input::Start).result.unwrap();
+    let pending = fx.shared.take();
+    assert!(
+        !pending
+            .iter()
+            .any(|s| s.starts_with("minimize:") || s.starts_with("geometry:")),
+        "{pending:?}"
+    );
+    fx.session
+        .handle(Input::Action("enable-tiling".into()))
+        .result
+        .unwrap();
+    let sent = fx.shared.take();
+    assert_eq!(
+        sent.iter().filter(|s| s.starts_with("minimize:")).count(),
+        2,
+        "{sent:?}"
+    );
+    assert!(sent.iter().any(|s| s.starts_with("geometry:")), "{sent:?}");
+    assert!(fx.session.welcome().is_none());
+    assert!(!fx.config.with_file_name("welcome-pending").exists());
 }
