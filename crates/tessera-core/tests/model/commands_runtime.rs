@@ -221,6 +221,7 @@ fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
 #[test]
 fn throwing_without_follow_returns_to_source_after_the_upstream_delay() {
     let mut state = state();
+    state.update_policy(|policy| policy.follow_space_thrown_windows = false);
     crate::model::commands_support::set_workspaces(&mut state, 2);
     let effects =
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
@@ -309,6 +310,7 @@ fn moving_to_a_monitor_follows_the_focus_only_when_the_flag_is_set() {
 #[test]
 fn the_delayed_return_never_precedes_the_immediate_activation() {
     let mut state = state();
+    state.update_policy(|policy| policy.follow_space_thrown_windows = false);
     crate::model::commands_support::set_workspaces(&mut state, 2);
     let effects =
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();

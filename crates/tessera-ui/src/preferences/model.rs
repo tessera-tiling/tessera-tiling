@@ -451,12 +451,7 @@ impl PreferencesModel {
             workspace_auto_back_and_forth: prefs.workspace_auto_back_and_forth,
             disable_padding_on_builtin_display: prefs.disable_padding_on_builtin_display,
             restore_layouts_on_launch: prefs.restore_layouts_on_launch,
-            hud: HudOptions {
-                enables_layout_hud: prefs.enables_layout_hud,
-                enables_layout_hud_on_space_change: prefs.enables_layout_hud_on_space_change,
-                enables_window_count_hud: prefs.enables_window_count_hud,
-                duration_ms: prefs.hud_duration_ms,
-            },
+            hud: HudOptions::from(prefs),
             hide_menu_bar_icon: prefs.hide_menu_bar_icon,
             ignore_menu_bar: prefs.ignore_menu_bar,
             notification_style: prefs.notification_style,
@@ -586,4 +581,20 @@ impl PreferencesModel {
 /// The design values a decoded model starts from; the window sets its own.
 fn wire_drawn() -> DrawnValues {
     DrawnValues::DEFAULT
+}
+
+#[test]
+fn placeholder_defaults_match_loaded_preferences() {
+    let localizer = Localizer::with_locale("en");
+    let placeholder = PreferencesModel::new(&localizer).general;
+    let loaded = PreferencesModel::from_config(Settings::default(), &localizer).general;
+    assert_eq!(
+        placeholder.follow_space_thrown_windows,
+        loaded.follow_space_thrown_windows
+    );
+    assert_eq!(placeholder.hud, loaded.hud);
+    assert_eq!(
+        tessera_core::model::Policy::default().follow_space_thrown_windows,
+        loaded.follow_space_thrown_windows
+    );
 }

@@ -1586,6 +1586,7 @@ mod with_pages {
 
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut model = PreferencesModel::new(&localizer);
+        model.general.follow_space_thrown_windows = false;
         model.workspace_layout_rows = [0, 1]
             .map(|workspace| WorkspaceLayoutRow {
                 workspace,
