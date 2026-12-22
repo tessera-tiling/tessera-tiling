@@ -11,6 +11,8 @@
  * else a stale-epoch denial and null), `deny(connection, operationId, reason)` and `send(connection, frame)`.
  */
 
+import Meta from 'gi://Meta';
+
 import { POLICY } from './policy.js';
 
 const REASON_WINDOW_NOT_FOUND = POLICY.reasons.window_not_found;
@@ -29,6 +31,11 @@ export class Mutations {
             // Mutter ignores a frame request for a maximized window.
             if (win.maximized_horizontally || win.maximized_vertically) win.unmaximize();
             win.move_resize_frame(true, target.x, target.y, target.width, target.height);
+            // Mutter drops the position when it fits the size to an X11 window's steps or limits: move it once more.
+            if (win.get_client_type() === Meta.WindowClientType.X11) {
+                const { x, y } = win.get_frame_rect();
+                if (x !== target.x || y !== target.y) win.move_frame(true, target.x, target.y);
+            }
             this._answer(connection, payload.operation_id, { observed_frame: rectOf(win.get_frame_rect()) });
         });
     }
