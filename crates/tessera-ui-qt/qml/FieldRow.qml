@@ -62,7 +62,7 @@ FormCard.AbstractFormDelegate {
     Binding {
         target: root
         property: "horizontalPadding"
-        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.spacingRelated : 0
+        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.values.spacingRelated : 0
         when: (root.flow || root.formRow) && !root.ownCard
     }
     Binding {
@@ -96,7 +96,7 @@ FormCard.AbstractFormDelegate {
         RowLayout {
             id: fields
 
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
             Layout.fillWidth: root.fillField && !form.flowing
             Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
 

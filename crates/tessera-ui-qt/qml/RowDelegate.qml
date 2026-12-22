@@ -129,7 +129,7 @@ DelegateChooser {
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
@@ -195,7 +195,7 @@ DelegateChooser {
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             textRole: "text"
             model: rowOptions.map(option => ({ text: option }))
@@ -274,7 +274,7 @@ DelegateChooser {
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
@@ -323,7 +323,7 @@ DelegateChooser {
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowDescription
@@ -362,7 +362,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
             plain: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             from: rowFrom
             to: rowTo
@@ -410,7 +410,7 @@ DelegateChooser {
             drawn: JSON.parse(chooser.rowsModel.drawn)
             required property bool rowInFold
             // The link to another page is a card of its own, a gap under the card above it.
-            readonly property real gap: chooser.cards && rowCard === "only" ? Translation.spacingPage : 0
+            readonly property real gap: chooser.cards && rowCard === "only" ? Translation.values.spacingPage : 0
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
@@ -422,7 +422,7 @@ DelegateChooser {
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            leftPadding: rightPadding + (rowInFold ? Translation.values.spacingSection : 0)
             topPadding: verticalPadding + gap
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle

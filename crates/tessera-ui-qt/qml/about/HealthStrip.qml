@@ -52,7 +52,7 @@ GridLayout {
             Layout.preferredWidth: 1
             Layout.minimumWidth: Ui.measure(modelData.size)
             Layout.alignment: Qt.AlignTop
-            implicitWidth: body.implicitWidth + 2 * Translation.spacingRelated
+            implicitWidth: body.implicitWidth + 2 * Translation.values.spacingRelated
             implicitHeight: body.implicitHeight + 2 * Translation.spacingHealthCardV
             Accessible.role: Accessible.StaticText
             Accessible.name: Ui.text(title)
@@ -66,11 +66,11 @@ GridLayout {
             RowLayout {
                 id: body
                 anchors.fill: parent
-                anchors.leftMargin: Translation.spacingRelated
-                anchors.rightMargin: Translation.spacingRelated
+                anchors.leftMargin: Translation.values.spacingRelated
+                anchors.rightMargin: Translation.values.spacingRelated
                 anchors.topMargin: Translation.spacingHealthCardV
                 anchors.bottomMargin: Translation.spacingHealthCardV
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 Kirigami.Icon {
                     objectName: "diag-health-" + (card.modelData.key ?? "") + "-icon"
@@ -86,7 +86,7 @@ GridLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
                         Layout.fillWidth: true

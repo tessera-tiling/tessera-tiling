@@ -28,6 +28,7 @@ pub fn text_safe_ring(accent: &str) -> String {
 }
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
+    let row_padding = frame_row_padding();
     let is_dark = !scope.is_empty();
     let p = Palette::new(scheme, is_dark);
     // The text-safe system accent: the plain accent reads 2.8:1 on the selected row in light.
@@ -186,7 +187,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} .tessera-verdict.tessera-verdict-success {{ background-color: {verdict_success}; }}
 {window} .tessera-tester dropdown button, {window} .tessera-tester dropdown label {{ font-weight: {WEIGHT_REGULAR}; }}
 {window} button.tessera-add-row {{ background: transparent; border: none; border-radius: {SQUARE_RADIUS}; \
- box-shadow: none; color: {accent}; font-weight: {WEIGHT_SEMIBOLD}; padding: {FRAME_ROW_PADDING}; }}
+ box-shadow: none; color: {accent}; font-weight: {WEIGHT_SEMIBOLD}; padding: {row_padding}; }}
 {window} button.tessera-add-row:hover {{ background-color: {raised}; }}
 {window} button.tessera-add-row:link, {window} button.tessera-add-row:visited, \
 {window} button.tessera-add-row label, {window} button.tessera-add-row image {{ color: {accent}; }}
@@ -219,7 +220,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame > list > row {{ border: none; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: 0 -{hairline} 0 0 {line}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row,
-{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {row_padding}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}
 ",
         card_fill = card_fill,

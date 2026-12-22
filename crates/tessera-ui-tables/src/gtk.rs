@@ -58,173 +58,47 @@ pub struct GnomeHig;
 impl TranslationTable for GnomeHig {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
-            Spacing::Page => 28,
-            Spacing::Section => 24,
-            Spacing::Related => 12,
-            Spacing::Tight => 6,
-            // The head of a page and the groups of a page stand apart like sections.
-            Spacing::Head | Spacing::Group => 24,
-            // What follows a banner (`.banner { margin-bottom: 16px }`).
+            Spacing::Section | Spacing::Head | Spacing::Group => 24,
             Spacing::Banner => 16,
-            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
-            // A heading and the side padding of a row read as one group.
-            Spacing::Heading | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
-            // The padding above and below a row's parts (`padding: 10px 12px`), which the core
-            // adds to every list row.
-            Spacing::RowPadV => 10,
-            // The help line under a title, the inset of a heading and the second line of a row
-            // in the compact form take the tightest space.
-            Spacing::Help | Spacing::HeadingIndent | Spacing::CompactIndent => 6,
-            Spacing::ControlPadV => 10,
-            Spacing::ControlPadH => 12,
-            Spacing::Symbol => 6,
-            Spacing::PanelInset => 10,
-            Spacing::TextInset => 9,
-            Spacing::Float => 14,
-            Spacing::BelowPagePicture => 14,
-            Spacing::NavBand => 4,
-            // The gap between the rows of a boxed list: the same as the `List` node's own gap
-            // rule (`layout.rs`, `NodeKind::List` → `Spacing::Tight`), which the table reads
-            // here (`GnomeHig.spacing`, `peer_factory.rs` `rows_list`).
+            Spacing::Heading => 12,
+            Spacing::RowPadV => DesignValues::LIST_ROW_PAD_BLOCK,
             Spacing::ListRowGap => 6,
-            Spacing::Stacked => 12,
-            Spacing::InlineOption => 18,
-            Spacing::InlineOptionLine => 6,
-            // The filter line of Atalhos over the list: `.sc-filter { margin-bottom: 14px }`.
-            Spacing::FilterRow => 14,
-            // A caption follows its label flush and the options of a column stand 8 px apart
-            // (`.check small`, `.radios { gap: 8px }`), on every design.
-            Spacing::Caption => 0,
-            Spacing::OptionColumn => 8,
-            Spacing::RowDescription => 2,
-            // The keys of a combination stand the drawn key cap gap apart (`.keys`).
-            Spacing::Keycap => tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.keycap.gap,
-            // A sheet is padded and heads its body as a dialog does until this library measures it.
-            Spacing::Sheet | Spacing::SheetHead => 12,
+            _ => DesignValues::spacing(name),
         }
     }
 
     fn control_size(&self, name: ControlSize) -> u32 {
         match name {
             ControlSize::Regular => 34,
-            ControlSize::Compact => 24,
+            _ => DesignValues::control_size(name),
         }
     }
 
     fn text(&self, name: Text) -> u32 {
         match name {
-            Text::Title | Text::Brand => 28,
-            Text::Heading => 20,
-            Text::CardTitle => 23,
-            Text::SheetTitle => 24,
-            Text::Body | Text::Mono => 20,
-            // The new roles of the scale sit with the caption they replaced.
-            Text::Caption | Text::Hint | Text::Note | Text::Status | Text::Subhead => 16,
+            Text::Heading | Text::Body | Text::Mono => 20,
+            _ => DesignValues::text(name),
         }
     }
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::HeaderGap => 0,
-            Measure::MinRowHeight => 50,
-            // A row that carries a description under its title: the description's line makes
-            // the row taller than the one line of a row without it.
-            Measure::DescribedRowHeight => 50,
-            Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            // A rule row is as tall as a row.
-            Measure::RuleRowMinHeight => 50,
-            // The text of a row keeps the width of a column of values.
-            Measure::MinTextWidth => 180,
-            // How hard a label resists being squeezed: the room it keeps.
-            Measure::RowTextCompressionResistance => 180,
-            Measure::ButtonCompressionResistance => 180,
-            Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
-            Measure::FooterHeight => 36,
-            Measure::ValueWidth => 180,
-            Measure::SwatchWidth => 50,
-            // The least a GtkSpinButton draws: its text and its two buttons. The title keeps its line.
+            Measure::MinRowHeight | Measure::DescribedRowHeight | Measure::RuleRowMinHeight => 50,
+            Measure::FooterHeight | Measure::NavRowHeight => 36,
             Measure::NumberBoxWidth => 112,
             Measure::EntryMinWidth => 160,
-            Measure::FilterFieldMinWidth => 180,
-            // The core owns this width; this library does not pick another.
-            Measure::SelectorWidth => 158,
-            Measure::AgentCommandMinWidth => 160,
-            Measure::IntroChars => 62,
-            Measure::SliderWidth => 200,
-            // The slider already has this width, so its look does not change.
-            Measure::SliderPreferredWidth => 200,
-            // The slider of a narrow column.
+            Measure::SliderWidth | Measure::SliderPreferredWidth => 200,
             Measure::SliderNarrowWidth => 96,
-            Measure::PopupMaxWidth => 400,
             Measure::CompactInset => 12,
-            Measure::CardRadius => 12,
-            Measure::CardBorder => 1,
-            // The `.heading` GtkLabel over the framed list of a group plus the box spacing
-            // between them, measured at the default text scale (27 px).
             Measure::GroupTitleBand => 27,
-            // A card is as wide as a column of values.
-            Measure::CardMinWidth => 180,
-            Measure::GalleryCardMinWidth => 130,
-            // A card of the areas board and the monitor name before a cell of the layouts table.
-            Measure::AreaCardMinWidth => 170,
-            // The rows of `.navigation-sidebar`, the search entry of the header, the header bar.
-            Measure::NavRowHeight => 36,
             Measure::NavIconSize => 16,
-            Measure::SearchHeight => 34,
-            Measure::SearchPopupExtra => 140,
+            Measure::SearchHeight | Measure::RowHeight => 34,
             Measure::TitlebarHeight => 47,
-            // The search list shows eight rows; the wrap caps are counts of characters, as GTK
-            // measures a label; the page fade is the stack's crossfade.
             Measure::SearchResultRows => 8,
-            Measure::NavLabelChars => 30,
-            Measure::SearchLabelChars => 22,
-            Measure::SearchPlaceChars => 16,
-            Measure::DescriptionChars => 72,
-            Measure::RowDescriptionChars => 72,
-            Measure::StateTextChars => 24,
-            // The form dialog and the wide one, as the core's dialog nodes declare them.
-            Measure::FormDialogWidth => 520,
-            Measure::FormDialogMinHeight => 648,
-            Measure::WideDialogWidth => 640,
-            // The square mark of the application in the identity card.
-            Measure::BrandMarkSize => 56,
-            Measure::IdentityCardMinHeight => 130,
-            Measure::LicenseSummaryMinHeight => 113,
-            Measure::PageFadeMillis => 160,
-            Measure::HudFadeStepMillis => 16,
-            // The row of a control: the height of the Adwaita control.
-            Measure::RowHeight => 34,
-            // An average character of the body font: 3/5 of its 11 pt em, rounded down.
-            Measure::CharPx => 8,
-            Measure::MonitorNameMinWidth => 64,
-            // The GNOME HIG gives no pointer target size, so the floor is WCAG 2.2 SC 2.5.8 Target
-            // Size (Minimum), 24 x 24 px: https://www.w3.org/TR/WCAG22/#target-size-minimum
-            Measure::MinTarget => 24,
             Measure::PageColumnMaxWidth => 980,
-            Measure::Hairline => 1,
-            // No cap: a paragraph of a card wraps at the width of its card; the GNOME HIG gives
-            // no figure for it.
-            Measure::ParagraphMaxWidth => u32::MAX,
-            // Fixed pixels; the tab title holds 60 characters.
-            Measure::BannerBar => 4,
-            Measure::DropLine => 2,
-            Measure::IconSide => 16,
-            // The side of the tray icon: the smallest StatusNotifierItem pixmap
-            // (`tessera_ui::tray::ICON_SIZES`, published by `tessera-ui-platform-freedesktop`), what a
-            // panel draws at its standard icon size.
-            Measure::StatusItemSide => 16,
-            Measure::ToastMaxWidth => 560,
             Measure::ControlHeight => 30,
-            Measure::SidebarMaxPercent => 140,
-            Measure::FormLabelPercent => 40,
-            Measure::HeadingTitleMaxPercent => 50,
-            Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 20,
-            Measure::SidebarRowInset => 16,
-            Measure::SidebarInset => 12,
-            Measure::SidebarIconGap => 10,
-            Measure::SearchEntryChars => 12,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 
@@ -295,44 +169,37 @@ impl TranslationTable for XfceGreybird {
     fn control_size(&self, name: ControlSize) -> u32 {
         match name {
             ControlSize::Regular => 24,
-            ControlSize::Compact => 24,
+            _ => DesignValues::control_size(name),
         }
     }
 
     fn text(&self, name: Text) -> u32 {
         match name {
             Text::Body | Text::Mono => 13,
-            Text::Title | Text::Brand => 28,
             Text::Heading => 19,
-            _ => GnomeHig.text(name),
+            _ => DesignValues::text(name),
         }
     }
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
-            Measure::SidebarWidth => 200,
             Measure::SidebarMaxPercent => 100,
-            // The sidebar pads only its foot; its rows and search keep their own margins.
             Measure::SidebarInset => 0,
-            Measure::NavRowHeight => 36,
-            Measure::MinRowHeight => 55,
-            // A row is `min-height: 50px`; only a row with a description reaches 55.
-            Measure::DescribedRowHeight => 55,
-            Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            Measure::RuleRowMinHeight => 58,
+            Measure::HeaderGap
+            | Measure::SliderNarrowWidth
+            | Measure::NavRowHeight
+            | Measure::NavIconSize
+            | Measure::SearchHeight
+            | Measure::TitlebarHeight
+            | Measure::SearchResultRows => GnomeHig.metric(name),
+            Measure::MinRowHeight | Measure::DescribedRowHeight => 55,
             Measure::RowHeight => 24,
             Measure::ControlHeight => 28,
             Measure::GroupTitleBand => 19,
-            Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
             Measure::EntryMinWidth => 96,
-            Measure::FilterFieldMinWidth => 180,
             Measure::CardRadius => 3,
-            // The page (760 px) less its 28 px side padding on each side.
-            Measure::PageColumnMaxWidth => 704,
-            // The narrow page pads 14 px at the sides (GNOME: 12).
-            Measure::CompactInset => 14,
-            _ => GnomeHig.metric(name),
+            Measure::RadioTitleInset => 27,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 

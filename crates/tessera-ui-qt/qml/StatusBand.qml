@@ -29,9 +29,9 @@ FormCard.AbstractFormDelegate {
 
     padding: Translation.measureBandInlineInset
     background: Rectangle {
-        radius: Translation.measureCardRadius
+        radius: Translation.values.measureCardRadius
         color: root.cardFill
-        border.width: Translation.measureCardBorder
+        border.width: Translation.values.measureCardBorder
         border.color: Qt.alpha(root.cardText, Translation.opacityPillOutline)
     }
     focusPolicy: Qt.NoFocus
@@ -40,7 +40,7 @@ FormCard.AbstractFormDelegate {
     Accessible.description: detail
 
     contentItem: RowLayout {
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
 
         Rectangle {
             objectName: root.objectName + "-bar"

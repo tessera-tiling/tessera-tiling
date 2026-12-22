@@ -387,14 +387,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "hudCardStyle"]
         fn hud_card_style(self: &StyleCatalog) -> QString;
-        /// The core width of a number box.
         #[qinvokable]
-        #[cxx_name = "numberBoxWidth"]
-        fn number_box_width(self: &StyleCatalog) -> u32;
-        /// The core height of a row that carries a description note.
+        #[cxx_name = "styleValues"]
+        fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
-        #[cxx_name = "describedRowHeight"]
-        fn described_row_height(self: &StyleCatalog) -> u32;
+        #[cxx_name = "bodyPoints"]
+        fn body_points(self: &StyleCatalog) -> f64;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]

@@ -30,10 +30,10 @@ Item {
     // above and under it.
     property bool boxed: false
     // The padding above and under the options: the gap of the box, or the form row's own.
-    readonly property real padV: boxed ? Translation.spacingPage : Ui.formRowPadding
+    readonly property real padV: boxed ? Translation.values.spacingPage : Ui.formRowPadding
     // The form row's inline padding, as every flat row of the form takes it; the box has its own.
     readonly property real padH: boxed ? 0 : Ui.formRowPaddingInline
-    readonly property real gap: boxed ? Translation.spacingPage : 0
+    readonly property real gap: boxed ? Translation.values.spacingPage : 0
     // Where something drawn under the options goes (the preview of the notice): it declares
     // itself with `parent: root.footerHost`.
     readonly property Item footerHost: footer
@@ -53,7 +53,7 @@ Item {
         position: "only"
         gap: root.gap
         bottomGap: root.gap
-        card: ({ radius: Translation.measureCardRadius, borderWidth: Translation.measureCardBorder })
+        card: ({ radius: Translation.values.measureCardRadius, borderWidth: Translation.values.measureCardBorder })
         visible: root.boxed
     }
 
@@ -66,19 +66,19 @@ Item {
         anchors.rightMargin: root.padH
         anchors.top: parent.top
         anchors.topMargin: root.padV
-        spacing: root.boxed ? Translation.spacingSymbol : Translation.spacingNone
+        spacing: root.boxed ? Translation.values.spacingSymbol : Translation.spacingNone
 
         FormCard.AbstractFormDelegate {
             id: titleRow
 
             Layout.fillWidth: true
             // The legend sits right over its options, a gap of `spacingOptionColumn` between.
-            Layout.bottomMargin: root.boxed ? 0 : Translation.spacingOptionColumn
+            Layout.bottomMargin: root.boxed ? 0 : Translation.values.spacingOptionColumn
             visible: root.title !== ""
             background: null
             // The unboxed row of a form page starts at the page's edge, as stack does.
             verticalPadding: 0
-            horizontalPadding: root.boxed ? Translation.spacingRowPadH : 0
+            horizontalPadding: root.boxed ? Translation.values.spacingRowPadH : 0
             focusPolicy: Qt.NoFocus
             Accessible.role: Accessible.StaticText
             Accessible.name: root.title
@@ -111,7 +111,7 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Translation.spacingOptionColumn
+            spacing: Translation.values.spacingOptionColumn
 
         Repeater {
             model: root.options
@@ -123,7 +123,7 @@ Item {
                 // The prototype packs the options: no blank around one, `spacingOptionColumn`
                 // between two, and the help right under its line.
                 verticalPadding: 0
-                horizontalPadding: root.boxed ? Translation.spacingRowPadH : 0
+                horizontalPadding: root.boxed ? Translation.values.spacingRowPadH : 0
                 QQC2.ButtonGroup.group: group
                 text: modelData
                 description: root.descriptions[index] ?? ""
@@ -143,7 +143,7 @@ Item {
                         id: body
 
                         width: option.availableWidth
-                        spacing: Translation.spacingCaption
+                        spacing: Translation.values.spacingCaption
 
                         Item {
                             id: line
@@ -166,7 +166,7 @@ Item {
                                     implicitHeight: Translation.iconSmall
                                     radius: width / 2
                                     color: "transparent"
-                                    border.width: Translation.measureCardBorder
+                                    border.width: Translation.values.measureCardBorder
                                     border.color: button.checked ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
                                     Rectangle {
                                         anchors.centerIn: parent
@@ -193,7 +193,7 @@ Item {
                                 id: textLabel
 
                                 anchors.left: button.right
-                                anchors.leftMargin: Translation.spacingSymbol
+                                anchors.leftMargin: Translation.values.spacingSymbol
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: option.text
@@ -206,9 +206,9 @@ Item {
                         QQC2.Label {
                             id: descriptionLabel
 
-                            x: button.width + Translation.spacingSymbol
+                            x: button.width + Translation.values.spacingSymbol
                             width: parent.width - x
-                            topPadding: Translation.spacingHelp
+                            topPadding: Translation.values.spacingHelp
                             visible: option.description !== ""
                             text: option.description
                             font: Kirigami.Theme.smallFont

@@ -44,7 +44,7 @@ FormCard.FormCard {
     Binding {
         target: help.cardBackground
         property: "radius"
-        value: Translation.measureCardRadius
+        value: Translation.values.measureCardRadius
     }
     Binding {
         target: help.cardBackground
@@ -91,7 +91,7 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.TextArea {
                 objectName: "diag-report"
@@ -106,7 +106,7 @@ FormCard.FormCard {
                 background: Rectangle {
                     color: Kirigami.Theme.backgroundColor
                     radius: Translation.measureKeyHintInlineInset
-                    border.width: Translation.measureCardBorder
+                    border.width: Translation.values.measureCardBorder
                     border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                 }
             }
@@ -142,7 +142,7 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
                 objectName: "diag-recovery-explains"
@@ -153,7 +153,7 @@ FormCard.FormCard {
             }
             Flow {
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 QQC2.Button {
                     objectName: "diag-reset-layouts"
@@ -237,7 +237,7 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             // The summary in the reader's language; the whole text is on the site, a button away.
             QQC2.Label {
@@ -249,7 +249,7 @@ FormCard.FormCard {
             }
             Flow {
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 QQC2.Button {
                     objectName: "about-license-view"

@@ -17,6 +17,7 @@ tessera-settings.workspace = true
 tessera-ui.workspace = true
 
 [dev-dependencies]
+tessera-ui-tables.workspace = true
 rstest.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

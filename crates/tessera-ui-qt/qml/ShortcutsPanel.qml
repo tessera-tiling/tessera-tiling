@@ -183,14 +183,14 @@ QQC2.ScrollView {
             anchors.bottomMargin: row.look.paddingBlock
             readonly property bool narrow: root.compact && row.modelData.stack
             columns: narrow ? 1 : 2
-            columnSpacing: row.look.gap ?? Translation.spacingTight
-            rowSpacing: row.look.gap ?? Translation.spacingTight
+            columnSpacing: row.look.gap ?? Translation.values.spacingTight
+            rowSpacing: row.look.gap ?? Translation.values.spacingTight
 
             ColumnLayout {
                 objectName: "shortcuts-names-" + row.modelData.key
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
                 QQC2.Label {
                     id: nameLabel
                     objectName: "shortcuts-name-" + row.modelData.key
@@ -234,7 +234,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: grid.columns === 1
                     Layout.preferredWidth: grid.columns === 1 ? -1 : singleLine
                     Layout.alignment: grid.columns === 1 ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Item {
                         id: recorderWrap
@@ -242,7 +242,7 @@ QQC2.ScrollView {
                         // The box of a recording is its prompt: the recorder's own width is the
                         // combination the row shows at rest, and it can be shorter than the prompt.
                         implicitWidth: recorder.recording ? Math.max(recorder.implicitWidth, recField.askWidth) : keycapsRow.implicitWidth
-                        implicitHeight: Math.max(recorder.implicitHeight, keycapsRow.implicitHeight, Translation.measureControlHeight)
+                        implicitHeight: Math.max(recorder.implicitHeight, keycapsRow.implicitHeight, Translation.values.measureControlHeight)
                         // A `Flow` reads the width of its children, not their implicit width: the
                         // wrap takes the width the box of a recording needs.
                         width: implicitWidth
@@ -345,7 +345,7 @@ QQC2.ScrollView {
                             anchors.fill: parent
                             // `.rec-field` keeps its room: the dashed box around the prompt is as
                             // wide as the prompt, never narrower than the recorder under it.
-                            readonly property real askWidth: promptLabel.implicitWidth + 2 * Translation.spacingControlPadH
+                            readonly property real askWidth: promptLabel.implicitWidth + 2 * Translation.values.spacingControlPadH
                             Shape {
                                 anchors.fill: parent
                                 ShapePath {
@@ -355,10 +355,10 @@ QQC2.ScrollView {
                                     dashPattern: Translation.measureRecordDash
                                     fillColor: Ui.surfaceBackground
                                     PathRectangle {
-                                        x: Translation.measureHairline
-                                        y: Translation.measureHairline
-                                        width: recField.width - 2 * Translation.measureHairline
-                                        height: recField.height - 2 * Translation.measureHairline
+                                        x: Translation.values.measureHairline
+                                        y: Translation.values.measureHairline
+                                        width: recField.width - 2 * Translation.values.measureHairline
+                                        height: recField.height - 2 * Translation.values.measureHairline
                                         radius: Translation.measureControlRadius
                                     }
                                 }
@@ -378,7 +378,7 @@ QQC2.ScrollView {
                             visible: !recorder.recording
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
                             readonly property var keys: root.keycapsOf(portable.portableText)
                             Repeater {
                                 // A keycap is made with the core's keycap values: none until
@@ -387,7 +387,7 @@ QQC2.ScrollView {
                                 Row {
                                     required property int index
                                     required property string modelData
-                                    spacing: Translation.spacingTight
+                                    spacing: Translation.values.spacingTight
                                     QQC2.Label {
                                         visible: index > 0
                                         anchors.verticalCenter: parent.verticalCenter
@@ -412,14 +412,14 @@ QQC2.ScrollView {
                         visible: !recorder.recording
                         enabled: row.change ? row.change.enabled : (row.recorder ? row.recorder.enabled : false)
                         text: row.change ? Ui.text(row.change) : Ui.tr("ui-shortcut-change")
-                        implicitHeight: Translation.measureControlHeight
-                        leftPadding: Translation.spacingControlPadH
-                        rightPadding: Translation.spacingControlPadH
+                        implicitHeight: Translation.values.measureControlHeight
+                        leftPadding: Translation.values.spacingControlPadH
+                        rightPadding: Translation.values.spacingControlPadH
                         font.weight: Font.Medium
                         background: Rectangle {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                            border.width: alterButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                            border.width: alterButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
                             border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
@@ -433,7 +433,7 @@ QQC2.ScrollView {
                         enabled: row.cancel ? row.cancel.enabled : false
                         flat: true
                         text: row.cancel ? Ui.text(row.cancel) : ""
-                        implicitHeight: Translation.measureControlHeight
+                        implicitHeight: Translation.values.measureControlHeight
                         Accessible.name: row.cancel && row.cancel.accessibleName ? row.cancel.accessibleName : text
                         onClicked: shortcuts.press(row.cancel.id)
                     }
@@ -446,7 +446,7 @@ QQC2.ScrollView {
                         // `.sc-row .ctl` wraps: the menu keeps its own width, shares the line of the
                         // keys while it fits and goes under it when it does not.
                         enabled: row.more ? row.more.enabled : false
-                        implicitHeight: Translation.measureControlHeight
+                        implicitHeight: Translation.values.measureControlHeight
                         displayText: Ui.text(row.more)
                         // A sentence names the command, else the text the box shows.
                         Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
@@ -505,18 +505,18 @@ QQC2.ScrollView {
             readonly property string nodeId: root.cheatSheet ? root.cheatSheet.id : ""
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
             // `.page-head` leaves 16px under the description: the window's band gap and this.
-            Layout.topMargin: root.compact ? Translation.spacingRelated : 0
-            Layout.preferredHeight: Translation.measureControlHeight
+            Layout.topMargin: root.compact ? Translation.values.spacingRelated : 0
+            Layout.preferredHeight: Translation.values.measureControlHeight
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
             visible: root.cheatSheet !== null
             text: root.cheatSheet ? Ui.text(root.cheatSheet) : ""
-            leftPadding: Translation.spacingControlPadH
-            rightPadding: Translation.spacingControlPadH
+            leftPadding: Translation.values.spacingControlPadH
+            rightPadding: Translation.values.spacingControlPadH
             font.weight: Font.Medium
             background: Rectangle {
                 radius: Translation.measureControlRadius
                 color: cheatSheetButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                border.width: cheatSheetButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                border.width: cheatSheetButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
                 border.color: cheatSheetButton.visualFocus ? Translation.colorAccent : Ui.borderColor
             }
             Accessible.name: text
@@ -554,7 +554,7 @@ QQC2.ScrollView {
             implicitHeight: groupFlow.implicitHeight + 2 * Translation.spacingHairline
             radius: Translation.measureControlRadius
             color: Ui.surfaceBackground
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Ui.borderColor
 
             Flow {
@@ -575,10 +575,10 @@ QQC2.ScrollView {
                         required property int index
                         readonly property bool selected: modelData.checked === true
                         objectName: "shortcuts-group-" + modelData.key
-                        leftPadding: Translation.spacingControlPadH
-                        rightPadding: Translation.spacingControlPadH
-                        topPadding: Translation.spacingTight
-                        bottomPadding: Translation.spacingTight
+                        leftPadding: Translation.values.spacingControlPadH
+                        rightPadding: Translation.values.spacingControlPadH
+                        topPadding: Translation.values.spacingTight
+                        bottomPadding: Translation.values.spacingTight
                         implicitHeight: Translation.measureSegmentHeight
                         font.pointSize: Translation.fontPointSizeBody
                         checked: selected
@@ -598,7 +598,7 @@ QQC2.ScrollView {
                         background: Rectangle {
                             radius: Translation.measureKeyHintRadius
                             color: chip.selected ? Ui.selectionColor : chip.down || chip.hovered ? Ui.hoverColor : "transparent"
-                            border.width: chip.selected ? Translation.measureCardBorder : 0
+                            border.width: chip.selected ? Translation.values.measureCardBorder : 0
                             border.color: Ui.accentColor
                         }
                     }
@@ -622,7 +622,7 @@ QQC2.ScrollView {
         ColumnLayout {
             objectName: "shortcuts-no-match"
             Layout.fillWidth: true
-            Layout.margins: Translation.spacingSection
+            Layout.margins: Translation.values.spacingSection
             visible: root.empty !== null
             QQC2.Label {
                 objectName: "shortcuts-empty-title"
@@ -653,9 +653,9 @@ QQC2.ScrollView {
             background: Rectangle {
                 Kirigami.Theme.colorSet: Kirigami.Theme.View
                 Kirigami.Theme.inherit: false
-                radius: root.drawn && root.drawn.card ? root.drawn.card.radius : Translation.measureCardRadius
+                radius: root.drawn && root.drawn.card ? root.drawn.card.radius : Translation.values.measureCardRadius
                 color: Kirigami.Theme.backgroundColor
-                border.width: root.drawn && root.drawn.card ? root.drawn.card.borderWidth : Translation.measureCardBorder
+                border.width: root.drawn && root.drawn.card ? root.drawn.card.borderWidth : Translation.values.measureCardBorder
                 border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
             }
             label: Ui.text(root.bases)
@@ -699,7 +699,7 @@ QQC2.ScrollView {
                         }
                         Flow {
                             Layout.fillWidth: true
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
                             Repeater {
                                 model: {
                                     const keysGroup = Ui.part(modelData, "keys");

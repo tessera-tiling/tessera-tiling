@@ -21,8 +21,8 @@ Kirigami.PromptDialog {
     background: Rectangle {
         objectName: "prompt-background"
         color: Kirigami.Theme.backgroundColor
-        radius: Translation.measureCardRadius
-        border.width: Translation.measureCardBorder
+        radius: Translation.values.measureCardRadius
+        border.width: Translation.values.measureCardBorder
         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineSoft)
     }
 
@@ -53,7 +53,7 @@ Kirigami.PromptDialog {
     subtitle: Ui.text(Ui.part(question, "body"))
     // The width the core wraps the body at (`wrapAt` of the body node, in characters): the body's
     // own width, so the dialog is that wide plus its padding. Zero when the node declares none.
-    readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.measureCharPx
+    readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.values.measureCharPx
     // Kirigami's prompt insets the body on each side.
     readonly property real boxWidth: prompt.wrapWidth + prompt.leftPadding + prompt.rightPadding + 2 * Translation.spacingPromptBodyInset
     preferredWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : implicitWidth

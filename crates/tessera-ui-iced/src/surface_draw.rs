@@ -159,7 +159,9 @@ pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
 /// The painter's body text size; the measurer shapes at the same size.
 pub(crate) const BODY: f32 = 16.0;
 pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = 17.0;
+pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
+    tessera_ui::toolkit::names::Text::Subhead,
+) as f32;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(

@@ -100,7 +100,7 @@ QQC2.ApplicationWindow {
         property real startLeading: -1
         property real startTrailing: -1
         property real bodyWidth: -1
-        readonly property real declared: Ui.measure("descriptionchars") * Translation.measureCharPx
+        readonly property real declared: Ui.measure("descriptionchars") * Translation.values.measureCharPx
 
         function find(item) {
             if (item.text !== undefined && String(item.text).startsWith("A very long body"))

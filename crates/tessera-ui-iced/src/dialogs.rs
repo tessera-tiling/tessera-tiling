@@ -2,8 +2,7 @@
 //! The modal question and the sheet over the preferences window: the core's
 //! `DialogsState` holds the open one, the iced factory realizes its tree into a mirror of its
 //! own, and the painter draws that mirror in a window of its own.
-//! shortcut: the window is a fixed 520 x 420 px; size it from the solved root frame when a
-//! sheet (the add-to-cycle catalog) needs more.
+//! The viewport follows the form dialog dimensions of the core.
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::Tree;
@@ -18,7 +17,13 @@ use crate::mirror::MirrorStore;
 use crate::surface_draw::{self, Item};
 use crate::view;
 
-pub(crate) const SIZE: (u32, u32) = (520, 420);
+pub(crate) const SIZE: (u32, u32) = {
+    use tessera_ui::toolkit::{design_values::DesignValues, names::Measure};
+    (
+        DesignValues::metric(Measure::FormDialogWidth).expect("form width"),
+        DesignValues::metric(Measure::FormDialogMinHeight).expect("form height"),
+    )
+};
 
 /// Places `tree` in the dialog window and returns what the painter draws.
 pub(crate) fn paint_tree(

@@ -20,8 +20,8 @@ Item {
     Layout.fillWidth: true
     visible: Ui.parts(session, "row").length > 0
     implicitHeight: sessionGrid.implicitHeight
-    // The least height of a row of the card, the core's `MinRowHeight`.
-    readonly property real leastRow: Translation.measureMinRowHeight
+    // The least height of a row of the card, the core's `SingleRowHeight`.
+    readonly property real leastRow: Translation.values.measureSingleRowHeight
 
     // The row's value node carries a session-reported count, not the sentence beside its label.
     function stated(row) {
@@ -44,7 +44,7 @@ Item {
         anchors.leftMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingInline : 0
         anchors.rightMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingInline : 0
         columns: 1
-        columnSpacing: Translation.spacingRelated
+        columnSpacing: Translation.values.spacingRelated
         rowSpacing: Translation.spacingNone
 
         Repeater {
@@ -76,8 +76,8 @@ Item {
                     readonly property real padBlock: Layout.topMargin
                     Layout.minimumHeight: Math.max(0, sessionCard.leastRow - Layout.topMargin - Layout.bottomMargin)
                     columns: sessionCard.compact && fact.modelData.stack ? 1 : 2
-                    columnSpacing: Translation.spacingRelated
-                    rowSpacing: Translation.spacingTight
+                    columnSpacing: Translation.values.spacingRelated
+                    rowSpacing: Translation.values.spacingTight
 
                     QQC2.Label {
                         objectName: "diag-" + fact.modelData.key + "-label"
