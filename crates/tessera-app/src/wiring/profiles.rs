@@ -201,6 +201,12 @@ impl App {
     }
 }
 
+fn profile_focus(
+    applications: impl IntoIterator<Item = tessera_core::ApplicationIdentity>,
+) -> Option<tessera_core::ApplicationIdentity> {
+    applications.into_iter().find(external_application)
+}
+
 fn external_application(app: &tessera_core::ApplicationIdentity) -> bool {
     !app.is_empty()
         && !tessera_core::IdentityField::ALL
@@ -222,7 +228,16 @@ fn external_application(app: &tessera_core::ApplicationIdentity) -> bool {
 impl App {
     pub(super) fn editor_facts(&self) -> crate::ProfileFacts {
         let base = self.store.profile_base();
-        let observed = self.observed_context();
+        let mut observed = self.observed_context();
+        observed.focused_app = profile_focus(
+            observed.focused_app.into_iter().chain(
+                self.state
+                    .mru()
+                    .iter()
+                    .filter_map(|id| self.state.window(*id))
+                    .map(Window::application_identity),
+            ),
+        );
         let mut applications = Vec::new();
         for app in observed
             .focused_app
@@ -240,12 +255,23 @@ impl App {
                 applications.push(app);
             }
         }
+        let base_outputs = base.output_layouts();
         let layouts = self
             .translator
             .output_keys()
             .iter()
             .map(|(id, key)| {
-                let layout = self.state.effective(Some(*id)).layout().key().to_owned();
+                let current = self.state.effective(Some(*id)).layout().key().to_owned();
+                let layout = if self.store.profile().is_some() {
+                    base_outputs
+                        .get(&key.key)
+                        .copied()
+                        .or_else(|| base.active_layout())
+                        .or_else(|| base.layouts.first().copied())
+                        .map_or(current, |l| l.key().to_owned())
+                } else {
+                    current
+                };
                 (key.key.clone(), layout)
             })
             .collect();
@@ -305,5 +331,23 @@ impl App {
         self.store.set_profile(active);
         self.project(ProjectionCause::ProfileSwitch)?;
         self.follow_profiles()
+    }
+}
+
+#[cfg(test)]
+mod profile_editor_tests {
+    use super::*;
+    use tessera_core::ApplicationIdentity;
+
+    #[test]
+    fn profiles_focus_skips_preferences_and_uses_the_most_recent_external_app() {
+        let own = ApplicationIdentity::new().with_bundle_id("app.tesseratiling.Tessera");
+        let browser = ApplicationIdentity::new().with_app_id("browser");
+        let terminal = ApplicationIdentity::new().with_app_id("terminal");
+        assert_eq!(
+            profile_focus([own.clone(), browser.clone(), terminal]),
+            Some(browser)
+        );
+        assert!(profile_focus([own]).is_none());
     }
 }
