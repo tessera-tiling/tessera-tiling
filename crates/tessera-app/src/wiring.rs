@@ -114,8 +114,8 @@ pub struct App {
     /// The frame plan, the observation and the conciliator they feed.
     frames: FrameConciliation,
     recovery: recovery::Recovery,
-    /// The backend was re-opened and the loop has not yet asked for the new
-    /// session's readiness descriptor ([`App::take_backend_reopened`]).
+    /// The backend was re-opened, or the session stopped, and the loop has not yet asked for
+    /// the readiness descriptor that is valid now ([`App::take_backend_reopened`]).
     backend_reopened: bool,
     /// Observation failures, per-workspace layout warnings and workspace assignment warnings.
     diagnostics: Diagnostics,

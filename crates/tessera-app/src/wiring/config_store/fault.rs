@@ -224,7 +224,8 @@ impl App {
         self.store.stopped
     }
 
-    /// Once terminal, no queued work or new command may touch the lost connection.
+    /// Once terminal, no queued work or new command may touch the lost connection, and the loop
+    /// drops its watch: nobody reads an event any more, and an unread one keeps it ready.
     pub(crate) fn stop_arranging(&mut self) -> tessera_ui::hud::HudNotice {
         use tessera_ui::{
             hud::{HudNotice, NoticeAction},
@@ -232,6 +233,7 @@ impl App {
             tray::TrayAction,
         };
         self.store.stopped = true;
+        self.backend_reopened = true;
         self.effects.clear();
         self.state.update_policy(|p| p.tiling_enabled = false);
         self.preferences_changes
