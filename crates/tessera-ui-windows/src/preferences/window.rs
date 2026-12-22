@@ -428,7 +428,7 @@ impl WinUiApp {
 }
 
 /// Keep the action row outside the vertical scroller.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn welcome_parts(model: &PreferencesModel) -> Option<(TreeNode, TreeNode)> {
     let mut body = tessera_ui::preferences::welcome::tree(model)?;
     let mut footer = body.children.pop()?;
@@ -438,6 +438,7 @@ fn welcome_parts(model: &PreferencesModel) -> Option<(TreeNode, TreeNode)> {
 }
 
 #[test]
+#[cfg(windows)]
 fn welcome_window_keeps_actions_outside_scrolling_content() {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     assert!(welcome_parts(&model).is_none());
