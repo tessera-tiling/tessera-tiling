@@ -100,6 +100,12 @@ impl App {
         self.login_pending = self.first_question && !self.accessibility_withheld();
     }
 
+    /// Consume one request before dispatching it, so reentrant ticks cannot show it twice.
+    pub fn take_welcome_action(&mut self) -> Option<&'static str> {
+        self.take_welcome_at_login()
+            .then_some(tessera_ui::PREFERENCES_ACTION)
+    }
+
     pub fn take_welcome_at_login(&mut self) -> bool {
         if std::mem::take(&mut self.welcome_requested) {
             return self.welcome().is_some();

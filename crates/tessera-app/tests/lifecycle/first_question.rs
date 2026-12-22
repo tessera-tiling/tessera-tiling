@@ -95,8 +95,11 @@ fn first_question_save_failure_is_visible_and_keeps_the_marker() {
 fn first_question_at_login_only_presents_once() {
     let mut fx = waiting();
     fx.session.wait_for_welcome_at_login();
-    assert!(fx.session.take_welcome_at_login());
-    assert!(!fx.session.take_welcome_at_login());
+    assert_eq!(
+        fx.session.take_welcome_action(),
+        Some(tessera_ui::PREFERENCES_ACTION)
+    );
+    assert_eq!(fx.session.take_welcome_action(), None);
 }
 
 #[test]
@@ -107,7 +110,7 @@ fn first_question_at_login_ignores_a_closed_question() {
         .handle(Input::Command(Command::DisableTiling))
         .result
         .unwrap();
-    assert!(!fx.session.take_welcome_at_login());
+    assert_eq!(fx.session.take_welcome_action(), None);
 }
 
 use tessera_backend::{BackendEvent as Event, SessionInvalidation as Reason, ShortcutAction};
@@ -222,9 +225,12 @@ fn first_question_at_login_waits_for_reconnection() {
         },
     );
     fx.session.wait_for_welcome_at_login();
-    assert!(!fx.session.take_welcome_at_login());
+    assert_eq!(fx.session.take_welcome_action(), None);
     tick(&mut fx, Event::SnapshotReady { epoch, sequence: 1 });
-    assert!(fx.session.take_welcome_at_login());
+    assert_eq!(
+        fx.session.take_welcome_action(),
+        Some(tessera_ui::PREFERENCES_ACTION)
+    );
     still(&fx);
 }
 
@@ -309,7 +315,10 @@ fn first_question_missing_step_returns_to_welcome_without_a_second_save() {
         .handle(Input::Tray(TrayAction::OpenWelcome))
         .result
         .unwrap();
-    assert!(fx.session.take_welcome_at_login());
+    assert_eq!(
+        fx.session.take_welcome_action(),
+        Some(tessera_ui::PREFERENCES_ACTION)
+    );
     assert!(!fx.session.welcome().unwrap().can_arrange);
     fx.session
         .handle(Input::Preferences(Change::PressWelcome(
@@ -422,4 +431,19 @@ fn first_question_existing_settings_do_not_create_markers_even_on_failure() {
         }
         assert_eq!(std::fs::read(&fx.config).unwrap(), contents);
     }
+}
+
+#[test]
+fn first_question_at_login_corrected_existing_settings_do_not_prompt() {
+    let mut fx = fixture_off_plan("tiling-enabled: false");
+    std::fs::write(&fx.config, "[").unwrap();
+    assert!(fx.session.handle(Input::Reload).result.is_err());
+    fx.session.wait_for_welcome_at_login();
+    assert_eq!(fx.session.take_welcome_action(), None);
+    std::fs::write(&fx.config, "tiling-enabled: false").unwrap();
+    fx.session.handle(Input::Reload).result.unwrap();
+    assert_eq!(fx.session.take_welcome_action(), None);
+    restart(&mut fx);
+    fx.session.wait_for_welcome_at_login();
+    assert_eq!(fx.session.take_welcome_action(), None);
 }
