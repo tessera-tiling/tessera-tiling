@@ -82,7 +82,7 @@ fn controls_in(page: &gtk4::Widget) -> Vec<gtk4::Widget> {
 }
 
 /// Every widget of the window by address, to resolve relation targets.
-fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
+pub(super) fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
     let mut all = BTreeMap::new();
     walk(window.upcast_ref(), &mut |widget| {
         all.insert(widget.as_ptr() as usize, widget.clone());
@@ -91,7 +91,7 @@ fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
 }
 
 /// The text a widget gives a label that points at it: a `Label` text, else its own name.
-fn text_of_target(target: &gtk4::Widget) -> String {
+pub(super) fn text_of_target(target: &gtk4::Widget) -> String {
     if let Some(label) = target.downcast_ref::<gtk4::Label>() {
         return label.text().to_string();
     }

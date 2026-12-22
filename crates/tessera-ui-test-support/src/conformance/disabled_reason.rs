@@ -75,34 +75,36 @@ fn rows(section: SectionId, tree: &Tree) -> Vec<ReasonRow> {
         .child("window")
         .child("content");
     match section {
-        SectionId::Spacing => [ControlId::SmartMargins, ControlId::TilingPadding]
-            .into_iter()
-            .map(|control| {
-                let found = tree
-                    .nodes()
-                    .find(|node| {
-                        node.id.name() == Some("row") && node.id.key("row") == Some(control.id())
-                    })
-                    .unwrap_or_else(|| panic!("the Spacing page has the row {}", control.id()));
-                row(found.id.child("description"), found.id.child("control"))
-            })
-            .collect(),
+        SectionId::Spacing => [
+            ControlId::TilingGap,
+            ControlId::SmartMargins,
+            ControlId::TilingPadding,
+        ]
+        .into_iter()
+        .map(|control| {
+            let found = tree
+                .nodes()
+                .find(|node| {
+                    node.id.name() == Some("row") && node.id.key("row") == Some(control.id())
+                })
+                .unwrap_or_else(|| panic!("the Spacing page has the row {}", control.id()));
+            row(found.id.child("description"), found.id.child("control"))
+        })
+        .collect(),
         SectionId::Rules => {
             let (_, limit) = rules::small_windows_controls(&content);
             let small = rules::page_id(&content)
                 .child("others")
                 .child("card")
                 .child("small-windows");
+            let mut rows = vec![row(small.child("reason"), limit)];
+            // A system without areas has no rules to put in order.
             let last = tree
                 .nodes()
                 .filter(|node| node.id.name() == Some("move-later"))
-                .last()
-                .expect("the last area rule has its move buttons");
-            let line = last.described_by[0].clone();
-            vec![
-                row(small.child("reason"), limit),
-                row(line, last.id.clone()),
-            ]
+                .last();
+            rows.extend(last.map(|last| row(last.described_by[0].clone(), last.id.clone())));
+            rows
         }
         _ => {
             let count = tree
@@ -114,7 +116,7 @@ fn rows(section: SectionId, tree: &Tree) -> Vec<ReasonRow> {
     }
 }
 
-/// The Spacing, Rules and Layouts pages with their controls on, off and on again.
+/// The Spacing, Rules and Layouts pages with their controls off, on and off again.
 fn steps<P: Profile>(platform: Platform) -> Vec<ReasonStep> {
     let mut steps = Vec::new();
     for section in [SectionId::Spacing, SectionId::Rules, SectionId::Layouts] {
@@ -128,7 +130,7 @@ fn steps<P: Profile>(platform: Platform) -> Vec<ReasonStep> {
             (model, tree)
         };
         let rows = rows(section, &page(true).1);
-        steps.extend([false, true, false].map(|off| {
+        steps.extend([true, false, true].map(|off| {
             let (model, tree) = page(off);
             ReasonStep {
                 section,

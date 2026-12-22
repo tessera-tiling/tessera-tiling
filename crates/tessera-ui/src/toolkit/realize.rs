@@ -301,7 +301,7 @@ fn resolve(
             Rc::clone(drawn),
         );
         resolved_node.description = described_text(tree, node, localizer);
-        resolved_node.own_description |= unwritten_reason(tree, node).is_some();
+        resolved_node.own_description |= unwritten_reason(tree.root(), node).is_some();
         resolved_node.compact = compact;
         if let Some(parent) = parent {
             parents.insert(&node.id, parent);
