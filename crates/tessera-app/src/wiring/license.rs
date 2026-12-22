@@ -134,6 +134,10 @@ impl App {
             report(&self.localizer, &error);
         }
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        if has_custom_layouts != had_custom_layouts {
+            self.check_custom_layouts();
+            self.record_preferences_change(tessera_ui::preferences::SessionChange::Values);
+        }
         if self.state.custom_layout_keys().is_empty() {
             if had_custom_layouts && !has_custom_layouts {
                 self.layouts.clear_pending();

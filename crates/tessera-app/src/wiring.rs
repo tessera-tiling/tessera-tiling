@@ -143,9 +143,9 @@ pub struct App {
     backends: BackendRegistry,
     /// The custom layouts and their evaluations.
     layouts: Box<dyn crate::CustomLayoutPort>,
-    /// The scripts of the last discovery and why each unreadable one failed, read once there:
-    /// a page snapshot reads no file.
-    discovered_layouts: Vec<(String, Option<AppError>)>,
+    /// The scripts of the last discovery and whether each one loads, `None` until the engine
+    /// answers: a page snapshot reads no file and runs no script.
+    discovered_layouts: Vec<(String, Option<Result<(), AppError>>)>,
     /// The outputs whose latest custom-layout evaluation failed, with its report.
     failed_layouts: BTreeMap<OutputId, String>,
     /// What the session asked of the process; the poll loop honours each.
