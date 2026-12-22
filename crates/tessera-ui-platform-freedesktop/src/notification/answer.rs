@@ -3,7 +3,8 @@
 //!
 //! `notify-rust` runs an answer of any program on the bus. Here one connection sends the notice and
 //! hears the answer, and only the server that took the notice is believed: the bus stamps the
-//! unique name of the sender on each message, and it never gives that name twice.
+//! unique name of the sender on each message, and it never gives that name twice. The bus also says
+//! who the server is, because another program can answer in its place.
 
 use std::time::Duration;
 
@@ -61,6 +62,15 @@ impl Shown {
             .sender()
             .ok_or_else(|| Error::new_failed("the reply names no sender"))?
             .to_string();
+        // libdbus takes a reply from any program that guesses its serial. Only the bus sends as `BUS`.
+        let owner = call(BUS, "/org/freedesktop/DBus", "GetNameOwner", &|message| {
+            message.append_all((NAME,));
+        })?;
+        if owner.sender().as_deref() != Some(BUS) || owner.read1::<&str>()? != server {
+            return Err(Error::new_failed(
+                "a program that is not the server answered",
+            ));
+        }
         Ok(Self { bus, server, id })
     }
 

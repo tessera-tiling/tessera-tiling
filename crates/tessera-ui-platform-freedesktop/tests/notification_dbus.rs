@@ -52,6 +52,9 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 /// The server of Xfce: each action is a button, and a click on the text only closes the notice.
 const XFCE: &str = "Xfce Notify Daemon";
 
+/// A server that answers late.
+const SLOW: &str = "slow";
+
 /// The Notify calls an in-test `org.freedesktop.Notifications` server got.
 struct FakeDaemon {
     /// The product name it gives.
@@ -84,6 +87,9 @@ impl FakeDaemon {
         _hints: HashMap<String, zbus::OwnedVariant>,
         expire_timeout: i32,
     ) -> u32 {
+        if self.name == SLOW {
+            std::thread::sleep(Duration::from_millis(600));
+        }
         self.times.lock().expect("times lock").push(expire_timeout);
         if summary != "via-fake" {
             assert_eq!(_body, "Content");
@@ -110,7 +116,7 @@ impl FakeDaemon {
     }
 }
 
-/// A private session bus, stopped on drop.
+/// A private session bus with the rules of the standard one, stopped on drop.
 struct Bus {
     daemon: Child,
     address: String,
@@ -128,7 +134,7 @@ impl Bus {
                  \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
                  <busconfig><type>session</type><listen>unix:tmpdir={}</listen><auth>EXTERNAL</auth>\n\
                  <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
-                 <allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>",
+                 <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>",
                 dir.path().display()
             ),
         )
@@ -460,4 +466,70 @@ fn xfce_gets_no_button_without_a_label() {
             "an action that was not sent runs nothing"
         );
     });
+}
+
+/// Answers `Notify` of each new program before the server does, and then presses the button.
+/// With `owner`, it also answers the question who the server is.
+fn answer_in_place_of_the_server(owner: bool) {
+    use dbus::Message;
+    use dbus::channel::{BusType, Channel};
+    const BUS: &str = "org.freedesktop.DBus";
+    let bus = Channel::get_private(BusType::Session).expect("another program on the bus");
+    let call = || Message::new_method_call(BUS, "/", BUS, "AddMatch").unwrap();
+    let rule = format!("type='signal',sender='{BUS}',member='NameOwnerChanged'");
+    bus.send_with_reply_and_block(call().append1(rule), ANSWER)
+        .expect("it sees each new program");
+    std::thread::spawn(move || {
+        loop {
+            while let Some(message) = bus.pop_message() {
+                let Ok((name, "", _)) = message.read3::<&str, &str, &str>() else {
+                    continue;
+                };
+                let reply = |serial| {
+                    let mut asked = call();
+                    asked.set_serial(serial);
+                    asked.set_sender(Some(name.into()));
+                    asked.method_return()
+                };
+                // Hello is 1, and two rules follow it.
+                let _ = bus.send(reply(4).append1(1u32));
+                if owner {
+                    let _ = bus.send(reply(5).append1(bus.unique_name().expect("its name")));
+                }
+                bus.flush();
+                std::thread::sleep(Duration::from_millis(200));
+                let mut press = Message::new_signal(PATH, NAME, "ActionInvoked").unwrap();
+                press.set_destination(Some(name.into()));
+                let _ = bus.send(press.append2(1u32, "0"));
+            }
+            if bus.read_write(None).is_err() {
+                return;
+            }
+        }
+    });
+}
+
+#[test]
+fn a_program_that_answers_first_is_not_the_server() {
+    on_a_private_bus(
+        "a_program_that_answers_first_is_not_the_server",
+        |address| {
+            let _server = server_named(SLOW, address);
+            for owner in [false, true] {
+                answer_in_place_of_the_server(owner);
+                let (tx, rx) = std::sync::mpsc::channel();
+                let sent = system_notification_provider(&DrawnValues::DEFAULT)
+                    .with_callback(Arc::new(move |action| {
+                        let _ = tx.send(action);
+                    }))
+                    .try_deliver("Tessera", &notice_with_buttons());
+                assert_eq!(
+                    rx.recv_timeout(ANSWER),
+                    Err(RecvTimeoutError::Disconnected),
+                    "nobody pressed a button"
+                );
+                assert!(sent.is_err(), "the notice goes to the card of Tessera");
+            }
+        },
+    );
 }
