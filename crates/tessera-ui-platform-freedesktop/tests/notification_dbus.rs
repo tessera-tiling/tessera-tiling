@@ -451,5 +451,13 @@ fn xfce_gets_no_button_without_a_label() {
         let rx = post();
         press(&server, 1, "0");
         assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::OpenPreferences));
+
+        let rx = post();
+        press(&server, 2, "default");
+        assert_eq!(
+            rx.recv_timeout(ANSWER),
+            Err(RecvTimeoutError::Disconnected),
+            "an action that was not sent runs nothing"
+        );
     });
 }

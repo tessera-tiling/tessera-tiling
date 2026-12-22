@@ -135,6 +135,13 @@ impl SystemNotificationBackend {
     }
 }
 
+/// Whether the server draws the action of a press on the text as a button too, which would have no
+/// label. The one of Xfce does, and a press on the text only closes its notice
+/// (xfce4-notifyd 0.9.7, `xfce-notify-window.c`). No capability tells it.
+fn draws_the_default_action() -> bool {
+    notify_rust::get_server_information().is_ok_and(|server| server.name == "Xfce Notify Daemon")
+}
+
 impl NativeNotificationBackend for SystemNotificationBackend {
     /// A missing server shows when a notice is posted, as a delivery failure the
     /// notifier hands to the HUD.
@@ -165,7 +172,10 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             card.timeout(notify_rust::Timeout::Milliseconds(
                 self.times.action_timeout_ms,
             ));
-            card.action("default", "");
+            let takes_the_text = !draws_the_default_action();
+            if takes_the_text {
+                card.action("default", "");
+            }
             for (i, (label, _)) in buttons.iter().enumerate() {
                 card.action(&i.to_string(), label);
             }
@@ -173,7 +183,8 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             std::thread::Builder::new()
                 .spawn(move || {
                     let index = match shown.answer().as_deref() {
-                        Some("default" | "0") => 0,
+                        Some("default") if takes_the_text => 0,
+                        Some("0") => 0,
                         Some("1") => 1,
                         _ => return,
                     };
