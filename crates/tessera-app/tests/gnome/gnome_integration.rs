@@ -91,12 +91,7 @@ fn installing_after_the_flow_confirmed_writes_the_shipped_files_and_asks_gnome_t
         ))
         .unwrap();
 
-    assert_eq!(
-        outcome,
-        IntegrationOutcome::Installed {
-            enable_failure: None
-        }
-    );
+    assert_eq!(outcome, IntegrationOutcome::NextLogin);
     let dir = extension_dir(home.path());
     assert_eq!(
         std::fs::read(dir.join("extension.js")).unwrap(),
@@ -126,11 +121,9 @@ fn a_shell_that_cannot_enable_it_is_reported_not_hidden() {
         .unwrap();
     assert_eq!(
         outcome,
-        IntegrationOutcome::Installed {
-            enable_failure: Some(
-                "error-app-shell-failed: gnome-extensions: no such extension yet".to_owned(),
-            )
-        }
+        IntegrationOutcome::NotEnabled(
+            "error-app-shell-failed: gnome-extensions: no such extension yet".to_owned(),
+        )
     );
 }
 

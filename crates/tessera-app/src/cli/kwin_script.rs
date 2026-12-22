@@ -15,7 +15,7 @@ const CONSENT_INSTALL: &str = "cli-kwin-script-consent-install";
 const CONSENT_REMOVE: &str = "cli-kwin-script-consent-remove";
 const DECLINED: &str = "cli-kwin-script-declined";
 const INSTALLED: &str = "cli-kwin-script-installed";
-const RESTART_NOTE: &str = "cli-kwin-script-restart-note";
+const ENABLED: &str = "cli-kwin-script-enabled";
 const REMOVED: &str = "cli-kwin-script-removed";
 const NOT_INSTALLED: &str = "cli-kwin-script-not-installed";
 const STATUS_CURRENT: &str = "cli-kwin-script-status-current";
@@ -100,9 +100,13 @@ pub fn execute(
             // The install counts only when the bytes on disk are the shipped ones.
             let report = script.install().map_err(failed)?;
             console.say(INSTALLED, &path)?;
-            match report.enable_failure {
-                None => console.say(RESTART_NOTE, &[]),
-                Some(detail) => console.say("cli-kwin-script-enable-failed", &[("detail", detail)]),
+            use tessera_backend::integration::InstallReport;
+            match report {
+                InstallReport::NextLogin => console.say("cli-kwin-script-next-login", &[]),
+                InstallReport::Enabled => console.say(ENABLED, &[]),
+                InstallReport::NotEnabled(detail) => {
+                    console.say("cli-kwin-script-enable-failed", &[("detail", detail)])
+                }
             }
         }
         KwinScriptAction::Remove { yes } => {
@@ -164,28 +168,69 @@ mod tests {
         }
     }
 
+    use tessera_backend::integration::{InstallReport, RemoveReport};
+
+    struct Script(InstallReport);
+    impl IntegrationProbe for Script {
+        fn identifier(&self) -> &'static str {
+            "test-script"
+        }
+        fn kind(&self) -> tessera_backend::IntegrationKind {
+            tessera_backend::IntegrationKind::CompositorScript
+        }
+        fn location(&self) -> std::path::PathBuf {
+            "/test/script".into()
+        }
+        fn state(&self) -> IntegrationState {
+            IntegrationState::Current
+        }
+    }
+    impl IntegrationInstaller for Script {
+        fn install(&self) -> std::io::Result<InstallReport> {
+            Ok(self.0.clone())
+        }
+        fn remove(&self) -> std::io::Result<RemoveReport> {
+            Ok(RemoveReport {
+                cleanup_failures: vec!["first".into(), "second".into()],
+            })
+        }
+    }
     #[test]
-    fn consent_given_writes_the_shipped_script_and_verifies_it() {
-        let home = tempfile::tempdir().unwrap();
+    fn kwin_script_install_reports_activation_and_each_cleanup_failure() {
         let localizer = Localizer::with_locale("en");
-        let mut input = Cursor::new(Vec::new());
-        let mut output = Vec::new();
-        let mut console = console(&mut input, &mut output, false, &localizer);
-
-        let script = KwinScript::new(home.path().to_owned());
-
-        execute(
-            KwinScriptAction::Install { yes: true },
-            &script,
-            &mut console,
-        )
-        .expect("consent given installs");
-
-        assert_eq!(
-            script.state(),
-            IntegrationState::Current,
-            "the installed script is the shipped one"
-        );
+        for (report, expected) in [
+            (InstallReport::Enabled, localizer.text(ENABLED)),
+            (
+                InstallReport::NextLogin,
+                localizer.text("cli-kwin-script-next-login"),
+            ),
+            (
+                InstallReport::NotEnabled("refused".into()),
+                "refused".to_owned(),
+            ),
+        ] {
+            let mut input = Cursor::new(Vec::new());
+            let mut output = Vec::new();
+            let mut console = console(&mut input, &mut output, false, &localizer);
+            let script = Script(report);
+            execute(
+                KwinScriptAction::Install { yes: true },
+                &script,
+                &mut console,
+            )
+            .unwrap();
+            execute(
+                KwinScriptAction::Remove { yes: true },
+                &script,
+                &mut console,
+            )
+            .unwrap();
+            let text = String::from_utf8(output).unwrap();
+            assert!(
+                text.contains(&expected) && text.contains("first") && text.contains("second"),
+                "{text}"
+            );
+        }
     }
 
     #[test]

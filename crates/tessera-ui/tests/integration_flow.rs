@@ -135,12 +135,7 @@ fn a_confirmed_change_runs_once_off_the_caller_and_the_state_is_reread() {
     let result = wait_for(&handle.spawn(confirmed));
     flow.finish();
 
-    assert_eq!(
-        result,
-        Ok(IntegrationOutcome::Installed {
-            enable_failure: None
-        })
-    );
+    assert_eq!(result, Ok(IntegrationOutcome::NextLogin));
     assert_eq!(provider.applied.load(Ordering::SeqCst), 1);
     assert!(!flow.is_running());
     assert_eq!(
@@ -208,20 +203,10 @@ fn a_failed_change_reports_the_mapped_error_and_frees_the_flow() {
 #[test]
 fn the_install_outcome_tells_the_person_to_log_out_and_back_in() {
     let en = Localizer::with_locale("en");
-    let installed = outcome_text(
-        &IntegrationOutcome::Installed {
-            enable_failure: None,
-        },
-        &en,
-    );
+    let installed = outcome_text(&IntegrationOutcome::NextLogin, &en);
     assert!(installed.contains("Log out and back in"), "{installed}");
     let pt = Localizer::with_locale("pt-BR");
-    let installed = outcome_text(
-        &IntegrationOutcome::Installed {
-            enable_failure: None,
-        },
-        &pt,
-    );
+    let installed = outcome_text(&IntegrationOutcome::NextLogin, &pt);
     assert!(installed.contains("Saia e entre de novo"), "{installed}");
 }
 

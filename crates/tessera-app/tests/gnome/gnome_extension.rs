@@ -503,3 +503,16 @@ fn the_command_line_grammar_accepts_the_actions_and_refuses_strays() {
     assert!(parse_args(["gnome-extension", "status", "--json"]).is_err());
     assert!(parse_args(["--yes"]).is_err());
 }
+
+#[test]
+fn gnome_extension_current_and_known_is_enabled_now() {
+    let home = tempfile::tempdir().unwrap();
+    let shell = RecordingShell::default();
+    run(INSTALL_YES, home.path(), &shell, false, "").0.unwrap();
+    let (result, out) = run(INSTALL_YES, home.path(), &shell, false, "");
+    result.unwrap();
+    assert!(
+        out.contains(&english_text("cli-gnome-ext-enabled")),
+        "{out}"
+    );
+}

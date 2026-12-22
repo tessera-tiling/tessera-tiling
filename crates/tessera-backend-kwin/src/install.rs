@@ -162,8 +162,33 @@ impl KwinScript {
         let meta = stage(&metadata, &package::metadata_json())?;
         let result = (|| {
             let js = stage(&main_js, package::main_js())?;
-            let result =
-                std::fs::rename(&meta, &metadata).and_then(|()| std::fs::rename(&js, &main_js));
+            // Preserve the previous metadata until the second rename commits the pair.
+            let result = (|| {
+                let backup = meta.with_extension(format!("backup-{}", std::process::id()));
+                let saved = match std::fs::hard_link(&metadata, &backup) {
+                    Ok(()) => true,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+                    Err(error) => return Err(error),
+                };
+                if let Err(error) = std::fs::rename(&meta, &metadata) {
+                    if saved {
+                        let _ = std::fs::remove_file(backup);
+                    }
+                    return Err(error);
+                }
+                if let Err(error) = std::fs::rename(&js, &main_js) {
+                    if saved {
+                        std::fs::rename(backup, &metadata)?;
+                    } else {
+                        std::fs::remove_file(&metadata)?;
+                    }
+                    return Err(error);
+                }
+                if saved {
+                    std::fs::remove_file(backup)?;
+                }
+                Ok(())
+            })();
             if result.is_err() {
                 let _ = std::fs::remove_file(js);
             }
@@ -176,9 +201,9 @@ impl KwinScript {
         if self.state() != IntegrationState::Current {
             return Err(std::io::Error::other(self.dir().display().to_string()));
         }
-        Ok(InstallReport {
-            enable_failure: control.unload().and_then(|()| control.enable()).err(),
-            next_login: false,
+        Ok(match control.unload().and_then(|()| control.enable()) {
+            Ok(()) => InstallReport::Enabled,
+            Err(detail) => InstallReport::NotEnabled(detail),
         })
     }
 
@@ -264,15 +289,16 @@ mod control_tests {
         let home = tempfile::tempdir().unwrap();
         let script = KwinScript::new(home.path().to_owned());
         let fake = Fake::default();
-        for _ in 0..2 {
+        for revision in 0..2 {
+            if revision == 1 {
+                std::fs::write(installed_main_js(home.path()), b"old").unwrap();
+                assert_eq!(script.state(), IntegrationState::Drifted);
+            }
             assert_eq!(
-                script
-                    .install_using(&fake)
-                    .unwrap()
-                    .enable_failure
-                    .as_deref(),
-                Some("enable failed")
+                script.install_using(&fake).unwrap(),
+                InstallReport::NotEnabled("enable failed".into())
             );
+            assert_eq!(script.state(), IntegrationState::Current);
         }
         assert_eq!(
             script.remove_using(&fake).unwrap().cleanup_failures,
@@ -297,5 +323,18 @@ mod control_tests {
             std::fs::read(script.dir().join("metadata.json")).unwrap(),
             b"old"
         );
+    }
+
+    #[test]
+    fn failed_second_install_rename_preserves_metadata_and_never_calls_kwin() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        std::fs::create_dir_all(installed_main_js(home.path())).unwrap();
+        let metadata = script.dir().join("metadata.json");
+        std::fs::write(&metadata, b"previous").unwrap();
+        let fake = Fake::default();
+        assert!(script.install_using(&fake).is_err());
+        assert_eq!(std::fs::read(metadata).unwrap(), b"previous");
+        assert!(fake.0.lock().unwrap().is_empty());
     }
 }

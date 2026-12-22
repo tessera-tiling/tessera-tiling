@@ -1356,7 +1356,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] нет предложения, оно появляется только при подключении монитора или смене его формы
     }
 cli-layout-suggest-applied = { $layout } применена к { $output }
-cli-kwin-script-restart-note = Установлено и включено.
+cli-kwin-script-enabled = Установлено и включено.
 cli-kwin-script-removed = Скрипт KWin Tessera удалён из { $path }.
 cli-kwin-script-not-installed = Скрипт KWin Tessera не установлен ({ $path }).
 cli-kwin-script-status-current = Скрипт KWin Tessera установлен и соответствует этой сборке Tessera ({ $path }).
@@ -1923,3 +1923,4 @@ cli-kwin-script-cleanup-warning = Ошибка очистки ({ $detail })
 cli-gnome-ext-next-login = Выйдите и войдите снова.
 ui-control-unavailable-integration = Tessera не может перемещать окна. Установить…
 ui-integration-paused = Упорядочение окон приостановлено.
+cli-kwin-script-next-login = Выйдите и войдите снова.

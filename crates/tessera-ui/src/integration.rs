@@ -342,16 +342,14 @@ impl IntegrationFlow {
 /// What a change did.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum IntegrationOutcome {
-    /// The files are in place; the shell loads them at the next login. `enable_failure`
-    /// is the system's reason when asking the shell to enable them failed.
+    /// Activation succeeded in this session.
     Enabled,
-    Installed {
-        enable_failure: Option<String>,
-    },
+    /// The next login loads the installed files.
+    NextLogin,
+    /// Files were installed but the desktop refused activation.
+    NotEnabled(String),
     /// The files are gone; `cleanup_failures` are the shell steps that did not complete.
-    Removed {
-        cleanup_failures: Vec<String>,
-    },
+    Removed { cleanup_failures: Vec<String> },
 }
 
 /// The closed set of reasons a change fails.
@@ -552,12 +550,8 @@ pub const fn action_anchor(action: IntegrationAction) -> &'static str {
 pub fn outcome_text(outcome: &IntegrationOutcome, localizer: &Localizer) -> String {
     match outcome {
         IntegrationOutcome::Enabled => localizer.text("ui-integration-result-on"),
-        IntegrationOutcome::Installed {
-            enable_failure: None,
-        } => localizer.text("ui-integration-result-installed"),
-        IntegrationOutcome::Installed {
-            enable_failure: Some(detail),
-        } => localizer.text_with_pairs(
+        IntegrationOutcome::NextLogin => localizer.text("ui-integration-result-installed"),
+        IntegrationOutcome::NotEnabled(detail) => localizer.text_with_pairs(
             tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED_UNENABLED.as_str(),
             &[("detail", detail.clone())],
         ),

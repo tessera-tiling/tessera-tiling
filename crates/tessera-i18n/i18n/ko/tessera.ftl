@@ -1302,7 +1302,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 제안 없음, 모니터가 연결되거나 형태가 바뀔 때만 제안합니다
     }
 cli-layout-suggest-applied = { $output }에 { $layout }을(를) 적용했습니다
-cli-kwin-script-restart-note = 설치 및 활성화됨.
+cli-kwin-script-enabled = 설치 및 활성화됨.
 cli-kwin-script-removed = Tessera KWin 스크립트를 { $path }에서 제거했습니다.
 cli-kwin-script-not-installed = Tessera KWin 스크립트가 설치되어 있지 않습니다 ({ $path }).
 cli-kwin-script-status-current = Tessera KWin 스크립트가 설치되어 있으며 이 Tessera 빌드와 일치합니다 ({ $path }).
@@ -1813,3 +1813,4 @@ cli-kwin-script-cleanup-warning = 정리 실패 ({ $detail })
 cli-gnome-ext-next-login = 로그아웃한 후 다시 로그인하세요.
 ui-control-unavailable-integration = Tessera가 창을 이동할 수 없습니다. 설치…
 ui-integration-paused = 창 정리가 일시 중지되었습니다.
+cli-kwin-script-next-login = 로그아웃한 후 다시 로그인하세요.

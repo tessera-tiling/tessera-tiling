@@ -1302,7 +1302,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 无建议，仅在显示器连接或形状改变时提供
     }
 cli-layout-suggest-applied = 已将 { $layout } 应用于 { $output }
-cli-kwin-script-restart-note = 已安装并开启。
+cli-kwin-script-enabled = 已安装并开启。
 cli-kwin-script-removed = 已从 { $path } 删除 Tessera KWin 脚本。
 cli-kwin-script-not-installed = Tessera KWin 脚本未安装 ({ $path })。
 cli-kwin-script-status-current = Tessera KWin 脚本已安装，且与此 Tessera 构建一致 ({ $path })。
@@ -1813,3 +1813,4 @@ cli-kwin-script-cleanup-warning = 清理失败 ({ $detail })
 cli-gnome-ext-next-login = 请注销并重新登录。
 ui-control-unavailable-integration = Tessera 无法移动窗口。 安装…
 ui-integration-paused = 窗口整理已暂停。
+cli-kwin-script-next-login = 请注销并重新登录。

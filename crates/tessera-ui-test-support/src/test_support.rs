@@ -89,9 +89,7 @@ impl IntegrationProvider for FakeIntegration {
         match confirmed.action() {
             IntegrationAction::Install => {
                 *self.state.lock().unwrap() = IntegrationState::Installed;
-                Ok(IntegrationOutcome::Installed {
-                    enable_failure: None,
-                })
+                Ok(IntegrationOutcome::NextLogin)
             }
             IntegrationAction::Remove => {
                 *self.state.lock().unwrap() = IntegrationState::Absent;

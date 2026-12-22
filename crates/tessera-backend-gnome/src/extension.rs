@@ -142,6 +142,13 @@ fn membership(list: Vec<String>, enabled: bool) -> Vec<String> {
     result
 }
 
+fn enable_at_login(
+    mut update: impl FnMut(&str, bool) -> Result<(), ShellError>,
+) -> Result<(), ShellError> {
+    update("disabled-extensions", false)?;
+    update("enabled-extensions", true)
+}
+
 fn update_list(key: &str, enabled: bool) -> Result<(), ShellError> {
     let current = run("gsettings", &["get", "org.gnome.shell", key])?;
     let list = parse_string_list(&current).ok_or(ShellError::UnexpectedValue(current))?;
@@ -162,10 +169,7 @@ impl ShellControl for GnomeTools {
     fn enable(&self) -> Result<(), ShellError> {
         match run("gnome-extensions", &["enable", EXTENSION_UUID]) {
             Ok(_) => Ok(()),
-            Err(_) if !self.known() => {
-                update_list("disabled-extensions", false)?;
-                update_list("enabled-extensions", true)
-            }
+            Err(_) if !self.known() => enable_at_login(update_list),
             Err(error) => Err(error),
         }
     }
@@ -326,9 +330,10 @@ pub fn install_with_home(
 ) -> std::io::Result<InstallReport> {
     let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
     install_files_with_home(data_home, home)?;
-    Ok(InstallReport {
-        next_login,
-        enable_failure: shell.enable().err().map(|error| error.to_string()),
+    Ok(match shell.enable() {
+        Err(error) => InstallReport::NotEnabled(error.to_string()),
+        Ok(()) if next_login => InstallReport::NextLogin,
+        Ok(()) => InstallReport::Enabled,
     })
 }
 
@@ -412,10 +417,24 @@ impl IntegrationInstaller for GnomeExtension {
 #[test]
 fn extension_membership_preserves_siblings_and_deduplicates() {
     let siblings = vec!["first".to_owned(), "last".to_owned()];
-    let once = membership(siblings.clone(), true);
-    assert_eq!(membership(once.clone(), true), once);
-    assert_eq!(once.last().unwrap(), EXTENSION_UUID);
-    assert_eq!(membership(once, false), siblings);
+    let mut enabled = siblings.clone();
+    let mut disabled = membership(siblings.clone(), true);
+    for _ in 0..2 {
+        enable_at_login(|key, add| {
+            let list = match key {
+                "enabled-extensions" => &mut enabled,
+                "disabled-extensions" => &mut disabled,
+                _ => panic!("unexpected key {key}"),
+            };
+            *list = membership(std::mem::take(list), add);
+            Ok(())
+        })
+        .unwrap();
+    }
+    assert_eq!(disabled, siblings);
+    assert_eq!(enabled, membership(siblings.clone(), true));
+    assert_eq!(membership(enabled, false), siblings);
+    assert_eq!(membership(disabled, false), siblings);
 }
 
 #[cfg(test)]
@@ -551,5 +570,32 @@ mod tests {
                 file.name
             );
         }
+    }
+
+    #[test]
+    fn integration_activation_follows_shell_knowledge_and_file_changes() {
+        struct Shell(bool);
+        impl ShellControl for Shell {
+            fn known(&self) -> bool {
+                self.0
+            }
+            fn enable(&self) -> Result<(), ShellError> {
+                Ok(())
+            }
+            fn disable(&self) -> Result<(), ShellError> {
+                Ok(())
+            }
+            fn forget_disabled(&self) -> Result<(), ShellError> {
+                Ok(())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let install = |known| install_with_home(home, home, &Shell(known)).unwrap();
+        assert_eq!(install(true), InstallReport::NextLogin);
+        assert_eq!(install(false), InstallReport::NextLogin);
+        assert_eq!(install(true), InstallReport::Enabled);
+        std::fs::write(installed_script(home), b"old").unwrap();
+        assert_eq!(install(true), InstallReport::NextLogin);
     }
 }

@@ -1323,7 +1323,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] aucune suggestion, elle n’est proposée que lorsque l’écran se connecte ou change de forme
     }
 cli-layout-suggest-applied = { $layout } appliquée à { $output }
-cli-kwin-script-restart-note = Installée et active.
+cli-kwin-script-enabled = Installée et active.
 cli-kwin-script-removed = Script KWin de Tessera supprimé de { $path }.
 cli-kwin-script-not-installed = Le script KWin de Tessera n’est pas installé ({ $path }).
 cli-kwin-script-status-current = Le script KWin de Tessera est installé et correspond à cette version de Tessera ({ $path }).
@@ -1857,3 +1857,4 @@ cli-kwin-script-cleanup-warning = Échec du nettoyage ({ $detail })
 cli-gnome-ext-next-login = Déconnectez-vous puis reconnectez-vous.
 ui-control-unavailable-integration = Tessera ne peut pas déplacer les fenêtres. Installer…
 ui-integration-paused = L’organisation des fenêtres est en pause.
+cli-kwin-script-next-login = Déconnectez-vous puis reconnectez-vous.

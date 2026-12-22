@@ -24,13 +24,14 @@ pub enum IntegrationState {
 }
 
 /// What an install did beyond writing the files.
-#[derive(Debug, Eq, PartialEq)]
-pub struct InstallReport {
-    /// Why asking the compositor to enable the component failed; `None` when it was enabled
-    /// or needs no enabling.
-    pub next_login: bool,
-    /// The desktop error, if any.
-    pub enable_failure: Option<String>,
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InstallReport {
+    /// The desktop accepted activation in this session.
+    Enabled,
+    /// Activation is saved, but the desktop must reload the new files.
+    NextLogin,
+    /// The files were written, but activation failed.
+    NotEnabled(String),
 }
 
 /// What a removal did beyond deleting the files.

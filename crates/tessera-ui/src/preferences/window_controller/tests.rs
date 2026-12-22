@@ -708,9 +708,7 @@ mod with_pages {
             confirmed: crate::Confirmed,
         ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
             Ok(match confirmed.action() {
-                crate::IntegrationAction::Install => crate::IntegrationOutcome::Installed {
-                    enable_failure: None,
-                },
+                crate::IntegrationAction::Install => crate::IntegrationOutcome::NextLogin,
                 crate::IntegrationAction::Remove => crate::IntegrationOutcome::Removed {
                     cleanup_failures: Vec::new(),
                 },

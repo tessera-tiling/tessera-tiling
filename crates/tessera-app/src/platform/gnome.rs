@@ -115,12 +115,14 @@ impl IntegrationProvider for GnomeIntegration {
                     super::native::reset_refusal();
                 }
                 let report = self.extension.install().map_err(files)?;
-                if !report.next_login && report.enable_failure.is_none() {
-                    super::native::begin_wait(script);
-                    return Ok(IntegrationOutcome::Enabled);
-                }
-                Ok(IntegrationOutcome::Installed {
-                    enable_failure: report.enable_failure,
+                use tessera_backend::integration::InstallReport;
+                Ok(match report {
+                    InstallReport::Enabled => {
+                        super::native::begin_wait(script);
+                        IntegrationOutcome::Enabled
+                    }
+                    InstallReport::NextLogin => IntegrationOutcome::NextLogin,
+                    InstallReport::NotEnabled(reason) => IntegrationOutcome::NotEnabled(reason),
                 })
             }
             IntegrationAction::Remove => {

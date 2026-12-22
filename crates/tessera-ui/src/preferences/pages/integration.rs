@@ -209,9 +209,7 @@ pub(super) fn feedback_band(
                 Level::Success,
                 Some((id.child("close"), m::UI_BUTTON_CLOSE)),
             ),
-            Ok(IntegrationOutcome::Installed {
-                enable_failure: None,
-            }) => (Level::Info, None),
+            Ok(IntegrationOutcome::NextLogin) => (Level::Info, None),
             _ => (
                 Level::Failure,
                 Some((
@@ -255,5 +253,56 @@ mod tests {
             action_id(&page, IntegrationAction::Install)
         );
         assert!(offer(&page, &status, true).is_none());
+    }
+
+    #[test]
+    fn integration_band_explains_absent_old_off_and_waiting() {
+        use crate::toolkit::layout::Compact;
+        let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        for (state, detail, button) in [
+            (
+                IntegrationState::Absent,
+                "ui-integration-missing-detail",
+                "ui-integration-action-install",
+            ),
+            (
+                IntegrationState::Outdated,
+                "ui-integration-old-detail",
+                "ui-integration-action-update",
+            ),
+            (
+                IntegrationState::Installed,
+                "ui-integration-off-detail",
+                "ui-integration-action-enable",
+            ),
+            (IntegrationState::Waiting, "", ""),
+        ] {
+            let status = IntegrationStatus {
+                kind: crate::IntegrationKind::script(),
+                state,
+                location: String::new(),
+            };
+            assert!(offer(&page, &status, true).is_none());
+            let band = offer(&page, &status, false).unwrap();
+            assert_eq!(band.layout.compact, Compact::Stack);
+            assert_eq!(
+                band.children[0].children[0].text,
+                Some(TextRef::new(status.reason()))
+            );
+            if button.is_empty() {
+                assert_eq!(band.children.len(), 1);
+            } else {
+                assert_eq!(
+                    band.children[0].children[1]
+                        .text
+                        .as_ref()
+                        .unwrap()
+                        .id
+                        .as_str(),
+                    detail
+                );
+                assert_eq!(band.children[1].text.as_ref().unwrap().id.as_str(), button);
+            }
+        }
     }
 }
