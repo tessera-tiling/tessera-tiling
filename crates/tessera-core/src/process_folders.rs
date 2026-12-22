@@ -45,7 +45,6 @@ pub fn remove_own() {
 }
 
 fn create_in(root: &Path, prefix: &str) -> io::Result<Folder> {
-    remove_left(root, prefix);
     let pid = std::process::id();
     // A name can be taken: a process of another container has its own ids.
     let path = (0..100)
@@ -60,23 +59,39 @@ fn create_in(root: &Path, prefix: &str) -> io::Result<Folder> {
     let lock = File::create_new(&unnamed)?;
     lock.try_lock()?;
     fs::rename(unnamed, path.join(LOCK))?;
+    remove_left(root, prefix, &fs::symlink_metadata(&path)?);
     Ok(Folder { path, lock })
 }
 
 /// Removes the folders of `prefix` in `root` whose lock nobody holds. One without a lock is not
-/// from here, or its process is making it now.
-fn remove_left(root: &Path, prefix: &str) {
+/// from here, or its process is making it now. The directory may be shared: a link, or a folder
+/// of another user than the one of `own`, stays.
+fn remove_left(root: &Path, prefix: &str, own: &fs::Metadata) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
         if entry.file_name().to_string_lossy().starts_with(prefix)
             && let path = entry.path()
+            && fs::symlink_metadata(&path)
+                .is_ok_and(|found| found.is_dir() && same_owner(&found, own))
             && File::open(path.join(LOCK)).is_ok_and(|lock| lock.try_lock().is_ok())
         {
             let _ = remove(&path);
         }
     }
+}
+
+#[cfg(unix)]
+fn same_owner(found: &fs::Metadata, own: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    found.uid() == own.uid()
+}
+
+/// The temporary directory of Windows belongs to one user.
+#[cfg(not(unix))]
+const fn same_owner(_: &fs::Metadata, _: &fs::Metadata) -> bool {
+    true
 }
 
 /// Removes the folder `path`, its lock last: a folder that is only half removed is found again.
@@ -141,6 +156,22 @@ mod tests {
         create_in(root.path(), PREFIX).expect("a folder");
         assert!(root.path().join("tessera-test-old").exists());
         assert!(root.path().join("another-1").exists());
+    }
+
+    /// Anybody can write in a shared temporary directory: a link there never leads the removal
+    /// to a folder elsewhere.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_another_folder_is_not_followed() {
+        let root = tempfile::tempdir().expect("a root");
+        let elsewhere = tempfile::tempdir().expect("a folder elsewhere");
+        for name in [LOCK, "document"] {
+            fs::write(elsewhere.path().join(name), "").expect("a file");
+        }
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tessera-test-link"))
+            .expect("a link");
+        create_in(root.path(), PREFIX).expect("a folder");
+        assert!(elsewhere.path().join("document").exists());
     }
 
     #[test]
