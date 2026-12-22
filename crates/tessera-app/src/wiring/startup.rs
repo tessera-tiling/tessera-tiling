@@ -16,6 +16,30 @@ const LOG_STARTUP_FIRST_LAYOUT_PASS_FAILED: &str = "log-warning-startup-first-la
 /// serve tiling) instead of the duplicate exiting without tiling.
 pub const REOPEN_BACKEND_ACTION: &str = "reopen-backend";
 
+fn recovery_feedback(
+    session: &App,
+    open_preferences: bool,
+    restarted: bool,
+) -> Vec<tessera_ui::hud::HudNotice> {
+    let mut startup_feedback = Vec::new();
+    let localizer = session.localizer();
+    if restarted {
+        startup_feedback.push(
+            localizer
+                .text(if session.state().policy.tiling_enabled {
+                    "ui-config-resumed"
+                } else {
+                    "ui-config-restarted"
+                })
+                .into(),
+        );
+    }
+    if !open_preferences && let Some(fault) = &session.store.fault {
+        startup_feedback.push(fault.notice(localizer));
+    }
+    startup_feedback
+}
+
 pub(crate) fn terminal_backend_result(error: Option<AppError>) -> Result<(), AppError> {
     error.map_or(Ok(()), Err)
 }
@@ -135,6 +159,11 @@ pub(crate) fn run_mode_with_ui_config(
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
     let session = loaded.session;
+    startup_feedback.extend(recovery_feedback(
+        &session,
+        open_preferences,
+        crate::platform::restarted_after_loss(),
+    ));
     let initial_style = session
         .config()
         .preferences()
@@ -293,7 +322,7 @@ pub(crate) fn run_mode_with_ui_config(
         // exec() skips destructors, so the hold, application and tray are released explicitly.
         drop(hold);
         drop(application);
-        return crate::platform::relaunch(&executable);
+        return crate::platform::relaunch_marked(&executable, session.borrow().stopped());
     }
 
     Ok(())

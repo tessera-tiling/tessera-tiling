@@ -126,10 +126,17 @@ pub(super) fn diagnostic(row: &DiagnosticRow) -> TextRef {
 pub(super) fn problems(model: &PreferencesModel) -> Option<Vec<TextRef>> {
     let summary = model.debug.diagnostic_summary.as_ref()?;
     Some(
-        summary
-            .divergences
-            .iter()
-            .map(divergence)
+        model
+            .stopped
+            .then(|| TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED))
+            .into_iter()
+            .chain(
+                model
+                    .configuration_fault
+                    .as_ref()
+                    .map(|f| TextRef::verbatim(format!("{} — {}", f.title, f.reason))),
+            )
+            .chain(summary.divergences.iter().map(divergence))
             .chain(
                 summary
                     .missing_operations

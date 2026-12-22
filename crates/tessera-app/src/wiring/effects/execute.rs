@@ -45,7 +45,7 @@ impl App {
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
             if restoring {
-                self.restore_notice(None);
+                self.push_feedback(self.restore_notice(None));
             } else if dropped {
                 let notice = self
                     .localizer
@@ -214,7 +214,7 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                let mut notice = self.restore_notice(outcome);
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
                 }

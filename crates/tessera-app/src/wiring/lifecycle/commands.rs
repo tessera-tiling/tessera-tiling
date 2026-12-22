@@ -15,6 +15,7 @@ impl App {
 
     /// Refuses `command`, before any effect, when this build or the licence does not run it.
     pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        self.check_paused(command)?;
         if self.extensions.lacks_handler(command) {
             return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
         }
@@ -65,6 +66,15 @@ impl App {
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+        if self.stopped() {
+            if matches!(command, Command::Relaunch) {
+                self.process_requests.insert(ProcessRequest::Relaunch);
+                return Ok(());
+            }
+            return Err(EffectFailure::Transient(AppError::new(
+                tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+            )));
+        }
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
@@ -325,34 +335,6 @@ impl App {
             .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
     }
 
-    /// Re-reads the configuration without ending the session (`SIGHUP`).
-    ///
-    /// An unreadable or invalid file leaves the running configuration and the
-    /// tiled windows untouched and returns the error for the caller to report.
-    /// A binding that loads but cannot be registered is another matter: the
-    /// new file is already in force, so, as at the start, the failure is
-    /// reported and the reload goes on with the observation and the layout
-    /// pass, and returns the file's diagnostics.
-    ///
-    /// The remembered per-output layouts obey the
-    /// `restore-layouts-on-launch` preference here too: the file carries both
-    /// the preference and the remembered layouts, so a reload must not bring
-    /// back what the user asked not to restore.
-    pub(crate) fn reload_config(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        self.reload_license();
-        // A layout change still waiting for its save goes into the file first,
-        // or the reload would bring back the older entry.
-        self.flush_scheduled_save(true);
-        let mut diagnostics = self.store.reload()?;
-        let mut commands = Vec::new();
-        let (mut ctx, components) = self.components(&mut commands);
-        for component in components {
-            component.on_config_changed(&mut ctx);
-        }
-        diagnostics.extend(self.project(ProjectionCause::Reload)?);
-        Ok(diagnostics)
-    }
-
     /// Projects the configuration in effect onto the session, in one order:
     /// window rules, selector warnings, layout memory, settings to policy and
     /// the layout selection, per-output layouts, layout suggestions,
@@ -365,6 +347,9 @@ impl App {
         &mut self,
         cause: ProjectionCause,
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
+        if self.stopped() {
+            return Ok(Vec::new());
+        }
         let policy_before = self.state.policy.clone();
         let layouts_before = self.state.layouts().clone();
         let diagnostics = match cause {
@@ -430,7 +415,9 @@ impl App {
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
         self.observe_backend()?;
-        let can_tile = self.missing_tiling_operations().is_empty();
+        let can_tile = !self.store.stopped
+            && self.store.fault.is_none()
+            && self.missing_tiling_operations().is_empty();
         let (selected, deferred) = apply_config(
             &mut self.state,
             &self.store.config,
@@ -565,7 +552,9 @@ impl App {
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
-        let can_tile = self.missing_tiling_operations().is_empty();
+        let can_tile = !self.store.stopped
+            && self.store.fault.is_none()
+            && self.missing_tiling_operations().is_empty();
         apply_config(
             &mut self.state,
             &self.store.config,

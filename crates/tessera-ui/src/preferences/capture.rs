@@ -449,3 +449,12 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         _ => {}
     }
 }
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
+}

@@ -162,6 +162,20 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tre
 }
 
 /// Drops from `node` every child that is neither on the way to nor under a `kept` node.
+pub fn broken_configuration_tree() -> Tree {
+    use crate::preferences::{PreferencesModel, pages::notices::state::NoticesState};
+    let window = NodeId::root(crate::toolkit::id::Surface::Preferences).child("window");
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number.".into(),
+    });
+    let mut notices = NoticesState::new(window.clone(), window.child("content"), false, false);
+    notices.follow_configuration(&model);
+    Tree::new(notices.band().unwrap()).expect("one configuration band")
+}
+
 fn prune(node: &mut TreeNode, kept: &[NodeId]) {
     node.children.retain(|child| {
         kept.iter()

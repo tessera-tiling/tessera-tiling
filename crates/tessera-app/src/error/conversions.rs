@@ -37,7 +37,7 @@ impl AppError {
             | tessera_config::ConfigError::SavedUnsynced { path, source, .. } => {
                 Some(with_location(location(path), source.to_string()))
             }
-            tessera_config::ConfigError::Parse { path, message } => {
+            tessera_config::ConfigError::Parse { path, message, .. } => {
                 Some(with_location(location(path), message.clone()))
             }
             tessera_config::ConfigError::Serialize { message } => Some(message.clone()),

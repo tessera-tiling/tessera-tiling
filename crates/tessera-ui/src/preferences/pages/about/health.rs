@@ -235,6 +235,16 @@ pub(super) fn health_strip(
     };
 
     let (rec_level, rec_symbol, rec_status) = match &model.debug.diagnostic_summary {
+        _ if model.stopped => (
+            Level::Failure,
+            Symbol::Warning,
+            tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+        ),
+        _ if model.configuration_fault.is_some() => (
+            Level::Warning,
+            Symbol::Warning,
+            tessera_i18n::ids::UI_CONFIG_PAUSED,
+        ),
         Some(summary)
             if summary.divergences.is_empty() && area_rules_without_effect(model) == 0 =>
         {

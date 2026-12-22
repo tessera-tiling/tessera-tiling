@@ -165,9 +165,11 @@ pub fn start_gui(
     present: impl FnOnce(&str),
     language: &ProcessLanguage,
 ) -> Result<(), AppError> {
-    migrate()
-        .and_then(|()| launch())
-        .inspect_err(|error| present(&fatal_message(error, language)))
+    migrate().and_then(|()| launch()).inspect_err(|error| {
+        if error.message_id() != tessera_i18n::ids::ERROR_WINDOW_STOPPED {
+            present(&fatal_message(error, language));
+        }
+    })
 }
 
 const CLI_PARSED: &str = "log-debug-cli-parsed";

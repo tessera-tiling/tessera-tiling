@@ -139,6 +139,11 @@ impl Prefs {
     pub(super) fn follow_model(&self, words: &Localizer, model: &PreferencesModel) {
         if let Some((switch, state)) = &self.parts._header {
             set_toggled(switch.view(), model.tiling_enabled);
+            switch.view().setEnabled(model.pause_reason().is_none());
+            if let Some(message) = model.organization_warning() {
+                set_text(state, &words.text(message));
+                return;
+            }
             organization_state(
                 state,
                 words,

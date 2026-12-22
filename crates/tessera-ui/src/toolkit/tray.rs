@@ -76,6 +76,14 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 fn status_line(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
     } else {
@@ -85,6 +93,14 @@ fn status_line(model: &TrayMenuModel) -> TextRef {
 
 /// The text of the tray icon itself, which the menu hangs from.
 fn tooltip(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
     } else {
@@ -340,6 +356,41 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
         menu = menu
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning);
+    }
+    if model.configuration_broken.is_some() || model.stopped {
+        fn lock(item: &mut TreeNode, stopped: bool) {
+            if matches!(
+                item.action,
+                Some(
+                    TrayAction::ToggleTiling
+                        | TrayAction::Reevaluate
+                        | TrayAction::SelectLayout(_)
+                        | TrayAction::SelectCustomLayout(_)
+                        | TrayAction::UseProfile(_)
+                        | TrayAction::ResetLayouts
+                )
+            ) || stopped && matches!(item.action, Some(TrayAction::RestoreWindowPositions))
+            {
+                item.enabled = false;
+            }
+            for child in &mut item.children {
+                lock(child, stopped);
+            }
+        }
+        lock(&mut menu, model.stopped);
+        menu = menu
+            .with_attention(status_line(model))
+            .with_symbol(Symbol::Warning);
+        if model.configuration_broken.is_some() {
+            menu.children.insert(
+                1,
+                acting(
+                    id.child("file"),
+                    TextRef::new(tessera_i18n::ids::UI_CONFIG_OPEN),
+                    TrayAction::OpenConfigFile,
+                ),
+            );
+        }
     }
     Tree::new(menu).expect("the tray menu ids are unique and nested")
 }
@@ -624,4 +675,29 @@ mod tests {
         );
         assert!(!submenu.children.iter().any(opens_pro));
     }
+}
+
+#[test]
+fn broken_configuration_tray_exposes_the_file_and_keeps_restore_available() {
+    let mut model = TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
+    model.configuration_broken = Some("line 14".into());
+    let tree = tray_menu(&model);
+    let items = tray_items(&tree, &Localizer::with_locale("en"));
+    assert_eq!(items[0].label, "line 14");
+    assert_eq!(items[1].action, Some(TrayAction::OpenConfigFile));
+    assert!(
+        items
+            .iter()
+            .any(|i| i.action == Some(TrayAction::RestoreWindowPositions) && i.enabled)
+    );
+    assert!(
+        !items
+            .iter()
+            .any(|i| i.action == Some(TrayAction::ToggleTiling) && i.enabled)
+    );
+    model.permission_missing = true;
+    assert_ne!(
+        tray_items(&tray_menu(&model), &Localizer::with_locale("en"))[0].label,
+        "line 14"
+    );
 }

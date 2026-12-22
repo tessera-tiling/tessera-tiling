@@ -240,3 +240,30 @@ fn try_control(
     *found.moved.entry(control).or_default() |= changed.0 != before.2;
     led_on
 }
+
+#[test]
+fn broken_configuration_walk() {
+    let desk = Desk::public("window-max-count: ]", tessera_ui::Platform::MacOs);
+    let mut disabled = 0;
+    for &section in SectionId::all() {
+        let running = desk.set_up();
+        let start = Bench::open(&running, section);
+        for node in start.tree().nodes() {
+            if !node.enabled {
+                if node.disabled_reason.is_some() {
+                    disabled += 1;
+                }
+                continue;
+            }
+            for (edit, _) in inputs(node) {
+                let mut bench = Bench::open(&running, section);
+                bench.sent.clear();
+                bench.edit(&(node.id.clone(), edit));
+                for (change, _) in bench.sent {
+                    assert!(!change.writes_preference(), "{} sent {change:?}", node.id);
+                }
+            }
+        }
+    }
+    assert!(disabled > 0);
+}

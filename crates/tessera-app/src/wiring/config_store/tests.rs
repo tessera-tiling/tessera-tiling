@@ -252,3 +252,64 @@ fn a_failed_flush_after_the_rename_keeps_the_written_configuration() {
         Some(std::fs::read_to_string(&path).unwrap().as_str())
     );
 }
+
+#[test]
+fn broken_configuration_pauses_even_with_override_and_never_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    let overrides = ConfigOverrides {
+        tiling_enabled: Some(true),
+        ..Default::default()
+    };
+    assert!(
+        ConfigStore::load(path.clone(), &overrides)
+            .unwrap()
+            .0
+            .config
+            .tiling_enabled
+    );
+    for bytes in [
+        b"window-max-count: [".as_slice(),
+        b"window-max-count: 8px",
+        b"\xff",
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &overrides).unwrap();
+        assert!(!store.config.tiling_enabled);
+        store.schedule_save(std::time::Instant::now());
+        assert!(store.save_due().is_none());
+        assert!(store.save().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    let (store, _) = ConfigStore::load(dir.path().into(), &overrides).unwrap();
+    assert!(!store.config.tiling_enabled);
+}
+
+#[test]
+fn broken_configuration_requires_two_equal_reads_and_keeps_last_good_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    std::fs::write(&path, "window-max-count: ]").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &Default::default()).unwrap();
+    let mut now = std::time::Instant::now();
+    let mut poll = |store: &mut ConfigStore| {
+        now += std::time::Duration::from_secs(1);
+        store.stable_correction(now)
+    };
+    std::fs::remove_file(&path).unwrap();
+    assert!(!poll(&mut store) && !poll(&mut store));
+    std::fs::write(&path, "window-max-count: 2").unwrap();
+    assert!(!poll(&mut store));
+    std::fs::write(&path, "# second\nwindow-max-count: ]").unwrap();
+    assert!(!poll(&mut store) && poll(&mut store));
+    assert!(store.reload().is_err());
+    assert_eq!(store.fault.as_ref().unwrap().line, Some(2));
+    std::fs::write(&path, "window-max-count: 3").unwrap();
+    assert!(!poll(&mut store) && poll(&mut store));
+    store.reload().unwrap();
+    assert!(store.fault.is_none());
+    std::fs::write(&path, "window-max-count: ]").unwrap();
+    assert!(store.reload().is_err());
+    assert!(store.fault.is_none() && store.config.tiling_enabled);
+    assert_eq!(store.config.window_max_count, 3);
+}

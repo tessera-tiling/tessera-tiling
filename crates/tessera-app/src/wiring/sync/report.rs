@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Read-only folder status.
+use super::*;
+impl App {
+    /// What sync is doing, for `ReadSync`.
+    pub fn sync_report(&self) -> serde_json::Value {
+        let link = self.sync.link.as_ref();
+        let waiting: Vec<&String> = self
+            .sync
+            .incomplete
+            .iter()
+            .filter(|(_, polls)| **polls >= WAITING_AFTER)
+            .map(|(machine, _)| machine)
+            .collect();
+        serde_json::json!({
+            "enabled": self.sync.active(),
+            "folder": link.and_then(|link| link.settings.folder.as_ref()),
+            "label": link.map(|link| link.settings.machine_label.as_str()),
+            "machine": link.map(|link| link.machine.as_str()),
+            "seen": link.map(|link| link.base().seen),
+            "incomplete": self.sync.incomplete,
+            "waiting": waiting,
+            "conflicts": link.map(SyncLink::conflicts).unwrap_or_default().iter().filter_map(to_json).collect::<Vec<_>>(),
+            "last_error": self.sync.last_error,
+            "last_export": self.sync.last_export,
+            "last_import": self.sync.last_import,
+        })
+    }
+}

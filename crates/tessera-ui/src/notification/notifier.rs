@@ -15,6 +15,11 @@ pub struct Notifier {
 }
 
 impl Notifier {
+    /// Deliver through the system alone. A HUD would close with the process.
+    pub fn notify_before_exit(&self, text: &str) -> Result<(), NotificationError> {
+        self.system.try_deliver("Tessera", &HudNotice::from(text))
+    }
+
     /// Creates a notifier over explicit strategies.
     ///
     /// The composition root supplies the strategies here. Tests drive dispatch

@@ -60,6 +60,7 @@ mod values {
         let mut trees = reference_trees();
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
         let mut given = Vec::new();
         for tree in &trees {

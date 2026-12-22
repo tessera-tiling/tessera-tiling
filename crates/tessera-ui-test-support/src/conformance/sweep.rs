@@ -49,6 +49,8 @@ const SWEPT_HEIGHT: u32 = 800;
 /// The session a swept page is built for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SessionState {
+    /// Paused on a malformed line.
+    BrokenConfiguration,
     /// A fresh session with no open window.
     Fresh,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
@@ -70,6 +72,7 @@ impl SessionState {
     /// Shortcuts page with its base combinations open.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
+            SectionId::Application => &[Self::Fresh, Self::BrokenConfiguration],
             SectionId::Session => &[
                 Self::Fresh,
                 Self::Populated,
@@ -231,7 +234,10 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh | SessionState::Populated | SessionState::ShortcutsBasesOpen => {}
+        SessionState::BrokenConfiguration
+        | SessionState::Fresh
+        | SessionState::Populated
+        | SessionState::ShortcutsBasesOpen => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -277,6 +283,16 @@ fn populated_session(
 /// The session of `state` on `platform` and its open windows.
 fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
+        SessionState::BrokenConfiguration => {
+            let mut model = session(platform);
+            model.tiling_enabled = false;
+            model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                title: "The configuration file has an error on line 14".into(),
+                code: Some("14  window-margin-size: 8px".into()),
+                reason: "Use a whole number.".into(),
+            });
+            (model, Vec::new())
+        }
         SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
         populated => populated_session(populated, platform),
     }
@@ -356,7 +372,15 @@ fn window_tree<P: Profile>(
     session: (PreferencesModel, Vec<OpenWindowRow>),
 ) -> Tree {
     let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut notices = tessera_ui::preferences::pages::notices::state::NoticesState::new(
+        NodeId::root(Surface::Preferences),
+        NodeId::root(Surface::Preferences).child("content"),
+        false,
+        false,
+    );
+    notices.follow_configuration(&session.0);
     let page = page_tree::<P>(section, state, session, &localizer);
+    let page = tessera_ui::preferences::pages::notices::with_band(&page, &notices);
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");

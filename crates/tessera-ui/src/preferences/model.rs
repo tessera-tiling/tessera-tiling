@@ -101,6 +101,12 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    /// The file needs a correction before settings can be changed.
+    #[serde(default)]
+    pub configuration_fault: Option<ConfigurationFault>,
+    #[serde(default)]
+    pub stopped: bool,
+
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -209,6 +215,28 @@ pub struct WorkspaceAssignmentRow {
 }
 
 impl PreferencesModel {
+    /// Status to display in place of the ordinary header text.
+    pub fn organization_warning(&self) -> Option<tessera_i18n::Message> {
+        if self.stopped {
+            Some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
+        } else {
+            self.configuration_fault
+                .as_ref()
+                .map(|_| tessera_i18n::ids::UI_CONFIG_PAUSED)
+        }
+    }
+
+    /// Why the organization switch cannot be used right now.
+    pub fn pause_reason(&self) -> Option<tessera_i18n::Message> {
+        if self.stopped {
+            Some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
+        } else {
+            self.configuration_fault
+                .as_ref()
+                .map(|_| tessera_i18n::ids::ERROR_CONFIG_PAUSED)
+        }
+    }
+
     /// A localizer for the language this model was built in.
     ///
     /// The model carries the locale tag, not the localizer, so a snapshot stays plain data;
@@ -558,6 +586,8 @@ impl PreferencesModel {
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
             tiling_enabled: config.tiling_enabled,
+            configuration_fault: None,
+            stopped: false,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
             selected_layout: config.layouts.first().copied().unwrap_or(LayoutId::DEFAULT),
@@ -586,4 +616,12 @@ impl PreferencesModel {
 /// The design values a decoded model starts from; the window sets its own.
 fn wire_drawn() -> DrawnValues {
     DrawnValues::DEFAULT
+}
+
+/// Localized configuration problem. Only Preferences receives the source excerpt.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ConfigurationFault {
+    pub title: String,
+    pub code: Option<String>,
+    pub reason: String,
 }

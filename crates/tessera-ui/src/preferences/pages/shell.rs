@@ -99,6 +99,9 @@ pub fn headed(
         first.layout.lead = Some(Spacing::Head);
     }
     page.children.insert(0, head);
+    if model.configuration_fault.is_some() {
+        super::notices::lock_while_broken(&mut page);
+    }
     page
 }
 
@@ -154,6 +157,9 @@ pub fn paused_resume_id() -> NodeId {
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    /// Header state when the organization switch cannot act.
+    pub pause_reason: Option<tessera_i18n::Message>,
+
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
     pub permission: Option<bool>,
@@ -178,6 +184,7 @@ impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
             permission: None,
+            pause_reason: None,
             search: None,
             unreadable: false,
             permission_pane: super::permission::PermissionPane::Accessibility,
@@ -307,13 +314,28 @@ pub fn shell_with(
             tiling
                 .map(|tiling| {
                     [
-                        organization_line(&header, tiling, options.unreadable),
+                        options.pause_reason.map_or_else(
+                            || organization_line(&header, tiling, options.unreadable),
+                            |reason| {
+                                node(
+                                    &header.child("organization"),
+                                    NodeKind::Info,
+                                    if reason == tessera_i18n::ids::ERROR_CONFIG_PAUSED {
+                                        tessera_i18n::ids::UI_CONFIG_PAUSED
+                                    } else {
+                                        reason
+                                    },
+                                )
+                            },
+                        ),
                         node(
                             &header.keyed("row", ControlId::Tiling.id()),
                             NodeKind::Switch,
                             tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
                         )
                         .with_state(NodeState::Checked(tiling))
+                        .with_enabled(options.pause_reason.is_none())
+                        .with_disabled_reason(options.pause_reason.map(TextRef::new))
                         .with_anchor(ControlId::Tiling.id())
                         .with_layout(LayoutSpec {
                             text_align: options.switch_align,
@@ -447,7 +469,7 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner = (tiling == Some(false)).then(|| {
+    let paused_banner = (options.pause_reason.is_none() && tiling == Some(false)).then(|| {
         let mut banner = super::notices::banner(
             &content,
             "paused",

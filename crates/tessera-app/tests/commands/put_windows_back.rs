@@ -463,3 +463,31 @@ fn a_refusal_does_not_block_other_windows() {
         OFF_PLAN_FRAME
     );
 }
+
+#[test]
+fn broken_configuration_put_windows_back_restores_the_recorded_frames_without_saving() {
+    let mut fx = recorded();
+    fx.session
+        .handle(Input::Command(Command::Relaunch))
+        .result
+        .unwrap();
+    let bad = b"window-max-count: ]";
+    std::fs::write(&fx.config, bad).unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+    assert!(back(&mut fx).contains("paused"));
+    settle(&mut fx.session);
+    assert!(
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .windows
+            .iter()
+            .all(|w| w.frame == OFF_PLAN_FRAME)
+    );
+    assert_eq!(std::fs::read(&fx.config).unwrap(), bad);
+    assert!(!fx.session.state().policy.tiling_enabled);
+}

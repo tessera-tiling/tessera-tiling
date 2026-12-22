@@ -159,6 +159,7 @@ fn the_winui_provider_repeats_no_core_value() {
     let mut trees = reference_trees();
     trees.push(control_and_rule_form_tree());
     trees.push(contributed_page_tree());
+    trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());

@@ -169,6 +169,9 @@ pub struct Heard {
 /// The notices of the window as the feedback band shows them.
 #[derive(Clone, Debug, Default)]
 pub struct Feedback {
+    pub code: String,
+    pub second: Option<NodeId>,
+    pub second_label: String,
     /// The lines of the failure band, one per line; empty while the band is out.
     pub text: String,
     /// The text of the band's button.

@@ -36,9 +36,10 @@ pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, draws_drawn_values, layout_suggestion_page_tree,
-    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
+    contributed_page_tree, control_and_rule_form_tree, draws_drawn_values,
+    layout_suggestion_page_tree, node_draws_drawn_values, peer_violations, realized_from_inventory,
+    unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{

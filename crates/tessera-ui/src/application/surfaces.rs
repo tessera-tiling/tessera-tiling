@@ -111,6 +111,8 @@ pub struct OpenRequest {
 /// A web address or existing directory requested by the UI.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OpenTarget {
+    /// Existing configuration file.
+    File(std::path::PathBuf),
     /// Existing directory, created by app before opening when needed.
     Folder(std::path::PathBuf),
     /// Address to open in default browser.

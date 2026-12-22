@@ -75,9 +75,10 @@ impl QtApp {
 
     /// Reads the pending layout suggestion the session holds into the band.
     pub fn offer_layout_suggestion(&self) {
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&self.model().layout_suggestions);
+        let model = self.model();
+        let mut notices = self.notices.borrow_mut();
+        notices.follow_configuration(&model);
+        notices.offer_layout_suggestion(&model.layout_suggestions);
     }
 
     /// What the notices of the window say now, as the controller holds them: the failure band
@@ -93,7 +94,10 @@ impl QtApp {
                 .iter()
                 .filter(|part| part.kind == NodeKind::Group)
                 .flat_map(|group| &group.children)
-                .filter(|line| line.kind == NodeKind::Note)
+                .filter(|line| {
+                    line.kind == NodeKind::Note
+                        && line.look != tessera_ui::toolkit::component::Look::Command
+                })
                 .filter_map(&said)
                 .collect()
         };
@@ -103,11 +107,29 @@ impl QtApp {
                 .iter()
                 .find(|part| part.kind == NodeKind::Button)
         });
+        let second = band.as_ref().and_then(|b| {
+            b.children
+                .iter()
+                .filter(|n| n.kind == NodeKind::Button)
+                .nth(1)
+        });
         Feedback {
             text: band
                 .as_ref()
                 .map(|band| lines(band).join("\n"))
                 .unwrap_or_default(),
+            code: band
+                .as_ref()
+                .and_then(|b| {
+                    b.children
+                        .iter()
+                        .flat_map(|n| &n.children)
+                        .find(|n| n.look == tessera_ui::toolkit::component::Look::Command)
+                })
+                .and_then(said)
+                .unwrap_or_default(),
+            second: second.map(|n| n.id.clone()),
+            second_label: second.and_then(said).unwrap_or_default(),
             action: button.and_then(said).unwrap_or_default(),
             retry: button.map(|button| button.id.clone()),
             restart_pending: notices.restart_pending(),
@@ -116,6 +138,12 @@ impl QtApp {
 
     /// The reader pressed the button of the failure band: the change is sent again, or the
     /// permissions page opens.
+    pub fn press_second(&self) {
+        if let Some(node) = self.feedback().second {
+            self.post(WindowInput::Edit(node, Edit::Press));
+        }
+    }
+
     pub fn press_retry(&self) {
         if let Some(node) = self.feedback().retry {
             self.post(WindowInput::Edit(node, Edit::Press));

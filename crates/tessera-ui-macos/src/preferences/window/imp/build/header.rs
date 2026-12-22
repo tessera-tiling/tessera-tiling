@@ -68,7 +68,12 @@ pub(super) fn organization_header(
         }
     });
     set_accessibility_label(switch.view(), &header.caption);
-    switch.view().setEnabled(header.enabled);
+    switch
+        .view()
+        .setEnabled(header.enabled && model.pause_reason().is_none());
+    if let Some(message) = model.organization_warning() {
+        set_text(&state, &localizer.text(message));
+    }
     switch.view().setControlSize(NSControlSize::Small);
     anchors.push((
         header.anchor.clone(),

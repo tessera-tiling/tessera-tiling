@@ -308,6 +308,9 @@ impl App {
     /// Whether the follower runs: sync is on and Pro allows it. Without Pro
     /// the folder, base and conflicts stay as they are.
     fn following_sync(&self) -> bool {
+        if self.store.fault.is_some() {
+            return false;
+        }
         self.sync.active()
             && self
                 .require(crate::extensions::Feature::CONFIG_SYNC)
@@ -387,6 +390,7 @@ impl App {
     /// Publishes this machine's files unless its last export or import holds the same
     /// edits. Returns whether a snapshot was written.
     fn sync_export(&mut self) -> Result<bool, SyncError> {
+        self.store.refuse_while_broken()?;
         let files = self.local_sync_files()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
@@ -500,6 +504,7 @@ impl App {
     }
 
     fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         let path = self.store.path().to_path_buf();
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let manifest = &candidate.manifest;
@@ -587,6 +592,7 @@ impl App {
     /// Syncs through `folder` from now on: checked, saved, then synced at once. The answer
     /// says what was saved; a failed first sync is the last sync error, like a failed poll.
     pub(crate) fn set_sync_folder(&mut self, folder: &Path) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         let config_dir = self.store.path().parent().map(Path::to_path_buf);
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
         let state_dir = link.state.base_dir();
@@ -621,6 +627,7 @@ impl App {
 
     /// Polls and exports now; the next poll is a full interval away.
     pub(crate) fn sync_now(&mut self) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         if !self.sync.active() {
             return Err(SyncError::Off);
         }
@@ -639,6 +646,7 @@ impl App {
         key: &str,
         take_remote: bool,
     ) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let file = link.conflict_file(key);
         let record: ConflictRecord =
@@ -692,32 +700,8 @@ impl App {
         self.reload_config()?;
         Ok(())
     }
-
-    /// What sync is doing, for `ReadSync`.
-    pub fn sync_report(&self) -> serde_json::Value {
-        let link = self.sync.link.as_ref();
-        let waiting: Vec<&String> = self
-            .sync
-            .incomplete
-            .iter()
-            .filter(|(_, polls)| **polls >= WAITING_AFTER)
-            .map(|(machine, _)| machine)
-            .collect();
-        serde_json::json!({
-            "enabled": self.sync.active(),
-            "folder": link.and_then(|link| link.settings.folder.as_ref()),
-            "label": link.map(|link| link.settings.machine_label.as_str()),
-            "machine": link.map(|link| link.machine.as_str()),
-            "seen": link.map(|link| link.base().seen),
-            "incomplete": self.sync.incomplete,
-            "waiting": waiting,
-            "conflicts": link.map(SyncLink::conflicts).unwrap_or_default().iter().filter_map(to_json).collect::<Vec<_>>(),
-            "last_error": self.sync.last_error,
-            "last_export": self.sync.last_export,
-            "last_import": self.sync.last_import,
-        })
-    }
 }
+mod report;
 
 #[cfg(test)]
 mod tests {

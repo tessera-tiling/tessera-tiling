@@ -94,6 +94,7 @@ impl App {
         let followers: Rc<RefCell<Vec<Observer>>> = Rc::default();
         let fitters: Rc<RefCell<Vec<Fitter>>> = Rc::default();
         let tiling = TilingState {
+            pause_reason: model.pause_reason(),
             enabled: model.tiling_enabled,
             // The way the tray and the shortcut run it: the command, no preference written.
             toggle: {

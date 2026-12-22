@@ -17,6 +17,7 @@ pub const TRAY_ACTIONS_MIN_COUNT: usize = 9;
 /// User actions that can be triggered from the system tray menu.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TrayAction {
+    OpenConfigFile,
     /// Toggle global tiling on or off.
     ToggleTiling,
     /// Switch active layout on the focused output.
@@ -262,6 +263,8 @@ pub struct TrayMenuModel {
     /// windows" is marked for attention, unchecked, and opens the permissions
     /// page, and "Layout" and "Reorganize windows now" are unavailable.
     pub permission_missing: bool,
+    pub configuration_broken: Option<String>,
+    pub stopped: bool,
     /// Keys of the discovered custom (JS) layouts, offered after the native
     /// ones in the layout submenu.
     pub custom_layouts: Vec<String>,
@@ -307,6 +310,12 @@ pub enum TrayLayoutPlace {
 }
 
 impl TrayMenuModel {
+    pub fn with_configuration(mut self, fault: Option<String>, stopped: bool) -> Self {
+        self.configuration_broken = fault;
+        self.stopped = stopped;
+        self
+    }
+
     /// Creates a new model.
     pub fn new(
         tiling_enabled: bool,
@@ -327,6 +336,8 @@ impl TrayMenuModel {
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
+            configuration_broken: None,
+            stopped: false,
             custom_layouts: Vec::new(),
             active_custom_layout: None,
             layout_place: None,
@@ -419,7 +430,10 @@ impl TrayMenuModel {
     /// system withholds stops it. The icon shows this, never `tiling_enabled`
     /// alone.
     pub fn organizing(&self) -> bool {
-        self.tiling_enabled && !self.permission_missing
+        self.tiling_enabled
+            && !self.permission_missing
+            && self.configuration_broken.is_none()
+            && !self.stopped
     }
 
     /// The icon the tray shows: [`Self::organizing`] decides.

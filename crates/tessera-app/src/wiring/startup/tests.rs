@@ -283,10 +283,17 @@ fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
 /// and tell nobody: the tick is what gives the running parts the new values.
 #[test]
 fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
+    check_live_settings("hud-duration-ms: 900\nnotification-style: system\n");
+}
+#[test]
+fn broken_configuration_correction_reaches_the_running_parts() {
+    check_live_settings("window-max-count: ]");
+}
+fn check_live_settings(initial: &str) {
     use std::time::Duration;
     use tessera_ui::color_scheme::SchemeChoice;
 
-    let (dir, session) = session_with_config("hud-duration-ms: 900\nnotification-style: system\n");
+    let (dir, session) = session_with_config(initial);
     let session = Rc::new(RefCell::new(session));
     let shown_for = Rc::new(std::cell::Cell::new(Duration::ZERO));
     let hud = Hud::from_surface(Box::new(tessera_app_test_support::SpyHudSurface(
@@ -465,4 +472,74 @@ fn notice_buttons_live() {
             OpenPreferences
         ]
     );
+}
+
+#[test]
+fn ten_failed_ticks_leave_a_stopped_session_until_restart() {
+    use crate::runtime::daemon::DaemonNotifier;
+    use std::sync::atomic::Ordering::SeqCst;
+    static SCRIPT: Script = Script::new();
+    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let session = Rc::new(RefCell::new(scripted_session(path.clone(), &FACTORY)));
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::default(),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    SCRIPT.events_fail.store(true, SeqCst);
+    for _ in 0..11 {
+        assert!(runtime.tick());
+    }
+    let mut session = session.borrow_mut();
+    assert!(!session.state().policy.tiling_enabled);
+    assert!(
+        session
+            .handle(Input::Tray(tessera_ui::tray::TrayAction::ToggleTiling))
+            .result
+            .is_err()
+    );
+    session
+        .handle(Input::Preferences(
+            tessera_ui::preferences::PreferencesChange::SetWindowMargins(true),
+        ))
+        .result
+        .unwrap();
+    assert!(path.exists());
+    session.handle(Input::Shutdown).result.unwrap();
+}
+
+#[test]
+fn broken_configuration_startup_notice_has_both_recovery_actions() {
+    let (_dir, session) = session_with_config("window-max-count: ]");
+    assert!(recovery_feedback(&session, true, false).is_empty());
+    let mut notices = recovery_feedback(&session, false, false);
+    assert_eq!(notices.len(), 1);
+    let notice = notices.pop().unwrap();
+    let (first, second) = notice.actions.unwrap();
+    assert_eq!(first.action, tessera_ui::tray::TrayAction::OpenPreferences);
+    assert_eq!(
+        second.unwrap().action,
+        tessera_ui::tray::TrayAction::OpenConfigFile
+    );
+}
+
+#[test]
+fn restart_after_loss_reports_the_actual_policy() {
+    for enabled in [true, false] {
+        let (_dir, session) = session_with_config(&format!("tiling-enabled: {enabled}"));
+        let feedback = recovery_feedback(&session, true, true);
+        assert_eq!(feedback.len(), 1);
+        let key = if enabled {
+            "ui-config-resumed"
+        } else {
+            "ui-config-restarted"
+        };
+        assert_eq!(feedback[0].text, session.localizer().text(key));
+    }
 }

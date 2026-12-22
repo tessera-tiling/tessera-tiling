@@ -126,8 +126,12 @@ impl App {
         });
     }
 
-    pub(super) fn restore_notice(&mut self, outcome: Option<RestoreOutcome>) {
-        self.push_feedback(HudNotice::restored(outcome, &self.localizer));
+    pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {
+        let mut notice = HudNotice::restored(outcome, &self.localizer);
+        if self.store.fault.is_some() {
+            notice = HudNotice::from(self.localizer.text("ui-config-paused"));
+        }
+        notice
     }
 
     pub(super) fn restore_initial_geometry(
