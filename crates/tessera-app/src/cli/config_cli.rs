@@ -174,6 +174,7 @@ pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tessera_config::KeyKind;
 
     #[test]
     fn doctor_and_diff_run_on_temp_config() {
@@ -190,5 +191,66 @@ mod tests {
         run_diff_at(&path, true, &mut diff_out).unwrap();
         let diff_json: serde_json::Value = serde_json::from_slice(&diff_out).unwrap();
         assert!(diff_json["differences"].is_array());
+    }
+
+    /// The keys `tessera config diff` lists for a file that holds `text` alone.
+    fn listed(text: &str) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::write(&path, text).unwrap();
+        let mut out = Vec::new();
+        run_diff_at(&path, true, &mut out).unwrap_or_else(|error| panic!("{text}: {error}"));
+        let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        let differences = report["differences"].as_array().unwrap();
+        differences
+            .iter()
+            .map(|difference| difference["key"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// YAML text of a value the setting `entry` accepts and that is not its default.
+    fn another_value(entry: &tessera_config::ConfigKey) -> String {
+        use tessera_config::ValueType;
+        match entry.value {
+            ValueType::Bool => (entry.default != Some("true")).to_string(),
+            ValueType::UnsignedInt { .. } => {
+                let default: u64 = entry.default.unwrap().parse().unwrap();
+                (default + 1).to_string()
+            }
+            ValueType::Float { .. } => "6.5".to_owned(),
+            ValueType::Enum(variants) => {
+                let other = variants.iter().find(|name| Some(**name) != entry.default);
+                format!("\"{}\"", other.unwrap())
+            }
+            ValueType::Str => "\"wide\"".to_owned(),
+            ValueType::List => "[wide]".to_owned(),
+            ValueType::Map => unreachable!("no user setting is a map"),
+        }
+    }
+
+    #[test]
+    fn config_diff_lists_every_changed_setting_and_no_other() {
+        let settings = CONFIG_KEYS.iter().filter(|entry| {
+            matches!(entry.kind, KeyKind::Setting | KeyKind::Preference) || entry.key == "layouts"
+        });
+        let wrong: Vec<_> = settings
+            .map(|entry| format!("{}: {}\n", entry.key, another_value(entry)))
+            .filter(|text| listed(text) != [text.split(':').next().unwrap()])
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn config_diff_lists_no_default_written_out() {
+        let wrong: Vec<_> = CONFIG_KEYS
+            .iter()
+            .filter_map(|entry| Some(format!("{}: {}\n", entry.key, entry.default?)))
+            .chain([
+                "window-resize-step: 5\n".to_owned(),
+                "smart-gaps: \"off\"\n".to_owned(),
+            ])
+            .filter(|text| !listed(text).is_empty())
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }
