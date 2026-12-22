@@ -56,6 +56,9 @@ pub enum ConfigKey {
     EnablesWindowCountHud,
     DebugLayoutInfo,
     RestoreLayoutsOnLaunch,
+    LayoutSuggestions,
+    CenteredMaxWidthPercent,
+    AdaptiveColumnMinWidthMm,
     ActiveLayout,
     NewWindowsToMain,
     FollowSpaceThrownWindows,
@@ -78,7 +81,6 @@ pub enum ConfigKey {
     McpAllowedTools,
     SmartGaps,
     WorkspaceAutoBackAndForth,
-    ShowSupportRequests,
     TesseraOutputLayouts,
     TesseraWorkspaceLayouts,
     WorkspaceAssignments,
@@ -126,6 +128,9 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::EnablesLayoutHud
         | K::EnablesLayoutHudOnSpaceChange
         | K::EnablesWindowCountHud
+        | K::LayoutSuggestions
+        | K::CenteredMaxWidthPercent
+        | K::AdaptiveColumnMinWidthMm
         | K::NewWindowsToMain
         | K::FollowSpaceThrownWindows
         | K::FollowMonitorThrownWindows
@@ -152,7 +157,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::McpEnabled
         | K::McpMode
         | K::McpAllowedTools
-        | K::ShowSupportRequests
         | K::TesseraOutputLayouts
         | K::TesseraWorkspaceLayouts
         | K::WorkspaceAssignments
