@@ -1904,3 +1904,4 @@ ui-welcome-menu = 菜单栏中的 Tessera 菜单
 ui-welcome-tooltip = Tessera 正在等待您的答复以排列窗口
 ui-welcome-unavailable = 登录时启动不可用。
 ui-welcome-relogin = 注销并重新登录以启用集成。然后打开 Tessera 来排列窗口。
+ui-welcome-open = 打开欢迎窗口

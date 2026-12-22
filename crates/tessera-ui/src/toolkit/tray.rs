@@ -280,7 +280,7 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
             if model.waiting_for_answer {
-                TrayAction::OpenPreferences
+                TrayAction::OpenWelcome
             } else {
                 TrayAction::OpenPermissions
             },
@@ -305,7 +305,7 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
             }),
             if model.waiting_for_answer {
-                TrayAction::OpenPreferences
+                TrayAction::OpenWelcome
             } else {
                 TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
             },

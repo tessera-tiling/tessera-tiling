@@ -2014,3 +2014,4 @@ ui-welcome-menu = Меню Tessera в строке меню
 ui-welcome-tooltip = Tessera ждёт вашего ответа, прежде чем упорядочить окна
 ui-welcome-unavailable = Автозапуск недоступен.
 ui-welcome-relogin = Выйдите из системы и войдите снова для активации. Затем откройте Tessera, чтобы упорядочить окна.
+ui-welcome-open = Открыть приветствие

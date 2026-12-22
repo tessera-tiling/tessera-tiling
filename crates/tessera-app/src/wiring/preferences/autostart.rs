@@ -11,11 +11,11 @@ pub(super) fn apply(
     let locale = session.localizer().locale();
     match change {
         PreferencesChange::WelcomeShown => {
-            session.welcome_visible = session.first_question;
+            session.welcome_visible = session.welcome().is_some();
             Ok(None)
         }
         PreferencesChange::SetWelcomeStartAtLogin(value) => {
-            if session.first_question {
+            if session.welcome().is_some() {
                 session.welcome_login = value;
             }
             Ok(None)
@@ -27,6 +27,11 @@ pub(super) fn apply(
             };
             let arrange = press == WelcomePress::Arrange;
             if arrange && !welcome.can_arrange {
+                return Ok(None);
+            }
+            if session.revisiting && !arrange {
+                session.revisiting = false;
+                session.welcome_visible = false;
                 return Ok(None);
             }
             let before = session.feedback.len();
@@ -96,6 +101,9 @@ impl App {
     }
 
     pub fn take_welcome_at_login(&mut self) -> bool {
+        if std::mem::take(&mut self.welcome_requested) {
+            return self.welcome().is_some();
+        }
         if !self.login_pending || !self.welcome().is_some_and(|w| w.can_arrange) {
             return false;
         }
@@ -104,17 +112,16 @@ impl App {
     }
 
     pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
-        self.first_question
-            .then(|| tessera_ui::preferences::Welcome {
-                start_at_login: (!matches!(
-                    self.autostart,
-                    tessera_ui::autostart::AutostartState::Unavailable { .. }
-                ))
-                .then_some(self.welcome_login),
-                can_arrange: self.missing_tiling_operations().is_empty()
-                    && !self.state.validity.resync_required(),
-                needs_permission: self.accessibility_withheld(),
-            })
+        (self.first_question || self.revisiting).then(|| tessera_ui::preferences::Welcome {
+            start_at_login: (!matches!(
+                self.autostart,
+                tessera_ui::autostart::AutostartState::Unavailable { .. }
+            ))
+            .then_some(self.welcome_login),
+            can_arrange: self.missing_tiling_operations().is_empty()
+                && !self.state.validity.resync_required(),
+            needs_permission: self.accessibility_withheld(),
+        })
     }
 
     pub(in crate::wiring) fn accept_login_choice(&mut self) {

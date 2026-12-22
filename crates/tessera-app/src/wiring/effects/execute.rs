@@ -208,6 +208,7 @@ impl App {
                 }
                 self.welcome_visible = false;
                 self.first_question = false;
+                self.revisiting = false;
                 self.store.config.tiling_enabled = enabled;
                 let saved = self.save();
                 if saved.is_ok() {

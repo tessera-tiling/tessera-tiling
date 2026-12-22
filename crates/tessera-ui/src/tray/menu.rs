@@ -25,6 +25,7 @@ pub enum TrayAction {
     SelectCustomLayout(String),
     /// Open the Preferences window where the reader left off.
     OpenPreferences,
+    OpenWelcome,
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),

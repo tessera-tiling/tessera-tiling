@@ -160,6 +160,8 @@ pub struct App {
     /// not call systemctl again; `Unavailable` when it could not be read.
     first_question: bool,
     login_pending: bool,
+    welcome_requested: bool,
+    revisiting: bool,
     welcome_visible: bool,
     welcome_login: bool,
     welcome_failures: Vec<String>,

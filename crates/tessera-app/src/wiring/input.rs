@@ -307,6 +307,14 @@ impl App {
             }
             TrayAction::ShowShortcuts => self.action(tessera_core::actions::ids::SHOW_SHORTCUTS),
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
+            TrayAction::OpenWelcome => {
+                if !self.first_question && !self.state.policy.tiling_enabled {
+                    self.revisiting = true;
+                    self.welcome_login = self.autostart_enabled();
+                }
+                self.welcome_requested = self.welcome().is_some();
+                Ok(Reply::Applied)
+            }
             TrayAction::Quit => Ok(Reply::Quit),
         }
     }

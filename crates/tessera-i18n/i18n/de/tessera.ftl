@@ -1939,3 +1939,4 @@ ui-welcome-menu = Tessera-Menü in der Menüleiste
 ui-welcome-tooltip = Tessera wartet auf Ihre Antwort, bevor es die Fenster anordnet
 ui-welcome-unavailable = Der automatische Start ist nicht verfügbar.
 ui-welcome-relogin = Melden Sie sich ab und wieder an. Öffnen Sie anschließend Tessera, um Ihre Fenster anzuordnen.
+ui-welcome-open = Willkommen öffnen

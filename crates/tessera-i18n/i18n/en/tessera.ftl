@@ -1955,3 +1955,4 @@ ui-welcome-menu = Tessera menu in the menu bar
 ui-welcome-tooltip = Tessera: waiting for your answer to arrange the windows
 ui-welcome-unavailable = Start at login is unavailable.
 ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
+ui-welcome-open = Open the welcome

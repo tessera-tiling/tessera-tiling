@@ -1945,3 +1945,4 @@ ui-welcome-menu = Menu di Tessera nella barra dei menu
 ui-welcome-tooltip = Tessera attende la tua risposta per disporre le finestre
 ui-welcome-unavailable = L’avvio automatico non è disponibile.
 ui-welcome-relogin = Esci e accedi di nuovo per attivare l’integrazione. Poi apri Tessera per disporre le finestre.
+ui-welcome-open = Apri il benvenuto

@@ -1948,3 +1948,4 @@ ui-welcome-menu = Menu Tessera dans la barre des menus
 ui-welcome-tooltip = Tessera attend votre réponse pour organiser les fenêtres
 ui-welcome-unavailable = Le démarrage automatique est indisponible.
 ui-welcome-relogin = Déconnectez-vous puis reconnectez-vous pour activer l’intégration. Ouvrez ensuite Tessera pour organiser vos fenêtres.
+ui-welcome-open = Ouvrir l’accueil

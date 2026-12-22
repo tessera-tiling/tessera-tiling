@@ -1904,3 +1904,4 @@ ui-welcome-menu = 메뉴 막대의 Tessera 메뉴
 ui-welcome-tooltip = Tessera가 창을 정리하기 전에 응답을 기다리고 있습니다
 ui-welcome-unavailable = 로그인 시 시작을 사용할 수 없습니다.
 ui-welcome-relogin = 로그아웃한 후 다시 로그인하여 활성화하세요. 그런 다음 Tessera를 열어 창을 정리하세요.
+ui-welcome-open = 시작 화면 열기

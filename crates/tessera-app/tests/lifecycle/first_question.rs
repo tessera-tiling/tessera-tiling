@@ -236,3 +236,35 @@ fn first_question_window_appearing_with_sticky_rule_is_not_moved() {
     );
     still(&fx);
 }
+
+#[test]
+fn first_question_missing_step_returns_to_welcome_without_a_second_save() {
+    let mut fx = waiting();
+    tick(
+        &mut fx,
+        Event::SessionInvalidated {
+            epoch: SessionEpoch::initial(),
+            reason: Reason::IntegrationLost,
+        },
+    );
+    let response = fx.session.handle(Input::Preferences(Change::PressWelcome(
+        tessera_ui::preferences::WelcomePress::NotNow,
+    )));
+    response.result.unwrap();
+    assert!(response.feedback.last().unwrap().actions.is_some());
+    let saved = std::fs::read(&fx.config).unwrap();
+    fx.session
+        .handle(Input::Tray(TrayAction::OpenWelcome))
+        .result
+        .unwrap();
+    assert!(fx.session.take_welcome_at_login());
+    assert!(!fx.session.welcome().unwrap().can_arrange);
+    fx.session
+        .handle(Input::Preferences(Change::PressWelcome(
+            tessera_ui::preferences::WelcomePress::Closed,
+        )))
+        .result
+        .unwrap();
+    assert!(fx.session.welcome().is_none());
+    assert_eq!(saved, std::fs::read(&fx.config).unwrap());
+}

@@ -226,6 +226,8 @@ impl App {
             welcome_login: true,
             welcome_failures: Vec::new(),
             login_pending: false,
+            welcome_requested: false,
+            revisiting: false,
             welcome_visible: false,
             autostart_provider: env.autostart_provider,
             autostart: {

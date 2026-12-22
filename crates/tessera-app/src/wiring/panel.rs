@@ -108,6 +108,24 @@ impl App {
             )
         };
         let mut notice = HudNotice::new(message, l);
+        if !arranged
+            && (!self.missing_tiling_operations().is_empty()
+                || self.state.validity.resync_required())
+        {
+            if let Some(reason) = model.debug.integration_reason() {
+                notice = notice.with_line(&l.text(reason));
+            } else if self.accessibility_withheld() {
+                notice = notice.with_line(&l.text(UI_WELCOME_MISSING));
+            }
+            return notice.with_actions(
+                NoticeAction {
+                    label: TextRef::new(UI_WELCOME_OPEN),
+                    action: TrayAction::OpenWelcome,
+                },
+                None,
+                l,
+            );
+        }
         if !arranged && !key.is_empty() {
             notice = notice.with_line(&key);
         }

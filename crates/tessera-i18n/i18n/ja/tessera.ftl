@@ -1904,3 +1904,4 @@ ui-welcome-menu = メニューバーの Tessera メニュー
 ui-welcome-tooltip = Tessera はウィンドウを整列する前に回答を待っています
 ui-welcome-unavailable = ログイン時の起動は利用できません。
 ui-welcome-relogin = ログアウトしてから再度ログインして有効にします。次に Tessera を開いてウィンドウを整列します。
+ui-welcome-open = ようこそ画面を開く
