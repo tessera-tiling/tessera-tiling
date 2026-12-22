@@ -49,6 +49,8 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         .filter(|dpi| *dpi > 0.0)
         .unwrap_or(96.0);
     let mut entries = Vec::new();
+    // The box and the own paint of each entry; a parent always stands before its children.
+    let mut faces: Vec<Face> = Vec::new();
     for (widget, parent) in descendants(root) {
         let description = widget.pango_context().font_description();
         let font_px = description.map(|description| {
@@ -99,11 +101,19 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             (None, None)
         };
         let painted = painted || fill.is_some_and(|[.., alpha]| alpha > 0);
+        let bounds = [x, y, x + box_width, y + box_height];
         let (button_fill, button_radius) = if painted {
             (fill, corner)
+        } else if widget.is_mapped() && widget.has_css_class("tessera-drawn-card") {
+            group_paint(&faces, parent, bounds)
         } else {
             (None, None)
         };
+        faces.push(Face {
+            parent,
+            bounds,
+            paint: painted.then_some((fill, corner)),
+        });
         let surface = if css_name == "window" {
             // Client-side decorations may leave a translucent shadow at the outer corner.
             [
@@ -146,7 +156,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         } else if painted && widget.is_mapped() {
             Some(button_radius.unwrap_or(0.0))
         } else {
-            None
+            button_radius
         };
         let state = widget.state_flags();
         entries.push(format!(
@@ -246,6 +256,35 @@ fn control_paint(
         }
     }
     (fill, radius)
+}
+
+/// The box of an entry and the ground and corner its own style paints.
+struct Face {
+    parent: Option<usize>,
+    /// Left, top, right and bottom edge in the window.
+    bounds: [f64; 4],
+    paint: Option<(Option<[u8; 4]>, Option<f64>)>,
+}
+
+/// The ground and the corner that show in a card that paints none: a list draws them once, around
+/// the card that holds its rows. The nearest painted box counts only when the card fills its width
+/// and reaches its top or its bottom, give or take the border of the box; any other surface behind
+/// the card is not its face.
+fn group_paint(
+    faces: &[Face],
+    mut parent: Option<usize>,
+    card: [f64; 4],
+) -> (Option<[u8; 4]>, Option<f64>) {
+    while let Some(face) = parent.map(|index| &faces[index]) {
+        if let Some(paint) = face.paint {
+            let [left, top, right, bottom] =
+                std::array::from_fn(|edge| (face.bounds[edge] - card[edge]).abs() <= 1.0);
+            let fills = left && right && (top || bottom);
+            return if fills { paint } else { (None, None) };
+        }
+        parent = face.parent;
+    }
+    (None, None)
 }
 
 /// Every widget under `root`, with the index of its parent in the returned list.
@@ -419,48 +458,82 @@ mod tests {
         assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
     }
 
+    /// Shows `child` in a window styled by `css` and returns the line of `class` in its dump.
+    fn entry_of(css: &str, child: &impl IsA<gtk4::Widget>, class: &str) -> String {
+        let provider = gtk4::CssProvider::new();
+        provider.load_from_string(css);
+        let window = gtk4::Window::new();
+        let display = gtk4::prelude::WidgetExt::display(&window);
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        window.set_child(Some(child));
+        window.present();
+        while !child.is_mapped() || child.width() == 0 {
+            gtk4::glib::MainContext::default().iteration(true);
+        }
+        let file = tempfile::NamedTempFile::new().expect("a dump file");
+        dump(window.upcast_ref(), file.path());
+        gtk4::style_context_remove_provider_for_display(&display, &provider);
+        window.destroy();
+        let written = std::fs::read_to_string(file.path()).expect("the dump is written");
+        written
+            .lines()
+            .find(|line| line.contains(&format!("\"{class}\"")))
+            .unwrap_or_else(|| panic!("no {class} in {written}"))
+            .to_owned()
+    }
+
+    fn assert_paint(entry: &str, ground: &str, corner: &str) {
+        for field in [
+            format!("\"surface_rgba\":{ground},"),
+            format!("\"border_radius_px\":{corner},"),
+        ] {
+            assert!(entry.contains(&field), "no {field} in {entry}");
+        }
+    }
+
     /// The box around a key cap paints nothing, so it reports nothing: the ground behind the key is
     /// read from the card, with the corner of the card, and not from a pixel of the key.
     #[test]
     fn only_a_widget_that_paints_a_ground_reports_it() {
         gtk4::init().expect("GTK display is available");
-        let css = gtk4::CssProvider::new();
-        css.load_from_string(".test-card { background-color: #343437; border-radius: 6px; }");
-        let window = gtk4::Window::new();
-        gtk4::style_context_add_provider_for_display(
-            &gtk4::prelude::WidgetExt::display(&window),
-            &css,
-            gtk4::STYLE_PROVIDER_PRIORITY_USER,
-        );
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        card.add_css_class("test-card");
-        let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        around_the_key.add_css_class("test-around");
-        around_the_key.append(&gtk4::Label::new(Some("Shift")));
-        card.append(&around_the_key);
-        window.set_child(Some(&card));
-        window.present();
-        while !around_the_key.is_mapped() || around_the_key.width() == 0 {
-            gtk4::glib::MainContext::default().iteration(true);
+        let css = ".test-card { background-color: #343437; border-radius: 6px; }";
+        for (class, ground, corner) in [
+            ("test-card", "[52, 52, 55, 255]", "6.00"),
+            ("test-around", "null", "null"),
+        ] {
+            let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            card.add_css_class("test-card");
+            let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            around_the_key.add_css_class("test-around");
+            around_the_key.append(&gtk4::Label::new(Some("Shift")));
+            card.append(&around_the_key);
+            assert_paint(&entry_of(css, &card, class), ground, corner);
         }
-        let path = std::env::temp_dir().join(format!("tessera-ground-{}.json", std::process::id()));
-        dump(window.upcast_ref(), &path);
-        let written = std::fs::read_to_string(&path).expect("the dump is written");
-        std::fs::remove_file(&path).expect("the dump is removed");
-        let entry = |class: &str| {
-            written
-                .lines()
-                .find(|line| line.contains(class))
-                .unwrap_or_else(|| panic!("no {class} in {written}"))
-        };
-        let card = entry("test-card");
-        assert!(
-            card.contains("\"surface_rgba\":[52, 52, 55, 255]"),
-            "{card}"
-        );
-        assert!(card.contains("\"border_radius_px\":6.00"), "{card}");
-        let around = entry("test-around");
-        assert!(around.contains("\"surface_rgba\":null"), "{around}");
+    }
+
+    /// The list draws the ground and the corner once, around the card that holds the rows. A card
+    /// on a larger surface shows no face of its own and stays unmeasured.
+    #[test]
+    fn a_bare_card_reports_the_group_drawn_around_it_and_no_other_surface() {
+        gtk4::init().expect("GTK display is available");
+        let css =
+            ".test-group { background: #343437; border: 1px solid #111; border-radius: 6px; }";
+        for (inset, ground, corner) in [(0, "[52, 52, 55, 255]", "6.00"), (20, "null", "null")] {
+            let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            card.add_css_class("tessera-drawn-card");
+            card.set_margin_start(inset);
+            card.append(&gtk4::Label::new(Some("Row")));
+            let group = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            group.add_css_class("test-group");
+            group.append(&card);
+            // One more row below the card, as the preset list has: the card is a slice of the group.
+            group.append(&gtk4::Label::new(Some("Add")));
+            assert_paint(&entry_of(css, &group, "tessera-drawn-card"), ground, corner);
+        }
     }
 
     #[test]
