@@ -289,5 +289,7 @@ mod tests {
         let keys = drag_keys();
         assert_eq!(keys.layout.gap, Some(Spacing::Keycap));
         assert_eq!(keys.children[1].layout.lead, Some(Spacing::Tight));
+        // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
+        assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
     }
 }

@@ -232,7 +232,7 @@ impl InlineFlow {
     }
 
     /// [`Self::apply_row`] unless `line` already has this layout.
-    pub fn ensure_row(line: &gtk4::Box) {
+    pub fn ensure_row(line: &gtk4::Box, _gap: i32) {
         if !line
             .layout_manager()
             .is_some_and(|manager| manager.is::<Self>())
@@ -416,6 +416,28 @@ mod tests {
         }
         let (plain, tall) = gtk4::test_synced(|| (frames(true, -1).0, frames(true, 40).0));
         assert_eq!(tall.height(), plain.height());
+    }
+
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn the_lines_of_a_wrapped_row_stand_the_declared_gap_apart() {
+        if !display_available("the_lines_of_a_wrapped_row_stand_the_declared_gap_apart") {
+            return;
+        }
+        let (one, two) = gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            InlineFlow::ensure_row(&row, 10);
+            row.add_css_class(FLOWING);
+            for _ in 0..2 {
+                let part = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                part.set_size_request(40, 20);
+                row.append(&part);
+            }
+            let height = |width| row.measure(gtk4::Orientation::Vertical, width).1;
+            (height(80), height(60))
+        });
+        assert_eq!((one, two), (20, 50));
     }
 
     #[test]

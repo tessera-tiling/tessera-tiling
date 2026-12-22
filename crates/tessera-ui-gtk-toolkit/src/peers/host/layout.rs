@@ -84,7 +84,7 @@ impl Host {
         if let Some(flow) = self.slots.flow() {
             // A group that wraps in the compact form lays its children on lines.
             if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
-                inline_flow::InlineFlow::ensure_row(flow);
+                inline_flow::InlineFlow::ensure_row(flow, 0);
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);

@@ -68,3 +68,35 @@ fn only_a_command_that_may_wrap_takes_several_lines() {
         assert!(!wraps(Look::Tag(TagTone::Muted), true));
     });
 }
+
+/// The help under the title of a row wraps where the core says, not at the end of the row.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_help_of_a_titled_row_is_as_wide_as_its_limit() {
+    use tessera_ui::toolkit::component::Look;
+    use tessera_ui::toolkit::layout::LayoutSpec;
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = application();
+        let row = NodeId::root(Surface::Preferences).child("row");
+        let help = row.child("description");
+        let tree = Tree::new(
+            TreeNode::new(row, NodeKind::ListRow)
+                .with_text(TextRef::verbatim("Title"))
+                .with_child(
+                    TreeNode::new(help.clone(), NodeKind::Note)
+                        .with_look(Look::Help)
+                        .with_text(TextRef::verbatim("Help"))
+                        .with_layout(LayoutSpec {
+                            wrap_at: Some(Measure::RowDescriptionChars),
+                            ..LayoutSpec::of(NodeKind::Note)
+                        }),
+                ),
+        )
+        .expect("the ids are unique");
+        let mut realizer = realizer(&app);
+        realize(&mut realizer, &tree, "en");
+        let widget = realizer.factory().native(&help).expect("the help");
+        assert_eq!(widget.halign(), gtk4::Align::Start);
+    });
+}

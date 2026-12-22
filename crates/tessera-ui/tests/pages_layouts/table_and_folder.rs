@@ -129,6 +129,15 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
         SizeRule::AtLeast(Measure::AgentCommandMinWidth)
     );
     assert!(command.layout.wrap);
+    // `.row.stack { gap: 10px }`: the tabs and the command stand apart as the parts of a stack.
+    let studio = tree
+        .nodes()
+        .find(|node| node.text == Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE)))
+        .expect("the row of the CLI helper");
+    assert_eq!(
+        studio.layout.gap,
+        Some(tessera_ui::toolkit::names::Spacing::Stacked)
+    );
 
     let reasons = Refusals {
         folder: Some(
