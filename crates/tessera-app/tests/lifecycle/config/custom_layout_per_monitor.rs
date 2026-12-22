@@ -16,7 +16,11 @@ fn custom_on_a() -> Fixture {
     inventory
         .windows
         .push(window(4, SCREEN_B, rect(1010, 10, 300, 300)));
-    let mut fx = fixture_with("layouts: [column, row]\n", Some(inventory));
+    // Window 4 is under the size that floats by default.
+    let mut fx = fixture_with(
+        "layouts: [column, row]\nfloat-small-windows: false\n",
+        Some(inventory),
+    );
     *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
