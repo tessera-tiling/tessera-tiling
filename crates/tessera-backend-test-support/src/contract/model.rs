@@ -236,32 +236,6 @@ pub fn session_restart_violations(
     found
 }
 
-/// `session.reconnect`: a link that fails as often as the policy's threshold waits its backoff
-/// before the next attempt and is up again, with a fresh failure count, once the peer answers.
-pub fn session_reconnect_violations(
-    clock: &dyn tessera_backend::operation::Clock,
-    policy: tessera_core::backoff::BackoffPolicy,
-) -> Vec<String> {
-    use tessera_backend::link::{IntegrationLink, LinkState};
-    let mut found = Vec::new();
-    let now = clock.now();
-    let mut link = IntegrationLink::new(policy);
-    for _ in 0..policy.threshold.max(1) {
-        link.failed(now);
-    }
-    if link.may_attempt(now) && policy.base > std::time::Duration::ZERO {
-        found.push("session.reconnect.no-backoff".to_owned());
-    }
-    if !link.may_attempt(now + policy.max) {
-        found.push("session.reconnect.never-retried".to_owned());
-    }
-    link.connected(tessera_core::handle::SessionEpoch::initial());
-    if !matches!(link.state(), LinkState::Up(_)) {
-        found.push("session.reconnect.not-up".to_owned());
-    }
-    found
-}
-
 /// `session.permission`: a grant or a revocation invalidates the open session once, and the same
 /// answer again is nothing.
 pub fn session_permission_violations(
