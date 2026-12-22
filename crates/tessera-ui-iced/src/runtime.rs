@@ -545,18 +545,17 @@ mod tests {
             ),
             (tessera_ui::PREFERENCES_ACTION.to_owned(), ""),
         ] {
+            // A pipe: reading it waits for the process that writes.
             let heard = dir.join(&action);
-            let script = format!("echo \"$@\" > {0}.new && mv {0}.new {0}", heard.display());
+            let made = std::process::Command::new("mkfifo").arg(&heard).status();
+            assert!(made.expect("mkfifo runs").success(), "{heard:?}");
+            let script = format!("echo \"$@\" > {}", heard.display());
             let runtime = IcedRuntime::new(IcedRenderer::Software, HudPlacement::Surface);
             runtime.add_preferences_actions(crate::process::PreferencesProcess::new(
                 "/bin/sh".into(),
                 ["-c", &script, "sh"].map(String::from).to_vec(),
             ));
             runtime.activate_action(&action);
-            let started = std::time::Instant::now();
-            while !heard.exists() && started.elapsed() < Duration::from_secs(10) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
             let arguments = std::fs::read_to_string(&heard).expect("the process started");
             assert_eq!(arguments.trim(), spoken, "{action}");
         }

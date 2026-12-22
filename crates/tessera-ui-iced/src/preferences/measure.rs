@@ -4,7 +4,7 @@
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::{Size, TranslationTable as _};
+use tessera_ui::toolkit::layout::{Size, TranslationTable as _, child_form};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::iced::IcedTable;
 
@@ -52,7 +52,7 @@ pub(crate) fn one_line(content: &str, width: f32, size: f32, bold: bool) -> Stri
 
 /// Whether the core keeps the text of a node with `layout` on one line.
 pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> bool {
-    layout.lines == Some(std::num::NonZeroU8::MIN)
+    child_form(layout, false).one_line
 }
 
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
