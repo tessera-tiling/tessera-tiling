@@ -273,6 +273,7 @@ fn preview(dark: bool, width: i32, height: i32) -> (Pixels, f64, f64, f64) {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
     let initial = picture_plan(&frame, &DRAWN, f64::from(width), f64::from(height), 0).unwrap();
     let clock = initial.clock.expect("a layout picture has a clock");

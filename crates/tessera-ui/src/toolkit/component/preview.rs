@@ -64,6 +64,9 @@ pub struct PreviewFrame {
     /// every picture draws by default ([`SAMPLE_WINDOWS`](crate::preview::SAMPLE_WINDOWS)). The
     /// Layouts page sets it from its stepper.
     pub windows: Option<u32>,
+    /// The main pane a picture of one layout arranges its windows with; `None` for the one a
+    /// layout has by default.
+    pub options: Option<LayoutOptions>,
 }
 
 impl PreviewFrame {
@@ -89,6 +92,7 @@ impl PreviewFrame {
             spacing: None,
             layout_spacing: None,
             windows: None,
+            options: None,
         }
     }
 }

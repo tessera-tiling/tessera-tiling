@@ -176,8 +176,7 @@ impl Session {
         let output = scope
             .and_then(|scope| scope.slot.output)
             .or_else(|| self.focused_output());
-        let slot_layout =
-            scope.map_or_else(|| self.shared_layout(), |scope| self.scope_layout(&scope));
+        let slot_layout = self.command_layout();
         let area = output.and_then(|out| self.areas.get(&(self.workspace, out)));
         let bsp_splits = area
             .and_then(|a| a.bsp.as_ref())

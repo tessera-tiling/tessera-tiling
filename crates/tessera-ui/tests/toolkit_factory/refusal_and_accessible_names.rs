@@ -268,6 +268,7 @@ fn the_preview_reaches_its_resolved_node() {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
     let preview = |aspect| shaped_tree(move |node| node.with_preview(frame(aspect)));
     assert_eq!(handed_row(&preview(0.5)).preview, Some(frame(0.5)));

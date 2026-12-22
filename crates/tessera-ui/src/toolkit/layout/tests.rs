@@ -702,6 +702,7 @@ fn a_preview_is_never_wider_than_the_width_it_is_capped_at() {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
     let root = TreeNode::new(page, NodeKind::Window)
         .with_child(TreeNode::new(picture.clone(), NodeKind::Preview).with_preview(frame));

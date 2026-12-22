@@ -22,8 +22,8 @@ use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
     self, CustomCliCommand, CycleMove, Refusals, add_id, cell_at, cell_change, cli_copy_button,
-    custom_layout_error_action, detail_id, folder_button, gallery_id, move_id, outside_cycle,
-    page_id, remove_id, sample_id, use_id,
+    custom_layout_error_action, detail_id, folder_button, gallery_id, main_pane_size_id, move_id,
+    outside_cycle, page_id, remove_id, sample_id, use_id,
 };
 use super::rows::RowsError;
 use super::state::{Escape, RowsState, Snapshot};
@@ -297,6 +297,14 @@ impl<P: Profile> LayoutsPageState<P> {
                 confirmation: tessera_i18n::ids::UI_LAYOUTS_CLI_COPIED,
             });
             return Vec::new();
+        }
+        // A preset is the size it names, set on the control of the size.
+        if input == Edit::Press
+            && node.is_under(&detail_id(&page))
+            && let Some(percent) = node.key("chip").and_then(|preset| preset.parse().ok())
+        {
+            let size = main_pane_size_id(&page);
+            return self.on_control(&size, Edit::Number(percent));
         }
         if node.key("row").is_some() {
             return self.on_control(node, input);

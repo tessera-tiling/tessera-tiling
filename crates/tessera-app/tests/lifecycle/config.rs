@@ -17,6 +17,9 @@ mod config_saved_unsynced;
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
 #[cfg(unix)]
+#[path = "config/layout_detail_controls.rs"]
+mod layout_detail_controls;
+#[cfg(unix)]
 #[path = "config/main_pane_preferences_persistence.rs"]
 mod main_pane_preferences_persistence;
 #[cfg(target_os = "linux")]
