@@ -177,11 +177,13 @@ pub fn broken_configuration_tree() -> Tree {
 }
 
 /// The texts and the buttons an interface has to draw one by one: a part it leaves out is a
-/// failure that the user cannot see or cannot end.
+/// failure that the user cannot see or cannot end. The sheet itself is not one of them: the check
+/// of WinUI paints it inside the page, where it is no dialog.
 fn drawn_in_full() -> std::collections::HashSet<String> {
     failure_parts()
         .iter()
         .flat_map(Tree::nodes)
+        .filter(|node| node.kind != NodeKind::Sheet)
         .filter(|node| node.text.is_some() || node.kind == NodeKind::Button)
         .map(|node| node.id.to_string())
         .collect()

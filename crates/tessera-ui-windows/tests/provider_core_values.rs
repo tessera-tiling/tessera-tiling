@@ -24,9 +24,11 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Children,
-    TreeScope_Descendants, UIA_HyperlinkControlTypeId, UIA_ValuePatternId,
+    TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_HyperlinkControlTypeId,
+    UIA_TextControlTypeId, UIA_ValuePatternId,
 };
 
 const APPEAR: Duration = Duration::from_secs(30);
@@ -114,6 +116,32 @@ fn selected_of(
         .position(|option| option.text.resolve(&localizer) == shown))
 }
 
+/// The text the live element shows. Its name is that text, except where the core names the node
+/// apart from what it draws: there the name must be the core's, and the text is the one inside.
+fn text_of(
+    automation: &IUIAutomation,
+    element: &IUIAutomationElement,
+    node: &TreeNode,
+) -> windows::core::Result<String> {
+    // SAFETY: plain queries over one live element.
+    unsafe {
+        let name = String::from_utf16_lossy(&element.CurrentName()?);
+        let (Some(spoken), Some(_)) = (&node.accessible_name, &node.text) else {
+            return Ok(name);
+        };
+        let localizer = Localizer::with_locale("en");
+        assert_eq!(name, spoken.resolve(&localizer), "name of {}", node.id);
+        let texts = automation.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_TextControlTypeId.0),
+        )?;
+        match element.FindFirst(TreeScope_Descendants, &texts) {
+            Ok(drawn) => Ok(String::from_utf16_lossy(&drawn.CurrentName()?)),
+            Err(_) => Ok(name),
+        }
+    }
+}
+
 /// The provided nodes of the live window; `None` means the UI Automation query did not
 /// complete.
 fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<ProvidedNode>> {
@@ -141,7 +169,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                     row_body: body_of(automation, &element)?.to_owned(),
                     key: last.split_once(':').map(|(_, key)| key.to_owned()),
                     selected: selected_of(&element, node)?,
-                    text: String::from_utf16_lossy(&element.CurrentName()?),
+                    text: text_of(automation, &element, node)?,
                 });
             }
             Ok(nodes)
