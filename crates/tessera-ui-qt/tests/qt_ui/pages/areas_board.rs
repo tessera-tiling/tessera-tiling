@@ -164,7 +164,9 @@ crate::support::qt_tests! {
         let mut session=model();
         session.debug.backend=Some(Default::default());
         session.debug.integration=Some(tessera_ui::IntegrationHandle::new(provider.clone()));
-        let window=OpenWindow::builder().model(session).windows(OpenWindows::Unsupported).open_at(PANEL_URL);
+        // The whole window: a question opens in its overlay.
+        let window=OpenWindow::builder().model(session).windows(OpenWindows::Unsupported).open();
+        window.show(tessera_ui::SectionId::Session);
         let root=window.root;
         for answer in ["cancel","confirm"] {
             assert!(root.emit("areas-integration","triggered"));
