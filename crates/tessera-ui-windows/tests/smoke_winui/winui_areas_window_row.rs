@@ -198,3 +198,81 @@ fn compact_area_cards_wrap_inside_the_window() {
         );
     }
 }
+
+/// The card of a portrait monitor stands beside the one of a landscape monitor with the mark "You
+/// are here": the mark and a name longer than its line move neither the names nor the selectors.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
+    const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+    const TEXT: i32 = 50020;
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.monitors = vec![(1, "Left".to_owned()), (2, LONG.to_owned())];
+    model.monitor_move_targets = model.monitors.clone();
+    model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+    model.focused_output = Some(1);
+    model
+        .general
+        .unavailable
+        .insert("workspaces.assignments".to_owned(), "monitors".to_owned());
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Session));
+    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+        .expect("areas window appears");
+    let [left, long] = common::uia::wait_until(Duration::from_secs(30), || {
+        common::uia::with_uia(window, |automation, root| {
+            // SAFETY: plain reads over the live UI Automation tree: `GetElement` indexes below
+            // the `Length` just read, and `with_uia` keeps COM initialized on this thread until
+            // the closure returns.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut elements = Vec::new();
+                for i in 0..all.Length()? {
+                    let element = all.GetElement(i)?;
+                    elements.push((
+                        element.CurrentControlType()?.0,
+                        String::from_utf16_lossy(&element.CurrentName()?),
+                        element.CurrentBoundingRectangle()?,
+                    ));
+                }
+                // The selector of a card, and the name nearest above it.
+                let card = |name: &str| {
+                    let selector = elements
+                        .iter()
+                        .find(|(kind, spoken, _)| *kind == COMBO_BOX && spoken.ends_with(name))?
+                        .2;
+                    elements
+                        .iter()
+                        .filter(|(kind, spoken, rect)| {
+                            *kind == TEXT && spoken == name && rect.bottom <= selector.top
+                        })
+                        .map(|(_, _, rect)| *rect)
+                        .max_by_key(|rect| rect.top)
+                        .map(|rect| (rect, selector))
+                };
+                card("Left")
+                    .zip(card(LONG))
+                    .map(|(left, long)| [left, long])
+                    .ok_or_else(windows::core::Error::empty)
+            }
+        })
+    })
+    .expect("both cards have a name and a selector");
+    assert_eq!(left.0.top, long.0.top, "the names: {left:?} {long:?}");
+    assert_eq!(left.1.top, long.1.top, "the selectors: {left:?} {long:?}");
+    assert_eq!(
+        left.0.bottom - left.0.top,
+        long.0.bottom - long.0.top,
+        "the long name stays on one line: {left:?} {long:?}"
+    );
+}

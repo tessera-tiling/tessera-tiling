@@ -39,6 +39,9 @@ mod areas_floating_tag;
 #[path = "areas/areas_live_refresh.rs"]
 mod areas_live_refresh;
 #[cfg(target_os = "macos")]
+#[path = "areas/areas_portrait_picture.rs"]
+mod areas_portrait_picture;
+#[cfg(target_os = "macos")]
 #[path = "areas/areas_resolution_refresh.rs"]
 mod areas_resolution_refresh;
 
@@ -450,6 +453,7 @@ fn main() -> std::process::ExitCode {
             ("accent_well_click", accent_well_click::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
+            ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
