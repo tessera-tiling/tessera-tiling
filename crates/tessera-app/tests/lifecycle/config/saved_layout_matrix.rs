@@ -967,6 +967,7 @@ fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_the_first_one_g
         for window in &mut desk.windows {
             window.output = Some(SCREEN_A);
         }
+        fx.shared.spanning.lock().unwrap().clear();
         plug(&mut fx, desk);
     }
     if restarted {
