@@ -5,9 +5,9 @@ use tessera_core::commands::THROWN_WINDOW_RETURN_DELAY;
 use tessera_core::commands::{Command, Direction, Effect};
 use tessera_core::commands::{CoreError, ScreenTarget, WorkspaceTarget};
 use tessera_core::geometry::Rect;
-use tessera_core::layout::LayoutId;
 use tessera_core::layout::WindowId;
-use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::layout::{LayoutError, LayoutId};
+use tessera_core::model::{LayoutChoice, OutputId, Session, WorkspaceId};
 
 use crate::model::commands_support::{assert_atomic, assert_no_write};
 use crate::model::windows::window_on;
@@ -183,21 +183,74 @@ fn a_throw_to_an_output_that_refuses_its_windows_still_places_the_source() {
     assert!(!state.tiled_window_ids(output).is_empty());
 }
 
-#[test]
-fn a_command_goes_through_where_the_minimum_size_fits_no_output() {
+/// A desk whose second output is too small for any window.
+fn state_with_an_output_that_refuses() -> (Session, OutputId) {
     let mut state = state();
-    state.update_policy(|policy| {
-        policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
-            width: 1200,
-            height: 900,
-        }
-    });
-    let ratio = state.shared_layout().options.main_pane_ratio;
-    let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
-    for output in [0, 1].map(OutputId::new) {
-        assert!(effects.contains(&Effect::Retile { output }), "{effects:?}");
+    let refuses = OutputId::new(1);
+    state.set_work_area(refuses, Rect::new(1000, 0, 1, 1).unwrap());
+    (state, refuses)
+}
+
+fn resizing_and_layout_commands() -> Vec<Command> {
+    vec![
+        Command::ExpandMain,
+        Command::SetMainPaneRatio(0.7),
+        Command::IncreaseMainPaneCount,
+        Command::SetMainPaneCount(2),
+        Command::SelectLayout(LayoutId::Column),
+        Command::ToggleLayout(LayoutId::Column),
+        Command::CycleLayout { forward: true },
+    ]
+}
+
+#[test]
+fn a_size_or_layout_command_is_refused_where_its_own_output_refuses_the_windows() {
+    let (mut state, _) = state_with_an_output_that_refuses();
+    state
+        .record_focus(Some(WindowId::new(3)))
+        .expect("focus a known window");
+    for command in resizing_and_layout_commands() {
+        assert_atomic(
+            &mut state,
+            command,
+            CoreError::Layout(LayoutError::DegenerateGeometry),
+        );
     }
-    assert!(state.shared_layout().options.main_pane_ratio > ratio);
+}
+
+#[test]
+fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_windows() {
+    for command in resizing_and_layout_commands() {
+        let (mut state, output) = state_with_an_output_that_refuses();
+        let before = state.shared_layout();
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
+        assert_ne!(state.shared_layout(), before, "{command:?}");
+    }
+}
+
+#[test]
+fn a_command_on_a_named_output_is_judged_by_that_output() {
+    let (mut state, output) = state_with_an_output_that_refuses();
+    let command = Box::new(Command::SetMainPaneRatio(0.7));
+    assert_atomic(
+        &mut state,
+        Command::OnOutput { output, command },
+        CoreError::Layout(LayoutError::DegenerateGeometry),
+    );
+}
+
+/// A custom layout makes its own frames: what the native layout needs says nothing.
+#[test]
+fn a_size_command_reaches_a_custom_layout_where_the_native_one_has_no_room() {
+    let (mut state, output) = state_with_an_output_that_refuses();
+    state
+        .record_focus(Some(WindowId::new(3)))
+        .expect("focus a known window");
+    state.set_layout_choice(Some(output), LayoutChoice::Custom("spiral".to_owned()));
+    let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
+    let forwarded = |effect: &Effect| matches!(effect, Effect::ForwardToCustomLayout { .. });
+    assert!(effects.iter().any(forwarded), "{effects:?}");
 }
 
 #[test]
