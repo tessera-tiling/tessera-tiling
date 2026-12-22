@@ -598,4 +598,66 @@ mod tests {
         std::fs::write(installed_script(home), b"old").unwrap();
         assert_eq!(install(true), InstallReport::NextLogin);
     }
+
+    /// "The files that were there before are whole."
+    #[test]
+    fn an_update_that_fails_leaves_the_files_that_were_there_whole() {
+        let data = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let dir = extension_dir(data.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let (last, before) = SHIPPED_EXTENSION_FILES.split_last().unwrap();
+        for file in before {
+            std::fs::write(dir.join(file.name), b"old").unwrap();
+        }
+        // The last file cannot be replaced.
+        std::fs::create_dir_all(dir.join(last.name).join("blocked")).unwrap();
+        assert!(install_files_with_home(data.path(), home.path()).is_err());
+        let changed: Vec<_> = before
+            .iter()
+            .filter(|file| std::fs::read(dir.join(file.name)).unwrap() != b"old")
+            .map(|file| file.name)
+            .collect();
+        assert!(changed.is_empty(), "new files among old ones: {changed:?}");
+    }
+
+    /// No extension was there, so a failed install leaves none.
+    #[test]
+    fn a_first_install_that_fails_leaves_no_extension() {
+        let data = tempfile::tempdir().unwrap();
+        // The folder of the extension cannot be made: a file has the name of its parent.
+        std::fs::create_dir_all(data.path().join("gnome-shell")).unwrap();
+        std::fs::write(data.path().join("gnome-shell/extensions"), b"").unwrap();
+        assert!(install_files_with_home(data.path(), data.path()).is_err());
+        assert!(!extension_dir(data.path()).exists());
+    }
+
+    /// Every other entry comes back as it was, also one that `gsettings` prints in double quotes.
+    #[test]
+    fn a_name_with_a_quote_survives_the_list() {
+        let printed = "[\"it's@example.org\", 'a@example.org']";
+        let list = parse_string_list(printed).unwrap();
+        let written = format_string_list(&membership(list.clone(), true));
+        let again = parse_string_list(&written).map(without_uuid);
+        assert_eq!(again, Some(list), "written: {written}");
+    }
+
+    /// `gsettings` prints a backslash as two, and a list Tessera cannot read stays an error.
+    #[test]
+    fn escapes_are_read_and_written_as_gvariant_does() {
+        assert_eq!(
+            parse_string_list(r#"['a\\b', 'it\'s "x"', 'tab\tend', '\u00e9']"#),
+            Some(
+                ["a\\b", "it's \"x\"", "tab\tend", "\u{e9}"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )
+        );
+        assert_eq!(
+            format_string_list(&["a\\b".to_owned(), "it's".to_owned()]),
+            r"['a\\b', 'it\'s']"
+        );
+        assert_eq!(parse_string_list(r"['a\qb']"), None);
+        assert_eq!(parse_string_list(r"['a\'"), None);
+    }
 }
