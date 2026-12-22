@@ -649,8 +649,9 @@ fn layouts_page_keeps_the_reference_room_with_expanded_groups() {
     }
     // The cycle head carries one reorder hint and no keys note, the detail card one Move menu,
     // custom layouts one list under a heading with a described JS Studio row, and the behavior
-    // section no heading over its groups.
-    assert_eq!(count(&page), 89, "the default scene keeps its node count");
+    // section no heading over its groups. The count of the main pane is at its minimum and a
+    // line says so.
+    assert_eq!(count(&page), 90, "the default scene keeps its node count");
 }
 
 #[test]

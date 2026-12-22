@@ -11,7 +11,9 @@ use tessera_i18n::Localizer;
 use super::component::{NodeKind, Tree, TreeNode};
 use super::diff::{Patch, diff};
 use super::drawn::DrawnValues;
-use super::factory::{Ground, Position, ResolvedNode, ToolkitFactory, described_text};
+use super::factory::{
+    Ground, Position, ResolvedNode, ToolkitFactory, described_text, unwritten_reason,
+};
 use super::id::NodeId;
 use super::layout::{
     Direction, Frame, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport, body_shown,
@@ -299,6 +301,7 @@ fn resolve(
             Rc::clone(drawn),
         );
         resolved_node.description = described_text(tree, node, localizer);
+        resolved_node.own_description |= unwritten_reason(tree, node).is_some();
         resolved_node.compact = compact;
         if let Some(parent) = parent {
             parents.insert(&node.id, parent);

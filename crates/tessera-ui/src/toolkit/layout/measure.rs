@@ -142,12 +142,12 @@ pub const fn shares_extent(layout: &LayoutSpec, compact: bool) -> bool {
 }
 
 /// Whether the child `id` of `kind` is a line the titled row `row` says under its title: its
-/// description, the collision of its shortcut, the reason its last edit was refused. They stand
+/// description, the reason one of its controls is off, the collision of its shortcut, the reason its last edit was refused. They stand
 /// under the title, one column with it, before the parts that trail. The one rule [`solve`] and
 /// a library that lays the row out natively read.
 pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
     kind == NodeKind::Note
-        && ["description", "conflict", "refusal"]
+        && ["description", "reason", "conflict", "refusal"]
             .into_iter()
             .any(|name| *id == row.child(name))
 }

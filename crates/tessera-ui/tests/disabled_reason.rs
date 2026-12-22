@@ -10,13 +10,15 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::MARGIN_STORED_ID;
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
 use tessera_ui::preferences::pages::{mouse, rules, spacing};
 use tessera_ui::preferences::{
-    BackendFacts, Margins, OpenWindows, PreferencesModel, RulesState, WorkspaceLayoutRow,
+    BackendFacts, Margins, OpenWindows, PreferencesModel, RulesState, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
 };
 use tessera_ui::toolkit::component::{NodeKind, PreviewSpacing, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
+use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory, described_text};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::peers::Peer;
 use tessera_ui::toolkit::profile::Profile;
@@ -468,6 +470,274 @@ fn the_peer_is_told_the_reason_and_then_that_there_is_none() {
         .map(|node| (node.enabled, node.disabled_reason.as_deref()))
         .collect();
     assert_eq!(shown, [(false, Some(sentence.as_str())), (true, None)]);
+}
+
+/// The text of the node `id` of `tree` in English; `None` when the node is not there.
+fn text_of(tree: &Tree, id: &NodeId) -> Option<String> {
+    Some(tree.get(id)?.text.as_ref()?.resolve(&english()))
+}
+
+/// The one node of `tree` whose id ends with `tail`.
+fn ending<'a>(tree: &'a Tree, tail: &str) -> &'a TreeNode {
+    tree.nodes()
+        .find(|node| node.id.to_string().ends_with(tail))
+        .unwrap_or_else(|| panic!("the page has {tail}"))
+}
+
+/// What a reader hears after the name of `node`.
+fn heard(tree: &Tree, node: &TreeNode) -> String {
+    described_text(tree, node, &english()).unwrap_or_default()
+}
+
+/// The controls of `tree` that are off with a reason say it once, and no other node says it.
+fn assert_each_reason_is_heard_once(tree: &Tree) -> usize {
+    let mut said = 0;
+    for node in tree.nodes().filter(|node| node.kind != NodeKind::Group) {
+        let Some(reason) = node.disabled_reason.as_ref().filter(|_| !node.enabled) else {
+            continue;
+        };
+        let reason = reason.resolve(&english());
+        let heard = heard(tree, node);
+        assert_eq!(heard.matches(&reason).count(), 1, "{}: {heard}", node.id);
+        said += 1;
+    }
+    said
+}
+
+fn spacing_tree(model: &PreferencesModel) -> Tree {
+    let page = page_of(model, SectionId::Spacing);
+    Tree::new(
+        spacing::page::<Plain>(
+            &content(),
+            &page,
+            false,
+            PreviewSpacing::default(),
+            &DrawnValues::DEFAULT,
+        )
+        .expect("the page builds"),
+    )
+    .expect("the page is a tree")
+}
+
+fn rules_tree(model: &PreferencesModel) -> Tree {
+    let state = RulesState::new(
+        model.clone(),
+        Rc::new(english()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+    );
+    Tree::new(rules::page(&content(), &state, model, None, None)).expect("the page is a tree")
+}
+
+fn layouts_tree(edit: impl Fn(&mut PreferencesModel)) -> Tree {
+    let mut ui = UiModel::for_locale("en");
+    edit(&mut ui.preferences);
+    LayoutsPageState::<Plain>::new(
+        content(),
+        Rc::new(english()),
+        Box::new(move || PreferencesDraft::from_model(ui.clone())),
+    )
+    .expect("the page builds")
+    .tree()
+    .clone()
+}
+
+const UNEVEN: Margins = Margins {
+    top: 1,
+    right: 2,
+    bottom: 3,
+    left: 4,
+};
+
+#[rstest::rstest]
+#[case::smart_margins(
+    "/row:spacing.smart-margins",
+    "ui-disabled-smart-window-margins",
+    "ui-tooltip-smart-window-margins"
+)]
+#[case::uneven_edges(
+    "/row:tiling.padding",
+    "ui-disabled-padding-uneven",
+    "ui-tooltip-padding"
+)]
+fn the_line_of_a_row_that_is_off_is_its_reason_and_the_help_comes_back(
+    #[case] row: &str,
+    #[case] reason: &str,
+    #[case] help: &str,
+) {
+    let mut model = PreferencesModel::new(&english());
+    model.general.window_margins = true;
+    let line = |model: &PreferencesModel| {
+        let tree = spacing_tree(model);
+        let note = ending(&tree, &format!("{row}/description"));
+        text_of(&tree, &note.id)
+    };
+    assert_eq!(line(&model), Some(english().text(help)));
+
+    model.general.window_margins = false;
+    model.general.screen_padding = UNEVEN;
+    assert_eq!(line(&model), Some(english().text(reason)));
+    assert!(assert_each_reason_is_heard_once(&spacing_tree(&model)) >= 2);
+}
+
+#[test]
+fn the_reason_comes_after_the_unit() {
+    let mut model = PreferencesModel::new(&english());
+    model.general.screen_padding = UNEVEN;
+    let tree = spacing_tree(&model);
+    let entry = ending(&tree, "/row:tiling.padding/control");
+    let unit = text_of(&tree, &ending(&tree, "/row:tiling.padding/unit").id)
+        .expect("the entry shows its unit");
+    assert_eq!(
+        heard(&tree, entry),
+        format!("{unit} {}", english().text("ui-disabled-padding-uneven"))
+    );
+}
+
+#[test]
+fn the_small_windows_row_keeps_its_help_and_adds_the_reason_of_its_limit() {
+    let mut model = PreferencesModel::new(&english());
+    let row = rules::page_id(&content())
+        .child("others")
+        .child("card")
+        .child("small-windows");
+    let help = english().text("ui-tooltip-float-small-windows");
+    let reason = english().text("ui-disabled-small-window-threshold");
+    let (_, limit) = rules::small_windows_controls(&content());
+
+    model.floating.float_small_windows = false;
+    let off = rules_tree(&model);
+    assert_eq!(text_of(&off, &row.child("description")), Some(help.clone()));
+    assert_eq!(text_of(&off, &row.child("reason")), Some(reason.clone()));
+    assert_eq!(heard(&off, off.get(&limit).expect("the limit")), reason);
+
+    model.floating.float_small_windows = true;
+    let on = rules_tree(&model);
+    assert_eq!(text_of(&on, &row.child("description")), Some(help));
+    assert_eq!(text_of(&on, &row.child("reason")), None);
+    assert_eq!(heard(&on, on.get(&limit).expect("the limit")), "");
+}
+
+/// A page that shows a problem once for many rows adds no line to them: only the reader hears
+/// the reason with each one.
+#[test]
+fn a_locked_custom_layout_says_why_to_the_reader_and_gets_no_line() {
+    let rows = |gate: tessera_ui::extension::FeatureGate| {
+        let tree = layouts_tree(|model| {
+            model.custom_layouts = gate;
+            model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
+                id: "mine".to_owned(),
+                name: "Mine".to_owned(),
+                error: None,
+            }];
+        });
+        let row = ending(&tree, "/script:mine").clone();
+        let heard = heard(&tree, &row);
+        (row.children.len(), heard)
+    };
+    let (open, silent) = rows(tessera_ui::extension::FeatureGate::Available);
+    let (locked, reason) = rows(tessera_ui::extension::FeatureGate::Locked);
+    assert_eq!(open, locked);
+    assert_eq!(silent, "");
+    assert_eq!(reason, english().text("ui-feature-gate-requires-pro"));
+}
+
+#[rstest::rstest]
+#[case::at_the_minimum(1, Some("The minimum is 1."))]
+#[case::between(2, None)]
+#[case::at_the_maximum(32, Some("The maximum is 32."))]
+fn a_stepped_number_says_its_limit_when_it_is_there(
+    #[case] count: u32,
+    #[case] line: Option<&str>,
+) {
+    let tree = layouts_tree(|model| {
+        model.selected_layout = LayoutId::Tall;
+        model.main_pane_count = count;
+    });
+    let number = ending(&tree, "/row:session.main-pane-count");
+    let shown = tree
+        .nodes()
+        .find(|node| node.id.to_string().ends_with("/main-pane-count-limit"))
+        .and_then(|note| text_of(&tree, &note.id));
+    assert_eq!(shown.as_deref(), line);
+    assert_eq!(heard(&tree, number), line.unwrap_or_default());
+}
+
+#[rstest::rstest]
+#[case::one_rule(1, &[(true, true)])]
+#[case::two_rules(2, &[(true, false), (false, true)])]
+#[case::three_rules(3, &[(true, false), (false, false), (false, true)])]
+fn the_first_and_the_last_rule_say_why_they_do_not_move(
+    #[case] count: u32,
+    #[case] ends: &[(bool, bool)],
+) {
+    let mut model = PreferencesModel::new(&english());
+    model.workspace_assignment_rows = (0..count)
+        .map(|index| WorkspaceAssignmentRow {
+            enabled: true,
+            id: format!("app{index}"),
+            window_titles: Vec::new(),
+            workspace: 0,
+        })
+        .collect();
+    let tree = rules_tree(&model);
+    let rows = &ending(&tree, "/areas/list").children;
+    let said: Vec<(bool, bool)> = rows
+        .iter()
+        .map(|row| {
+            let says = |key, line, message: &str| {
+                let button = tree
+                    .get(&rules::control_id(&row.id, key))
+                    .expect("the row moves");
+                let line = row.id.child("copy").child("words").child(line);
+                let text = english().text(message);
+                let heard = heard(&tree, button);
+                assert_eq!(heard, if button.enabled { "" } else { text.as_str() });
+                let shown = text_of(&tree, &line);
+                assert_eq!(shown, (!button.enabled).then_some(text));
+                shown.is_some()
+            };
+            (
+                says("move-earlier", "first", "ui-rules-already-first"),
+                says("move-later", "last", "ui-rules-already-last"),
+            )
+        })
+        .collect();
+    assert_eq!(said, ends);
+    assert_each_reason_is_heard_once(&tree);
+}
+
+/// The peer hears the reason with its own description, once, and nothing once the control is on.
+#[test]
+fn the_peer_hears_the_reason_only_while_the_control_is_off() {
+    let factory = Factory::new();
+    let updates = Rc::clone(&factory.updates);
+    let mut realizer = Realizer::new(factory);
+    let reason = || {
+        Some(TextRef::new(
+            tessera_i18n::ids::UI_DISABLED_SMART_WINDOW_MARGINS,
+        ))
+    };
+    for (enabled, reason) in [(true, None), (false, reason()), (true, reason())] {
+        realizer
+            .realize(
+                &switch_tree(enabled, reason),
+                &DrawnValues::DEFAULT,
+                &english(),
+                Placement::Containers,
+            )
+            .expect("a tree realizes with container placement");
+    }
+    let sentence = english().text("ui-disabled-smart-window-margins");
+    let heard: Vec<(Option<String>, bool)> = updates
+        .borrow()
+        .iter()
+        .map(|node| (node.description.clone(), node.own_description))
+        .collect();
+    assert_eq!(
+        heard,
+        [(None, false), (Some(sentence), true), (None, false)]
+    );
 }
 
 #[test]

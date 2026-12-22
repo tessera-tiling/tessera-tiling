@@ -425,9 +425,30 @@ pub(super) fn automation_id_of(node: &TreeNode) -> Option<String> {
 
 /// The node's own description followed by the text of the notes `node` is described by,
 /// joined: a note is found by its id in `tree` wherever it stands, so a help line after its
-/// control is read as well as one before it. `None` when `node` has neither.
+/// control is read as well as one before it, then [`unwritten_reason`]. `None` when `node` has
+/// none of them.
 pub fn described_text(tree: &Tree, node: &TreeNode, localizer: &Localizer) -> Option<String> {
-    joined(node.description.iter().chain(notes(tree, node)), localizer)
+    joined(
+        node.description
+            .iter()
+            .chain(notes(tree, node))
+            .chain(unwritten_reason(tree, node)),
+        localizer,
+    )
+}
+
+/// The reason `node` is off that none of its own texts says, so a reader hears it once, also
+/// where the page draws no line for it. A group says nothing: each control in it does.
+pub(crate) fn unwritten_reason<'a>(
+    tree: &'a Tree,
+    node: &'a TreeNode,
+) -> Option<&'a crate::toolkit::component::TextRef> {
+    let reason = node.disabled_reason.as_ref()?;
+    let written = node.description.iter().chain(notes(tree, node));
+    (!node.enabled
+        && node.kind != NodeKind::Group
+        && !written.into_iter().any(|text| text == reason))
+    .then_some(reason)
 }
 
 /// The text of the notes `node` is described by, joined, without the node's own description:
