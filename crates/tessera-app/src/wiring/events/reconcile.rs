@@ -188,9 +188,13 @@ impl App {
                     }
                     match self.execute_event_action(&action.as_str()) {
                         Ok(()) => {}
-                        // A Pro shortcut without Pro says why the key did nothing.
+                        // Without Pro, or with a broken file, say why the key did nothing.
                         Err(EffectFailure::Transient(error))
-                            if error.message_id() == tessera_i18n::ids::ERROR_PRO_REQUIRED =>
+                            if [
+                                tessera_i18n::ids::ERROR_PRO_REQUIRED,
+                                tessera_i18n::ids::ERROR_CONFIG_PAUSED,
+                            ]
+                            .contains(&error.message_id()) =>
                         {
                             self.push_feedback(error.render(&self.localizer));
                         }

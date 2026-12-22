@@ -22,12 +22,13 @@ fn submit(app: &mut App, request: Request) -> Response {
 }
 
 fn refused(app: &mut App, input: Input, expected: &str) {
+    // The Preferences window shows the answer itself; every other route needs the notice.
+    let notices = usize::from(!matches!(input, Input::Preferences(_)));
     let answer = app.handle(input);
     let error = answer.result.unwrap_err();
     assert_eq!(error.message_id().as_str(), expected);
-    for notice in answer.feedback {
-        assert_eq!(notice.text, error.render(app.localizer()));
-    }
+    let told: Vec<_> = answer.feedback.into_iter().map(|n| n.text).collect();
+    assert_eq!(told, vec![error.render(app.localizer()); notices]);
 }
 
 fn routes(app: &mut App, expected: &str, unchanged: impl Fn()) {
@@ -135,6 +136,35 @@ fn broken_configuration_refuses_every_command_route_without_writing() {
     app.handle(Input::Shutdown).result.unwrap();
     unchanged();
     assert_eq!(SCRIPT.frames.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+/// A key press arrives as an event of the backend, not as an input of its own.
+#[test]
+fn broken_configuration_answers_a_pressed_shortcut_with_one_notice() {
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, Shared};
+    use tessera_core::actions::ShortcutAction;
+    let shared = Arc::new(Shared::default());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let bytes = b"window-max-count: ]\n";
+    std::fs::write(&path, bytes).unwrap();
+    let mut app = scripted_session(path.clone(), factory);
+    app.handle(Input::Start).result.unwrap();
+    let mut press = |action| {
+        let event = tessera_backend::BackendEvent::ShortcutTriggered(action);
+        shared.buffered.lock().unwrap().push(event);
+        let answer = app.handle(Input::Tick);
+        answer.result.unwrap();
+        let told: Vec<_> = answer.feedback.into_iter().map(|n| n.text).collect();
+        told
+    };
+    let refusal = "Fix the file to change settings".to_owned();
+    assert_eq!(press(ShortcutAction::ToggleTiling), [refusal.as_str()]);
+    // It writes no setting, so its own notice is the only one.
+    assert!(!press(ShortcutAction::RestoreWindowPositions).contains(&refusal));
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }
 
 #[test]
