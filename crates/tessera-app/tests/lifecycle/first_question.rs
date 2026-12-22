@@ -13,15 +13,14 @@ fn waiting() -> Fixture {
 
 fn restart(fx: &mut Fixture) {
     let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+    let mut env = StartupEnv::hermetic();
+    env.detect_first_start(&fx.config, None);
     fx.session = App::load_with_registry_and_env(
         fx.config.clone(),
         "en",
         &BackendRegistry::new().register(factory),
         Box::new(SystemClock),
-        StartupEnv {
-            first_question: true,
-            ..StartupEnv::hermetic()
-        },
+        env,
     )
     .unwrap()
     .0;
@@ -29,7 +28,13 @@ fn restart(fx: &mut Fixture) {
 
 fn still(fx: &Fixture) {
     let log = fx.shared.take();
-    assert!(!log.iter().any(|e| e.starts_with("geometry:")), "{log:?}");
+    assert!(
+        !log.iter()
+            .any(|e| ["geometry:", "minimize:", "move_workspace:", "sticky:"]
+                .iter()
+                .any(|prefix| e.starts_with(prefix))),
+        "{log:?}"
+    );
     assert!(!fx.session.state().policy.tiling_enabled);
     assert!(fx.config.with_file_name("welcome-pending").exists());
 }
@@ -44,6 +49,7 @@ fn first_question_start_reload_and_tick_preserve_config() {
         Input::Action("cycle-layout".into()),
     ] {
         fx.session.handle(input).result.unwrap();
+        assert!(fx.session.welcome().is_some());
         assert!(fx.session.config().tiling_enabled);
         still(&fx);
     }
@@ -111,7 +117,14 @@ use tessera_ui::tray::TrayAction;
 
 fn tick(fx: &mut Fixture, event: Event) {
     fx.shared.events.lock().unwrap().push(event);
-    fx.session.handle(Input::Tick).result.unwrap();
+    let handled = fx.session.handle(Input::Tick);
+    handled.result.unwrap();
+    assert!(
+        !handled
+            .feedback
+            .iter()
+            .any(|notice| notice.text.to_lowercase().contains("resumed"))
+    );
 }
 
 #[test]
@@ -343,4 +356,70 @@ fn first_question_enable_applies_window_limit_only_after_the_answer() {
     assert!(sent.iter().any(|s| s.starts_with("geometry:")), "{sent:?}");
     assert!(fx.session.welcome().is_none());
     assert!(!fx.config.with_file_name("welcome-pending").exists());
+}
+
+#[test]
+fn first_question_enable_floats_overflow_and_arranges_the_rest() {
+    let mut fx = waiting();
+    use tessera_backend::facets::{MinimumClientSize, WindowMetadata};
+    for win in &snapshot().windows[..2] {
+        fx.shared.metadata.lock().unwrap().insert(
+            win.window,
+            WindowMetadata {
+                minimum_size: Some(MinimumClientSize {
+                    width: 700,
+                    height: 100,
+                }),
+                ..Default::default()
+            },
+        );
+    }
+    std::fs::write(&fx.config, "layouts: [tall]\noverflow-policy: float\n").unwrap();
+    restart(&mut fx);
+    fx.session.handle(Input::Start).result.unwrap();
+    still(&fx);
+    fx.session
+        .handle(Input::Action("enable-tiling".into()))
+        .result
+        .unwrap();
+    let log = fx.shared.take();
+    assert!(fx.session.welcome().is_none());
+    assert!(!fx.config.with_file_name("welcome-pending").exists());
+    assert!(fx.session.overflow_retiles() > 0, "{log:?}");
+    assert_eq!(
+        log.iter()
+            .filter(|entry| entry.starts_with("geometry:"))
+            .count(),
+        2,
+        "{log:?}"
+    );
+}
+
+#[test]
+fn first_question_existing_settings_do_not_create_markers_even_on_failure() {
+    for contents in [b"[".as_slice(), &[0xff], b"tiling-enabled: false"] {
+        let fx = fixture_off_plan("");
+        std::fs::write(&fx.config, contents).unwrap();
+        let mut env = StartupEnv::hermetic();
+        env.detect_first_start(&fx.config, None);
+        assert!(!env.first_question);
+        assert!(!fx.config.with_file_name("welcome-pending").exists());
+        let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        let loaded = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            env,
+        );
+        if contents.starts_with(b"tiling") {
+            let (mut session, _) = loaded.unwrap();
+            session.wait_for_welcome_at_login();
+            assert!(!session.take_welcome_at_login());
+            assert!(session.welcome().is_none());
+        } else {
+            assert!(loaded.is_err());
+        }
+        assert_eq!(std::fs::read(&fx.config).unwrap(), contents);
+    }
 }

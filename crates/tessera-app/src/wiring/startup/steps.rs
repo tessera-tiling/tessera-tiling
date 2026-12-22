@@ -76,7 +76,7 @@ pub(super) fn load_session(
     extensions: crate::Extensions,
 ) -> Result<LoadedSession, AppError> {
     let mut env = startup_env(ui, extensions)?;
-    env.first_question = super::first_start::ask(
+    env.detect_first_start(
         startup_config.store.path(),
         startup_config.store.tiling_override(),
     );

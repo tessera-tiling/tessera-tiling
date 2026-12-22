@@ -3,7 +3,14 @@ use std::path::Path;
 
 const PENDING: &str = "welcome-pending";
 
-pub(crate) fn ask(file: &Path, flag: Option<bool>) -> bool {
+impl super::super::StartupEnv {
+    /// Apply the first-start rule after the configuration loader accepts this path.
+    pub fn detect_first_start(&mut self, file: &Path, flag: Option<bool>) {
+        self.first_question = ask(file, flag);
+    }
+}
+
+fn ask(file: &Path, flag: Option<bool>) -> bool {
     decide(file, flag, |path| {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
