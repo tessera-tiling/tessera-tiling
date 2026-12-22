@@ -51,13 +51,14 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
 }
 
 /// The output whose room decides whether a size or layout command is refused: `on`, else the
-/// one that commands act on. A custom layout makes its own frames, so it is never refused.
+/// one that commands act on. A custom layout in force makes its own frames, so it is never refused.
 fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
     let own = on.or_else(|| state.command_output())?;
-    let custom = matches!(
-        state.layout_choice(Some(own)),
-        Some(LayoutChoice::Custom(_))
-    );
+    let custom = state.policy.custom_layouts
+        && matches!(
+            state.layout_choice(Some(own)),
+            Some(LayoutChoice::Custom(_))
+        );
     (state.policy.tiling_enabled && !custom).then_some(own)
 }
 

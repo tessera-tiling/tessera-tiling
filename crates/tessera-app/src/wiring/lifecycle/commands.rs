@@ -386,8 +386,7 @@ impl App {
     }
 
     /// The startup steps of [`App::project`]: the backend is observed first,
-    /// because the selection needs the outputs and the workspace count, and a
-    /// layout that does not fit yet waits for the work area to grow.
+    /// because the selection needs the outputs and the workspace count.
     fn project_start(&mut self) -> Result<(), AppError> {
         // The policy must precede the selection: its `SelectLayout(first)`
         // writes the per-layout options memory, which `LayoutMemory` selects.
@@ -400,13 +399,6 @@ impl App {
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
-        let refuses = |output| !tessera_core::overflow::floors_fit(&self.state, output);
-        if self.state.tiled_outputs().into_iter().any(refuses) {
-            let message = self.localizer.text("error-layout-floors-exceed-area");
-            tracing::warn!("{message}");
-            self.push_feedback(message);
-            return self.flush_effects();
-        }
         // The windows follow the layouts stored for the areas, not the selection before them.
         self.retile_under_window_limit(RelayoutCause::Start)
     }
