@@ -50,7 +50,8 @@ pub struct Place {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Order {
     monitor: usize,
-    workspace: WorkspaceId,
+    /// `None`: the monitor shows the same windows on every workspace.
+    workspace: Option<WorkspaceId>,
     rank: Vec<WindowId>,
     weights: BTreeMap<LayoutId, Vec<u16>>,
     bsp: Option<BspTree>,
@@ -111,8 +112,9 @@ impl Session {
             else {
                 continue;
             };
+            let everywhere = self.outputs_on_every_workspace.contains(&w.output());
             let workspace = match self.effective_membership(w) {
-                WindowMembership::One(ws) => Some(ws),
+                WindowMembership::One(ws) if !everywhere => Some(ws),
                 _ => None,
             };
             record.windows.insert(
@@ -126,7 +128,9 @@ impl Session {
                 },
             );
         }
+        let shared = |out| self.outputs_on_every_workspace.contains(&out);
         let mut areas: BTreeSet<_> = self.areas.keys().copied().collect();
+        areas.retain(|&(_, out)| !shared(out));
         areas.extend(monitors.outputs.iter().map(|&o| (self.workspace, o)));
         for (workspace, out) in areas {
             let Some(monitor) = monitors.outputs.iter().position(|&o| o == out) else {
@@ -137,10 +141,10 @@ impl Session {
             if rank.is_empty() {
                 continue;
             }
-            let area = self.areas.get(&(workspace, out));
+            let area = self.areas.get(&self.area_key(workspace, out));
             record.orders.push(Order {
                 monitor,
-                workspace,
+                workspace: (!shared(out)).then_some(workspace),
                 rank,
                 weights: area.map(|a| a.weights.clone()).unwrap_or_default(),
                 bsp: area.and_then(|a| a.bsp.clone()),
@@ -258,7 +262,9 @@ impl ReturnPlan {
             }
         }
         for (output, a) in &self.orders {
-            let members = s.area_members(a.workspace, *output);
+            let shared = s.outputs_on_every_workspace.contains(output);
+            let workspace = a.workspace.filter(|_| !shared).unwrap_or(s.workspace);
+            let members = s.area_members(workspace, *output);
             let mut rank: Vec<_> = members
                 .iter()
                 .copied()
@@ -276,7 +282,8 @@ impl ReturnPlan {
             }
             // A recorded window without a place in the layout now is not part of the comparison.
             let same_group = a.rank.iter().filter(|id| rank.contains(id)).eq(&rank);
-            let target = s.areas.entry((a.workspace, *output)).or_default();
+            let key = s.area_key(workspace, *output);
+            let target = s.areas.entry(key).or_default();
             if same_group {
                 target.weights.clone_from(&a.weights);
                 target.bsp = a.tree_of(|id| rank.contains(&id));
@@ -352,9 +359,11 @@ impl ArrangementStore {
                 p.workspace = p.workspace.and_then(|ws| renumbered(moved, ws));
             }
             a.orders.retain_mut(|order| {
-                let new = renumbered(moved, order.workspace);
-                order.workspace = new.unwrap_or(order.workspace);
-                new.is_some()
+                let Some(old) = order.workspace else {
+                    return true;
+                };
+                order.workspace = renumbered(moved, old);
+                order.workspace.is_some()
             });
         }
     }

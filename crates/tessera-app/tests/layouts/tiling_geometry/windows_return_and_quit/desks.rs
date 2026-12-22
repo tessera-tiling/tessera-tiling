@@ -98,3 +98,82 @@ fn the_desk_returns_after_another_desk() {
 fn the_desk_returns_when_the_laptop_slept_between_two_desks() {
     back_at_the_office(true);
 }
+
+/// Monitor B shows the same windows on every workspace, as GNOME does by default. Its three windows
+/// have a split of their own when the laptop leaves workspace 1; it docks on workspace `dock_on`.
+/// `removed`: the first workspace went while undocked.
+fn dock_a_monitor_on_every_workspace(dock_on: u32, removed: bool) {
+    let mut first = snapshot();
+    first.windows.pop();
+    for id in [3, 5, 6] {
+        first
+            .windows
+            .push(window(id, SCREEN_B, rect(1000, 0, 600, 700)));
+    }
+    first.active_window = Some(WindowId::new(3));
+    first.workspaces = (0..3).map(WorkspaceId::new).collect();
+    first.workspace_keys = ["a", "b", "c"].map(String::from).to_vec();
+    first.workspace = WorkspaceId::new(1);
+    for w in &mut first.windows {
+        w.membership = WorkspaceId::new(1).into();
+    }
+    // Workspace 0 would show the layout from before the first inventory.
+    let (mut f, clock) = live(
+        "layouts: [bsp]\ntessera-workspace-layouts: { \"0\": bsp }\n",
+        first,
+    );
+    f.shared.spanning.lock().unwrap().insert(SCREEN_B);
+    change(&mut f, |_| {});
+    run(&mut f, &clock, 6);
+    f.handle(Input::Command(Command::FlipBspSplit)).unwrap();
+    run(&mut f, &clock, 6);
+    let tiles = |f: &Fixture| {
+        let state = f.session.state();
+        let mut all = state
+            .placements_for_output(output_id(&f.session, "B"))
+            .unwrap();
+        all.sort_by_key(|p| p.window.raw());
+        all
+    };
+    let before = tiles(&f);
+    assert_eq!(before.len(), 3);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    // The system puts the windows of a monitor that goes on the active workspace.
+    change(&mut f, |s| {
+        if removed {
+            s.workspaces.pop();
+            s.workspace_keys.remove(0);
+        }
+        s.workspace = WorkspaceId::new(dock_on);
+        for w in &mut s.windows {
+            let of_b = w.window.raw() >= 3;
+            let workspace = if of_b { dock_on } else { u32::from(!removed) };
+            w.membership = WorkspaceId::new(workspace).into();
+        }
+    });
+    run(&mut f, &clock, 6);
+    f.shared.take();
+    change(&mut f, plug);
+    run(&mut f, &clock, 6);
+    let mut orders = f.shared.take();
+    orders.retain(|order| order.starts_with("workspace"));
+    assert_eq!(orders, Vec::<String>::new());
+    assert_eq!(tiles(&f), before);
+}
+
+#[test]
+fn splits_return_to_a_monitor_on_every_workspace() {
+    dock_a_monitor_on_every_workspace(1, false);
+}
+
+#[test]
+fn splits_return_to_a_monitor_on_every_workspace_when_another_one_is_active() {
+    dock_a_monitor_on_every_workspace(0, false);
+    dock_a_monitor_on_every_workspace(2, false);
+}
+
+#[test]
+fn splits_return_to_a_monitor_on_every_workspace_when_the_first_one_was_removed() {
+    dock_a_monitor_on_every_workspace(0, true);
+}
