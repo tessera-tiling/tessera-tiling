@@ -25,6 +25,7 @@ impl Drop for Switch {
         let _ = self.0.wait();
     }
 }
+#[track_caller]
 fn until(mut condition: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !condition() {
@@ -71,6 +72,12 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
     };
     let second = desktop != "GNOME" || side == 0;
     if second {
+        let desktops = x.values(root, b"_NET_NUMBER_OF_DESKTOPS", AtomEnum::CARDINAL);
+        if desktops.first() < Some(&2) {
+            drop(switch);
+            test_env::unrun("windows_return", "desktop", "need two workspaces");
+            return;
+        }
         let event =
             ClientMessageEvent::new(32, ids[1], x.atom(b"_NET_WM_DESKTOP"), [1, 1, 0, 0, 0]);
         x.conn
