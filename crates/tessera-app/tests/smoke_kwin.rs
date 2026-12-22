@@ -65,3 +65,19 @@ fn windows_return() {
         kwin_drag_retile_live::reload_kwin_script,
     );
 }
+
+/// Tessera was updated and the script of the user was not: windows are tiled and they return.
+#[test]
+#[ignore = "requires a private two-monitor desktop"]
+fn windows_return_with_the_script_of_an_earlier_release() {
+    let name = "windows_return_with_the_script_of_an_earlier_release";
+    if !common::test_env::require_profile(name, &["kwin-wayland"]) {
+        return;
+    }
+    let released = include_bytes!("../../tessera-backend-kwin/tests/released/main-protocol-7.js");
+    let display = kwin_drag_retile_live::xwayland_display();
+    windows_return::exercise(&display, "KDE", 1, || {
+        kwin_drag_retile_live::load_kwin_script(Some(released));
+    });
+    kwin_drag_retile_live::reload_kwin_script();
+}
