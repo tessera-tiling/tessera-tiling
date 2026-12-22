@@ -26,10 +26,12 @@ use crate::client::KWinOutputGeometry;
 #[cfg(test)]
 use crate::origin::UnverifiableOrigin;
 use crate::origin::{KWIN_NAME, PeerOrigin};
+#[cfg(test)]
+use crate::protocol::PROTOCOL_VERSION;
 use crate::protocol::{
     ACCEPTED_PROTOCOL_VERSIONS, CommandKind, HelloAck, HelloRequest, KWinCommand, KWinEvent,
-    KWinInspectReply, KWinPush, KWinReply, KWinResponse, KWinSnapshotPage, PROTOCOL_VERSION,
-    PollRequest, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
+    KWinInspectReply, KWinPush, KWinReply, KWinResponse, KWinSnapshotPage, PollRequest,
+    REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
 };
 
 mod peer;
