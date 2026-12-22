@@ -258,10 +258,17 @@ impl ObservationTranslator {
         windows: Vec<Window>,
         active_window: Option<WindowId>,
     ) -> ObservedChange {
-        let work_area_source = backend
-            .output_geometry()
-            .map(|geometry| geometry.work_area_source())
-            .unwrap_or(WorkAreaSource::PlatformEnforcedReservation);
+        let geometry = backend.output_geometry().ok();
+        let work_area_source = geometry
+            .map_or(WorkAreaSource::PlatformEnforcedReservation, |geometry| {
+                geometry.work_area_source()
+            });
+        let outputs_on_every_workspace = self
+            .output_ids
+            .iter()
+            .filter(|(output, _)| geometry.is_some_and(|it| it.spans_workspaces(**output)))
+            .map(|(_, output)| *output)
+            .collect();
         let screen_space = Some(CoordinateSpace::from_output_with_rotation(
             snapshot.screen,
             RationalScale::ONE,
@@ -277,6 +284,7 @@ impl ObservationTranslator {
             workspaces,
             count_known,
             active_workspace: CoreWorkspaceId::new(snapshot.workspace.raw()),
+            outputs_on_every_workspace,
             windows,
             active_window,
         })

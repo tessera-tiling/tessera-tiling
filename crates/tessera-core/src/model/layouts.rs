@@ -81,6 +81,26 @@ impl Session {
         }
     }
 
+    /// Takes the order, sizes and layout of `output` along to workspace `to`: its windows are the
+    /// same there, so a workspace switch must not move them.
+    pub(crate) fn carry_arrangement(
+        &mut self,
+        output: OutputId,
+        from: WorkspaceId,
+        to: WorkspaceId,
+    ) {
+        if let Some(area) = self.areas.remove(&(from, output)) {
+            self.areas.insert((to, output), area);
+        }
+        let slot = |workspace| LayoutSlot {
+            workspace: Some(workspace),
+            output: Some(output),
+        };
+        if let Some(layout) = self.layouts.get(&slot(from)).cloned() {
+            self.layouts.insert(slot(to), layout);
+        }
+    }
+
     /// The shared layout and options, also the fallback of an output that has
     /// no independent entry.
     pub fn shared_layout(&self) -> OutputLayout {

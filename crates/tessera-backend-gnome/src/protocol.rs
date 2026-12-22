@@ -393,6 +393,10 @@ pub struct GnomeOutputDto {
     /// `Meta.Display.get_monitor_scale`, as Mutter reports it.
     pub scale: WireScale,
     pub primary: bool,
+    /// Whether this output shows the same windows on every workspace; an older extension does not
+    /// say, and then no output does.
+    #[serde(default)]
+    pub spans_workspaces: bool,
     /// `width-mm`, `height-mm` of Mutter's `DisplayConfig.GetCurrentState`, `[width, height]`;
     /// `None` when Mutter reported none.
     #[serde(default)]

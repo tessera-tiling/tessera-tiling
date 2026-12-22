@@ -3,10 +3,13 @@ use std::sync::Arc;
 use tessera_core::observed::ParentRelation;
 use tessera_core::observed::{FloatCause, OverflowFloat};
 
+use tessera_core::commands::{Command, apply_command};
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
 use tessera_core::handle::SessionEpoch;
-use tessera_core::layout::WindowId;
-use tessera_core::model::{IdentityField, OutputId, OutputKey, Session, WorkspaceId};
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{
+    ArrangementMode, IdentityField, LayoutMemory, OutputId, OutputKey, Session, WorkspaceId,
+};
 use tessera_core::observed::{
     ObsSeq, Observed, ObservedChange, ObservedSnapshot, ObservedWindow, Output, Unobserved, Window,
     WindowIdentity, WindowMembership, Workspace,
@@ -94,6 +97,7 @@ fn base_snapshot(outputs: Vec<Output>, windows: Vec<Window>, ws: u32) -> Observe
         ],
         count_known: true,
         active_workspace: WorkspaceId::new(ws),
+        outputs_on_every_workspace: Vec::new(),
         windows,
         active_window: None,
     }
@@ -551,5 +555,77 @@ fn an_update_that_does_not_read_membership_keeps_the_known_one() {
             .observed
             .membership,
         workspace
+    );
+}
+
+/// Two windows on each of two outputs, seen on workspace `ws`; output 2 shows the same windows on
+/// every workspace.
+fn beside_an_output_without_workspaces(ws: u32) -> ObservedChange {
+    let output = |id, x| {
+        let frame = rect(x, 0, 1920, 1080);
+        sample_output(id, frame, Some(frame))
+    };
+    let on =
+        |id, output, ws| sample_window(id, output, WindowMembership::One(WorkspaceId::new(ws)));
+    ObservedChange::Rebuild(ObservedSnapshot {
+        outputs_on_every_workspace: vec![OutputId::new(2)],
+        ..base_snapshot(
+            vec![output(1, 0), output(2, 1920)],
+            vec![on(1, 1, 0), on(2, 1, 0), on(3, 2, ws), on(4, 2, ws)],
+            ws,
+        )
+    })
+}
+
+#[test]
+fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
+    let mut session = Session::default();
+    for command in [
+        Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    ] {
+        apply_command(&mut session, command).unwrap();
+    }
+    session.observe(beside_an_output_without_workspaces(0));
+    session.observe(beside_an_output_without_workspaces(1));
+    session.observe(beside_an_output_without_workspaces(0));
+    let output = OutputId::new(2);
+    let choose = |session: &mut Session, workspace, layout, rank: [u64; 2]| {
+        let workspace = WorkspaceId::new(workspace);
+        apply_command(
+            session,
+            Command::SetWorkspaceOutputLayout {
+                workspace,
+                output,
+                layout,
+            },
+        )
+        .unwrap();
+        session.areas.get_mut(&(workspace, output)).unwrap().rank =
+            rank.map(WindowId::new).to_vec();
+    };
+    let shown = |session: &Session| {
+        let slot = session.layout_slot(Some(output));
+        (
+            session.tiled_window_ids(output),
+            session.layouts()[&slot].layout,
+        )
+    };
+
+    choose(&mut session, 0, LayoutId::Wide, [4, 3]);
+    let before = shown(&session);
+    assert_eq!(before.0, [4, 3].map(WindowId::new));
+    session.observe(beside_an_output_without_workspaces(1));
+    assert_eq!(shown(&session), before, "the switch moved windows");
+    assert!(session.tiled_window_ids(OutputId::new(1)).is_empty());
+
+    choose(&mut session, 1, LayoutId::Tall, [3, 4]);
+    let after = shown(&session);
+    assert_ne!(after, before);
+    session.observe(beside_an_output_without_workspaces(0));
+    assert_eq!(shown(&session), after, "the way back moved windows");
+    assert_eq!(
+        session.tiled_window_ids(OutputId::new(1)),
+        [1, 2].map(WindowId::new)
     );
 }

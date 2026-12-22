@@ -208,6 +208,7 @@ mod tests {
             work_area: rect(0, 0),
             scale: WireScale(0.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: None,
         };
         let listed: Vec<_> = [output].iter().filter_map(output_info).collect();

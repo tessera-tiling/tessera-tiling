@@ -88,6 +88,7 @@ function outputs(sizes) {
             work_area: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
             scale: display.get_monitor_scale(i),
             primary: i === primaryIdx,
+            spans_workspaces: Meta.prefs_get_workspaces_only_on_primary() && i !== primaryIdx,
             size_mm: sizes.get(connector) ?? null,
         });
     }
@@ -134,11 +135,24 @@ function fact(read) {
     }
 }
 
-// Whether `win` is pinned to every workspace. With workspaces only on the primary monitor, Mutter reports every window
-// of another monitor on all of them; that window belongs to the active workspace, as get_workspace() answers.
+// The pin of each window when Mutter last told it.
+const pins = new WeakMap();
+
+// With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces, and
+// no getter names the reason.
+const pinIsHidden = (win) => Meta.prefs_get_workspaces_only_on_primary() && !win.is_on_primary_monitor();
+
+// Whether the user pinned `win` to every workspace.
 export function isPinned(win) {
-    return win.is_on_all_workspaces()
-        && (win.is_on_primary_monitor() || !Meta.prefs_get_workspaces_only_on_primary());
+    if (!pinIsHidden(win)) pins.set(win, win.is_on_all_workspaces());
+    return pins.get(win) ?? false;
+}
+
+// Remembers a pin Tessera changed where Mutter tells neither the pin nor its change.
+export function notePin(win, pinned) {
+    if (!pinIsHidden(win) || isPinned(win) === pinned) return;
+    pins.set(win, pinned);
+    win.notify('on-all-workspaces');
 }
 
 // One window's state facts, the same for the snapshot and the inspection.

@@ -144,6 +144,7 @@ pub fn confirm_intents(state: &mut Session) {
             workspaces: state.workspaces.clone(),
             count_known: state.count_known,
             active_workspace,
+            outputs_on_every_workspace: Vec::new(),
             windows,
             active_window,
         },

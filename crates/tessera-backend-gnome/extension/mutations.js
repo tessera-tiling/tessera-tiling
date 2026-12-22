@@ -13,7 +13,7 @@
 
 import Meta from 'gi://Meta';
 
-import { isPinned, sizeLimit } from './inspection.js';
+import { isPinned, notePin, sizeLimit } from './inspection.js';
 import { POLICY } from './policy.js';
 
 const REASON_WINDOW_NOT_FOUND = POLICY.reasons.window_not_found;
@@ -93,6 +93,7 @@ export class Mutations {
             const reached = (s) => s.workspace_ids.length === 1 && s.workspace_ids[0] === payload.workspace_id;
             const was = reached(read());
             win.change_workspace_by_index(payload.workspace_id, false);
+            notePin(win, false); // Mutter unpins a window it sends to one workspace
             this._answerState(connection, payload.operation_id, read(), was);
         });
     }
@@ -139,6 +140,7 @@ export class Mutations {
             const sticky = payload.action === 'pin_sticky';
             const was = isPinned(win) === sticky;
             if (sticky) win.stick(); else win.unstick();
+            notePin(win, sticky);
             this._answerState(connection, payload.operation_id,
                 { kind: 'sticky', on_all_workspaces: isPinned(win) }, was);
         });

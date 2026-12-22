@@ -40,6 +40,7 @@ fn snapshot_at(
         ],
         count_known: true,
         active_workspace: workspace,
+        outputs_on_every_workspace: Vec::new(),
         windows,
         active_window,
     })

@@ -23,6 +23,8 @@ pub struct ObservedSnapshot {
     pub workspaces: Vec<Workspace>,
     pub count_known: bool,
     pub active_workspace: WorkspaceId,
+    /// The outputs that show the same windows on every workspace.
+    pub outputs_on_every_workspace: Vec<OutputId>,
     pub windows: Vec<Window>,
     pub active_window: Option<WindowId>,
 }
@@ -85,6 +87,9 @@ impl Session {
             let _ = self.record_focus(old_active_window);
             if self.policy.layout_memory == crate::model::LayoutMemory::PerWorkspace {
                 self.inherit_missing_workspace_slots(old_workspace, snapshot.active_workspace);
+            }
+            for &output in &snapshot.outputs_on_every_workspace {
+                self.carry_arrangement(output, old_workspace, snapshot.active_workspace);
             }
         }
 
