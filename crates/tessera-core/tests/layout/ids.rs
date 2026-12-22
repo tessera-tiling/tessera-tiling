@@ -362,7 +362,8 @@ mod native_layout_idempotency {
                 // Re-select active layout multiple times and assert identical placements
                 for iteration in 1..=5 {
                     let effects = apply_command(&mut state, Command::SelectLayout(layout))
-                        .expect("re-select active layout");
+                        .expect("re-select active layout")
+                        .effects;
 
                     let placements_repeated = state
                         .placements_for_output(OUTPUT_PRIMARY)
@@ -440,7 +441,8 @@ mod native_layout_idempotency {
 
             // Re-select the already active layout
             let effects1 = apply_command(&mut state, Command::SelectLayout(layout))
-                .expect("first idempotent re-select");
+                .expect("first idempotent re-select")
+                .effects;
 
             assert_eq!(
                 state, state_settled,
@@ -449,7 +451,8 @@ mod native_layout_idempotency {
 
             // Third selection
             let effects2 = apply_command(&mut state, Command::SelectLayout(layout))
-                .expect("second idempotent re-select");
+                .expect("second idempotent re-select")
+                .effects;
 
             assert_eq!(
                 state, state_settled,

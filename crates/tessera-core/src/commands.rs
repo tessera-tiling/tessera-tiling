@@ -414,17 +414,12 @@ impl Applied {
 }
 
 /// Applies a command atomically.
-pub fn apply_with_changes(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
+pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
     let mut candidate = state.clone();
     let effects = reduce(&mut candidate, command)?;
     let applied = Applied::between(state, &candidate, effects);
     *state = candidate;
     Ok(applied)
-}
-
-/// Effects-only route for projections and simulations.
-pub fn apply_command(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
-    apply_with_changes(state, command).map(|result| result.effects)
 }
 
 /// Whether only an extension runs `command`: the reducer leaves it

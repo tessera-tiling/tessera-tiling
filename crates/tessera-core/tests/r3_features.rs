@@ -122,7 +122,9 @@ fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut s, Command::SetMainPaneRatio(0.7)).unwrap();
 
-    let effects_flip = apply_command(&mut s, Command::FlipBspSplit).unwrap();
+    let effects_flip = apply_command(&mut s, Command::FlipBspSplit)
+        .unwrap()
+        .effects;
     assert!(matches!(
         effects_flip.as_slice(),
         [Effect::ApplyFrames { .. }, ..]
@@ -167,7 +169,9 @@ fn mru_ring_and_same_app_cycling() {
     assert!(s.mru().len() <= MAX_MRU_LEN);
     assert_eq!(s.mru().front().copied(), Some(WindowId::new(3)));
 
-    let back = apply_command(&mut s, Command::FocusMruBack).unwrap();
+    let back = apply_command(&mut s, Command::FocusMruBack)
+        .unwrap()
+        .effects;
     assert_eq!(
         back,
         vec![Effect::FocusWindow {
@@ -175,7 +179,9 @@ fn mru_ring_and_same_app_cycling() {
         }]
     );
 
-    let next_same = apply_command(&mut s, Command::FocusNextSameApp { forward: true }).unwrap();
+    let next_same = apply_command(&mut s, Command::FocusNextSameApp { forward: true })
+        .unwrap()
+        .effects;
     assert_eq!(
         next_same,
         vec![Effect::FocusWindow {
@@ -198,7 +204,9 @@ fn save_focused_window_rule_and_float_placement_from_frame() {
     )
     .unwrap();
     s.record_focus(Some(WindowId::new(1))).unwrap();
-    let effects = apply_command(&mut s, Command::SaveFocusedWindowRule).unwrap();
+    let effects = apply_command(&mut s, Command::SaveFocusedWindowRule)
+        .unwrap()
+        .effects;
     assert_eq!(
         effects,
         vec![Effect::SaveFocusedWindowRule {

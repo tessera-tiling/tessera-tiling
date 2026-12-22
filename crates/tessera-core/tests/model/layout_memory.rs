@@ -26,7 +26,7 @@ fn state() -> Session {
 }
 
 fn run(state: &mut Session, command: Command) -> Vec<Effect> {
-    apply_command(state, command).unwrap()
+    apply_command(state, command).unwrap().effects
 }
 
 fn select_workspace(state: &mut Session, workspace: u32) {

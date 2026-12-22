@@ -21,7 +21,9 @@ fn custom_layout_commands_forward_to_the_active_output_and_workspace() {
         .expect("focus a known window");
     for number in 1..=4 {
         let command = format!("command{number}").parse::<CustomCommand>().unwrap();
-        let effects = apply_command(&mut state, Command::CustomLayoutCommand(command)).unwrap();
+        let effects = apply_command(&mut state, Command::CustomLayoutCommand(command))
+            .unwrap()
+            .effects;
         assert_eq!(
             effects,
             vec![Effect::ForwardToCustomLayout {
@@ -55,7 +57,8 @@ fn custom_layout_command_uses_the_remembered_focused_output_when_unfocused() {
             &mut state,
             Command::CustomLayoutCommand(CustomCommand::Command2)
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::ForwardToCustomLayout {
             command: CustomCommand::Command2.into(),
             output: B,
@@ -73,7 +76,8 @@ fn custom_layout_command_on_an_excluded_output_is_left_untouched() {
             &mut state,
             Command::CustomLayoutCommand(CustomCommand::Command1)
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::LeaveUntouched { output: A }]
     );
 }
@@ -98,7 +102,7 @@ fn main_pane_commands_also_delegate_to_the_active_custom_layout() {
             MainPaneCommand::DecreaseMain,
         ),
     ] {
-        let effects = apply_command(&mut state, command).unwrap();
+        let effects = apply_command(&mut state, command).unwrap().effects;
         assert_eq!(
             effects.last(),
             Some(&Effect::ForwardToCustomLayout {
@@ -128,7 +132,7 @@ fn main_pane_commands_outside_the_scope_do_not_delegate() {
         Command::DecreaseMainPaneCount,
     ] {
         assert_eq!(
-            apply_command(&mut state, command).unwrap(),
+            apply_command(&mut state, command).unwrap().effects,
             vec![Effect::LeaveUntouched { output: A }]
         );
     }

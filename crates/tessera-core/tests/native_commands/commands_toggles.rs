@@ -12,7 +12,9 @@ fn focus_follows_mouse_toggles_state_and_reports_the_new_value() {
     let mut state = state();
     assert!(!state.policy.focus_follows_mouse);
     for expected in [true, false, true] {
-        let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse).unwrap();
+        let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse)
+            .unwrap()
+            .effects;
         assert_eq!(
             effects,
             vec![Effect::SetFocusFollowsMouse { enabled: expected }]
@@ -24,7 +26,9 @@ fn focus_follows_mouse_toggles_state_and_reports_the_new_value() {
 #[test]
 fn focus_follows_mouse_works_without_windows_or_outputs() {
     let mut state = Session::default();
-    let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse).unwrap();
+    let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse)
+        .unwrap()
+        .effects;
     assert_eq!(
         effects,
         vec![Effect::SetFocusFollowsMouse { enabled: true }]
@@ -36,7 +40,9 @@ fn relaunch_emits_one_effect_and_leaves_state_untouched() {
     let mut state = state();
     let before = state.clone();
     assert_eq!(
-        apply_command(&mut state, Command::Relaunch).unwrap(),
+        apply_command(&mut state, Command::Relaunch)
+            .unwrap()
+            .effects,
         vec![Effect::Relaunch]
     );
     assert_eq!(state, before);
@@ -70,7 +76,9 @@ fn reevaluating_keeps_manual_adjustments() {
     assert!(ratios_before.values().flatten().any(|ratio| *ratio != 500));
     let options_before = state.shared_layout().options;
 
-    let effects = apply_command(&mut state, Command::ReevaluateWindows).unwrap();
+    let effects = apply_command(&mut state, Command::ReevaluateWindows)
+        .unwrap()
+        .effects;
 
     assert_eq!(effects, vec![Effect::ReevaluateWindows]);
     assert_eq!(state.shared_layout().options, options_before);
@@ -83,12 +91,16 @@ fn new_windows_to_main_toggle_round_trips_and_is_a_noop_effect() {
     let mut state = state();
     assert!(!state.policy.new_windows_to_main);
     assert_eq!(
-        apply_command(&mut state, Command::ToggleNewWindowsToMain).unwrap(),
+        apply_command(&mut state, Command::ToggleNewWindowsToMain)
+            .unwrap()
+            .effects,
         vec![Effect::SetNewWindowsToMain { enabled: true }]
     );
     assert!(state.policy.new_windows_to_main);
     assert_eq!(
-        apply_command(&mut state, Command::ToggleNewWindowsToMain).unwrap(),
+        apply_command(&mut state, Command::ToggleNewWindowsToMain)
+            .unwrap()
+            .effects,
         vec![Effect::SetNewWindowsToMain { enabled: false }]
     );
     assert!(!state.policy.new_windows_to_main);
@@ -126,7 +138,9 @@ fn new_windows_to_main_toggle_needs_no_windows_outputs_or_tiling() {
     };
     for expected in [true, false, true] {
         assert_eq!(
-            apply_command(&mut state, Command::ToggleNewWindowsToMain).unwrap(),
+            apply_command(&mut state, Command::ToggleNewWindowsToMain)
+                .unwrap()
+                .effects,
             vec![Effect::SetNewWindowsToMain { enabled: expected }]
         );
         assert_eq!(state.policy.new_windows_to_main, expected);
@@ -154,7 +168,9 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
 
     // Off: nothing is placed and nothing is retiled.
     assert_eq!(
-        apply_command(&mut state, Command::ToggleTiling).unwrap(),
+        apply_command(&mut state, Command::ToggleTiling)
+            .unwrap()
+            .effects,
         vec![Effect::SetTilingEnabled { enabled: false }, Effect::Noop]
     );
     assert!(!state.policy.tiling_enabled);
@@ -163,7 +179,9 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
 
     // On: every output is retiled with the pre-toggle geometry and the
     // layout, options and window set were left untouched.
-    let effects = apply_command(&mut state, Command::ToggleTiling).unwrap();
+    let effects = apply_command(&mut state, Command::ToggleTiling)
+        .unwrap()
+        .effects;
     assert!(state.policy.tiling_enabled);
     assert_eq!(
         effects.len(),
@@ -195,7 +213,9 @@ fn enable_and_disable_tiling_are_idempotent_and_agree_with_the_toggle() {
     assert!(!state.policy.tiling_enabled);
     apply_command(&mut state, Command::ToggleTiling).unwrap();
     assert!(state.policy.tiling_enabled);
-    let effects = apply_command(&mut state, Command::EnableTiling).unwrap();
+    let effects = apply_command(&mut state, Command::EnableTiling)
+        .unwrap()
+        .effects;
     assert!(state.policy.tiling_enabled);
     assert_eq!(effects.len(), 3); // SetTilingEnabled + 2 ApplyFrames
 }
@@ -204,7 +224,9 @@ fn enable_and_disable_tiling_are_idempotent_and_agree_with_the_toggle() {
 fn toggle_replaces_policy_and_emits_save_effect() {
     let mut state = state();
     let before = std::sync::Arc::clone(&state.policy);
-    let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse).unwrap();
+    let effects = apply_command(&mut state, Command::ToggleFocusFollowsMouse)
+        .unwrap()
+        .effects;
     assert!(!std::sync::Arc::ptr_eq(&before, &state.policy));
     assert!(!before.focus_follows_mouse);
     assert!(state.policy.focus_follows_mouse);
@@ -214,7 +236,9 @@ fn toggle_replaces_policy_and_emits_save_effect() {
     );
 
     let before_main = std::sync::Arc::clone(&state.policy);
-    let effects = apply_command(&mut state, Command::ToggleNewWindowsToMain).unwrap();
+    let effects = apply_command(&mut state, Command::ToggleNewWindowsToMain)
+        .unwrap()
+        .effects;
     assert!(!std::sync::Arc::ptr_eq(&before_main, &state.policy));
     assert!(state.policy.new_windows_to_main);
     assert_eq!(effects, vec![Effect::SetNewWindowsToMain { enabled: true }]);
@@ -225,7 +249,9 @@ fn policy_is_shared_not_cloned_by_apply_command() {
     let mut state = state();
     let before = std::sync::Arc::clone(&state.policy);
 
-    let effects = apply_command(&mut state, Command::FocusMain).unwrap();
+    let effects = apply_command(&mut state, Command::FocusMain)
+        .unwrap()
+        .effects;
     assert!(!effects.is_empty());
     assert!(std::sync::Arc::ptr_eq(&before, &state.policy));
 

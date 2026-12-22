@@ -89,7 +89,8 @@ fn throw_screen_to_the_same_output_is_a_noop() {
             &mut state,
             Command::ThrowScreen(ScreenTarget::Index(0))
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::Noop]
     );
     assert_eq!(state, before);
@@ -105,7 +106,8 @@ fn throw_screen_to_an_excluded_output_changes_nothing() {
             &mut state,
             Command::ThrowScreen(ScreenTarget::Output(B))
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::LeaveUntouched { output: B }]
     );
     assert_eq!(state, before);

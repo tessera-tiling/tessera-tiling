@@ -119,7 +119,8 @@ pub(super) fn apply_config(
     };
 
     let mut effects = apply_command(state, Command::SelectLayout(initial))
-        .map_err(|error| AppError::command(&error))?;
+        .map_err(|error| AppError::command(&error))?
+        .effects;
     // The start restores the layout of each output after this: no window leaves an output for
     // the shared layout, which may not be the one it shows.
     let refused = |effect: &Effect| matches!(effect, Effect::Retile { .. });

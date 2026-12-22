@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The footprint pins what the app applied before the classification moved
-//! into the core: custom-layout reset, persistence and relayout reason.
+//! into the core: custom-layout reset and relayout reason.
 
 use tessera_core::commands::{ScreenTarget, WorkspaceTarget};
 use tessera_core::footprint::{
@@ -218,4 +218,25 @@ fn a_command_on_another_output_owes_what_the_command_owes() {
         };
         assert_eq!(footprint(&wrapped), footprint(&inner), "{inner:?}");
     }
+}
+
+#[test]
+fn state_delta_covers_saved_domains() {
+    use tessera_core::apply_command;
+    let mut state = Session::default();
+    state.presets.save("p", state.layout_preset());
+    let mut change = |command| apply_command(&mut state, command).unwrap().changed;
+    assert!(change(Command::SelectLayout(LayoutId::Wide)).layouts);
+    assert!(change(Command::ExpandMain).layouts);
+    assert!(
+        change(Command::SetWorkspaceLayout {
+            workspace: WORKSPACE,
+            layout: LayoutId::Grid
+        })
+        .workspaces
+        .contains(&WORKSPACE)
+    );
+    assert!(change(Command::IncreaseWindowMaxCount).policy);
+    assert!(change(Command::DeletePreset("p".into())).presets);
+    assert_eq!(change(Command::SetActiveWindow(None)), Default::default());
 }

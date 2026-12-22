@@ -51,7 +51,8 @@ fn toggle_back_without_a_previous_layout_is_a_noop() {
     let before = state.clone();
     let effects =
         tessera_core::commands::apply_command(&mut state, Command::ToggleLayout(LayoutId::Tall))
-            .unwrap();
+            .unwrap()
+            .effects;
     assert_eq!(effects, vec![Effect::Noop]);
     assert_eq!(state, before);
 }

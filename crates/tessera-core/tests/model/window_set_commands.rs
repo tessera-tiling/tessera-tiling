@@ -34,7 +34,9 @@ const UNKNOWN: WindowId = WindowId::new(99);
 #[test]
 fn focus_window_emits_focus_effect_for_a_known_window() {
     let mut state = state();
-    let effects = apply_command(&mut state, Command::FocusWindow(W2)).unwrap();
+    let effects = apply_command(&mut state, Command::FocusWindow(W2))
+        .unwrap()
+        .effects;
     assert_eq!(effects, vec![Effect::FocusWindow { window: W2 }]);
     crate::model::commands_support::confirm_intents(&mut state);
     assert_eq!(state.active_window(), Some(W2));
@@ -46,7 +48,9 @@ fn focus_window_requests_focus_even_when_already_focused() {
     // agent's request must still reach the backend, which confirms it.
     let mut state = state();
     let focused = WindowId::new(1);
-    let effects = apply_command(&mut state, Command::FocusWindow(focused)).unwrap();
+    let effects = apply_command(&mut state, Command::FocusWindow(focused))
+        .unwrap()
+        .effects;
     assert_eq!(effects, vec![Effect::FocusWindow { window: focused }]);
 }
 
@@ -77,7 +81,8 @@ fn set_window_floating_is_idempotent() {
             floating: true,
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_ne!(effects, vec![Effect::Noop], "the flip retiles");
     assert!(state.window(W2).unwrap().is_floating());
 
@@ -88,7 +93,8 @@ fn set_window_floating_is_idempotent() {
             floating: true,
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(again, vec![Effect::Noop]);
 }
 
@@ -96,7 +102,9 @@ fn set_window_floating_is_idempotent() {
 fn set_window_floating_matches_toggle_float_on_the_focused_window() {
     let mut toggled = state();
     let mut set = state();
-    let expected = apply_command(&mut toggled, Command::ToggleFloat).unwrap();
+    let expected = apply_command(&mut toggled, Command::ToggleFloat)
+        .unwrap()
+        .effects;
     let effects = apply_command(
         &mut set,
         Command::SetWindowFloating {
@@ -104,7 +112,8 @@ fn set_window_floating_matches_toggle_float_on_the_focused_window() {
             floating: true,
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(effects, expected);
     assert_eq!(set, toggled);
 }
@@ -113,7 +122,9 @@ fn set_window_floating_matches_toggle_float_on_the_focused_window() {
 fn set_window_sticky_matches_toggle_sticky_effects() {
     let mut toggled = state();
     let mut set = state();
-    let expected = apply_command(&mut toggled, Command::ToggleSticky).unwrap();
+    let expected = apply_command(&mut toggled, Command::ToggleSticky)
+        .unwrap()
+        .effects;
     let effects = apply_command(
         &mut set,
         Command::SetWindowSticky {
@@ -121,7 +132,8 @@ fn set_window_sticky_matches_toggle_sticky_effects() {
             sticky: true,
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(effects, expected);
     assert_eq!(set, toggled);
 }
@@ -136,7 +148,8 @@ fn set_window_sticky_acts_on_a_window_that_is_not_focused_and_is_idempotent() {
             sticky: true,
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(
         effects,
         vec![Effect::SetWindowSticky {
@@ -155,7 +168,8 @@ fn set_window_sticky_acts_on_a_window_that_is_not_focused_and_is_idempotent() {
                 sticky: true
             }
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::Noop]
     );
 }
@@ -170,7 +184,8 @@ fn move_window_to_workspace_emits_set_window_workspace_effect() {
             workspace: WorkspaceId::new(2),
         },
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(
         effects[0],
         Effect::SetWindowWorkspace {
@@ -196,7 +211,8 @@ fn move_window_to_workspace_to_its_own_workspace_is_a_noop() {
                 workspace: WorkspaceId::new(0)
             },
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::Noop]
     );
 }
