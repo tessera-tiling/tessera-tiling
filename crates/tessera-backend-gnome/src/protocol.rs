@@ -146,12 +146,15 @@ pub enum HandshakeRole {
 pub enum GnomeCommand {
     Handshake(HandshakePayload),
     /// Reads one page of the managed windows. `include_titles` is the daemon asking for window
-    /// titles; without it the extension sends `null` titles.
+    /// titles; without it the extension sends `null` titles. `include_workspace_keys` asks for
+    /// `workspace_keys`; an older extension ignores it.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
         #[serde(default)]
         include_titles: bool,
+        #[serde(default)]
+        include_workspace_keys: bool,
     },
     MoveResizeWindow {
         epoch: u64,
@@ -289,6 +292,10 @@ pub struct GnomeSnapshotPage {
     pub outputs: Vec<GnomeOutputDto>,
     pub active_workspace: u32,
     pub workspaces_count: u32,
+    /// What tells each workspace from the others while they exist, in order. Absent from an older
+    /// extension: a moved workspace then goes unnoticed.
+    #[serde(default)]
+    pub workspace_keys: Vec<String>,
     pub focused_window: Option<u64>,
 }
 

@@ -40,6 +40,7 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
+    workspace_keys: BTreeMap<String, CoreWorkspaceId>,
     /// The outputs connected at the last translation, in order.
     topology: Vec<BackendOutputId>,
     /// Each output's last fresh geometry with the frame it was read in; cleared
@@ -225,6 +226,24 @@ impl ObservationTranslator {
     }
 
     /// Builds core [`Workspace`] entries and `count_known` from `snapshot`.
+    /// The workspaces whose number changed since the last inventory, from the old id to the new.
+    pub(in crate::wiring) fn renumbered_workspaces(
+        &mut self,
+        snapshot: &Snapshot,
+    ) -> BTreeMap<CoreWorkspaceId, CoreWorkspaceId> {
+        let keys = snapshot.workspace_keys.iter().cloned();
+        let ids = snapshot.workspaces.iter();
+        let now: BTreeMap<_, _> = keys
+            .zip(ids.map(|id| CoreWorkspaceId::new(id.raw())))
+            .collect();
+        let before = std::mem::replace(&mut self.workspace_keys, now);
+        before
+            .into_iter()
+            .filter_map(|(key, old)| Some((old, *self.workspace_keys.get(&key)?)))
+            .filter(|(old, new)| old != new)
+            .collect()
+    }
+
     pub(in crate::wiring) fn translate_workspaces(
         &self,
         snapshot: &Snapshot,

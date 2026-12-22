@@ -54,7 +54,8 @@ fn the_pointer_is_the_one_the_first_page_carries_read_with_one_exchange() {
         commands,
         [KWinCommand::RequestSnapshotPage {
             epoch,
-            page_index: 0
+            page_index: 0,
+            include_workspace_keys: true,
         }]
     );
 }

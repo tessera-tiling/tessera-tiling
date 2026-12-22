@@ -17,6 +17,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `custom_layouts.rs` | The session side of the custom-layout port: selection, licence checks, arbitration and applying the geometry the engine returns. |
 | `layout_memory.rs` | Layouts remembered per output and workspace. |
 | `layout_splits.rs` | BSP splits and line weights remembered per area. |
+| `layout_workspaces.rs` | Saved layouts of a workspace that appears, or changes its number, while the session runs. |
 | `layout_suggestions.rs` | Layout offered per output by its shape class: triggers, explicit-choice protection, accept, stored dismissals and the per-output report. |
 | `observe.rs, events.rs` | Seed core state from a backend snapshot; drain and reconcile backend events. |
 | `effects.rs, frame_conciliation.rs` | Effect execution against backend facets; frame plan and conciliator bookkeeping. |
