@@ -10,7 +10,7 @@ Parts of controller startup: what the controller hands the UI, and the first-run
 | File | Description |
 |---|---|
 | `ui_bridge.rs` | Reload, the preferences callback and the command actions (`reload_configuration`, `preferences_on_change`, `ui_provider_messages`). |
-| `first_run_autostart.rs` | Start at login is on after the first run and stays as the user leaves it. |
+| `first_start.rs` | Recognize an unanswered first launch without changing login settings. |
 | `steps.rs` | The startup steps: environment, session load, application claim, preferences and first pass. |
 | `tests.rs` | Unit tests. The public steps `claim_application`, `configure_preferences` and `install_reopen_action` are checked in `tests/preferences/startup_claim_application.rs`. |
 

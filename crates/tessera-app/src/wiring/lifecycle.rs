@@ -26,6 +26,7 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
     /// The operation trace the harness asked for, if any.
@@ -52,6 +53,7 @@ impl StartupEnv {
     /// headless test starts with.
     pub fn hermetic() -> Self {
         Self {
+            first_question: false,
             autostart: AutostartState::Disabled,
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
@@ -214,6 +216,7 @@ impl App {
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
+            first_question: env.first_question,
             autostart: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {

@@ -157,6 +157,7 @@ pub struct App {
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
+    first_question: bool,
     autostart: tessera_ui::autostart::AutostartState,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,

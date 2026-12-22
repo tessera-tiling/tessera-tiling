@@ -19,11 +19,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
     // Read before the configuration: the environment is the only language source.
     let locale = crate::resolve_locale_from_env().locale;
     let autostart = match crate::platform::autostart_provider(locale) {
-        Ok(provider) => super::first_run_autostart::with_first_run_default(
-            provider.as_ref(),
-            &crate::platform::dirs()?.config_file()?,
-            locale,
-        ),
+        Ok(provider) => provider.state(),
         Err(error) => AutostartState::Unavailable {
             reason: AutostartError::IoFailure(error.to_string()),
         },
@@ -46,6 +42,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
             .and_then(tessera_ui::Desktop::named_by),
     );
     Ok(StartupEnv {
+        first_question: false,
         autostart,
         operation_trace,
         platform: Some(platform),
@@ -77,7 +74,11 @@ pub(super) fn load_session(
     startup_config: StartupConfig,
     extensions: crate::Extensions,
 ) -> Result<LoadedSession, AppError> {
-    let env = startup_env(ui, extensions)?;
+    let mut env = startup_env(ui, extensions)?;
+    env.first_question = super::first_start::ask(
+        startup_config.store.path(),
+        startup_config.store.tiling_override(),
+    );
     let (mut session, diagnostics) = App::load_from_startup_config(
         startup_config,
         choice.locale,
