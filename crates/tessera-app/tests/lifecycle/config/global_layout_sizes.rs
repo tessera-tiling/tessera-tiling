@@ -412,7 +412,11 @@ fn the_direction_of_a_bsp_split_survives_a_restart(
         Some(snapshot()),
     );
     *fx.shared.apply_frames.lock().unwrap() = true;
-    let tick = |fx: &mut Fixture| drop(fx.handle(Input::Tick).expect("the tick runs"));
+    let clock = fx.manual_clock();
+    let tick = |fx: &mut Fixture| {
+        clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+        fx.handle(Input::Tick).expect("the tick runs");
+    };
     fx.handle(Input::Start).expect("the session starts");
     run(&mut fx, Command::SelectLayout(LayoutId::Bsp));
     tick(&mut fx);
@@ -426,12 +430,10 @@ fn the_direction_of_a_bsp_split_survives_a_restart(
         "one above the other"
     );
 
-    fx.write_scheduled_save();
     assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), stacked);
 
     run(&mut fx, Command::FlipBspSplit);
     tick(&mut fx);
-    fx.write_scheduled_save();
     assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), side_by_side);
     let file = std::fs::read_to_string(&fx.config).expect("the file reads");
     assert!(!file.contains("bsp-"), "{file}");
