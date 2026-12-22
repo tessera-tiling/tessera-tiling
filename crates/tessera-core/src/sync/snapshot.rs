@@ -17,6 +17,8 @@ pub const SHARED_FILE: &str = "shared.yml";
 pub const SHARED_CAP: u64 = 1024 * 1024;
 /// Largest layout or session file, in bytes.
 pub const FILE_CAP: u64 = 256 * 1024;
+/// Largest manifest, in bytes: [`MAX_FILES`] files with long names, and their edits.
+pub const MANIFEST_CAP: u64 = 8 * 1024 * 1024;
 /// Most files one snapshot may list.
 pub const MAX_FILES: usize = 1000;
 

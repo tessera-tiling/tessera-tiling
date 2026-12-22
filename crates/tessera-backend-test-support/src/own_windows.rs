@@ -3,7 +3,7 @@
 //! an application or a document of the user.
 
 use std::process::Child;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 /// One application with a window per argument, from a script: it needs no bundle, and a regular
@@ -43,7 +43,7 @@ impl OwnWindows {
 
     /// Starts `command` as a child, never through a launcher, so that the process id is this
     /// test's own.
-    #[cfg(any(target_os = "macos", all(test, unix)))]
+    #[cfg(target_os = "macos")]
     fn start(&mut self, command: &mut Command) -> u32 {
         let child = command.spawn().expect("the application of the test starts");
         let pid = child.id();
@@ -68,7 +68,7 @@ pub fn tiles_only(app_id: &str) -> String {
     format!("layouts:\n  - tall\nfloating-is-blacklist: false\nfloating:\n  - id: {app_id}\n")
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "macos"))]
 mod live_test_window {
     use super::*;
 

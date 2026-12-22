@@ -398,6 +398,7 @@ impl App {
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
+        self.resume_custom_layouts();
         let refuses = |output| !tessera_core::overflow::floors_fit(&self.state, output);
         if self.state.tiled_outputs().into_iter().any(refuses) {
             let message = self.localizer.text("error-layout-floors-exceed-area");
@@ -485,6 +486,12 @@ impl App {
                     tessera_core::model::LayoutChoice::Custom(key),
                 );
             }
+        }
+        if self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok()
+        {
+            self.resume_custom_layouts();
         }
         Ok(diagnostics)
     }

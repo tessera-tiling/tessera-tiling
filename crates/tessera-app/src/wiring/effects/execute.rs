@@ -116,7 +116,7 @@ impl App {
                     self.frames
                         .conciliator
                         .order_frame(placement.window, placement.frame);
-                } else if stale || self.custom_layout().is_some() {
+                } else if stale || self.custom_layout_of(Some(output)).is_some() {
                     // A native placement list is stale while a JavaScript layout
                     // owns the arrangement: ask the layout for the geometry
                     // instead of overwriting its frames.

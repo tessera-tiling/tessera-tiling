@@ -11,6 +11,7 @@
 //!
 //! Pattern: Strategy, with a Null Object for the core build.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -140,8 +141,8 @@ pub trait CustomLayoutPort {
     /// Reads the script `key`: a usage error when none was discovered, a load
     /// error when it cannot be read.
     fn load(&self, key: &str, localizer: &Localizer) -> Result<ActiveCustomLayout, AppError>;
-    /// Stores `layout` and tells it that it now owns the arrangement; drops the
-    /// evaluations in flight and the queued changes.
+    /// Stores `layout` and tells it that it now owns an arrangement; drops its own
+    /// evaluations in flight and queued changes. Other layouts keep theirs.
     fn activate(&mut self, layout: ActiveCustomLayout);
     /// The stored layout `key`.
     fn layout(&self, key: &str) -> Option<&ActiveCustomLayout>;
@@ -154,21 +155,21 @@ pub trait CustomLayoutPort {
     fn has_waker(&self) -> bool;
     /// Blocks until an evaluation finished since the last call or `timeout` passed; whether one did.
     fn wait_finished(&self, timeout: Duration) -> bool;
-    /// Drops the evaluations in flight and the queued changes.
+    /// Drops the evaluations in flight and the queued changes of every layout.
     fn clear_pending(&mut self);
     /// How many evaluations are still running.
     fn pending_jobs(&self) -> usize;
     /// Whether an evaluation of `output` is running.
     fn job_in_flight(&self, output: OutputId) -> bool;
-    /// Whether a running evaluation will write the layout state back.
-    fn has_stateful_job(&self) -> bool;
-    /// Whether the active layout has changes waiting for it.
-    fn has_changes(&self) -> bool;
+    /// Whether a running evaluation will write the state of the layout `key` back.
+    fn has_stateful_job(&self, key: &str) -> bool;
+    /// Whether the layout `key` has changes waiting for it.
+    fn has_changes(&self, key: &str) -> bool;
     /// Asks the running evaluation of `output` to be followed by a retile.
     fn retile_again(&mut self, output: OutputId);
     /// Queues `effect` behind the running evaluation of `output`, or, without
-    /// `output` or one for it, behind the one that writes the layout state back.
-    fn defer(&mut self, output: Option<OutputId>, effect: Effect);
+    /// `output` or one for it, behind the one that writes the state of the layout `key` back.
+    fn defer(&mut self, key: &str, output: Option<OutputId>, effect: Effect);
     /// The ids of the windows an evaluation of `output` gets, in tiling order.
     fn window_ids(&self, session: &Session, output: OutputId) -> Result<Vec<String>, AppError>;
     /// Starts the geometry evaluation of `output` with `layout`, delivering the
@@ -196,8 +197,8 @@ pub trait CustomLayoutPort {
         cursor: &mut usize,
         localizer: &Localizer,
     ) -> Option<FinishedLayoutJob>;
-    /// Queues the layout changes `events` imply for the active layout, if `custom_active`.
-    fn queue_changes(&mut self, custom_active: bool, events: &[BackendEvent]);
+    /// Queues the layout changes `events` imply for each of the layouts `keys`, the ones in use.
+    fn queue_changes(&mut self, keys: &BTreeSet<String>, events: &[BackendEvent]);
 }
 
 /// The custom layouts of the core build: no script, no evaluation.
@@ -251,17 +252,17 @@ impl CustomLayoutPort for NoCustomLayouts {
         false
     }
 
-    fn has_stateful_job(&self) -> bool {
+    fn has_stateful_job(&self, _key: &str) -> bool {
         false
     }
 
-    fn has_changes(&self) -> bool {
+    fn has_changes(&self, _key: &str) -> bool {
         false
     }
 
     fn retile_again(&mut self, _output: OutputId) {}
 
-    fn defer(&mut self, _output: Option<OutputId>, _effect: Effect) {}
+    fn defer(&mut self, _key: &str, _output: Option<OutputId>, _effect: Effect) {}
 
     fn window_ids(&self, _session: &Session, _output: OutputId) -> Result<Vec<String>, AppError> {
         Ok(Vec::new())
@@ -295,7 +296,7 @@ impl CustomLayoutPort for NoCustomLayouts {
         None
     }
 
-    fn queue_changes(&mut self, _custom_active: bool, _events: &[BackendEvent]) {}
+    fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
 }
 
 #[cfg(test)]

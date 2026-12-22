@@ -43,7 +43,13 @@ impl App {
                         .collect()
                 })
                 .unwrap_or_default(),
-            last_error: self.sync.last_error_id.map(|id| self.localizer.text(id)),
+            last_error: self.sync.last_error_shown.as_ref().map(|(id, file)| {
+                let text = self.localizer.text(*id);
+                match file {
+                    Some(file) => format!("{text}: {file}"),
+                    None => text,
+                }
+            }),
         }
     }
 }

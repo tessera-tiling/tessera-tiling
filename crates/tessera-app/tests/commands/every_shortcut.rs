@@ -248,16 +248,12 @@ fn scene_outside_the_scope(id: &str) -> Fixture {
 const NO_FOCUS: &str = "there is no active window to act on";
 const OUTSIDE_SCOPE: &str = "Nothing changed: the monitor is outside the organization scope";
 
-/// `silent` are the shortcuts that found nothing to correct.
 #[rstest]
-#[case::no_window_has_the_focus(scene_without_focus, NO_FOCUS, &[])]
-#[case::the_monitor_is_outside_the_scope(scene_outside_the_scope, OUTSIDE_SCOPE, &[
-    "reevaluate-windows",
-])]
+#[case::no_window_has_the_focus(scene_without_focus, NO_FOCUS)]
+#[case::the_monitor_is_outside_the_scope(scene_outside_the_scope, OUTSIDE_SCOPE)]
 fn a_shortcut_without_a_target_gives_the_reason_once(
     #[case] scene: fn(&str) -> Fixture,
     #[case] reason: &str,
-    #[case] silent: &[&str],
 ) {
     let mut without_sign = Vec::new();
     let mut reasons = 0;
@@ -275,8 +271,28 @@ fn a_shortcut_without_a_target_gives_the_reason_once(
             without_sign.push(id);
         }
     }
-    assert_eq!(without_sign, silent, "the actions without a sign");
+    assert_eq!(without_sign, [""; 0], "the actions without a sign");
     assert!(reasons > 20, "only {reasons} shortcuts gave the reason");
+}
+
+/// The command arranges every monitor in the scope, so the focused one does not matter. Window 3
+/// is alone on the monitor in the scope.
+#[test]
+fn reorganize_windows_answers_for_the_scope_when_the_focus_is_outside_it() {
+    let mut fx = scene_outside_the_scope("reevaluate-windows");
+    assert_eq!(
+        cards(&mut fx, "reevaluate-windows"),
+        "The windows are already in place"
+    );
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[2]
+        .frame = rect(20, 20, 600, 600);
+    assert_eq!(cards(&mut fx, "reevaluate-windows"), "1 window in place");
 }
 
 #[rstest]

@@ -17,6 +17,7 @@ mod areas;
 pub use areas::*;
 pub mod atspi;
 pub mod audit;
+pub mod badge_contrast;
 pub mod behavior;
 pub mod conformance;
 pub mod contributed;
@@ -133,6 +134,21 @@ pub fn exclusive() -> std::sync::MutexGuard<'static, ()> {
 /// otherwise paint every light-scheme expectation dark and move the page paddings. Call under [`exclusive`], before the window opens.
 pub fn light_theme() {
     light_theme_named("Adwaita");
+}
+
+/// The sRGB bytes of the GTK CSS colour `expr` (a named colour of the theme or a shade of one), as
+/// GTK resolves it for `widget`.
+#[allow(deprecated)]
+pub fn theme_color(widget: &impl IsA<gtk4::Widget>, expr: &str) -> [u8; 3] {
+    use gtk4::prelude::StyleContextExt;
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(&format!("@define-color tessera_test_color {expr};"));
+    let context = widget.style_context();
+    context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_USER);
+    let color = context.lookup_color("tessera_test_color");
+    context.remove_provider(&provider);
+    let color = color.unwrap_or_else(|| panic!("GTK resolves {expr}"));
+    [color.red(), color.green(), color.blue()].map(|v| (v * 255.0).round() as u8)
 }
 
 /// [`light_theme`] with the light variant of `theme` (`Greybird` for the Xfce look): an earlier
