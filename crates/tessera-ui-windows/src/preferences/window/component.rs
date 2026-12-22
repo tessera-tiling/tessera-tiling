@@ -48,6 +48,7 @@ use windows_reactor::{
 };
 
 mod chrome;
+mod welcome;
 
 mod messages;
 mod shell_chord;
@@ -123,6 +124,7 @@ pub(crate) struct PendingEffects {
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
+    secondary: bool,
     welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
@@ -152,7 +154,7 @@ pub(crate) struct PreferencesWindow {
 
 impl Drop for PreferencesWindow {
     fn drop(&mut self) {
-        let mut bridge = LIVE
+        let mut bridge = bridge_for(self.secondary)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         bridge.completion = None;
@@ -231,7 +233,7 @@ impl Component for PreferencesWindow {
     fn create(input: &WinUiInit, context: &ComponentContext<Self>) -> Self {
         let completion = context.completion();
         let queued_asks = {
-            let mut bridge = LIVE
+            let mut bridge = bridge_for(input.model.welcome.is_some())
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             bridge.completion = Some(completion.clone());
@@ -308,7 +310,9 @@ impl Component for PreferencesWindow {
             input.channel.clone(),
             platform,
         );
-        app.offer_layout_suggestion();
+        if input.model.welcome.is_none() {
+            app.offer_layout_suggestion();
+        }
         app.post(WindowInput::Open {
             page: Some(input.first_page.id().to_owned()),
         });
@@ -317,6 +321,7 @@ impl Component for PreferencesWindow {
             app.submit(PreferencesChange::WelcomeShown);
         }
         let mut window = Self {
+            secondary: welcome,
             welcome,
             app,
             pending,
@@ -395,7 +400,7 @@ impl PreferencesWindow {
             self.timers.push((id, timer));
         }
         if self.pending.present.replace(false) {
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 // SAFETY: `hwnd` is this process's live preferences window.
                 let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
             }
@@ -406,7 +411,7 @@ impl PreferencesWindow {
             if let Some(ask) = self.external_ask.take() {
                 let _ = ask.reply.send(ask.question.cancel.0);
             }
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
                     tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
                         // SAFETY: `hwnd` is this process's live preferences window.

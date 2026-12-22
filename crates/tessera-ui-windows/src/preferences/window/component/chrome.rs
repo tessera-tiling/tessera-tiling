@@ -10,19 +10,25 @@ impl PreferencesWindow {
         let compact = self.app.host().narrow();
         let title = self.app.window_title();
         context.window_title(title);
+        let secondary = self.secondary;
+        let (width, height) = if secondary {
+            (640., 540.)
+        } else {
+            (
+                f64::from(WindowSpec::PREFERENCES.width()),
+                f64::from(WindowSpec::PREFERENCES.height()),
+            )
+        };
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
                 .theme(theme::window_theme(self.scheme))
-                .client_size(
-                    f64::from(WindowSpec::PREFERENCES.width()),
-                    f64::from(WindowSpec::PREFERENCES.height()),
-                ),
+                .client_size(width, height),
         );
         // The native window exists only after the first layout: fix its frame when its size is
         // first reported.
-        context.on_window_size(context.callback(|size: windows_reactor::WindowSize| {
-            prepare_preferences_window();
+        context.on_window_size(context.callback(move |size: windows_reactor::WindowSize| {
+            prepare_preferences_window(secondary);
             Message::WindowWidth(size.width as u32)
         }));
         if let Some(trees) = &self.custom_trees {
@@ -44,19 +50,8 @@ impl PreferencesWindow {
             return StackPanel::new().keyed_children(views).into();
         }
         let model = self.app.model();
-        if self.welcome
-            && let Some(mut root) = tessera_ui::preferences::welcome::tree(&model)
-        {
-            context.window_title(localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE));
-            root.kind = NodeKind::Group;
-            let content = render_focused(&root, &localizer, context, compact, None);
-            let sender = context.sender();
-            return ScrollViewer::new()
-                .content(content)
-                .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                    info.key.0 == 27 && sender.send(Message::Remote(RemoteEvent::Closed))
-                }))
-                .into();
+        if secondary {
+            return self.welcome_view(&model, context);
         }
         let tree = self.app.shell_tree();
         let shown = self.app.shown();

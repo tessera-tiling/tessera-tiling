@@ -193,7 +193,9 @@ impl PreferencesWindow {
                 open_windows,
                 channel,
             }) => {
-                if let Some(window) = preferences_window() {
+                if !self.secondary
+                    && let Some(window) = preferences_window()
+                {
                     apply_preferences_size(window, false);
                 }
                 self.welcome = model.welcome.is_some();
@@ -220,6 +222,9 @@ impl PreferencesWindow {
                 self.handle_external_ask(question, reply);
             }
             Message::Remote(RemoteEvent::Closed) => {
+                if self.secondary && !self.welcome {
+                    return;
+                }
                 if self.welcome {
                     self.welcome = false;
                     self.app.submit(PreferencesChange::PressWelcome(
