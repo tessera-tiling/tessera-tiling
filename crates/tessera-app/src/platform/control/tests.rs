@@ -537,6 +537,30 @@ fn round_trip(
     (job.request, client.join().expect("the client ends"))
 }
 
+/// An answer that breaks off is an error, also when what arrived reads as a whole one.
+#[cfg(unix)]
+#[test]
+fn an_answer_that_breaks_off_is_not_believed() {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let listener = std::os::unix::net::UnixListener::bind(dir.path().join("tessera-control.sock"))
+        .expect("a socket");
+    let broken = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a client");
+        let mut asked = String::new();
+        BufReader::new(&stream)
+            .read_line(&mut asked)
+            .expect("a request");
+        stream.write_all(br#"{"ok":true}"#).expect("answers");
+    });
+
+    let reply = send_wire_command(dir.path(), WireCommand::OpenPreferences);
+
+    broken.join().expect("the other end closes");
+    let error = reply.expect_err("the answer has no end");
+    assert!(format!("{error:?}").contains("not complete"), "{error:?}");
+}
+
 /// The answer about sync holds both texts of every conflict, so it can be larger than any request.
 #[test]
 fn an_answer_larger_than_a_request_may_be_arrives_whole() {

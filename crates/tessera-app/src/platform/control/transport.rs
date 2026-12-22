@@ -315,7 +315,8 @@ fn answer(stream: &ControlStream, reply: &ControlReply, proof: Option<&str>) {
     if let Some(proof) = proof {
         answer[PROOF] = proof.into();
     }
-    let _ = writeln!(Bounded::new(stream), "{answer}");
+    // One write: the parts of a large answer, each sent alone, can outlast its time.
+    let _ = Bounded::new(stream).write_all(format!("{answer}\n").as_bytes());
 }
 
 /// Reads the answer on `stream`, and believes it only with `proof`, when the port has one. Only
@@ -329,6 +330,9 @@ fn read_answer(stream: &ControlStream, proof: Option<&str>) -> Result<ControlRep
     BufReader::new(Bounded::new(stream).take(ANSWER_LIMIT))
         .read_line(&mut line)
         .map_err(failed)?;
+    if !line.ends_with('\n') {
+        return Err(failed("the answer on the control port is not complete"));
+    }
     if let Some(proof) = proof
         && !serde_json::from_str::<Shown>(&line).is_ok_and(|shown| shown.proof == proof)
     {
