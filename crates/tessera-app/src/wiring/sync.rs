@@ -14,9 +14,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tessera_config::sync::{apply_shared, decode_shared, encode_shared, is_shared, shared_keys};
+use tessera_config::sync::{
+    apply_shared, decode_shared, encode_shared, is_synced_here, shared_keys,
+};
 use tessera_config::sync_state::{SyncSettings, SyncState};
-use tessera_config::{RawValue, check_session};
+use tessera_config::{AppConfig, RawValue, check_session};
 use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge};
 use tessera_core::sync::snapshot::{
@@ -69,19 +71,27 @@ struct Base {
 
 impl Base {
     /// Records `files`: each entry that differs from the recorded one is an edit of
-    /// `machine`. Returns the edited entries with the edits they included before.
-    fn commit(&mut self, machine: &str, files: Files, path: &Path) -> Result<Edits, SyncError> {
+    /// `machine`. Returns the edited entries with the edits they included before. A key
+    /// `config` pins is neither edited nor removed: it has no edits.
+    fn commit(
+        &mut self,
+        machine: &str,
+        files: Files,
+        path: &Path,
+        config: &AppConfig,
+    ) -> Result<Edits, SyncError> {
         let generation = next_generation(self.seen.values().copied());
         let (before, now) = (entries(&self.files, path)?, entries(&files, path)?);
         let mut edited = Edits::new();
         for key in before.keys().chain(now.keys()) {
-            if before.get(key) == now.get(key) {
+            if before.get(key) == now.get(key) || !is_followed(key, config) {
                 continue;
             }
             let edits = self.edits.entry(key.clone()).or_default();
             edited.insert(key.clone(), edits.clone());
             edits.insert(machine.to_owned(), generation);
         }
+        self.edits.retain(|key, _| is_followed(key, config));
         self.files = files;
         Ok(edited)
     }
@@ -92,6 +102,11 @@ fn is_synced_file(name: &str) -> bool {
     [LAYOUTS, SESSIONS]
         .iter()
         .any(|folder| name.starts_with(folder))
+}
+
+/// Whether this machine exports and imports the entry `name`.
+fn is_followed(name: &str, config: &AppConfig) -> bool {
+    is_synced_file(name) || is_synced_here(name, config)
 }
 
 /// The Shared keys and the synced files of a snapshot in one map. No key holds a `/`.
@@ -431,7 +446,12 @@ impl App {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
-        base.commit(&link.machine, files.clone(), self.store.path())?;
+        base.commit(
+            &link.machine,
+            files.clone(),
+            self.store.path(),
+            &self.store.config,
+        )?;
         if !base.seen.is_empty() && [&base.exported, &base.imported].contains(&&base.edits) {
             return Ok(false);
         }
@@ -558,7 +578,12 @@ impl App {
         let manifest = &candidate.manifest;
         let mut clock = manifest.base.clone();
         clock.insert(manifest.machine.clone(), manifest.generation);
-        let edited = base.commit(&link.machine, self.local_sync_files()?, &path)?;
+        let edited = base.commit(
+            &link.machine,
+            self.local_sync_files()?,
+            &path,
+            &self.store.config,
+        )?;
         let mut local = Entries {
             values: entries(&base.files, &path)?,
             edits: std::mem::take(&mut base.edits),
@@ -568,8 +593,11 @@ impl App {
             edits: manifest.edits.clone().unwrap_or_default(),
         };
         remote
+            .values
+            .retain(|name, _| is_followed(name, &self.store.config));
+        remote
             .edits
-            .retain(|name, _| is_shared(name) || is_synced_file(name));
+            .retain(|name, _| is_followed(name, &self.store.config));
         let invalid: Vec<&String> = candidate
             .files
             .iter()
@@ -747,7 +775,7 @@ impl App {
         let files = self.local_sync_files()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
-        base.commit(&link.machine, files, self.store.path())?;
+        base.commit(&link.machine, files, self.store.path(), &self.store.config)?;
         // The answer is an edit that includes the two values listed, so a machine that holds
         // another one keeps it and lists a conflict.
         let mut answer = record.edits.unwrap_or_else(|| base.seen.clone());
