@@ -2,6 +2,9 @@
 #[allow(unused_imports)]
 use tessera_app_test_support::harness as common;
 
+#[cfg(unix)]
+#[path = "config/arrangement_saved.rs"]
+mod arrangement_saved;
 #[cfg(target_os = "linux")]
 #[path = "config/config_diagnostic_localization.rs"]
 mod config_diagnostic_localization;

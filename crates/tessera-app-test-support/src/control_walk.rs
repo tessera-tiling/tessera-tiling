@@ -91,7 +91,9 @@ impl Desk {
     fn set_up(self) -> Running {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("tessera.yml");
-        std::fs::write(&config, self.configuration).unwrap();
+        let independent = self.arrangement == ArrangementChoice::IndependentPerOutput;
+        let arrangement = format!("independent-layouts-per-output: {independent}\n");
+        std::fs::write(&config, arrangement + self.configuration).unwrap();
         let shared = Arc::new(Shared::default());
         *shared.apply_frames.lock().unwrap() = true;
         let mut desktop = snapshot();
@@ -197,9 +199,6 @@ impl Bench {
                 Rc::new(Cell::new("en")),
                 LocaleEnv::default(),
             ));
-        // The file does not hold the arrangement, so each session is put in the one of the desk.
-        on_change(PreferencesChange::SetArrangement(running.desk.arrangement))
-            .expect("the arrangement is applied");
         let localizer = Rc::new(Localizer::with_locale("en"));
         let root = NodeId::root(Surface::Preferences).child("window");
         let content = root.child("content");

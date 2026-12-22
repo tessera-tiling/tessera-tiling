@@ -25,19 +25,6 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         &[("page:session/board/card:0/layout", Fault::IdlePerMonitor)],
     ),
     (
-        "fix-independent-per-output-switch-not-saved",
-        &[
-            (
-                "page:layouts/where/form/row:session.arrangement/control",
-                Fault::NotInForce,
-            ),
-            (
-                "page:layouts/where/form/row:session.arrangement/control",
-                Fault::NotSaved,
-            ),
-        ],
-    ),
-    (
         "fix-rule-editor-open-fullscreen-has-no-effect",
         &[(
             "preferences/window/dialog:rule-editor/then/open-fullscreen",

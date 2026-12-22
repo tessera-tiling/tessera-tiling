@@ -163,9 +163,10 @@ fn preset_edits_persist_the_presets_only() {
     }
 }
 
-/// `SetLayoutMemory`, `SelectArrangement` and `SelectScope` have no saved key
-/// today, so they owe nothing; the `workspace_layouts` app tests pin that a
-/// restart keeps what they leave behind.
+/// `SetLayoutMemory` and `SelectScope` have no saved key today, so they owe
+/// nothing; the `workspace_layouts` app tests pin that a restart keeps what they
+/// leave behind. The app saves the arrangement when a command changed it, because
+/// `SetWorkspaceOutputLayout` changes it only at times.
 #[test]
 fn every_other_command_owes_nothing() {
     let window = WindowId::new(1);

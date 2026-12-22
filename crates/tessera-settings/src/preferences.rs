@@ -51,6 +51,8 @@ pub struct Preferences {
     pub enables_window_count_hud: bool,
     pub debug_layout_info: bool,
     pub restore_layouts_on_launch: bool,
+    /// Whether each output has a layout of its own instead of the shared one.
+    pub independent_layouts_per_output: bool,
     /// Whether a layout is offered for an output whose shape suits one.
     pub layout_suggestions: bool,
     /// Layout key in use; empty means none. Read it through
@@ -115,6 +117,7 @@ impl Default for Preferences {
             enables_window_count_hud: false,
             debug_layout_info: false,
             restore_layouts_on_launch: true,
+            independent_layouts_per_output: false,
             layout_suggestions: true,
             active_layout: String::new(),
             new_windows_to_main: false,

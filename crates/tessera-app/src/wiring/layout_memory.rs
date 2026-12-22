@@ -73,6 +73,44 @@ impl App {
             .map_or(true, |preferences| preferences.restore_layouts_on_launch)
     }
 
+    /// The arrangement `independent-layouts-per-output` names. Absent, or in a
+    /// configuration whose preferences cannot be decoded, every output shares one layout.
+    pub(super) fn saved_arrangement(&self) -> ArrangementMode {
+        let independent = self
+            .store
+            .config
+            .preferences()
+            .is_ok_and(|preferences| preferences.independent_layouts_per_output);
+        if independent {
+            ArrangementMode::IndependentPerOutput
+        } else {
+            ArrangementMode::Shared
+        }
+    }
+
+    /// Puts the session in the saved arrangement. The frames are left to the relayout that
+    /// ends the projection, which also reports a layout that does not fit.
+    pub(super) fn follow_saved_arrangement(&mut self) -> Result<(), AppError> {
+        let saved = self.saved_arrangement();
+        match apply_command(&mut self.state, Command::SelectArrangement(saved)) {
+            Ok(_) | Err(CoreError::Layout(_)) => Ok(()),
+            Err(error) => Err(AppError::command(&error)),
+        }
+    }
+
+    /// Writes the arrangement in force to the configuration.
+    pub(super) fn persist_arrangement(&mut self) {
+        if self.store.config.preferences().is_err() {
+            return;
+        }
+        let independent = self.state.policy.arrangement == ArrangementMode::IndependentPerOutput;
+        let saved = self
+            .store
+            .edit_prefs(|prefs| prefs.independent_layouts_per_output = independent)
+            .and_then(|()| self.save());
+        self.report_failed_save(saved);
+    }
+
     /// Mirrors the per-output layouts of the connected outputs into the
     /// configuration and schedules its write when something changed.
     ///

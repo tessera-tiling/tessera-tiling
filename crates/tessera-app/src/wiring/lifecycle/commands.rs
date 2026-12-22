@@ -60,6 +60,7 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
+        let arrangement = self.state.policy.arrangement;
         let ran = match self.extensions.handler(&command) {
             Some(handler) => handler.run(&mut self.state, command),
             None => apply_command(&mut self.state, command),
@@ -95,6 +96,10 @@ impl App {
             }
         })?;
         self.queue_command_effects(effects, cause);
+        // More than one command changes it: a layout picked for one monitor does too.
+        if self.state.policy.arrangement != arrangement {
+            self.persist_arrangement();
+        }
         match footprint.persists {
             Persists::Nothing => {}
             Persists::OutputAndWorkspaceLayouts => {
@@ -298,6 +303,7 @@ impl App {
         self.flush_effects()?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
+        self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         Ok(())
     }
@@ -355,6 +361,11 @@ impl App {
         // preference keeps them away. Restoring even when the projection
         // fails keeps them in the core state.
         let stored_custom_key = self.stored_custom_key();
+        // One layout for every output is in force before the selection, so the selection
+        // reaches it. A layout per output follows the seeding, which fills what an output lacks.
+        if self.saved_arrangement() == ArrangementMode::Shared {
+            self.follow_saved_arrangement()?;
+        }
         let projected = self.project_config();
         self.restore_output_layouts();
         self.refresh_layout_suggestions();
@@ -367,6 +378,7 @@ impl App {
             // while the memory is off.
             self.seed_workspace_layouts()?;
         }
+        self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)

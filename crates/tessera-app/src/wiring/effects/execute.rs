@@ -342,7 +342,7 @@ impl App {
     /// Reports a save a toggle could not make (`error-app-config-save`, as the
     /// Preferences window does) on the HUD and in the log. The toggle stays
     /// applied: the rest of its effects, the retile among them, still run.
-    fn report_failed_save(&mut self, saved: Result<(), AppError>) {
+    pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
             report(&self.localizer, &error);
             self.push_feedback(error.render(&self.localizer));
