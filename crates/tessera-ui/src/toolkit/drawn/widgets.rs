@@ -429,6 +429,8 @@ pub struct SidebarSeparatorValues {
     pub gap_above: u32,
     /// Space between the line and the row below, in logical pixels.
     pub gap_below: u32,
+    /// Space between the line and each end of the sidebar rows, in logical pixels.
+    pub inset: u32,
 }
 
 /// A pill that states a fact: the text of a [`Look::Tag`](super::super::component::Look::Tag) or of

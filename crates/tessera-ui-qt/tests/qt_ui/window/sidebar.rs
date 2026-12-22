@@ -424,13 +424,12 @@ crate::support::qt_tests! {
         let item = rect(&format!("section-{about}"));
         let row = rect(&format!("section-{about}-row"));
         let [x, y, width, height] = rect("group-separator");
-        let inset = drawn.sidebar_item.padding.inline;
         for (what, found, wanted) in [
             ("thickness", height, line.thickness),
             ("distance to the row above", y - (above[1] + above[3]), line.gap_above),
             ("distance to the row below", row[1] - (y + height), line.gap_below),
-            ("inset at the start", x - item[0], inset),
-            ("inset at the end", item[0] + item[2] - (x + width), inset),
+            ("inset at the start", x - item[0], line.inset),
+            ("inset at the end", item[0] + item[2] - (x + width), line.inset),
         ] {
             assert!(
                 (found - f64::from(wanted)).abs() <= 0.5,

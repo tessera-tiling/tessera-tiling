@@ -61,6 +61,9 @@ QtObject {
     readonly property real spacingSidebarSepAbove: 10
     readonly property real spacingSidebarSepBelow: 4
     readonly property real measureSidebarSep: 1
+    // The line over the untitled last group stops this far from each end of its row
+    // (`.nav-sep`); the rule over a caption spans the row.
+    readonly property real spacingSidebarSepInset: 10
     // The panels spaced the rows of a group by `Spacing::Related` before this name; unmeasured
     // against a Kirigami list, which puts none, so QtLib sets it when it measures.
     readonly property real spacingListRowGap: spacingRelated
