@@ -12,6 +12,7 @@ Pages of the Preferences window that own their own bridge: areas, layouts, short
 | `mod.rs` | Module list |
 | `areas_board.rs, areas_layout.rs, areas_common.rs` | Areas page board and layout |
 | `layouts.rs, shortcuts.rs, save_toast.rs` | Layouts and Shortcuts pages and toast |
+| `declared_nodes.rs` | Every text the core declares on a page is drawn, at both widths |
 | `prototype_lists.rs` | The rows and separators of the Areas, Layouts and Rules lists lie in cards |
 | `sample_rows.rs` | The reference sample rows of the Layouts page show their texts |
 

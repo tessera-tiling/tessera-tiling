@@ -8,14 +8,23 @@ use std::time::Instant;
 
 use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
-use tessera_app::wiring::preferences_model;
+use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::harness::{CONFIG, fixture_with, snapshot};
+use tessera_app_test_support::harness::{
+    CONFIG, Fixture, SCREEN_A, fixture_with, off_plan_frame, snapshot,
+};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
-use tessera_core::layout::LayoutId;
-use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason};
+use tessera_core::model::{ArrangementMode, OutputId};
+use tessera_settings::McpMode;
+use tessera_ui::preferences::PreferencesChange;
 use tokio::sync::oneshot;
+
+/// The two outputs of the fake inventory, by position.
+const A: OutputId = OutputId::new(0);
+const B: OutputId = OutputId::new(1);
 
 fn run(permits: &dyn Fn(&str) -> bool) -> Response {
     run_request(
@@ -114,6 +123,50 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
     assert!(ops.last_arrangement_snapshot().is_some());
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
     ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+}
+
+/// Taking the control away from agents is the first reaction to a bad change: it leaves the
+/// change undoable, and the undo runs without any grant.
+#[test]
+fn stopping_agents_keeps_the_undo_of_their_last_change() {
+    let mut fx = fixture_with(
+        &format!("mcp-enabled: true\nmcp-mode: control\ntiling-enabled: false\n{CONFIG}"),
+        Some(snapshot()),
+    );
+    let mut ops = PendingOps::default();
+    let count = |session: &App| session.state().shared_layout().options.main_pane_count;
+    let before = count(&fx.session);
+    let (reply, _receiver) = oneshot::channel();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "set_main_pane_count",
+                command: Command::SetMainPaneCount(before + 1),
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    assert_eq!(count(&fx.session), before + 1);
+
+    for change in [
+        PreferencesChange::SetMcpMode(McpMode::ReadOnly),
+        PreferencesChange::SetMcpEnabled(false),
+        PreferencesChange::UndoLastAgentAction,
+    ] {
+        assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+        fx.session
+            .handle(Input::Preferences(change))
+            .result
+            .unwrap();
+    }
+    assert!(fx.session.take_undo_agent_request());
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(count(&fx.session), before);
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
 }
 
@@ -287,4 +340,190 @@ fn denied_batch_never_applies_its_first_command() {
     );
     assert!(denied(&receiver.try_recv().unwrap()));
     assert_eq!(fx.session.state(), &before);
+}
+
+/// A session with two monitors, the second without a window, and what `select_layout` answers
+/// for the one it names; `None` while the change waits for its observation.
+fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, Option<Response>) {
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .retain(|window| window.output == Some(SCREEN_A));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(arrangement)))
+        .result
+        .unwrap();
+    let (reply, mut receiver) = oneshot::channel();
+    PendingOps::default().submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "select_layout",
+                command: Command::OnOutput {
+                    output,
+                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    (fx, receiver.try_recv().ok())
+}
+
+fn layouts(fx: &Fixture) -> [Option<LayoutId>; 2] {
+    let state = fx.session.state();
+    [A, B].map(|output| state.output_layout(output).map(|slot| slot.layout))
+}
+
+#[test]
+fn an_agent_changes_the_monitor_it_names_and_no_other() {
+    let (fx, answer) = select_wide_on(ArrangementMode::IndependentPerOutput, B);
+    assert_eq!(answer, None);
+    let [focused, named] = layouts(&fx);
+    assert_eq!(named, Some(LayoutId::Wide));
+    assert_ne!(focused, Some(LayoutId::Wide));
+}
+
+#[rstest::rstest]
+#[case::absent_monitor(
+    ArrangementMode::IndependentPerOutput,
+    OutputId::new(99),
+    RejectCode::UnknownOutput
+)]
+#[case::one_layout_for_all(ArrangementMode::Shared, B, RejectCode::InvalidArgument)]
+fn a_monitor_that_cannot_change_alone_is_refused_with_the_reason(
+    #[case] arrangement: ArrangementMode,
+    #[case] output: OutputId,
+    #[case] expected: RejectCode,
+) {
+    let (fx, answer) = select_wide_on(arrangement, output);
+    let Some(Response::Mutation(Outcome::Rejected { code, detail }, _)) = answer else {
+        panic!("{answer:?}");
+    };
+    assert_eq!(code, expected);
+    let detail = detail.expect("the reason");
+    if expected == RejectCode::UnknownOutput {
+        for known in [A, B] {
+            assert!(detail.contains(&known.raw().to_string()), "{detail}");
+        }
+    }
+    assert!(!layouts(&fx).contains(&Some(LayoutId::Wide)));
+}
+
+/// A window of the second monitor keeps a size of its own. It says nothing about a change of
+/// the first monitor, and it is the reason when the change is on its own monitor.
+#[rstest::rstest]
+#[case::on_the_other_monitor(A, Outcome::Confirmed { basis: Basis::Backend })]
+#[case::on_the_changed_monitor(
+    B,
+    Outcome::Unconfirmed {
+        reason: UnconfirmedReason::Divergence,
+        windows: vec![WindowId::new(3)], detail: None
+    }
+)]
+fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
+    #[case] output: OutputId,
+    #[case] expected: Outcome,
+) {
+    let mut inventory = snapshot();
+    inventory.windows[2].frame = off_plan_frame();
+    inventory.windows[2].client = off_plan_frame();
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+
+    let mut ops = PendingOps::default();
+    let (reply, mut receiver) = oneshot::channel();
+    let asked = Instant::now();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "select_layout",
+                command: Command::OnOutput {
+                    output,
+                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        asked,
+    );
+    // The windows of the first monitor go where the change asks.
+    for placement in fx.session.state().placements_for_output(A).unwrap() {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = inventory
+            .iter_mut()
+            .flat_map(|inventory| &mut inventory.windows)
+            .find(|window| window.window == placement.window)
+            .expect("a window of the inventory");
+        window.frame = placement.frame;
+        window.client = placement.frame;
+    }
+    fx.tick();
+    let off_plan: Vec<_> = fx.session.divergences().iter().map(|d| d.window).collect();
+    assert_eq!(off_plan, [WindowId::new(3)]);
+    ops.evaluate(&fx.session, asked + CONFIRM_DEADLINE);
+    let Ok(Response::Mutation(outcome, _)) = receiver.try_recv() else {
+        panic!("no answer at the deadline");
+    };
+    assert_eq!(outcome, expected);
+}
+
+/// The undo puts back the layout, the size and the count of the monitor the agent named, not of
+/// the one with the focus.
+#[test]
+fn an_undo_puts_back_the_monitor_the_agent_named() {
+    let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+    let slots = |fx: &Fixture| [A, B].map(|output| fx.session.state().output_layout(output));
+    let before = slots(&fx);
+    let on_b = |command| Command::OnOutput {
+        output: B,
+        command: Box::new(command),
+    };
+    let mut ops = PendingOps::default();
+    let (reply, _receiver) = oneshot::channel();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
+                ("select_layout", on_b(Command::SelectLayout(LayoutId::Wide))),
+                ("set_main_ratio", on_b(Command::SetMainPaneRatio(0.7))),
+                ("set_main_count", on_b(Command::SetMainPaneCount(3))),
+            ])),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    let [focused, named] = slots(&fx);
+    assert_eq!(focused, before[0]);
+    let named = named.expect("the monitor has a layout");
+    assert_eq!(
+        (
+            named.layout,
+            named.options.main_pane_ratio,
+            named.options.main_pane_count
+        ),
+        (LayoutId::Wide, 0.7, 3)
+    );
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(slots(&fx), before);
 }

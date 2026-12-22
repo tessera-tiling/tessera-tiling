@@ -49,6 +49,15 @@ pub fn read_session(dir: &Path, name: &SessionName) -> Result<SavedSession, Sess
     decode(&path, raw)
 }
 
+/// Checks that `text`, the content of the session file `path`, reads as a session.
+///
+/// # Errors
+/// The errors [`read_session`] gives for the content of a file.
+pub fn check_session(path: &Path, text: &str) -> Result<(), SessionFileError> {
+    let raw = serde_json::from_str(text).map_err(|_| SessionFileError::Corrupt(path.to_owned()))?;
+    decode(path, raw).map(drop)
+}
+
 /// A listed session file: its name, and its contents or the reason it cannot be read.
 pub type ListedSession = (SessionName, Result<SavedSession, SessionFileError>);
 

@@ -138,6 +138,43 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
     assert_eq!(line.kind, NodeKind::Feedback);
 }
 
+/// A script nothing loaded yet has no tag; the answer adds it, with the reason of a failure.
+#[test]
+fn the_tag_of_a_custom_layout_says_whether_its_script_loads() {
+    use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus};
+    let mut model = model();
+    model.layouts.custom_layouts = [
+        ("new", CustomLayoutStatus::Unknown),
+        ("good", CustomLayoutStatus::Loads),
+        ("broken", CustomLayoutStatus::Fails("line 1".to_owned())),
+    ]
+    .map(|(id, status)| CustomLayoutRow {
+        id: id.to_owned(),
+        name: format!("{id}.js"),
+        status,
+    })
+    .to_vec();
+    let tree = tree_of(page(&content(), &state(&model), &model));
+    let list = layouts::behavior_card(&layouts::page_id(&content()))
+        .child("custom")
+        .child("card");
+    let shown = |script: &str, part: &'static str| {
+        tree.get(&list.keyed("script", script).child(part))
+            .and_then(|node| node.text.as_ref())
+            .map(|text| text.resolve(&english()))
+    };
+
+    assert!(tree.get(&list.keyed("script", "new")).is_some());
+    assert_eq!(
+        (shown("new", "status"), shown("new", "error")),
+        (None, None)
+    );
+    assert_eq!(shown("good", "status").as_deref(), Some("Valid"));
+    assert_eq!(shown("good", "error"), None);
+    assert_eq!(shown("broken", "status").as_deref(), Some("Error"));
+    assert_eq!(shown("broken", "error").as_deref(), Some("line 1"));
+}
+
 /// The sizes a library used to fix in its own table are the tree's: a card of the gallery is at
 /// least a card of any page wide, the picture takes the aspect of the preview area, the add
 /// choice and every column of the table are one value column wide, and the line under a switch

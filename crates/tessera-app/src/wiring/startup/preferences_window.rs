@@ -12,12 +12,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::remote::{Link, Push, RemoteIntegration, RemoteSession};
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
     WindowPicker,
 };
-use tessera_ui::{ApplicationHandle, ChangeFailure};
+use tessera_ui::{ActionBus, ApplicationHandle, ChangeFailure};
 
 use crate::platform::control::{
     PreferencesLink, connect_preferences_link, connect_preferences_session,
@@ -109,11 +110,21 @@ fn connect(runtime_dir: &Path) -> Result<RemoteSession<PreferencesLink>, AppErro
     }
 }
 
-/// Runs the preferences window of `application` over the controller of `runtime_dir`.
+/// Presents the window of `actions` on `page`, or as the application opens it when none is named.
+fn present(actions: &dyn ActionBus, page: Option<SectionId>) {
+    match page {
+        Some(section) => actions.activate_action(&preferences_page_action(section)),
+        None => actions.activate_action(PREFERENCES_ACTION),
+    }
+}
+
+/// Runs the preferences window of `application` over the controller of `runtime_dir`, opened on
+/// `page` when one is named.
 pub(crate) fn run(
     application: &ApplicationHandle,
     runtime_dir: &Path,
     extensions: &crate::Extensions,
+    page: Option<SectionId>,
 ) -> Result<(), AppError> {
     let mut remote = connect(runtime_dir)?;
     // A change to the integration may take long: it runs on a connection of its own.
@@ -174,7 +185,7 @@ pub(crate) fn run(
                                 .activate_action(tessera_ui::SESSION_CHANGED_ACTION);
                         }
                     }
-                    Push::Activate => ticking.actions().activate_action(PREFERENCES_ACTION),
+                    Push::Activate(page) => present(ticking.actions(), page),
                     Push::Picked(outcome) => picker.finish(outcome),
                 }
             }
@@ -183,7 +194,7 @@ pub(crate) fn run(
     );
     let opening = application.clone();
     application.lifecycle().connect_activate(Rc::new(move || {
-        opening.actions().activate_action(PREFERENCES_ACTION)
+        present(opening.actions(), page);
     }));
     let code = application.lifecycle().run(&["tessera"]);
     if code == 0 {

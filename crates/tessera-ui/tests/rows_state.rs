@@ -589,3 +589,97 @@ fn the_draft_and_its_reason_survive_a_session_change_and_a_page_switch() {
     assert_eq!(width_draft(&state).as_deref(), Some("12a"));
     assert!(error_of(&state, RESIZE).is_some() && error(&state).is_some());
 }
+
+fn not_saved() -> ChangeFailure {
+    ChangeFailure::NotSaved {
+        message: "not saved".to_owned(),
+        detail: "disk full".to_owned(),
+    }
+}
+
+/// The Layouts rows whose minimum width was stepped up by one over a session that cannot write.
+fn unsaved_step() -> (Session, Rig<RowsState<Plain>>, NodeId, u32) {
+    let session = Session::default();
+    let mut state = session.state(SectionId::Layouts);
+    let (id, value) = width(&state);
+    *session.refuse.borrow_mut() = Some(not_saved());
+    state
+        .on_control(&id, Edit::Number(value + 1))
+        .expect("the rows build");
+    (session, state, id, value)
+}
+
+#[test]
+fn an_unsaved_step_of_a_number_stays_until_its_retry_is_saved() {
+    let (session, mut state, _, value) = unsaved_step();
+    assert_eq!(width(&state).1, value + 1, "the asked value stays");
+
+    state.session_changed().expect("the page builds");
+    assert_eq!(
+        width(&state).1,
+        value + 1,
+        "the saved value is still the old one"
+    );
+
+    let change = PreferencesChange::SetWindowMinimumWidth(value + 1);
+    assert_eq!(
+        state.change_answered(&change, &Err(not_saved())),
+        [PageEffect::Realize]
+    );
+    assert_eq!(width(&state).1, value + 1, "a retry that fails keeps it");
+
+    let save = |width| {
+        let mut draft = session.draft.borrow_mut();
+        let model = &mut draft.as_mut().expect("the session has a model").model;
+        model.preferences.general.window_minimum_width = width;
+    };
+    save(value + 1);
+    assert_eq!(
+        state.change_answered(&change, &Ok(())),
+        [PageEffect::Realize]
+    );
+    assert_eq!(width(&state).1, value + 1, "the rows show the saved value");
+
+    save(value + 5);
+    state.session_changed().expect("the page builds");
+    assert_eq!(width(&state).1, value + 5, "the kept input is gone");
+}
+
+#[test]
+fn an_unsaved_switch_stays_as_the_user_left_it() {
+    let session = Session::default();
+    let mut state = session.state(SectionId::Layouts);
+    *session.refuse.borrow_mut() = Some(not_saved());
+    let switches: Vec<(NodeId, NodeState)> = state
+        .tree()
+        .nodes()
+        .filter(|node| node.kind == NodeKind::Switch && node.enabled)
+        .map(|node| (node.id.clone(), node.state.clone()))
+        .collect();
+    assert!(!switches.is_empty(), "the rows have a switch");
+
+    for (id, before) in switches {
+        let on = before != NodeState::Checked(true);
+        state
+            .on_control(&id, Edit::Toggle(on))
+            .expect("the rows build");
+        assert_eq!(
+            state.tree().get(&id).expect("the switch").state,
+            NodeState::Checked(on),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn escape_drops_an_unsaved_step_and_a_later_answer_does_not_bring_it_back() {
+    let (_, mut state, id, value) = unsaved_step();
+
+    assert_eq!(state.on_escape(), Ok(Escape::Refresh(id)));
+
+    assert_eq!(width(&state).1, value, "the saved value shows again");
+    let change = PreferencesChange::SetWindowMinimumWidth(value + 1);
+    assert_eq!(state.change_answered(&change, &Err(not_saved())), []);
+    assert_eq!(width(&state).1, value, "the kept input is gone");
+    assert_eq!(state.on_escape(), Ok(Escape::Pass));
+}
