@@ -317,7 +317,6 @@ fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
     }
     app.schedule_save();
     app.flush_scheduled_save(true);
-    folder(0o700);
     assert!(app.store.window_sizes_unsaved);
     let reason = app.store.last_write_failure.clone().unwrap();
     let model = crate::wiring::preferences_model(&app);
@@ -331,8 +330,12 @@ fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
             .contains("The disk is full or the folder does not accept writes")
     );
 
-    let change = PreferencesChange::SaveNow;
-    app.handle(Input::Preferences(change)).result.unwrap();
+    let mut try_again = || app.handle(Input::Preferences(PreferencesChange::SaveNow));
+    let refused = try_again();
+    refused.result.unwrap_err();
+    assert!(refused.feedback.iter().all(|notice| !notice.unasked));
+    folder(0o700);
+    try_again().result.unwrap();
     assert!(!app.store.window_sizes_unsaved && app.store.last_write_failure.is_none());
 }
 
