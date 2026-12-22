@@ -190,7 +190,6 @@ fn system_notifications_reach_an_in_test_daemon() {
                     "/org/freedesktop/Notifications",
                     FakeDaemon {
                         actions,
-                        actions: bool,
                         summaries: Arc::clone(&summaries),
                     },
                 )
