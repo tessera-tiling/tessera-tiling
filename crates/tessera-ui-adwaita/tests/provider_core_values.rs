@@ -46,6 +46,7 @@ fn the_provider_repeats_no_value_the_core_decides() {
             .build();
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
+        trees.extend(tessera_ui_test_support::conformance::problem_trees());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
         trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());

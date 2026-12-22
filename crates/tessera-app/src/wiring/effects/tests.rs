@@ -46,9 +46,9 @@ fn a_shortcut_toggle_reports_a_failed_save() {
         (Command::ToggleTiling, 1),
         (Command::ToggleNewWindowsToMain, 0),
     ] {
-        let applied = session.execute(command.clone());
-        let feedback = session.drain_feedback();
-        assert_eq!(applied, Ok(()), "{command:?}");
+        let handled = session.handle(crate::wiring::Input::Command(command.clone()));
+        let feedback = handled.feedback;
+        assert!(handled.result.is_ok(), "{command:?}");
         assert_eq!(
             feedback
                 .iter()

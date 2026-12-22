@@ -102,7 +102,11 @@ impl App {
         now: Instant,
     ) -> Result<(), AppError> {
         self.push_retile_all(cause);
-        self.flush_effects_at(now)
+        self.flush_effects_at(now)?;
+        if self.problems.first_failure.take().is_some() {
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+        Ok(())
     }
 
     /// Queues a retile of every output in scope.

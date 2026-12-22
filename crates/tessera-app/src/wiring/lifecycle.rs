@@ -240,6 +240,7 @@ impl App {
             state: Session::default(),
             effects: Vec::new(),
             feedback: Vec::new(),
+            problems: Default::default(),
             clock,
             frames: FrameConciliation::default(),
             recovery: recovery::Recovery::load(env.first_frames),

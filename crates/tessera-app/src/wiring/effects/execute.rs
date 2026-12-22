@@ -437,14 +437,18 @@ impl App {
         } else {
             error.render(&self.localizer)
         };
-        if self
-            .store
-            .last_write_failure
-            .replace(detail.clone())
-            .is_none()
-        {
-            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
-        }
+        self.record_preferences_change(tessera_ui::SessionChange::Values);
+        let path = self.store.path().display().to_string();
+        let reason = detail
+            .strip_prefix(&path)
+            .map_or(detail.as_str(), |s| s.trim_start_matches(": "));
+        self.store.last_write_failure = Some(if reason.is_empty() {
+            self.localizer.text(error.message_id())
+        } else {
+            reason.to_owned()
+        });
+        self.store.window_sizes_unsaved = false;
+        self.problems.found(self.clock.now());
         detail
     }
 

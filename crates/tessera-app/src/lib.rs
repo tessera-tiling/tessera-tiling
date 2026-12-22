@@ -139,7 +139,7 @@ pub fn init_logging(verbose: bool) -> Result<(), AppError> {
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     // The Finder, the login item and a Windows GUI-subsystem process give the app no readable
     // stderr: macOS keeps the lines in ~/Library/Logs/Tessera as well, Windows in
-    // %LOCALAPPDATA%\Tessera\Logs.
+    // %LOCALAPPDATA%\Tessera\Logs. Linux also keeps a copy under XDG state.
     let installed = match tessera_logfile::LogTee::open(
         platform::dirs()
             .ok()

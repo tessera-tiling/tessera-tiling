@@ -107,6 +107,7 @@ pub struct App {
     /// Pending retiles and the windows handled in this drain.
     overflow: OverflowDrain,
     feedback: Vec<HudNotice>,
+    problems: problem_notices::ProblemNotices,
     /// The session's time source: the conciliator's deadlines and the
     /// scheduled workspace return read it.
     clock: Box<dyn Clock>,
@@ -497,6 +498,7 @@ pub use startup::{
 };
 pub use sync::SyncError;
 
+mod problem_notices;
 mod wakeup;
 
 mod window_sessions;

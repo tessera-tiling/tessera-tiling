@@ -165,6 +165,10 @@ pub fn page(
             };
             super::notices::banner(&id, key, Level::Warning, [TextRef::new(text)], None)
         }))
+        .with_children((conflicts > 0).then(|| {
+            TreeNode::new(id.child("register-again"), NodeKind::Button)
+                .with_text(crate::preferences::problems::label("ui-problem-register"))
+        }))
         .with_child(filter_row(
             &id,
             rows,

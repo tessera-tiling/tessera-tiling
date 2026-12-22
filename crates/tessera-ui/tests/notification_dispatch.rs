@@ -289,3 +289,25 @@ fn notice_actions_survive_a_system_refusal() {
 Open"
     ));
 }
+
+#[test]
+fn problem_notice_does_not_prompt() {
+    struct Unasked;
+    impl NotificationStrategy for Unasked {
+        fn access(&self) -> tessera_ui::notification::NotificationAccess {
+            tessera_ui::notification::NotificationAccess::NotDetermined
+        }
+        fn try_deliver(&self, _: &str, _: &HudNotice) -> Result<(), NotificationError> {
+            panic!("prompt")
+        }
+    }
+    let hud = Rc::new(SummaryRecorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::System, Rc::new(Unasked), hud.clone());
+    let mut content = HudNotice::from("problem");
+    content.unasked = true;
+    notifier
+        .try_notify_content("", &content, &Localizer::with_locale("en"))
+        .unwrap();
+    assert_eq!(&*hud.0.borrow(), &["problem"]);
+}

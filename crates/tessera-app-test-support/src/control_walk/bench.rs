@@ -62,6 +62,11 @@ pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
             | PreferencesChange::OpenConfigFile
+            | PreferencesChange::OpenLogFolder
+            | PreferencesChange::SaveNow
+            | PreferencesChange::ReevaluateWindows
+            | PreferencesChange::ReloadConfiguration
+            | PreferencesChange::RegisterShortcuts
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification

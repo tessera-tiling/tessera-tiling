@@ -54,7 +54,14 @@ pub fn preference_control_id(
         PreferencesChange::Contributed { section, .. } => section.message_id(),
         PreferencesChange::OpenConfigFile => tessera_i18n::ids::UI_CONFIG_OPEN,
         PreferencesChange::RetryConfiguration => tessera_i18n::ids::UI_FEEDBACK_RETRY,
-        PreferencesChange::OpenConfigFolder => tessera_i18n::ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER,
+        PreferencesChange::OpenConfigFolder
+        | PreferencesChange::OpenLogFolder
+        | PreferencesChange::SaveNow
+        | PreferencesChange::ReevaluateWindows
+        | PreferencesChange::ReloadConfiguration
+        | PreferencesChange::RegisterShortcuts => {
+            tessera_i18n::ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER
+        }
         PreferencesChange::SetMouseFollowsFocus(_) => {
             tessera_i18n::ids::UI_LABEL_MOUSE_FOLLOWS_FOCUS
         }

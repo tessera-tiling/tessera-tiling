@@ -1864,3 +1864,35 @@ ui-config-resumed = Tessera ordnet wieder an
 ui-config-restarted = Tessera wurde neu gestartet
 ui-config-still = Die Fenster bleiben an ihrem Platz.
 ui-config-retry = Die Datei enthält noch einen Fehler.
+
+
+hud-problem-sizes = Fenstergrößen konnten nicht gespeichert werden.
+hud-problem-disk = Der Datenträger ist voll oder der Ordner ist schreibgeschützt.
+hud-problem-keys = { $count ->
+    [one] Das System hat ein Tastenkürzel abgelehnt.
+   *[other] Das System hat { $count } Tastenkürzel abgelehnt.
+    }
+hud-problem-held = Ein anderes Programm verwendet möglicherweise dieselben Tasten.
+hud-problem-settings = { $count ->
+    [one] Eine Einstellung in der Datei wurde ignoriert.
+   *[other] { $count } Einstellungen in der Datei wurden ignoriert.
+    }
+hud-problem-first = Die erste Fensteranordnung ist fehlgeschlagen.
+hud-problem-start = { $count } Hinweise beim Start
+hud-problem-held-count = { $count } Hinweise während der Präsentation
+hud-problem-count = { $count } Hinweise
+hud-problem-see = Siehe Info und Diagnose.
+ui-problem-view = Probleme anzeigen
+ui-problem-retry = Erneut versuchen
+ui-problem-file = In Datei anzeigen
+ui-problem-arrange = Neu anordnen
+ui-problem-log = Tessera-Protokoll
+ui-problem-open = Protokollordner öffnen
+ui-problem-register = Erneut registrieren
+ui-problem-reread = Korrigiert, erneut lesen
+ui-problem-saved = Größen und Layouts gespeichert.
+ui-problem-failed = Speichern weiterhin nicht möglich.
+ui-problem-registered = Tastenkürzel registriert.
+ui-problem-read = Datei fehlerfrei eingelesen.
+ui-problem-arranged = Fenster angeordnet.
+

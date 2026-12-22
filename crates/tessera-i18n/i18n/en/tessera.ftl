@@ -1880,3 +1880,35 @@ ui-config-resumed = Tessera is arranging again
 ui-config-restarted = Tessera restarted
 ui-config-still = The windows stay where they are.
 ui-config-retry = The file still has an error.
+
+
+hud-problem-sizes = Could not save the window sizes.
+hud-problem-disk = The disk is full or the folder does not accept writes.
+hud-problem-keys = { $count ->
+    [one] The system refused one shortcut.
+   *[other] The system refused { $count } shortcuts.
+    }
+hud-problem-held = Another program may already use the same keys.
+hud-problem-settings = { $count ->
+    [one] One setting in the file was ignored.
+   *[other] { $count } settings in the file were ignored.
+    }
+hud-problem-first = The first window arrangement failed.
+hud-problem-start = { $count } notices at start
+hud-problem-held-count = { $count } notices during the presentation
+hud-problem-count = { $count } notices
+hud-problem-see = See About & Diagnostics.
+ui-problem-view = View issues
+ui-problem-retry = Try again
+ui-problem-file = View in the file
+ui-problem-arrange = Arrange again
+ui-problem-log = Tessera log
+ui-problem-open = Open the log folder
+ui-problem-register = Register again
+ui-problem-reread = I fixed it, read again
+ui-problem-saved = Sizes and layouts saved.
+ui-problem-failed = Still could not save.
+ui-problem-registered = Shortcuts registered.
+ui-problem-read = File read again, no errors.
+ui-problem-arranged = Windows arranged.
+

@@ -312,14 +312,11 @@ fn the_conflicts_are_a_title_with_its_line_and_the_way_to_the_shortcuts() {
     let row = find(card, &card.id.keyed("row", "conflicts"));
     assert_eq!(row.kind, NodeKind::ListRow);
     let title = row.text.as_ref().expect("the title of the row");
-    assert_eq!(title.id, "ui-debug-conflicts-count");
+    assert_eq!(title.id, "hud-problem-keys");
     assert_eq!(title.args, [("count", TextArg::Count(1))]);
     let line = find(row, &row.id.child("description"));
     assert_eq!(line.kind, NodeKind::Note);
-    assert_eq!(
-        line.text.as_ref().expect("a line").id,
-        "ui-shortcuts-conflict-system-uses"
-    );
+    assert_eq!(line.text.as_ref().expect("a line").id, "hud-problem-held");
     assert!(
         nodes(row).iter().all(|node| node.heading.is_none()),
         "the count is in the row's own face, not a heading"

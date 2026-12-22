@@ -69,6 +69,7 @@ impl App {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
+                    self.record_preferences_change(tessera_ui::SessionChange::Values);
                 }
                 Ok(Some(non_applied)) => {
                     let error =
@@ -338,6 +339,7 @@ impl App {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
+                self.record_preferences_change(tessera_ui::SessionChange::Values);
                 Ok(())
             }
             tessera_backend::OperationResult::PendingConfirmation { .. } => Ok(()),

@@ -1870,3 +1870,35 @@ ui-config-resumed = Tessera vuelve a organizar
 ui-config-restarted = Tessera se reinició
 ui-config-still = Las ventanas permanecen en su sitio.
 ui-config-retry = El archivo aún contiene un error.
+
+
+hud-problem-sizes = No se pudieron guardar los tamaños de las ventanas.
+hud-problem-disk = El disco está lleno o la carpeta no permite escribir.
+hud-problem-keys = { $count ->
+    [one] El sistema rechazó un atajo.
+   *[other] El sistema rechazó { $count } atajos.
+    }
+hud-problem-held = Otro programa podría usar las mismas teclas.
+hud-problem-settings = { $count ->
+    [one] Se ignoró un ajuste del archivo.
+   *[other] Se ignoraron { $count } ajustes del archivo.
+    }
+hud-problem-first = Falló la primera organización de las ventanas.
+hud-problem-start = { $count } avisos al iniciar
+hud-problem-held-count = { $count } avisos durante la presentación
+hud-problem-count = { $count } avisos
+hud-problem-see = Consulta Acerca de y diagnóstico.
+ui-problem-view = Ver problemas
+ui-problem-retry = Reintentar
+ui-problem-file = Ver en el archivo
+ui-problem-arrange = Volver a organizar
+ui-problem-log = Registro de Tessera
+ui-problem-open = Abrir la carpeta del registro
+ui-problem-register = Volver a registrar
+ui-problem-reread = Ya lo corregí, volver a leer
+ui-problem-saved = Tamaños y diseños guardados.
+ui-problem-failed = Aún no se pudo guardar.
+ui-problem-registered = Atajos registrados.
+ui-problem-read = Archivo leído sin errores.
+ui-problem-arranged = Ventanas organizadas.
+

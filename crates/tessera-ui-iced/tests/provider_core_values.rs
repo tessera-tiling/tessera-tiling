@@ -213,6 +213,8 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 #[rstest::rstest]
 #[case::broken_configuration(tessera_ui_test_support::conformance::broken_configuration_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
+#[case::problems(tessera_ui_test_support::conformance::problem_trees()[0].clone())]
+#[case::file_sheet(tessera_ui_test_support::conformance::problem_trees()[1].clone())]
 #[case::contributed_page(contributed_page_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
     let localizer = Localizer::with_locale("en");

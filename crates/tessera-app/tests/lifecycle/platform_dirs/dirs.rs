@@ -57,7 +57,22 @@ fn linux_keeps_the_xdg_folders() {
         dirs.sessions_dir(),
         Ok(home.join(".local/state/tessera/sessions"))
     );
-    assert_eq!(dirs.log_file("tessera"), None);
+    assert_eq!(
+        dirs.log_file("tessera"),
+        Some(home.join(".local/state/tessera/logs/tessera.log"))
+    );
+}
+
+#[test]
+fn linux_log_file_uses_xdg_state_home() {
+    let home = Path::new("/home/ana");
+    let mut native = base(home, ".config", ".local/share", true);
+    native.state = Some(home.join("private"));
+    let dirs = PlatformDirs::from_base(Some(Platform::Linux), native, home.join(".config"), no_env);
+    assert_eq!(
+        dirs.log_file("tessera"),
+        Some(home.join("private/tessera/logs/tessera.log"))
+    );
 }
 
 #[test]
@@ -165,5 +180,38 @@ fn windows_names_the_control_port_folder_under_the_local_app_data() {
     assert_eq!(
         dirs.sync_state_dir(),
         Ok(PathBuf::from("C:/Users/u/AppData/Local/Tessera/sync"))
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn log_file_and_stderr_share_the_start_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempdir();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("TESSERA_LANG", "xx-test")
+        .env("RUST_LOG", "debug")
+        .env("HOME", home.path())
+        .env("XDG_STATE_HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .env("XDG_RUNTIME_DIR", home.path())
+        .arg("--autostart")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let log = home.path().join("tessera/logs/tessera.log");
+    assert!(
+        log.exists(),
+        "missing log, stderr {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(log.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| !line.is_empty() && String::from_utf8_lossy(&output.stderr).contains(line))
     );
 }

@@ -85,6 +85,12 @@ impl Notifier {
         content: &HudNotice,
         localizer: &Localizer,
     ) -> Result<Option<NotificationError>, NotificationError> {
+        if content.unasked
+            && self.style == NotificationStyle::System
+            && self.system.access() == super::NotificationAccess::NotDetermined
+        {
+            return self.hud.try_deliver(title, content).map(|()| None);
+        }
         self.route(localizer, |strategy, refusal| match refusal {
             Some(refusal) => strategy.try_deliver(title, &content.with_line(refusal)),
             None => strategy.try_deliver(title, content),

@@ -704,11 +704,11 @@ fn warnings_list_conflicts_and_write_failures() {
             // Shortcuts page; the collisions themselves are listed there.
             let mut args = tessera_i18n::FluentArgs::new();
             args.set("count", 1);
-            let count = localizer.text_with("ui-debug-conflicts-count", &args);
+            let count = localizer.text_with("hud-problem-keys", &args);
             let texts = texts_of(&session.debug_page());
             for expected in [
                 count,
-                localizer.text("ui-shortcuts-conflict-system-uses"),
+                localizer.text("hud-problem-held"),
                 localizer.text("ui-button-debug-open-shortcuts"),
             ] {
                 assert!(

@@ -110,6 +110,7 @@ pub struct AboutPageState {
     tree: Tree,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
+    reading_sheet: bool,
     /// What the last input made the status line say, for assistive technology.
     said: Option<TextRef>,
 }
@@ -133,6 +134,7 @@ impl AboutPageState {
             snapshot,
             tree,
             copying: None,
+            reading_sheet: false,
             said: None,
         }
     }
@@ -261,6 +263,12 @@ impl PreferencesPage for AboutPageState {
                         status: status.clone(),
                     })]
                 }
+                Action::SaveNow => vec![PageEffect::Submit(PreferencesChange::SaveNow)],
+                Action::Arrange => vec![PageEffect::Submit(PreferencesChange::ReevaluateWindows)],
+                Action::OpenLog => vec![PageEffect::Submit(PreferencesChange::OpenLogFolder)],
+                Action::ViewFile => vec![PageEffect::Ask(DialogRequest::FileWarnings(
+                    (self.snapshot)().debug.file_warnings.clone(),
+                ))],
                 Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                 Action::Copy => {
                     self.copying = Some(Action::Copy);
@@ -273,13 +281,7 @@ impl PreferencesPage for AboutPageState {
                     self.copying = Some(Action::CopyReport);
                     vec![PageEffect::AboutAction(Action::CopyReport)]
                 }
-                Action::Refresh => {
-                    Self::session_changed(self);
-                    let known = (self.snapshot)().debug.diagnostic_summary.is_some();
-                    self.record_refresh(known);
-                    self.say_status();
-                    vec![PageEffect::Realize]
-                }
+                Action::Refresh => vec![PageEffect::Submit(PreferencesChange::ReloadConfiguration)],
                 other => vec![PageEffect::AboutAction(other)],
             };
         }
@@ -342,12 +344,64 @@ impl PreferencesPage for AboutPageState {
     }
 
     /// The switch shows what the session has now: the new value, or the old one after a refusal.
+    fn question_answered(&mut self, answer: &super::dialogs::DialogResult) -> Vec<PageEffect> {
+        self.reading_sheet = matches!(
+            answer,
+            super::dialogs::DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+        );
+        Vec::new()
+    }
     fn change_answered(
         &mut self,
-        _change: &PreferencesChange,
-        _outcome: &Result<(), ChangeFailure>,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        PreferencesPage::session_changed(self)
+        let ok = outcome.is_ok();
+        let message = match change {
+            PreferencesChange::SaveNow => Some(if ok {
+                "ui-problem-saved"
+            } else {
+                "ui-problem-failed"
+            }),
+            PreferencesChange::ReevaluateWindows if ok => Some("ui-problem-arranged"),
+            PreferencesChange::ReloadConfiguration => {
+                self.status.clear();
+                if ok {
+                    self.status
+                        .refreshed((self.snapshot)().debug.diagnostic_summary.is_some());
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(id) = message {
+            self.status.line = Some(StatusLine {
+                message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(id)),
+                failure: !ok,
+            });
+        }
+        let mut effects = PreferencesPage::session_changed(self);
+        if matches!(change, PreferencesChange::ReloadConfiguration)
+            && std::mem::take(&mut self.reading_sheet)
+        {
+            let remaining = (self.snapshot)().debug.file_warnings.clone();
+            if !remaining.is_empty() {
+                self.status.clear();
+                effects.push(PageEffect::Ask(DialogRequest::FileWarnings(remaining)));
+            } else if ok {
+                self.status.line = Some(StatusLine {
+                    message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(
+                        "ui-problem-read",
+                    )),
+                    failure: false,
+                });
+            }
+            Self::session_changed(self);
+        }
+        if message.is_some() || ok && matches!(change, PreferencesChange::ReloadConfiguration) {
+            self.say_status();
+        }
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {

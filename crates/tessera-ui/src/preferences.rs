@@ -17,6 +17,7 @@ pub mod diagram;
 pub mod edit;
 pub mod navigation;
 pub mod pages;
+pub mod problems;
 pub mod remote;
 pub mod rule_form;
 pub mod sections;

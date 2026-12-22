@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Shared scenes for the recovery buttons and the file diagnostics sheet.
+use std::rc::Rc;
+use tessera_ui::{
+    preferences::{
+        AboutState, PreferencesModel, ShortcutAction, ShortcutCollisionRow,
+        pages::{about, dialogs},
+        problems::present_problems,
+    },
+    toolkit::component::{NodeKind, Tree, TreeNode},
+};
+
+pub fn problem_trees() -> [Tree; 2] {
+    let l = Rc::new(tessera_i18n::Localizer::with_locale("en"));
+    let mut model = PreferencesModel::new(&l);
+    model.debug.file_warnings = vec![
+        "1  not-a-setting".to_owned(),
+        "3  padding".to_owned(),
+        "layouts".to_owned(),
+    ];
+    model.debug.first_arrangement_failure = Some("timeout".to_owned());
+    model.debug.last_write_failure = Some("disk full".to_owned());
+    model.debug.window_sizes_unsaved = true;
+    model.debug.log_folder = Some("logs".to_owned());
+    model.shortcuts.collisions = vec![ShortcutCollisionRow {
+        command: ShortcutAction::ALL[0].action_id().to_owned(),
+        accelerator: "<Alt>space".to_owned(),
+        owner: "the desktop".to_owned(),
+    }];
+    assert_eq!(present_problems(&model).len(), 4);
+    let window = dialogs::window_id();
+    let content = window.child("content");
+    let page = about::page(&content, &AboutState::new(model.clone(), l), &model);
+    let sheet = dialogs::file_warnings(&window, &model.debug.file_warnings);
+    [
+        Tree::new(
+            TreeNode::new(window, NodeKind::Window)
+                .with_child(TreeNode::new(content, NodeKind::Page).with_child(page)),
+        )
+        .unwrap(),
+        Tree::new(sheet).unwrap(),
+    ]
+}

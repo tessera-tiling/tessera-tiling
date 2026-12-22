@@ -199,6 +199,11 @@ pub enum PreferencesChange {
     OpenConfigFolder,
     OpenConfigFile,
     RetryConfiguration,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
@@ -340,6 +345,7 @@ impl PreferencesChange {
         match self {
             Self::OpenCustomLayoutsFolder
             | Self::OpenConfigFolder | Self::OpenConfigFile | Self::RetryConfiguration
+            | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
             | Self::OpenNotificationSettings
@@ -496,6 +502,11 @@ mod tests {
             PreferencesChange::OpenConfigFolder,
             PreferencesChange::OpenConfigFile,
             PreferencesChange::RetryConfiguration,
+            PreferencesChange::OpenLogFolder,
+            PreferencesChange::SaveNow,
+            PreferencesChange::ReevaluateWindows,
+            PreferencesChange::ReloadConfiguration,
+            PreferencesChange::RegisterShortcuts,
             PreferencesChange::OpenNotificationSettings,
             PreferencesChange::OpenAutostartSettings,
             PreferencesChange::ResetLayouts,

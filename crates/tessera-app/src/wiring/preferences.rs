@@ -171,7 +171,12 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::DeactivateSeat
         | C::OpenConfigFolder
         | C::OpenConfigFile
-        | C::RetryConfiguration => Area::Support,
+        | C::RetryConfiguration
+        | C::OpenLogFolder
+        | C::SaveNow
+        | C::ReevaluateWindows
+        | C::ReloadConfiguration
+        | C::RegisterShortcuts => Area::Support,
         C::Contributed { .. } => Area::Contributed,
     }
 }
