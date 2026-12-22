@@ -12,7 +12,7 @@ impl<P: Profile> SettingsState<P> {
     /// Tracks the draft of the row of `node` and builds the tree again.
     pub(super) fn settled(&mut self, node: &NodeId) -> Result<(), RowsError> {
         if let Some(row) = node.key("row") {
-            let held = self.unsaved.shown(row) || self.refusals.contains_key(row);
+            let held = self.unsaved.shown(node) || self.refusals.contains_key(row);
             self.drafts.track(node, held);
         }
         self.rebuild()

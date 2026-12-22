@@ -69,7 +69,7 @@ pub struct SettingsState<P: Profile> {
     look_saved: bool,
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
-    /// The input the user gave each row and the session has not taken yet, by row id.
+    /// The input the user gave each control and the session has not taken yet.
     unsaved: UnsavedInputs,
     /// The controls that hold a draft, for Escape.
     drafts: Drafts,
@@ -219,7 +219,7 @@ impl<P: Profile> SettingsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(id) | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }

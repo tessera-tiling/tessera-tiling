@@ -63,6 +63,12 @@ impl Drafts {
     pub fn latest(&mut self) -> Option<NodeId> {
         self.0.pop()
     }
+
+    /// The latest control that still holds a draft, as `held` says.
+    pub fn latest_held(&mut self, held: impl Fn(&NodeId) -> bool) -> Option<NodeId> {
+        let at = self.0.iter().rposition(held)?;
+        Some(self.0.remove(at))
+    }
 }
 
 /// The rows of the page `section` under `parent`, with the state they show.
@@ -75,7 +81,7 @@ pub struct RowsState<P: Profile> {
     draft: PreferencesDraft,
     /// The catalog id of the refusal under the row of each control id.
     refusals: BTreeMap<String, tessera_i18n::Message>,
-    /// The input the user gave each row and the session has not taken yet, by row id.
+    /// The input the user gave each control and the session has not taken yet.
     unsaved: UnsavedInputs,
     drafts: Drafts,
     tree: Tree,
@@ -141,7 +147,7 @@ impl<P: Profile> RowsState<P> {
         };
         // A refused text stays to be corrected; any other refused input goes back.
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
-            self.unsaved.keep(node, input);
+            self.unsaved.keep(target, input);
         }
         let change = match answer {
             Ok(change) => change,
@@ -184,12 +190,11 @@ impl<P: Profile> RowsState<P> {
         node: &NodeId,
         outcome: Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        let row = node.key("row").unwrap_or_default();
         let mut refused = false;
         match outcome {
-            Err(failure) if failure.is_not_saved() => self.unsaved.failed(row, change),
+            Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
             answer => {
-                self.unsaved.remove(row);
+                self.unsaved.remove(node);
                 self.draft = (self.snapshot)();
                 refused = answer.is_err();
             }
@@ -206,11 +211,16 @@ impl<P: Profile> RowsState<P> {
 
     /// Tracks the draft of the row of `node` and builds the tree again.
     fn settled(&mut self, node: &NodeId) -> Result<(), RowsError> {
-        if let Some(row) = node.key("row") {
-            let held = self.unsaved.shown(row) || self.refusals.contains_key(row);
-            self.drafts.track(node, held);
-        }
+        self.drafts.track(node, self.holds(node));
         self.rebuild()
+    }
+
+    /// Whether the control `node` holds a draft, or its row the reason it was refused for.
+    pub(super) fn holds(&self, node: &NodeId) -> bool {
+        self.unsaved.shown(node)
+            || node
+                .key("row")
+                .is_some_and(|row| self.refusals.contains_key(row))
     }
 
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
@@ -222,7 +232,7 @@ impl<P: Profile> RowsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(id) | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
