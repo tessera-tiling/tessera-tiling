@@ -46,6 +46,7 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
+mod welcome;
 pub(crate) use measure::{measure, on_one_line, one_line, shaped};
 
 /// The node the preferences pane carries.
@@ -98,6 +99,7 @@ pub(crate) type After = Box<dyn FnOnce()>;
 type Inbox = Rc<RefCell<VecDeque<WindowInput>>>;
 
 pub(crate) struct Host {
+    welcome: welcome::Welcome,
     session: WindowSession,
     controller: WindowController,
     state: WindowState,
@@ -147,6 +149,7 @@ impl Host {
         .with_inbox(post);
         let sheet_store = MirrorStore::new();
         Self {
+            welcome: Default::default(),
             driver: PageDriver::new(IcedFactory::new(store.clone()), drawn, session.spoken()),
             store,
             controller,
@@ -172,6 +175,7 @@ impl Host {
     /// Opens the window on `section`, or shows that page in the open window: the controller builds
     /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
+        self.welcome = Default::default();
         self.handle_input(WindowInput::Open {
             page: Some(section.id().to_owned()),
         });
@@ -195,6 +199,9 @@ impl Host {
 
     /// Realizes the page at the frames the solver gives and paints the window.
     pub(crate) fn redraw(&mut self) {
+        if self.welcome.active {
+            return self.draw_welcome();
+        }
         let Some(page) = self.controller.page() else {
             return;
         };
@@ -296,6 +303,9 @@ impl Host {
             }
             _ => return,
         };
+        if self.welcome.active {
+            return self.welcome_event(&node, input);
+        }
         let picked = match &input {
             Edit::Press => nav::section_of(&node),
             Edit::Choice(at) if node == nav::selector_id() => self.sections().get(*at).copied(),
@@ -336,8 +346,10 @@ impl Host {
     /// question of the core is open.
     fn sync_sheet(&mut self) {
         let tree = self
-            .controller
-            .question()
+            .welcome
+            .question
+            .as_ref()
+            .or_else(|| self.controller.question())
             .or_else(|| self.controller.page().and_then(PreferencesPage::dialog));
         let dark = self.dark.get();
         match tree {
@@ -378,6 +390,9 @@ impl Host {
 
     /// The periodic tick: a running integration change, and anything a callback asked since.
     pub(crate) fn tick(&mut self) {
+        if self.welcome.active && self.welcome.install.poll() {
+            self.redraw();
+        }
         if let Some(result) = self.job.as_ref().and_then(IntegrationJob::poll) {
             self.job = None;
             self.inbox
@@ -389,6 +404,9 @@ impl Host {
 
     /// The reader closed the question's window (or the rule editor's): the question's cancel.
     pub(crate) fn dialog_closed(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         if self.controller.question().is_some() {
             self.handle_input(WindowInput::QuestionClosed);
         } else {
@@ -398,6 +416,9 @@ impl Host {
 
     /// The reader closed the window: the page goes, the next open builds a fresh one.
     pub(crate) fn closed(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         self.handle_input(WindowInput::Closed);
     }
 
@@ -412,11 +433,17 @@ impl Host {
 
     /// Escape on the page; a page with nothing to drop closes the window.
     pub(crate) fn escape(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         self.handle_input(WindowInput::Escape);
     }
 
     /// The session changed outside the window: the controller has the page read it again.
     pub(crate) fn session_changed(&mut self) {
+        if self.welcome.active {
+            return self.redraw();
+        }
         self.handle_input(WindowInput::ModelChanged);
     }
 

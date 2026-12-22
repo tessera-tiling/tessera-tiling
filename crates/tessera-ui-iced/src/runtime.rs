@@ -426,16 +426,16 @@ impl PreferencesHost for IcedRuntime {
                 if let Some(host) = host.upgrade()
                     && let Ok(mut host) = host.try_borrow_mut()
                 {
-                    host.open(section);
+                    host.present(section);
                 }
             }) as Rc<dyn Fn()>
         };
-        self.add_action(
-            tessera_ui::PREFERENCES_ACTION,
-            open(&host, SectionId::Application),
-        );
+        self.add_action(tessera_ui::PREFERENCES_ACTION, open(&host, None));
         for section in SectionId::all().iter().copied() {
-            self.add_action(&preferences_page_action(section), open(&host, section));
+            self.add_action(
+                &preferences_page_action(section),
+                open(&host, Some(section)),
+            );
         }
         self.add_action(tessera_ui::PREFERENCES_RELOADED_ACTION, {
             let host = Rc::downgrade(&host);
