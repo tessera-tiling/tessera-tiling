@@ -125,4 +125,5 @@ fn a_drop_whose_swap_does_not_fit_puts_the_window_back() {
     settle(&mut fx);
 
     assert_eq!((tiled(&fx), frames(&fx)), before);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
 }
