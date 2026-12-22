@@ -38,6 +38,35 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         ],
     ),
     (
+        "fix-number-ends-that-tessera-does-not-apply",
+        &[
+            (
+                "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
+                Fault::NotShown,
+            ),
+            (
+                "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
+                Fault::NotShownAgain,
+            ),
+            (
+                "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
+                Fault::NotSaved,
+            ),
+            (
+                "page:rules/others/card/small-windows/threshold",
+                Fault::NotShownAgain,
+            ),
+            (
+                "page:rules/others/card/small-windows/threshold",
+                Fault::NotSaved,
+            ),
+            (
+                "page:rules/others/card/small-windows/threshold",
+                Fault::NotInForce,
+            ),
+        ],
+    ),
+    (
         "fix-rule-editor-open-fullscreen-has-no-effect",
         &[(
             "preferences/window/dialog:rule-editor/then/open-fullscreen",
