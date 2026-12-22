@@ -77,7 +77,7 @@ fn a_captured_layout_preset_applies_again_and_names_belong_to_an_extension() {
     apply_command(&mut s, Command::SetMainPaneCount(1)).unwrap();
 
     apply_layout_preset(&mut s, &preset).unwrap();
-    let active = s.shared_layout();
+    let active = s.effective(None);
     assert_eq!(active.layout, LayoutId::Wide);
     assert!((active.options.main_pane_ratio - 0.65).abs() < 1e-6);
     assert_eq!(active.options.main_pane_count, 2);
@@ -131,7 +131,7 @@ fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     ));
 
     apply_command(&mut s, Command::EqualizeSplits).unwrap();
-    assert!((s.shared_layout().options.main_pane_ratio - 0.5).abs() < 1e-6);
+    assert!((s.effective(None).options.main_pane_ratio - 0.5).abs() < 1e-6);
 
     assert_eq!(
         apply_command(&mut s, Command::SetMainPaneCount(0)),
@@ -139,7 +139,7 @@ fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     );
     apply_command(&mut s, Command::SetMainPaneCount(3)).unwrap();
     apply_command(&mut s, Command::SetMainPaneCount(3)).unwrap();
-    assert_eq!(s.shared_layout().options.main_pane_count, 3);
+    assert_eq!(s.effective(None).options.main_pane_count, 3);
 }
 
 #[test]

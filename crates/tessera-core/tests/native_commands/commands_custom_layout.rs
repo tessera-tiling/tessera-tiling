@@ -116,8 +116,8 @@ fn main_pane_commands_also_delegate_to_the_active_custom_layout() {
     }
     // The native ratio and count still changed, so built-in layouts keep the
     // exact same behavior.
-    assert!((state.shared_layout().options.main_pane_ratio - 0.5).abs() < 1e-9);
-    assert_eq!(state.shared_layout().options.main_pane_count, 1);
+    assert!((state.effective(None).options.main_pane_ratio - 0.5).abs() < 1e-9);
+    assert_eq!(state.effective(None).options.main_pane_count, 1);
 }
 
 #[test]

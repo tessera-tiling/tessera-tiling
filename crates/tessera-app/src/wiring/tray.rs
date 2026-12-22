@@ -161,7 +161,10 @@ fn layout_shortcuts(
 /// Reading the layout changes nothing: the global layout stays as it is, and
 /// a menu activation still selects the layout for that output.
 fn displayed_layout(session: &App) -> LayoutId {
-    session.state().command_layout().layout
+    session
+        .state()
+        .effective(session.state().command_output())
+        .layout
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";

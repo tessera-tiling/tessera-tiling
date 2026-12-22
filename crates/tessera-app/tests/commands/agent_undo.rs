@@ -15,7 +15,7 @@ use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
 use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Basis, Outcome};
-use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
+use tessera_core::model::{LayoutChoice, SlotLayout};
 use tessera_core::{ArrangementMode, Command, WorkspaceId};
 use tokio::sync::oneshot;
 
@@ -76,11 +76,14 @@ fn point_at(fx: &mut Fixture, monitor: &str) {
 
 /// What `monitor` holds on `workspace`.
 fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
-    let slot = LayoutSlot {
-        workspace: Some(WorkspaceId::new(workspace)),
-        output: Some(output_id(&fx.session, monitor)),
-    };
-    fx.session.state().layouts()[&slot].clone()
+    fx.session
+        .state()
+        .stored_layout(
+            Some(WorkspaceId::new(workspace)),
+            Some(output_id(&fx.session, monitor)),
+        )
+        .unwrap()
+        .clone()
 }
 
 #[test]
@@ -151,8 +154,7 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
     let restarted = reopen(&fx.config, &fx.shared);
     let kept = restarted
         .state()
-        .output_layout(output_id(&restarted, "B"))
-        .expect("B has a layout");
+        .effective(Some(output_id(&restarted, "B")));
     assert_eq!((kept.layout, kept.options), (b.layout, b.options));
 }
 

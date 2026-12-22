@@ -102,7 +102,7 @@ fn the_main_pane_count_set_in_the_preferences_retiles_once_and_survives_a_restar
         "still two after the restart: {again:?}"
     );
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_count,
+        restarted.state().effective(None).options.main_pane_count,
         2,
         "the restarted session remembers the count"
     );

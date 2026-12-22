@@ -153,7 +153,7 @@ fn bsp_tree_and_layout_options_survive_workspace_output_and_layout_switches() {
     apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut s, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(s.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(s.effective(None).layout, LayoutId::Tall);
     assert_eq!(order(&s, 0), reordered);
     assert_eq!(order(&s, 1), vec![WindowId::new(4)]);
 
@@ -293,7 +293,7 @@ fn stateful_bsp_applies_screen_padding_and_frame_margins() {
             LayoutId::Bsp,
             Rect::new(0, 0, 800, 600).unwrap(),
             &tiles,
-            &s.output_options(OutputId::new(0)),
+            &s.effective(Some(OutputId::new(0))).options,
         )
     })
     .unwrap();

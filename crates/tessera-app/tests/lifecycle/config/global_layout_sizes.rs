@@ -32,7 +32,7 @@ fn arranged(session: &App) -> Vec<(Vec<Placement>, LayoutId, f64, usize)> {
         .map(|name| {
             let output = output_id(session, name);
             let state = session.state();
-            let in_force = state.output_layout(output).unwrap_or_default();
+            let in_force = state.effective(Some(output));
             (
                 state
                     .placements_for_output(output)
@@ -130,7 +130,7 @@ fn the_sizes_of_the_areas_stay_while_the_option_is_off() {
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
-    let shown = fx.session.state().shared_layout();
+    let shown = fx.session.state().effective(None);
     assert_eq!(
         (shown.layout, shown.options.main_pane_ratio),
         (LayoutId::Tall, 0.6)

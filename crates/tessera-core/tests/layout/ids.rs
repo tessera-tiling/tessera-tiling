@@ -140,7 +140,7 @@ mod native_layout_selection {
                 },
             )
             .expect("valid workspace layout selection");
-            assert_eq!(state.shared_layout().layout, expected, "key {key}");
+            assert_eq!(state.effective(None).layout, expected, "key {key}");
         }
     }
 
@@ -214,7 +214,7 @@ mod native_layout_rotation {
 
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
 
-        assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+        assert_eq!(state.effective(None).layout, LayoutId::Wide);
     }
 
     #[test]
@@ -224,7 +224,7 @@ mod native_layout_rotation {
 
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
 
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout, LayoutId::Tall);
     }
 
     #[test]
@@ -234,7 +234,7 @@ mod native_layout_rotation {
 
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
 
-        assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+        assert_eq!(state.effective(None).layout, LayoutId::Wide);
     }
 
     #[test]
@@ -250,10 +250,10 @@ mod native_layout_rotation {
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
 
         assert_eq!(state.windows, expected_windows);
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.7);
+        assert_eq!(state.effective(None).layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.6);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.6);
     }
 }
 
@@ -495,7 +495,7 @@ mod native_layout_idempotency {
             let index_before = state
                 .configured_layouts()
                 .iter()
-                .position(|&l| l == state.shared_layout().layout)
+                .position(|&l| l == state.effective(None).layout)
                 .expect("active layout must be found in configured layouts");
 
             assert_eq!(index_before, expected_idx);
@@ -508,7 +508,7 @@ mod native_layout_idempotency {
                 let index_after = state
                     .configured_layouts()
                     .iter()
-                    .position(|&l| l == state.shared_layout().layout)
+                    .position(|&l| l == state.effective(None).layout)
                     .expect("active layout must remain in configured layouts");
 
                 assert_eq!(

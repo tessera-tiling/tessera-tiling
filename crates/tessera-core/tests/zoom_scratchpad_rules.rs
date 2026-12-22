@@ -51,14 +51,17 @@ fn setup_two_windows() -> (Session, OutputId, WindowId, WindowId) {
 #[test]
 fn toggle_zoom_focused_expands_and_restores_without_changing_layout() {
     let (mut session, output, w1, w2) = setup_two_windows();
-    let initial_layout = session.command_layout().layout;
+    let initial_layout = session.effective(session.command_output()).layout;
     let work_area = session.output_work_area(output).unwrap();
 
     let effects = apply_command(&mut session, Command::ToggleZoomFocused)
         .unwrap()
         .effects;
     assert_eq!(session.zoomed_window, Some(w1));
-    assert_eq!(session.command_layout().layout, initial_layout);
+    assert_eq!(
+        session.effective(session.command_output()).layout,
+        initial_layout
+    );
     assert!(effects.iter().any(|e| matches!(
         e,
         Effect::ApplyFrames { placements, .. }

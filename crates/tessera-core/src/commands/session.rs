@@ -45,7 +45,7 @@ pub(super) fn select_arrangement(
         let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
         for output in outputs {
             let scope = state.slot_scope(Some(output));
-            state.ensure_slot(&scope);
+            state.slot_mut(scope.slot.output);
         }
     }
 

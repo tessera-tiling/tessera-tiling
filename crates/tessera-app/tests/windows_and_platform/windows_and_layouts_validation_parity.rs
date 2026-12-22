@@ -149,7 +149,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
             model.layouts.active_cycle,
             [LayoutId::Wide, LayoutId::Column]
         );
-        assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+        assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
         assert_eq!(model.selected_layout, LayoutId::Wide);
         assert!(
             announcement.is_some(),
@@ -164,7 +164,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
         )
         .unwrap();
         assert_eq!(
-            fx.session.state().shared_layout().layout,
+            fx.session.state().effective(None).layout,
             LayoutId::Column,
             "{locale}"
         );
@@ -177,7 +177,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
             [LayoutId::Wide, LayoutId::Column]
         );
         assert_eq!(
-            restarted.state().shared_layout().layout,
+            restarted.state().effective(None).layout,
             LayoutId::Column,
             "{locale}"
         );
@@ -332,7 +332,7 @@ fn disabling_every_layout_falls_back_to_the_default_cycle_instead_of_stranding_t
         .unwrap();
         let defaults = tessera_config::AppConfig::default().layouts;
         assert!(
-            defaults.contains(&fx.session.state().shared_layout().layout),
+            defaults.contains(&fx.session.state().effective(None).layout),
             "{locale}"
         );
     }

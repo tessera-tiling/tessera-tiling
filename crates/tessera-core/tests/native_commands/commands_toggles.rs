@@ -74,14 +74,14 @@ fn reevaluating_keeps_manual_adjustments() {
     apply_command(&mut state, Command::SetMainPaneRatio(0.7)).unwrap();
     let ratios_before = bsp_ratios(&state);
     assert!(ratios_before.values().flatten().any(|ratio| *ratio != 500));
-    let options_before = state.shared_layout().options;
+    let options_before = state.effective(None).options;
 
     let effects = apply_command(&mut state, Command::ReevaluateWindows)
         .unwrap()
         .effects;
 
     assert_eq!(effects, vec![Effect::ReevaluateWindows]);
-    assert_eq!(state.shared_layout().options, options_before);
+    assert_eq!(state.effective(None).options, options_before);
     state.sync_bsp_trees();
     assert_eq!(bsp_ratios(&state), ratios_before);
 }
@@ -163,8 +163,8 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     let tiled_a = placements(&state, A);
     let tiled_b = placements(&state, B);
     assert_eq!(tiled_a.len(), 3);
-    let layout = state.shared_layout().layout;
-    let options = state.shared_layout().options;
+    let layout = state.effective(None).layout;
+    let options = state.effective(None).options;
 
     // Off: nothing is placed and nothing is retiled.
     assert_eq!(
@@ -201,8 +201,8 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     }
     assert_eq!(placements(&state, A), tiled_a);
     assert_eq!(placements(&state, B), tiled_b);
-    assert_eq!(state.shared_layout().layout, layout);
-    assert_eq!(state.shared_layout().options, options);
+    assert_eq!(state.effective(None).layout, layout);
+    assert_eq!(state.effective(None).options, options);
 }
 
 #[test]

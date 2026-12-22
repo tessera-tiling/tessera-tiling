@@ -142,7 +142,7 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             Instant::now(),
         );
         (
-            fx.session.state().shared_layout().options.main_pane_count,
+            fx.session.state().effective(None).options.main_pane_count,
             receiver.try_recv().ok(),
         )
     };

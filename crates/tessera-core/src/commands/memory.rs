@@ -68,7 +68,7 @@ fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
         output: None,
     };
     let base = state.layouts.get(&shared).cloned().unwrap_or_else(|| {
-        let shown = state.shared_layout();
+        let shown = state.effective(None);
         crate::model::SlotLayout {
             layout: shown.layout,
             choice: crate::model::LayoutChoice::Native,
@@ -111,7 +111,7 @@ pub(super) fn set_workspace_layout(
     }
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
-        state.ensure_slot(&scope).layout = layout;
+        state.slot_mut(scope.slot.output).layout = layout;
         Ok(state
             .tiled_outputs()
             .into_iter()
@@ -123,9 +123,8 @@ pub(super) fn set_workspace_layout(
                 workspace: Some(workspace),
                 output: None,
             },
-            reach: crate::model::ScopeReach::ThisSlot,
         };
-        let entry = state.ensure_slot(&scope);
+        let entry = state.layouts.entry(scope.slot).or_default();
         entry.layout = layout;
         Ok(Vec::new())
     } else {
@@ -141,23 +140,13 @@ pub(super) fn set_workspace_output_layout(
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
     check_workspace(workspace_count(state)?, workspace.raw())?;
-    let remembered = state.policy.layout_memory == LayoutMemory::PerWorkspace;
-    if workspace == state.workspace || !remembered {
-        select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
-        let options = state.shared_layout().options;
-        let slot = state.layout_slot(Some(output));
-        state
-            .layouts
-            .entry(slot)
-            .or_insert_with(|| crate::model::SlotLayout {
-                layout,
-                choice: crate::model::LayoutChoice::Native,
-                options,
-            })
-            .layout = layout;
+    if state.policy.arrangement == ArrangementMode::Shared {
+        return Err(CoreError::UnknownOutput(output));
+    }
+    if workspace == state.workspace || state.policy.layout_memory == LayoutMemory::Global {
+        state.slot_mut(Some(output)).layout = layout;
         return Ok(vec![Effect::Retile { output }]);
     }
-    let effects = select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
     ensure_output_slots(state, Some(workspace));
     let slot = crate::model::LayoutSlot {
         workspace: Some(workspace),
@@ -167,7 +156,7 @@ pub(super) fn set_workspace_output_layout(
         entry.layout = layout;
         entry.choice = crate::model::LayoutChoice::Native;
     }
-    Ok(effects)
+    Ok(Vec::new())
 }
 
 /// Puts back the options of one slot, keeping its layout and choice. The caller
@@ -177,6 +166,11 @@ pub(super) fn restore_slot_options(
     slot: crate::model::LayoutSlot,
     options: LayoutOptions,
 ) -> Result<Vec<Effect>, CoreError> {
+    if let Some(output) = slot.output
+        && state.policy.arrangement == ArrangementMode::Shared
+    {
+        return Err(CoreError::UnknownOutput(output));
+    }
     state.layouts.entry(slot).or_default().options = options;
     Ok(Vec::new())
 }
@@ -187,6 +181,11 @@ pub(super) fn restore_slot(
     slot: crate::model::LayoutSlot,
     entry: crate::model::SlotLayout,
 ) -> Result<Vec<Effect>, CoreError> {
+    if let Some(output) = slot.output
+        && state.policy.arrangement == ArrangementMode::Shared
+    {
+        return Err(CoreError::UnknownOutput(output));
+    }
     if state.layouts.get(&slot) == Some(&entry) {
         return Ok(Vec::new());
     }
@@ -217,7 +216,7 @@ impl Session {
         let output = scope
             .and_then(|scope| scope.slot.output)
             .or_else(|| self.focused_output());
-        let slot_layout = self.command_layout();
+        let slot_layout = self.effective(self.command_output());
         let area = output.and_then(|out| self.areas.get(&(self.workspace, out)));
         let bsp_splits = area
             .and_then(|a| a.bsp.as_ref())

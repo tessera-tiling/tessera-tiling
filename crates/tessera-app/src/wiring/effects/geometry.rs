@@ -35,15 +35,12 @@ impl App {
         let message = match outcome.status {
             GeometryStatus::Rejected | GeometryStatus::Suppressed => HudNotice::new(
                 HudMessage::GeometryRejected {
-                    layout: self.state.window(outcome.window).map_or(
-                        self.state.shared_layout().layout,
-                        |window| {
-                            self.state
-                                .output_layout(window.output())
-                                .unwrap_or_default()
-                                .layout
-                        },
-                    ),
+                    layout: self
+                        .state
+                        .window(outcome.window)
+                        .map_or(self.state.effective(None).layout, |window| {
+                            self.state.effective(Some(window.output())).layout
+                        }),
                 },
                 &self.localizer,
             ),

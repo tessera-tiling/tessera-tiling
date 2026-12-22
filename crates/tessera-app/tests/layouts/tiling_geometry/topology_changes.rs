@@ -56,13 +56,10 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().effective(Some(a)).layout,
         LayoutId::Column
     );
-    assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
-        LayoutId::Wide
-    );
+    assert_eq!(fx.session.state().effective(Some(b)).layout, LayoutId::Wide);
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 
@@ -102,7 +99,7 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         "the removed output has no work area"
     );
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().effective(Some(a)).layout,
         LayoutId::Column,
         "the remaining output keeps its own layout"
     );
@@ -161,12 +158,9 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
     let b_again = output_id(&fx.session, "B");
     assert_eq!(a_again, a, "A keeps its identity across the hotplug");
     assert_eq!(b_again, b, "B keeps its identity across the hotplug");
+    assert_eq!(fx.session.state().effective(Some(b)).layout, LayoutId::Wide);
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
-        LayoutId::Wide
-    );
-    assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().effective(Some(a)).layout,
         LayoutId::Column
     );
 }

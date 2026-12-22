@@ -117,27 +117,27 @@ fn per_workspace_layout_memory_no_cross_contamination() {
 
     // Workspace 0 -> Wide
     select_layout(&mut state, LayoutId::Wide);
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout, LayoutId::Wide);
 
     // Workspace 1 -> TwoPane
     select_workspace(&mut state, 1);
     select_layout(&mut state, LayoutId::TwoPane);
-    assert_eq!(state.shared_layout().layout, LayoutId::TwoPane);
+    assert_eq!(state.effective(None).layout, LayoutId::TwoPane);
 
     // Workspace 2 -> Row
     select_workspace(&mut state, 2);
     select_layout(&mut state, LayoutId::Row);
-    assert_eq!(state.shared_layout().layout, LayoutId::Row);
+    assert_eq!(state.effective(None).layout, LayoutId::Row);
 
     // Back to ws0
     select_workspace(&mut state, 0);
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout, LayoutId::Wide);
     // Back to ws1
     select_workspace(&mut state, 1);
-    assert_eq!(state.shared_layout().layout, LayoutId::TwoPane);
+    assert_eq!(state.effective(None).layout, LayoutId::TwoPane);
     // Back to ws2
     select_workspace(&mut state, 2);
-    assert_eq!(state.shared_layout().layout, LayoutId::Row);
+    assert_eq!(state.effective(None).layout, LayoutId::Row);
 }
 
 #[test]
@@ -147,14 +147,14 @@ fn layout_change_on_one_workspace_does_not_affect_another() {
     select_layout(&mut state, LayoutId::Column);
     // ws1 default (Tall)
     select_workspace(&mut state, 1);
-    let ws1_initial = state.shared_layout().layout;
+    let ws1_initial = state.effective(None).layout;
     // Change ws0 again
     select_workspace(&mut state, 0);
     select_layout(&mut state, LayoutId::Grid);
     // ws1 should stay as initially observed
     select_workspace(&mut state, 1);
     assert_eq!(
-        state.shared_layout().layout,
+        state.effective(None).layout,
         ws1_initial,
         "ws1 layout changed when only ws0 was updated"
     );
@@ -169,7 +169,7 @@ fn per_workspace_memory_survives_round_trip_switch() {
     select_layout(&mut state, LayoutId::Column);
     select_workspace(&mut state, 0);
     assert_eq!(
-        state.shared_layout().layout,
+        state.effective(None).layout,
         LayoutId::Wide,
         "ws0 layout not restored after round‑trip"
     );

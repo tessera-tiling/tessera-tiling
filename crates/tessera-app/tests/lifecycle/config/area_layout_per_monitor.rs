@@ -16,7 +16,16 @@ fn per_output_layouts(state: &Session) -> BTreeMap<OutputId, OutputLayout> {
     state
         .ordered_outputs()
         .into_iter()
-        .filter_map(|output| Some((output, state.output_layout(output)?)))
+        .map(|output| {
+            let e = state.effective(Some(output));
+            (
+                output,
+                OutputLayout {
+                    layout: e.layout,
+                    options: e.options,
+                },
+            )
+        })
         .collect()
 }
 
@@ -108,7 +117,7 @@ fn a_workspace_layout_edit_in_the_shared_arrangement_keeps_the_monitor_layouts()
         },
     )
     .unwrap();
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Grid);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Grid);
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))
@@ -134,7 +143,7 @@ fn a_monitor_layout_for_another_workspace_shows_once_the_workspace_does() {
     let layouts = |session: &App| {
         ["A", "B"].map(|name| {
             let output = output_id(session, name);
-            session.state().output_layout(output).unwrap().layout
+            session.state().effective(Some(output)).layout
         })
     };
     let first = layouts(&fx.session);

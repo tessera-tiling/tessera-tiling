@@ -192,12 +192,12 @@ fn a_command_goes_through_where_the_minimum_size_fits_no_output() {
             height: 900,
         }
     });
-    let ratio = state.shared_layout().options.main_pane_ratio;
+    let ratio = state.effective(None).options.main_pane_ratio;
     let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
     for output in [0, 1].map(OutputId::new) {
         assert!(effects.contains(&Effect::Retile { output }), "{effects:?}");
     }
-    assert!(state.shared_layout().options.main_pane_ratio > ratio);
+    assert!(state.effective(None).options.main_pane_ratio > ratio);
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
         .collect();
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Floating)).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Floating);
+    assert_eq!(state.effective(None).layout, LayoutId::Floating);
     for (window, frame) in state.windows.values().zip(frames) {
         assert_eq!(window.observed.frame, frame);
     }
@@ -477,11 +477,11 @@ fn resize_step_is_configurable_validated_and_layout_options_survive_switching() 
     let mut state = state();
     state.set_resize_step(0.12).unwrap();
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
     for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.01] {
         assert_eq!(
             state.set_resize_step(step),
@@ -498,8 +498,8 @@ fn workspace_layout_and_options_survive_round_trip() {
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-    assert!((state.shared_layout().options.main_pane_ratio - 0.55).abs() < 1e-9);
+    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert!((state.effective(None).options.main_pane_ratio - 0.55).abs() < 1e-9);
 }
 
 #[test]
@@ -553,8 +553,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert!(
         (state
-            .output_layout(OutputId::new(0))
-            .unwrap()
+            .effective(Some(OutputId::new(0)))
             .options
             .main_pane_ratio
             - 0.55)
@@ -563,8 +562,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
     );
     assert_eq!(
         state
-            .output_layout(OutputId::new(1))
-            .unwrap()
+            .effective(Some(OutputId::new(1)))
             .options
             .main_pane_ratio,
         0.5

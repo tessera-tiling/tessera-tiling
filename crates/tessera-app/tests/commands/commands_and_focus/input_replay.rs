@@ -275,7 +275,7 @@ fn cases() -> Vec<Case> {
             input: Input::Preferences(PreferencesChange::SelectLayout(LayoutId::Wide)),
             expect: Expect::Applied(
                 |reply| *reply == Reply::Announce(Announcement::Layout(LayoutId::Wide)),
-                |fx, _| fx.session.state().shared_layout().layout == LayoutId::Wide,
+                |fx, _| fx.session.state().effective(None).layout == LayoutId::Wide,
             ),
         },
         Case {

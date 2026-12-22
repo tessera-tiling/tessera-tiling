@@ -135,6 +135,8 @@ impl App {
         if changed.policy {
             let policy = self.state.policy.clone();
             if before.arrangement != policy.arrangement {
+                self.restore_monitors_after(before.arrangement)
+                    .map_err(EffectFailure::Transient)?;
                 self.persist_arrangement();
             }
             if before.window_max_count != policy.window_max_count {
@@ -438,7 +440,7 @@ impl App {
         // Turning the memory on is the same no-jump transition as in the
         // preferences window: the workspace keeps what it shows, whatever
         // older entry the file has.
-        let shared = self.state.shared_layout();
+        let shared = self.state.effective(None);
         let kept = (was_global && self.state.policy.layout_memory == LayoutMemory::PerWorkspace)
             .then_some((shared.layout, shared.options));
         // Selecting the first configured layout rewrites the focused output's
@@ -581,7 +583,7 @@ impl App {
         layout: tessera_core::layout::LayoutId,
         options: tessera_core::layout::LayoutOptions,
     ) -> Result<(), AppError> {
-        let current = self.state.shared_layout();
+        let current = self.state.effective(None);
         if current.layout == layout && current.options == options {
             return Ok(());
         }
@@ -589,7 +591,11 @@ impl App {
         let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
         entry.layout = layout;
         entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })?;
+        self.apply(Command::RestoreSlot {
+            workspace: slot.workspace,
+            output: slot.output,
+            entry,
+        })?;
         self.flush_effects()
     }
 }

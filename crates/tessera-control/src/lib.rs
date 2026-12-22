@@ -21,7 +21,7 @@ use tessera_core::conciliation::{
 };
 use tessera_core::geometry::Rect;
 use tessera_core::mcp::{Outcome, RejectCode};
-use tessera_core::model::{LayoutSlot, OutputId, ResolvedScope, ScopeReach, Session, SlotLayout};
+use tessera_core::model::{LayoutAddress, OutputId, Session, SlotLayout};
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 mod confirm;
@@ -225,7 +225,7 @@ pub enum Request {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArrangementSnapshot {
     /// The layout entries the action changed, each on its workspace and monitor.
-    pub entries: BTreeMap<LayoutSlot, SlotLayout>,
+    pub entries: BTreeMap<LayoutAddress, SlotLayout>,
     /// The tiling switch, when the action changed it.
     pub tiling_enabled: Option<bool>,
 }
@@ -233,7 +233,7 @@ pub struct ArrangementSnapshot {
 impl ArrangementSnapshot {
     /// What differs between `before` and `after` an action, with the values of `before`.
     #[must_use]
-    pub fn of_change(mut before: Session, after: &Session) -> Self {
+    pub fn of_change(before: Session, after: &Session) -> Self {
         let entries = after
             .layouts()
             .iter()
@@ -243,11 +243,12 @@ impl ArrangementSnapshot {
             .into_iter()
             .map(|slot| {
                 // A slot the action created showed the shared layout until then.
-                let scope = ResolvedScope {
-                    slot,
-                    reach: ScopeReach::ThisSlot,
-                };
-                (slot, before.ensure_slot(&scope).clone())
+                let previous = before
+                    .layouts()
+                    .get(&slot)
+                    .cloned()
+                    .unwrap_or_else(|| before.effective(slot.output));
+                (slot, previous)
             })
             .collect();
         let was_tiling = before.policy.tiling_enabled;

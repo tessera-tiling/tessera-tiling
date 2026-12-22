@@ -10,7 +10,7 @@ pub(super) fn current_layout(
     target: Option<OutputId>,
 ) -> Result<LayoutId, CoreError> {
     let scope = state.resolve_scope(target)?;
-    Ok(state.scope_layout(&scope).layout)
+    Ok(state.effective(scope.slot.output).layout)
 }
 
 /// `select-<layout>-layout` shortcut: selects `requested`, or toggles back
@@ -30,7 +30,7 @@ pub(super) fn toggle_layout(
 
     let scope = state.resolve_scope(target)?;
     let slot = scope.slot.output;
-    let current = state.scope_layout(&scope).layout;
+    let current = state.effective(scope.slot.output).layout;
     let layout = if current == requested {
         match state.previous_layouts.get(slot) {
             Some(previous) => previous,
@@ -71,7 +71,7 @@ pub(super) fn switch_layout(
 
     let scope = state.resolve_scope(target)?;
     let output = scope.slot.output;
-    let previous = state.scope_layout(&scope);
+    let previous = state.slot_mut(output).clone();
     state.remember_layout(RememberedLayout {
         workspace: state.workspace,
         output,
@@ -83,7 +83,7 @@ pub(super) fn switch_layout(
         main_pane_ratio: LayoutOptions::default().main_pane_ratio,
         ..previous.options
     });
-    let entry = state.ensure_slot(&scope);
+    let entry = state.slot_mut(scope.slot.output);
     entry.options = options;
     entry.layout = layout;
     entry.choice = crate::model::LayoutChoice::Native;
@@ -237,9 +237,9 @@ where
     }
 
     let scope = state.resolve_scope(on)?;
-    let mut options = state.scope_layout(&scope).options;
+    let mut options = state.slot_mut(scope.slot.output).options;
     mutate(&mut options)?;
-    state.ensure_slot(&scope).options = options;
+    state.slot_mut(scope.slot.output).options = options;
     Ok(Target::InScope(match scope.slot.output {
         None => state.tiled_outputs(),
         Some(output) => vec![output],

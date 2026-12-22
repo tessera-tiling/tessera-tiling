@@ -8,7 +8,7 @@ use tessera_core::footprint::{
 };
 use tessera_core::geometry::Direction;
 use tessera_core::layout::{LayoutId, LayoutOptions, WindowId};
-use tessera_core::model::{LayoutSlot, SlotLayout};
+use tessera_core::model::SlotLayout;
 use tessera_core::observed::Window;
 use tessera_core::{
     ArrangementMode, CardinalDirection, Command, LayoutMemory, OutputId, Session, TilingScope,
@@ -59,10 +59,9 @@ fn a_monitor_layout_keeps_the_custom_layout() {
 #[test]
 fn restoring_slot_options_owes_nothing() {
     let command = Command::RestoreSlotOptions {
-        slot: LayoutSlot {
-            workspace: None,
-            output: None,
-        },
+        workspace: None,
+        output: None,
+
         options: LayoutOptions::default(),
     };
     assert_eq!(footprint(&command), owes(ClearsCustom::Never, None));
@@ -71,10 +70,9 @@ fn restoring_slot_options_owes_nothing() {
 #[test]
 fn restoring_a_slot_retiles_but_chooses_and_saves_nothing() {
     let command = Command::RestoreSlot {
-        slot: LayoutSlot {
-            workspace: None,
-            output: None,
-        },
+        workspace: None,
+        output: None,
+
         entry: SlotLayout::default(),
     };
     assert_eq!(

@@ -236,7 +236,7 @@ impl App {
                         event = "LayoutRefused",
                         %error,
                         ?output,
-                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        layout = ?self.state.effective(Some(output)).layout,
                         windows = self.state.tiled_window_ids(output).len(),
                         area = ?self.state.output_work_area(output),
                     );

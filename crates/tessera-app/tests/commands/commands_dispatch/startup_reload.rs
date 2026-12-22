@@ -327,7 +327,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
         "layouts:\n  - tall\n  - wide\nfocus-follows-mouse: true\nnew-windows-to-main: true\n",
     );
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         tessera_core::layout::LayoutId::Tall
     );
     assert!(fx.session.state().policy.focus_follows_mouse);
@@ -347,7 +347,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
     .unwrap();
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         tessera_core::layout::LayoutId::Wide
     );
     assert_eq!(fx.session.state().policy.window_max_count, 2);
@@ -367,7 +367,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
     let error = fx.session.handle(Input::Reload).result.unwrap_err();
     assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_CONFIG_PARSE);
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         tessera_core::layout::LayoutId::Wide
     );
     assert_eq!(fx.session.state().policy.window_max_count, 2);

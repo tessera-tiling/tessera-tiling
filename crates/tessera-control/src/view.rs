@@ -39,7 +39,7 @@ pub struct OutputLayoutView {
 
 impl OutputLayoutView {
     fn new(state: &Session, output: OutputId) -> Self {
-        let in_force = state.output_layout(output).unwrap_or_default();
+        let in_force = state.effective(Some(output));
         Self {
             id: output.raw(),
             layout: layout_key(state, Some(output), in_force.layout).to_owned(),
@@ -61,7 +61,7 @@ impl StateView {
     /// Builds a [`StateView`] from the core [`Session`], including the active
     /// native or custom layout choice.
     pub fn new(state: &Session) -> Self {
-        let in_force = state.command_layout();
+        let in_force = state.effective(state.command_output());
         Self {
             workspace: state.workspace.raw(),
             scope: match state.policy.scope {

@@ -77,8 +77,8 @@ impl Session {
             return Ok(Vec::new());
         }
         let tiles = self.tiles_for_output(output);
-        let layout = self.output_layout(output).unwrap_or_default().layout;
-        let options = self.output_options(output);
+        let layout = self.effective(Some(output)).layout;
+        let options = self.effective(Some(output)).options;
 
         let global_visible_window_count = self.tiled_window_count();
         let floors_of = |tiles: &[WindowTile]| self.floors(tiles, |minimum| minimum.width);
@@ -272,7 +272,7 @@ impl Session {
     /// workspace, so commands and placements see the windows actually tiled.
     pub fn sync_bsp_trees(&mut self) {
         for output in self.ordered_outputs() {
-            if self.output_layout(output).unwrap_or_default().layout != LayoutId::Bsp {
+            if self.effective(Some(output)).layout != LayoutId::Bsp {
                 continue;
             }
             let tree = self.reconciled_bsp_tree(output, &self.tiles_for_output(output));

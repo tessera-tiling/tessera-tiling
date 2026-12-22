@@ -35,7 +35,8 @@ mod native_workspace_persistence {
         tessera_core::commands::apply_command(
             &mut state,
             tessera_core::commands::Command::RestoreSlot {
-                slot,
+                workspace: slot.workspace,
+                output: slot.output,
                 entry: tessera_core::model::SlotLayout {
                     layout: LayoutId::Wide,
                     choice: tessera_core::model::LayoutChoice::Native,

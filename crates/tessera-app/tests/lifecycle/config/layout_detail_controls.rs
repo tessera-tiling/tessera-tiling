@@ -216,8 +216,7 @@ impl Window {
         let own = fx
             .session
             .state()
-            .output_layout(output_id(&fx.session, "A"))
-            .expect("monitor A has a layout");
+            .effective(Some(output_id(&fx.session, "A")));
         (
             own.layout,
             (own.options.main_pane_ratio * 100.0).round() as u32,
@@ -457,7 +456,7 @@ fn the_controls_leave_the_other_monitor_alone() {
         let fx = window.fx.borrow();
         fx.session
             .state()
-            .output_layout(output_id(&fx.session, "B"))
+            .effective(Some(output_id(&fx.session, "B")))
     };
     let before = other(&window);
     window.put_in_use(LayoutId::Tall);
@@ -508,7 +507,7 @@ fn a_control_changes_the_monitor_the_page_shows_when_the_focus_has_moved(
     let monitor_b = |window: &Window| {
         let fx = window.fx.borrow();
         let state = fx.session.state();
-        state.output_layout(output_id(&fx.session, "B"))
+        state.effective(Some(output_id(&fx.session, "B")))
     };
     let (a, b) = (window.in_force(), monitor_b(&window));
     {

@@ -245,12 +245,12 @@ fn is_main_pane(state: &tessera_core::model::Session, id: WindowId) -> bool {
         return false;
     };
     let output = window.output();
-    let layout = state.output_layout(output).unwrap_or_default().layout;
+    let layout = state.effective(Some(output)).layout;
     layout.is_paned()
         && state
             .tiled_window_ids(output)
             .iter()
-            .take(state.output_options(output).main_pane_count)
+            .take(state.effective(Some(output)).options.main_pane_count)
             .any(|member| *member == id)
 }
 

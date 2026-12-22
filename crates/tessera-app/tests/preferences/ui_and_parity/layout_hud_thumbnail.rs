@@ -119,7 +119,7 @@ fn an_independent_output_selection_reaches_the_hud_with_the_focused_output_layou
     );
 
     // The shared slot keeps `tall` for the other output.
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
     assert_eq!(shown, shared_announcement(LayoutId::Wide));
 }
 
@@ -129,7 +129,7 @@ fn an_independent_output_cycle_reaches_the_hud_with_the_focused_output_layout() 
 
     let shown = shown(&mut fx, Input::Action("cycle-layout".into()));
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
     assert_eq!(shown, shared_announcement(LayoutId::Wide));
 }
 
@@ -147,7 +147,7 @@ fn an_independent_space_change_reaches_the_hud_with_the_focused_output_layout() 
 
     let shown = shown(&mut fx, Input::Tick);
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
     assert_eq!(shown, shared_announcement(LayoutId::Wide));
 }
 
@@ -163,7 +163,7 @@ fn a_cycled_layout_reaches_the_hud_with_its_layout() {
 
     assert_eq!(
         shown,
-        [Some(fx.session.state().shared_layout().layout)],
+        [Some(fx.session.state().effective(None).layout)],
         "{shown:?}"
     );
 }
@@ -192,7 +192,7 @@ fn a_space_change_reaches_the_hud_with_the_area_layout() {
 
     assert_eq!(
         shown,
-        [Some(fx.session.state().shared_layout().layout)],
+        [Some(fx.session.state().effective(None).layout)],
         "{shown:?}"
     );
 }

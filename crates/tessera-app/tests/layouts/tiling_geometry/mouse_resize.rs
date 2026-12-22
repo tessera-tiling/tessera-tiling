@@ -41,7 +41,7 @@ fn mouse_resize_becomes_a_ratio_and_keeps_the_layout() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );
@@ -91,7 +91,7 @@ fn mouse_resize_without_the_preference_is_ignored() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );

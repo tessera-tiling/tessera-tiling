@@ -41,7 +41,7 @@ fn frames(fx: &Fixture) -> Vec<Rect> {
 fn layouts(session: &App) -> [LayoutId; 2] {
     ["A", "B"].map(|name| {
         let output = output_id(session, name);
-        session.state().output_layout(output).unwrap().layout
+        session.state().effective(Some(output)).layout
     })
 }
 
@@ -142,8 +142,7 @@ fn command_changes_survive_restart_together() {
             state.policy.arrangement,
             state.policy.window_max_count,
             state
-                .output_layout(output_id(app, "A"))
-                .unwrap()
+                .effective(Some(output_id(app, "A")))
                 .options
                 .main_pane_ratio,
         )

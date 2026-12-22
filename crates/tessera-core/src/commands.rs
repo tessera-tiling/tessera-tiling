@@ -256,14 +256,16 @@ pub enum Command {
     /// changes, so it saves nothing, clears no custom layout and owes no
     /// effect: the caller that projected the options recomputes the frames.
     RestoreSlotOptions {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         options: LayoutOptions,
     },
     /// Puts back a whole slot entry from the configuration or from the
     /// remembered layouts. Like [`Command::RestoreSlotOptions`] it is not a
     /// choice and saves nothing, but a changed entry retiles the tiled outputs.
     RestoreSlot {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         entry: SlotLayout,
     },
     /// Toggles global window tiling on or off.
@@ -378,7 +380,7 @@ impl Applied {
                 && slot.output.is_some()
                 && !before.layouts.contains_key(slot)
                 && after.layouts.get(slot).is_some_and(|entry| {
-                    let shared = before.shared_layout();
+                    let shared = before.effective(None);
                     entry.layout == shared.layout && entry.options == shared.options
                 })
             {
@@ -585,8 +587,16 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             output,
             layout,
         } => set_workspace_output_layout(state, workspace, output, layout),
-        Command::RestoreSlotOptions { slot, options } => restore_slot_options(state, slot, options),
-        Command::RestoreSlot { slot, entry } => restore_slot(state, slot, entry),
+        Command::RestoreSlotOptions {
+            workspace,
+            output,
+            options,
+        } => restore_slot_options(state, LayoutSlot { workspace, output }, options),
+        Command::RestoreSlot {
+            workspace,
+            output,
+            entry,
+        } => restore_slot(state, LayoutSlot { workspace, output }, entry),
         Command::ToggleTiling => set_tiling(state, None),
         Command::EnableTiling => set_tiling(state, Some(true)),
         Command::DisableTiling => set_tiling(state, Some(false)),

@@ -21,10 +21,13 @@ pub enum LayoutChoice {
 /// Under [`LayoutMemory::Global`], `workspace` is `None`.
 /// Under [`ArrangementMode::Shared`], `output` is `None`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct LayoutSlot {
+#[non_exhaustive]
+pub struct LayoutAddress {
     pub workspace: Option<WorkspaceId>,
     pub output: Option<OutputId>,
 }
+
+pub(crate) type LayoutSlot = LayoutAddress;
 
 /// One layout's remembered knobs. `None` output denotes the shared arrangement.
 #[derive(Clone, Debug, PartialEq)]

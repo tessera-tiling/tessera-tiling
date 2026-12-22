@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::layout::{LayoutId, WindowId};
-use crate::model::{OutputId, OutputLayout, Session};
+use crate::model::{OutputId, Session, SlotLayout};
 use crate::rules::WindowPlacementClass;
 
 /// The `small-window-size` default, also what a non-positive value reads as.
@@ -110,7 +110,9 @@ pub fn windows_to_minimize_for_output(state: &Session, output: OutputId) -> Vec<
         return Vec::new();
     }
 
-    let OutputLayout { layout, options } = state.output_layout(output).unwrap_or_default();
+    let SlotLayout {
+        layout, options, ..
+    } = state.effective(Some(output));
 
     // The floating layout counts every application window on screen; a tiled layout counts
     // only the tiled ones. A window whose state was not read is never counted.

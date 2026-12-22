@@ -334,11 +334,11 @@ fn cycle_layout_shortcut_changes_the_layout_and_records_a_trace() {
     let mut fx = fixture(CONFIG);
     let clock = FakeClock::new();
     fx.session.set_operation_clock(Arc::new(clock));
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
 
     press(&mut fx, ShortcutAction::CycleLayoutForward).unwrap();
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
     let records = fx.session.operation_trace().records();
     assert!(
         records
@@ -353,12 +353,12 @@ fn master_ratio_shortcut_resizes_the_main_pane_and_records_a_trace() {
     let mut fx = fixture(CONFIG);
     fx.session.set_operation_clock(Arc::new(FakeClock::new()));
 
-    let before = fx.session.state().shared_layout().options.main_pane_ratio;
+    let before = fx.session.state().effective(None).options.main_pane_ratio;
 
     press(&mut fx, ShortcutAction::ExpandMain).unwrap();
 
     assert!(
-        fx.session.state().shared_layout().options.main_pane_ratio > before,
+        fx.session.state().effective(None).options.main_pane_ratio > before,
         "the main pane did not grow"
     );
     assert!(

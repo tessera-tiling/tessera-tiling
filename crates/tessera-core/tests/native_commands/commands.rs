@@ -47,13 +47,13 @@ fn cycling_layout_advances_and_wraps_configured_workspace_layout() {
         .unwrap();
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout, LayoutId::Wide);
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout, LayoutId::Column);
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout, LayoutId::Tall);
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout, LayoutId::Column);
 }
 
 #[test]
@@ -94,14 +94,14 @@ fn resize_commands_use_configured_step_and_clamp_to_ratio_bounds() {
     state.set_resize_step(0.2).unwrap();
 
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.7).abs() < f64::EPSILON);
+    assert!((state.effective(None).options.main_pane_ratio - 0.7).abs() < f64::EPSILON);
     apply_command(&mut state, Command::ShrinkMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.5).abs() < f64::EPSILON);
+    assert!((state.effective(None).options.main_pane_ratio - 0.5).abs() < f64::EPSILON);
 
     apply_command(&mut state, Command::SetMainPaneRatio(0.94)).unwrap();
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert_eq!(state.shared_layout().options.main_pane_ratio, 0.95);
+    assert_eq!(state.effective(None).options.main_pane_ratio, 0.95);
     apply_command(&mut state, Command::SetMainPaneRatio(0.06)).unwrap();
     apply_command(&mut state, Command::ShrinkMain).unwrap();
-    assert_eq!(state.shared_layout().options.main_pane_ratio, 0.05);
+    assert_eq!(state.effective(None).options.main_pane_ratio, 0.05);
 }

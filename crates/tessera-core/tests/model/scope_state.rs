@@ -110,8 +110,8 @@ fn defaults_are_all_outputs_shared_tall() {
 
     assert_eq!(state.policy.scope, TilingScope::AllOutputs);
     assert_eq!(state.policy.arrangement, ArrangementMode::Shared);
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-    assert_eq!(state.shared_layout().options, LayoutOptions::default());
+    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).options, LayoutOptions::default());
     assert_eq!(state.workspace, WorkspaceId::new(0));
     assert_eq!(state.active_window(), None);
 
@@ -256,13 +256,13 @@ fn independent_arrangement_keeps_per_output_layouts_separate() {
     .unwrap();
 
     // Seeding copies the shared layout, so nothing moves yet.
-    assert_eq!(state.output_layout(A), state.output_layout(B));
+    assert_eq!(state.effective(Some(A)), state.effective(Some(B)));
     let b_before = state.placements_for_output(B).unwrap();
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Maximized)).unwrap();
 
-    assert_eq!(state.output_layout(A).unwrap().layout, LayoutId::Maximized);
-    assert_eq!(state.output_layout(B).unwrap().layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(A)).layout, LayoutId::Maximized);
+    assert_eq!(state.effective(Some(B)).layout, LayoutId::Tall);
     assert_eq!(state.placements_for_output(B).unwrap(), b_before);
     assert_eq!(applied_outputs(&effects), vec![A]);
 
@@ -280,21 +280,21 @@ fn independent_layout_selection_does_not_write_outside_scope() {
     .unwrap();
     apply_command(&mut state, Command::SelectScope(TilingScope::Output(A))).unwrap();
     state.record_focus(Some(WindowId::new(10))).unwrap(); // Focus is on out-of-scope B.
-    let b_before = state.output_layout(B);
+    let b_before = state.effective(Some(B));
     let windows_before = state.windows.clone();
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     assert_eq!(effects, vec![Effect::LeaveUntouched { output: B }]);
-    assert_eq!(state.output_layout(B), b_before);
+    assert_eq!(state.effective(Some(B)), b_before);
     assert_eq!(state.windows, windows_before);
 
     let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
     assert_eq!(effects, vec![Effect::LeaveUntouched { output: B }]);
-    assert_eq!(state.output_layout(B), b_before);
+    assert_eq!(state.effective(Some(B)), b_before);
 
     apply_command(&mut state, Command::SelectScope(TilingScope::AllOutputs)).unwrap();
-    assert_eq!(state.output_layout(B), b_before);
-    assert_eq!(state.output_layout(B).unwrap().layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(B)), b_before);
+    assert_eq!(state.effective(Some(B)).layout, LayoutId::Tall);
 }
 
 #[test]
@@ -470,26 +470,26 @@ fn cycle_layout_uses_the_configured_list_and_wraps() {
         .unwrap();
 
     let effects = apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout, LayoutId::Wide);
     assert!(effects.contains(&Effect::ShowLayoutHud));
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout, LayoutId::Column);
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout, LayoutId::Tall);
 
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout, LayoutId::Column);
 
     // A layout outside the configured list restarts at either end.
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout, LayoutId::Tall);
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout, LayoutId::Column);
 
     // An empty configured list is rejected by construction.
     assert_session_error(
@@ -552,24 +552,24 @@ fn ratio_and_count_commands_reach_the_next_tiling_result() {
     assert_eq!(main_width(&state), 500);
 
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.55).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.55).abs() < 1e-9);
     assert_eq!(main_width(&state), 550);
 
     for _ in 0..30 {
         apply_command(&mut state, Command::ExpandMain).unwrap();
     }
-    assert!((state.shared_layout().options.main_pane_ratio - MAX_MAIN_RATIO).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - MAX_MAIN_RATIO).abs() < 1e-9);
     assert_eq!(main_width(&state), 950);
 
     for _ in 0..40 {
         apply_command(&mut state, Command::ShrinkMain).unwrap();
     }
-    assert!((state.shared_layout().options.main_pane_ratio - MIN_MAIN_RATIO).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - MIN_MAIN_RATIO).abs() < 1e-9);
     assert_eq!(main_width(&state), 50);
 
     let mut state = two_output_state();
     apply_command(&mut state, Command::IncreaseMainPaneCount).unwrap();
-    assert_eq!(state.shared_layout().options.main_pane_count, 2);
+    assert_eq!(state.effective(None).options.main_pane_count, 2);
 
     let placements = state.placements_for_output(A).unwrap();
     assert_eq!(placements[0].frame, rect(0, 0, 500, 400));
@@ -577,7 +577,7 @@ fn ratio_and_count_commands_reach_the_next_tiling_result() {
     assert_eq!(placements[2].frame, rect(500, 0, 500, 800));
 
     apply_command(&mut state, Command::DecreaseMainPaneCount).unwrap();
-    assert_eq!(state.shared_layout().options.main_pane_count, 1);
+    assert_eq!(state.effective(None).options.main_pane_count, 1);
     let placements = state.placements_for_output(A).unwrap();
     assert_eq!(placements[0].frame, rect(0, 0, 500, 800));
 }

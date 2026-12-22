@@ -484,7 +484,7 @@ fn a_rejected_frame_names_the_layout_of_its_independent_output() {
     .map(drop)
     .unwrap();
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
     let rejected = |layout| {
         hud_text(
             HudMessage::GeometryRejected { layout },

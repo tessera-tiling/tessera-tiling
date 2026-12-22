@@ -6,20 +6,20 @@ fn select_layout_shortcut_toggles_back_but_the_select_command_only_sets() {
     use tessera_core::layout::LayoutId;
 
     let mut fx = fixture(CONFIG);
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
 
     // `select-wide-layout` shortcut: Tall -> Wide, then back to Tall.
     fx.session
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
     fx.session
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         LayoutId::Tall,
         "shortcut toggles"
     );
@@ -36,7 +36,7 @@ fn select_layout_shortcut_toggles_back_but_the_select_command_only_sets() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         LayoutId::Wide,
         "command sets"
     );
@@ -52,13 +52,13 @@ fn reloading_the_configuration_does_not_toggle_the_active_layout_back() {
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
 
     // Reload with `wide` first: the first configured layout is already current.
     std::fs::write(&fx.config, "layouts:\n  - wide\n  - tall\n").unwrap();
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout,
         LayoutId::Wide,
         "reload sets the first layout instead of toggling back to Tall"
     );
@@ -84,13 +84,10 @@ fn per_output_layout_survives_reload_and_restart() {
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().effective(Some(a)).layout,
         LayoutId::Column
     );
-    assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
-        LayoutId::Tall
-    );
+    assert_eq!(fx.session.state().effective(Some(b)).layout, LayoutId::Tall);
 
     // The choice is on disk under the Tessera extension key, by output name.
     fx.write_scheduled_save();
@@ -107,7 +104,7 @@ fn per_output_layout_survives_reload_and_restart() {
     // Reload: the cycle starts with `tall`, yet A keeps its own layout.
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().effective(Some(a)).layout,
         LayoutId::Column
     );
 
@@ -116,13 +113,10 @@ fn per_output_layout_survives_reload_and_restart() {
     let a = output_id(&restarted, "A");
     let b = output_id(&restarted, "B");
     assert_eq!(
-        restarted.state().output_layout(a).unwrap().layout,
+        restarted.state().effective(Some(a)).layout,
         LayoutId::Column
     );
-    assert_eq!(
-        restarted.state().output_layout(b).unwrap().layout,
-        LayoutId::Tall
-    );
+    assert_eq!(restarted.state().effective(Some(b)).layout, LayoutId::Tall);
 }
 
 #[test]
@@ -217,10 +211,7 @@ fn saving_per_output_layouts_keeps_unknown_yaml_keys_and_entries() {
     .unwrap();
     // B was stored as `wide` and restored; A is chosen now.
     let b = output_id(&fx.session, "B");
-    assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
-        LayoutId::Wide
-    );
+    assert_eq!(fx.session.state().effective(Some(b)).layout, LayoutId::Wide);
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         LayoutId::Column,
     )))
@@ -283,7 +274,7 @@ fn the_builtin_display_keeps_no_screen_padding_while_the_other_output_keeps_its_
 /// their layout independently.
 fn startup_output_layout(session: &App, name: &str) -> tessera_core::layout::LayoutId {
     let output = output_id(session, name);
-    session.state().output_layout(output).unwrap().layout
+    session.state().effective(Some(output)).layout
 }
 
 #[test]
