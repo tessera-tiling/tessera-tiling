@@ -19,7 +19,7 @@ use tessera_backend::facets::{
 };
 use tessera_backend::operation::{Clock, OperationId};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
-use tessera_backend_gnome::client::GnomeTraceClock;
+use tessera_backend_gnome::client::{GnomeIpcClient, GnomeTraceClock};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::model::{OutputId, WorkspaceId};
@@ -394,6 +394,35 @@ fn a_normal_type_transient_is_not_an_independent_tileable_window() {
     );
 }
 
+/// The window titled `title` once the Shell placed it: its frame is the same for a second.
+fn resting(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
+    let (mut last, mut same) = (None, 0);
+    wait_for(&format!("{title:?} at rest"), || {
+        let window = window_titled(client, title);
+        same = if last == Some(window.frame) {
+            same + 1
+        } else {
+            0
+        };
+        last = Some(window.frame);
+        (same == 5).then_some(window)
+    })
+}
+
+/// Asks for a size below the minimum of the window, 40 px right and 30 px below of where it is,
+/// and checks that it keeps its size and goes there.
+fn goes_to_the_requested_place(client: &mut GnomeIpcClient, epoch: u64, title: &str) {
+    let window = resting(client, title);
+    let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
+    submitted(client, |t| {
+        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+    })
+    .unwrap();
+    let frame = resting(client, title).frame;
+    assert!(frame.width() > 1 && frame.height() > 1, "{frame:?}");
+    assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+}
+
 /// A window that refuses the size asked for still goes to the place asked for.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -405,20 +434,7 @@ fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
     let (mut client, epoch) = connect(&socket());
     let dir = tempfile::tempdir().unwrap();
     let _window = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
-    let window = window_titled(&mut client, "tessera-x11-fitted");
-    let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
-    submitted(&mut client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
-    })
-    .unwrap();
-    let frame = client
-        .fetch_snapshot()
-        .unwrap()
-        .window(window.window)
-        .unwrap()
-        .frame;
-    assert!(frame.width() > 1 && frame.height() > 1, "{frame:?}");
-    assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+    goes_to_the_requested_place(&mut client, epoch, "tessera-x11-fitted");
 }
 
 /// An XWayland client (`GDK_BACKEND=x11` on the Shell's own Xwayland) is inventoried and moved
