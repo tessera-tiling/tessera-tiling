@@ -116,7 +116,8 @@ for format in ${formats//,/ }; do
         bash "$script_dir/../check-edition.sh" official "$work/flatpak/payload/usr/bin/tessera"
         # State dir beside the build dir: flatpak-builder hardlinks between them, which fails
         # across filesystems (the default `$PWD/.flatpak-builder` sits on the CI bind mount).
-        flatpak-builder --force-clean --user --arch="$arch" --repo="$work/repo" \
+        # The state directory is disposable. Avoid a FUSE mount for cache hardlinks.
+        flatpak-builder --disable-rofiles-fuse --force-clean --user --arch="$arch" --repo="$work/repo" \
             --state-dir="$work/flatpak-state" \
             "$work/flatpak-build" "$work/flatpak/$app_id.yml"
         flatpak build-bundle --arch="$arch" "$work/repo" "$out_dir/$stem.flatpak" "$app_id"
