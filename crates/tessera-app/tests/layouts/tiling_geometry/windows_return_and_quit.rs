@@ -449,3 +449,141 @@ fn quit_puts_a_returned_window_back_where_it_was_before_tessera_arranged_it() {
     f.handle(Input::Shutdown).unwrap();
     assert_eq!(frame(&f, 3), own);
 }
+
+/// Whether the system refuses every frame of window `id`.
+fn refuse(f: &Fixture, id: u64, refused: bool) {
+    let mut answers = f.shared.geometry_answers.lock().unwrap();
+    let id = WindowId::new(id);
+    if refused {
+        answers.insert(id, tessera_backend::GeometryStatus::Rejected);
+    } else {
+        answers.remove(&id);
+    }
+}
+
+/// The user put the windows back, one of them did not follow, and then its monitor returned.
+#[test]
+fn a_put_back_that_did_not_end_leaves_the_return_and_the_quit_alone() {
+    let own = rect(1200, 100, 600, 500);
+    let floated = rect(1300, 200, 500, 400);
+    let mut first = snapshot();
+    first.windows[2].frame = own;
+    first.windows[2].client = own;
+    first.active_window = Some(WindowId::new(3));
+    let (mut f, clock) = live("layouts: [tall]\n", first);
+    f.handle(Input::Command(Command::ToggleFloat)).unwrap();
+    change(&mut f, |s| {
+        s.windows[2].frame = floated;
+        s.windows[2].client = floated;
+    });
+    run(&mut f, &clock, 6);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    refuse(&f, 3, true);
+    f.handle(Input::Command(Command::RestoreWindowPositions))
+        .unwrap();
+    run(&mut f, &clock, 1);
+    refuse(&f, 3, false);
+    change(&mut f, plug);
+    run(&mut f, &clock, 6);
+    assert_eq!(frame(&f, 3), floated, "it returned");
+    f.handle(Input::Shutdown).unwrap();
+    assert_eq!(frame(&f, 3), own);
+}
+
+/// The same with a new layout instead of a monitor.
+#[test]
+fn a_put_back_that_did_not_end_leaves_a_new_layout_and_the_quit_alone() {
+    let own = rect(100, 90, 600, 500);
+    let mut first = snapshot();
+    first.windows[1].frame = own;
+    first.windows[1].client = own;
+    let (mut f, clock) = live("layouts: [tall, wide]\n", first);
+    let tall = frame(&f, 2);
+    refuse(&f, 2, true);
+    f.handle(Input::Command(Command::RestoreWindowPositions))
+        .unwrap();
+    run(&mut f, &clock, 1);
+    refuse(&f, 2, false);
+    let wide = tessera_core::layout::LayoutId::Wide;
+    f.handle(Input::Command(Command::EnableTiling)).unwrap();
+    f.handle(Input::Command(Command::SelectLayout(wide)))
+        .unwrap();
+    run(&mut f, &clock, 6);
+    assert!(![tall, own].contains(&frame(&f, 2)), "the new layout");
+    f.handle(Input::Shutdown).unwrap();
+    assert_eq!(frame(&f, 2), own);
+}
+
+/// A window that could not return yet and that a saved session placed stays where the session put it.
+#[test]
+fn a_window_that_a_saved_session_placed_does_not_return_later() {
+    use tessera_core::saved_session::{SavedSession, SessionName, SlotPlacement};
+    let minimize = |s: &mut Snapshot, on| s.windows[2].state.iconic = Observed::Known(on);
+    for restored in [false, true] {
+        let (mut f, clock) = live("layouts: [tall]\n", snapshot());
+        change(&mut f, unplug);
+        run(&mut f, &clock, 6);
+        change(&mut f, |s| {
+            plug(s);
+            minimize(s, true);
+        });
+        run(&mut f, &clock, 6);
+        assert!(on(&f, 3, "A"), "a minimized window waits");
+        if restored {
+            let name = SessionName::new("desk").unwrap();
+            let mut saved = SavedSession::capture(f.session.state(), name, 0, false);
+            saved.entries.retain(|entry| entry.app.value == "App3");
+            assert_eq!(saved.entries.len(), 1);
+            saved.entries[0].slot = SlotPlacement::Tiled { order: 0 };
+            let launcher = tessera_app_test_support::launcher::FakeLauncher::default();
+            f.session.start_restore(saved, &launcher, false).unwrap();
+        }
+        f.shared.take();
+        change(&mut f, |s| minimize(s, false));
+        run(&mut f, &clock, 6);
+        let sent = requested_frames(&f.shared.take());
+        let returned = sent.iter().any(|&(id, x, ..)| id == 3 && x >= 1000);
+        assert_eq!(returned, !restored, "{sent:?}");
+    }
+}
+
+/// The script of the laptop's layout still computes when the other monitor is back. A window that
+/// the system moved meanwhile waits for the answer: the frames from before the dock are over.
+#[test]
+fn frames_from_before_the_dock_are_not_sent_again_while_the_script_computes() {
+    use tessera_app::{EvaluationOutcome, LayoutResult};
+    use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
+    let (mut f, clock, own) = undocked_with_the_laptop_as_scope();
+    let answers = LayoutAnswers::default();
+    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
+    f.session.install_custom_layouts(Box::new(layouts));
+    f.handle(Input::Tray(
+        tessera_ui::tray::TrayAction::SelectCustomLayout("spiral".into()),
+    ))
+    .unwrap();
+    let row = |id: u64| rect(0, (id as i32 - 1) * 250, 1000, 250);
+    let placements = [1, 2, 3].map(|id| tessera_core::layout::Placement {
+        window: WindowId::new(id),
+        frame: row(id),
+    });
+    answers.lock().unwrap().push((
+        output_id(&f.session, "A"),
+        LayoutResult::Done(EvaluationOutcome {
+            placements: placements.to_vec(),
+            state: None,
+        }),
+    ));
+    run(&mut f, &clock, 6);
+    assert_eq!(frame(&f, 3), row(3), "the script placed it");
+    let moved = rect(15, 15, 600, 600);
+    change(&mut f, |s| {
+        plug(s);
+        s.windows[0].frame = moved;
+        s.windows[0].client = moved;
+    });
+    run(&mut f, &clock, 6);
+    assert!(f.session.pending_custom_layouts() > 0, "still computing");
+    assert_eq!(frame(&f, 3), own);
+    assert_eq!(frame(&f, 1), moved);
+}
