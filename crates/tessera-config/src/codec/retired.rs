@@ -64,7 +64,7 @@ pub(crate) fn migrate_retired(raw: &mut BTreeMap<String, RawValue>) {
         rewrite_layout(value);
     }
     if let Some(RawValue::Mapping(outputs)) = raw.get_mut(OUTPUT_LAYOUTS_KEY) {
-        outputs.values_mut().for_each(rewrite_layout);
+        outputs.values_mut().for_each(rewrite_entry);
     }
     if let Some(RawValue::Mapping(workspaces)) = raw.get_mut(WORKSPACE_LAYOUTS_KEY) {
         for entry in workspaces.values_mut() {

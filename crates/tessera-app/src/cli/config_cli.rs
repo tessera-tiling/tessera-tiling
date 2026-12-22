@@ -151,7 +151,9 @@ pub fn config_differences(current: &AppConfig, defaults: &AppConfig) -> Vec<Conf
 
 /// Runs `tessera do <action> [--json]` by forwarding the action over the local daemon control port.
 pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppError> {
-    let reply = crate::platform::send_control_request(Request::RunAction(action.to_owned()))?;
+    let reply = crate::platform::send_control_request(Request::Local(
+        tessera_control::LocalRequest::RunAction(action.to_owned()),
+    ))?;
     if json {
         let report = serde_json::json!({
             "ok": reply.ok,

@@ -56,7 +56,6 @@ fn ask(session: &mut App, request: Request) -> Value {
         &|_| true,
         ControlJob {
             request,
-            grant: None,
             deadline: CONFIRM_DEADLINE,
             reply,
         },
@@ -80,7 +79,10 @@ fn active(session: &App) -> Option<String> {
 #[test]
 fn reading_lists_the_profiles_and_why_none_is_active() {
     let (_dir, mut session) = noon_session();
-    let read = ask(&mut session, Request::ReadProfiles);
+    let read = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadProfiles),
+    );
     assert_eq!(
         read,
         json!({
@@ -100,10 +102,18 @@ fn reading_lists_the_profiles_and_why_none_is_active() {
 #[test]
 fn a_chosen_profile_wins_until_the_choice_is_cleared() {
     let (_dir, mut session) = noon_session();
-    let chosen = ask(&mut session, Request::UseProfile(Some("evening".into())));
+    let chosen = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::UseProfile(Some(
+            "evening".into(),
+        ))),
+    );
     assert_eq!(chosen, json!({ "ok": true, "active": "evening" }));
     assert_eq!(active(&session), Some("evening".to_owned()));
-    let read = ask(&mut session, Request::ReadProfiles);
+    let read = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadProfiles),
+    );
     assert_eq!(
         (&read["active"], &read["manual"], &read["reason"]),
         (&json!("evening"), &json!("evening"), &json!("Manual"))
@@ -111,11 +121,17 @@ fn a_chosen_profile_wins_until_the_choice_is_cleared() {
     session.handle(Input::Tick).result.expect("tick");
     assert_eq!(active(&session), Some("evening".to_owned()));
 
-    let cleared = ask(&mut session, Request::UseProfile(None));
+    let cleared = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::UseProfile(None)),
+    );
     assert_eq!(cleared, json!({ "ok": true, "active": null }));
     assert_eq!(active(&session), None);
     assert_eq!(
-        ask(&mut session, Request::ReadProfiles)["manual"],
+        ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::ReadProfiles)
+        )["manual"],
         json!(null)
     );
 }
@@ -134,14 +150,22 @@ fn a_missing_or_invalid_name_is_refused_and_changes_nothing(
     #[case] error_id: &str,
 ) {
     let (_dir, mut session) = noon_session();
-    let refused = ask(&mut session, Request::UseProfile(Some(name.to_owned())));
+    let refused = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::UseProfile(Some(
+            name.to_owned(),
+        ))),
+    );
     assert_eq!(
         refused,
         json!({ "ok": false, "error": error, "error_id": error_id })
     );
     assert_eq!(active(&session), None);
     assert_eq!(
-        ask(&mut session, Request::ReadProfiles)["manual"],
+        ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::ReadProfiles)
+        )["manual"],
         json!(null)
     );
     assert!(session.drain_feedback().is_empty(), "nothing is announced");

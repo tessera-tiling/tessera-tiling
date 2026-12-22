@@ -1777,6 +1777,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = This feature requires Tessera Pro. Activate a license key to use it.
 error-access-platform-unavailable = Tessera Pro is not available on this platform.
 ui-feature-gate-custom-layout-suspended = Custom layout suspended: it requires Tessera Pro
+ui-custom-layout-not-restored = Custom layout not restored, its script is missing or cannot be read: { $names }
+ui-custom-layout-not-restored-without-pro = Custom layout not restored, it requires Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1817,6 +1819,7 @@ error-sync-folder-invalid = the sync folder must be an existing folder given by 
 error-sync-folder-inside-tessera = the sync folder cannot be inside Tessera's own configuration or state folder
 error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
+error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…

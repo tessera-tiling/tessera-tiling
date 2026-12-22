@@ -14,6 +14,16 @@ use tessera_backend::{
 use tessera_backend_test_support::contract::fakes::{FacetDriver, rect};
 use tessera_core::WorkspaceId;
 
+fn hidden_facets(wrapper: &dyn SessionDriver) -> Vec<Facet> {
+    use strum::VariantArray;
+    let inner = wrapper.wrapped().expect("wrapper fixture");
+    Facet::VARIANTS
+        .iter()
+        .copied()
+        .filter(|facet| facet.present(inner) && !facet.present(wrapper))
+        .collect()
+}
+
 fn snapshot() -> Snapshot {
     let screen = rect(0, 0, 1920, 1080);
     Snapshot {
@@ -120,7 +130,7 @@ fn a_wrapper_that_only_knows_its_inner_drops_no_facet() {
     let inner = inner();
     let wrapper = Seamed { inner: &inner };
 
-    assert_eq!(wrapper.hidden_facets(), Vec::<Facet>::new());
+    assert_eq!(hidden_facets(&wrapper), Vec::<Facet>::new());
 }
 
 #[test]
@@ -128,5 +138,5 @@ fn a_wrapper_that_drops_a_facet_is_detected() {
     let inner = inner();
     let wrapper = Dropping { inner: &inner };
 
-    assert_eq!(wrapper.hidden_facets(), vec![Facet::Picker]);
+    assert_eq!(hidden_facets(&wrapper), vec![Facet::Picker]);
 }

@@ -64,7 +64,10 @@ fn layout_suggestions_cross_the_control_port_with_their_report() {
     let port = ControlPort::start_in(dir.path(), waker);
     let runtime_dir = dir.path().to_owned();
     let client = std::thread::spawn(move || {
-        super::send_control_request_in(&runtime_dir, Request::ReadLayoutSuggestions)
+        super::send_control_request_in(
+            &runtime_dir,
+            Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions),
+        )
     });
 
     let job = port
@@ -73,7 +76,10 @@ fn layout_suggestions_cross_the_control_port_with_their_report() {
         .expect("the port is listening")
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("the request reaches the session");
-    assert_eq!(job.request, Request::ReadLayoutSuggestions);
+    assert_eq!(
+        job.request,
+        Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions)
+    );
     let report = serde_json::json!([{ "output": "dp-1", "suggestion": "row" }]);
     let _ = job.reply.send(Response::Json(
         serde_json::json!({ "ok": true, "outputs": report }),
@@ -112,8 +118,14 @@ fn round_trip(
 #[test]
 fn the_profile_requests_reach_the_daemon_and_carry_its_whole_answer() {
     let report = serde_json::json!({ "profiles": [{ "name": "work" }], "active": "work" });
-    let (request, reply) = round_trip(Request::ReadProfiles, report.clone());
-    assert!(matches!(request, Request::ReadProfiles));
+    let (request, reply) = round_trip(
+        Request::Local(tessera_control::LocalRequest::ReadProfiles),
+        report.clone(),
+    );
+    assert!(matches!(
+        request,
+        Request::Local(tessera_control::LocalRequest::ReadProfiles)
+    ));
     let reply = reply.expect("the control port answers");
     assert_eq!(
         reply.body.as_ref().and_then(|body| body.get("profiles")),
@@ -125,16 +137,23 @@ fn the_profile_requests_reach_the_daemon_and_carry_its_whole_answer() {
     );
 
     let (request, _) = round_trip(
-        Request::UseProfile(Some("work".to_owned())),
+        Request::Local(tessera_control::LocalRequest::UseProfile(Some(
+            "work".to_owned(),
+        ))),
         serde_json::json!({ "ok": true, "active": "work" }),
     );
-    assert!(matches!(request, Request::UseProfile(Some(name)) if name == "work"));
+    assert!(
+        matches!(request, Request::Local(tessera_control::LocalRequest::UseProfile(Some(name))) if name == "work")
+    );
 
     let (request, reply) = round_trip(
-        Request::UseProfile(None),
+        Request::Local(tessera_control::LocalRequest::UseProfile(None)),
         serde_json::json!({ "ok": true, "active": null }),
     );
-    assert!(matches!(request, Request::UseProfile(None)));
+    assert!(matches!(
+        request,
+        Request::Local(tessera_control::LocalRequest::UseProfile(None))
+    ));
     assert!(reply.expect("the control port answers").ok);
 }
 
@@ -145,8 +164,14 @@ fn the_session_requests_reach_the_daemon_and_carry_its_whole_answer() {
         "sessions": [{ "name": "work", "saved_at_unix": 7, "entries": 2 }],
         "restoring": false,
     });
-    let (request, reply) = round_trip(Request::ReadSessions, report.clone());
-    assert!(matches!(request, Request::ReadSessions));
+    let (request, reply) = round_trip(
+        Request::Local(tessera_control::LocalRequest::ReadSessions),
+        report.clone(),
+    );
+    assert!(matches!(
+        request,
+        Request::Local(tessera_control::LocalRequest::ReadSessions)
+    ));
     let reply = reply.expect("the control port answers");
     assert!(reply.ok);
     assert_eq!(
@@ -156,22 +181,22 @@ fn the_session_requests_reach_the_daemon_and_carry_its_whole_answer() {
 
     let ok = serde_json::json!({ "ok": true });
     for request in [
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "work".into(),
             replace: true,
-        },
-        Request::RestoreSession {
+        }),
+        Request::Local(tessera_control::LocalRequest::RestoreSession {
             name: "work".into(),
             launch: true,
-        },
-        Request::DeleteSession {
+        }),
+        Request::Local(tessera_control::LocalRequest::DeleteSession {
             name: "work".into(),
             force: true,
-        },
-        Request::RenameSession {
+        }),
+        Request::Local(tessera_control::LocalRequest::RenameSession {
             from: "work".into(),
             to: "home".into(),
-        },
+        }),
     ] {
         let (received, reply) = round_trip(request.clone(), ok.clone());
         assert_eq!(received, request);
@@ -238,8 +263,14 @@ fn stopping_the_port_ends_the_blocked_listener_without_polling() {
 #[test]
 fn the_reconciliation_read_reaches_the_daemon_and_carries_its_view() {
     let view = serde_json::json!({ "pending": [2], "orders": [], "resync_required": false });
-    let (request, reply) = round_trip(Request::ReadReconciliation, view.clone());
-    assert!(matches!(request, Request::ReadReconciliation));
+    let (request, reply) = round_trip(
+        Request::Read(tessera_control::ReadRequest::ReadReconciliation),
+        view.clone(),
+    );
+    assert!(matches!(
+        request,
+        Request::Read(tessera_control::ReadRequest::ReadReconciliation)
+    ));
     let body = reply.expect("the control port answers").body;
     assert_eq!(
         body.as_ref().and_then(|body| body.get("pending")),
