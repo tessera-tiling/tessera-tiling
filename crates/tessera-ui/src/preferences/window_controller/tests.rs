@@ -173,9 +173,10 @@ fn a_saved_change_floats_a_toast_that_its_own_timer_expires() {
 #[test]
 fn the_form_is_reported_only_when_it_flips() {
     let (mut window, mut host) = opened();
-    window.handle(WindowInput::Width(400), &mut host);
-    window.handle(WindowInput::Width(401), &mut host);
-    window.handle(WindowInput::Width(2000), &mut host);
+    let limit = crate::toolkit::layout::WindowSpec::PREFERENCES.compact_width();
+    window.handle(WindowInput::Width(limit), &mut host);
+    window.handle(WindowInput::Width(1), &mut host);
+    window.handle(WindowInput::Width(limit + 1), &mut host);
     assert_eq!(
         host,
         vec![

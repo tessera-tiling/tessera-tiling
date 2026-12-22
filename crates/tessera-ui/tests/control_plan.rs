@@ -6,34 +6,45 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 use tessera_ui::ChangeFailure;
 use tessera_ui::preferences::PreferencesChange;
-use tessera_ui::preferences::WindowSession;
+use tessera_ui::preferences::SessionTerms;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
+use tessera_ui::preferences::window_controller::{WindowController, WindowInput};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::view_model::UiModel;
 
 /// The toast the window floats after the same unwritable change was sent twice: its text, and
 /// whether it reports a failure. The failed retry is no news, so the toast stays the first one.
 fn failed_write_toast(change: PreferencesChange) -> (String, bool) {
-    let model = UiModel::for_locale("en").preferences;
     let window = NodeId::root(Surface::Preferences).child("window");
     let localizer = Rc::new(Localizer::with_locale("en"));
-    let ctx = WindowSession::new(
-        Rc::clone(&localizer),
-        Rc::new(|_| {
-            Err(ChangeFailure::NotSaved {
-                message: "Could not save.".to_owned(),
-                detail: "EACCES".to_owned(),
-            })
-        }),
-        Rc::new(move || model.clone()),
+    let mut ctx = WindowController::new(
         NoticesState::new(window.clone(), window.child("content"), false, false),
+        SessionTerms::default(),
+        Rc::clone(&localizer),
     );
-    assert!(ctx.emit(change.clone()).is_err());
-    let first = ctx.toast().expect("a failed write floats a toast");
-    assert!(ctx.emit(change).is_err(), "a failed retry stays unsaved");
+    let mut host = Vec::new();
+    ctx.handle(WindowInput::Open { page: None }, &mut host);
+    let mut fail = |ctx: &mut WindowController| {
+        ctx.handle(WindowInput::Submit(change.clone()), &mut host);
+        ctx.handle(
+            WindowInput::ChangeAnswered(
+                change.clone(),
+                Err(ChangeFailure::NotSaved {
+                    message: "Could not save.".to_owned(),
+                    detail: "EACCES".to_owned(),
+                }),
+            ),
+            &mut host,
+        );
+    };
+    fail(&mut ctx);
+    let first = ctx
+        .notices()
+        .toast()
+        .expect("a failed write floats a toast");
+    fail(&mut ctx);
     assert_eq!(
-        ctx.toast().map(|toast| toast.id),
+        ctx.notices().toast().map(|toast| toast.id),
         Some(first.id.clone()),
         "a failed retry is no news: the toast stays"
     );

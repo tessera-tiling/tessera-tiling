@@ -175,7 +175,6 @@ impl Host {
     pub(crate) fn resized(&mut self, width: u32, height: u32) {
         if self.size != (width, height) {
             self.size = (width, height);
-            self.session.set_window_width(width);
             self.handle_input(WindowInput::Width(width));
             self.redraw();
         }

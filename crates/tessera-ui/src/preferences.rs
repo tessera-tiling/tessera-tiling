@@ -182,7 +182,7 @@ pub use shortcuts::{
     bases_hint, combination_keys, combination_label, default_shortcuts, describe_modifier_groups,
     modifier_group_error, modifier_group_error_text,
 };
-pub use window_session::{DialogOpener, WindowSession};
+pub use window_session::WindowSession;
 #[cfg(test)]
 mod tests {
     use super::{Margins, mean_margin};
