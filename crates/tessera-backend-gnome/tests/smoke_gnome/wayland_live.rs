@@ -433,8 +433,10 @@ fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
     let _exclusive = crate::exclusive();
     let (mut client, epoch) = connect(&socket());
     let dir = tempfile::tempdir().unwrap();
-    let _window = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
+    let _x11 = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
     goes_to_the_requested_place(&mut client, epoch, "tessera-x11-fitted");
+    let _wayland = Client::spawn(&[], dir.path(), "tessera-wayland-fitted");
+    goes_to_the_requested_place(&mut client, epoch, "tessera-wayland-fitted");
 }
 
 /// An XWayland client (`GDK_BACKEND=x11` on the Shell's own Xwayland) is inventoried and moved

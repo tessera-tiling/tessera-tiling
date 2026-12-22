@@ -109,6 +109,24 @@ for (const [name, fit, gravity, requests] of [
     await moveResize(h);
     assert.deepEqual(only(h).detail.observed_frame, START);
 }
+// Asked for a size outside the limits of a Wayland window, Mutter fits it and keeps the old position. The size the
+// window will have anyway is asked for instead, so the position arrives with it.
+for (const [name, limits, size] of [
+    ['a minimum above the place', { min: [true, 700, 300] }, { width: 700, height: 480 }],
+    ['a maximum below the place', { max: [true, 500, 400] }, { width: 500, height: 400 }],
+    ['one axis limited', { max: [true, 500, 2147483647] }, { width: 500, height: 480 }],
+    ['the place within the limits', { min: [true, 300, 200], max: [true, 900, 900] }, { width: 640, height: 480 }],
+    ['no limits', { min: [false, 0, 0], max: [false, 0, 0] }, { width: 640, height: 480 }],
+]) {
+    const h = await boot({}, w => {
+        framed('later')(w);
+        w.get_min_size = () => limits.min ?? [false, 0, 0];
+        w.get_max_size = () => limits.max ?? [false, 0, 0];
+        w.move_frame = () => assert.fail('a second request');
+    });
+    await moveResize(h);
+    assert.deepEqual(h.win.requested, { x: TARGET.x, y: TARGET.y, ...size }, name);
+}
 // A window that is not there is denied, and nothing is requested.
 {
     const h = await boot({}, framed('at once'));
