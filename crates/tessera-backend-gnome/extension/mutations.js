@@ -13,7 +13,7 @@
 
 import Meta from 'gi://Meta';
 
-import { sizeLimit } from './inspection.js';
+import { isPinned, sizeLimit } from './inspection.js';
 import { POLICY } from './policy.js';
 
 const REASON_WINDOW_NOT_FOUND = POLICY.reasons.window_not_found;
@@ -97,7 +97,7 @@ export class Mutations {
         });
     }
 
-    // Pin/unpin read back `is_on_all_workspaces`; maximize/unmaximize/minimize read back the
+    // Pin/unpin read back `isPinned`; maximize/unmaximize/minimize read back the
     // Meta.Window flags (GNOME 49+: maximize() takes no flags); enter/exit fullscreen read back
     // `is_fullscreen()` after `make_fullscreen()`/`unmake_fullscreen()`. Other actions are unsupported.
     handleSetWindowState(connection, payload) {
@@ -137,10 +137,10 @@ export class Mutations {
                 return;
             }
             const sticky = payload.action === 'pin_sticky';
-            const was = win.is_on_all_workspaces() === sticky;
+            const was = isPinned(win) === sticky;
             if (sticky) win.stick(); else win.unstick();
             this._answerState(connection, payload.operation_id,
-                { kind: 'sticky', on_all_workspaces: win.is_on_all_workspaces() }, was);
+                { kind: 'sticky', on_all_workspaces: isPinned(win) }, was);
         });
     }
 

@@ -134,6 +134,13 @@ function fact(read) {
     }
 }
 
+// Whether `win` is pinned to every workspace. With workspaces only on the primary monitor, Mutter reports every window
+// of another monitor on all of them; that window belongs to the active workspace, as get_workspace() answers.
+export function isPinned(win) {
+    return win.is_on_all_workspaces()
+        && (win.is_on_primary_monitor() || !Meta.prefs_get_workspaces_only_on_primary());
+}
+
 // One window's state facts, the same for the snapshot and the inspection.
 export function windowState(win) {
     const horizontal = fact(() => win.maximized_horizontally);
@@ -143,7 +150,7 @@ export function windowState(win) {
         iconic: fact(() => win.minimized),
         fullscreen,
         modal: fact(() => win.get_window_type() === Meta.WindowType.MODAL_DIALOG),
-        sticky: fact(() => win.is_on_all_workspaces()),
+        sticky: fact(() => isPinned(win)),
         // Mutter forbids resizing every full-screen window, so allows_resize() says nothing then.
         resizable: fullscreen === false ? fact(() => win.allows_resize()) : null,
         maximized: horizontal === null || vertical === null ? null : horizontal && vertical
