@@ -14,13 +14,6 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// lines from here; a fault that is not here fails the walk.
 const KNOWN: &[(&str, &[(&str, Fault)])] = &[
     (
-        "fix-rule-editor-open-fullscreen-has-no-effect",
-        &[(
-            "preferences/window/dialog:rule-editor/then/open-fullscreen",
-            Fault::Dead,
-        )],
-    ),
-    (
         "fix-sizes-lost-at-restart-with-one-layout-for-every-area",
         &[
             (
