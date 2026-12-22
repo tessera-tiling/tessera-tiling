@@ -20,7 +20,6 @@ use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 const APPEAR: Duration = Duration::from_secs(30);
@@ -80,13 +79,9 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
 
     let mut frame = RECT::default();
     // SAFETY: window is the live Preferences HWND, and frame is writable.
-    let dpi = unsafe {
-        GetWindowRect(window, &mut frame).expect("preferences window bounds");
-        GetDpiForWindow(window)
-    };
-    let pane_limit = i32::try_from(250 * dpi / 96).expect("pane width fits in screen coordinates");
+    unsafe { GetWindowRect(window, &mut frame) }.expect("preferences window bounds");
     assert!(
-        item.right - frame.left <= pane_limit + 8,
+        common::uia::dip(window, item.right - frame.left) <= 250.0 + 8.0,
         "the wide pane exceeds 250 logical pixels: frame={frame:?} item={item:?}"
     );
 

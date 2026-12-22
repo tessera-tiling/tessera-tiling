@@ -71,6 +71,22 @@ pub fn pump_messages() {
     }
 }
 
+/// `pixels` of the screen as logical pixels at the DPI of `window`. UI Automation measures in
+/// physical pixels, and the core declares every length in logical ones.
+pub fn dip(window: HWND, pixels: i32) -> f64 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0, "window DPI");
+    f64::from(pixels) * 96.0 / f64::from(dpi)
+}
+
+/// `dips` logical pixels as physical pixels at the DPI of `window`.
+pub fn px(window: HWND, dips: u32) -> i32 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
+}
+
 pub fn process_window() -> Option<HWND> {
     super::work_area::heal_stale_work_area();
     let mut found: Option<HWND> = None;
