@@ -165,7 +165,7 @@ pub fn form_row(
 }
 
 /// The controls of a row as one cluster (`.ctl { gap: 8px }`): the row gap parts the text from
-/// the first, a related gap parts each from the one before it.
+/// the first, the gap of a column of options, as wide, parts each from the one before it.
 pub(super) fn one_cluster(
     controls: impl IntoIterator<Item = TreeNode>,
 ) -> impl Iterator<Item = TreeNode> {
@@ -174,7 +174,7 @@ pub(super) fn one_cluster(
         .enumerate()
         .map(|(index, mut control)| {
             if index > 0 && control.layout.lead.is_none() {
-                control.layout.lead = Some(Spacing::Related);
+                control.layout.lead = Some(Spacing::OptionColumn);
             }
             control
         })
