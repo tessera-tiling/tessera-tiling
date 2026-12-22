@@ -262,6 +262,12 @@ fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
     let only_on_primary = OnlyOnPrimary;
     only_on_primary.set("true");
     let (dir, config) = crate::gnome_drag_retile_live::scratch();
+    // The card with the layout takes the keyboard focus on GNOME, and `toggle-sticky` needs it.
+    std::fs::write(
+        config.join("tessera").join("tessera.yml"),
+        "enables-layout-hud: false\nenables-layout-hud-on-space-change: false\n",
+    )
+    .unwrap();
     let (mut observer, _epoch) = connect_observer(&socket());
     // GNOME offers a second workspace only while the first one holds a window of the primary output.
     let mut pointer = Pointer::start(&dir);
