@@ -226,8 +226,9 @@ fn remove_file(file: &Path) -> Result<(), SyncError> {
 }
 
 /// Gives the entries that differ their edits when the other machine wrote none, because
-/// its version is older. A machine that read the last snapshot of this one changed the
-/// value after it; else nobody knows which value is newer, and that is a conflict.
+/// its version is older. A machine that read the edits of this one's value, or its last
+/// snapshot when the value has none, changed the value after it; else nobody knows which
+/// value is newer, and that is a conflict.
 /// `clock` is what the snapshot includes: its base and its own generation.
 fn infer_edits(
     local: &mut Entries<RawValue>,
@@ -250,7 +251,7 @@ fn infer_edits(
         }
         let mine = local.edits.entry(key.clone()).or_default();
         let mut theirs = Clock::from([(manifest.machine.clone(), manifest.generation)]);
-        if current && includes(clock, mine) {
+        if includes(clock, mine) && (current || !mine.is_empty()) {
             include(&mut theirs, mine);
         } else if local.values.contains_key(&key) || !mine.is_empty() {
             mine.entry(machine.to_owned())
