@@ -1,0 +1,74 @@
+window-max-count: 0
+tiling-enabled: true
+layouts:
+  - column
+  - tall
+  - 3column-right
+  - wide
+  - middle-wide
+  - grid
+  - maximized
+  - widescreen-tall
+  - widescreen-tall-right
+  - floating
+window-margins: true
+smart-window-margins: false
+window-margin-size: 10
+window-minimum-width: 0
+window-minimum-height: 0
+floating:
+  - id: org.example.Calculator
+  - id: org.example.Chat
+    window-titles: [Call, Settings]
+floating-is-blacklist: true
+float-small-windows: true
+small-window-size: 90
+workspace-assignments:
+  - id: org.example.Mail
+    workspace: 2
+screen-padding-top: 0
+screen-padding-right: 0
+screen-padding-bottom: 0
+screen-padding-left: 0
+active-layout: tall
+per-workspace-layouts: true
+tessera-workspace-layouts:
+  "0":
+    layout: tall
+    bsp-splits:
+      "11111111-AAAA-4AAA-8AAA-111111111111:column": [854, 146, 500]
+      "11111111-AAAA-4AAA-8AAA-111111111111:grid": [500, 101, 9979, 101, 899, 500]
+      "22222222-BBBB-4BBB-8BBB-222222222222:column": [319, 9940, 125]
+    outputs:
+      22222222-BBBB-4BBB-8BBB-222222222222:
+        layout: column
+        main-pane-ratio: 0.305
+      11111111-AAAA-4AAA-8AAA-111111111111: tall
+  "1":
+    layout: wide
+tessera-output-layouts:
+  11111111-AAAA-4AAA-8AAA-111111111111: tall
+  22222222-BBBB-4BBB-8BBB-222222222222: column
+topology-profiles:
+  11111111-AAAA-4AAA-8AAA-111111111111+22222222-BBBB-4BBB-8BBB-222222222222:
+    gap: 10
+    layout-memory: per-workspace
+    main-pane-ratio: 0.4945
+    scope: all-outputs
+mouse-follows-focus: false
+focus-follows-mouse: false
+mouse-swaps-windows: true
+mouse-resizes-windows: true
+notification-style: hud
+mcp-enabled: true
+mcp-mode: control
+enables-window-count-hud: true
+debug-layout-info: false
+disable-padding-on-builtin-display: true
+smart-gaps: single-or-zoomed
+theme: auto
+enables-layout-hud: true
+accent-follow: true
+accent-color: "#0aee65"
+new-windows-to-main: true
+window-resize-step: 10.0
