@@ -224,7 +224,7 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
                 &mut fx.session,
                 Request::Agent(tessera_control::AgentRequest::Mutate {
                     tool: "focus_main",
-                    command: command
+                    command
                 })
             )
             .try_recv()
