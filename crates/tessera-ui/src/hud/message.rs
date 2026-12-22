@@ -47,6 +47,8 @@ pub enum HudMessage<'a> {
     /// A window's size limits cannot fit the area, so it left the tiling and floats;
     /// `window` is already localized (its title, or its id when it has none).
     SizeLimitFloated { window: &'a str },
+    /// The windows of the monitor `output` do not fit, and none of them can leave the layout.
+    WindowsDoNotFit { output: &'a str },
     /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
     ResizeClamped { window: &'a str },
     /// "Reorganize windows now" arranged this many windows.
@@ -95,6 +97,7 @@ impl HudMessage<'_> {
             Self::McpAgentsChanged(_) => tessera_i18n::ids::HUD_MCP_AGENT_CHANGED,
             Self::OverflowApplied { .. } => tessera_i18n::ids::HUD_OVERFLOW_APPLIED,
             Self::SizeLimitFloated { .. } => tessera_i18n::ids::HUD_SIZE_LIMIT_FLOATED,
+            Self::WindowsDoNotFit { .. } => tessera_i18n::ids::HUD_WINDOWS_DO_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
             Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
             Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
@@ -133,6 +136,7 @@ impl HudMessage<'_> {
             | Self::McpAgentsChanged(_)
             | Self::OverflowApplied { .. }
             | Self::SizeLimitFloated { .. }
+            | Self::WindowsDoNotFit { .. }
             | Self::ResizeClamped { .. }
             | Self::Reorganized(_)
             | Self::ReorganizedNothing

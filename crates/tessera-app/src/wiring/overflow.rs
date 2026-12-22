@@ -15,6 +15,7 @@ use tessera_core::geometry::Rect;
 use tessera_core::observed::OverflowFloat;
 use tessera_core::overflow::{
     LearnedMinimum, OverflowAction, OverflowPolicy, floors_fit, resolve_for_window, slot_size,
+    window_to_take_out,
 };
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
@@ -220,11 +221,18 @@ impl App {
         // The window is now the overflow handling's business: a layout that
         // fails again for it is reported, never handled a second time.
         self.overflow.handle(window);
-        let policy = self.overflow_policy();
         let Some(snapshot) = self.state.window(window) else {
             return Ok(());
         };
         let source = snapshot.output();
+        let policy = if snapshot.model.user_float().is_none() {
+            self.overflow_policy()
+        } else if floors_fit(&self.state, source) {
+            // The user set this window to tiled: its neighbours give up the space.
+            OverflowPolicy::ShrinkNeighbors
+        } else {
+            return self.apply_overflow_policy_for_output(source);
+        };
         let action = resolve_for_window(&self.state, window, policy, required_width);
 
         let applied = match action {
@@ -419,11 +427,22 @@ impl App {
         self.push_feedback(message);
     }
 
+    /// Tells the user that the windows of `output` do not fit and none of them can leave.
+    pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
+        if self.state.presentation_mode {
+            return;
+        }
+        let names = self.translator.output_names();
+        let output = names.get(&output).map_or("", String::as_str);
+        let notice = HudNotice::new(HudMessage::WindowsDoNotFit { output }, &self.localizer);
+        self.push_feedback(notice);
+    }
+
     /// Applies the overflow policy to the windows of `output` that do not fit.
     ///
     /// The layout failed because the learned minimums need more room than the
-    /// output has. The window with the largest floor is the one that cannot be
-    /// tiled, so the policy decides what happens to it.
+    /// output has. The policy decides what happens to the window that
+    /// [`window_to_take_out`] picks.
     ///
     /// A window the overflow handling is already busy with is left alone: the
     /// policy was applied to it once, and the re-tile that follows settles it.
@@ -431,25 +450,16 @@ impl App {
         &mut self,
         output: OutputId,
     ) -> Result<(), EffectFailure> {
-        let candidates: Vec<(WindowId, u32)> = self
-            .state
-            .windows
-            .values()
-            .filter(|window| window.output() == output && self.state.is_window_tiled(window))
-            .map(|window| (window.id(), self.state.minimum_floor(window.id()).width))
-            .filter(|(_, width)| *width > 0)
-            .collect();
-        // The largest floor is the most constrained window; the lowest id wins a tie.
-        let Some((window, required_width)) = candidates
-            .into_iter()
-            .max_by_key(|(id, width)| (*width, std::cmp::Reverse(id.raw())))
-            .filter(|(window, _)| !self.overflow.is_handled(*window))
-        else {
-            // Either nothing was learned (the configured minimum size is the
-            // one that does not fit) or the policy already handled this
-            // window. Either way, this output keeps the frames it has.
+        let Some((window, required_width)) = window_to_take_out(&self.state, output) else {
+            // This output keeps the frames it has.
+            if self.overflow.note_stuck(output, true) {
+                self.announce_windows_do_not_fit(output);
+            }
             return Ok(());
         };
+        if self.overflow.is_handled(window) {
+            return Ok(());
+        }
 
         self.apply_overflow_policy(window, required_width, LearnedMinimum::default())?;
         Ok(())

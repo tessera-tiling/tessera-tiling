@@ -237,6 +237,8 @@ pub struct OverflowDrain {
     floated: HashSet<WindowId>,
     /// The frame order and budget generation each refused window was last seen with.
     budgets: HashMap<WindowId, (Rect, u64)>,
+    /// The outputs whose windows do not fit and none can leave.
+    stuck: HashSet<OutputId>,
     retiles: u64,
 }
 
@@ -285,6 +287,17 @@ impl OverflowDrain {
         self.handled.contains(&window)
     }
 
+    /// Notes whether the windows of `output` are stuck: they do not fit and none can leave
+    /// the layout. Returns whether they just became so, which is when the user is told.
+    pub fn note_stuck(&mut self, output: OutputId, stuck: bool) -> bool {
+        if stuck {
+            self.stuck.insert(output)
+        } else {
+            self.stuck.remove(&output);
+            false
+        }
+    }
+
     /// Counts a re-tile the overflow handling scheduled.
     pub fn record_retile(&mut self) {
         self.retiles = self.retiles.saturating_add(1);
@@ -323,6 +336,24 @@ impl OverflowDrain {
             still_floating
         });
     }
+}
+
+/// The tiled window of `output` that leaves the layout when its windows do not fit, with its
+/// minimum width: the largest one, the lowest id winning a tie. A window the user set to tiled
+/// keeps its tile. `None` when no other window has a known minimum.
+#[must_use]
+pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<(WindowId, u32)> {
+    state
+        .tiled_window_ids(output)
+        .into_iter()
+        .filter(|id| {
+            state
+                .window(*id)
+                .is_some_and(|window| window.model.user_float().is_none())
+        })
+        .map(|id| (id, state.minimum_floor(id).width))
+        .filter(|(_, width)| *width > 0)
+        .max_by_key(|(id, width)| (*width, std::cmp::Reverse(id.raw())))
 }
 
 /// What the session must change for a window the layout cannot fit.

@@ -174,7 +174,10 @@ impl App {
         });
         match action {
             OutputAction::Native => match self.state.placements_for_output(output) {
-                Ok(placements) => Ok(Some(placements)),
+                Ok(placements) => {
+                    self.overflow.note_stuck(output, false);
+                    Ok(Some(placements))
+                }
                 // The learned minimums do not fit the area at all. The policy
                 // decides what happens to the window that cannot be tiled;
                 // an overlap is never an option. Nothing is placed here: the

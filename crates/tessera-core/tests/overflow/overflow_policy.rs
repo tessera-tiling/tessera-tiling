@@ -767,3 +767,48 @@ fn float_policy_readmission_requires_natural_slot_without_shrinking_neighbors() 
     assert!(readmit(&mut state, output, OverflowPolicy::Float).is_empty());
     assert!(state.window(window).unwrap().is_floating());
 }
+
+#[test]
+fn the_window_taken_out_is_the_largest_one_without_a_choice_of_the_user() {
+    use tessera_core::overflow::window_to_take_out;
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    for (id, width) in [(1, 500), (2, 500), (3, 700), (4, 900)] {
+        learn_width(&mut state, id, output, width);
+    }
+    let mut choose = |id, floating| {
+        let window = state.window_mut(WindowId::new(id)).unwrap();
+        window.model.set_user_float(floating);
+        window_to_take_out(&state, output).map(|(window, width)| (window.raw(), width))
+    };
+    assert_eq!(choose(4, true), Some((3, 700)), "4 floats already");
+    assert_eq!(
+        choose(3, false),
+        Some((1, 500)),
+        "3 stays; the lowest id wins"
+    );
+    assert_eq!(choose(1, false), Some((2, 500)));
+    assert_eq!(choose(2, false), None);
+}
+
+/// Where nothing fits, the user can still float a window although the rest stays too large.
+#[test]
+fn a_window_can_be_floated_while_the_others_do_not_fit() {
+    use tessera_core::commands::{Command, Effect, apply_command};
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    for id in 1..=3 {
+        learn_width(&mut state, id, output, 700);
+    }
+    let window = WindowId::new(1);
+    let float = |floating| Command::SetWindowFloating { window, floating };
+    let effects = apply_command(&mut state, float(true)).unwrap();
+    assert_eq!(effects, [Effect::Retile { output }]);
+    assert!(state.window(window).unwrap().is_floating());
+    assert!(apply_command(&mut state, float(false)).is_err());
+    assert!(state.window(window).unwrap().is_floating());
+}

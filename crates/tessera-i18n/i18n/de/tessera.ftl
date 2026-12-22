@@ -917,6 +917,7 @@ ui-overflow-policy-help = Was mit überzähligen Fenstern geschieht.
 ui-overflow-hud-warning-help = Zeigt beim Anwenden einen Hinweis.
 hud-overflow-applied = Fensterlimit erreicht: { $policy } auf { $window } angewendet
 hud-size-limit-floated = Fenster { $window } passt nicht in seine Größenlimits und schwebt jetzt
+hud-windows-do-not-fit = Die Fenster auf Bildschirm { $output } passen nicht
 hud-resize-clamped = Fenster { $window } hat sein Größenlimit erreicht
 hud-reorganized = { $count } Fenster am Platz
 hud-reorganized-nothing = Die Fenster sind bereits am Platz

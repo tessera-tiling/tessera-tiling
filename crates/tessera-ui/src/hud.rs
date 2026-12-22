@@ -49,6 +49,7 @@ pub const HUD_IDS: &[&str] = &[
     "hud-mcp-agent-changed",
     "hud-overflow-applied",
     "hud-size-limit-floated",
+    "hud-windows-do-not-fit",
     "hud-resize-clamped",
     "hud-reorganized",
     "hud-reorganized-nothing",

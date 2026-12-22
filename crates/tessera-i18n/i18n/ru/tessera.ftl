@@ -945,6 +945,7 @@ ui-overflow-policy-help = Что делать с лишними окнами.
 ui-overflow-hud-warning-help = Показывает уведомление при применении.
 hud-overflow-applied = Достигнут предел числа окон: { $policy } для окна { $window }
 hud-size-limit-floated = Окно { $window } не помещается в свои пределы размера и теперь плавающее
+hud-windows-do-not-fit = Окна дисплея { $output } не помещаются
 hud-resize-clamped = Окно { $window } достигло предела размера
 hud-reorganized = { $count ->
     [one] { $count } окно на месте

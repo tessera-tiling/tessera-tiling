@@ -71,8 +71,20 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
+        let retiled = match &command {
+            Command::SetWindowFloating { window, .. } => Some(*window),
+            Command::ToggleFloat => self.state.active_window(),
+            _ => None,
+        };
         let arrangement = self.state.policy.arrangement;
         let ran = self.extensions.run_command(&mut self.state, command);
+        if let Err(CoreError::Layout(LayoutError::FloorsExceedArea)) = &ran
+            && let Some(output) = retiled
+                .and_then(|window| self.state.window(window))
+                .map(Window::output)
+        {
+            self.announce_windows_do_not_fit(output);
+        }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {
@@ -94,7 +106,11 @@ impl App {
                 | CoreError::InvalidScreenIndex(_)
                 // Hotplug or desktop without workspaces: the session state, not a failing backend.
                 | CoreError::NoOutputs
-                | CoreError::WorkspaceTopologyUnavailable => EffectFailure::Transient(app_error),
+                | CoreError::WorkspaceTopologyUnavailable
+                // The windows do not fit what the user asked for: the state is unchanged.
+                | CoreError::Layout(LayoutError::FloorsExceedArea) => {
+                    EffectFailure::Transient(app_error)
+                }
                 // Configuration invariants (set_configured_layouts / set_resize_step reject these): reaching them is a bug.
                 CoreError::EmptyConfiguredLayouts | CoreError::InvalidResizeStep => {
                     EffectFailure::Fatal(app_error)

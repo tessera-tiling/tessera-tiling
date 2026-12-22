@@ -2,6 +2,7 @@
 //! Commands that register, remove, focus, float and pin windows.
 
 use super::*;
+use crate::layout::LayoutError;
 
 pub(super) fn add_window(
     state: &mut Session,
@@ -187,7 +188,13 @@ pub(super) fn set_window_floating(
         .ok_or(CoreError::UnknownWindow(window))?
         .model
         .set_user_float(floating);
-    frame_effects(state, &[output])
+    match frame_effects(state, &[output]) {
+        // The others may still not fit, which is no reason to hold back the float.
+        Err(CoreError::Layout(LayoutError::FloorsExceedArea)) if floating => {
+            Ok(vec![Effect::Retile { output }])
+        }
+        effects => effects,
+    }
 }
 
 pub(super) fn toggle_sticky(state: &mut Session) -> Result<Vec<Effect>, CoreError> {

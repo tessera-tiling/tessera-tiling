@@ -907,6 +907,7 @@ ui-overflow-policy-help = 多出的窗口如何处理。
 ui-overflow-hud-warning-help = 应用此行为时显示提示。
 hud-overflow-applied = 已达到窗口数上限：对 { $window } 应用了{ $policy }
 hud-size-limit-floated = 窗口 { $window } 无法满足其尺寸限制，现已浮动
+hud-windows-do-not-fit = 显示器 { $output } 上的窗口放不下
 hud-resize-clamped = 窗口 { $window } 已达到其尺寸限制
 hud-reorganized = { $count } 个窗口已就位
 hud-reorganized-nothing = 窗口已经就位
