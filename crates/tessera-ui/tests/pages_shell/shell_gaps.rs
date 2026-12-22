@@ -7,7 +7,9 @@ use tessera_ui::preferences::navigation::{
     NavGroup, NavRow, NavigationSearch, SearchEntry, SearchIndex, navigation_rows,
 };
 use tessera_ui::preferences::pages::permission;
-use tessera_ui::preferences::pages::shell::{ShellOptions, ShellSearch, nav_item_id, shell_with};
+use tessera_ui::preferences::pages::shell::{
+    ShellOptions, ShellSearch, nav_item_id, paused_resume_id, shell_with,
+};
 use tessera_ui::preferences::pages::shell_state::{OPENING_PAGE, ShellState, WindowPhase};
 use tessera_ui::toolkit::component::{Level, Symbol, TextArg};
 use tessera_ui::tray::TrayShortcut;
@@ -229,29 +231,6 @@ fn the_page_asked_for_wins_and_the_permissions_slug_needs_the_row() {
     assert!(!state.permission_open());
 }
 
-#[test]
-fn opening_prefers_missing_permission_unless_a_page_was_requested_or_kept() {
-    let missing = ShellState::default();
-    missing.prepare_opening(true, None, true);
-    assert!(missing.permission_open());
-
-    let granted = ShellState::default();
-    granted.prepare_opening(false, None, true);
-    assert!(!granted.permission_open());
-    assert_eq!(granted.shown(), OPENING_PAGE);
-
-    let requested = ShellState::default();
-    requested.prepare_opening(true, Some(SectionId::Mouse.id()), true);
-    assert!(!requested.permission_open());
-    assert_eq!(requested.shown(), SectionId::Mouse);
-
-    let kept = ShellState::default();
-    kept.select(SectionId::Rules);
-    kept.prepare_opening(true, None, false);
-    assert!(!kept.permission_open());
-    assert_eq!(kept.shown(), SectionId::Rules);
-}
-
 fn index() -> SearchIndex {
     SearchIndex::new(vec![
         SearchEntry::new("a", SectionId::Mouse, "Click speed", "click-speed", &[]),
@@ -389,6 +368,48 @@ fn unreadable_window_lists_turn_the_organization_line_into_a_warning_with_its_hi
         Level::Info
     );
     assert!(tree.get(&header.child("organization-hint")).is_none());
+}
+
+#[test]
+fn a_missing_permission_pauses_the_header_and_offers_no_resume() {
+    let header = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("header");
+    let switch = header.keyed("row", tessera_ui::preferences::edit::ControlId::Tiling.id());
+    for tiling in [true, false] {
+        let shell = |permission_missing| {
+            shell_with(
+                |_| true,
+                SectionId::Application,
+                Some(tiling),
+                &ShellOptions {
+                    permission_missing,
+                    unreadable: true,
+                    ..ShellOptions::default()
+                },
+            )
+        };
+        let missing = shell(true);
+        let line = missing.get(&header.child("organization")).expect("line");
+        assert_eq!(text_id(line), "ui-header-tiling-paused");
+        assert!(missing.get(&header.child("organization-hint")).is_none());
+        let node = missing.get(&switch).expect("switch");
+        assert_eq!(node.state, NodeState::Checked(false));
+        assert!(!node.enabled);
+        for said in [&node.disabled_reason, &node.accessible_name] {
+            assert_eq!(
+                said.as_ref().map(|text| text.id.as_str()),
+                Some("ui-header-tiling-switch-permission")
+            );
+        }
+        assert!(missing.get(&paused_resume_id()).is_none());
+
+        let granted = shell(false);
+        let node = granted.get(&switch).expect("switch");
+        assert_eq!(node.state, NodeState::Checked(tiling));
+        assert!(node.enabled && node.disabled_reason.is_none());
+        assert_eq!(granted.get(&paused_resume_id()).is_some(), !tiling);
+    }
 }
 
 #[test]

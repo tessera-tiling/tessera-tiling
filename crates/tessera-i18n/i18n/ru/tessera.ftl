@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Организация окон включена
 ui-tray-state-off = Организация окон выключена
 ui-tray-organize = Организовать окна
+ui-tray-give-permission = Дать разрешение…
 ui-tray-layout = Раскладка: { $layout }
 ui-tray-layout-in = Раскладка на { $where }
 ui-tray-profile = Профиль
@@ -728,6 +729,9 @@ ui-permission-state-granted = Выдано
 ui-permission-state-denied = Не выдано
 ui-permission-state-revoked = Отозвано
 ui-permission-state-unknown = Неизвестно
+ui-permission-granted = Разрешение выдано
+ui-permission-granted-tiling-on = Tessera упорядочивает ваши окна.
+ui-permission-granted-tiling-off = Упорядочение окон выключено. Чтобы включить его, используйте переключатель в строке заголовка.
 ui-permission-revoked-hint = Доступ отозван в Системных настройках. Управление окнами приостановлено, пока доступ не будет выдан снова.
 ui-permission-denied-hint = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Универсальный доступ» удалите Tessera и добавьте её снова.
 ui-permission-denied-hint-override = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений» удалите Tessera и добавьте её снова.
@@ -1395,10 +1399,12 @@ ui-integration-error-interrupted = Изменение прервано до за
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Окна упорядочены
 ui-header-tiling-off = Окна не упорядочены
+ui-header-tiling-paused = Упорядочение приостановлено
 ui-header-window-lists-unreadable = Окна недоступны
 ui-header-window-lists-unreadable-hint = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Универсальный доступ», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-window-lists-unreadable-hint-override = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-tiling-switch = Упорядочивать окна
+ui-header-tiling-switch-permission = Упорядочивать окна: нет разрешения «Универсальный доступ»
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Рабочее пространство

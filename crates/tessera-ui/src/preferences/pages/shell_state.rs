@@ -44,16 +44,6 @@ impl Default for ShellState {
 }
 
 impl ShellState {
-    /// Prepares a new or rebuilt window, preferring an explicitly requested page.
-    pub fn prepare_opening(&self, permission_listed: bool, page: Option<&str>, new_window: bool) {
-        self.set_permission_listed(permission_listed);
-        if let Some(slug) = page {
-            self.open_page(slug);
-        } else if new_window && permission_listed {
-            self.open_page(PERMISSIONS_PAGE);
-        }
-    }
-
     /// The window the reader closed opens fresh: on [`OPENING_PAGE`], the permissions page
     /// closed. The width and whether the permissions page is listed are facts of the host and
     /// stay.
