@@ -400,7 +400,7 @@ pub fn xfce_rules() -> String {
  background-image: {hover}; }}
 {window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):active, {window} dropdown > button:active {{ \
  background-image: {pressed}; box-shadow: {PRESSED_INSET} {shade}; }}
-{window} button.suggested-action:not(:active) {{ background-image: {primary}; }}
+{window} button.suggested-action:not(:disabled):not(:active) {{ background-image: {primary}; }}
 {window} button.suggested-action:hover:not(:disabled):not(:active) {{ background-image: {primary_hover}; }}
 {window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
 {window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}

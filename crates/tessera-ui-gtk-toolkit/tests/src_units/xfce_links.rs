@@ -77,7 +77,12 @@ fn the_xfce_primary_button_paints_the_selection_colour_of_the_theme() {
         );
         assert!(rule.contains(&paint), "{target}: {rule}");
     };
-    gradient("button.suggested-action:not(:active)", "1.07", "0.99");
+    // A disabled button keeps the faded fill of the theme, so it never looks like one to press.
+    gradient(
+        "button.suggested-action:not(:disabled):not(:active)",
+        "1.07",
+        "0.99",
+    );
     gradient(
         "button.suggested-action:hover:not(:disabled):not(:active)",
         "1.13",
