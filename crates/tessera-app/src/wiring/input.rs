@@ -170,7 +170,19 @@ impl App {
         // The preferences window says a permission refusal in its own footer.
         let tells_permission =
             matches!(input, Input::Action(_) | Input::Tray(_) | Input::BeginPick);
-        let result = match input {
+        let before = if matches!(
+            &input,
+            Input::Action(_)
+                | Input::Command(_)
+                | Input::Preferences(_)
+                | Input::Tray(_)
+                | Input::Reload
+        ) {
+            self.end_monitor_wait()
+        } else {
+            Ok(())
+        };
+        let result = before.and_then(|()| match input {
             Input::Tick => self.tick(),
             Input::Start => self.start(),
             Input::Action(id) => self.action(&id),
@@ -186,12 +198,15 @@ impl App {
             Input::BeginPick => self.begin_pick().map(|()| Reply::Applied),
             Input::TakePick => Ok(self.take_pick()),
             Input::CancelPick => self.cancel_pick().map(|()| Reply::Applied),
-        };
+        });
         if tells_permission
             && let Err(error) = &result
             && let Some(notice) = error.permission_notice(&self.localizer)
         {
             self.push_feedback(notice);
+        }
+        if !self.state.policy.return_windows_with_monitor {
+            self.monitors.disable();
         }
         if let Some(warning) = self.store.take_unsynced() {
             self.push_feedback(warning.render(&self.localizer));
@@ -208,9 +223,11 @@ impl App {
             self.observe_pointer_output();
         }
         let mut result = Ok(());
+        self.monitors.tick = Some(self.clock.now());
         for step in TICK {
             result = result.and(step(self));
         }
+        self.monitors.tick = None;
         let inventory_failure = self.inventory_failure();
         result.map(|()| Reply::Ticked { inventory_failure })
     }
@@ -331,7 +348,9 @@ impl App {
         self.flush_scheduled_save(true);
         self.shortcuts.wanted = false;
         let released = self.unregister_shortcuts();
+        self.monitors.cancel_wait();
         let restored = self.restore_initial_geometry(true).map(drop);
+        self.monitors.finish(self.backend.snapshot().ok().as_ref());
         let mut commands = Vec::new();
         let (mut ctx, mut components) = self.components(&mut commands);
         let stopped = shut_down_reversed(&mut components, &mut ctx);

@@ -64,3 +64,16 @@ fn put_windows_back_live() {
     }
     restore::linux(&std::env::var("DISPLAY").unwrap(), "GNOME", || {});
 }
+
+#[path = "smoke_shared/windows_return.rs"]
+mod windows_return;
+#[test]
+#[ignore = "requires a private two-monitor desktop"]
+fn windows_return() {
+    if !common::test_env::require_profile("windows_return", &["gnome-wayland"]) {
+        return;
+    }
+    let display = std::env::var("DISPLAY").unwrap();
+    windows_return::exercise(&display, "GNOME", 1, || {});
+    windows_return::exercise(&display, "GNOME", 0, || {});
+}

@@ -24,6 +24,7 @@ pub fn populated() -> (Snapshot, Population) {
     snapshot.workspaces.push(SECOND_WORKSPACE);
     snapshot.workspace_names.push("Workspace 2".to_owned());
     snapshot.outputs.push(OutputInfo {
+        identity: None,
         output: SECOND_OUTPUT,
         name: "DP-1".to_owned(),
         connector: Some("DP-1".to_owned()),

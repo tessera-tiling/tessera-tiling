@@ -42,6 +42,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
         (0..3).map(WorkspaceId::new).collect(),
         vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -53,6 +54,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
                 connected: true,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),

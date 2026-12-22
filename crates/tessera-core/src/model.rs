@@ -33,6 +33,7 @@ use crate::observed::{
 use crate::resync::SessionValidity;
 use crate::rules::WindowPlacementClass;
 
+pub mod arrangement;
 mod focus;
 pub mod identity;
 mod ids;

@@ -35,7 +35,7 @@ pub use policy::*;
 /// window titles travel only when the request asks for them (`include_titles`). Reads added later
 /// (workspaces, inspection, pointer) change no existing frame, so they do not move the version: an
 /// extension without one never announces its operation and the adapter never offers it.
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 
 /// The handshake refusal reason of an extension that already has a controller.
 pub const REASON_CONTROLLER_BUSY: &str = "Controller already attached";
@@ -387,6 +387,8 @@ pub struct GnomeWindowDto {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GnomeOutputDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<[String; 3]>,
     pub connector: String,
     pub geometry: WireRect,
     pub work_area: WireRect,

@@ -99,6 +99,8 @@ fn detach_output_evacuates_and_retiles_windows_on_remaining() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     let sent = fx.shared.take();
 
     // Window 3 (formerly on B) now belongs to A and is tiled there,
@@ -222,6 +224,8 @@ fn reattach_output_restores_layout_identity_and_scope() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 
     assert_eq!(fx.session.state().work_areas().len(), 1);
@@ -237,6 +241,8 @@ fn reattach_output_restores_layout_identity_and_scope() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(fx.session.state().work_areas().len(), 2);
 
@@ -331,6 +337,8 @@ fn hotplug_output_removal_emits_operation_trace_entries() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     let log = fx.shared.take();
 
     // Frame requests were dispatched for retiled windows.
@@ -412,6 +420,8 @@ fn evacuated_windows_have_valid_output_assignments_no_orphans() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 

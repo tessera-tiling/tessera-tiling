@@ -74,6 +74,7 @@ pub struct Policy {
     pub follow_space_thrown_windows: bool,
     /// Move focus along with a window moved to another output.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     /// Whether window tiling is currently active globally.
     pub tiling_enabled: bool,
     pub focus_follows_mouse: bool,
@@ -106,6 +107,7 @@ impl Default for Policy {
             ignore_menu_bar: false,
             follow_space_thrown_windows: false,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             tiling_enabled: true,
             focus_follows_mouse: false,
             new_windows_to_main: false,

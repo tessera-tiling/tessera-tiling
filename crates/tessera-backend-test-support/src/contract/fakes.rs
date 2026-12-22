@@ -58,6 +58,7 @@ pub fn required_operations() -> FacetDriver {
             }],
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec![String::new()],
             outputs: Vec::new(),
         },
@@ -394,8 +395,10 @@ pub fn snapshot() -> Snapshot {
         }],
         workspace: STUB_WORKSPACE,
         workspaces: vec![STUB_WORKSPACE],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec!["Workspace 1".to_owned()],
         outputs: vec![OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -568,4 +571,23 @@ impl ReferenceInputs {
             }),
         }
     }
+}
+
+#[test]
+fn identity_is_independent_of_the_storage_key() {
+    let mut snap = snapshot();
+    let identity = tessera_backend::MonitorIdentity::new("ABC", "Panel", "7").unwrap();
+    snap.outputs[0].identity = Some(identity.clone());
+    let driver = RemovableDriver::new(snap);
+    assert_eq!(
+        driver.snapshot().unwrap().outputs[0].identity,
+        Some(identity)
+    );
+    assert!(driver.output_storage_key(STUB_OUTPUT).is_none());
+}
+#[test]
+fn elsewhere_never_includes_an_inventory_window() {
+    let mut snap = snapshot();
+    snap.set_elsewhere(Some(vec![STUB_WINDOW]));
+    assert_eq!(snap.elsewhere.known(), Some(&vec![]));
 }

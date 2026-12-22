@@ -295,3 +295,31 @@ fn a_peer_dropped_by_the_idle_deadline_redials_once_under_a_new_epoch() {
         "one snapshot request per connection, no resnapshot storm"
     );
 }
+
+#[test]
+fn previous_protocol_reconnects_with_authenticated_fallback_without_identity() {
+    let dir = Dir::new("previous");
+    let listener = bind(&dir, 0o600);
+    let server = thread::spawn(move || {
+        let (mut current, _) = listener.accept().unwrap();
+        read_frame(&mut current).unwrap();
+        write_frame(&mut current,br#"{"type":"refused","payload":{"protocol_version":8,"reason":"Incompatible protocol version. Expected 8"}}"#).unwrap();
+        drop(current);
+        let (mut old, _) = listener.accept().unwrap();
+        let epoch = ack_hello(&mut old);
+        read_frame(&mut old).unwrap();
+        write_frame(
+            &mut old,
+            &serde_json::to_vec(&one_window_page(epoch, 10)).unwrap(),
+        )
+        .unwrap();
+    });
+    let mut client = GnomeIpcClient::new();
+    let state = connector(&dir).connect(&mut client, &VERIFIER);
+    let ConnectorState::Connected { snapshot, .. } = state else {
+        panic!("previous release could not connect: {state:?}")
+    };
+    assert!(snapshot.outputs[0].identity.is_none());
+    assert_eq!(snapshot.windows.len(), 1);
+    server.join().unwrap();
+}

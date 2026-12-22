@@ -51,7 +51,10 @@ impl App {
     pub(super) fn observe_backend(&mut self) -> Result<(), AppError> {
         let snapshot = match self.backend.snapshot() {
             Ok(snapshot) => snapshot,
-            Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
+            Err(tessera_backend::BackendError::NoInventory) => {
+                self.missing_monitors();
+                return Ok(());
+            }
             Err(error) => return Err(AppError::backend_operation(error)),
         };
         self.capture(&snapshot);
@@ -308,6 +311,17 @@ impl App {
         self.frames
             .drop_unconnected_outputs(&self.state.ordered_outputs());
         self.state.sync_bsp_trees();
+        self.observe_monitors(&snapshot, new_topology_key)?;
+        self.refresh_layout_suggestions();
+        self.observed_once = true;
+
+        Ok(())
+    }
+
+    pub(super) fn apply_topology(
+        &mut self,
+        new_topology_key: tessera_core::model::TopologyKey,
+    ) -> Result<(), AppError> {
         if self.observed_once
             && let Some(prev_key) = self.current_topology_key.as_ref()
             && prev_key != &new_topology_key
@@ -351,12 +365,8 @@ impl App {
             }
         }
         self.current_topology_key = Some(new_topology_key);
-        self.refresh_layout_suggestions();
-        self.observed_once = true;
-
         Ok(())
     }
-
     fn persist_topology_profiles(&mut self) {
         let mut map = std::collections::BTreeMap::new();
         for (key, profile) in self.topology_profiles.iter() {

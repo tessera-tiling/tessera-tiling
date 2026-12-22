@@ -20,7 +20,7 @@ use tessera_core::WorkspaceId;
 ///
 /// Version 6: every window state fact is always present and `null` when the script did not read
 /// it; snapshot windows carry `parent` ([`WireParent`], from `Window.transientFor`).
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// The KWin script metadata identifier.
 pub const SCRIPT_PLUGIN_ID: &str = "tessera-kwin-wayland";
@@ -283,6 +283,8 @@ pub struct KWinWindowDto {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KWinOutputDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<[String; 3]>,
     pub id: u64,
     pub name: String,
     pub geometry: Option<WireRect>,

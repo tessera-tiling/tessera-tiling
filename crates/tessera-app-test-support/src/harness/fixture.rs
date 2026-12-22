@@ -195,6 +195,7 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
+    let monitor_arrangements = Some(config.with_file_name("monitor-arrangements.json"));
     let first_frames = Some(config.with_file_name("first-frames.json"));
     App::load_with_registry_and_env(
         config,
@@ -202,6 +203,7 @@ pub(crate) fn load_licensed(
         registry,
         Box::new(tessera_app::wiring::SystemClock),
         tessera_app::wiring::StartupEnv {
+            monitor_arrangements,
             first_frames,
             extensions: tessera_app::Extensions::none()
                 .with_license(crate::extension::FakeLicense(free()))

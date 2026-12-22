@@ -34,6 +34,7 @@ fn kwin_output_geometry_facet_and_window_associations() {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![
                 KWinOutputDto {
+                    identity: None,
                     id: 1,
                     name: "DP-1".to_owned(),
                     geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -42,6 +43,7 @@ fn kwin_output_geometry_facet_and_window_associations() {
                     primary: false,
                 },
                 KWinOutputDto {
+                    identity: None,
                     id: 2,
                     name: "HDMI-1".to_owned(),
                     geometry: Some(WireRect::new(1920, 0, 1280, 720)),
@@ -115,6 +117,7 @@ fn kwin_snapshot_never_invents_geometry() {
     let answer_first = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "DP-1".to_owned(),
                 geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -137,6 +140,7 @@ fn kwin_snapshot_never_invents_geometry() {
     let answer_second = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "bad-output".to_owned(),
                 geometry: None, // no usable geometry: the output is not invented
@@ -205,6 +209,7 @@ fn kwin_window_with_invalid_frame_is_logged_at_debug() {
     let answered = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "DP-1".to_owned(),
                 geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -251,6 +256,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![
                 KWinOutputDto {
+                    identity: None,
                     id: 1,
                     name: "DP-1".to_owned(),
                     geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -259,6 +265,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
                     primary: true,
                 },
                 KWinOutputDto {
+                    identity: None,
                     id: 2,
                     name: "DP-2".to_owned(),
                     geometry: Some(WireRect::new(1920, 0, 2560, 1440)),
@@ -267,6 +274,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
                     primary: false,
                 },
                 KWinOutputDto {
+                    identity: None,
                     id: 3,
                     name: "HDMI-1".to_owned(),
                     geometry: Some(WireRect::new(4480, 0, 1920, 1080)),
@@ -275,6 +283,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
                     primary: false,
                 },
                 KWinOutputDto {
+                    identity: None,
                     id: 4,
                     name: "eDP-1".to_owned(),
                     geometry: Some(WireRect::new(0, 1080, 1920, 1080)),
@@ -339,6 +348,7 @@ fn kwin_output_geometry_invalid_scale_rejects_with_malformed() {
     let answer_thread = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "DP-1".to_owned(),
                 geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -376,6 +386,7 @@ fn kwin_output_geometry_absent_rotation_is_not_invented() {
     let answer_thread = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(KWinSnapshotPage {
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "DP-1".to_owned(),
                 geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -423,6 +434,7 @@ fn snapshot_with_outputs(
             outputs: outputs
                 .iter()
                 .map(|(id, name)| KWinOutputDto {
+                    identity: None,
                     id: *id,
                     name: (*name).to_owned(),
                     geometry: Some(WireRect::new(0, 0, 1920, 1080)),

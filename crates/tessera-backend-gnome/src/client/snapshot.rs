@@ -147,6 +147,7 @@ impl GnomeIpcClient {
             windows: all_windows,
             workspace: active_workspace,
             workspaces,
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Vec::new(),
             outputs,
         })

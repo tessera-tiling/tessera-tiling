@@ -51,6 +51,9 @@ mod topology_changes;
 #[cfg(target_os = "linux")]
 #[path = "tiling_geometry/unmaximize_policy.rs"]
 mod unmaximize_policy;
+#[cfg(unix)]
+#[path = "tiling_geometry/windows_return.rs"]
+mod windows_return;
 #[cfg(target_os = "linux")]
 #[path = "tiling_geometry/work_area_pipeline.rs"]
 mod work_area_pipeline;

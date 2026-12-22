@@ -25,6 +25,8 @@ impl std::fmt::Debug for FakeWaker {
 /// Deterministic in-memory test double for `Win32Client`.
 #[derive(Clone, Debug, Default)]
 pub struct FakeWin32Client {
+    pub hidden: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
+    pub desktop_read_failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub windows: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, Win32WindowRecord>>>,
     pub monitors: std::sync::Arc<std::sync::Mutex<Vec<MonitorInfoRecord>>>,
     pub foreground: std::sync::Arc<std::sync::Mutex<Option<Hwnd>>>,
@@ -176,15 +178,29 @@ impl Win32Client for FakeWin32Client {
         Ok(records)
     }
 
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError> {
         let windows = self.windows.lock().unwrap();
         let mut records: Vec<_> = windows.values().collect();
         records.sort_by_key(|record| record.hwnd);
-        let mut desktops: Vec<DesktopGuid> = records
+        if self
+            .desktop_read_failed
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(Win32CallError::AccessDenied);
+        }
+        let mut desktops: Vec<_> = records
             .into_iter()
-            .filter_map(|r| r.desktop_id.known().copied().flatten())
+            .map(|r| (r.hwnd, r.desktop_id.known().copied().flatten()))
             .collect();
-        desktops.extend(self.cloaked_desktops.lock().unwrap().iter().copied());
+        desktops.extend(
+            self.cloaked_desktops
+                .lock()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(i, g)| (Hwnd::new(9000 + i as u64), Some(*g))),
+        );
+        desktops.extend(self.hidden.lock().unwrap().iter().map(|&h| (h, None)));
         Ok(desktops)
     }
 

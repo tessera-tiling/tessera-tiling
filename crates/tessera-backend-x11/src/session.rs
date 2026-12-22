@@ -584,6 +584,7 @@ mod session_state_tests {
                     windows: Vec::new(),
                     workspace: WorkspaceId::new(0),
                     workspaces: vec![WorkspaceId::new(0)],
+                    elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                     workspace_names: vec!["1".into()],
                     outputs: Vec::new(),
                 }),

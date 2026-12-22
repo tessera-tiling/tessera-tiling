@@ -101,10 +101,7 @@ impl App {
             Command::ToggleFloat => self.state.active_window(),
             _ => None,
         };
-        let restoring = matches!(
-            command,
-            Command::RestoreSlot { .. } | Command::RestoreSlotOptions { .. }
-        );
+        let restoring = super::super::monitor_return::is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if let Err(CoreError::Layout(error)) = &ran

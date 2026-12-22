@@ -60,6 +60,7 @@ pub enum ConfigKey {
     NewWindowsToMain,
     FollowSpaceThrownWindows,
     FollowMonitorThrownWindows,
+    ReturnWindowsWithMonitor,
     DisablePaddingOnBuiltinDisplay,
     HideMenuBarIcon,
     IgnoreMenuBar,
@@ -129,6 +130,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::NewWindowsToMain
         | K::FollowSpaceThrownWindows
         | K::FollowMonitorThrownWindows
+        | K::ReturnWindowsWithMonitor
         | K::Language
         | K::UiStyle
         | K::Theme

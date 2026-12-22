@@ -117,6 +117,7 @@ impl Default for GnomeWakePipe {
 
 /// Client state managing connection, epoch binding, sequence numbers, and mutation gating.
 pub struct GnomeIpcClient {
+    pub(crate) legacy: bool,
     link: Option<ClientLink>,
     epoch: u64,
     supported_operations: Vec<String>,
@@ -164,6 +165,10 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
         return None;
     };
     Some(OutputInfo {
+        identity: o
+            .identity
+            .as_ref()
+            .and_then(tessera_backend::MonitorIdentity::from_parts),
         output: OutputId::from_stable_key(&o.connector),
         // The connector Mutter reports for the output.
         connector: Some(o.connector.clone()),
@@ -249,6 +254,7 @@ impl GnomeIpcClient {
             gate: EventGate::new(),
             metadata: HashMap::new(),
             wake_pipe: Arc::new(wake_pipe),
+            legacy: false,
             last_connect_failure: None,
             last_refused_hello: None,
             session_token: None,

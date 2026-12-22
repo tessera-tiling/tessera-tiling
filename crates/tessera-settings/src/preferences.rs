@@ -62,6 +62,7 @@ pub struct Preferences {
     pub follow_space_thrown_windows: bool,
     /// Whether focus goes along with a window moved to another monitor.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     pub disable_padding_on_builtin_display: bool,
     pub hide_menu_bar_icon: bool,
     pub ignore_menu_bar: bool,
@@ -123,6 +124,7 @@ impl Default for Preferences {
             new_windows_to_main: false,
             follow_space_thrown_windows: true,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             disable_padding_on_builtin_display: DISABLE_PADDING_ON_BUILTIN_DISPLAY_DEFAULT,
             hide_menu_bar_icon: false,
             ignore_menu_bar: false,

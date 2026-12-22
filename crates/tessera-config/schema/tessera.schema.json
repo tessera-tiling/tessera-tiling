@@ -1218,6 +1218,11 @@
       "default": false,
       "description": "Put windows back and turn tiling off."
     },
+    "return-windows-with-monitor": {
+      "default": true,
+      "description": "Whether windows return to their places when a monitor returns.",
+      "type": "boolean"
+    },
     "screen-padding-bottom": {
       "default": 0,
       "description": "Padding in pixels between the bottom screen edge and the tiling area.",

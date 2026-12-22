@@ -390,6 +390,9 @@ impl<C: AxClient> MacOsAxSession<C> {
             workspace: default_workspace,
             workspaces: vec![default_workspace],
             // No name of its own: tessera-ui picks the numbered label.
+            elsewhere: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             workspace_names: vec![String::new()],
             outputs,
         })

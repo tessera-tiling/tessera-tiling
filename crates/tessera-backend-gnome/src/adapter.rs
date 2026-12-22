@@ -157,6 +157,8 @@ impl BackendFactory for GnomeWaylandAdapter {
             let path = integrity.installed().to_path_buf();
             let fault = |fault| Probe::unavailable(UnavailableReason::ExtensionIntegrity(fault));
             match integrity.check() {
+                Err(IntegrityFault::Drifted)
+                    if connected && client.legacy && integrity.previous_release() => {}
                 Ok(()) => {}
                 Err(IntegrityFault::Drifted) => {
                     return fault(ExtensionIntegrityFault::Drifted { path });

@@ -38,3 +38,15 @@ fn put_windows_back_live() {
     }
     restore::linux(&std::env::var("DISPLAY").unwrap(), "XFCE", || {});
 }
+
+#[path = "smoke_shared/windows_return.rs"]
+mod windows_return;
+#[test]
+#[ignore = "requires a private two-monitor desktop"]
+fn windows_return() {
+    if !common::test_env::require_profile("windows_return", &["x11"]) {
+        return;
+    }
+    let display = std::env::var("DISPLAY").unwrap();
+    windows_return::exercise(&display, "XFCE", 1, || {});
+}

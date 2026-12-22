@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Coalesce changes to connected displays. Layout settings and profiles take
+//! effect under the hold, before window intents and the single final layout.
+use super::*;
+use frame_conciliation::trace::RelayoutCause;
+use tessera_config::monitor_arrangements::{self, Archive};
+use tessera_core::{
+    conciliation::OrderWait,
+    model::{
+        TopologyKey,
+        arrangement::{Arrangement, Monitors},
+    },
+    observed::matching_frame,
+    profiles::Trigger,
+};
+
+pub(super) fn is_restore(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::RestoreSlot { .. }
+            | Command::RestoreSlotOptions { .. }
+            | Command::RestoreArrangement(_)
+    )
+}
+const QUIET: Duration = Trigger::Outputs.settle();
+type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
+
+#[derive(Default)]
+pub(super) struct MonitorReturn {
+    path: Option<PathBuf>,
+    data: Archive,
+    slots: BTreeMap<WindowId, WindowId>,
+    waiting: BTreeSet<WindowId>,
+    identities: BTreeMap<String, String>,
+    monitors: Option<Monitors>,
+    topology: Option<TopologyKey>,
+    pub(super) applying: bool,
+    pub(super) dropped: Option<WindowId>,
+    recorded: Option<Arrangement>,
+    owners: BTreeMap<WindowId, String>,
+    returned: bool,
+    until: Option<Instant>,
+    pub(super) tick: Option<Instant>,
+    candidate: Option<(Instant, Arrangement)>,
+    pending: BTreeSet<WindowId>,
+    moving: BTreeSet<WindowId>,
+    refused: BTreeMap<WindowId, Position>,
+    excluded: BTreeSet<WindowId>,
+    dirty: bool,
+    disabled: bool,
+}
+
+fn position(w: &Window) -> Position {
+    (
+        w.observed.output,
+        w.observed.membership.workspace_or(CoreWorkspaceId::SINGLE),
+        w.observed.frame,
+    )
+}
+
+impl MonitorReturn {
+    pub(super) fn load(path: Option<PathBuf>) -> Self {
+        let data = path
+            .as_deref()
+            .map(monitor_arrangements::load)
+            .transpose()
+            .unwrap_or_else(|_| {
+                tracing::warn!("Cannot read monitor-arrangements.json");
+                None
+            })
+            .unwrap_or_default();
+        Self {
+            path,
+            waiting: data.entries.keys().copied().collect(),
+            data,
+            ..Self::default()
+        }
+    }
+    pub(super) fn held(&self) -> bool {
+        self.until.is_some()
+    }
+    pub(super) fn wait_deadline(&self) -> Option<Instant> {
+        self.until.filter(|_| self.monitors.is_some())
+    }
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        self.until
+            .filter(|_| self.monitors.is_some())
+            .or_else(|| self.candidate.as_ref().map(|(time, _)| *time))
+    }
+    pub(super) fn disable(&mut self) {
+        if self.disabled {
+            return;
+        }
+        if let Some(path) = &self.path
+            && monitor_arrangements::clear(path).is_err()
+        {
+            tracing::warn!("Cannot clear monitor-arrangements.json");
+        }
+        *self = Self {
+            path: self.path.take(),
+            disabled: true,
+            tick: self.tick,
+            ..Self::default()
+        };
+    }
+    fn save(&mut self) {
+        if self.dirty
+            && let Some(path) = &self.path
+            && monitor_arrangements::save(path, &self.data).is_err()
+        {
+            tracing::warn!("Cannot save monitor-arrangements.json");
+        }
+        self.dirty = false;
+    }
+    fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot) {
+        if let Some(elsewhere) = snapshot.elsewhere.known() {
+            self.slots
+                .retain(|id, _| snapshot.window(*id).is_some() || elsewhere.contains(id));
+            self.owners.retain(|id, _| self.slots.contains_key(id));
+            if elsewhere.is_empty() {
+                self.waiting.retain(|slot| {
+                    self.data.entries.get(slot).is_some_and(|(class, last)| {
+                        state.windows.values().any(|w| {
+                            w.observed.identity.class.as_ref() == class
+                                && w.observed.frame == Some(*last)
+                        })
+                    })
+                });
+            }
+        }
+        for (&id, w) in &state.windows {
+            if self.slots.contains_key(&id) {
+                continue;
+            }
+            let Some(frame) = w.observed.frame else {
+                continue;
+            };
+            let class = w.observed.identity.class.as_ref();
+            let mut matches = self.waiting.iter().copied().filter(|slot| {
+                let (name, last) = &self.data.entries[slot];
+                matching_frame(class, frame, std::iter::once((name.as_str(), *last))).is_some()
+            });
+            let first = matches.next();
+            let unique = matches.next().is_none()
+                && state
+                    .windows
+                    .values()
+                    .filter(|other| {
+                        other.observed.frame == Some(frame)
+                            && other.observed.identity.class.as_ref() == class
+                    })
+                    .count()
+                    == 1;
+            if let Some(slot) = first.filter(|_| unique) {
+                self.waiting.remove(&slot);
+                self.slots.insert(id, slot);
+            }
+        }
+        let live: BTreeSet<_> = self.slots.values().chain(&self.waiting).copied().collect();
+        let n = self.data.entries.len();
+        self.data.entries.retain(|slot, _| live.contains(slot));
+        if n != self.data.entries.len() {
+            self.data.store.retain(|slot| live.contains(&slot));
+            self.pending.retain(|slot| live.contains(slot));
+            self.dirty = true;
+        }
+        for (&id, w) in &state.windows {
+            let Some(frame) = w.observed.frame else {
+                continue;
+            };
+            let slot = if let Some(&slot) = self.slots.get(&id) {
+                slot
+            } else {
+                if !state.policy.tiling_enabled
+                    || self.data.entries.len() >= tessera_config::first_frames::LIMIT
+                {
+                    continue;
+                }
+                let Some(slot) = (1..)
+                    .map(WindowId::new)
+                    .find(|k| !self.data.entries.contains_key(k))
+                else {
+                    continue;
+                };
+                self.slots.insert(id, slot);
+                slot
+            };
+            let row = (w.observed.identity.class.to_string(), frame);
+            if self.data.entries.get(&slot) != Some(&row) {
+                self.data.entries.insert(slot, row);
+                self.dirty = true;
+            }
+        }
+    }
+    pub(super) fn cancel_wait(&mut self) {
+        self.until = None;
+    }
+    pub(super) fn finish(&mut self, snapshot: Option<&tessera_backend::Snapshot>) {
+        self.until = None;
+        self.candidate = None;
+        if self.disabled {
+            return;
+        }
+        if let Some(snapshot) = snapshot {
+            for (&id, slot) in &self.slots {
+                if let Some(info) = snapshot.window(id)
+                    && let Some((_, frame)) = self.data.entries.get_mut(slot)
+                {
+                    self.dirty |= *frame != info.frame;
+                    *frame = info.frame;
+                }
+            }
+        }
+        if !self.waiting.is_empty() {
+            self.data
+                .entries
+                .retain(|slot, _| !self.waiting.contains(slot));
+            self.data.store.retain(|slot| !self.waiting.contains(&slot));
+            self.dirty = true;
+        }
+        self.save();
+    }
+    fn disconnect(&mut self, now: Instant) {
+        if self.topology.is_some() {
+            self.returned = true;
+            self.until = Some(now + QUIET);
+            self.monitors = None;
+            self.candidate = None;
+            self.pending.clear();
+            self.identities.clear();
+        }
+    }
+    pub(super) fn exclude(&mut self, id: WindowId) {
+        if self.held() {
+            self.excluded.insert(id);
+        }
+        if let Some(slot) = self.slots.get(&id) {
+            self.pending.remove(slot);
+        }
+    }
+    pub(super) fn refused(&mut self, state: &Session, id: WindowId) {
+        if self.moving.remove(&id)
+            && let Some(w) = state.window(id)
+        {
+            self.refused.insert(id, position(w));
+        }
+    }
+    fn record(&mut self, s: &Session, now: Instant) {
+        let Some(m) = self.monitors.as_ref() else {
+            return;
+        };
+        if self.held() || !self.moving.is_empty() {
+            self.candidate = None;
+            return;
+        }
+        self.refused
+            .retain(|id, pos| s.window(*id).is_none_or(|w| position(w) == *pos));
+        let mut a = s.capture_arrangement(m);
+        a.retain(|id| {
+            !self.refused.contains_key(&id)
+                && self
+                    .slots
+                    .get(&id)
+                    .is_some_and(|slot| !self.pending.contains(slot))
+        });
+        if self.recorded.as_ref() == Some(&a) && !self.dirty {
+            self.candidate = None;
+            return;
+        }
+        match &self.candidate {
+            Some((due, prev)) if *prev == a => {
+                if *due > now {
+                    return;
+                }
+                self.candidate = None;
+                for &id in a.windows.keys() {
+                    if let Some(w) = s.window(id)
+                        && let Some(o) = s.outputs.iter().find(|o| o.id == w.output())
+                    {
+                        self.owners.insert(id, o.key.as_str().into());
+                    }
+                }
+                self.recorded = Some(a.clone());
+                self.data.store.record_mapped(m.key.clone(), a, &self.slots);
+                self.dirty = true;
+                self.save();
+            }
+            _ => self.candidate = Some((now + QUIET, a)),
+        }
+    }
+}
+
+impl App {
+    pub(super) fn monitor_now(&self) -> Instant {
+        self.monitors.tick.unwrap_or_else(|| self.clock.now())
+    }
+    pub(super) fn missing_monitors(&mut self) {
+        let now = self.monitor_now();
+        self.monitors.disconnect(now);
+    }
+    pub(super) fn observe_monitors(
+        &mut self,
+        snapshot: &tessera_backend::Snapshot,
+        key: TopologyKey,
+    ) -> Result<(), AppError> {
+        let now = self.monitor_now();
+        let r = &mut self.monitors;
+        if !self.state.policy.return_windows_with_monitor {
+            r.disable();
+            return self.apply_topology(key);
+        }
+        r.disabled = false;
+        if key.0.is_empty() || !snapshot.outputs.iter().any(|o| o.connected) {
+            r.disconnect(now);
+            return Ok(());
+        }
+        let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
+        if change && r.topology.is_some() {
+            r.until = Some(now + QUIET);
+            r.returned |= key.0.iter().any(|k| !r.identities.contains_key(k.as_str()));
+            r.recorded = None;
+            r.candidate = None;
+            r.pending.clear();
+            r.moving.clear();
+            r.refused.clear();
+            r.excluded.clear();
+            self.frames.drop_plan();
+            self.frames.conciliator.plan_frames(&[]);
+        }
+        r.identities
+            .retain(|k, _| key.0.iter().any(|x| x.as_str() == k));
+        for out in snapshot.outputs.iter().filter(|o| o.connected) {
+            let Some(id) = self.translator.output_id(out.output) else {
+                continue;
+            };
+            let Some(o) = self.state.outputs.iter().find(|o| o.id == id) else {
+                continue;
+            };
+            let entry = r.identities.entry(o.key.as_str().to_owned()).or_default();
+            if let Some(identity) = &out.identity {
+                *entry = format!(
+                    "{}:{}{}:{}{}",
+                    identity.maker.len(),
+                    identity.maker,
+                    identity.model.len(),
+                    identity.model,
+                    identity.serial.as_deref().unwrap_or_default()
+                );
+            }
+        }
+        let m = Monitors::new(self.state.outputs.iter().filter_map(|o| {
+            let port = o.key.as_str();
+            let frame = o
+                .frame
+                .or(o.work_area(false, self.state.work_area_source))?;
+            Some((
+                o.id,
+                port,
+                r.identities.get(port)?.as_str(),
+                frame.x(),
+                frame.y(),
+            ))
+        }));
+        if m.outputs.is_empty() || m.outputs.len() != key.0.len() {
+            r.disconnect(now);
+            return Ok(());
+        }
+        let late = r.monitors.as_ref().is_some_and(|old| old.key != m.key) && !change;
+        if late {
+            r.recorded = None;
+            r.candidate = None;
+            if !r.held() && r.data.store.get(&m.key).is_some() {
+                r.pending.clear();
+                // A late identity must not overwrite an existing desk with fallback positions.
+                r.recorded = Some(self.state.capture_arrangement(&m));
+                r.dirty = false;
+            }
+        }
+        r.monitors = Some(m);
+        if r.topology.is_none() {
+            self.current_topology_key = Some(key.clone());
+        }
+        r.topology = Some(key);
+        r.bind(&self.state, snapshot);
+        if !r.held() {
+            self.return_visible()?;
+            self.monitors.record(&self.state, now);
+        }
+        Ok(())
+    }
+    pub(crate) fn end_monitor_wait(&mut self) -> Result<(), AppError> {
+        if !self.monitors.held() || self.monitors.monitors.is_none() {
+            return Ok(());
+        }
+        if let Some(key) = self.monitors.topology.clone() {
+            self.apply_topology(key)?;
+        }
+        self.monitors.applying = true;
+        let result = self.follow_profiles();
+        self.monitors.applying = false;
+        result?;
+        let r = &mut self.monitors;
+        let Some(m) = r.monitors.as_ref() else {
+            return Ok(());
+        };
+        if let Some(saved) = r.data.store.get(&m.key) {
+            for slot in saved.windows.keys() {
+                let owner = r
+                    .slots
+                    .iter()
+                    .find(|(_, v)| *v == slot)
+                    .and_then(|(id, _)| r.owners.get(id));
+                if r.returned || owner.is_some_and(|port| !r.identities.contains_key(port)) {
+                    r.pending.insert(*slot);
+                }
+            }
+        }
+        r.returned = false;
+
+        for id in &r.excluded {
+            if let Some(slot) = r.slots.get(id) {
+                r.pending.remove(slot);
+            }
+        }
+        self.return_visible()?;
+        self.monitors.until = None;
+        self.monitors.excluded.clear();
+        self.frames.take_owed();
+        self.retile_all_at(RelayoutCause::OutputGeometry, self.monitor_now())
+    }
+    fn return_visible(&mut self) -> Result<(), AppError> {
+        let r = &self.monitors;
+        if r.pending.is_empty() {
+            return Ok(());
+        }
+        let Some(m) = &r.monitors else { return Ok(()) };
+        let ids = r.slots.iter().map(|(&id, &slot)| (slot, id)).collect();
+        let Some(saved) = r.data.store.arrangement(&m.key, &ids) else {
+            return Ok(());
+        };
+        let mut plan = saved.plan(&self.state, m, self.workspace_assignments_supported());
+        plan.moves.retain(|mv| {
+            r.pending.contains(&r.slots[&mv.window]) && !r.excluded.contains(&mv.window)
+        });
+        if plan.moves.is_empty() {
+            return Ok(());
+        }
+        let moves = plan.moves.clone();
+        self.apply(Command::RestoreArrangement(Box::new(plan)))?;
+        for mv in moves {
+            let id = mv.window;
+            self.monitors.pending.remove(&self.monitors.slots[&id]);
+            self.monitors.moving.insert(id);
+            if let Some(ws) = mv.workspace {
+                self.frames.conciliator.order(id, StateOrder::Workspace(ws));
+            }
+            if let Some(frame) = mv.frame
+                && self
+                    .state
+                    .window(id)
+                    .is_some_and(|w| w.observed.frame != Some(frame))
+            {
+                self.record_move(id);
+                self.frames.conciliator.order_frame(id, frame);
+            }
+        }
+        self.frames.owe(RelayoutCause::OutputGeometry);
+        Ok(())
+    }
+    pub(super) fn monitor_reconciled(&mut self, now: Instant) {
+        if self.monitors.moving.is_empty() {
+            return;
+        }
+        for given in &self.frames.reconciliation().give_up {
+            self.monitors.refused(&self.state, given.window);
+        }
+        let orders = self.frames.conciliator.orders_view(now);
+        for order in &orders {
+            if order.given_up {
+                self.monitors.refused(&self.state, order.window);
+            }
+        }
+        self.monitors.moving.retain(|id| {
+            orders
+                .iter()
+                .any(|o| o.window == *id && matches!(o.wait, OrderWait::Running { .. }))
+        });
+    }
+}

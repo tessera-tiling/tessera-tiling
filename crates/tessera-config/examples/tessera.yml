@@ -136,6 +136,9 @@ follow-space-thrown-windows: true
 # Whether focus follows a window moved to another monitor.
 follow-monitor-thrown-windows: false
 
+# Whether windows return to their places when a monitor returns.
+return-windows-with-monitor: true
+
 # Whether screen padding is skipped on the internal laptop screen.
 disable-padding-on-builtin-display: false
 

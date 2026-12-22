@@ -46,3 +46,20 @@ fn put_windows_back_live() {
         kwin_drag_retile_live::reload_kwin_script,
     );
 }
+
+#[path = "smoke_shared/windows_return.rs"]
+mod windows_return;
+#[test]
+#[ignore = "requires a private two-monitor desktop"]
+fn windows_return() {
+    if !common::test_env::require_profile("windows_return", &["kwin-wayland"]) {
+        return;
+    }
+    let display = kwin_drag_retile_live::xwayland_display();
+    windows_return::exercise(
+        &display,
+        "KDE",
+        1,
+        kwin_drag_retile_live::reload_kwin_script,
+    );
+}

@@ -30,6 +30,7 @@ pub fn window_dto(id: u64) -> GnomeWindowDto {
 /// A primary 1920x1080 output at the origin, scale 1.
 pub fn output_dto(connector: &str) -> GnomeOutputDto {
     GnomeOutputDto {
+        identity: None,
         connector: connector.to_owned(),
         geometry: WireRect::new(0, 0, 1920, 1080),
         work_area: WireRect::new(0, 0, 1920, 1080),

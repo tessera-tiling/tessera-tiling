@@ -86,6 +86,7 @@ mod codec;
 mod error;
 pub mod first_frames;
 mod layouts;
+pub mod monitor_arrangements;
 mod overrides;
 pub mod preferences;
 mod profiles;

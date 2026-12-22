@@ -73,6 +73,14 @@ impl App {
     /// A window the user dropped with the pointer: over another tiled window
     /// it swaps slots, outside the tiling grid it floats where it was placed.
     fn handle_drop(&mut self, window: WindowId, drop_target: DropTarget) {
+        if self.monitors.held() {
+            self.monitors.exclude(window);
+            self.monitors.dropped = Some(window);
+            if let Err(error) = self.end_monitor_wait() {
+                tracing::warn!(%error,"Monitor return interrupted");
+            }
+        }
+        self.monitors.dropped = None;
         let mouse_swaps = self.store.config.mouse_swaps_windows();
         let origin = self
             .drag_origin

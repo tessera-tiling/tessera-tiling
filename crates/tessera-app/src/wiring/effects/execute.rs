@@ -107,6 +107,18 @@ impl App {
     }
 
     fn execute_effect(&mut self, effect: Effect, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held()
+            && matches!(
+                effect,
+                Effect::Retile { .. }
+                    | Effect::ApplyFrames { .. }
+                    | Effect::MinimizeWindow { .. }
+                    | Effect::MoveWindowToOutput { .. }
+            )
+        {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
         match effect {
             Effect::ApplyFrames { output, placements } => {
                 let scratchpad = placements.len() == 1

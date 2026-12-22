@@ -33,7 +33,12 @@ impl App {
             .then(|| self.clock.now() + tessera_core::timing::POLL_INTERVAL);
         [
             self.backend.next_deadline(),
-            self.frames.conciliator.next_deadline(),
+            self.monitors.wait_deadline(),
+            if self.monitors.held() {
+                None
+            } else {
+                self.frames.conciliator.next_deadline()
+            },
             self.pending_workspace_return
                 .map(|pending| pending.deadline()),
             self.decorations_deadline(),

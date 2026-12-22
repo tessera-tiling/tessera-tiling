@@ -18,6 +18,10 @@ impl App {
         output: OutputId,
         placements: Vec<tessera_core::layout::Placement>,
     ) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
         self.exit_stale_fullscreen(output)?;
         let verbose = self
             .store
@@ -98,6 +102,10 @@ impl App {
         cause: RelayoutCause,
         now: Instant,
     ) -> Result<(), AppError> {
+        if self.monitors.held() {
+            self.frames.owe(cause);
+            return Ok(());
+        }
         for output in self.state.tiled_outputs() {
             self.push_retile(output, cause);
         }
@@ -179,6 +187,9 @@ impl App {
     /// it has now is the last that is its own (`float-small-windows` judges
     /// it), so the geometry Tessera sends cannot float it later.
     pub(in crate::wiring) fn conciliate(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         let plan = self.frames.frame_plan(&self.state);
         for placement in &plan {
             self.state.freeze_natural_size(placement.window);
@@ -192,6 +203,7 @@ impl App {
     pub(in crate::wiring) fn held_windows(&self) -> HashSet<WindowId> {
         let mut held = self.backend.held_windows();
         held.extend(self.drop_hold.window());
+        held.extend(self.monitors.dropped);
         held
     }
 
@@ -212,6 +224,9 @@ impl App {
 
     /// `reconcile_now` against an instant the caller already read.
     pub(in crate::wiring) fn reconcile_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
         let decision = self.frames.reconcile(&held, now);
@@ -224,6 +239,7 @@ impl App {
                 self.retile_window_output(window, RelayoutCause::ConciliationReleased);
             }
         }
+        self.monitor_reconciled(now);
         self.react_to_give_ups()?;
         self.execute_corrections(&decision.corrections)
     }

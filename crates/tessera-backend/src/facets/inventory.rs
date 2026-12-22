@@ -64,6 +64,7 @@ pub enum ScreenSpace {
 /// One output as the backend sees it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputInfo {
+    pub identity: Option<crate::MonitorIdentity>,
     pub output: OutputId,
     /// Connector name (`HDMI-1`, `eDP-1`); presentation only.
     pub name: String,
@@ -375,6 +376,7 @@ pub struct WindowInfo {
 /// Complete observation of one session moment.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
+    pub elsewhere: Observed<Vec<WindowId>>,
     /// Root window geometry.
     pub screen: Rect,
     pub active_window: Option<WindowId>,
@@ -391,6 +393,15 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn set_elsewhere(&mut self, ids: Option<Vec<WindowId>>) {
+        self.elsewhere = match ids {
+            Some(mut ids) => {
+                ids.retain(|id| self.window(*id).is_none());
+                Observed::Known(ids)
+            }
+            None => Observed::Unknown(Unobserved::Unread),
+        };
+    }
     pub fn window(&self, window: WindowId) -> Option<&WindowInfo> {
         self.windows.iter().find(|info| info.window == window)
     }
@@ -571,6 +582,7 @@ mod assign_output_tests {
 
     fn output(id: u64, x: i32, primary: bool) -> OutputInfo {
         OutputInfo {
+            identity: None,
             output: OutputId::new(id),
             name: String::new(),
             connector: None,
@@ -602,6 +614,7 @@ mod assign_output_tests {
     #[test]
     fn assign_output_without_framed_outputs_is_none() {
         let unframed = OutputInfo {
+            identity: None,
             frame: None,
             ..output(1, 0, true)
         };

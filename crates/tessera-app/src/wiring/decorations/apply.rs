@@ -156,6 +156,9 @@ impl App {
     /// moves later is adopted. A failure is
     /// logged, never returned: the window keeps its decorations.
     fn hold_frames(&mut self, frames: Vec<(WindowId, Rect)>) {
+        if self.monitors.held() {
+            return;
+        }
         if frames.is_empty() {
             return;
         }

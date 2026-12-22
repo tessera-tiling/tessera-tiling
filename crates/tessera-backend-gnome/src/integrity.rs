@@ -106,6 +106,33 @@ impl ExtensionIntegrity {
     }
 
     /// The entry point, then every other shipped file; the first one that is not proven fails.
+    pub(crate) fn previous_release(&self) -> bool {
+        use sha2::{Digest, Sha256};
+        let Some(dir) = self.installed.parent() else {
+            return false;
+        };
+        SHIPPED_EXTENSION_FILES.iter().all(|file| {
+            let path = dir.join(file.name);
+            let digest = match file.name {
+                "policy.js" => [
+                    82, 154, 173, 103, 154, 111, 124, 233, 247, 251, 13, 217, 115, 11, 225, 226,
+                    188, 70, 240, 101, 96, 132, 184, 78, 138, 184, 121, 16, 124, 133, 123, 177,
+                ],
+                "inspection.js" => [
+                    151, 102, 44, 69, 251, 121, 88, 218, 249, 175, 50, 181, 224, 81, 49, 124, 231,
+                    164, 181, 96, 186, 142, 152, 52, 17, 210, 155, 60, 124, 215, 234, 104,
+                ],
+                "metadata.json" => [
+                    232, 64, 51, 27, 109, 17, 137, 68, 176, 124, 171, 46, 214, 159, 221, 130, 239,
+                    7, 139, 30, 206, 168, 175, 240, 232, 177, 99, 145, 5, 216, 95, 67,
+                ],
+                _ => return check_file(&path, file.bytes).is_ok(),
+            };
+            std::fs::metadata(&path).is_ok_and(|m| m.len() < 262144)
+                && std::fs::read(path)
+                    .is_ok_and(|bytes| <[u8; 32]>::from(Sha256::digest(bytes)) == digest)
+        })
+    }
     pub fn check(&self) -> Result<(), IntegrityFault> {
         check_file(&self.installed, self.shipped)?;
         let directory = self.installed.parent().unwrap_or(Path::new(""));

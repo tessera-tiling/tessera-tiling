@@ -31,6 +31,7 @@ fn two_windows() -> Snapshot {
     let mut inventory = snapshot();
     inventory.screen = rect(0, 0, AREA, 800);
     inventory.outputs = vec![OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),

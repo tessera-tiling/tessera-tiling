@@ -260,6 +260,9 @@ impl App {
     /// step, confirms the ones in place, and ends the restore once every entry has
     /// its outcome.
     pub(super) fn advance_restore(&mut self) {
+        if self.monitors.held() {
+            return;
+        }
         let Some(mut restore) = self.window_sessions.active.take() else {
             return;
         };
@@ -369,6 +372,7 @@ impl App {
 
     /// Sends one placement step; the error is the message id of the reason it failed.
     fn place(&mut self, window: WindowId, step: &PlacementStep) -> Result<(), String> {
+        self.monitors.exclude(window);
         let unsupported = || {
             tessera_i18n::ids::ERROR_APP_COMMAND_UNSUPPORTED
                 .as_str()

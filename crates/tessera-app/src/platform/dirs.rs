@@ -200,6 +200,11 @@ impl PlatformDirs {
             .map(|dir| dir.join("sync"))
             .ok_or(PlatformDirError::Unsupported("state"))
     }
+    pub fn monitor_arrangements(&self) -> Option<PathBuf> {
+        self.state
+            .as_ref()
+            .map(|dir| dir.join("monitor-arrangements.json"))
+    }
     pub fn first_frames(&self) -> Option<PathBuf> {
         self.state.as_ref().map(|dir| dir.join("first-frames.json"))
     }

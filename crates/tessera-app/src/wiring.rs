@@ -106,6 +106,7 @@ pub struct App {
     /// The frame plan, the observation and the conciliator they feed.
     frames: FrameConciliation,
     recovery: recovery::Recovery,
+    monitors: monitor_return::MonitorReturn,
     /// The backend was re-opened and the loop has not yet asked for the new
     /// session's readiness descriptor ([`App::take_backend_reopened`]).
     backend_reopened: bool,
@@ -425,6 +426,7 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
+mod monitor_return;
 mod recovery;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 

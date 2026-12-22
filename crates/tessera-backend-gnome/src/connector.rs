@@ -95,7 +95,18 @@ impl GnomeConnector {
             return Err(GnomeIpcError::InsecureSocket { mode });
         }
         let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
-        client.connect(UnixTransport::new(stream), verifier, self.expected_uid)?;
+        match client.connect(UnixTransport::new(stream), verifier, self.expected_uid) {
+            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected: 8, .. })) => {
+                let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
+                client.try_connect(8, UnixTransport::new(retry), verifier, self.expected_uid)?;
+                tracing::warn!(
+                    "Update the GNOME Shell extension and log in again for monitor identification"
+                );
+            }
+            other => {
+                other?;
+            }
+        }
         let snapshot = client.fetch_snapshot()?;
         Ok((client.epoch(), snapshot))
     }

@@ -88,7 +88,8 @@ function outputs(sizes) {
             work_area: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
             scale: display.get_monitor_scale(i),
             primary: i === primaryIdx,
-            size_mm: sizes.get(connector) ?? null,
+            size_mm: sizes.get(connector)?.size ?? null,
+            identity: sizes.get(connector)?.identity ?? null,
         });
     }
     return list;
@@ -186,11 +187,13 @@ export class Inspection {
                 this._sizes = new Map();
                 try {
                     const [, monitors] = bus.call_finish(result).recursiveUnpack();
-                    for (const [[connector], , properties] of monitors) {
+                    for (const [[connector, maker, product, serial], , properties] of monitors) {
                         const width = properties['width-mm'], height = properties['height-mm'];
-                        if (Number.isInteger(width) && Number.isInteger(height) && width >= 0 && height >= 0) {
-                            this._sizes.set(connector, [width, height]);
-                        }
+                        const size = Number.isInteger(width) && Number.isInteger(height) && width >= 0 && height >= 0
+                            ? [width, height] : null;
+                        const identity = [maker, product, serial].every(v => typeof v === 'string')
+                            ? [maker, product, serial] : null;
+                        this._sizes.set(connector, {size, identity});
                     }
                 } catch (e) {
                     log(`Tessera: DisplayConfig.GetCurrentState failed: ${e.message}`);

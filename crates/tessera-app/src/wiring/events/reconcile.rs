@@ -25,18 +25,25 @@ impl App {
         // now, never against a remembered inventory.
         // One reading of the clock per drain: the tick choice and the flush judge the same
         // instant, so a deadline cannot fall between them.
-        let now = self.clock.now();
-        let deadline_due = self
-            .frames
-            .conciliator
-            .next_deadline()
-            .is_some_and(|deadline| deadline <= now);
+        let now = self.monitor_now();
+        let deadline_due = self.monitors.deadline().is_some_and(|d| d <= now)
+            || !self.monitors.held()
+                && self
+                    .frames
+                    .conciliator
+                    .next_deadline()
+                    .is_some_and(|deadline| deadline <= now);
         let mut tick = if deadline_due {
             self.backend.tick_fresh()
         } else {
             self.backend.tick()
         }
-        .map_err(AppError::backend_operation)?;
+        .map_err(|error| {
+            if matches!(error, tessera_backend::BackendError::NoInventory) {
+                self.missing_monitors();
+            }
+            AppError::backend_operation(error)
+        })?;
         self.diagnostics
             .replace_observation_failures(tick.failures, &self.localizer);
         // A preferences session that had no window manager saw the extension again: the
@@ -59,6 +66,15 @@ impl App {
             )
         }) {
             tick.snapshot = None;
+        }
+        if tick.snapshot.is_none()
+            && (self.state.validity.resync_required()
+                || tick
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, BackendEvent::OutputsChanged)))
+        {
+            self.missing_monitors();
         }
         if let Some(snapshot) = &tick.snapshot {
             self.capture(snapshot);
@@ -185,7 +201,11 @@ impl App {
                         }
                         continue;
                     }
-                    match self.execute_event_action(&action.as_str()) {
+                    match self
+                        .end_monitor_wait()
+                        .map_err(EffectFailure::Fatal)
+                        .and_then(|()| self.execute_event_action(&action.as_str()))
+                    {
                         Ok(()) => {}
                         // A Pro shortcut without Pro says why the key did nothing.
                         Err(EffectFailure::Transient(error))
@@ -501,6 +521,12 @@ impl App {
             return self
                 .flush_effects_classified_or_drop_frames()
                 .map_err(EffectFailure::into_app_error);
+        }
+        if self.monitors.held() {
+            if observed && self.monitors.deadline().is_some_and(|d| d <= now) {
+                return self.end_monitor_wait();
+            }
+            return Ok(());
         }
         if !observed {
             // Without an inventory there is nothing new to reconcile: the

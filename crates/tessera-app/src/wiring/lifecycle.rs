@@ -40,6 +40,7 @@ pub struct StartupEnv {
     /// Where window sessions are saved; `None` when the platform has no such folder.
     pub sessions_dir: Option<PathBuf>,
     /// Private crash recovery file, absent in hermetic sessions.
+    pub monitor_arrangements: Option<PathBuf>,
     pub first_frames: Option<PathBuf>,
     /// What a restore launches missing applications with.
     pub launcher: std::rc::Rc<dyn tessera_core::saved_session::Launcher>,
@@ -58,6 +59,7 @@ impl StartupEnv {
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
             sync_state: None,
             first_frames: None,
+            monitor_arrangements: None,
             sessions_dir: None,
             launcher: std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher),
             extensions: crate::Extensions::none(),
@@ -247,6 +249,7 @@ impl App {
             clock,
             frames: FrameConciliation::default(),
             recovery: recovery::Recovery::load(env.first_frames),
+            monitors: monitor_return::MonitorReturn::load(env.monitor_arrangements),
             backend_reopened: false,
             overflow: OverflowDrain::default(),
             diagnostics: Diagnostics::default(),
