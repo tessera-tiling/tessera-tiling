@@ -115,7 +115,7 @@ fn pick(workspace: u32, layout: LayoutId) -> Step {
 }
 
 /// Every way to change a layout, a main pane, a split or a limit.
-fn steps(b: tessera_core::OutputId) -> Vec<(&'static str, Vec<Step>)> {
+fn steps(b: tessera_core::OutputId, area: u32) -> Vec<(&'static str, Vec<Step>)> {
     let on_b = |inner| {
         command(Command::OnOutput {
             output: b,
@@ -247,7 +247,7 @@ fn steps(b: tessera_core::OutputId) -> Vec<(&'static str, Vec<Step>)> {
         (
             "prefs area 0 wide",
             vec![prefs(P::SetWorkspaceLayout {
-                workspace: 0,
+                workspace: area,
                 layout: Wide,
             })],
         ),
@@ -258,8 +258,8 @@ fn steps(b: tessera_core::OutputId) -> Vec<(&'static str, Vec<Step>)> {
                 layout: Wide,
             })],
         ),
-        ("prefs area 0 B wide", vec![pick(0, Wide)]),
-        ("prefs area 0 B tall (same)", vec![pick(0, Tall)]),
+        ("prefs area B wide", vec![pick(area, Wide)]),
+        ("prefs area B tall (same)", vec![pick(area, Tall)]),
         ("prefs area 1 B wide", vec![pick(1, Wide)]),
         (
             "prefs area 1 B wide twice",
@@ -268,9 +268,9 @@ fn steps(b: tessera_core::OutputId) -> Vec<(&'static str, Vec<Step>)> {
         (
             "B wide, B ratio, B wide again",
             vec![
-                pick(0, Wide),
+                pick(area, Wide),
                 prefs_b(b.raw(), P::SetMainPaneRatio(62)),
-                pick(0, Wide),
+                pick(area, Wide),
             ],
         ),
         (
@@ -299,14 +299,14 @@ fn steps(b: tessera_core::OutputId) -> Vec<(&'static str, Vec<Step>)> {
         (
             "B wide, then shared",
             vec![
-                pick(0, Wide),
+                pick(area, Wide),
                 command(Command::SelectArrangement(ArrangementMode::Shared)),
             ],
         ),
         (
             "B wide, shared, ratio, independent",
             vec![
-                pick(0, Wide),
+                pick(area, Wide),
                 command(Command::SelectArrangement(ArrangementMode::Shared)),
                 command(Command::SetMainPaneRatio(0.62)),
                 command(Command::SelectArrangement(
@@ -332,6 +332,7 @@ enum Check {
     Profile,
     Replug,
     NextArea,
+    LateArea,
     OtherArrangement,
 }
 
@@ -446,6 +447,26 @@ fn both(fx: &mut Fixture, clock: &FakeWallClock, check: Check) -> (Vec<String>, 
             go(&mut fx.session, &fx.shared, 1);
             (seen(&fx.session), after)
         }
+        Check::LateArea => {
+            fx.write_scheduled_save();
+            let desk = fx.shared.inventory.lock().unwrap().clone().unwrap();
+            let mut without = desk.clone();
+            without.workspaces.remove(1);
+            without.workspace_names.remove(1);
+            without.workspace = without.workspaces[0];
+            for window in &mut without.windows {
+                window.membership = without.workspace.into();
+            }
+            *fx.shared.inventory.lock().unwrap() = Some(without);
+            let mut again = restart(fx);
+            *fx.shared.inventory.lock().unwrap() = Some(desk);
+            fx.push_event(tessera_backend::BackendEvent::OutputsChanged);
+            for _ in 0..2 {
+                again.handle(Input::Tick).result.expect("the tick runs");
+            }
+            assert_eq!(again.state().workspace, WorkspaceId::new(1));
+            (seen(&fx.session), seen(&again))
+        }
         Check::OtherArrangement => {
             fx.write_scheduled_save();
             let mut again = restart(fx);
@@ -464,6 +485,7 @@ fn every_choice_is_saved_and_loaded(
         Check::Profile,
         Check::Replug,
         Check::NextArea,
+        Check::LateArea,
         Check::OtherArrangement
     )]
     check: Check,
@@ -471,10 +493,14 @@ fn every_choice_is_saved_and_loaded(
     #[values(true, false)] independent: bool,
     #[values(false, true)] sized: bool,
 ) {
+    let area = u32::from(matches!(check, Check::LateArea));
     let mut faults = Vec::new();
     let mut index = 0;
     loop {
-        let mut fx = fixture_with(&base(areas, independent), Some(snapshot()));
+        let mut fx = fixture_with(
+            &base(areas, independent),
+            Some(desk(&[0, 1, 2], area, area)),
+        );
         *fx.shared.apply_frames.lock().unwrap() = true;
         let clock = std::sync::Arc::new(FakeWallClock::default());
         clock.set(at(12));
@@ -488,7 +514,7 @@ fn every_choice_is_saved_and_loaded(
             fx.handle(Input::Command(Command::SetMainPaneRatio(0.7)))
                 .unwrap();
         }
-        let mut all = steps(output_id(&fx.session, "B"));
+        let mut all = steps(output_id(&fx.session, "B"), area);
         if index == all.len() {
             break;
         }
@@ -581,4 +607,189 @@ fn an_undo_of_a_hidden_monitor_survives_a_restart(#[values(true, false)] areas: 
     let mut again = restart(&fx);
     other_arrangement(&mut again);
     assert_eq!(seen(&again)[3], "B: tall 0.620 x1");
+}
+
+/// The fixture desk with the workspaces `ids`, on `active`, and every window on workspace `home`.
+fn desk(ids: &[u32], active: u32, home: u32) -> tessera_backend::Snapshot {
+    let mut desk = snapshot();
+    desk.workspaces = ids.iter().copied().map(WorkspaceId::new).collect();
+    desk.workspace_names = vec![String::new(); ids.len()];
+    desk.workspace = WorkspaceId::new(active);
+    for window in &mut desk.windows {
+        window.membership = WorkspaceId::new(home).into();
+    }
+    desk
+}
+
+const SAVED_AREAS: &str = "per-workspace-layouts: true\nindependent-layouts-per-output: false\nlayouts: [tall, wide, column]\nfloat-small-windows: false\ntessera-workspace-layouts:\n  \"0\": tall\n  \"1\": { layout: wide, main-pane-ratio: 0.62 }\n  \"2\": { layout: column, main-pane-ratio: 0.7 }\n";
+
+fn shown(app: &App) -> (LayoutId, f64) {
+    let entry = app.state().effective(None);
+    (entry.layout(), entry.options.main_pane_ratio)
+}
+
+fn opened(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
+    let mut fx = fixture_with(yaml, Some(first));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    start(&mut fx.session);
+    fx
+}
+
+#[test]
+fn a_workspace_that_appears_later_has_its_saved_layout() {
+    let mut fx = opened(SAVED_AREAS, desk(&[0], 0, 0));
+    plug(&mut fx, desk(&[0, 1], 0, 0));
+    plug(&mut fx, desk(&[0, 1], 1, 1));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    fx.write_scheduled_save();
+    let again = restart(&fx);
+    assert_eq!(shown(&again), (Wide, 0.62), "restart");
+}
+
+#[test]
+fn a_workspace_that_returns_keeps_what_the_session_changed() {
+    let mut fx = opened(SAVED_AREAS, desk(&[0, 1, 2], 2, 2));
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.55)))
+        .unwrap();
+    plug(&mut fx, desk(&[0, 1], 0, 0));
+    plug(&mut fx, desk(&[0, 1, 2], 2, 2));
+    assert_eq!(shown(&fx.session), (Column, 0.55));
+}
+
+#[test]
+fn a_desktop_that_does_not_count_from_zero_has_its_saved_layout() {
+    let fx = opened(SAVED_AREAS, desk(&[1], 1, 1));
+    assert_eq!(shown(&fx.session), (Wide, 0.62), "one desktop");
+    let fx = opened(SAVED_AREAS, desk(&[1, 2], 2, 2));
+    assert_eq!(shown(&fx.session), (Column, 0.7), "two desktops");
+    // The first desktop is closed: the other one keeps its id.
+    let mut fx = opened(SAVED_AREAS, desk(&[2], 2, 2));
+    let rows = tessera_app::wiring::preferences_model(&fx.session).workspace_layout_rows;
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| (row.workspace, row.name.as_str()))
+        .collect();
+    assert_eq!(rows, [(2, "Workspace 1")]);
+    fx.handle(Input::Preferences(P::SetWorkspaceLayout {
+        workspace: 2,
+        layout: Tall,
+    }))
+    .unwrap();
+    assert_eq!(shown(&fx.session).0, Tall, "picked in the settings");
+}
+
+/// `desk` with an identity for each workspace.
+fn keyed(mut desk: tessera_backend::Snapshot, keys: &[&str]) -> tessera_backend::Snapshot {
+    desk.workspace_keys = keys.iter().map(ToString::to_string).collect();
+    desk
+}
+
+/// The desktop gives the number of a removed workspace to the next one.
+#[test]
+fn a_workspace_whose_number_moves_takes_its_layout_along() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1, 2], 0, 0), &["a", "b", "c"]));
+    plug(&mut fx, keyed(desk(&[0, 1], 1, 1), &["a", "c"]));
+    assert_eq!(shown(&fx.session), (Column, 0.7));
+    fx.write_scheduled_save();
+    assert_eq!(shown(&restart(&fx)), (Column, 0.7), "restart");
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 2, 2), &["a", "c", "d"]));
+    fx.handle(Input::Command(Command::SelectLayout(Tall)))
+        .unwrap();
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 1, 1), &["a", "c", "d"]));
+    assert_eq!(
+        shown(&fx.session),
+        (Column, 0.7),
+        "the new workspace is another one"
+    );
+}
+
+/// The active workspace is removed, and the next one is active under the same number.
+#[test]
+fn the_workspace_after_a_removed_active_one_shows_its_own_layout() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1, 2], 1, 1), &["a", "b", "c"]));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    plug(&mut fx, keyed(desk(&[0, 1], 1, 1), &["a", "c"]));
+    assert_eq!(shown(&fx.session), (Column, 0.7));
+    let inventory = fx.shared.inventory.lock().unwrap().clone().unwrap();
+    assert_eq!(inventory.windows[0].frame.width(), 700, "the window moved");
+}
+
+/// A workspace put before the others takes no layout with it.
+#[test]
+fn a_workspace_inserted_before_the_last_moves_the_last_one() {
+    let mut fx = opened(SAVED_AREAS, keyed(desk(&[0, 1], 1, 1), &["a", "b"]));
+    plug(&mut fx, keyed(desk(&[0, 1, 2], 2, 2), &["a", "new", "b"]));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+}
+
+/// A session on a system that names its desktops, started on `first`.
+fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
+    let mut fx = fixture_with(yaml, Some(first));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.names_workspaces.lock().unwrap() = true;
+    fx.session = restart(&fx);
+    fx
+}
+
+fn restored(fx: &Fixture) -> (Vec<(String, u32)>, u32) {
+    let restored = fx.shared.restored_workspaces.lock().unwrap();
+    let (known, next) = restored.clone().expect("the session restored the numbers");
+    let known = known.into_iter().map(|(key, id)| (key, id.raw()));
+    (known.collect(), next.raw())
+}
+
+/// The file names the desktops, so a restart on another one gives each its own layout.
+#[test]
+fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
+    let mut fx = opened_by_name("", keyed(desk(&[1], 1, 1), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 1));
+    plug(&mut fx, keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    fx.handle(Input::Command(Command::SelectLayout(Wide)))
+        .unwrap();
+    fx.write_scheduled_save();
+    let again = restart(&fx);
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+    assert_eq!(shown(&again).0, Wide);
+}
+
+/// The new session counts from the start again, so it needs the numbers as well.
+#[test]
+fn a_named_desktop_keeps_its_number_when_the_backend_is_opened_again() {
+    let mut fx = opened_by_name("", keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    *fx.shared.restored_workspaces.lock().unwrap() = None;
+    fx.push_event(tessera_backend::BackendEvent::SessionInvalidated {
+        epoch: tessera_core::SessionEpoch::initial(),
+        reason: tessera_backend::SessionInvalidation::PermissionGranted,
+    });
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+}
+
+/// One old entry and one desktop belong together; the entry is moved, not copied.
+#[test]
+fn the_only_entry_of_an_old_file_goes_to_the_only_desktop() {
+    let old = "tessera-workspace-layouts:\n  \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
+    let mut fx = opened_by_name(old, keyed(desk(&[2], 2, 2), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 2));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    fx.write_scheduled_save();
+    assert_eq!(shown(&restart(&fx)), (Wide, 0.62), "restart");
+    assert_eq!(restored(&fx), (vec![("a".into(), 2)], 3));
+}
+
+/// Nothing says which desktop an old entry belongs to: no desktop takes it, and it stays.
+#[rstest]
+#[case::two_entries(SAVED_AREAS, &[3], &["a"])]
+#[case::two_desktops("layouts: [tall, wide]\ntessera-workspace-layouts:\n  \"1\": wide\n", &[2, 3], &["a", "b"])]
+fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
+    #[case] yaml: &str,
+    #[case] ids: &[u32],
+    #[case] keys: &[&str],
+) {
+    let mut fx = opened_by_name(yaml, keyed(desk(ids, ids[0], ids[0]), keys));
+    assert_eq!(restored(&fx).1, ids[0]);
+    assert_eq!(shown(&fx.session).0, Tall);
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
 }

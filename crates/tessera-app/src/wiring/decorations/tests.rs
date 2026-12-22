@@ -199,6 +199,7 @@ fn listing(windows: &[(u64, Option<FrameExtents>)]) -> tessera_backend::Snapshot
         workspace: tessera_core::WorkspaceId::new(0),
         workspaces: Vec::new(),
         workspace_names: Vec::new(),
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }

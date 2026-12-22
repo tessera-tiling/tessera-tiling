@@ -112,6 +112,24 @@ impl DesktopGuid {
     pub const fn new(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
+
+    /// Reads the text that [`Display`](fmt::Display) writes.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let hex = text.replace('-', "");
+        if text.len() != 36 || hex.len() != 32 || !hex.is_ascii() {
+            return None;
+        }
+        let mut b = [0; 16];
+        for (byte, at) in b.iter_mut().zip((0..32).step_by(2)) {
+            *byte = u8::from_str_radix(&hex[at..at + 2], 16).ok()?;
+        }
+        // The first three groups are written as little-endian numbers.
+        b[..4].reverse();
+        b[4..6].reverse();
+        b[6..8].reverse();
+        Some(Self(b))
+    }
 }
 
 impl fmt::Display for DesktopGuid {

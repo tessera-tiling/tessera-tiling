@@ -59,6 +59,7 @@ pub fn required_operations() -> FacetDriver {
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         },
     )
@@ -395,6 +396,7 @@ pub fn snapshot() -> Snapshot {
         workspace: STUB_WORKSPACE,
         workspaces: vec![STUB_WORKSPACE],
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
