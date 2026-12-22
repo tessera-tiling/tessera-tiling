@@ -39,6 +39,8 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_names: BTreeMap<OutputId, String>,
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
+    /// [`Self::output_keys`] with those of the outputs unplugged since.
+    seen_output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
     workspace_keys: BTreeMap<String, CoreWorkspaceId>,
     /// The outputs connected at the last translation, in order.
@@ -71,6 +73,11 @@ impl ObservationTranslator {
 
     pub(in crate::wiring) fn output_keys(&self) -> &BTreeMap<OutputId, OutputStorageKey> {
         &self.output_keys
+    }
+
+    /// The storage key of every output observed so far, connected or not.
+    pub(in crate::wiring) fn seen_output_keys(&self) -> &BTreeMap<OutputId, OutputStorageKey> {
+        &self.seen_output_keys
     }
 
     /// The physical connector of each output the backend observed; only outputs whose
@@ -193,6 +200,7 @@ impl ObservationTranslator {
         self.output_ids = output_ids;
         self.output_names = output_names;
         self.output_connectors = output_connectors;
+        self.seen_output_keys.extend(output_keys.clone());
         self.output_keys = output_keys;
         self.workspace_names = snapshot.workspace_names.clone();
         self.topology = topology;

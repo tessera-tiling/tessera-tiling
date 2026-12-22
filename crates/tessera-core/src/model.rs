@@ -102,7 +102,7 @@ pub struct Session {
     pub outputs: Vec<Output>,
     /// Workspaces reported by the backend.
     pub workspaces: Vec<Workspace>,
-    /// The outputs that show the same windows on every workspace.
+    /// The outputs that show the same windows on every workspace, also those unplugged since.
     pub(crate) outputs_on_every_workspace: Vec<OutputId>,
     /// Whether the workspace count is authoritatively known from the backend.
     pub count_known: bool,

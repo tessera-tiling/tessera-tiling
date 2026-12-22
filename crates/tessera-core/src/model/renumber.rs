@@ -6,16 +6,24 @@ use std::collections::BTreeMap;
 use super::{ArrangementMode, LayoutSlot, OutputId, Session, WorkspaceId};
 use crate::observed::WindowMembership;
 
+/// The number `workspace` has after `moved`; `None` when it was removed and another one has its
+/// number.
+pub(super) fn renumbered(
+    moved: &BTreeMap<WorkspaceId, WorkspaceId>,
+    workspace: WorkspaceId,
+) -> Option<WorkspaceId> {
+    match moved.get(&workspace) {
+        Some(new) => Some(*new),
+        None => (!moved.values().any(|taken| *taken == workspace)).then_some(workspace),
+    }
+}
+
 impl Session {
     /// Moves what the session remembers for each workspace of `moved` (old id to new id). What
     /// it remembered under an id that another workspace takes belonged to a removed one and goes.
     /// An output on every workspace keeps what the first one holds: it shows the same windows.
     pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) {
-        let taken: Vec<_> = moved.values().copied().collect();
-        let place = |workspace: WorkspaceId| match moved.get(&workspace) {
-            Some(new) => Some(*new),
-            None => (!taken.contains(&workspace)).then_some(workspace),
-        };
+        let place = |workspace| renumbered(moved, workspace);
         let spanning = self.outputs_on_every_workspace.clone();
         let first = self.workspaces.iter().map(|workspace| workspace.id).min();
         let place_on = |workspace: WorkspaceId, output: Option<OutputId>| {

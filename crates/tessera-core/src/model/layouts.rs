@@ -52,12 +52,17 @@ impl Session {
         &self.layouts
     }
 
+    /// Whether `output`, connected or unplugged since, shows the same windows on every workspace.
+    pub fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.outputs_on_every_workspace.contains(&output)
+    }
+
     /// The key in [`Session::areas`] of what `output` shows while `workspace` is active. An output
     /// that shows the same windows on every workspace has one arrangement, the one of the first
     /// workspace: a switch leaves it alone, and those of the other workspaces wait untouched.
     pub fn area_key(&self, workspace: WorkspaceId, output: OutputId) -> (WorkspaceId, OutputId) {
         let first = self.workspaces.iter().map(|workspace| workspace.id).min();
-        let shared = self.outputs_on_every_workspace.contains(&output);
+        let shared = self.spans_workspaces(output);
         (first.filter(|_| shared).unwrap_or(workspace), output)
     }
 

@@ -47,10 +47,19 @@ impl App {
         if moved.is_empty() {
             return;
         }
-        self.state.renumber_workspaces(moved);
+        let first = self.known_workspaces().first().map_or(0, |it| it.raw());
+        let keys = self.translator.seen_output_keys().iter();
+        let spanning: Vec<_> = keys
+            .filter(|(output, _)| self.state.spans_workspaces(**output))
+            .flat_map(|(_, key)| std::iter::once(&key.key).chain(&key.legacy))
+            .map(String::as_str)
+            .collect();
         let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
-        if self.store.config.renumber_workspaces(&numbers.collect()) {
-            // The file does not know which monitors have no workspaces; the session does.
+        let config = &mut self.store.config;
+        let stored = config.renumber_workspaces(&numbers.collect(), first, &spanning);
+        self.state.renumber_workspaces(moved);
+        if stored {
+            // A monitor that showed the shared layout of the removed workspace has its own now.
             self.persist_workspace_layouts();
             self.schedule_save();
         }

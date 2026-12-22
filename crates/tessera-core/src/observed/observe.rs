@@ -124,7 +124,11 @@ impl Session {
         self.class_field = snapshot.class_field;
         self.outputs = snapshot.outputs;
         self.workspaces = snapshot.workspaces;
-        self.outputs_on_every_workspace = snapshot.outputs_on_every_workspace;
+        // What an unplugged output shows is still what it shows on every workspace.
+        self.outputs_on_every_workspace
+            .retain(|id| !self.outputs.iter().any(|output| output.id == *id));
+        self.outputs_on_every_workspace
+            .extend(snapshot.outputs_on_every_workspace);
         self.count_known = snapshot.count_known;
         if snapshot.active_workspace != self.workspace {
             self.previous_workspace = Some(self.workspace);

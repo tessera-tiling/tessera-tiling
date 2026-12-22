@@ -735,7 +735,7 @@ fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
     let path = dir.path().join("tessera.yml");
     std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": wide\n  \"2\": column\n  \"9\": grid\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      1/A: [700]\n      2/A: [800]\n").unwrap();
     let (mut config, _) = load_config(&path).unwrap();
-    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)])));
+    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)]), 0, &[]));
     let layouts: Vec<_> = config
         .workspace_layouts()
         .into_iter()
@@ -749,5 +749,40 @@ fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
             (1, "A".to_owned(), vec![800])
         ]
     );
-    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new()));
+    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new(), 0, &[]));
+}
+
+/// B shows the same windows on every workspace, so what it holds stays with the first number.
+#[test]
+fn an_output_on_every_workspace_keeps_what_the_first_one_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\":\n    layout: tall\n    outputs: { A: grid, B: column }\n    bsp-splits: { \"A\": [600], \"B\": [610], \"B:column\": [300, 700], \"BB\": [620] }\n    bsp-flipped: { \"B\": [true] }\n  \"1\": wide\n  \"2\":\n    layout: bsp\n    outputs: { B: tall }\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      0/B: [610]\n      1/A: [700]\n      1/B: [710]\n      2/B: [810]\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    let moved = std::collections::BTreeMap::from([(1, 0), (2, 1)]);
+    assert!(config.renumber_workspaces(&moved, 0, &["B"]));
+
+    let layouts = config.workspace_layouts();
+    assert_eq!(layouts, [(0, LayoutId::Wide), (1, LayoutId::Bsp)].into());
+    let of = |workspace| config.workspace_output_layout_entries(workspace);
+    let plain = |layout| [("B".to_owned(), WorkspaceLayoutEntry::plain(layout))].into();
+    assert_eq!(of(0), plain(LayoutId::Column));
+    assert_eq!(of(1), plain(LayoutId::Tall));
+    let splits = config.bsp_splits(0).into_iter().collect::<Vec<_>>();
+    assert_eq!(
+        splits,
+        [
+            ("B".to_owned(), vec![610]),
+            ("B:column".to_owned(), vec![300, 700])
+        ]
+    );
+    assert_eq!(config.bsp_flips(0), [("B".to_owned(), vec![true])].into());
+    assert_eq!(
+        config.every_output_splits(),
+        [
+            (0, "A".to_owned(), vec![700]),
+            (0, "B".to_owned(), vec![610]),
+            (1, "B".to_owned(), vec![810])
+        ]
+    );
 }
