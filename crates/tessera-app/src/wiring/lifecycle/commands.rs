@@ -319,14 +319,24 @@ impl App {
                 Ok(collisions) => report_shortcut_collisions(&self.localizer, &collisions),
                 Err(error) => report(&self.localizer, &error),
             }
-            self.observe_backend()?;
+            if let Err(error) = self.observe_backend() {
+                // The configuration is in force: the next observation pays its relayout.
+                self.frames.owe(RelayoutCause::ConfigReload);
+                return Err(error);
+            }
         }
         match cause {
             // The controller tiles every output when it starts.
             ProjectionCause::Start => {}
-            ProjectionCause::Reload => self.retile_all(RelayoutCause::ConfigReload)?,
-            ProjectionCause::ProfileSwitch => self.retile_all(RelayoutCause::ProfileSwitch)?,
-            ProjectionCause::ResetLayouts => self.retile_all(RelayoutCause::ResetLayouts)?,
+            ProjectionCause::Reload => {
+                self.retile_under_window_limit(RelayoutCause::ConfigReload)?;
+            }
+            ProjectionCause::ProfileSwitch => {
+                self.retile_under_window_limit(RelayoutCause::ProfileSwitch)?;
+            }
+            ProjectionCause::ResetLayouts => {
+                self.retile_under_window_limit(RelayoutCause::ResetLayouts)?;
+            }
             ProjectionCause::PreferenceChange => {
                 if self.state.policy.window_max_count != policy_before.window_max_count {
                     self.retile_under_window_limit(RelayoutCause::WindowLimit)?;
@@ -516,18 +526,20 @@ impl App {
     /// Below the minimum operation set the session runs in diagnostic mode:
     /// the file may ask for tiling, but the backend cannot place windows, so
     /// startup, reload and layout reset all leave it off.
+    ///
+    /// The selection may not be the layout an output keeps, so its effects are dropped: the
+    /// relayout that ends the projection plans the frames.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, _) = apply_config(
+        apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
             ProjectionCause::Reload,
-        )?;
-        self.effects.extend(effects);
-        self.flush_effects()
+        )
+        .map(drop)
     }
 
     /// Puts the active workspace back on `layout` and `options` after a
@@ -549,8 +561,7 @@ impl App {
         let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
         entry.layout = layout;
         entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })?;
-        self.flush_effects()
+        self.apply(Command::RestoreSlot { slot, entry })
     }
 }
 
