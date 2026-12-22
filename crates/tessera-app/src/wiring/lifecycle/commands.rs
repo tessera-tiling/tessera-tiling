@@ -4,6 +4,7 @@
 use super::*;
 use tessera_core::footprint::{ClearsCustom, Persists, RelayoutReason};
 use tessera_core::gate::GateDecision;
+use tessera_ui::preferences::window_code;
 
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
@@ -222,7 +223,18 @@ impl App {
             ));
         }
         let flushed = self.flush_effects_classified();
-        if let Some(message) = shortcut_card(&switched, &self.state) {
+        let scratchpad = match switched {
+            Command::AssignScratchpad => self.state.scratchpad_window.map(|window| {
+                self.window_app_label(window)
+                    .unwrap_or_else(|| window_code(window))
+            }),
+            _ => None,
+        };
+        let card = scratchpad
+            .as_deref()
+            .map(|app| HudMessage::ScratchpadAssigned { app })
+            .or_else(|| shortcut_card(&switched, &self.state));
+        if let Some(message) = card {
             let notice = HudNotice::new(message, &self.localizer);
             if matches!(message, HudMessage::PresentationModeChanged(_)) {
                 // Its own card is the one that presentation mode does not silence.
@@ -559,6 +571,9 @@ fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'stati
         Command::ToggleNewWindowsToMain => Some(HudMessage::NewWindowsToMainChanged(
             state.policy.new_windows_to_main,
         )),
+        Command::IncreaseWindowMaxCount | Command::DecreaseWindowMaxCount => Some(
+            HudMessage::WindowMaximumChanged(state.policy.window_max_count),
+        ),
         Command::TogglePresentationMode => {
             Some(HudMessage::PresentationModeChanged(state.presentation_mode))
         }

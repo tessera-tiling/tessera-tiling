@@ -108,7 +108,7 @@ impl App {
     }
 
     /// [`Self::window_app`] as the desktop shows it to the user, where it knows a name for it.
-    pub(super) fn window_app_label(&self, window: WindowId) -> Option<String> {
+    pub(in crate::wiring) fn window_app_label(&self, window: WindowId) -> Option<String> {
         self.window_app(window).map(|id| {
             self.backend
                 .application_name_provider()

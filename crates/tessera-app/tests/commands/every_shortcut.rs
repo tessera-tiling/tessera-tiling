@@ -169,6 +169,15 @@ fn cards(fx: &mut Fixture, id: &str) -> String {
     ("toggle-presentation-mode", "Presentation mode: off"),
 ])]
 #[case::rule(&[("save-focused-window-rule", "Rule saved for editor")])]
+// Zero is no limit, so one press below 1 takes the limit away.
+#[case::window_maximum(&[
+    ("increase-window-max-count", "Maximum windows: 1"),
+    ("increase-window-max-count", "Maximum windows: 2"),
+    ("decrease-window-max-count", "Maximum windows: 1"),
+    ("decrease-window-max-count", "Maximum windows: no limit"),
+    ("decrease-window-max-count", "Maximum windows: no limit"),
+])]
+#[case::scratchpad(&[("assign-scratchpad", "Scratchpad window: editor")])]
 fn a_shortcut_that_changes_a_setting_names_the_new_state(#[case] presses: &[(&str, &str)]) {
     let mut fx = scene("");
     for (id, expected) in presses {
@@ -239,15 +248,11 @@ fn scene_outside_the_scope(id: &str) -> Fixture {
 const NO_FOCUS: &str = "there is no active window to act on";
 const OUTSIDE_SCOPE: &str = "Nothing changed: the monitor is outside the organization scope";
 
-/// `silent` are the shortcuts that do not act on the monitor: they set a number, assign a
-/// window, or found no window to correct.
+/// `silent` are the shortcuts that found nothing to correct.
 #[rstest]
 #[case::no_window_has_the_focus(scene_without_focus, NO_FOCUS, &[])]
 #[case::the_monitor_is_outside_the_scope(scene_outside_the_scope, OUTSIDE_SCOPE, &[
     "reevaluate-windows",
-    "increase-window-max-count",
-    "decrease-window-max-count",
-    "assign-scratchpad",
 ])]
 fn a_shortcut_without_a_target_gives_the_reason_once(
     #[case] scene: fn(&str) -> Fixture,

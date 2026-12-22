@@ -147,6 +147,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::RuleNotSaved,
         HudMessage::MonitorOutsideScope,
         HudMessage::ScratchpadEmpty,
+        HudMessage::WindowMaximumChanged(3),
+        HudMessage::ScratchpadAssigned { app: "Editor" },
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
         HudMessage::LayoutSuggestion {
@@ -190,6 +192,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::RuleNotSaved
             | HudMessage::MonitorOutsideScope
             | HudMessage::ScratchpadEmpty
+            | HudMessage::WindowMaximumChanged(_)
+            | HudMessage::ScratchpadAssigned { .. }
             | HudMessage::ZoomToggled(_)
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}
@@ -223,7 +227,7 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
 /// locale: an argument bound to the wrong or an empty value is missing here.
 #[test]
 fn every_message_formats_its_arguments_in_both_locales() {
-    let cases: [(HudMessage<'_>, &[&str]); 18] = [
+    let cases: [(HudMessage<'_>, &[&str]); 20] = [
         (HudMessage::Reorganized(7), &["7"]),
         (
             HudMessage::ReorganizedReturned { windows: "Editor" },
@@ -274,6 +278,11 @@ fn every_message_formats_its_arguments_in_both_locales() {
         (HudMessage::WindowCount(7), &["7"]),
         (HudMessage::WindowNotPlaced { app: "xterm" }, &["xterm"]),
         (HudMessage::McpAgentsChanged(3), &["3"]),
+        (HudMessage::WindowMaximumChanged(3), &["3"]),
+        (
+            HudMessage::ScratchpadAssigned { app: "Editor" },
+            &["Editor"],
+        ),
         (
             HudMessage::OverflowApplied {
                 policy: OverflowPolicy::Float,

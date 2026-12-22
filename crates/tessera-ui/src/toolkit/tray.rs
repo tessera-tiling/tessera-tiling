@@ -358,13 +358,14 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::GeometryRejected { layout } => text.arg("layout", layout_name(layout)),
         HudMessage::WindowCount(count)
         | HudMessage::Reorganized(count)
-        | HudMessage::McpAgentsChanged(count) => text.arg(
+        | HudMessage::McpAgentsChanged(count)
+        | HudMessage::WindowMaximumChanged(count) => text.arg(
             "count",
             TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
         ),
-        HudMessage::WindowNotPlaced { app } | HudMessage::RuleSaved { app } => {
-            text.arg("app", TextArg::Data(app.to_owned()))
-        }
+        HudMessage::WindowNotPlaced { app }
+        | HudMessage::RuleSaved { app }
+        | HudMessage::ScratchpadAssigned { app } => text.arg("app", TextArg::Data(app.to_owned())),
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }

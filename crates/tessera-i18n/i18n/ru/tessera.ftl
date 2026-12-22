@@ -1546,6 +1546,11 @@ hud-rule-saved = Правило для { $app } сохранено
 hud-rule-not-saved = Правило не сохранено: у этого окна нет имени приложения
 hud-monitor-outside-scope = Ничего не изменено: дисплей вне области действия организации
 hud-scratchpad-empty = Быстрое окно не назначено
+hud-window-maximum = { $count ->
+    [0] Максимальное число окон: без ограничений
+   *[other] Максимальное число окон: { $count }
+}
+hud-scratchpad-assigned = Быстрое окно: { $app }
 error-ui-freedesktop-tray-stopped = служба StatusNotifierItem остановлена
 ui-macos-translocated-title = Переместите Tessera в папку «Программы»
 ui-macos-translocated-message = Tessera запущена с образа диска или из карантинного расположения, где она доступна только для чтения и временна. Закройте её, перетащите Tessera.app в папку «Программы», откройте оттуда и затем разрешите доступ в разделе «Конфиденциальность и безопасность» > «Универсальный доступ».
