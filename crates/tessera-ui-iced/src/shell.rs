@@ -327,6 +327,15 @@ fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
     }
 }
 
+// Check every entry, including empty search fields that ignored the key.
+fn undo_target(focus: &[bool]) -> Message {
+    if focus.contains(&true) {
+        Message::Sink
+    } else {
+        Message::Undo
+    }
+}
+
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if matches!(message, Message::CheckUndo) {
         let mut checks = state
@@ -338,15 +347,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .map(|item| iced::widget::operation::is_focused(item.id.to_string()))
             .peekable();
         if checks.peek().is_none() {
-            return Task::done(Message::Undo);
+            return Task::done(undo_target(&[]));
         }
-        return Task::batch(checks).collect().map(|focused| {
-            if focused.contains(&true) {
-                Message::Sink
-            } else {
-                Message::Undo
-            }
-        });
+        return Task::batch(checks)
+            .collect()
+            .map(|focus| undo_target(&focus));
     }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);

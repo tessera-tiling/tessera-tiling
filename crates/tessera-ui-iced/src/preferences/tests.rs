@@ -848,3 +848,57 @@ fn failure_band_permissions_button_opens_the_permissions_page() {
     assert_eq!(band.host.state.section(), None);
     assert_eq!(*band.sent.borrow(), [FailureBand::CHANGE]);
 }
+
+#[test]
+fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
+    let l = Rc::new(Localizer::with_locale("en"));
+    let model = Rc::new(RefCell::new(PreferencesModel::new(&l)));
+    let before = model.borrow().main_pane_ratio_percent;
+    let read = model.clone();
+    let write = model.clone();
+    let session = WindowSession::new(
+        l,
+        Rc::new(move |change| {
+            let PreferencesChange::SetMainPaneRatio(value) = change else {
+                panic!("unexpected edit")
+            };
+            write.borrow_mut().main_pane_ratio_percent = value;
+            Ok(())
+        }),
+        Rc::new(move || read.borrow().clone()),
+        NoticesState::new(window_id(), content_id(), true, false),
+    );
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let paint = sink.clone();
+    let mut host = Host::new(
+        session,
+        DrawnValues::DEFAULT,
+        Box::new(move |items, _, _| *paint.borrow_mut() = items),
+        Box::new(|| {}),
+        Services {
+            copy: Box::new(|_| {}),
+            run: Box::new(|_| {}),
+            paint_dialog: Rc::new(|_, _| {}),
+            after: Box::new(|_, _| {}),
+        },
+    );
+    host.open(SectionId::Layouts);
+    host.handle_input(WindowInput::Submit(PreferencesChange::SetMainPaneRatio(
+        before + 1,
+    )));
+    assert_eq!(model.borrow().main_pane_ratio_percent, before + 1);
+    let undo = Localizer::with_locale("en").text("ui-toast-undo");
+    let action = sink
+        .borrow()
+        .iter()
+        .find(|item| matches!(&item.widget, Widget::Button(label) if *label == undo))
+        .expect("the painted notice has an action")
+        .id
+        .clone();
+    host.event(UiEvent::Control {
+        node: action,
+        input: Edit::Press,
+    });
+    assert_eq!(model.borrow().main_pane_ratio_percent, before);
+    assert!(!host.controller.can_undo());
+}

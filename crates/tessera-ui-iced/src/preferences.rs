@@ -337,6 +337,16 @@ impl Host {
         self.handle_input(WindowInput::Edit(node, input));
     }
 
+    pub(crate) fn undo(&mut self) {
+        if !self
+            .controller
+            .page()
+            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
+        {
+            self.handle_input(WindowInput::Undo);
+        }
+    }
+
     pub(crate) fn hover(&mut self, node: &tessera_ui::toolkit::id::NodeId, held: bool) {
         if let Some(input) = self.controller.hold_action(node, held) {
             self.handle_input(input);
