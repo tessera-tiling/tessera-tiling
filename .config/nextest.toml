@@ -61,3 +61,10 @@ test-group = 'live-desktop'
 [[profile.default.overrides]]
 filter = 'binary(/^winui_areas_compact$/)'
 test-group = 'live-desktop'
+
+# The live tests of the GTK crates, unit tests included, open windows on the one display and press
+# real keys: side by side, one test takes the focus and the keys from another, and the shortcut
+# recorder of `provider_core_values` then reads a combination as cancelled or left.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-(gtk|gtk-toolkit|adwaita)$/)'
+test-group = 'live-desktop'
