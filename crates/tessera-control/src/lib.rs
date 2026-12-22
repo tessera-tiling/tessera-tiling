@@ -222,7 +222,7 @@ pub enum Request {
 }
 
 /// What one agent action changed in the arrangement, as it was before the action.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArrangementSnapshot {
     /// The layout entries the action changed, each on its workspace and monitor.
     pub entries: BTreeMap<LayoutSlot, SlotLayout>,
@@ -255,6 +255,17 @@ impl ArrangementSnapshot {
             entries,
             tiling_enabled: (was_tiling != after.policy.tiling_enabled).then_some(was_tiling),
         }
+    }
+
+    /// Whether `session` already is as this snapshot restores it.
+    #[must_use]
+    pub fn holds_in(&self, session: &Session) -> bool {
+        self.entries
+            .iter()
+            .all(|(slot, entry)| session.layouts().get(slot) == Some(entry))
+            && self
+                .tiling_enabled
+                .is_none_or(|enabled| enabled == session.policy.tiling_enabled)
     }
 }
 

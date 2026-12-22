@@ -477,10 +477,13 @@ impl PendingOps {
         self.restore_last_arrangement(session, reply);
     }
 
-    /// Keeps what an agent action changed since `before` for the undo.
+    /// Keeps what an agent action changed since `before` for the undo. An action that changed
+    /// nothing the undo restores leaves the kept state as it is.
     fn remember_change(&mut self, session: &mut App, before: Session) {
         let snapshot = ArrangementSnapshot::of_change(before, session.state());
-        self.remember(session, Some(snapshot));
+        if snapshot != ArrangementSnapshot::default() {
+            self.remember(session, Some(snapshot));
+        }
     }
 
     /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
@@ -494,10 +497,11 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
-        let Some(snapshot) = self.last_arrangement_snapshot.take() else {
-            return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        };
+        let snapshot = self.last_arrangement_snapshot.take().unwrap_or_default();
         self.remember(session, None);
+        if snapshot.holds_in(session.state()) {
+            return send_outcome(session, reply, Outcome::NoChange);
+        }
         let outcome = if session.restore_arrangement(snapshot).is_ok() {
             Outcome::Confirmed {
                 basis: Basis::Backend,
