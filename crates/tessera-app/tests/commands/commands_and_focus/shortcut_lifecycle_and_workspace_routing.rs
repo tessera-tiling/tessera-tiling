@@ -372,14 +372,17 @@ fn master_ratio_shortcut_resizes_the_main_pane_and_records_a_trace() {
 
 #[test]
 fn layout_hud_after_a_cycle_is_localized() {
-    for locale in LOCALES {
+    // The cycle alone: a second key that shows the layout would hide a cycle that shows nothing.
+    let cards = LOCALES.map(|locale| {
         let mut fx = open(locale, None);
         press(&mut fx, ShortcutAction::CycleLayoutForward).unwrap();
-        press(&mut fx, ShortcutAction::DisplayCurrentLayout).unwrap();
-        let feedback = fx.take_feedback().join(" ");
+        let cards = fx.take_feedback();
         let wide = Localizer::with_locale(locale).text("ui-layout-wide");
-        assert!(feedback.contains(&wide), "{locale}: {feedback}");
-    }
+        assert_eq!(cards.len(), 1, "{locale}: {cards:?}");
+        assert!(cards[0].contains(&wide), "{locale}: {cards:?}");
+        cards
+    });
+    assert_ne!(cards[0], cards[1], "the two languages read the same");
 }
 
 // ── 3. Unsupported capability
