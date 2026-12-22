@@ -509,8 +509,9 @@ impl App {
         if !observed {
             // Without an inventory there is nothing new to reconcile: the
             // orders wait for the next observed tick.
-            self.run_effects().map_err(EffectFailure::into_app_error)
-        } else if let Some(cause) = self.frames.take_owed() {
+            return self.run_effects().map_err(EffectFailure::into_app_error);
+        }
+        let arranged = if let Some(cause) = self.frames.take_owed() {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {
@@ -522,7 +523,11 @@ impl App {
             // now, so the window that did not fit is settled in this same
             // drain.
             self.flush_effects_at(now)
+        };
+        if arranged.is_ok() {
+            self.tell_recovery();
         }
+        arranged
     }
 }
 

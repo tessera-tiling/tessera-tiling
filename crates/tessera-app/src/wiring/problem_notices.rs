@@ -11,6 +11,8 @@ pub(super) struct ProblemNotices {
     held: bool,
     told: Vec<Problem>,
     pub(super) first_failure: Option<String>,
+    /// The file is correct again and the user does not know yet.
+    pub(super) recovered: bool,
 }
 
 impl ProblemNotices {
@@ -40,9 +42,22 @@ impl App {
             self.problems.first_failure = Some(self.localizer.text(error.message_id()));
         }
     }
+    /// Says that the corrected file is in force, once its arrangement is done. The other
+    /// problems wait again, so none of them covers this notice.
+    pub(super) fn tell_recovery(&mut self) {
+        if !std::mem::take(&mut self.problems.recovered) {
+            return;
+        }
+        self.push_feedback(self.localizer.text(if self.state.policy.tiling_enabled {
+            "ui-config-back"
+        } else {
+            "ui-config-off"
+        }));
+        self.problems.start(self.clock.now());
+    }
     pub(super) fn tell_problems(&mut self) {
         // The notice that says why tiling is paused stays alone: another one would cover it.
-        if self.allow_arrangement().is_err() {
+        if self.allow_arrangement().is_err() || self.problems.recovered {
             return;
         }
         let now = self.clock.now();

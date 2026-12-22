@@ -228,3 +228,42 @@ fn an_ignored_setting_shows_its_own_line_or_none() {
         assert!(row.starts_with(start), "{text}: {row}");
     }
 }
+
+/// The windows cannot be read right after the correction: the notice waits for the arrangement
+/// and comes once.
+#[rstest::rstest]
+fn a_correction_is_told_once_after_the_windows_can_be_read(#[values(true, false)] tiling: bool) {
+    use crate::wiring::session_helpers::scripted_session;
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, Shared};
+    let shared = Arc::new(Shared::default());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    fs::write(&path, "window-max-count: ]\n").unwrap();
+    let mut app = scripted_session(path.clone(), factory);
+    app.handle(Input::Start).result.unwrap();
+    fs::write(
+        &path,
+        format!("layouts: [tall]\ntiling-enabled: {tiling}\n"),
+    )
+    .unwrap();
+
+    *shared.faults.fail_snapshot.lock().unwrap() = true;
+    let answer = app.handle(Input::Reload);
+    assert!(answer.result.is_err() && app.store.fault.is_none());
+    assert!(answer.feedback.is_empty());
+    assert!(app.handle(Input::Tick).feedback.is_empty());
+
+    *shared.faults.fail_snapshot.lock().unwrap() = false;
+    let told: Vec<_> = (0..3)
+        .flat_map(|_| app.handle(Input::Tick).feedback)
+        .map(|notice| notice.text)
+        .collect();
+    let expected = if tiling {
+        "ui-config-back"
+    } else {
+        "ui-config-off"
+    };
+    assert_eq!(told, [app.localizer().text(expected)]);
+}

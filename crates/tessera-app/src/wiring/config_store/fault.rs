@@ -234,6 +234,7 @@ impl App {
         };
         self.store.stopped = true;
         self.backend_reopened = true;
+        self.problems.recovered = false;
         self.effects.clear();
         self.state.update_policy(|p| p.tiling_enabled = false);
         self.preferences_changes

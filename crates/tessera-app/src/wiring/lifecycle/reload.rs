@@ -28,6 +28,7 @@ impl App {
         let mut diagnostics = self.store.reload()?;
         if recovering {
             self.load_initial_values();
+            self.problems.recovered = true;
         }
         let mut commands = Vec::new();
         let (mut ctx, components) = self.components(&mut commands);
@@ -37,15 +38,7 @@ impl App {
         diagnostics.extend(self.project(ProjectionCause::Reload)?);
         self.process_requests.insert(ProcessRequest::FollowLanguage);
         self.tile_as_the_backend_allows();
-        if recovering {
-            self.push_feedback(self.localizer.text(if self.state.policy.tiling_enabled {
-                "ui-config-back"
-            } else {
-                "ui-config-off"
-            }));
-            // The other problems wait again, so none of them covers this notice.
-            self.problems.start(self.clock.now());
-        }
+        self.tell_recovery();
         Ok(diagnostics)
     }
 }
