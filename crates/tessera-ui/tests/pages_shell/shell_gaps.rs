@@ -229,29 +229,6 @@ fn the_page_asked_for_wins_and_the_permissions_slug_needs_the_row() {
     assert!(!state.permission_open());
 }
 
-#[test]
-fn opening_prefers_missing_permission_unless_a_page_was_requested_or_kept() {
-    let missing = ShellState::default();
-    missing.prepare_opening(true, None, true);
-    assert!(missing.permission_open());
-
-    let granted = ShellState::default();
-    granted.prepare_opening(false, None, true);
-    assert!(!granted.permission_open());
-    assert_eq!(granted.shown(), OPENING_PAGE);
-
-    let requested = ShellState::default();
-    requested.prepare_opening(true, Some(SectionId::Mouse.id()), true);
-    assert!(!requested.permission_open());
-    assert_eq!(requested.shown(), SectionId::Mouse);
-
-    let kept = ShellState::default();
-    kept.select(SectionId::Rules);
-    kept.prepare_opening(true, None, false);
-    assert!(!kept.permission_open());
-    assert_eq!(kept.shown(), SectionId::Rules);
-}
-
 fn index() -> SearchIndex {
     SearchIndex::new(vec![
         SearchEntry::new("a", SectionId::Mouse, "Click speed", "click-speed", &[]),

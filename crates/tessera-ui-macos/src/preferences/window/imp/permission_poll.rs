@@ -51,8 +51,8 @@ pub(super) fn start_permission_poll() {
                     }
                 });
             }
-            // The grant moved under a visible window: the sidebar lists the permissions page
-            // only while it is missing, and the core's shell says so.
+            // The core says when the page leaves the sidebar: it can keep a page whose grant
+            // arrived, so each read repeats the answer until the listing follows it.
             let listed = permission.borrow().listed();
             if visible && app.permission_listed() != listed {
                 app.set_permission_listed(listed);

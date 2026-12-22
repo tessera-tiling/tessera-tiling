@@ -10,9 +10,10 @@
 
 #[cfg(target_os = "macos")]
 mod native {
-    use crate::common::spin_for;
+    use crate::common::{first_of, spin_for};
     use crate::narrow_form::{COMPACT, Case, close, open, run};
 
+    use std::cell::Cell;
     use std::rc::Rc;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
     use tessera_ui::preferences::pages::nav;
@@ -205,8 +206,78 @@ mod native {
         broken
     }
 
+    /// A grant the test gives while the window is open.
+    struct Given(Cell<bool>);
+
+    impl PermissionProbe for Given {
+        fn is_trusted(&self) -> bool {
+            self.0.get()
+        }
+        fn is_trusted_prompting(&self) -> bool {
+            unreachable!("no case presses the request button")
+        }
+    }
+
+    /// Longer than two reads of the grant.
+    const TWO_READS: f64 = 2.5;
+
+    /// The grant arrives under the permissions page: the page stays through the reads that
+    /// follow, and its sidebar row goes once the reader opens a section.
+    fn the_permissions_page_stays_after_the_grant_until_a_section_opens(
+        _: &AppKitRuntimeAdapter,
+    ) -> Vec<String> {
+        let mut broken = Vec::new();
+        let adapter = AppKitRuntimeAdapter::new();
+        let grant = Rc::new(Given(Cell::new(false)));
+        adapter.set_accessibility_probe_for_test(grant.clone());
+        adapter.configure_preferences(
+            crate::narrow_form::model(),
+            Rc::new(crate::narrow_form::model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        let window = open(&adapter, WIDE, SectionId::Rules);
+        adapter.activate_action(PERMISSIONS_ACTION);
+        let shell = shell_for_test().expect("the open window holds a ShellState");
+        let rows = || {
+            let content = window.contentView().expect("the window has content");
+            first_of::<objc2_app_kit::NSTableView>(&content)
+                .expect("the sidebar is a table")
+                .numberOfRows()
+        };
+        let listed = rows();
+
+        grant.0.set(true);
+        spin_for(TWO_READS);
+        if shell.permission_row() != Some(true) || rows() != listed {
+            broken.push(format!(
+                "after the grant the core holds {:?} and the sidebar {} of {listed} rows",
+                shell.permission_row(),
+                rows()
+            ));
+        }
+
+        adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+        spin_for(TWO_READS);
+        if shell.permission_row().is_some()
+            || shell.shown() != SectionId::Mouse
+            || rows() != listed - 1
+        {
+            broken.push(format!(
+                "after Mouse opened the core holds {:?} on {:?} and the sidebar {} of {listed} rows",
+                shell.permission_row(),
+                shell.shown(),
+                rows()
+            ));
+        }
+        close(&window);
+        spin_for(0.3);
+        broken
+    }
+
     pub fn main() {
-        let cases: [Case; 5] = [
+        let cases: [Case; 6] = [
             (
                 "an_opened_page_is_the_page_of_the_core_state",
                 an_opened_page_is_the_page_of_the_core_state,
@@ -226,6 +297,10 @@ mod native {
             (
                 "a_missing_grant_lists_the_permissions_row_the_core_opens",
                 a_missing_grant_lists_the_permissions_row_the_core_opens,
+            ),
+            (
+                "the_permissions_page_stays_after_the_grant_until_a_section_opens",
+                the_permissions_page_stays_after_the_grant_until_a_section_opens,
             ),
         ];
         run(&cases);

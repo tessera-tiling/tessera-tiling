@@ -284,11 +284,6 @@ impl App {
         self.host.permission.borrow_mut().refresh();
         let listed = self.host.permission.borrow().listed();
         self.run_task(Task::Listed(listed));
-        // A new window with the grant missing opens on the permissions page.
-        let page = match page {
-            None if listed && !self.is_open() => Some(tessera_ui::PERMISSIONS_PAGE),
-            page => page,
-        };
         let width = fitted_size(self.mtm(), self.host.work_area_width.get()).width;
         self.post(WindowInput::Width(width));
         self.post(WindowInput::Open {
