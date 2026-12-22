@@ -8,7 +8,7 @@ pub mod contract;
 pub mod fake_backend;
 pub mod inspection;
 pub mod live_session;
-pub mod own_apps;
+pub mod own_windows;
 pub mod pick;
 pub mod pointer;
 pub mod query_hook;

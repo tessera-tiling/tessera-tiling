@@ -24,64 +24,48 @@ fn main() {
         );
         return;
     }
-    if let Some(reason) = tessera_backend_test_support::own_apps::refusal(&["TextEdit"]) {
-        tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_main_pane",
-            "TextEdit closed",
-            &reason,
-        );
-        return;
-    }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
-    std::fs::write(&path, "tiling-enabled: true\nlayouts:\n  - tall\n").expect("config");
     let factory: &'static _ = Box::leak(Box::new(MacOsAxFactory::new(Arc::clone(&client))));
     let registry = BackendRegistry::new().register(factory);
-    let (session, _) = App::load_with_registry(path.clone(), "en", &registry).expect("session");
 
-    let apps = std::rc::Rc::new(std::cell::RefCell::new(
-        tessera_backend_test_support::own_apps::OwnApps::default(),
-    ));
-    for name in ["pane-a", "pane-b", "pane-c"] {
-        let file = dir.path().join(format!("{name}.txt"));
-        std::fs::write(&file, name).expect("document");
-        apps.borrow_mut().start(
-            "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
-            // No restored windows: they would be documents of the user.
-            &[
-                "-ApplePersistenceIgnoreState".as_ref(),
-                "YES".as_ref(),
-                file.as_os_str(),
-            ],
-        );
-    }
+    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let own = windows.open(&["pane-a", "pane-b", "pane-c"]);
 
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     let quitter = std::rc::Rc::clone(&adapter);
     let result = std::rc::Rc::new(std::cell::RefCell::new(None::<Result<(), String>>));
     let done = std::rc::Rc::clone(&result);
-    let mut session = session;
-    let own = std::rc::Rc::clone(&apps);
     use tessera_ui::Timers;
     adapter.once_after(
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                // Listed again at every read, by title: TextEdit can replace a document's window
-                // while it loads, which leaves an earlier id `InvalidUiElement`.
+                let app_id = client
+                    .windows()
+                    .expect("windows")
+                    .into_iter()
+                    .find(|w| w.pid == Some(own))
+                    .expect("the windows of this test are open")
+                    .app_id;
+                std::fs::write(
+                    &path,
+                    tessera_backend_test_support::own_windows::tiles_only(&app_id),
+                )
+                .expect("config");
+                let (mut session, _) =
+                    App::load_with_registry(path.clone(), "en", &registry).expect("session");
                 let frames = || -> Vec<(String, Rect)> {
                     let mut panes: Vec<(String, Rect)> = client
                         .windows()
                         .expect("windows")
                         .into_iter()
-                        .filter(|w| own.borrow().owns(w.pid) && w.title.starts_with("pane-"))
+                        .filter(|w| w.pid == Some(own))
                         .map(|w| (w.title, w.frame))
                         .collect();
                     panes.sort_by(|a, b| a.0.cmp(&b.0));
                     panes
                 };
-                // Other apps' windows are tiled too, so the three TextEdit frames are compared with
-                // each other, not against a fixed column count.
                 let settle = |session: &mut App,
                               differ_from: Option<&[(String, Rect)]>|
                  -> Vec<(String, Rect)> {
@@ -123,14 +107,14 @@ fn main() {
                     "the windows moved again after the retile"
                 );
                 // A new session may order the windows differently, and a window's height floor
-                // moves with it, so the restart is compared on the columns: how many visible
+                // moves with it, so the restart is compared on the columns: how many
                 // windows share each left edge and width.
                 let slots = || {
                     let mut slots: Vec<(i32, u32)> = client
                         .windows()
                         .expect("windows")
                         .into_iter()
-                        .filter(|w| !w.minimized && !w.off_space)
+                        .filter(|w| w.pid == Some(own))
                         .map(|w| (w.frame.x(), w.frame.width()))
                         .collect();
                     slots.sort_unstable();
@@ -164,8 +148,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
-    // Stops only the three processes started above.
-    drop(apps.take());
+    drop(windows);
     match result.borrow_mut().take() {
         Some(Ok(())) => {
             println!("test main_pane_change_retiles_once_and_survives_a_restart ... ok");

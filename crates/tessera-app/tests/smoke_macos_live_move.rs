@@ -33,20 +33,10 @@ fn main() {
         );
         return;
     }
-    if let Some(reason) = tessera_backend_test_support::own_apps::refusal(&["TextEdit"]) {
-        tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
-            "TextEdit closed",
-            &reason,
-        );
-        return;
-    }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
-    std::fs::write(&path, "layouts:\n  - tall\n").expect("config");
     let factory: &'static _ = Box::leak(Box::new(MacOsAxFactory::new(Arc::clone(&client))));
     let registry = BackendRegistry::new().register(factory);
-    let (session, _) = App::load_with_registry(path, "en", &registry).expect("session");
 
     let known: Vec<_> = client
         .displays()
@@ -59,30 +49,32 @@ fn main() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("the display helper starts");
-    let mut apps = tessera_backend_test_support::own_apps::OwnApps::default();
-    let document = dir.path().join("move.txt");
-    std::fs::write(&document, "move").expect("document");
-    let textedit = apps.start(
-        "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
-        // No restored windows: they would be documents of the user.
-        &[
-            "-ApplePersistenceIgnoreState".as_ref(),
-            "YES".as_ref(),
-            document.as_os_str(),
-        ],
-    );
+    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let own = windows.open(&["tessera-live-move"]);
     // AppKit refreshes its screen list only on a running loop: the checks run inside it, a few
     // seconds after the display and the window appear.
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     let quitter = std::rc::Rc::clone(&adapter);
     let result = std::rc::Rc::new(std::cell::RefCell::new(None::<Result<(), String>>));
     let done = std::rc::Rc::clone(&result);
-    let mut session = session;
     use tessera_ui::Timers;
     adapter.once_after(
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let window = client
+                    .windows()
+                    .expect("windows")
+                    .into_iter()
+                    .find(|w| w.pid == Some(own))
+                    .expect("the window of this test is open");
+                std::fs::write(
+                    &path,
+                    tessera_backend_test_support::own_windows::tiles_only(&window.app_id),
+                )
+                .expect("config");
+                let (mut session, _) =
+                    App::load_with_registry(path, "en", &registry).expect("session");
                 for _ in 0..30 {
                     assert!(session.handle(Input::Tick).result.is_ok());
                     std::thread::sleep(Duration::from_millis(150));
@@ -94,12 +86,6 @@ fn main() {
                     .find(|d| !known.contains(&d.output_id))
                     .expect("the virtual display is attached")
                     .full_area;
-                let window = client
-                    .windows()
-                    .expect("windows")
-                    .into_iter()
-                    .find(|w| w.pid == Some(textedit))
-                    .expect("the TextEdit window of this test is open");
                 // Start on the built-in display, so landing on the other one proves the move.
                 client
                     .set_position(window.window_id, 60, 60)
@@ -166,7 +152,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
-    drop(apps);
+    drop(windows);
     display.kill().ok();
     display.wait().ok();
     match result.borrow_mut().take() {
