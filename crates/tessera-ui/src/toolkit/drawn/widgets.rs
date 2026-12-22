@@ -89,6 +89,8 @@ impl MenuValues {
 pub struct NoticeValues {
     /// How long the notice shows, in milliseconds.
     pub timeout_ms: u32,
+    /// How long a notice with an action shows, in milliseconds: the time to read and press it.
+    pub action_timeout_ms: u32,
 }
 
 /// Size, weight and colour of a [`DrawnText`] style.
