@@ -212,11 +212,8 @@ impl Session {
     /// The active layout, its options, BSP splits and weights, as a preset to save.
     #[must_use]
     pub fn layout_preset(&self) -> crate::model::LayoutPreset {
-        let scope = self.resolve_scope(None).ok();
-        let output = scope
-            .and_then(|scope| scope.slot.output)
-            .or_else(|| self.focused_output());
-        let slot_layout = self.effective(self.command_output());
+        let output = self.command_output();
+        let slot_layout = self.effective(output);
         let area = output.and_then(|out| self.areas.get(&(self.workspace, out)));
         let bsp_splits = area
             .and_then(|a| a.bsp.as_ref())
@@ -240,18 +237,18 @@ pub(super) fn apply_preset(
     state: &mut Session,
     preset: &crate::model::LayoutPreset,
 ) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(vec![Effect::LeaveUntouched { output }]);
+    let monitor = CommandTarget::resolve(state, None)?;
+    if let Some(effects) = monitor.excluded(state) {
+        return Ok(effects);
     }
-    let target = switch_layout(state, preset.layout, None)?;
+    let target = switch_layout(state, preset.layout, monitor.output)?;
     let outputs = match &target {
-        Target::OutOfScope(output) => return Ok(vec![Effect::LeaveUntouched { output: *output }]),
         Target::Unchanged => Vec::new(),
         Target::InScope(outputs) => outputs.clone(),
     };
     let ratio = clamp_main_ratio(preset.main_pane_ratio);
     let count = preset.main_pane_count.max(1);
-    let _ = mutate_options(state, None, |options| {
+    let _ = mutate_options(state, monitor.output, |options| {
         options.main_pane_ratio = ratio;
         options.main_pane_count = count;
         Ok(())

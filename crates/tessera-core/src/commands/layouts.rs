@@ -24,10 +24,6 @@ pub(super) fn toggle_layout(
     requested: LayoutId,
     target: Option<OutputId>,
 ) -> Result<Target, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(Target::OutOfScope(output));
-    }
-
     let scope = state.resolve_scope(target)?;
     let slot = scope.slot.output;
     let current = state.effective(scope.slot.output).layout;
@@ -65,10 +61,6 @@ pub(super) fn switch_layout(
     layout: LayoutId,
     target: Option<OutputId>,
 ) -> Result<Target, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(Target::OutOfScope(output));
-    }
-
     let scope = state.resolve_scope(target)?;
     let output = scope.slot.output;
     let previous = state.slot_mut(output).clone();
@@ -137,18 +129,23 @@ where
     target_effects(state, target, false)
 }
 
-pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effect>, CoreError> {
+pub(super) fn resize_main(
+    state: &mut Session,
+    expand: bool,
+    target: CommandTarget,
+) -> Result<Vec<Effect>, CoreError> {
     let step = state.policy.resize_step;
     if !crate::model::resize_step_in_bounds(step) {
         return Err(CoreError::InvalidResizeStep);
     }
-    let mut effects = option_effects(state, None, |options| {
+    let mut effects = option_effects(state, target.output, |options| {
         options.main_pane_ratio = (options.main_pane_ratio + if expand { step } else { -step })
             .clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO);
         Ok(())
     })?;
     delegate_to_custom_layout(
         state,
+        target,
         &mut effects,
         if expand {
             MainPaneCommand::ExpandMain
@@ -156,7 +153,7 @@ pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effec
             MainPaneCommand::ShrinkMain
         }
         .into(),
-    )?;
+    );
     Ok(effects)
 }
 
@@ -169,8 +166,9 @@ pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effec
 pub(super) fn main_pane_count(
     state: &mut Session,
     increase: bool,
+    target: CommandTarget,
 ) -> Result<Vec<Effect>, CoreError> {
-    let mut effects = option_effects(state, None, |options| {
+    let mut effects = option_effects(state, target.output, |options| {
         if increase {
             options.main_pane_count = options.main_pane_count.saturating_add(1);
         } else {
@@ -183,6 +181,7 @@ pub(super) fn main_pane_count(
     })?;
     delegate_to_custom_layout(
         state,
+        target,
         &mut effects,
         if increase {
             MainPaneCommand::IncreaseMain
@@ -190,7 +189,7 @@ pub(super) fn main_pane_count(
             MainPaneCommand::DecreaseMain
         }
         .into(),
-    )?;
+    );
     Ok(effects)
 }
 
@@ -200,28 +199,19 @@ pub(super) fn main_pane_count(
 /// it has nothing to delegate either.
 fn delegate_to_custom_layout(
     state: &Session,
+    target: CommandTarget,
     effects: &mut Vec<Effect>,
     command: ForwardedCommand,
-) -> Result<(), CoreError> {
-    if effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
-    {
-        return Ok(());
+) {
+    if let Some(output) = target.output {
+        effects.push(Effect::ForwardToCustomLayout {
+            command,
+            output,
+            workspace: state.workspace,
+        });
     }
-    if let Some(effect) = custom_layout_forward(state, command)? {
-        effects.push(effect);
-    }
-    Ok(())
 }
 
-/// Applies `mutate` to the option set of every output the command affects.
-///
-/// In shared mode the single option set is mutated once and every in-scope
-/// output is retiled; in independent mode only the focused output's options
-/// change, acting on the focused screen. A focus parked on
-/// an output outside the scope writes nothing in either mode. A command that names its
-/// output acts on that one, wherever the focus is.
 pub(super) fn mutate_options<F>(
     state: &mut Session,
     on: Option<OutputId>,
@@ -230,12 +220,6 @@ pub(super) fn mutate_options<F>(
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
-    if on.is_none()
-        && let Some(output) = excluded_focus(state)?
-    {
-        return Ok(Target::OutOfScope(output));
-    }
-
     let scope = state.resolve_scope(on)?;
     let mut options = state.slot_mut(scope.slot.output).options;
     mutate(&mut options)?;
@@ -249,11 +233,9 @@ where
 pub(super) fn custom_layout_command(
     state: &mut Session,
     command: CustomCommand,
+    target: CommandTarget,
 ) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(vec![Effect::LeaveUntouched { output }]);
-    }
-    let output = state.focused_output().ok_or(CoreError::NoActiveWindow)?;
+    let output = target.output.ok_or(CoreError::NoActiveWindow)?;
     Ok(vec![Effect::ForwardToCustomLayout {
         command: command.into(),
         output,
@@ -274,35 +256,16 @@ pub(super) fn custom_layout_command(
 /// An out-of-scope focus or a state without any resolvable output returns
 /// `None`; the native command already produced its own effects and nothing is
 /// delegated.
-pub(super) fn custom_layout_forward(
-    state: &Session,
-    command: ForwardedCommand,
-) -> Result<Option<Effect>, CoreError> {
-    if excluded_focus(state)?.is_some() {
-        return Ok(None);
-    }
-    let Some(output) = state.focused_output() else {
-        return Ok(None);
-    };
-    Ok(Some(Effect::ForwardToCustomLayout {
-        command,
-        output,
-        workspace: state.workspace,
-    }))
-}
-
-/// Resets main pane ratio, weights, and BSP split ratios to equal defaults.
-pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(vec![Effect::LeaveUntouched { output }]);
-    }
+pub(super) fn equalize_splits(
+    state: &mut Session,
+    target: CommandTarget,
+) -> Result<Vec<Effect>, CoreError> {
     let default_ratio = LayoutOptions::default().main_pane_ratio;
-    let target = mutate_options(state, None, |options| {
+    let target = mutate_options(state, target.output, |options| {
         options.main_pane_ratio = default_ratio;
         Ok(())
     })?;
     let outputs = match &target {
-        Target::OutOfScope(output) => return Ok(vec![Effect::LeaveUntouched { output: *output }]),
         Target::Unchanged => Vec::new(),
         Target::InScope(outputs) => outputs.clone(),
     };
@@ -318,15 +281,18 @@ pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreEr
 }
 
 /// Flips the orientation of the BSP split above the focused window.
-pub(super) fn flip_bsp_split(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(vec![Effect::LeaveUntouched { output }]);
-    }
+pub(super) fn flip_bsp_split(
+    state: &mut Session,
+    target: CommandTarget,
+) -> Result<Vec<Effect>, CoreError> {
     let window = active_window(state)?;
     let output = state
         .window(window)
         .map(crate::observed::Window::output)
         .ok_or(CoreError::UnknownWindow(window))?;
+    if target.output != Some(output) {
+        return Err(CoreError::NoActiveWindow);
+    }
     let Some(tree) = state
         .areas
         .get_mut(&(state.workspace, output))

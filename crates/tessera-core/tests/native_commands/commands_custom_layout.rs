@@ -137,3 +137,78 @@ fn main_pane_commands_outside_the_scope_do_not_delegate() {
         );
     }
 }
+
+#[test]
+fn pointer_target_agrees_with_scope_slot_and_forwarding() {
+    use tessera_core::{
+        ArrangementMode,
+        layout::LayoutId,
+        observed::{Observed, ObservedChange},
+    };
+    for command in [
+        Command::ExpandMain,
+        Command::IncreaseMainPaneCount,
+        Command::EqualizeSplits,
+        Command::SelectLayout(LayoutId::Wide),
+    ] {
+        let mut session = state();
+        session.update_policy(|p| {
+            p.arrangement = ArrangementMode::IndependentPerOutput;
+            p.focus_follows_mouse = true;
+            p.scope = TilingScope::Output(B);
+        });
+        session.record_focus(Some(WindowId::new(1))).unwrap();
+        session.observe(ObservedChange::PointerOutput(Observed::Known(B)));
+        session.slot_mut(Some(B)).options.main_pane_ratio = 0.6;
+        let a = session.effective(Some(A));
+        let b = session.effective(Some(B));
+        let forwards = matches!(
+            command,
+            Command::ExpandMain | Command::IncreaseMainPaneCount
+        );
+        let effects = apply_command(&mut session, command).unwrap().effects;
+        assert_eq!(session.effective(Some(A)), a);
+        assert_ne!(session.effective(Some(B)), b);
+        let outputs: Vec<_> = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::ForwardToCustomLayout { output, .. } => Some(*output),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(outputs, if forwards { vec![B] } else { vec![] });
+    }
+}
+
+#[test]
+fn explicit_target_expands_only_b() {
+    let mut session = state();
+    session.update_policy(|p| p.arrangement = tessera_core::ArrangementMode::IndependentPerOutput);
+    let a = session.effective(Some(A));
+    let b = session.effective(Some(B));
+    apply_command(
+        &mut session,
+        Command::OnOutput {
+            output: B,
+            command: Box::new(Command::ExpandMain),
+        },
+    )
+    .unwrap();
+    assert_eq!(session.effective(Some(A)), a);
+    assert!(session.effective(Some(B)).options.main_pane_ratio > b.options.main_pane_ratio);
+}
+
+#[test]
+fn a_named_monitor_cannot_redirect_a_session_command() {
+    let mut session = state();
+    let before = session.clone();
+    let command = Command::OnOutput {
+        output: B,
+        command: Box::new(Command::ToggleTiling),
+    };
+    assert_eq!(
+        apply_command(&mut session, command),
+        Err(CoreError::Unhandled)
+    );
+    assert_eq!(session, before);
+}

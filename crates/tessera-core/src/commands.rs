@@ -152,10 +152,7 @@ pub enum Command {
     CycleLayout {
         forward: bool,
     },
-    /// Runs a layout command ([`Command::SelectLayout`],
-    /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) or a main pane
-    /// value ([`Command::SetMainPaneRatio`], [`Command::SetMainPaneCount`]) on
-    /// `output` instead of the focused output; any other command runs unchanged.
+    /// Directs a layout or pane command to a named output. Other commands are refused.
     OnOutput {
         output: OutputId,
         command: Box<Command>,
@@ -510,35 +507,72 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
+/// The physical monitor survives even when all monitors share one layout slot.
+#[derive(Clone, Copy)]
+struct CommandTarget {
+    output: Option<OutputId>,
+}
+
+impl CommandTarget {
+    fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
+        if let Some(output) = explicit
+            && state.output(output).is_none()
+        {
+            return Err(CoreError::UnknownOutput(output));
+        }
+        Ok(Self {
+            output: explicit.or_else(|| state.command_output()),
+        })
+    }
+
+    fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
+        self.output
+            .and_then(|output| leave_if_excluded(state, output))
+    }
+}
+
 fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
+    let (explicit, command) = match command {
+        Command::OnOutput { output, command } => (Some(output), *command),
+        other => (None, other),
+    };
+    let layout_command = matches!(
+        command,
+        Command::SelectLayout(_)
+            | Command::ToggleLayout(_)
+            | Command::CycleLayout { .. }
+            | Command::SetMainPaneRatio(_)
+            | Command::SetMainPaneCount(_)
+            | Command::ExpandMain
+            | Command::ShrinkMain
+            | Command::IncreaseMainPaneCount
+            | Command::DecreaseMainPaneCount
+            | Command::CustomLayoutCommand(_)
+            | Command::EqualizeSplits
+            | Command::FlipBspSplit
+    );
+    if explicit.is_some() && !layout_command {
+        return Err(CoreError::Unhandled);
+    }
+    let target = CommandTarget::resolve(state, explicit)?;
+    if layout_command && let Some(effects) = target.excluded(state) {
+        return Ok(effects);
+    }
     match command {
         Command::AddWindow(window) => add_window(state, *window),
         Command::RemoveWindow(window) => remove_window(state, window),
         Command::SetActiveWindow(window) => set_active_window(state, window),
         Command::SelectLayout(layout) => {
             // Setting a layout neither toggles back nor records a previous one.
-            let target = switch_layout(state, layout, None)?;
+            let target = switch_layout(state, layout, target.output)?;
             target_effects(state, target, true)
         }
         Command::ToggleLayout(layout) => {
-            let target = toggle_layout(state, layout, None)?;
+            let target = toggle_layout(state, layout, target.output)?;
             target_effects(state, target, true)
         }
-        Command::CycleLayout { forward } => cycle_layout(state, forward, None),
-        Command::OnOutput { output, command } => match *command {
-            Command::SelectLayout(layout) => {
-                let target = switch_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
-            }
-            Command::ToggleLayout(layout) => {
-                let target = toggle_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
-            }
-            Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
-            Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, Some(output)),
-            Command::SetMainPaneCount(count) => set_main_pane_count(state, count, Some(output)),
-            other => reduce(state, other),
-        },
+        Command::CycleLayout { forward } => cycle_layout(state, forward, target.output),
+        Command::OnOutput { .. } => Err(CoreError::Unhandled),
         Command::SwapFocused { direction } => swap_focused(state, direction),
         Command::Focus(direction) => focus_circular(state, direction),
         Command::Swap(direction) => swap_circular(state, direction),
@@ -555,13 +589,13 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             state.policy.layout_hud && !state.layout_hud_silenced(),
             Effect::ShowLayoutHud,
         )),
-        Command::CustomLayoutCommand(command) => custom_layout_command(state, command),
+        Command::CustomLayoutCommand(command) => custom_layout_command(state, command, target),
         Command::SwapWindows { left, right } => swap_windows(state, left, right),
-        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
-        Command::ShrinkMain => resize_main(state, false),
-        Command::ExpandMain => resize_main(state, true),
-        Command::IncreaseMainPaneCount => main_pane_count(state, true),
-        Command::DecreaseMainPaneCount => main_pane_count(state, false),
+        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, target.output),
+        Command::ShrinkMain => resize_main(state, false, target),
+        Command::ExpandMain => resize_main(state, true, target),
+        Command::IncreaseMainPaneCount => main_pane_count(state, true, target),
+        Command::DecreaseMainPaneCount => main_pane_count(state, false, target),
         Command::ToggleFloat => toggle_float(state),
         Command::ToggleSticky => toggle_sticky(state),
         Command::MoveWindowToOutput { window, output } => {
@@ -614,9 +648,9 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         // captures and applies one.
         Command::SavePreset(_) | Command::ApplyPreset(_) => Err(CoreError::Unhandled),
         Command::DeletePreset(name) => delete_preset(state, &name),
-        Command::EqualizeSplits => equalize_splits(state),
-        Command::FlipBspSplit => flip_bsp_split(state),
-        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, None),
+        Command::EqualizeSplits => equalize_splits(state, target),
+        Command::FlipBspSplit => flip_bsp_split(state, target),
+        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, target.output),
         Command::FocusMruBack => focus_mru_back(state),
         Command::FocusNextSameApp { forward } => focus_next_same_app(state, forward),
         Command::SaveFocusedWindowRule => save_focused_window_rule(state),
