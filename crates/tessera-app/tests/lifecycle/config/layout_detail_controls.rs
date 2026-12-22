@@ -444,3 +444,29 @@ fn the_controls_leave_the_other_monitor_alone() {
     window.act(&preset(67), Edit::Press);
     assert_eq!(other(&window), before);
 }
+
+/// The focus goes to another monitor while the page is open: the page is told to read the
+/// session again, and the card then shows the monitor the controls change.
+#[test]
+fn an_open_page_follows_the_focus_to_another_monitor() {
+    let window = Window::open(ArrangementChoice::IndependentPerOutput);
+    let mut fx = window.fx.borrow_mut();
+    fx.session.take_preferences_changes();
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .expect("an inventory")
+        .active_window = Some(tessera_backend::WindowId::new(9));
+    fx.handle(Input::Tick).expect("the focus is observed");
+
+    assert_eq!(
+        tessera_ui::preferences_refresh(fx.session.take_preferences_changes()),
+        tessera_ui::PreferencesRefresh::Reread
+    );
+    assert_eq!(
+        preferences_model(&fx.session).selected_layout,
+        LayoutId::Wide
+    );
+}
