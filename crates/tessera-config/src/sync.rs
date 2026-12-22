@@ -61,9 +61,14 @@ pub fn encode_shared(keys: &BTreeMap<String, RawValue>) -> Result<String, Config
     serde_saphyr::to_string(keys).map_err(crate::error::serialization_error)
 }
 
-/// Whether `name` is a Shared key this version knows.
+/// Whether this machine exports and imports `name`: a Shared key `config` does not pin.
 #[must_use]
-pub fn is_shared(name: &str) -> bool {
+pub fn is_synced_here(name: &str, config: &AppConfig) -> bool {
+    is_synced(sync_key(name), &pinned(config))
+}
+
+/// Whether `name` is a Shared key this version knows.
+fn is_shared(name: &str) -> bool {
     is_synced(sync_key(name), &[])
 }
 

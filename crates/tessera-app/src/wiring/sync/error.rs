@@ -33,6 +33,9 @@ pub enum SyncError {
         path: PathBuf,
         kind: std::io::ErrorKind,
     },
+    /// The session file `path` of `machine` does not read as a session.
+    #[error("error-sync-session-invalid: {}", file_name(machine, path))]
+    InvalidSession { machine: String, path: String },
     /// No conflict is recorded under that key.
     #[error("error-sync-conflict-not-found: {0}")]
     NoConflict(String),
@@ -42,9 +45,8 @@ impl SyncError {
     /// The file of the sync folder this failure refused, shown after its text.
     pub(super) fn refused_file(&self) -> Option<String> {
         match self {
-            Self::Folder(SyncFolderError::TooLarge { machine, path, .. }) => {
-                Some(file_name(machine, path))
-            }
+            Self::Folder(SyncFolderError::TooLarge { machine, path, .. })
+            | Self::InvalidSession { machine, path } => Some(file_name(machine, path)),
             _ => None,
         }
     }
@@ -65,6 +67,7 @@ impl SyncError {
                 | SyncFolderError::NotAbsolute(_)
                 | SyncFolderError::NotADirectory(_),
             ) => ids::ERROR_SYNC_FOLDER_INVALID,
+            Self::InvalidSession { .. } => ids::ERROR_SYNC_SESSION_INVALID,
             Self::NoConflict(_) => ids::ERROR_SYNC_CONFLICT_NOT_FOUND,
             Self::App(error) => error.message_id(),
             Self::State(_) | Self::Config(_) | Self::File { .. } => message_ids::COMMAND,

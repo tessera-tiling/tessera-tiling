@@ -1769,6 +1769,7 @@ error-sync-folder-inside-tessera = 同步文件夹不能位于 Tessera 自己的
 error-sync-folder-unwritable = 无法读取或写入同步文件夹
 error-sync-symlink = 同步文件夹中快照文件的位置是一个符号链接；Tessera 从不跟随它
 error-sync-file-too-large = 同步文件夹中的一个文件过大，无法读取，因此不会同步那台电脑
+error-sync-session-invalid = 同步文件夹中的一个会话文件不是有效的已保存会话，因此未采用
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…
@@ -1777,6 +1778,7 @@ ui-folder-chooser-failed = 无法选择同步文件夹。
 
 ui-window-sessions-save = 保存
 ui-window-sessions-restore = 恢复
+ui-window-sessions-launch-missing = 启动缺少的应用
 ui-window-sessions-rename = 重命名
 ui-window-sessions-delete = 删除
 ui-window-sessions-restored = 会话已恢复：{ $name }

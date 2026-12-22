@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::merge::Clock;
+use crate::saved_session::SessionName;
 
 /// The only manifest format this build reads.
 pub const FORMAT: u32 = 1;
@@ -158,12 +159,11 @@ pub fn cap_of(path: &str) -> Option<u64> {
     };
     let layout = path
         .strip_prefix("layouts/")
-        .and_then(|name| name.strip_suffix(".js"));
+        .and_then(|name| name.strip_suffix(".js"))
+        .filter(|stem| plain(stem));
     let session = path
         .strip_prefix("sessions/")
-        .and_then(|name| name.strip_suffix(".json"));
-    layout
-        .or(session)
-        .filter(|stem| plain(stem))
-        .map(|_| FILE_CAP)
+        .and_then(|name| name.strip_suffix(".json"))
+        .filter(|stem| SessionName::new(*stem).is_ok());
+    layout.or(session).map(|_| FILE_CAP)
 }

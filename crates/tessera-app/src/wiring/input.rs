@@ -292,9 +292,9 @@ impl App {
             TrayAction::UseProfile(name) => self
                 .choose_profile(name.as_deref())
                 .map(|()| Reply::Applied),
-            TrayAction::RestoreSession(name) => self
-                .restore_session_named(&name, true)
-                .map(|()| Reply::Applied),
+            TrayAction::RestoreSession(name) => {
+                self.restore_session_named(&name).map(|()| Reply::Applied)
+            }
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
             TrayAction::Quit => Ok(Reply::Quit),
         }

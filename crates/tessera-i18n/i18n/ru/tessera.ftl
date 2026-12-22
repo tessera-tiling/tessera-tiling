@@ -1879,6 +1879,7 @@ error-sync-folder-inside-tessera = папка синхронизации не м
 error-sync-folder-unwritable = папку синхронизации невозможно прочитать или записать
 error-sync-symlink = в папке синхронизации вместо файла снимка находится символическая ссылка; по ней никогда не переходят
 error-sync-file-too-large = файл в папке синхронизации слишком велик для чтения, поэтому тот компьютер не синхронизируется
+error-sync-session-invalid = файл сеанса в папке синхронизации не является сохранённым сеансом, поэтому он не использован
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…
@@ -1887,6 +1888,7 @@ ui-folder-chooser-failed = Не удалось выбрать папку син�
 
 ui-window-sessions-save = Сохранить
 ui-window-sessions-restore = Восстановить
+ui-window-sessions-launch-missing = Запускать недостающие приложения
 ui-window-sessions-rename = Переименовать
 ui-window-sessions-delete = Удалить
 ui-window-sessions-restored = Сеанс восстановлен: { $name }

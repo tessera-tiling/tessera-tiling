@@ -168,6 +168,12 @@ pub(super) fn apply(
                 .update_prefs(|p| p.overflow_hud_warning = enabled)?;
             Ok(None)
         }
+        PreferencesChange::SetWindowSessionsLaunch(enabled) => {
+            session
+                .store
+                .update_prefs(|p| p.window_sessions_launch = enabled)?;
+            Ok(None)
+        }
         PreferencesChange::SetMcpEnabled(val) => {
             session.store.update_prefs(|p| p.mcp_enabled = val)?;
             Ok(None)

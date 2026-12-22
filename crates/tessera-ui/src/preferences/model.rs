@@ -466,6 +466,7 @@ impl PreferencesModel {
             accent_color: prefs.accent_color.clone(),
             overflow_policy: prefs.overflow_policy,
             overflow_hud_warning: prefs.overflow_hud_warning,
+            window_sessions_launch: prefs.window_sessions_launch,
             language: LanguagePreference::from_value(&prefs.language).locale(),
             window_decorations: prefs.window_decorations,
             smart_gaps: prefs.smart_gaps,

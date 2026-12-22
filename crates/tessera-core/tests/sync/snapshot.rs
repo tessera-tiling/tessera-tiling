@@ -109,6 +109,8 @@ fn only_snapshot_paths_are_accepted() {
         "layouts/.js",
         "layouts/sub/a.js",
         "sessions/a.js",
+        "sessions/../x.json",
+        "sessions/My Work.json",
         "/etc/passwd",
         "manifest.json",
     ] {

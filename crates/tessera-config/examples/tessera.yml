@@ -207,6 +207,9 @@ centered-max-width-percent: 60
 # 150..=800; an out-of-range value is reported and read as 300.
 adaptive-column-min-width-mm: 300
 
+# Whether restoring a window session starts the installed applications that are not running.
+window-sessions-launch: true
+
 # Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.
 mcp-enabled: false
 

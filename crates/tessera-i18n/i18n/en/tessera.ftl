@@ -1820,6 +1820,7 @@ error-sync-folder-inside-tessera = the sync folder cannot be inside Tessera's ow
 error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
 error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
+error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…
@@ -1828,6 +1829,7 @@ ui-folder-chooser-failed = Could not choose a sync folder.
 
 ui-window-sessions-save = Save
 ui-window-sessions-restore = Restore
+ui-window-sessions-launch-missing = Launch missing applications
 ui-window-sessions-rename = Rename
 ui-window-sessions-delete = Delete
 ui-window-sessions-restored = Session restored: { $name }

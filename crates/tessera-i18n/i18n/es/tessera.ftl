@@ -1810,6 +1810,7 @@ error-sync-folder-inside-tessera = la carpeta de sincronización no puede estar 
 error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sincronización
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
 error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
+error-sync-session-invalid = un archivo de sesión de la carpeta de sincronización no es una sesión guardada válida, así que no se usó
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…
@@ -1818,6 +1819,7 @@ ui-folder-chooser-failed = No se pudo elegir una carpeta de sincronización.
 
 ui-window-sessions-save = Guardar
 ui-window-sessions-restore = Restaurar
+ui-window-sessions-launch-missing = Abrir las aplicaciones que falten
 ui-window-sessions-rename = Cambiar nombre
 ui-window-sessions-delete = Eliminar
 ui-window-sessions-restored = Sesión restaurada: { $name }
