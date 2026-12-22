@@ -129,7 +129,10 @@ impl HudNotice {
             detail: None,
             layout: message.layout(),
             actions: None,
-            avoid_prompt: matches!(message, HudMessage::FirstArrangement { .. }),
+            avoid_prompt: matches!(
+                message,
+                HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
+            ),
             refs: NoticeRefs {
                 summary,
                 title: None,

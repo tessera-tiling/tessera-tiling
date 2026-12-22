@@ -29,6 +29,7 @@ pub(super) fn apply(
             if arrange && !welcome.can_arrange {
                 return Ok(None);
             }
+            let before = session.feedback.len();
             if press != WelcomePress::Closed {
                 session.accept_login_choice();
             }
@@ -41,6 +42,13 @@ pub(super) fn apply(
                     Command::DisableTiling
                 },
             )?;
+            if !arrange {
+                let mut notice = session.welcome_notice(false);
+                for failure in session.feedback.drain(before..) {
+                    notice = notice.with_line(&failure.text);
+                }
+                session.push_feedback(notice);
+            }
             Ok(None)
         }
         PreferencesChange::SetAutostart(val) => {

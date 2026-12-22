@@ -107,3 +107,15 @@ fn welcome_press_external_enable_only_accepts_a_visible_box() {
         assert_eq!(on.load(Ordering::SeqCst), shown);
     }
 }
+
+#[test]
+fn welcome_press_tiling_left_off_always_names_a_way_back() {
+    let (mut fx, _) = setup();
+    let answer = fx
+        .session
+        .handle(Input::Preferences(PreferencesChange::PressWelcome(
+            tessera_ui::preferences::WelcomePress::Closed,
+        )));
+    assert!(answer.feedback.iter().any(|n| n.text.contains("tiling off")
+        && (n.actions.is_some() || n.text.contains("Arrange windows"))));
+}
