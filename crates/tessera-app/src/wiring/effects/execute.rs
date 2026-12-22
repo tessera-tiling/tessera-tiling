@@ -190,34 +190,12 @@ impl App {
             // the shortcut also persists it, as the Mouse page does, so a restart and the
             // page read the same value. A failed write keeps the toggle and is reported.
             Effect::SetFocusFollowsMouse { enabled } => {
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.focus_follows_mouse = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
                 self.push_feedback(HudNotice::new(
                     HudMessage::FocusFollowsMouseChanged(enabled),
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { enabled } => {
-                self.store.config.tiling_enabled = enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
-            Effect::SetNewWindowsToMain { enabled } => {
-                // The toggle already applies, so a failed write keeps it in
-                // the configuration in effect and is only reported.
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.new_windows_to_main = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
-            }
+            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {

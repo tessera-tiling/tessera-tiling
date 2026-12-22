@@ -14,7 +14,10 @@ use tessera_core::commands::runs_in_extension;
 use tessera_core::gate::{AllowAll, CommandGate, GateDecision};
 use tessera_core::saved_session::{Launcher, UnsupportedLauncher};
 use tessera_core::sync::folder::SyncFolder;
-use tessera_core::{Command, CoreError, Effect, Session, apply_command};
+use tessera_core::{
+    Command, CoreError, Effect, Session,
+    commands::{Applied, apply_with_changes as apply_command},
+};
 use tessera_ui::Platform;
 use tessera_ui::extension::{
     FeatureGate, IconBundle, SectionContribution, TrayContribution, register_icons,
@@ -485,9 +488,13 @@ impl Extensions {
         &self,
         state: &mut Session,
         command: Command,
-    ) -> Result<Vec<Effect>, CoreError> {
+    ) -> Result<Applied, CoreError> {
         match self.handler(&command) {
-            Some(handler) => handler.run(state, command),
+            Some(handler) => {
+                let before = state.clone();
+                let effects = handler.run(state, command)?;
+                Ok(Applied::between(&before, state, effects))
+            }
             None => apply_command(state, command),
         }
     }
