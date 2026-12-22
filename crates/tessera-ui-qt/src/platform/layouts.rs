@@ -55,6 +55,9 @@ mod qobject {
         /// A number field of the page changed.
         #[qinvokable]
         fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
+        /// The reader typed `text` in a field of the page.
+        #[qinvokable]
+        fn edit(self: Pin<&mut LayoutsController>, id: &QString, text: &QString);
         /// A search answer names `anchor`: the controller shows it.
         #[qinvokable]
         fn reveal(self: Pin<&mut LayoutsController>, anchor: &QString);
@@ -147,6 +150,10 @@ impl qobject::LayoutsController {
         if let Ok(value) = u32::try_from(value) {
             self.act(id, Edit::Number(value));
         }
+    }
+
+    fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
+        self.act(id, Edit::Text(text.to_string()));
     }
 
     fn reveal(self: Pin<&mut Self>, anchor: &QString) {

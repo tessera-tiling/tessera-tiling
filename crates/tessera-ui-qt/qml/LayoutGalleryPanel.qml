@@ -1190,6 +1190,55 @@ QQC2.ScrollView {
                                     }
                                 }
                             }
+
+                            // The settings of the main pane that are not of the layout shown (the
+                            // resize step), as the core puts them at the end of the controls.
+                            Repeater {
+                                model: Ui.parts(Ui.part(detail.knobs, "step"), "row")
+
+                                NumberRow {
+                                    id: stepRow
+
+                                    required property var modelData
+                                    readonly property var control: Ui.part(modelData, "control")
+                                    readonly property var number: control ? control.number : null
+                                    readonly property var refusal: Ui.part(modelData, "error")
+                                    // The key a search answer names the row by.
+                                    readonly property string anchorKey: modelData.key
+
+                                    objectName: "layout-knob-" + modelData.key
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    card: true
+                                    plain: true
+                                    enabled: control !== null && control.enabled
+                                    label: Ui.text(modelData)
+                                    description: Ui.text(Ui.part(modelData, "description"))
+                                    unit: Ui.text(Ui.part(modelData, "unit"))
+                                    unitObjectName: objectName + "-unit"
+                                    from: number ? number.low : 0
+                                    to: number ? number.high : 0
+                                    typed: number ? (number.draft ?? String(number.value)) : ""
+                                    status: refusal ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                                    statusMessage: Ui.text(refusal)
+                                    Accessible.name: label
+                                    Accessible.description: refusal ? statusMessage : description
+                                    onValueModified: root.number(control.id, value)
+                                    onTextEdited: text => layouts.edit(control.id, text)
+                                    onEscaped: {
+                                        if (!root.rowsModel.escape())
+                                            Window.window.close();
+                                    }
+
+                                    Binding on value {
+                                        value: stepRow.number ? stepRow.number.value : 0
+                                        when: stepRow.number !== null
+                                        restoreMode: Binding.RestoreNone
+                                    }
+                                }
+                            }
                         }
 
                         Kirigami.Separator {
