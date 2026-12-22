@@ -399,9 +399,9 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
 /// QML readers, so only a valid custom-script status draws a pill; an error status keeps the
 /// muted label the row already draws.
 pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
-    if !matches!(look, Look::Tag(TagTone::Brand)) {
+    let Look::Tag(tone) = look else {
         return serde_json::Value::Null;
-    }
+    };
     let tag = drawn.areas.tag;
     serde_json::json!({
         "radius": tag.radius,
@@ -410,6 +410,7 @@ pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
         "borderWidth": tag.border_width,
         "textPercent": tag.text_percent,
         "weight": tag.text_weight.css(),
+        "muted": tone == TagTone::Muted,
     })
 }
 

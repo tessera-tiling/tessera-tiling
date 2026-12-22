@@ -69,18 +69,23 @@ fn catalog(window: &OpenWindow) -> Vec<tessera_core::layout::LayoutId> {
         .collect()
 }
 
+/// The monitor DP-2, higher than wide, with a layout suggested for it.
+fn portrait_monitor() -> LayoutSuggestionRow {
+    LayoutSuggestionRow {
+        output: "DP-2".to_owned(),
+        name: "DP-2".to_owned(),
+        class: OutputClass::Portrait,
+        width_mm: 340,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }
+}
+
 /// The Preferences window on the Layouts page, with a layout suggested for the monitor DP-2.
 fn open_with_a_suggestion() -> OpenWindow {
     let window = OpenWindow::builder()
         .edit(|model| {
-            model.layout_suggestions = vec![LayoutSuggestionRow {
-                output: "DP-2".to_owned(),
-                name: "DP-2".to_owned(),
-                class: OutputClass::Portrait,
-                width_mm: 340,
-                measured: true,
-                layout: Some(LayoutId::Row),
-            }];
+            model.layout_suggestions = vec![portrait_monitor()];
         })
         .open();
     window.show(SectionId::Layouts);
@@ -121,7 +126,9 @@ crate::support::qt_tests! {
     /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
     /// keeps the width beside it.
     fn a_monitor_row_ends_with_the_tag_of_its_shape() {
-        let window = open_with_a_suggestion();
+        let mut model = gallery_model();
+        model.layout_suggestions = vec![portrait_monitor()];
+        let window = open_gallery(model, 760, 1800, false);
         let page = window.state.pages().iter().position(|shown| shown.section == SectionId::Layouts).expect("the page is open");
         let rows = window.state.rows_of(page);
         let row = rows.iter().find(|row| row.node.key("output") == Some("DP-2"));
@@ -138,6 +145,7 @@ crate::support::qt_tests! {
         let (width, tag) = (rect("text"), rect("tag"));
         assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
         assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+        keep_both_schemes(window.root, "layouts-monitors");
     }
 
     /// The resize step stands in the card of the layout shown, under the sizes of the main pane,

@@ -459,13 +459,16 @@ DelegateChooser {
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowTag
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
             text: rowTitle
+            tagPill: rowTag !== "" ? JSON.parse(rowTag) : null
+            tagText: tagPill ? tagPill.text : ""
             body: rowValue !== "" ? rowValue : rowDescription
             Accessible.name: rowTitle
-            Accessible.description: body
+            Accessible.description: tagPill ? body + ", " + tagText : body
         }
     }
 

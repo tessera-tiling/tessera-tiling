@@ -7,11 +7,12 @@
 //! the tree names.
 
 use super::*;
+use crate::peers::json::tag_json;
 use crate::preferences::widgets::PageRow;
 use crate::preferences::widgets::*;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::toolkit::component::{CardPosition, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{CardPosition, Look, NodeKind, NodeState};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::profile::Profile;
 
@@ -126,6 +127,20 @@ impl qobject::RowsModel {
                     .collect();
                 QVariant::from(&help)
             }
+            RowRole::Tag => variant(
+                &node
+                    .and_then(|node| {
+                        node.children
+                            .iter()
+                            .find(|child| matches!(child.look, Look::Tag(_)))
+                    })
+                    .map(|tag| {
+                        let mut pill = tag_json(&drawn, tag.look);
+                        pill["text"] = text_of(Some(tag), &localizer).into();
+                        pill.to_string()
+                    })
+                    .unwrap_or_default(),
+            ),
             // The note under the pop-up exists only while the option it shows has help.
             RowRole::PopupHelp => variant(&text_of(
                 control.and_then(|control| {
