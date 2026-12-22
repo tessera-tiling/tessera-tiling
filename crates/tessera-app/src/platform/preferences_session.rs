@@ -141,7 +141,8 @@ impl PreferencesHub {
     /// change was among them, so the loop pushes the new model to the other subscribers.
     pub(crate) fn run(&self, service: &PreferencesService) -> bool {
         let mut answered = false;
-        for job in self.jobs.try_iter() {
+        // Jobs that arrive meanwhile wake the loop again: it has its other work between them.
+        for job in self.jobs.try_iter().take(QUEUE_CAPACITY) {
             match job.ask {
                 Ask::Line(line, connection) => {
                     let reply = service.handle(&line);
@@ -248,7 +249,7 @@ pub(crate) fn serve_session(
     }
     let (out, lines) = sync_channel::<String>(UNREAD_LINES);
     let closers = Arc::clone(&feed.closers);
-    let writing = std::thread::spawn(move || {
+    let writing = std::thread::Builder::new().spawn(move || {
         let mut writer = writer;
         for line in lines {
             if writeln!(writer, "{line}")
@@ -261,6 +262,11 @@ pub(crate) fn serve_session(
             }
         }
     });
+    let Ok(writing) = writing else {
+        end(&feed.closers, id);
+        forget(&feed.closers, id);
+        return;
+    };
     let connection: Connection = (id, out);
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
@@ -716,6 +722,37 @@ mod tests {
         }
 
         assert_eq!(pushed, vec![PreferencesService::activate_line(None)]);
+    }
+
+    /// Requests that keep coming while others are answered wait for the next turn of the main
+    /// loop, which has the windows of the user to look after.
+    #[test]
+    fn requests_that_keep_coming_leave_the_main_loop_its_turn() {
+        let mut controller = controller();
+        let answered = Rc::new(std::cell::Cell::new(0));
+        let (feed, count) = (controller.feed.clone(), Rc::clone(&answered));
+        let ask = move || {
+            let line = encode_client(&ClientMessage::Apply(PreferencesChange::Quit));
+            let (ask, reply) = (Ask::Line(line, (1, sync_channel(1).0)), channel().0);
+            let _ = feed.jobs.try_send(Job { ask, reply });
+        };
+        ask();
+        let model = Rc::clone(&controller.model);
+        controller.service = PreferencesService::new(
+            Rc::new(move || model.borrow().clone()),
+            Rc::new(move |_| {
+                count.set(count.get() + 1);
+                // Another client asks again before this answer is out.
+                if count.get() < 10 * QUEUE_CAPACITY {
+                    ask();
+                }
+                Ok(())
+            }),
+        );
+
+        controller.hub.run(&controller.service);
+
+        assert!(answered.get() <= QUEUE_CAPACITY, "{}", answered.get());
     }
 
     /// A window that hangs costs a bounded number of lines, and then it is no window.

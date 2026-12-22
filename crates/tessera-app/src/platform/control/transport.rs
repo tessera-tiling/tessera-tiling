@@ -25,7 +25,7 @@ const CONTROL_SOCKET_NAME: &str = "tessera-control.sock";
 const CONTROL_TCP_FILE: &str = "tessera-control.port";
 
 /// The connections that may wait at once without having said what they want.
-const WAITING: usize = 8;
+pub(super) const WAITING: usize = 64;
 /// The commands the port answers at once, and the preferences sessions it serves at once.
 pub(super) const COMMANDS: usize = 32;
 const SESSIONS: usize = 16;

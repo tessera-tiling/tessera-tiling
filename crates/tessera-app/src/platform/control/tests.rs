@@ -62,6 +62,21 @@ fn only_the_secret_opens_the_port(#[case] token: Option<&str>, #[case] admitted:
     assert_eq!(super::opens_session(&session, Some("0a1b")), admitted);
 }
 
+/// Nothing of a request is read before its secret is right: reading a large one costs memory.
+#[rstest::rstest]
+#[case::another_shape(r#"[{"":0},{"":0}]"#)]
+#[case::an_unknown_command(r#"{"op":"nothing","token":"0a1c"}"#)]
+#[case::no_json("nope")]
+fn a_request_without_the_secret_is_refused_unread(#[case] line: &str) {
+    let (sender, _jobs) = std::sync::mpsc::sync_channel(1);
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let asked = std::sync::atomic::AtomicBool::new(false);
+
+    let reply = super::handle_client_line(line, Some("0a1b"), &sender, &waker, &asked);
+
+    assert_eq!(reply.error.as_deref(), Some("unauthorized control request"));
+}
+
 /// The folder and the socket are closed to other users, also when the folder was open.
 #[cfg(unix)]
 #[test]
@@ -95,7 +110,7 @@ fn client(dir: &std::path::Path, line: &str) -> super::transport::ControlStream 
 #[rstest::rstest]
 #[case::one_that_says_nothing(1, "")]
 #[case::one_that_sends_half_a_request(1, "{\"op\":\"open_pre")]
-#[case::more_than_the_port_lets_wait(40, "{")]
+#[case::more_than_the_port_lets_wait(crate::platform::control::transport::WAITING + 1, "{")]
 fn a_client_that_never_finishes_its_request_blocks_nobody(
     #[case] clients: usize,
     #[case] sent: &str,
@@ -127,7 +142,9 @@ fn the_oldest_silent_client_makes_room_for_a_new_one() {
     let _port = ControlPort::start_in(dir.path(), waker);
     let mut oldest = client(dir.path(), "");
     let asked = std::time::Instant::now();
-    let _held: Vec<_> = (0..40).map(|_| client(dir.path(), "")).collect();
+    let _held: Vec<_> = (0..super::transport::WAITING)
+        .map(|_| client(dir.path(), ""))
+        .collect();
 
     let _ = oldest.read(&mut [0]);
 

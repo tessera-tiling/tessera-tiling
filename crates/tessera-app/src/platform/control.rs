@@ -276,7 +276,8 @@ impl ControlPort {
         let mut session = session.borrow_mut();
         // The local socket sends no grant, so nothing here is ever admitted
         // by one.
-        for job in receiver.try_iter() {
+        // Jobs that arrive meanwhile wake the loop again: it has its other work between them.
+        for job in receiver.try_iter().take(QUEUE_CAPACITY) {
             pending.submit(&mut session, &|_| false, job, Instant::now());
         }
     }
@@ -304,27 +305,32 @@ impl Drop for ControlPort {
     }
 }
 
-/// Whether the `token` of a request is the port's secret; a port without one checked the peer
-/// itself. The time it takes tells nothing about how much of the secret was right.
-fn admitted(token: Option<&str>, expected: Option<&str>) -> bool {
+/// Whether the request `line` carries the port's secret; a port without one checked the peer
+/// itself. Only the secret is read here: the whole of a large line costs memory, and who sent it
+/// is not known yet. The time it takes tells nothing about how much of the secret was right.
+fn admitted(line: &str, expected: Option<&str>) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Presented {
+        token: String,
+    }
     let Some(expected) = expected else {
         return true;
     };
-    let token = token.unwrap_or_default();
-    token.len() == expected.len()
-        && token
-            .bytes()
-            .zip(expected.bytes())
-            .fold(0, |differences, (a, b)| differences | (a ^ b))
-            == 0
+    serde_json::from_str(line.trim()).is_ok_and(|Presented { token }| {
+        token.len() == expected.len()
+            && token
+                .bytes()
+                .zip(expected.bytes())
+                .fold(0, |differences, (a, b)| differences | (a ^ b))
+                == 0
+    })
 }
 
 /// Whether `line` opens a preferences session the caller is allowed to open.
 fn opens_session(line: &str, expected_token: Option<&str>) -> bool {
-    WireCommand::parse_line(line).is_some_and(|(token, command)| {
-        matches!(command, WireCommand::PreferencesSession)
-            && admitted(token.as_deref(), expected_token)
-    })
+    admitted(line, expected_token)
+        && WireCommand::parse_line(line)
+            .is_some_and(|(_, command)| matches!(command, WireCommand::PreferencesSession))
 }
 
 fn handle_client_line(
@@ -334,20 +340,20 @@ fn handle_client_line(
     waker: &LoopWaker,
     preferences: &AtomicBool,
 ) -> ControlReply {
-    let Some((token, command)) = WireCommand::parse_line(line) else {
-        return ControlReply {
-            ok: false,
-            error: Some("invalid control request".to_owned()),
-            ..ControlReply::default()
-        };
-    };
-    if !admitted(token.as_deref(), expected_token) {
+    if !admitted(line, expected_token) {
         return ControlReply {
             ok: false,
             error: Some("unauthorized control request".to_owned()),
             ..ControlReply::default()
         };
     }
+    let Some((_, command)) = WireCommand::parse_line(line) else {
+        return ControlReply {
+            ok: false,
+            error: Some("invalid control request".to_owned()),
+            ..ControlReply::default()
+        };
+    };
     let request = match command {
         WireCommand::OpenPreferences => {
             preferences.store(true, Ordering::Relaxed);
