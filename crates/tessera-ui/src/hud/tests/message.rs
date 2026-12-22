@@ -135,6 +135,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::PresentationModeChanged(false),
         HudMessage::RuleSaved { app: "Editor" },
         HudMessage::RuleNotSaved,
+        HudMessage::MonitorOutsideScope,
+        HudMessage::ScratchpadEmpty,
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
         HudMessage::LayoutSuggestion {
@@ -169,6 +171,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::PresentationModeChanged(_)
             | HudMessage::RuleSaved { .. }
             | HudMessage::RuleNotSaved
+            | HudMessage::MonitorOutsideScope
+            | HudMessage::ScratchpadEmpty
             | HudMessage::ZoomToggled(_)
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}

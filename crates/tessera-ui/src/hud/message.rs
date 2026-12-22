@@ -69,6 +69,10 @@ pub enum HudMessage<'a> {
     RuleSaved { app: &'a str },
     /// The focused window publishes no application name, so no rule can match it.
     RuleNotSaved,
+    /// The shortcut changed nothing: its monitor is outside the tiling scope.
+    MonitorOutsideScope,
+    /// The shortcut toggled the scratchpad and no window is assigned to it.
+    ScratchpadEmpty,
     /// The shortcut toggled temporary focus zoom; `true` when zoomed.
     ZoomToggled(bool),
     /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
@@ -111,6 +115,8 @@ impl HudMessage<'_> {
             Self::PresentationModeChanged(false) => tessera_i18n::ids::HUD_PRESENTATION_MODE_OFF,
             Self::RuleSaved { .. } => tessera_i18n::ids::HUD_RULE_SAVED,
             Self::RuleNotSaved => tessera_i18n::ids::HUD_RULE_NOT_SAVED,
+            Self::MonitorOutsideScope => tessera_i18n::ids::HUD_MONITOR_OUTSIDE_SCOPE,
+            Self::ScratchpadEmpty => tessera_i18n::ids::HUD_SCRATCHPAD_EMPTY,
             Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
             Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
@@ -146,6 +152,8 @@ impl HudMessage<'_> {
             | Self::PresentationModeChanged(_)
             | Self::RuleSaved { .. }
             | Self::RuleNotSaved
+            | Self::MonitorOutsideScope
+            | Self::ScratchpadEmpty
             | Self::ZoomToggled(_)
             | Self::ProfileSwitched(_) => None,
         }

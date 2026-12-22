@@ -390,6 +390,8 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         | HudMessage::NewWindowsToMainChanged(_)
         | HudMessage::PresentationModeChanged(_)
         | HudMessage::RuleNotSaved
+        | HudMessage::MonitorOutsideScope
+        | HudMessage::ScratchpadEmpty
         | HudMessage::ZoomToggled(_) => text,
     }
 }

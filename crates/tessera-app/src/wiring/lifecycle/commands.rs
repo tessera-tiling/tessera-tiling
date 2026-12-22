@@ -178,7 +178,27 @@ impl App {
     ) -> Result<(), EffectFailure> {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
         let switched = command.clone();
-        self.apply_classified(command)?;
+        let queued = self.effects.len();
+        if let Err(error) = self.apply_classified(command) {
+            if let EffectFailure::Transient(reason) = &error
+                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+            {
+                // The core has one answer for "no focus" and "no window in the scratchpad".
+                let notice = if switched == Command::ToggleScratchpad {
+                    HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                } else {
+                    reason.render(&self.localizer).into()
+                };
+                self.push_feedback(notice);
+            }
+            return Err(error);
+        }
+        if only_left_alone(&self.effects[queued..]) {
+            self.push_feedback(HudNotice::new(
+                HudMessage::MonitorOutsideScope,
+                &self.localizer,
+            ));
+        }
         let flushed = self.flush_effects_classified();
         if let Some(message) = shortcut_card(&switched, &self.state) {
             let notice = HudNotice::new(message, &self.localizer);
@@ -507,6 +527,16 @@ impl App {
         self.apply(Command::RestoreSlot { slot, entry })?;
         self.flush_effects()
     }
+}
+
+/// Whether a command changed nothing because its monitor is outside the tiling scope.
+fn only_left_alone(effects: &[Effect]) -> bool {
+    effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
+        && effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
 }
 
 /// The new state of what `command` switches, for the card of its shortcut. The tray and the

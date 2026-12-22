@@ -63,6 +63,8 @@ pub const HUD_IDS: &[&str] = &[
     "hud-presentation-mode-off",
     "hud-rule-saved",
     "hud-rule-not-saved",
+    "hud-monitor-outside-scope",
+    "hud-scratchpad-empty",
     "hud-zoom-on",
     "hud-zoom-off",
     "hud-layout-suggestion",
