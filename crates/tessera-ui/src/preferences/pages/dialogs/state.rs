@@ -12,14 +12,15 @@
 //! keeps whether one runs.
 
 use super::{
-    add_to_cycle, consent, default_button, reset_layouts, shortcuts_cheat_sheet, window_id,
+    add_to_cycle, button, confirm_button_id, consent, default_button, reset_layouts, sheet,
+    sheet_id, shortcuts_cheat_sheet, window_id,
 };
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::{PreferencesChange, ResetLayoutsConfirmation};
-use crate::toolkit::component::Tree;
+use crate::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
@@ -138,7 +139,7 @@ impl DialogsState {
             return Err(DialogRefusal::Busy);
         }
         let node = match &request {
-            DialogRequest::FileWarnings(lines) => super::file_warnings(&self.window, lines),
+            DialogRequest::FileWarnings(lines) => file_warnings(&self.window, lines),
             DialogRequest::ResetLayouts => {
                 self.reset.request();
                 reset_layouts(&self.window)
@@ -275,6 +276,23 @@ impl DialogsState {
         self.reset.cancel();
         self.integration.cancel();
     }
+}
+
+/// The settings of the file that were ignored: their names and a safe reason, never the value a
+/// line of the file holds.
+pub fn file_warnings(window: &NodeId, lines: &[String]) -> TreeNode {
+    use crate::preferences::problems::label;
+    let id = sheet_id(window, "file-warnings");
+    let entries = lines.iter().enumerate().map(|(index, line)| {
+        TreeNode::new(id.keyed("entry", index.to_string()), NodeKind::Note)
+            .with_text(TextRef::verbatim(line.clone()))
+    });
+    sheet(
+        window,
+        "file-warnings",
+        label("ui-problem-file"),
+        entries.chain([button(confirm_button_id(&id), label("ui-problem-reread"))]),
+    )
 }
 
 #[cfg(test)]

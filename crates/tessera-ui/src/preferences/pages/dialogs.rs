@@ -27,12 +27,11 @@
 //! resizable, what Escape sends and what its height rule is. A library realizes the answer
 //! and decides none of it.
 
-mod file_warnings;
-pub use file_warnings::file_warnings;
 mod state;
 
 pub use state::{
     CheatSheetEntry, DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState,
+    file_warnings,
 };
 
 use tessera_core::layout::LayoutId;

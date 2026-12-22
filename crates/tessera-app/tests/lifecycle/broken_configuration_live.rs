@@ -8,10 +8,7 @@ use tessera_app::wiring::{App, Input};
 #[ignore = "private desktop with two test windows, Smoke identity on macOS"]
 fn broken_configuration_live() {
     assert_eq!(std::env::var("TESSERA_PRIVATE_DESKTOP").as_deref(), Ok("1"));
-    #[cfg(target_os = "linux")]
-    if tessera_backend_gnome::doubles::gnome_live::shell_answers() {
-        tessera_backend_gnome::doubles::gnome_live::admit_once();
-    }
+    tessera_app_test_support::test_env::admit_live_peer();
     let registry = tessera_app::platform::backend_registry().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");

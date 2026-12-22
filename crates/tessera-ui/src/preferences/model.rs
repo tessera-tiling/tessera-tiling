@@ -15,6 +15,11 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::{LanguagePreference, Settings, UndecodableSection};
 
+mod fault;
+mod rows;
+pub use fault::ConfigurationFault;
+pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+
 /// How long a toast without an action stays on the window.
 pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -183,60 +188,7 @@ pub struct PreferencesModel {
     pub drawn: DrawnValues,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceLayoutRow {
-    pub workspace: u32,
-    pub name: String,
-    pub layout: LayoutId,
-}
-
-/// An output as the layout suggestions see it.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LayoutSuggestionRow {
-    /// The output's storage key: what Apply and Dismiss act on.
-    pub output: String,
-    /// The output's display name: what the user reads.
-    pub name: String,
-    pub class: tessera_core::layout::OutputClass,
-    /// The width in millimetres: reported by the output when `measured`, else estimated.
-    pub width_mm: u32,
-    pub measured: bool,
-    /// The layout waiting for the user's answer; `None` when nothing is pending.
-    pub layout: Option<LayoutId>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceAssignmentRow {
-    pub id: String,
-    pub window_titles: Vec<String>,
-    pub workspace: u32,
-    /// Whether the assignment applies to new windows (absent in the file means enabled).
-    pub enabled: bool,
-}
-
 impl PreferencesModel {
-    /// Status to display in place of the ordinary header text.
-    pub fn organization_warning(&self) -> Option<tessera_i18n::Message> {
-        if self.stopped {
-            Some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
-        } else {
-            self.configuration_fault
-                .as_ref()
-                .map(|_| tessera_i18n::ids::UI_CONFIG_PAUSED)
-        }
-    }
-
-    /// Why the organization switch cannot be used right now.
-    pub fn pause_reason(&self) -> Option<tessera_i18n::Message> {
-        if self.stopped {
-            Some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
-        } else {
-            self.configuration_fault
-                .as_ref()
-                .map(|_| tessera_i18n::ids::ERROR_CONFIG_PAUSED)
-        }
-    }
-
     /// A localizer for the language this model was built in.
     ///
     /// The model carries the locale tag, not the localizer, so a snapshot stays plain data;
@@ -622,12 +574,4 @@ impl PreferencesModel {
 /// The design values a decoded model starts from; the window sets its own.
 fn wire_drawn() -> DrawnValues {
     DrawnValues::DEFAULT
-}
-
-/// Localized configuration problem. Only Preferences receives the source excerpt.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ConfigurationFault {
-    pub title: String,
-    pub code: Option<String>,
-    pub reason: String,
 }
