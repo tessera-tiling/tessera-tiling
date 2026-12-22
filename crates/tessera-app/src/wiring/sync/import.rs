@@ -168,6 +168,7 @@ impl App {
         let mut clock = manifest.base.clone();
         clock.insert(manifest.machine.clone(), manifest.generation);
         let here = self.local_sync_files()?;
+        let recorded = entries(&base.files, &path)?;
         let edited = base.commit(&link.machine, &here, &path, self.store.saved())?;
         let mut local = Entries {
             values: entries(&base.files, &path)?,
@@ -232,12 +233,16 @@ impl App {
             met,
             defaults.as_ref(),
         );
-        let (theirs, for_local) = edits_before_update(
+        let (mut theirs, for_local) = edits_before_update(
             (&remote, &there_then),
             (&local, &here_then),
             met,
             defaults.as_ref(),
         );
+        // The value that an edit here replaced is no edit there.
+        theirs.retain(|name, _| {
+            !edited.contains_key(name) || recorded.get(name) != remote.values.get(name)
+        });
         for (side, edits) in [
             (&mut local, mine.into_iter().chain(for_local)),
             (&mut remote, theirs.into_iter().chain(for_remote)),
