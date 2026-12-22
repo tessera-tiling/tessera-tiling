@@ -301,6 +301,7 @@ impl App {
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
             discovered_layouts: Vec::new(),
+            failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
             autostart: {
                 let state = env.autostart;

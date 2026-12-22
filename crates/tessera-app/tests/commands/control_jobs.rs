@@ -422,7 +422,7 @@ fn a_monitor_that_cannot_change_alone_is_refused_with_the_reason(
     B,
     Outcome::Unconfirmed {
         reason: UnconfirmedReason::Divergence,
-        windows: vec![WindowId::new(3)],
+        windows: vec![WindowId::new(3)], detail: None
     }
 )]
 fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
@@ -478,4 +478,25 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
         panic!("no answer at the deadline");
     };
     assert_eq!(outcome, expected);
+}
+
+#[test]
+fn an_undo_with_nothing_to_put_back_is_rejected_at_once() {
+    let response = run_request(
+        Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
+        &|_| true,
+    );
+    assert!(
+        matches!(
+            response,
+            Response::Mutation(
+                Outcome::Rejected {
+                    code: RejectCode::InvalidArgument,
+                    ..
+                },
+                _
+            )
+        ),
+        "{response:?}"
+    );
 }

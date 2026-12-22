@@ -73,6 +73,7 @@ pub(super) fn unconfirmed(reason: UnconfirmedReason) -> Outcome {
     Outcome::Unconfirmed {
         reason,
         windows: Vec::new(),
+        detail: None,
     }
 }
 

@@ -143,6 +143,8 @@ pub struct App {
     /// The scripts of the last discovery and why each unreadable one failed, read once there:
     /// a page snapshot reads no file.
     discovered_layouts: Vec<(String, Option<AppError>)>,
+    /// The outputs whose latest custom-layout evaluation failed, with its report.
+    failed_layouts: BTreeMap<OutputId, String>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does

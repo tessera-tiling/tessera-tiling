@@ -8,6 +8,8 @@
 //!
 //! * a change the backend owns (sticky, workspace, focus, output) is confirmed by a
 //!   backend snapshot taken after the request (`App::observation_count`);
+//! * a change Tessera owns (layout, main pane, tiling) is confirmed by such a snapshot once
+//!   every custom layout has answered and the windows it arranged stand on the plan;
 //! * anything else ends as `unconfirmed` at the deadline, never as success.
 
 use std::time::{Duration, Instant};
@@ -52,16 +54,29 @@ struct Pending {
 
 impl Pending {
     fn confirmed(&self, session: &App) -> bool {
-        if session.observation_count() <= self.observed_after {
-            return false;
+        self.observed(session)
+            && self.expectations.iter().all(|e| e.holds(session))
+            && (self.arranged().is_empty() || session.pending_custom_layouts() == 0)
+            && self.diverged(session).is_empty()
+    }
+
+    fn observed(&self, session: &App) -> bool {
+        session.observation_count() > self.observed_after
+    }
+
+    /// The outputs whose windows confirm the change: none when it has expectations of its own.
+    fn arranged(&self) -> &[OutputId] {
+        if self.expectations.is_empty() {
+            &self.arranged
+        } else {
+            &[]
         }
-        self.expectations.iter().all(|e| e.holds(session)) && self.diverged(session).is_empty()
     }
 
     /// The windows off the plan on the outputs of a policy-owned change. A window the session
-    /// no longer knows has no output to rule it out.
+    /// no longer knows has no output to rule it out. Before an observation none is known.
     fn diverged(&self, session: &App) -> Vec<WindowId> {
-        if !self.expectations.is_empty() {
+        if !self.expectations.is_empty() || !self.observed(session) {
             return Vec::new();
         }
         let state = session.state();
@@ -446,7 +461,18 @@ impl PendingOps {
             if pending.reply.is_closed() {
                 continue;
             }
-            let outcome = if pending.confirmed(session) {
+            // A script that failed is not run again on its own: the answer does not wait.
+            let failure = pending
+                .observed(session)
+                .then(|| session.custom_layout_failure(pending.arranged()))
+                .flatten();
+            let outcome = if let Some(failure) = failure {
+                Outcome::Unconfirmed {
+                    reason: UnconfirmedReason::Divergence,
+                    windows: pending.diverged(session),
+                    detail: Some(failure.to_owned()),
+                }
+            } else if pending.confirmed(session) {
                 Outcome::Confirmed {
                     basis: Basis::Backend,
                 }
@@ -459,6 +485,7 @@ impl PendingOps {
                         UnconfirmedReason::Divergence
                     },
                     windows,
+                    detail: None,
                 }
             } else {
                 self.pending.push(pending);
@@ -511,9 +538,6 @@ impl PendingOps {
     }
 }
 
-/// Activates a discovered custom layout. The script is read and the arrangement
-/// is handed to it at once; the sidecar's geometry lands on a later tick, so the
-/// answer is `confirmed`: Tessera owns which layout is active.
 #[cfg(test)]
 mod tests {
     use super::*;

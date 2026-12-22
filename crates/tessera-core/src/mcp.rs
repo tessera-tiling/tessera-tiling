@@ -190,6 +190,9 @@ pub enum Outcome {
         /// The windows that kept another frame, for a divergence.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         windows: Vec<WindowId>,
+        /// What the change ran into, in the language of the session.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
     },
 }
 

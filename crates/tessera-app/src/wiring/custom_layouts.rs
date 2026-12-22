@@ -96,6 +96,7 @@ impl App {
 
     fn activate_custom_layout(&mut self, layout: ActiveCustomLayout) {
         let key = layout.key.clone();
+        self.failed_layouts.clear();
         self.layouts.activate(layout);
         self.state.set_layout_choice(
             self.state.focused_output(),
@@ -115,6 +116,13 @@ impl App {
     /// How many custom-layout evaluations the sidecar is still answering.
     pub fn pending_custom_layouts(&self) -> usize {
         self.layouts.pending_jobs()
+    }
+
+    /// Why the active custom layout left one of `outputs` as it was: its latest evaluation failed.
+    pub(crate) fn custom_layout_failure(&self, outputs: &[OutputId]) -> Option<&str> {
+        self.custom_layout()?;
+        let failed = outputs.iter().find_map(|id| self.failed_layouts.get(id))?;
+        Some(failed)
     }
 
     /// The active custom layout, if any. A choice kept while the session may
@@ -156,6 +164,7 @@ impl App {
         &mut self,
         output: OutputId,
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
+        self.failed_layouts.remove(&output);
         let job_in_flight = self.layouts.job_in_flight(output);
         // A job in flight needs no window set: the retile waits for it.
         let layout_active = self.custom_layout().is_some();
@@ -272,8 +281,14 @@ impl App {
         let mut outcome = None;
         match result {
             // A failure never falls back to a native layout.
-            LayoutResult::Failed { feedback } => self.push_feedback(feedback),
-            LayoutResult::Done(done) => outcome = Some(done),
+            LayoutResult::Failed { feedback } => {
+                self.failed_layouts.insert(output, feedback.clone());
+                self.push_feedback(feedback);
+            }
+            LayoutResult::Done(done) => {
+                self.failed_layouts.remove(&output);
+                outcome = Some(done);
+            }
         }
         // Windows that changed while the sidecar answered make its
         // placements describe a window set that no longer exists.
