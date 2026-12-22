@@ -12,21 +12,19 @@ use std::os::fd::BorrowedFd;
 use std::sync::Arc;
 use std::time::Instant;
 
-use tessera_backend::driver::{Mechanism, RequestDecision};
 #[cfg(target_os = "linux")]
 use tessera_backend::facets::ApplicationName;
 use tessera_backend::facets::{
-    DecorationFacet, GeometryOutcome, GeometryRequest, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, PickerFacet, ScreenSpace, Snapshot,
-    WindowFocusRead, WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMetadata,
-    WindowMinimize, WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    DecorationFacet, GeometryRequest, GlobalHotkeyRegister, GlobalHotkeyUnregister,
+    OutputEnumeration, OutputGeometry, PickerFacet, ScreenSpace, Snapshot, WindowFocusRead,
+    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMetadata, WindowMinimize,
+    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use tessera_backend::operation::{Clock, OperationId, OperationResult};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendTick, SessionDriver};
 use tessera_backend::{
     BackendOperation, InspectionFacet, OperationSet, PointerPosition, WindowSizeLimitsRead,
 };
-use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
 use crate::gate;
@@ -82,31 +80,6 @@ impl<P: CompositorPlatform> BridgeSessionDriver<P> {
 
     fn declares(&self, operation: BackendOperation) -> bool {
         self.platform.declares(operation)
-    }
-}
-
-/// Drives one geometry request through the shared mutation.
-struct GeometryMutation<'a, P: CompositorPlatform> {
-    driver: &'a BridgeSessionDriver<P>,
-    window: WindowId,
-    target: Rect,
-}
-
-impl<P: CompositorPlatform> Mechanism for GeometryMutation<'_, P> {
-    type Sent = OperationResult<GeometryOutcome>;
-    type Observed = ();
-    type Outcome = GeometryOutcome;
-
-    fn request(&mut self) -> Result<RequestDecision<Self::Sent, Self::Outcome>, BackendError> {
-        let (window, target) = (self.window, self.target);
-        let result = self.driver.mutate(|client, epoch, op| {
-            crate::transport::submit_geometry(client, epoch, op, window, target)
-        })?;
-        Ok(RequestDecision::Continue(result))
-    }
-
-    fn observe(&mut self, _sent: &Self::Sent) -> Result<Option<Self::Observed>, BackendError> {
-        Ok(Some(()))
     }
 }
 

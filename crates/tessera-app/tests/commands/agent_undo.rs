@@ -11,7 +11,7 @@ use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{
     Fixture, Input, execute_confirmed, fixture_with, output_id, reopen, snapshot,
 };
-use tessera_control::{CONFIRM_DEADLINE, Request, Response};
+use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
 use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Basis, Outcome};
@@ -30,26 +30,43 @@ tessera-workspace-layouts:
       B: { layout: wide, main-pane-ratio: 0.4 }
 ";
 
-fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> Option<Response> {
-    let (reply, mut answer) = oneshot::channel();
+fn mutate(command: Command) -> Request {
+    Request::Agent(AgentRequest::Mutate {
+        tool: "agent",
+        command,
+    })
+}
+
+fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> oneshot::Receiver<Response> {
+    let (reply, answer) = oneshot::channel();
     ops.submit(
         &mut fx.session,
         &|_| true,
         ControlJob {
             request,
-            grant: Some("agent"),
             deadline: CONFIRM_DEADLINE,
             reply,
         },
         Instant::now(),
     );
-    answer.try_recv().ok()
+    answer
 }
 
+/// The outcome of an undo: at once when it restores nothing, else after the next observation.
 fn undo(fx: &mut Fixture, ops: &mut PendingOps) -> Outcome {
-    match submit(fx, ops, Request::RestoreLastArrangement) {
-        Some(Response::Mutation(outcome, _)) => outcome,
-        other => panic!("the undo answers at once: {other:?}"),
+    let mut answer = submit(
+        fx,
+        ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
+    let response = answer.try_recv().unwrap_or_else(|_| {
+        fx.handle(Input::Tick).expect("the tick observes");
+        ops.evaluate(&fx.session, Instant::now());
+        answer.try_recv().expect("the observation settles the undo")
+    });
+    match response {
+        Response::Mutation(outcome, _) => outcome,
+        other => panic!("an undo answers with an outcome: {other:?}"),
     }
 }
 
@@ -88,11 +105,7 @@ fn the_undo_restores_the_monitor_the_agent_changed() {
     let (mut fx, mut ops) = pointer_on_b();
     let (a, b) = (entry(&fx, 0, "A"), entry(&fx, 0, "B"));
 
-    submit(
-        &mut fx,
-        &mut ops,
-        Request::Mutate(Command::SetMainPaneRatio(0.7)),
-    );
+    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
     assert_eq!(entry(&fx, 0, "B").options.main_pane_ratio, 0.7);
 
     point_at(&mut fx, "A");
@@ -108,7 +121,7 @@ fn the_undo_restores_the_workspace_the_agent_changed() {
     submit(
         &mut fx,
         &mut ops,
-        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+        mutate(Command::SelectLayout(LayoutId::Grid)),
     );
     execute_confirmed(
         &mut fx.session,
@@ -133,7 +146,7 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
     submit(
         &mut fx,
         &mut ops,
-        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+        mutate(Command::SelectLayout(LayoutId::Grid)),
     );
     point_at(&mut fx, "A");
     for command in [
@@ -159,7 +172,7 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
 #[test]
 fn the_undo_turns_tiling_on_again() {
     let (mut fx, mut ops) = pointer_on_b();
-    submit(&mut fx, &mut ops, Request::Mutate(Command::DisableTiling));
+    submit(&mut fx, &mut ops, mutate(Command::DisableTiling));
     assert!(!fx.session.state().policy.tiling_enabled);
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
     assert!(fx.session.state().policy.tiling_enabled);
@@ -177,13 +190,13 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
     submit(
         &mut fx,
         &mut ops,
-        Request::SelectCustomLayout("spiral".to_owned()),
+        Request::Agent(AgentRequest::SelectCustomLayout("spiral".to_owned())),
     );
     assert_eq!(entry(&fx, 0, "B").choice, spiral);
     submit(
         &mut fx,
         &mut ops,
-        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+        mutate(Command::SelectLayout(LayoutId::Grid)),
     );
     assert_eq!(entry(&fx, 0, "B").choice, LayoutChoice::Native);
 
@@ -203,26 +216,27 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
         Command::ToggleFloat,
         Command::FocusMain,
     ] {
-        submit(&mut fx, &mut ops, Request::Mutate(command));
+        submit(&mut fx, &mut ops, mutate(command));
     }
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
-    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    // The fake leaves its windows where they are, so no observation confirms this undo.
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
     assert_eq!(entry(&fx, 0, "B"), b);
 }
 
 #[test]
 fn an_undo_that_restores_nothing_says_so() {
     let (mut fx, mut ops) = pointer_on_b();
-    submit(&mut fx, &mut ops, Request::Mutate(Command::ToggleFloat));
+    submit(&mut fx, &mut ops, mutate(Command::ToggleFloat));
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
     assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
 
     // The user put the layout back by hand before the undo.
-    submit(
-        &mut fx,
-        &mut ops,
-        Request::Mutate(Command::SetMainPaneRatio(0.7)),
-    );
+    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.4)))
         .expect("the user puts the ratio back");
     assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
@@ -232,11 +246,7 @@ fn an_undo_that_restores_nothing_says_so() {
 fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
     let (mut fx, mut ops) = pointer_on_b();
     for layout in [LayoutId::Grid, LayoutId::Tall] {
-        submit(
-            &mut fx,
-            &mut ops,
-            Request::Mutate(Command::SelectLayout(layout)),
-        );
+        submit(&mut fx, &mut ops, mutate(Command::SelectLayout(layout)));
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
     assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);

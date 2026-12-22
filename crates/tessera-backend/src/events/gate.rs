@@ -48,6 +48,11 @@ pub trait SequencedEvent {
 
     /// What it changes in what the gate keeps.
     fn effect(&self) -> EventEffect;
+
+    /// Command observations count toward the sequence but stay out of the session queue.
+    fn command_only(&self) -> bool {
+        false
+    }
 }
 
 /// How an in-order event was taken in.
@@ -65,7 +70,7 @@ pub enum Intake {
 pub struct EventGate<E> {
     expected_seq: u64,
     resnapshot_required: bool,
-    backlog: EventQueue<E>,
+    backlog: EventQueue<Slot<E>>,
     frames: HashMap<u64, Rect>,
 }
 
@@ -109,6 +114,8 @@ impl<E: SequencedEvent> EventGate<E> {
             if seq > self.expected_seq {
                 self.expected_seq = seq.saturating_add(1);
             }
+            // Preserve the position of the break relative to queued drag starts.
+            self.backlog.push(Slot::Lost { dropped: 1 });
             return Err(gap);
         }
         // shortcut: at seq == u64::MAX the expectation saturates, so a duplicate of u64::MAX is taken as in order; unreachable in practice.
@@ -126,28 +133,22 @@ impl<E: SequencedEvent> EventGate<E> {
             EventEffect::Invalidated => self.resnapshot_required = true,
             EventEffect::Frame { frame: None, .. } | EventEffect::Other => {}
         }
-        if self.backlog.push(event) {
+        if !event.command_only() && self.backlog.push(Slot::Event(event)) {
             self.resnapshot_required = true;
             return Ok(Intake::Overflowed);
         }
         Ok(Intake::Queued)
     }
 
-    /// Takes the queued events, oldest first.
-    pub fn drain(&mut self) -> Vec<E> {
-        // The verdict of a loss is `resnapshot_required`, raised when the backlog overflowed.
+    /// Takes events and loss markers in stream order, including any leading overflow.
+    pub fn drain(&mut self) -> Vec<Slot<E>> {
         self.backlog
             .drain()
-            .filter_map(|slot| match slot {
-                Slot::Event(event) => Some(event),
-                Slot::Lost { .. } => None,
+            .map(|slot| match slot {
+                Slot::Event(item) => item,
+                Slot::Lost { dropped } => Slot::Lost { dropped },
             })
             .collect()
-    }
-
-    /// Drops the queued events; the expectation, the frames and the verdict stay.
-    pub fn clear_backlog(&mut self) {
-        self.backlog.clear();
     }
 
     /// Whether nothing may mutate until a snapshot is read.

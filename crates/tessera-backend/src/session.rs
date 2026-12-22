@@ -18,7 +18,6 @@ use std::collections::HashSet;
 use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
-use strum::VariantArray;
 use tessera_core::layout::WindowId;
 
 use crate::capabilities::{BackendOperation, OperationSet, WindowFactSet};
@@ -205,8 +204,7 @@ pub trait SessionDriver {
     /// Every facet accessor below answers this session's own facet, or else
     /// the wrapped one's, so a wrapper that implements only `wrapped` hands
     /// out every facet of the driver it wraps, including facets added later.
-    /// A wrapper that overrides an accessor takes that facet over; one that
-    /// forgets a facet it means to forward is caught by [`Self::hidden_facets`].
+    /// A wrapper that overrides an accessor takes that facet over.
     ///
     /// The session it returns must be another one: a wrapper that returns
     /// itself forwards to itself forever.
@@ -220,25 +218,6 @@ pub trait SessionDriver {
     fn application_name_provider(&self) -> Option<&dyn ApplicationName> {
         self.wrapped()
             .and_then(SessionDriver::application_name_provider)
-    }
-
-    /// The facets the wrapped session exposes and this one does not.
-    ///
-    /// A wrapper that drops a facet makes the session refuse an operation
-    /// the driver it wraps supports. The facets are the ones a caller needs
-    /// to fix the wrapper.
-    fn hidden_facets(&self) -> Vec<Facet> {
-        let Some(inner) = self.wrapped() else {
-            return Vec::new();
-        };
-        let outer = Facet::VARIANTS.iter().map(|f| f.present(self));
-        let inner = Facet::VARIANTS.iter().map(|f| f.present(inner));
-        Facet::VARIANTS
-            .iter()
-            .zip(inner.zip(outer))
-            .filter(|(_, (had, has))| *had && !*has)
-            .map(|(&facet, _)| facet)
-            .collect()
     }
 
     for_each_facet!(driver_accessors);

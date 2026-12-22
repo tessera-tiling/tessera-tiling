@@ -109,6 +109,9 @@ impl App {
         effects: Vec<Effect>,
         cause: Option<RelayoutCause>,
     ) {
+        if effects.is_empty() && !self.state.policy.tiling_enabled {
+            self.record_membership();
+        }
         self.overflow.sync_readmitted(&self.state);
         if let Some(cause) = cause {
             for effect in &effects {

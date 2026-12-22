@@ -57,7 +57,7 @@ pub(super) fn set_layout_memory(
         };
         state.layouts.insert(target, s);
     }
-    Ok(vec![Effect::Noop])
+    Ok(Vec::new())
 }
 
 /// Creates the missing slot of every connected output on `workspace`, with the layout the
@@ -281,5 +281,5 @@ pub(super) fn delete_preset(state: &mut Session, name: &str) -> Result<Vec<Effec
     if !state.presets.delete(trimmed) {
         return Err(CoreError::UnknownPreset);
     }
-    Ok(vec![Effect::Noop])
+    Ok(Vec::new())
 }

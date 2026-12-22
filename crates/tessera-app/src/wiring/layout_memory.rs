@@ -179,24 +179,20 @@ impl App {
     /// it, and saves it: unlike a projection, the undo is a choice of the user.
     pub(crate) fn restore_arrangement(
         &mut self,
-        snapshot: tessera_control::ArrangementSnapshot,
-    ) -> Result<(), AppError> {
-        let mut custom = None;
-        for (slot, entry) in snapshot.entries {
-            if let LayoutChoice::Custom(key) = &entry.choice
-                && self
-                    .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
-                    .is_ok()
-            {
-                custom = self.layouts.layout(key).cloned();
-            }
-            self.apply(Command::RestoreSlot { slot, entry })?;
-        }
-        match snapshot.tiling_enabled {
-            Some(true) => self.apply(Command::EnableTiling)?,
-            Some(false) => self.apply(Command::DisableTiling)?,
-            None => {}
-        }
+        snapshot: &tessera_control::ArrangementSnapshot,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        self.apply_control_commands(snapshot.commands(), None)?;
+        let licensed = self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok();
+        let custom = snapshot
+            .entries
+            .values()
+            .rev()
+            .find_map(|entry| match &entry.choice {
+                LayoutChoice::Custom(key) if licensed => self.layouts.layout(key).cloned(),
+                LayoutChoice::Custom(_) | LayoutChoice::Native => None,
+            });
         self.persist_output_layouts();
         self.persist_workspace_layouts();
         // An evaluation of the layout that was in force must not land on the restored one, and a

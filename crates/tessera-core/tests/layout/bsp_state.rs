@@ -431,7 +431,7 @@ fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
         .unwrap()
         .model
         .set_user_float(true);
-    assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(vec![Effect::Noop]));
+    assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(Vec::new()));
     assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
     assert_eq!(order(&s, 1), [2, 6].map(WindowId::new));
 }

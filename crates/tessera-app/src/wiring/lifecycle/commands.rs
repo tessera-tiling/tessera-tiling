@@ -29,12 +29,38 @@ impl App {
     }
 
     /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
-    pub(crate) fn try_command(
+    pub(crate) fn run_command(
         &self,
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
         self.extensions.run_command(state, command)
+    }
+
+    /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
+    /// puts the session and its queued effects back.
+    pub(crate) fn apply_control_commands(
+        &mut self,
+        commands: Vec<Command>,
+        custom: Option<&str>,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        use tessera_core::mcp::RejectCode;
+        let before = self.state.clone();
+        let queued = self.effects.clone();
+        let result = commands
+            .into_iter()
+            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .and_then(|()| match custom {
+                Some(key) => self
+                    .select_custom_layout(key)
+                    .map_err(|_| RejectCode::Layout),
+                None => Ok(()),
+            });
+        if result.is_err() {
+            self.state = before;
+            self.effects = queued;
+        }
+        result
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
@@ -562,12 +588,10 @@ impl App {
 
 /// Whether a command changed nothing because its monitor is outside the tiling scope.
 fn only_left_alone(effects: &[Effect]) -> bool {
-    effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
+    !effects.is_empty()
         && effects
             .iter()
-            .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+            .all(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
 }
 
 /// The new state of what `command` switches, for the card of its shortcut. The tray and the

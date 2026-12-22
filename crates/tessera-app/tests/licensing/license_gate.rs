@@ -139,15 +139,18 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
         sites("extensions.run_command("),
         set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
-            "wiring/lifecycle/commands.rs::try_command",
+            "wiring/lifecycle/commands.rs::run_command",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
-        sites(".try_command(&mut scratch"),
-        set(&["control.rs::mutate", "control.rs::mutate_batch"])
+        sites(".run_command(&mut scratch"),
+        set(&["control.rs::commit"])
     );
-    assert_eq!(sites(".try_command("), sites(".try_command(&mut scratch"));
+    assert_eq!(
+        sites("session.run_command("),
+        sites(".run_command(&mut scratch")
+    );
 }
 
 #[test]
@@ -165,15 +168,16 @@ fn the_exported_files_come_only_from_the_classification() {
     // `shared_keys` keeps the Shared keys; `cap_of` admits only classified paths.
     assert_eq!(
         sites("shared_keys("),
-        set(&[
-            "wiring/sync.rs::local_sync_files",
-            "wiring/sync.rs::sync_import",
-        ])
+        set(&["wiring/sync.rs::local_sync_files"])
     );
     assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
     assert_eq!(
         sites("local_sync_files("),
-        set(&["wiring/sync.rs::sync_export", "wiring/sync.rs::sync_import"])
+        set(&[
+            "wiring/sync.rs::resolve_sync_conflict",
+            "wiring/sync.rs::sync_export",
+            "wiring/sync.rs::sync_import",
+        ])
     );
 }
 
