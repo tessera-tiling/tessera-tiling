@@ -1737,8 +1737,13 @@ ui-custom-layout-not-restored-without-pro = カスタムレイアウトを復元
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = { $output } に提案するレイアウト：{ $layout }
-ui-layouts-suggestion-apply = 適用
+ui-layouts-suggestion = { $output } で { $layout } を試す
+ui-layouts-suggestion-apply = 使う
+ui-layouts-reason-portrait = モニターは縦向きです。
+ui-layouts-reason-ultrawide = ウルトラワイドモニターです。
+ui-layouts-reason-super-ultrawide = スーパーウルトラワイドモニターです。
+ui-layouts-reason-large = 大型モニターです（{ $width } mm）。
+ui-layouts-reason-estimated = 大型モニターです（約 { $width } mm）。
 ui-layouts-suggestion-dismiss = 閉じる
 ui-layouts-suggestions-switch = モニターごとにレイアウトを提案
 ui-layouts-suggestions-switch-help = モニターが接続されるか形が変わったとき、合うレイアウトを提案します。適用するまで何も変わりません。

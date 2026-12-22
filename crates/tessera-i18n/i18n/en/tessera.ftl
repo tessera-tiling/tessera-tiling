@@ -1788,8 +1788,13 @@ ui-custom-layout-not-restored-without-pro = Custom layout not restored, it requi
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Suggested layout for { $output }: { $layout }
-ui-layouts-suggestion-apply = Apply
+ui-layouts-suggestion = Try { $layout } on { $output }
+ui-layouts-suggestion-apply = Use
+ui-layouts-reason-portrait = The monitor is in portrait.
+ui-layouts-reason-ultrawide = The monitor is ultrawide.
+ui-layouts-reason-super-ultrawide = The monitor is super ultrawide.
+ui-layouts-reason-large = The monitor is large ({ $width } mm).
+ui-layouts-reason-estimated = The monitor is large (about { $width } mm).
 ui-layouts-suggestion-dismiss = Dismiss
 ui-layouts-suggestions-switch = Suggest a layout for each monitor
 ui-layouts-suggestions-switch-help = When a monitor connects or changes shape, offer a layout that suits it. Nothing changes until you apply it.

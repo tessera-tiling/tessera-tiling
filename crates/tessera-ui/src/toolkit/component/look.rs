@@ -169,10 +169,12 @@ pub enum Look {
     Segmented,
     /// A line under the title of a banner, in the muted ink (`.banner p`).
     BannerDetail,
-    /// The title of a banner: bold, in the colour of its level (`.banner strong`).
+    /// The title of a banner: semibold, in the normal text colour (`.banner strong`).
     BannerTitle,
     /// A status banner with the banner insets.
     StatusBanner,
+    /// An unboxed state with an icon and optional navigation.
+    StatusLine,
     /// A list or a fold that stands in a card of its own, rows or header and body inside it
     /// (`.list`, `.fold` in a `.card`): the card is this node, not a parent the page declares.
     Carded,

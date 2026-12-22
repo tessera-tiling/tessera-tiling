@@ -1737,8 +1737,13 @@ ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Te
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = 为 { $output } 建议的布局：{ $layout }
-ui-layouts-suggestion-apply = 应用
+ui-layouts-suggestion = 在 { $output } 上试用{ $layout }
+ui-layouts-suggestion-apply = 使用
+ui-layouts-reason-portrait = 显示器为纵向。
+ui-layouts-reason-ultrawide = 这是超宽显示器。
+ui-layouts-reason-super-ultrawide = 这是超级超宽显示器。
+ui-layouts-reason-large = 这是大屏显示器（{ $width } 毫米）。
+ui-layouts-reason-estimated = 这是大屏显示器（约 { $width } 毫米）。
 ui-layouts-suggestion-dismiss = 忽略
 ui-layouts-suggestions-switch = 为每台显示器建议布局
 ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在你应用之前不会有任何改变。
