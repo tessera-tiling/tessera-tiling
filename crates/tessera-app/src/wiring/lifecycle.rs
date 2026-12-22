@@ -13,7 +13,6 @@ use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_core::apply_command;
 use tessera_ui::autostart::{AutostartError, AutostartState};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";

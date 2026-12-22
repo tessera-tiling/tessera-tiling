@@ -119,3 +119,65 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
     ops.undo_last_arrangement(&mut fx.session);
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
 }
+
+/// With tiling off a layout choice moves no window, and it is still a change.
+#[test]
+fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
+    let mut fx = fixture_with(
+        &format!("tiling-enabled: false\n{CONFIG}"),
+        Some(snapshot()),
+    );
+    let mut ops = PendingOps::default();
+    let mut submit = |request| {
+        let (reply, mut receiver) = oneshot::channel();
+        ops.submit(
+            &mut fx.session,
+            &|_| true,
+            ControlJob {
+                request,
+                grant: Some("set_main_count"),
+                deadline: CONFIRM_DEADLINE,
+                reply,
+            },
+            Instant::now(),
+        );
+        (
+            fx.session.state().shared_layout().options.main_pane_count,
+            receiver.try_recv().ok(),
+        )
+    };
+    let two = || Command::SetMainPaneCount(2);
+
+    assert_eq!(submit(Request::Mutate(two())), (2, None));
+    let (count, answer) = submit(Request::Mutate(two()));
+    assert_eq!(count, 2);
+    assert!(
+        matches!(answer, Some(Response::Mutation(Outcome::NoChange, _))),
+        "{answer:?}"
+    );
+    let three = Request::MutateBatch(vec![("set_main_count", Command::SetMainPaneCount(3))]);
+    assert_eq!(submit(three), (3, None));
+}
+
+/// This build has no handler for presets: the answer names the reason.
+#[test]
+fn a_command_this_build_does_not_run_is_unavailable_with_the_reason() {
+    let response = run_request(
+        Request::Mutate(Command::SavePreset("desk".to_owned())),
+        Some("save_preset"),
+        &|_| true,
+    );
+    assert!(
+        matches!(
+            &response,
+            Response::Mutation(
+                Outcome::Rejected {
+                    code: RejectCode::Unavailable,
+                    detail: Some(reason),
+                },
+                _
+            ) if !reason.is_empty()
+        ),
+        "{response:?}"
+    );
+}
