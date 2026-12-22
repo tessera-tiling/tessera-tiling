@@ -98,6 +98,9 @@ pub(crate) fn tree(items: &[Item], title: &str, dialog: bool) -> TreeUpdate {
         if !item.semantics.name.is_empty() {
             node.set_label(item.semantics.name.clone());
         }
+        if let Some(reason) = &item.semantics.disabled_reason {
+            node.set_tooltip(reason.as_str());
+        }
         node.set_author_id(item.id.to_string());
         let (x, y, width, height) = item.frame;
         node.set_bounds(Rect::new(

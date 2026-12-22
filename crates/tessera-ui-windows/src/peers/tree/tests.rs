@@ -433,3 +433,17 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
         )
     );
 }
+
+/// The reason a control is off is the tooltip of a holder around it: XAML opens no tooltip on a
+/// disabled control.
+#[test]
+fn a_disabled_reason_is_the_tooltip_of_the_holder_of_the_control() {
+    let control = || View::from(Button::new().is_enabled(false));
+    assert_eq!(
+        explained("Requires Tessera Pro", control()),
+        Border::new()
+            .background(Color::transparent())
+            .content(control())
+            .tooltip("Requires Tessera Pro")
+    );
+}

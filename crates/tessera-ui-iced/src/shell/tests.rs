@@ -124,6 +124,7 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
             role: Some(Role::Button),
             name: "Reset".into(),
             live: None,
+            disabled_reason: None,
         },
     };
     let click = accesskit::ActionRequest {

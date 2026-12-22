@@ -204,7 +204,7 @@ impl Painter<'_, '_> {
                             .enumerate()
                             .map(|(column, child)| {
                                 let view = if child.kind == NodeKind::Choice {
-                                    self.control(child)
+                                    self.explained(child, self.control(child))
                                 } else {
                                     self.member(child, &node.children)
                                 };

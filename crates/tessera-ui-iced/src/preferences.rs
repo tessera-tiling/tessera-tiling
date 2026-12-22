@@ -238,6 +238,7 @@ impl Host {
                         .unwrap_or(text)
                         .resolve(&localizer),
                     live: toast.live,
+                    disabled_reason: None,
                 },
                 widget: Widget::Label(text.resolve(&localizer)),
                 enabled: true,
