@@ -146,24 +146,43 @@ pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) ->
     Some(band)
 }
 
-pub(super) fn ask(
-    model: &crate::preferences::PreferencesModel,
-    action: IntegrationAction,
-    running: bool,
-) -> Vec<super::driver::PageEffect> {
-    let Some(handle) = model.debug.integration.as_ref() else {
-        return Vec::new();
-    };
-    let status = handle.status();
-    if running || !status.state.actions().contains(&action) {
-        return Vec::new();
+/// The same pending change and last result back both presentations.
+#[derive(Default)]
+pub(crate) struct Change {
+    pub(crate) running: bool,
+    pub(crate) result: Option<crate::IntegrationResult>,
+    pub(crate) flow: crate::IntegrationFlow,
+}
+
+impl Change {
+    pub(crate) fn start(&mut self) {
+        self.running = true;
+        self.result = None;
     }
-    vec![super::driver::PageEffect::Ask(
-        super::dialogs::DialogRequest::Consent {
-            action,
-            status: status.clone(),
-        },
-    )]
+    pub(crate) fn finish(&mut self, result: &crate::IntegrationResult) {
+        self.flow.finish();
+        self.running = false;
+        self.result = Some(result.clone());
+    }
+    pub(super) fn ask(
+        &self,
+        model: &crate::preferences::PreferencesModel,
+        action: IntegrationAction,
+    ) -> Vec<super::driver::PageEffect> {
+        let Some(handle) = model.debug.integration.as_ref() else {
+            return Vec::new();
+        };
+        let status = handle.status();
+        if self.running || !status.state.actions().contains(&action) {
+            return Vec::new();
+        }
+        vec![super::driver::PageEffect::Ask(
+            super::dialogs::DialogRequest::Consent {
+                action,
+                status: status.clone(),
+            },
+        )]
+    }
 }
 
 pub(super) fn feedback_band(

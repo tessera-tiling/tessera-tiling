@@ -3,7 +3,7 @@
 //! desktop. The node-addressed handlers (`toggle_fold`, `on_event`) are in the About
 //! page builder (`preferences/pages/about.rs`), which owns the ids of the page.
 
-use crate::integration::{IntegrationAction, IntegrationFlow, IntegrationJob, IntegrationResult};
+use crate::integration::{IntegrationAction, IntegrationJob, IntegrationResult};
 use crate::preferences::{
     HiddenControlRow, PreferencesModel, debug_summary, diagnostic_snapshot_state, hidden_controls,
 };
@@ -130,12 +130,7 @@ impl AboutField {
 pub struct AboutState {
     model: PreferencesModel,
     localizer: Rc<Localizer>,
-    /// Whether an integration change runs, so the buttons of its group are off.
-    running: bool,
-    /// How the last integration change ended: its level and the sentence that reports it.
-    outcome: Option<(crate::toolkit::component::Level, String)>,
-    /// The consent question of the integration, while it is open.
-    flow: IntegrationFlow,
+    pub(crate) change: crate::preferences::pages::integration::Change,
     /// The folds of the page: whether each shows its body. The value is the core's, and it
     /// survives the rebuild of the tree.
     pub(crate) folds: FoldState,
@@ -147,9 +142,7 @@ impl AboutState {
         Self {
             model,
             localizer,
-            running: false,
-            outcome: None,
-            flow: IntegrationFlow::default(),
+            change: Default::default(),
             folds: FoldState::default(),
             license_failure: None,
         }
@@ -188,11 +181,11 @@ impl AboutState {
     /// consent question ([`SettingsRequest::Consent`]). `None` while a change runs, when the
     /// session reports no integration, or when the flow refuses `action` in its state.
     pub(crate) fn ask_consent(&mut self, action: IntegrationAction) -> Option<SettingsRequest> {
-        if self.running {
+        if self.change.running {
             return None;
         }
         let status = self.model.debug.integration.as_ref()?.status().clone();
-        self.flow.request(action, &status.state).ok()?;
+        self.change.flow.request(action, &status.state).ok()?;
         Some(SettingsRequest::Consent { action, status })
     }
 
@@ -200,12 +193,11 @@ impl AboutState {
     /// The job runs the change off the thread; the page reads it until it ends.
     pub fn consent_answered(&mut self, yes: bool) -> Option<IntegrationJob> {
         if !yes {
-            self.flow.cancel();
+            self.change.flow.cancel();
             return None;
         }
-        let confirmed = self.flow.confirm()?;
-        self.running = true;
-        self.outcome = None;
+        let confirmed = self.change.flow.confirm()?;
+        self.change.start();
         let handle = self.model.debug.integration.as_ref()?;
         Some(handle.spawn(confirmed))
     }
@@ -220,28 +212,29 @@ impl AboutState {
                 .integration
                 .as_ref()
                 .map(|handle| handle.status().clone()),
-            running: self.running,
-            outcome: self.outcome.clone(),
+            running: self.change.running,
+            outcome: self
+                .change
+                .result
+                .as_ref()
+                .map(|result| integration_outcome(result, &self.localizer)),
         }
     }
 
     /// An integration change started: the group of the page stops offering its buttons.
     pub fn integration_started(&mut self) {
-        self.running = true;
-        self.outcome = None;
+        self.change.start();
     }
 
     /// The running integration change ended with `result`: the group says how it ended and
     /// offers its buttons again.
     pub fn integration_finished(&mut self, result: &IntegrationResult) {
-        self.running = false;
-        self.outcome = Some(integration_outcome(result, &self.localizer));
-        self.flow.finish();
+        self.change.finish(result);
     }
 
     /// Whether an integration change runs.
     pub const fn integration_running(&self) -> bool {
-        self.running
+        self.change.running
     }
 
     /// The capabilities this system does not offer, one row each with the reason the

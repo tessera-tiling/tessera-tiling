@@ -241,11 +241,7 @@ impl PreferencesPage for AboutPageState {
                     let Some(action) = action.integration() else {
                         return Vec::new();
                     };
-                    super::integration::ask(
-                        &(self.snapshot)(),
-                        action,
-                        self.state.integration_running(),
-                    )
+                    self.state.change.ask(&(self.snapshot)(), action)
                 }
                 Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                 Action::Copy => {
