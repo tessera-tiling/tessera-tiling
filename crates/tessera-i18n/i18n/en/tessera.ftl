@@ -1801,6 +1801,7 @@ ui-folder-chooser-failed = Could not choose a sync folder.
 
 ui-window-sessions-save = Save
 ui-window-sessions-restore = Restore
+ui-window-sessions-launch-missing = Launch missing applications
 ui-window-sessions-rename = Rename
 ui-window-sessions-delete = Delete
 ui-window-sessions-restored = Session restored: { $name }

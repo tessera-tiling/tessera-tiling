@@ -1858,6 +1858,7 @@ ui-folder-chooser-failed = Не удалось выбрать папку син�
 
 ui-window-sessions-save = Сохранить
 ui-window-sessions-restore = Восстановить
+ui-window-sessions-launch-missing = Запускать недостающие приложения
 ui-window-sessions-rename = Переименовать
 ui-window-sessions-delete = Удалить
 ui-window-sessions-restored = Сеанс восстановлен: { $name }

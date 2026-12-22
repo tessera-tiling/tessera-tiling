@@ -106,6 +106,8 @@ pub struct GeneralPaneModel {
     pub overflow_policy: OverflowPolicy,
     /// Whether the HUD announces the policy when it is applied.
     pub overflow_hud_warning: bool,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// Whether a layout is offered for each output that connects or changes shape.
     pub layout_suggestions: bool,
     /// The share of the output width the Centered layout uses, in percent.
@@ -484,6 +486,7 @@ impl Default for GeneralPaneModel {
             accent_color: String::new(),
             overflow_policy: OverflowPolicy::MoveToOutput,
             overflow_hud_warning: false,
+            window_sessions_launch: true,
             language: None,
             window_decorations: tessera_settings::WindowDecorations::default(),
             smart_gaps: tessera_settings::SmartGapsMode::default(),

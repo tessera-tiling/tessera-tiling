@@ -145,6 +145,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::MoveWindowToMonitor { .. }
         | C::SetOverflowPolicy(_)
         | C::SetOverflowHudWarning(_)
+        | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
         | C::SetMcpMode(_)
         | C::SetMcpAllowedTools(_) => Area::Behavior,

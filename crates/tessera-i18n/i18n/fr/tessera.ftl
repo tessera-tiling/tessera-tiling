@@ -1794,6 +1794,7 @@ ui-folder-chooser-failed = Impossible de choisir un dossier de synchronisation.
 
 ui-window-sessions-save = Enregistrer
 ui-window-sessions-restore = Restaurer
+ui-window-sessions-launch-missing = Lancer les applications manquantes
 ui-window-sessions-rename = Renommer
 ui-window-sessions-delete = Supprimer
 ui-window-sessions-restored = Session restaurée : { $name }

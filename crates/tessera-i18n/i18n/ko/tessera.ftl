@@ -1753,6 +1753,7 @@ ui-folder-chooser-failed = 동기화 폴더를 선택할 수 없습니다.
 
 ui-window-sessions-save = 저장
 ui-window-sessions-restore = 복원
+ui-window-sessions-launch-missing = 없는 앱 실행
 ui-window-sessions-rename = 이름 바꾸기
 ui-window-sessions-delete = 삭제
 ui-window-sessions-restored = 세션 복원됨: { $name }

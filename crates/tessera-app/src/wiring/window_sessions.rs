@@ -71,7 +71,8 @@ impl App {
         session_files::write_session(dir, &saved).map_err(|error| session_error(error, &saved.name))
     }
 
-    /// Reads the session `name` from `dir` and starts restoring it.
+    /// Reads the session `name` from `dir` and starts restoring it. Missing applications are
+    /// started when the saved setting says so, and never without `launch`.
     pub fn restore_window_session(
         &mut self,
         dir: &Path,
@@ -82,7 +83,12 @@ impl App {
         self.require(Feature::WINDOW_SESSIONS)?;
         let saved =
             session_files::read_session(dir, name).map_err(|error| session_error(error, name))?;
-        self.start_restore(saved, launcher, launch)
+        let setting = self
+            .store
+            .config
+            .preferences()
+            .map_or(true, |preferences| preferences.window_sessions_launch);
+        self.start_restore(saved, launcher, launch && setting)
     }
 
     pub fn rename_window_session(

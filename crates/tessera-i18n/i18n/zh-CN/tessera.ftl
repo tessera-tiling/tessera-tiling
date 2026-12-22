@@ -1753,6 +1753,7 @@ ui-folder-chooser-failed = 无法选择同步文件夹。
 
 ui-window-sessions-save = 保存
 ui-window-sessions-restore = 恢复
+ui-window-sessions-launch-missing = 启动缺少的应用
 ui-window-sessions-rename = 重命名
 ui-window-sessions-delete = 删除
 ui-window-sessions-restored = 会话已恢复：{ $name }

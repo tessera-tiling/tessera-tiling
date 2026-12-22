@@ -328,3 +328,33 @@ fn losing_pro_during_a_restore_fails_what_is_still_pending() {
         }
     );
 }
+
+/// `launch` can turn launching off for one restore; it never turns the setting on.
+#[rstest::rstest]
+#[case::the_setting_launches("", true, 1)]
+#[case::not_this_time("", false, 0)]
+#[case::the_setting_is_off("window-sessions-launch: false\n", true, 0)]
+fn a_restore_launches_what_the_setting_and_the_request_allow(
+    #[case] config: &str,
+    #[case] launch: bool,
+    #[case] launches: usize,
+) {
+    let mut fx = fixture_with(&format!("{CONFIG}{config}"), Some(snapshot()));
+    fx.session.with_feature_access(pro());
+    let dir = tempfile::tempdir().unwrap();
+    tessera_config::write_session(dir.path(), &with_only("Gimp")).unwrap();
+    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+
+    fx.session
+        .restore_window_session(dir.path(), &name("desk"), &launcher, launch)
+        .unwrap();
+
+    assert_eq!(launcher.launched().len(), launches);
+}
+
+/// The session "desk" with one window, of application `class`.
+fn with_only(class: &str) -> SavedSession {
+    let mut saved = with_missing(saved(&named()), class);
+    saved.entries.drain(..saved.entries.len() - 1);
+    saved
+}

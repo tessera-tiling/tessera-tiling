@@ -1753,6 +1753,7 @@ ui-folder-chooser-failed = 同期フォルダーを選択できませんでし�
 
 ui-window-sessions-save = 保存
 ui-window-sessions-restore = 復元
+ui-window-sessions-launch-missing = 足りないアプリを起動
 ui-window-sessions-rename = 名前を変更
 ui-window-sessions-delete = 削除
 ui-window-sessions-restored = セッションを復元しました：{ $name }
