@@ -74,8 +74,8 @@ pub(crate) struct PollContext {
     pub(crate) session: Rc<RefCell<App>>,
     /// Desktop notifications for feedback and announcements.
     pub(crate) app_notifier: Rc<RefCell<Notifier>>,
-    /// Live HUD whose timeout follows the running configuration across reloads.
-    pub(crate) hud: Option<Rc<RefCell<Option<tessera_ui::Hud>>>>,
+    /// The live HUD, whose time on screen follows the running configuration.
+    pub(crate) hud: Rc<RefCell<Option<tessera_ui::Hud>>>,
     /// The GApplication that quits, or activates preferences.
     pub(crate) application: ApplicationHandle,
     /// Set when the loop must re-execute the binary after quitting.
@@ -105,7 +105,7 @@ pub(crate) struct PollContext {
     pub(crate) startup_feedback: Vec<HudNotice>,
 }
 
-/// Applies a reload request to the running session, optionally notifying a live HUD.
+/// Applies a reload request to the running session.
 ///
 /// A reload replaces the configuration of a controller that keeps running. The
 /// service manager gets `RELOADING=1` first and `READY=1` again once the
@@ -124,7 +124,6 @@ pub(crate) struct PollContext {
 /// the feedback the reload produced.
 pub fn apply_reload(
     session: &Rc<RefCell<App>>,
-    hud: Option<&Rc<RefCell<Option<tessera_ui::Hud>>>>,
     application: Option<&ApplicationHandle>,
     notifier: &DaemonNotifier,
     readiness: &ReadinessGate,
@@ -134,7 +133,7 @@ pub fn apply_reload(
     if let Err(error) = notifier.reloading() {
         report(localizer, &error);
     }
-    let handled = reload_configuration(session, hud, links);
+    let handled = reload_configuration(session, links);
     if readiness.is_declared()
         && let Err(error) = notifier.ready()
     {
@@ -320,6 +319,7 @@ pub(crate) fn install(context: PollContext) {
         },
         Rc::new(preferences_on_change(
             Rc::clone(&session),
+            Rc::clone(&hud),
             Rc::clone(&app_notifier),
             Rc::clone(&active_locale),
             crate::platform::locale_env(),

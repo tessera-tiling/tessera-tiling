@@ -12,7 +12,7 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 | `lib.rs` | Module list, crate lints, public re-exports. |
 | `commands.rs` | `Command`, `Effect`, `apply_command` reducer, `runs_in_extension`. |
 | `model.rs` | `Session`, `Policy` and model types; submodules in `model/`. |
-| `observed.rs` | Observed half of the session: `ObservedWindow`, `Output`, `Workspace`, `ObsSeq`; `observed/intent.rs` (intents), `observed/knowledge.rs` (`Observed`, `Unobserved`, `ParentRelation`) and `observed/observe.rs` (`ObservedChange`, `Session::observe`). |
+| `observed.rs` | Observed half of the session: `ObservedWindow`, `Output`, `Workspace`, `ObsSeq`; `observed/float.rs` (why a window floats), `observed/intent.rs` (intents), `observed/knowledge.rs` (`Observed`, `Unobserved`, `ParentRelation`) and `observed/observe.rs` (`ObservedChange`, `Session::observe`). |
 | `layout.rs` | Layout module root; algorithms in `layout/`. |
 | `conciliation.rs` | Correcting conciliation of orders with observed windows; submodules in `conciliation/`. |
 | `actions.rs` | Parameterless actions, `ShortcutAction`, `ConfigurableAction`; submodules in `actions/`. |

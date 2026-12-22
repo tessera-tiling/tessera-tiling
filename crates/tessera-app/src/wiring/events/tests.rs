@@ -143,7 +143,7 @@ fn snapshot_omitting_window_prunes_session_state_and_keeps_survivors() {
             .window_mut(window)
             .unwrap()
             .model
-            .floating_by_user = Some(true);
+            .set_user_float(true);
         session
             .diagnostics
             .record_geometry_dispatched(window, frame);
@@ -181,7 +181,7 @@ fn snapshot_omitting_window_prunes_session_state_and_keeps_survivors() {
             .state
             .windows
             .values()
-            .filter_map(|w| w.model.floating_by_user.map(|_| w.id()))
+            .filter_map(|w| w.model.user_float().map(|_| w.id()))
             .collect::<Vec<_>>(),
         [kept]
     );

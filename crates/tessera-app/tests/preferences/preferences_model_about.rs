@@ -40,6 +40,10 @@ impl SessionDriver for NamedDriver {
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         self.0.events()
     }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
         self.0.screen_space()
     }

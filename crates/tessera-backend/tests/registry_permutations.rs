@@ -73,6 +73,10 @@ impl SessionDriver for EmptyDriver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         // It implements no operation at all, not even the session contract.
         OperationSet::empty()

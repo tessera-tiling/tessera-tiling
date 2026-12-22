@@ -163,12 +163,7 @@ fn structured_wm_class_rule_matches_window_instance() {
         ..Default::default()
     };
 
-    assert!(should_float_with_instance_identity(
-        &window,
-        &rules,
-        "Main",
-        (800, 600)
-    ));
+    assert!(should_float_with_instance_identity(&window, &rules, "Main", (800, 600)).floats());
 }
 
 /// The order a duplicated id holds is its first place, not its last.
@@ -204,7 +199,7 @@ fn small_windows_float_only_when_both_dimensions_are_below_the_threshold() {
         window.observed.frame =
             Some(tessera_core::geometry::Rect::new(0, 0, size.0, size.1).unwrap());
         assert_eq!(
-            should_float_with_instance_identity(&window, &rules, "Main", size),
+            should_float_with_instance_identity(&window, &rules, "Main", size).floats(),
             floats,
             "a window of {size:?}"
         );
@@ -229,18 +224,16 @@ fn an_unlisted_instance_does_not_float_a_listed_class_in_whitelist_mode() {
         window.observed.frame = Some(tessera_core::geometry::Rect::new(0, 0, 800, 600).unwrap());
         window
     };
-    assert!(!should_float_with_instance_identity(
-        &window("terminal-instance"),
-        &rules,
-        "Main",
-        (800, 600)
-    ));
-    assert!(!should_float_with_instance_identity(
-        &window(""),
-        &rules,
-        "Main",
-        (800, 600)
-    ));
+    assert!(
+        !should_float_with_instance_identity(
+            &window("terminal-instance"),
+            &rules,
+            "Main",
+            (800, 600)
+        )
+        .floats()
+    );
+    assert!(!should_float_with_instance_identity(&window(""), &rules, "Main", (800, 600)).floats());
 }
 
 /// The class a backend reports lands in the field its own backend names, so a

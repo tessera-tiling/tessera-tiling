@@ -130,7 +130,7 @@ fn a_tiled_window_is_hidden_only_with_hide_tiled() {
 fn an_untiled_window_is_restored() {
     let tiled = [OutputId::new(1)];
     let mut floating = snapshot();
-    floating.model.floating_by_user = Some(true);
+    floating.model.set_user_float(true);
 
     assert_eq!(
         decoration_want(&floating, true, true, &tiled),

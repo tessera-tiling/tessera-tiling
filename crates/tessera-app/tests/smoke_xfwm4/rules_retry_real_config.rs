@@ -82,6 +82,7 @@ fn drive(style: &str, look: Rc<dyn GtkLook>) -> String {
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::new(Some("en"), &[]),

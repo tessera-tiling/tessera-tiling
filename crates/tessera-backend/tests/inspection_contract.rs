@@ -32,6 +32,10 @@ impl SessionDriver for Driver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn inspection(&self) -> Option<&dyn InspectionFacet> {
         self.inspection.then_some(self as &dyn InspectionFacet)
     }

@@ -64,6 +64,7 @@ fn a_rejected_edit_keeps_the_valid_edit_and_reports_a_localized_error() {
 
         let on_change = preferences_on_change(
             Rc::clone(&session),
+            Rc::default(),
             notifier,
             Rc::clone(&active_locale),
             tessera_i18n::LocaleEnv::new(Some(locale), &[]),

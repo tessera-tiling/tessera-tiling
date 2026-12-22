@@ -353,37 +353,38 @@ QQC2.ScrollView {
 
                 // The windows below a size float, as Plasma form row: the label, closed
                 // by its colon and aligned right, takes the left 40 %; the size with its unit and the
-                // switch, then the help. The compact window stacks them: label, help, control.
+                // switch, then the help. The compact window keeps the line: the label with the help under
+                // it, both aligned left, and the controls at the end.
                 GridLayout {
                     id: small
                     objectName: "rules-small-windows"
                     readonly property var group: Ui.part(root.othersCard, "small-windows")
                     readonly property var switchNode: Ui.part(group, "switch")
                     readonly property var thresholdNode: Ui.part(group, "threshold")
-                    readonly property bool stacked: root.compact && group !== null && group.stack
                     Layout.fillWidth: true
                     visible: group !== null
-                    columns: stacked ? 1 : 3
-                    columnSpacing: Translation.spacingRelated
-                    rowSpacing: Translation.spacingTight
+                    columns: root.compact ? 2 : 3
+                    columnSpacing: root.compact ? Translation.spacingRowCompact : Translation.spacingRelated
+                    rowSpacing: Translation.spacingRowDescription
                     QQC2.Label {
                         objectName: "rules-small-windows-label"
                         Layout.row: 0
                         Layout.column: 0
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.fillWidth: small.stacked
-                        Layout.preferredWidth: small.stacked ? -1 : Math.floor(small.width * Translation.measureFormLabelPercent / 100)
-                        Layout.maximumWidth: small.stacked ? Number.POSITIVE_INFINITY : Layout.preferredWidth
-                        horizontalAlignment: small.stacked ? Text.AlignLeft : Text.AlignRight
+                        Layout.fillWidth: root.compact
+                        Layout.preferredWidth: root.compact ? -1 : Math.floor(small.width * Translation.measureFormLabelPercent / 100)
+                        Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Layout.preferredWidth
+                        horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignRight
                         wrapMode: Text.Wrap
                         text: (Bus.revision, TextCatalog.trFormLabel(Ui.text(small.group)))
                         Accessible.ignored: true
                     }
                     RowLayout {
-                        Layout.row: small.stacked ? 2 : 0
-                        Layout.column: small.stacked ? 0 : 1
+                        Layout.row: 0
+                        Layout.column: 1
+                        Layout.rowSpan: root.compact ? 2 : 1
                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
-                        spacing: Ui.space(small.group ? small.group.gap : null)
+                        spacing: Ui.space(small.switchNode ? small.switchNode.lead : null)
                         QQC2.SpinBox {
                             id: threshold
                             objectName: "rules-small-windows-threshold"
@@ -447,8 +448,8 @@ QQC2.ScrollView {
                     }
                     QQC2.Label {
                         objectName: "rules-small-windows-help"
-                        Layout.row: small.stacked ? 1 : 0
-                        Layout.column: small.stacked ? 0 : 2
+                        Layout.row: root.compact ? 1 : 0
+                        Layout.column: root.compact ? 0 : 2
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         wrapMode: Text.Wrap

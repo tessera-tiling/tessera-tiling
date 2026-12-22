@@ -496,6 +496,18 @@ fn follow_switch(control: &str) -> NodeId {
         .child("control")
 }
 
+/// In the narrow window the switch stays at the end of its row and the text wraps beside it.
+#[test]
+fn the_follow_rows_keep_their_switch_beside_the_text_when_narrow() {
+    let (state, _) = page(model(), rows());
+    let row = page_id()
+        .child("on-move")
+        .keyed("row", "workspaces.follow-thrown");
+    let layout = &state.tree().get(&row).expect("the follow row").layout;
+
+    assert_eq!(layout.compact, tessera_ui::toolkit::layout::Compact::Keep);
+}
+
 #[test]
 fn the_follow_switch_asks_the_session_for_its_own_change() {
     let (mut state, asked) = page(model(), rows());

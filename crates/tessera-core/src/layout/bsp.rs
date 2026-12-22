@@ -64,6 +64,13 @@ impl BspTree {
         one != two
     }
 
+    /// Gives the leaf of `old` to `new`, which this tree does not hold yet.
+    pub(crate) fn replace_window(&mut self, old: WindowId, new: WindowId) {
+        if let Some(leaf) = self.windows.iter_mut().find(|id| **id == old) {
+            *leaf = new;
+        }
+    }
+
     pub fn contains(&self, window: WindowId) -> bool {
         self.windows.contains(&window)
     }
