@@ -2,6 +2,7 @@
 //! Measurement probe (not a test): times each step between a window event and a confirmed frame.
 //! Runs only in the signed Smoke bundle with `TESSERA_RECONCILE_PROBE=1`. Hosts are fixed-size
 //! windows of a child instance of this bundle, so a running Tessera leaves them floating.
+//! `TESSERA_RECONCILE_PROBE=read` opens no window and starts no host: the reads and the idle ticks.
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "macos")]
@@ -170,6 +171,43 @@ mod native {
             reads.push(took);
         }
         stats("A3 one window snapshot ms", reads);
+    }
+
+    /// Phase I: what the ticks of an idle session hold the calling thread for, with the parts of
+    /// a tick that publishes an inventory. Opens no window.
+    fn phase_idle(long: Duration) {
+        let client = Arc::new(SystemAxClient::new());
+        let mut displays = Vec::new();
+        for _ in 0..20 {
+            let start = Instant::now();
+            let _ = client.displays();
+            displays.push(ms(start));
+            pump(Duration::from_millis(50));
+        }
+        stats("I displays read ms", displays);
+        let session = MacOsAxSession::new(client);
+        let (mut quiet, mut publishing) = (Vec::new(), Vec::new());
+        let end = Instant::now() + long;
+        while Instant::now() < end {
+            let mut took = Vec::new();
+            let tick = timed_tick(&session, &mut took);
+            if tick.is_some_and(|tick| tick.snapshot.is_some()) {
+                publishing.extend(took);
+            } else {
+                quiet.extend(took);
+            }
+            pump(Duration::from_millis(1));
+        }
+        let slow = |ticks: &[f64]| ticks.iter().filter(|took| **took > 5.0).count();
+        println!(
+            "I ticks over 5 ms: {} of {} without an inventory, {} of {} with one",
+            slow(&quiet),
+            quiet.len(),
+            slow(&publishing),
+            publishing.len()
+        );
+        stats("I tick without an inventory ms", quiet);
+        stats("I tick that publishes an inventory ms", publishing);
     }
 
     /// Phase B: what an app that does not answer costs a scan.
@@ -442,6 +480,11 @@ mod native {
         assert!(client.is_process_trusted(), "needs Accessibility trust");
         println!("PROBE start load={:.1}", load());
         phase_a(&client);
+        phase_idle(Duration::from_secs(30));
+        if std::env::var("TESSERA_RECONCILE_PROBE").is_ok_and(|mode| mode == "read") {
+            println!("macos_reconcile_probe: ok");
+            return;
+        }
         phase_c("quiet", 9);
         phase_b();
         let (_, never) = open_host("never", 0);
