@@ -30,7 +30,7 @@ mod facts;
 mod replies;
 use facts::missing_operation;
 use replies::{
-    failure, refused, known_outputs, one_layout_for_all, rejected, send_outcome, session_answer,
+    failure, known_outputs, one_layout_for_all, refused, rejected, send_outcome, session_answer,
     session_name, sync_reply, sync_result, unconfirmed,
 };
 

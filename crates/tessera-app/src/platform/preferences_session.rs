@@ -494,7 +494,7 @@ mod tests {
             assert_eq!(answer.expect("the link holds"), Ok(()));
             assert_eq!(
                 session.poll().expect("the link holds"),
-                vec![Push::Activate]
+                vec![Push::Activate(None)]
             );
             assert_eq!(session.model().main_pane_count, 3);
         });
@@ -503,7 +503,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         controller.hub.publish(&controller.service);
-        controller.hub.activate();
+        controller.hub.activate(None);
         serve(&controller, window);
     }
 
