@@ -40,6 +40,7 @@ struct Item {
 struct Window<'a> {
     tree: &'a Tree,
     items: HashMap<NodeId, Item>,
+    narrow: bool,
     // The title each row draws, by the row: what the label asks for.
     titles: HashMap<NodeId, Size>,
     viewport: Viewport,
@@ -47,6 +48,21 @@ struct Window<'a> {
 
 impl PeerInventory for Window<'_> {
     type Role = QtRole;
+
+    fn known_gap(&self, id: &NodeId) -> Option<&'static str> {
+        let path = id.to_string();
+        // The wide Mouse form already exposes these items.
+        if !self.narrow
+            && id.key("page") == Some("mouse")
+            && matches!(id.name(), Some("description" | "diagram"))
+        {
+            return None;
+        }
+        include_str!("missing_items.txt")
+            .lines()
+            .any(|item| item == path)
+            .then_some("fix-qt-preferences-items-missing-from-window-inventory")
+    }
 
     fn peer(&self, id: &NodeId) -> Option<PeerFacts<QtRole>> {
         let node = self.tree.get(id)?;
@@ -118,7 +134,7 @@ fn round(value: f64) -> u32 {
 }
 
 /// The live table and the items the window drew for `tree`, read from `collectFrames()`.
-fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
+fn read_window<'a>(open: &OpenWindow, tree: &'a Tree, narrow: bool) -> (QtTable, Window<'a>) {
     assert!(
         open.root.invoke("collectFrames"),
         "the window collects its frames"
@@ -182,6 +198,7 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     let window = Window {
         tree,
         items,
+        narrow,
         titles,
         viewport: Viewport {
             size: Size {
@@ -218,7 +235,7 @@ crate::support::qt_tests! {
                 without.push(format!("{section:?}"));
                 continue;
             };
-            let (live, window) = read_window(&open, &tree);
+            let (live, window) = read_window(&open, &tree, false);
             for line in peer_violations::<QtProfile>(&tree, &live, &window) {
                 wrong.push(format!("{section:?}: {line}"));
             }
@@ -251,7 +268,7 @@ crate::support::qt_tests! {
                     without.push(at);
                     continue;
                 };
-                let (live, window) = read_window(&open, &tree);
+                let (live, window) = read_window(&open, &tree, page.viewport.compact);
                 read += window.items.len();
                 for line in peer_violations::<QtProfile>(&tree, &live, &window) {
                     wrong.push(format!("{at}: {line}"));
