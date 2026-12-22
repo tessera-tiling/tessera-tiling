@@ -378,10 +378,24 @@ fn a_layout_offers_only_the_main_pane_controls_it_uses(
     );
 }
 
-#[test]
-fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts() {
+#[rstest]
+fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts(
+    #[values(
+        LayoutId::Column,
+        LayoutId::Tall,
+        LayoutId::ThreeColumnRight,
+        LayoutId::Wide,
+        LayoutId::MiddleWide,
+        LayoutId::Grid,
+        LayoutId::Maximized,
+        LayoutId::WidescreenTall,
+        LayoutId::WidescreenTallRight,
+        LayoutId::Floating
+    )]
+    layout: LayoutId,
+) {
     let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
-    window.put_in_use(LayoutId::Column);
+    window.put_in_use(layout);
     let detail = detail_id(&page());
 
     let before = window.picture();
@@ -397,15 +411,19 @@ fn the_sample_windows_the_step_the_move_and_the_removal_work_with_own_layouts() 
     assert_eq!(file.preferences().unwrap().window_resize_step, 12.0);
     assert!((window.fx.borrow().session.state().policy.resize_step - 0.12).abs() < 1e-9);
 
+    let cycle = |window: &Window| window.fx.borrow().session.config().layouts.clone();
+    let before = cycle(&window);
     window.act(&layouts::move_id(&page()), Edit::Choice(0));
-    assert_eq!(
-        window.fx.borrow().session.config().layouts[..2],
-        [LayoutId::Tall, LayoutId::Column]
+    let moved = cycle(&window);
+    assert_ne!(
+        moved.iter().position(|id| *id == layout),
+        before.iter().position(|id| *id == layout)
     );
+    assert_eq!(moved.len(), before.len());
     window.act(&layouts::remove_id(&page()), Edit::Press);
     let (file, _) = load_config(&window.fx.borrow().config).expect("the file reads back");
-    assert!(!file.layouts.contains(&LayoutId::Column));
-    assert_eq!(file.layouts[0], LayoutId::Tall);
+    let kept: Vec<_> = moved.into_iter().filter(|id| *id != layout).collect();
+    assert_eq!(file.layouts, kept);
 }
 
 #[test]
@@ -469,4 +487,42 @@ fn an_open_page_follows_the_focus_to_another_monitor() {
         preferences_model(&fx.session).selected_layout,
         LayoutId::Wide
     );
+}
+
+/// The focus goes to monitor B after the page was drawn for monitor A, and the page did not
+/// read the session again yet: each control still changes A, the monitor the page names.
+#[rstest]
+#[case::layout(LayoutId::Tall, use_button(), Edit::Press)]
+#[case::count(LayoutId::Column, control(ControlId::MainPaneCount), Edit::Number(2))]
+#[case::size(LayoutId::Column, control(ControlId::MainPaneRatio), Edit::Number(40))]
+#[case::preset(LayoutId::Column, preset(60), Edit::Press)]
+fn a_control_changes_the_monitor_the_page_shows_when_the_focus_has_moved(
+    #[case] shown: LayoutId,
+    #[case] node: NodeId,
+    #[case] input: Edit,
+) {
+    let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
+    window.act(&card(shown), Edit::Press);
+    let monitor_b = |window: &Window| {
+        let fx = window.fx.borrow();
+        let state = fx.session.state();
+        state.output_layout(output_id(&fx.session, "B"))
+    };
+    let (a, b) = (window.in_force(), monitor_b(&window));
+    {
+        let mut fx = window.fx.borrow_mut();
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_mut()
+            .expect("an inventory")
+            .active_window = Some(tessera_backend::WindowId::new(9));
+        fx.handle(Input::Tick).expect("the focus is observed");
+    }
+
+    window.act(&node, input);
+
+    assert_ne!(window.in_force(), a);
+    assert_eq!(monitor_b(&window), b);
 }
