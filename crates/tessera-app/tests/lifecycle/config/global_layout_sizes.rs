@@ -344,3 +344,55 @@ fn the_shared_layout_is_kept_whatever_input_chose_it(#[case] choice: Choice) {
     fx.handle(Input::Reload).expect("the file reloads");
     assert_eq!(arranged(&fx.session), left, "reload");
 }
+
+/// A pick of the layout a monitor already shows changes nothing on screen, and nothing after a
+/// restart or a reload.
+#[rstest]
+#[case::the_layout_of_the_monitor(true)]
+#[case::the_layout_every_monitor_shares(false)]
+fn a_repeated_pick_for_one_monitor_keeps_its_main_pane(
+    #[case] own_layout: bool,
+    #[values(true, false)] per_workspace: bool,
+) {
+    let mut fx = fixture_with(
+        &format!(
+            "per-workspace-layouts: {per_workspace}\nlayouts: [tall, wide]\nfloat-small-windows: false\n"
+        ),
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let pick = |fx: &mut Fixture, layout| {
+        apply_change(
+            &mut fx.session,
+            PreferencesChange::SetWorkspaceOutputLayout {
+                workspace: 0,
+                output: "B".to_owned(),
+                layout,
+            },
+        )
+        .expect("the pick applies");
+    };
+    let (layout, ratio) = if own_layout {
+        pick(&mut fx, LayoutId::Wide);
+        let output = output_id(&fx.session, "B");
+        run(
+            &mut fx,
+            Command::OnOutput {
+                output,
+                command: Box::new(Command::SetMainPaneRatio(0.62)),
+            },
+        );
+        (LayoutId::Wide, 0.62)
+    } else {
+        run(&mut fx, Command::SetMainPaneRatio(0.7));
+        (LayoutId::Tall, 0.7)
+    };
+    pick(&mut fx, layout);
+    let left = arranged(&fx.session);
+    assert_eq!((left[1].1, left[1].2), (layout, ratio));
+
+    fx.write_scheduled_save();
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), left, "restart");
+    fx.handle(Input::Reload).expect("the file reloads");
+    assert_eq!(arranged(&fx.session), left, "reload");
+}
