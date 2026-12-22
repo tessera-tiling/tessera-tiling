@@ -282,6 +282,15 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     const page = h.conn.frames().find(f => f.type === 'inspection').payload;
     assert.deepEqual(page.windows.map(w => [w.state.fullscreen, w.state.fixed_size]), [[true, null], [false, true]]);
 }
+// With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces. That is
+// no pin of the user: only such a window of the primary monitor, or any with the preference off, is sticky.
+for (const [onlyOnPrimary, secondary, sticky] of [[true, true, false], [true, false, true], [false, true, true]]) {
+    const h = await boot({ onlyOnPrimary }, w => { w.sticky = true; w.secondary = secondary; });
+    h.conn.send({ op: 'request_inspection', payload: { epoch: h.epoch, page_index: 0, include_titles: false } });
+    await tick();
+    const [window] = h.conn.frames().find(f => f.type === 'inspection').payload.windows;
+    assert.equal(window.state.sticky, sticky, JSON.stringify({ onlyOnPrimary, secondary }));
+}
 // Only MODAL_DIALOG is modal; attachment alone is not a modality signal.
 {
     const typed = [[1, 0, false], [2, 1, false], [3, 9, false], [4, 1, true]].map(([id, type, attached]) => Object.assign(makeWindow(id), {

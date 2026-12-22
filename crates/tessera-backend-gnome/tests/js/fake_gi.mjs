@@ -271,6 +271,7 @@ export function installShell() {
             MAJOR_VERSION: SHELL_MAJOR,
             MINOR_VERSION: 1,
             // The Shell's own name for each workspace; an unnamed one reads as an empty string.
+            prefs_get_workspaces_only_on_primary: () => state.opts.onlyOnPrimary ?? false,
             prefs_get_workspace_name: index => ['Work', ''][index] ?? `Workspace ${index + 1}`,
         },
     };
@@ -306,6 +307,7 @@ export function installShell() {
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],
             is_on_all_workspaces: () => w.sticky,
+            is_on_primary_monitor: () => !w.secondary,
             activate: () => { if (!state.opts.refuseFocus) { state.focus = w; display.emit('notify::focus-window'); } },
             change_workspace_by_index: i => { if (!state.opts.refuseMove) { w.ws = i; w.emit('workspace-changed'); } },
             stick: () => { if (!state.opts.refuseSticky) { w.sticky = true; w.emit('notify::on-all-workspaces'); } },
