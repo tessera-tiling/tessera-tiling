@@ -94,3 +94,33 @@ pub fn status_node(page: &NodeId, status: &AboutStatus) -> Option<TreeNode> {
         StatusMessage::Reported(reason) => node.with_state(NodeState::Text(reason.clone())),
     })
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Button(Action),
+    Fold(bool),
+    Setting,
+}
+
+pub(super) fn messages(
+    tree: &crate::toolkit::component::Tree,
+) -> super::bindings::Bindings<Message> {
+    let mut bindings = super::bindings::Bindings::default();
+    let page = &tree.root().id;
+    for action in ACTIONS {
+        let id = button_id(page, action);
+        if tree.get(&id).is_some() {
+            bindings.0.insert(id, Message::Button(action));
+        }
+    }
+    for key in FOLD_KEYS {
+        let id = fold_id(page, key.name());
+        if tree.get(&id).is_some() {
+            bindings.0.insert(id, Message::Fold(key.open()));
+        }
+    }
+    for node in tree.nodes().filter(|node| node.kind == NodeKind::Switch) {
+        bindings.0.insert(node.id.clone(), Message::Setting);
+    }
+    bindings
+}

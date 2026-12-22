@@ -468,6 +468,19 @@ mod with_pages {
     }
 
     #[test]
+    fn shortcuts_distinguish_an_unbound_node_from_a_control() {
+        use crate::preferences::pages::shortcuts;
+        let (mut window, _) = opened_on(SectionId::Shortcuts);
+        let page = window.page.as_mut().expect("shortcuts page");
+        let id = shortcuts::page_id(&content());
+        assert!(page.try_handle_event(&id, Edit::Press).is_none());
+        assert!(
+            page.try_handle_event(&shortcuts::cheat_sheet_id(&id), Edit::Press)
+                .is_some()
+        );
+    }
+
+    #[test]
     fn the_cheat_sheet_opens_from_the_shortcuts_page_and_copies_itself() {
         use crate::preferences::pages::{dialogs, shortcuts};
 

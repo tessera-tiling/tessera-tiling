@@ -31,6 +31,8 @@ use crate::preferences::{
 use crate::toolkit::component::{Level, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 
+mod messages;
+use messages::{Field, Message, RuleAction};
 mod editing;
 mod events;
 mod moves;
@@ -58,6 +60,7 @@ pub struct RulesPageState {
     tested: Option<usize>,
     editor: Option<RuleEditor>,
     tree: Tree,
+    bindings: super::super::bindings::Bindings<Message>,
     dialog: Option<Tree>,
     /// The place of the rule removed last, for the undo that brings it back.
     removed_at: Option<usize>,
@@ -73,7 +76,8 @@ impl RulesPageState {
     /// The page over `state`, as the session's `snapshot` has the model.
     pub fn new(window: NodeId, state: RulesState, snapshot: RulesSnapshot) -> Self {
         let model = snapshot();
-        Self {
+        let mut page = Self {
+            bindings: Default::default(),
             tree: build_page(&window, &state, &model, None, None, None),
             window,
             state,
@@ -88,7 +92,9 @@ impl RulesPageState {
             threshold_draft: None,
             announcement: None,
             focus_return: None,
-        }
+        };
+        page.bind();
+        page
     }
 
     /// The tree the library realizes: the page node with everything under it.
@@ -248,6 +254,7 @@ impl RulesPageState {
             ))
             .expect("the nodes of the editor are unique and nested under it")
         });
+        self.bind();
     }
 }
 

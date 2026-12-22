@@ -9,8 +9,8 @@
 //! value of its own and never reads a native control back.
 
 use super::areas::{self, MonitorTabs};
+use super::areas::{Bindings, Message};
 use super::awaiting::Awaiting;
-use super::cards;
 use super::driver::PageEffect;
 use super::state::Escape;
 use crate::preferences::edit::{Edit, follow_change};
@@ -51,6 +51,7 @@ pub struct AreasPageState {
     /// The control the toolkit last said holds the keyboard focus.
     focused: Option<NodeId>,
     tree: Tree,
+    bindings: Bindings,
 }
 
 impl AreasPageState {
@@ -59,7 +60,7 @@ impl AreasPageState {
         let (model, windows) = snapshot();
         let unavailable = areas::unavailable(&windows);
         let (state, tabs) = load(&model, &rows_of(windows));
-        let tree = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
+        let (tree, bindings) = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
         Self {
             parent,
             awaiting: Awaiting::default(),
@@ -74,6 +75,7 @@ impl AreasPageState {
             focus_return: None,
             focused: None,
             tree,
+            bindings,
         }
     }
 
@@ -181,160 +183,139 @@ impl AreasPageState {
         })]
     }
 
+    pub(crate) fn has_message(&self, id: &NodeId) -> bool {
+        self.bindings.0.contains_key(id)
+    }
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let page = areas::page_id(&self.parent);
-        if *node == page.child("head").child("search") {
-            if let Edit::Text(query) = input {
-                self.state.set_query(&query);
-            }
-            return Vec::new();
-        }
-        let selection = page.child("selection");
-        if *node == selection.child("clear") && input == Edit::Press {
-            self.state.clear_selection();
-            return Vec::new();
-        }
-        if *node == page.keyed("toast", "moved").child("action") && input == Edit::Press {
-            return match self.state.take_undo() {
-                Some(plan) => self.send(plan, true),
-                None => Vec::new(),
-            };
-        }
-        if *node == selection.child("move")
-            && let Edit::Choice(index) = input
-            && let Some(to) = self.chosen(node, index)
-        {
-            self.state.set_destination(Some(to));
-            let plan = self.state.plan_move();
-            return self.send(plan, false);
-        }
-        if let Some(control) = areas::follow_control(node)
-            && let Edit::Toggle(on) = input
-            && self.tree.get(node).is_some_and(|node| {
-                node.kind == NodeKind::Switch
-                        && node.enabled
-                        // A value the switch shows already is no change (a toolkit reports the
-                        // value the tree wrote back to it).
-                        && node.state != NodeState::Checked(on)
-            })
-            && let Some(change) = follow_change(control, on)
-        {
-            return self.follow(change);
-        }
-        if *node == page.child("monitors").child("monitor-scope") && input == Edit::Press {
-            if self.tabs.monitors.len() > 1 {
-                let next = match self.tabs.current {
-                    Some(cur) => {
-                        let pos = self
-                            .tabs
-                            .monitors
-                            .iter()
-                            .position(|(id, _)| *id == cur)
-                            .unwrap_or(0);
-                        self.tabs.monitors[(pos + 1) % self.tabs.monitors.len()].0
-                    }
-                    None => self.tabs.monitors[0].0,
-                };
-                self.tabs.current = Some(next);
-            }
-            return Vec::new();
-        }
-        if let Some(monitor) = node.key("monitor") {
-            if input == Edit::Press
-                && let Ok(id) = monitor.parse()
-                && self.tabs.monitors.iter().any(|(output, _)| *output == id)
-            {
-                self.tabs.current = Some(id);
-            }
-            return Vec::new();
-        }
-        if let Some(card) = node.key("card") {
-            return self.on_card(&page, node, card, input);
-        }
-        if let Some(row) = node.key("row") {
-            return self.on_row(&page, node, row, input);
-        }
-        Vec::new()
-    }
-
-    /// The board: the layout pop-up of a card writes the layout of its area (or monitor), a press anywhere
-    /// else on the card shows its windows.
-    fn on_card(
-        &mut self,
-        page: &NodeId,
-        node: &NodeId,
-        card: &str,
-        input: Edit,
-    ) -> Vec<PageEffect> {
-        let Ok(area) = card.parse::<u32>() else {
+        let Some(message) = self.bindings.0.get(node).copied() else {
             return Vec::new();
         };
-        if *node == cards::card_id(&page.child("board"), card).child("layout") {
-            let Edit::Choice(index) = input else {
-                return Vec::new();
-            };
-            let Some(layout) = self
-                .chosen_key(node, index)
-                .and_then(|action| LAYOUT_ENTRIES.iter().find(|entry| entry.action == action))
-                .map(|entry| entry.id)
-            else {
-                return Vec::new();
-            };
-            // A monitor card sets the layout of its monitor, an area card the one of its area.
-            let monitor = self
-                .state
-                .moves_to_monitors()
-                .then(|| self.state.destination_name(area).map(str::to_owned))
-                .flatten();
-            let change =
-                PreferencesChange::card_layout(&self.model, area, monitor.as_deref(), layout);
-            return self.follow(change);
-        }
-        if input == Edit::Press {
-            self.show_card(area);
-        }
-        Vec::new()
-    }
-
-    /// One row of the list: its switch selects the window, its pop-up moves it, its button
-    /// asks for a rule.
-    fn on_row(&mut self, page: &NodeId, node: &NodeId, row: &str, input: Edit) -> Vec<PageEffect> {
-        let Some(window) = row
-            .parse::<u64>()
-            .ok()
-            .map(tessera_core::layout::WindowId::new)
-        else {
-            return Vec::new();
-        };
-        let id = page.child("windows").keyed("row", row);
-        if *node == id.child("says").child("select") {
-            if let Edit::Toggle(_) = input {
-                self.state.toggle(window);
+        let press = input == Edit::Press;
+        match message {
+            Message::Search => {
+                if let Edit::Text(query) = input {
+                    self.state.set_query(&query);
+                }
             }
-            return Vec::new();
-        }
-        if *node == id.child("controls").child("move")
-            && let Edit::Choice(index) = input
-            && let Some(to) = self.chosen(node, index)
-        {
-            let plan = self.state.plan_move_one(window, to);
-            return self.send(plan, false);
-        }
-        if *node == id.child("controls").child("rule") && input == Edit::Press {
-            return self
-                .state
-                .groups()
-                .into_iter()
-                .flat_map(|group| group.windows)
-                .find(|listed| listed.window == window)
-                .map(|listed| {
-                    PageEffect::Areas(AreasRequest::CreateRule {
-                        app: listed.app,
-                        title: listed.title.unwrap_or_default(),
+            Message::Clear => {
+                if press {
+                    self.state.clear_selection();
+                }
+            }
+            Message::Undo => {
+                if press && let Some(plan) = self.state.take_undo() {
+                    return self.send(plan, true);
+                }
+            }
+            Message::Move => {
+                if let Edit::Choice(index) = input
+                    && let Some(to) = self.chosen(node, index)
+                {
+                    self.state.set_destination(Some(to));
+                    return self.send(self.state.plan_move(), false);
+                }
+            }
+            Message::Follow(control) => {
+                if let Edit::Toggle(on) = input
+                    && self.tree.get(node).is_some_and(|node| {
+                        node.kind == NodeKind::Switch
+                            && node.enabled
+                            && node.state != NodeState::Checked(on)
                     })
-                })
-                .into_iter()
-                .collect();
+                    && let Some(change) = follow_change(control, on)
+                {
+                    return self.follow(change);
+                }
+            }
+            Message::CycleMonitor => {
+                if press {
+                    if self.tabs.monitors.len() > 1 {
+                        let next = match self.tabs.current {
+                            Some(cur) => {
+                                let pos = self
+                                    .tabs
+                                    .monitors
+                                    .iter()
+                                    .position(|(id, _)| *id == cur)
+                                    .unwrap_or(0);
+                                self.tabs.monitors[(pos + 1) % self.tabs.monitors.len()].0
+                            }
+                            None => self.tabs.monitors[0].0,
+                        };
+                        self.tabs.current = Some(next);
+                    }
+                    return Vec::new();
+                }
+            }
+
+            Message::Monitor(id) => {
+                if press && self.tabs.monitors.iter().any(|(output, _)| *output == id) {
+                    self.tabs.current = Some(id);
+                }
+            }
+            Message::Show(area) => {
+                if press {
+                    self.show_card(area);
+                }
+            }
+            Message::Layout(area) => {
+                if let Edit::Choice(index) = input {
+                    let Some(layout) = self
+                        .chosen_key(node, index)
+                        .and_then(|action| {
+                            LAYOUT_ENTRIES.iter().find(|entry| entry.action == action)
+                        })
+                        .map(|entry| entry.id)
+                    else {
+                        return Vec::new();
+                    };
+                    // A monitor card sets the layout of its monitor, an area card the one of its area.
+                    let monitor = self
+                        .state
+                        .moves_to_monitors()
+                        .then(|| self.state.destination_name(area).map(str::to_owned))
+                        .flatten();
+                    let change = PreferencesChange::card_layout(
+                        &self.model,
+                        area,
+                        monitor.as_deref(),
+                        layout,
+                    );
+                    return self.follow(change);
+                }
+            }
+
+            Message::Select(window) => {
+                if let Edit::Toggle(_) = input {
+                    self.state.toggle(window);
+                }
+            }
+            Message::MoveOne(window) => {
+                if let Edit::Choice(index) = input
+                    && let Some(to) = self.chosen(node, index)
+                {
+                    let plan = self.state.plan_move_one(window, to);
+                    return self.send(plan, false);
+                }
+            }
+            Message::Rule(window) => {
+                if press {
+                    return self
+                        .state
+                        .groups()
+                        .into_iter()
+                        .flat_map(|group| group.windows)
+                        .find(|listed| listed.window == window)
+                        .map(|listed| {
+                            PageEffect::Areas(AreasRequest::CreateRule {
+                                app: listed.app,
+                                title: listed.title.unwrap_or_default(),
+                            })
+                        })
+                        .into_iter()
+                        .collect();
+                }
+            }
         }
         Vec::new()
     }
@@ -462,7 +443,7 @@ impl AreasPageState {
     }
 
     fn rebuild(&mut self) {
-        self.tree = build(
+        (self.tree, self.bindings) = build(
             &self.parent,
             &self.state,
             &self.model,
@@ -480,9 +461,19 @@ fn build(
     tabs: &MonitorTabs,
     unavailable: Option<TextRef>,
     moved: Option<&AreaMoveOutcome>,
-) -> Tree {
-    Tree::new(areas::page(parent, state, model, tabs, unavailable, moved))
-        .expect("the nodes of the page are unique and nested under it")
+) -> (Tree, Bindings) {
+    let mut bindings = Bindings::default();
+    let tree = Tree::new(areas::bound_page(
+        parent,
+        state,
+        model,
+        tabs,
+        unavailable,
+        moved,
+        &mut bindings,
+    ))
+    .expect("the nodes of the page are unique and nested under it");
+    (tree, bindings)
 }
 
 fn rows_of(windows: OpenWindows) -> Vec<OpenWindowRow> {

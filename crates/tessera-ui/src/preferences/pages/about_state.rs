@@ -108,6 +108,7 @@ pub struct AboutPageState {
     status: AboutStatus,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     tree: Tree,
+    bindings: super::bindings::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
     /// What the last input made the status line say, for assistive technology.
@@ -131,6 +132,7 @@ impl AboutPageState {
             state,
             status,
             snapshot,
+            bindings: about::messages(&tree),
             tree,
             copying: None,
             said: None,
@@ -153,8 +155,9 @@ impl AboutPageState {
         Tree::new(page.with_children(line)).expect("valid about page tree")
     }
 
-    fn page_id(&self) -> NodeId {
-        self.parent.keyed("page", SectionId::About.id())
+    fn rebuild(&mut self, model: &PreferencesModel) {
+        self.tree = Self::build_tree(&self.parent, &self.state, model, &self.status);
+        self.bindings = about::messages(&self.tree);
     }
 
     /// Current declared node tree for the About page.
@@ -179,28 +182,28 @@ impl AboutPageState {
     pub fn record_copy(&mut self, action: Action, outcome: Outcome) {
         self.status.copied(action, outcome);
         let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        self.rebuild(&model);
     }
 
     /// Records a diagnostic refresh outcome and rebuilds the tree.
     pub fn record_refresh(&mut self, known: bool) {
         self.status.refreshed(known);
         let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        self.rebuild(&model);
     }
 
     /// Updates the localizer and rebuilds the tree.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
         self.state.set_localizer(localizer);
         let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        self.rebuild(&model);
     }
 
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
         let model = (self.snapshot)();
         self.state.session_changed(model.clone());
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        self.rebuild(&model);
     }
 }
 
@@ -213,77 +216,102 @@ impl PreferencesPage for AboutPageState {
         &self.tree
     }
 
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.bindings
+            .0
+            .contains_key(node)
+            .then(|| self.handle_event(node, input))
+    }
+
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.said = None;
-        if input != Edit::Press {
-            // A setting the page shows (the debug information switch) sends its change.
-            let model = (self.snapshot)();
-            return self
-                .tree
-                .nodes()
-                .find(|target| &target.id == node)
-                .and_then(|target| {
-                    crate::toolkit::input::control_change(target, input, &model, &model.localizer())
-                })
-                .and_then(Result::ok)
-                .map(|change| vec![PageEffect::Submit(change)])
-                .unwrap_or_default();
-        }
-        let page_id = self.page_id();
-        if self.state.toggle_fold(&page_id, node) {
-            let model = (self.snapshot)();
-            self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
-            return vec![PageEffect::Realize];
-        }
-        if let Some(action) = about::action_of(&page_id, node) {
-            return match action {
-                Action::Install | Action::Remove => {
-                    if self.state.integration_running() {
-                        return Vec::new();
+        let Some(message) = self.bindings.0.get(node).copied() else {
+            return Vec::new();
+        };
+        match message {
+            about::Message::Setting => {
+                // A setting the page shows (the debug information switch) sends its change.
+                let model = (self.snapshot)();
+                self.tree
+                    .nodes()
+                    .find(|target| &target.id == node)
+                    .and_then(|target| {
+                        crate::toolkit::input::control_change(
+                            target,
+                            input,
+                            &model,
+                            &model.localizer(),
+                        )
+                    })
+                    .and_then(Result::ok)
+                    .map(|change| vec![PageEffect::Submit(change)])
+                    .unwrap_or_default()
+            }
+            about::Message::Fold(open) => {
+                if input != Edit::Press {
+                    return Vec::new();
+                }
+                self.state.folds.toggle(node, open);
+                let model = (self.snapshot)();
+                self.rebuild(&model);
+                vec![PageEffect::Realize]
+            }
+            about::Message::Button(action) => {
+                if input != Edit::Press {
+                    return Vec::new();
+                }
+                match action {
+                    Action::Install | Action::Remove => {
+                        if self.state.integration_running() {
+                            return Vec::new();
+                        }
+                        let Some(action) = action.integration() else {
+                            return Vec::new();
+                        };
+                        let model = (self.snapshot)();
+                        let Some(status) = model
+                            .debug
+                            .integration
+                            .as_ref()
+                            .map(|handle| handle.status())
+                        else {
+                            return Vec::new();
+                        };
+                        if !status.state.actions().contains(&action) {
+                            return Vec::new();
+                        }
+                        vec![PageEffect::Ask(DialogRequest::Consent {
+                            action,
+                            status: status.clone(),
+                        })]
                     }
-                    let Some(action) = action.integration() else {
-                        return Vec::new();
-                    };
-                    let model = (self.snapshot)();
-                    let Some(status) = model
-                        .debug
-                        .integration
-                        .as_ref()
-                        .map(|handle| handle.status())
-                    else {
-                        return Vec::new();
-                    };
-                    if !status.state.actions().contains(&action) {
-                        return Vec::new();
+                    Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
+                    Action::Copy => {
+                        self.copying = Some(Action::Copy);
+                        vec![PageEffect::Copy(CopyRequest {
+                            text: self.state.copy_text(),
+                            confirmation: tessera_i18n::ids::UI_ABOUT_COPY_CONFIRMED,
+                        })]
                     }
-                    vec![PageEffect::Ask(DialogRequest::Consent {
-                        action,
-                        status: status.clone(),
-                    })]
+                    Action::CopyReport => {
+                        self.copying = Some(Action::CopyReport);
+                        vec![PageEffect::AboutAction(Action::CopyReport)]
+                    }
+                    Action::Refresh => {
+                        Self::session_changed(self);
+                        let known = (self.snapshot)().debug.diagnostic_summary.is_some();
+                        self.record_refresh(known);
+                        self.say_status();
+                        vec![PageEffect::Realize]
+                    }
+                    Action::ResetLayouts
+                    | Action::Relaunch
+                    | Action::Quit
+                    | Action::ViewLicense
+                    | Action::ThirdPartyLicenses => vec![PageEffect::AboutAction(action)],
                 }
-                Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
-                Action::Copy => {
-                    self.copying = Some(Action::Copy);
-                    vec![PageEffect::Copy(CopyRequest {
-                        text: self.state.copy_text(),
-                        confirmation: tessera_i18n::ids::UI_ABOUT_COPY_CONFIRMED,
-                    })]
-                }
-                Action::CopyReport => {
-                    self.copying = Some(Action::CopyReport);
-                    vec![PageEffect::AboutAction(Action::CopyReport)]
-                }
-                Action::Refresh => {
-                    Self::session_changed(self);
-                    let known = (self.snapshot)().debug.diagnostic_summary.is_some();
-                    self.record_refresh(known);
-                    self.say_status();
-                    vec![PageEffect::Realize]
-                }
-                other => vec![PageEffect::AboutAction(other)],
-            };
+            }
         }
-        Vec::new()
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -297,6 +325,7 @@ impl PreferencesPage for AboutPageState {
             Some(Self::build_tree(&parent, state, &model, &self.status))
         });
         if opened {
+            self.bindings = about::messages(&self.tree);
             vec![PageEffect::Realize]
         } else {
             Vec::new()

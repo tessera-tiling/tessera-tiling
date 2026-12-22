@@ -126,7 +126,7 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
             for (edit, wanted) in inputs(node) {
                 let step = (node.id.clone(), edit);
                 let led_on = try_control(desk, section, &place, node, &step, wanted, &mut found);
-                if led_on && place.len() < 3 {
+                if led_on {
                     places.push([place.clone(), vec![step]].concat());
                 }
             }

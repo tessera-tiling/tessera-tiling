@@ -103,6 +103,11 @@ pub trait PreferencesPage {
     /// Handles a control edit targeting `node`.
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect>;
 
+    /// Reports an unbound input separately from an action with no effects.
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        Some(self.handle_event(node, input))
+    }
+
     /// Handles the neutral Escape key.
     fn handle_escape(&mut self) -> Vec<PageEffect>;
 

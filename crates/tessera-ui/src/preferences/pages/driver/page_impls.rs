@@ -82,6 +82,11 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
         Self::tree(self)
     }
 
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node)
+            .then(|| self.handle_event(node, input))
+    }
+
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         let mut effects = self.on_event(node, input);
         if let Some(request) = self.dialog_request() {
@@ -137,6 +142,11 @@ impl PreferencesPage for AreasPageState {
 
     fn tree(&self) -> &Tree {
         Self::tree(self)
+    }
+
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node)
+            .then(|| self.handle_event(node, input))
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
@@ -201,6 +211,11 @@ impl PreferencesPage for RulesPageState {
 
     fn tree(&self) -> &Tree {
         Self::tree(self)
+    }
+
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node)
+            .then(|| self.handle_event(node, input))
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
@@ -288,6 +303,11 @@ impl PreferencesPage for ShortcutsPageState {
 
     fn tree(&self) -> &Tree {
         Self::tree(self)
+    }
+
+    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node)
+            .then(|| self.handle_event(node, input))
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {

@@ -7,6 +7,7 @@ use super::*;
 /// The bar of the selection: how many windows are selected, where to move them, and the
 /// button that drops the selection. It exists only while a window is selected.
 pub(super) fn selection_bar(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
@@ -33,7 +34,8 @@ pub(super) fn selection_bar(
             Vec::new()
         };
         let move_to = (!offered.is_empty()).then(|| {
-            TreeNode::new(bar.child("move"), NodeKind::Choice)
+            bindings
+                .control(bar.child("move"), NodeKind::Choice, Message::Move)
                 .with_text(TextRef::new(areas_text::MOVE_TO))
                 .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_AREAS_MOVE_SELECTED_TO))
                 .with_options(offered, None)
@@ -69,7 +71,8 @@ pub(super) fn selection_bar(
             )
             .with_children(move_to)
             .with_child(
-                TreeNode::new(bar.child("clear"), NodeKind::Button)
+                bindings
+                    .control(bar.child("clear"), NodeKind::Button, Message::Clear)
                     .with_text(TextRef::new(areas_text::CLEAR_SELECTION)),
             )
     })
@@ -77,6 +80,7 @@ pub(super) fn selection_bar(
 
 /// The toast that says what the last move did, with the undo while there is one to offer.
 pub(super) fn moved_toast(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &AreasState,
     outcome: &AreaMoveOutcome,
@@ -97,6 +101,11 @@ pub(super) fn moved_toast(
     let undo = state
         .has_undo()
         .then(|| TextRef::new(tessera_i18n::ids::UI_AREAS_UNDO));
+    if undo.is_some() {
+        bindings
+            .0
+            .insert(page.keyed("toast", "moved").child("action"), Message::Undo);
+    }
     notices::toast(page, "moved", level, text, undo)
 }
 
@@ -109,7 +118,11 @@ pub(super) fn on_move_id(page: &NodeId) -> NodeId {
 /// to, as any page row holds a switch, with the line under it that says what it does when off. The
 /// group exists only while windows move between areas and the session can follow them: with no
 /// area to go to there is nothing to follow.
-pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
+pub(super) fn on_move(
+    bindings: &mut Bindings,
+    page: &NodeId,
+    model: &PreferencesModel,
+) -> Option<TreeNode> {
     let general = &model.general;
     let control = ControlId::FollowThrown;
     if destination_unavailable(model).is_some() || !general.control_offered(control.id()) {
@@ -136,7 +149,12 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                     ),
                 )
                 .with_child(
-                    TreeNode::new(row.child("control"), NodeKind::Switch)
+                    bindings
+                        .control(
+                            row.child("control"),
+                            NodeKind::Switch,
+                            Message::Follow(control),
+                        )
                         .with_text(title)
                         .with_state(NodeState::Checked(on))
                         .with_anchor(control.id())
@@ -160,7 +178,12 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                     ),
                 )
                 .with_child(
-                    TreeNode::new(back_row.child("control"), NodeKind::Switch)
+                    bindings
+                        .control(
+                            back_row.child("control"),
+                            NodeKind::Switch,
+                            Message::Follow(ControlId::WorkspaceAutoBackAndForth),
+                        )
                         .with_text(back_title)
                         .with_state(NodeState::Checked(back_on))
                         .with_anchor(back_control.id())
