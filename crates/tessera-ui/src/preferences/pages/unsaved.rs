@@ -58,7 +58,7 @@ impl Unsaved {
 
 /// The input the user gave each control of a page and the session has not taken yet.
 #[derive(Default)]
-pub(super) struct UnsavedInputs(BTreeMap<NodeId, Unsaved>);
+pub struct UnsavedInputs(BTreeMap<NodeId, Unsaved>);
 
 impl UnsavedInputs {
     /// `control` shows `input` in place of what it kept before; a radio also takes the place of
@@ -91,7 +91,7 @@ impl UnsavedInputs {
 
     /// The session answered `change`, which `node` of a page drawn from the model alone asked for:
     /// the page keeps a value the session could not write, and forgets the one before it.
-    pub(super) fn answered(
+    pub fn answered(
         &mut self,
         node: &NodeId,
         change: &PreferencesChange,
@@ -129,7 +129,7 @@ impl UnsavedInputs {
 
     /// The session went from `before` to `now` on its own: a value it could not write gives way
     /// when its setting is no longer the one it was asked over.
-    pub(super) fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+    pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
         self.0.retain(|_, kept| {
             let Some(change) = kept.failed.take() else {
                 return true;
@@ -151,7 +151,7 @@ impl UnsavedInputs {
     }
 
     /// Puts the values the session could not write in `model`.
-    pub(super) fn apply(&self, model: &mut PreferencesModel) {
+    pub fn apply(&self, model: &mut PreferencesModel) {
         for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
             capture::keep(model, change);
         }
