@@ -166,6 +166,7 @@ pub(super) fn custom(
         // `.cli-studio { display: grid }`: the tabs take the line and share it.
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
+            lead: Some(Spacing::Stacked),
             span: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
@@ -213,7 +214,7 @@ pub(super) fn custom(
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
-            gap: Some(Spacing::Stacked),
+            gap: Some(Spacing::Tight),
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE))
