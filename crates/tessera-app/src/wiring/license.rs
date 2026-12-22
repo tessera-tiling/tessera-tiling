@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use tessera_i18n::ids;
 use tessera_ui::extension::FeatureGate;
+use tessera_ui::preferences::SessionChange;
 
 use super::App;
 use crate::error::AppError;
@@ -24,6 +25,10 @@ impl LicenseHost for App {
 
     fn report(&self, error: &AppError) {
         report(&self.localizer, error);
+    }
+
+    fn text(&self, error: &AppError) -> String {
+        error.render(&self.localizer)
     }
 }
 
@@ -53,12 +58,12 @@ impl App {
         self.apply_feature_access(access);
     }
 
-    /// Verifies `text`, stores it as the licence and resolves the access again.
+    /// Verifies `text` and starts its activation; the access tells how it ends.
     pub fn activate_license(&mut self, text: &str) -> Result<(), AppError> {
         self.change_license(LicenseChange::Activate(text))
     }
 
-    /// Releases this installation's seat and resolves the access again.
+    /// Starts the release of this installation's seat; the access tells how it ends.
     pub fn deactivate_seat(&mut self) -> Result<(), AppError> {
         self.change_license(LicenseChange::Deactivate)
     }
@@ -116,6 +121,9 @@ impl App {
         let had_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
         let had_window_sessions = self.require(Feature::WINDOW_SESSIONS).is_ok();
         let had_profiles = self.feature_gate(Feature::CONTEXT_PROFILES);
+        if self.access != access {
+            self.record_preferences_change(SessionChange::Values);
+        }
         self.access = access;
         if had_window_sessions && self.require(Feature::WINDOW_SESSIONS).is_err() {
             self.cancel_restore();
@@ -150,6 +158,32 @@ impl App {
         };
         if let Err(error) = retiled {
             report(&self.localizer, &error);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_ui::preferences::SessionChange;
+
+    use crate::extensions::uniform_state;
+    use crate::wiring::session_helpers::session_with_config;
+
+    /// The answer of a licence server arrives with the access, long after the change that
+    /// asked: an open preferences window reads the session again.
+    #[test]
+    fn a_new_access_tells_an_open_preferences_window_and_the_same_one_does_not() {
+        let (_dir, mut session) = session_with_config("");
+        session.take_preferences_changes();
+        let access = uniform_state(tessera_ui::extension::FeatureGate::Available);
+        for told in [true, false] {
+            session.with_feature_access(access.clone());
+            assert_eq!(
+                session
+                    .take_preferences_changes()
+                    .contains(SessionChange::Values),
+                told
+            );
         }
     }
 }
