@@ -214,17 +214,32 @@ impl PreferencesWindow {
             .content(self.page(context, page.as_ref(), &localizer, compact));
 
         let mut children = Vec::new();
+        // The bar names the application, as the prototype's does; the window keeps its own title
+        // for the taskbar and assistive technology. The `Title` of the control would replace that
+        // title, so the name stands in its header. Narrow, the name would push the header under
+        // the caption buttons.
+        let mark = title_bar_mark_icon();
         let title_bar = TitleBar::new()
             .preferred_height(WindowTitleBarHeight::Standard)
-            .grid_row(0)
-            .left_header(title_bar_mark_icon());
-        // The bar names the application, as the prototype's does; the window keeps its own title
-        // for the taskbar and assistive technology. Narrow, the name would push the header under
-        // the caption buttons.
+            .grid_row(0);
         let title_bar = if compact {
-            title_bar
+            title_bar.left_header(mark)
         } else {
-            title_bar.title(ShellText::Brand.text(&localizer, 0))
+            title_bar.left_header(
+                StackPanel::new()
+                    .orientation(windows_reactor::Orientation::Horizontal)
+                    .spacing(14.0)
+                    .keyed_children([
+                        KeyedView::new("mark", mark),
+                        KeyedView::new(
+                            "name",
+                            TextBlock::new()
+                                .text(ShellText::Brand.text(&localizer, 0))
+                                .font_size(12.0)
+                                .vertical_alignment(VerticalAlignment::Center),
+                        ),
+                    ]),
+            )
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),
