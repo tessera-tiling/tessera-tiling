@@ -252,7 +252,7 @@ impl Drop for OnlyOnPrimary {
 }
 
 /// With workspaces only on the primary monitor, the default of GNOME, the second one shows the same
-/// windows on every workspace: they are tiled, and nothing but the user moves them.
+/// windows on every workspace: they are tiled, and a workspace switch does not move them.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
@@ -343,8 +343,11 @@ fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
     });
     let pinned = window_titled(&mut observer, "tessera-ws-c");
     assert!(pinned.state.sticky.is_known_true(), "{pinned:?}");
+    // The second output has workspaces now and shows the arrangement of the active one, which is not
+    // the first. What it showed comes back with the setting.
     only_on_primary.set("false");
-    assert_eq!(settled(&ids[..2]), swapped, "the setting moved windows");
+    settled(&ids[..2]);
+    assert!(tiled(&ids[..2]).is_some(), "not tiled with workspaces");
     let pinned = window_titled(&mut observer, "tessera-ws-c");
     assert!(pinned.state.sticky.is_known_true(), "{pinned:?}");
     only_on_primary.set("true");
