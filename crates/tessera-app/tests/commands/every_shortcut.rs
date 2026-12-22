@@ -3,26 +3,16 @@
 //! window, a card appears, or the controller restarts. The session, the shortcut route and the
 //! configuration are the real ones; only the desktop is a fake.
 
+use rstest::rstest;
 use tessera_app::wiring::Input;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::*;
 use tessera_backend::{BackendEvent, ShortcutAction, WindowId};
 use tessera_core::WorkspaceId;
+use tessera_ui::PreferencesChange;
+use tessera_ui::tray::TrayAction;
 
 const CONFIG: &str = "layouts:\n  - tall\n  - wide\n  - bsp\n";
-
-/// The actions that give no sign today, by the change that will fix them.
-const KNOWN: (&str, &[&str]) = (
-    "fix-shortcuts-that-change-a-setting-give-no-sign",
-    &[
-        "toggle-tiling",
-        "enable-tiling",
-        "disable-tiling",
-        "toggle-new-windows-to-main",
-        "toggle-presentation-mode",
-        "save-focused-window-rule",
-    ],
-);
 
 /// What has to happen first for the action to have something to do.
 fn prelude(id: &str) -> &'static [&'static str] {
@@ -85,8 +75,13 @@ fn event(fx: &mut Fixture, event: BackendEvent) -> Vec<String> {
 /// Three windows on one monitor and one on the other, two of the same application, each of
 /// them focused once, on a desktop with three workspaces.
 fn scene(id: &str) -> Fixture {
+    scene_focusing("editor", id)
+}
+
+/// [`scene`] where the focused window is of the application `focused`.
+fn scene_focusing(focused: &str, id: &str) -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
-    for (id, class) in [(1, "editor"), (2, "editor"), (3, "mail"), (4, "browser")] {
+    for (id, class) in [(1, focused), (2, "editor"), (3, "mail"), (4, "browser")] {
         fx.shared
             .metadata
             .lock()
@@ -147,6 +142,57 @@ fn every_shortcut_gives_a_sign() {
             shown.is_empty() && fx.shared.take().is_empty() && !fx.session.relaunch_requested()
         })
         .collect();
-    let (change, known) = KNOWN;
-    assert_eq!(silent, known, "the actions without a sign, see {change}");
+    assert_eq!(silent, [""; 0], "the actions without a sign");
+}
+
+/// The cards a press shows, one per line, without the marks that isolate a name in the text.
+fn cards(fx: &mut Fixture, id: &str) -> String {
+    press(fx, id)
+        .join("\n")
+        .replace(['\u{2068}', '\u{2069}'], "")
+}
+
+#[rstest]
+#[case::tiling(&[
+    ("toggle-tiling", "Tiling paused"),
+    ("toggle-tiling", "Tiling resumed"),
+    ("disable-tiling", "Tiling paused"),
+    ("enable-tiling", "Tiling resumed"),
+])]
+#[case::new_windows(&[
+    ("toggle-new-windows-to-main", "New windows open in the main pane: on"),
+    ("toggle-new-windows-to-main", "New windows open in the main pane: off"),
+])]
+#[case::presentation_mode_silences_the_others(&[
+    ("toggle-presentation-mode", "Presentation mode: on"),
+    ("toggle-tiling", ""),
+    ("toggle-presentation-mode", "Presentation mode: off"),
+])]
+#[case::rule(&[("save-focused-window-rule", "Rule saved for editor")])]
+fn a_shortcut_that_changes_a_setting_names_the_new_state(#[case] presses: &[(&str, &str)]) {
+    let mut fx = scene("");
+    for (id, expected) in presses {
+        assert_eq!(cards(&mut fx, id), *expected, "{id}");
+    }
+}
+
+#[test]
+fn a_window_without_an_application_name_gets_no_rule_and_the_card_says_so() {
+    let mut fx = scene_focusing("", "");
+    assert_eq!(
+        cards(&mut fx, "save-focused-window-rule"),
+        "No rule saved: this window has no application name"
+    );
+}
+
+/// The Preferences window and the tray show the state themselves.
+#[rstest]
+#[case::preferences(Input::Preferences(PreferencesChange::SetTilingEnabled(false)))]
+#[case::tray(Input::Tray(TrayAction::ToggleTiling))]
+fn tiling_switched_where_its_state_is_shown_needs_no_card(#[case] input: Input) {
+    let mut fx = scene("");
+    let handled = fx.session.handle(input);
+    handled.result.expect("tiling is switched");
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(handled.feedback, []);
 }

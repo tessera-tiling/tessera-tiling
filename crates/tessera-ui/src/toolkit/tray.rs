@@ -360,7 +360,9 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
             "count",
             TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
         ),
-        HudMessage::WindowNotPlaced { app } => text.arg("app", TextArg::Data(app.to_owned())),
+        HudMessage::WindowNotPlaced { app } | HudMessage::RuleSaved { app } => {
+            text.arg("app", TextArg::Data(app.to_owned()))
+        }
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
@@ -384,6 +386,10 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         | HudMessage::PermissionRevoked
         | HudMessage::PermissionGranted
         | HudMessage::FocusFollowsMouseChanged(_)
+        | HudMessage::TilingSwitched(_)
+        | HudMessage::NewWindowsToMainChanged(_)
+        | HudMessage::PresentationModeChanged(_)
+        | HudMessage::RuleNotSaved
         | HudMessage::ZoomToggled(_) => text,
     }
 }

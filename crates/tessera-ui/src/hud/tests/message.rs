@@ -127,6 +127,14 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::PermissionGranted,
         HudMessage::FocusFollowsMouseChanged(true),
         HudMessage::FocusFollowsMouseChanged(false),
+        HudMessage::TilingSwitched(true),
+        HudMessage::TilingSwitched(false),
+        HudMessage::NewWindowsToMainChanged(true),
+        HudMessage::NewWindowsToMainChanged(false),
+        HudMessage::PresentationModeChanged(true),
+        HudMessage::PresentationModeChanged(false),
+        HudMessage::RuleSaved { app: "Editor" },
+        HudMessage::RuleNotSaved,
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
         HudMessage::LayoutSuggestion {
@@ -156,6 +164,11 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::PermissionGranted
             | HudMessage::ShortcutNeedsAccessibility { .. }
             | HudMessage::FocusFollowsMouseChanged(_)
+            | HudMessage::TilingSwitched(_)
+            | HudMessage::NewWindowsToMainChanged(_)
+            | HudMessage::PresentationModeChanged(_)
+            | HudMessage::RuleSaved { .. }
+            | HudMessage::RuleNotSaved
             | HudMessage::ZoomToggled(_)
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}

@@ -293,6 +293,7 @@ impl App {
         };
         let class = snapshot.observed.identity.class.trim().to_owned();
         if class.is_empty() {
+            self.push_feedback(HudNotice::new(HudMessage::RuleNotSaved, &self.localizer));
             return;
         }
         let is_floating = snapshot.is_floating();
@@ -346,6 +347,14 @@ impl App {
             self.store.config.set_window_workspaces(&assignments);
         }
         let saved = self.save();
+        if saved.is_ok()
+            && let Some(app) = self.window_app_label(window)
+        {
+            self.push_feedback(HudNotice::new(
+                HudMessage::RuleSaved { app: &app },
+                &self.localizer,
+            ));
+        }
         self.report_failed_save(saved);
     }
 

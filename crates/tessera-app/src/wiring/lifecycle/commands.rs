@@ -177,8 +177,19 @@ impl App {
         id: &str,
     ) -> Result<(), EffectFailure> {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
+        let switched = command.clone();
         self.apply_classified(command)?;
-        self.flush_effects_classified()
+        let flushed = self.flush_effects_classified();
+        if let Some(message) = shortcut_card(&switched, &self.state) {
+            let notice = HudNotice::new(message, &self.localizer);
+            if matches!(message, HudMessage::PresentationModeChanged(_)) {
+                // Its own card is the one that presentation mode does not silence.
+                self.feedback.push(notice);
+            } else {
+                self.push_feedback(notice);
+            }
+        }
+        flushed
     }
 
     /// Resolves an action id to its command. A layout command acts on the
@@ -495,6 +506,23 @@ impl App {
         entry.options = options;
         self.apply(Command::RestoreSlot { slot, entry })?;
         self.flush_effects()
+    }
+}
+
+/// The new state of what `command` switches, for the card of its shortcut. The tray and the
+/// Preferences window show that state themselves, so only a shortcut asks.
+fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'static>> {
+    match command {
+        Command::ToggleTiling | Command::EnableTiling | Command::DisableTiling => {
+            Some(HudMessage::TilingSwitched(state.policy.tiling_enabled))
+        }
+        Command::ToggleNewWindowsToMain => Some(HudMessage::NewWindowsToMainChanged(
+            state.policy.new_windows_to_main,
+        )),
+        Command::TogglePresentationMode => {
+            Some(HudMessage::PresentationModeChanged(state.presentation_mode))
+        }
+        _ => None,
     }
 }
 

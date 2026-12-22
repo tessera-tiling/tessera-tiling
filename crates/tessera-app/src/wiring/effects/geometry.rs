@@ -78,15 +78,7 @@ impl App {
             }
             let window = give_up.window;
             let app = self
-                .window_app(window)
-                .map(|id| {
-                    self.backend
-                        .application_name_provider()
-                        .and_then(|provider| provider.application_name(None, &id))
-                        .map(|name| sanitize_text(&name, WINDOW_LABEL_MAX_CHARS))
-                        .filter(|name| !name.is_empty())
-                        .unwrap_or(id)
-                })
+                .window_app_label(window)
                 .unwrap_or_else(|| window_code(window));
             self.push_feedback(HudNotice::new(
                 HudMessage::WindowNotPlaced { app: &app },
@@ -113,6 +105,18 @@ impl App {
                     .map(|name| sanitize_text(name, WINDOW_LABEL_MAX_CHARS))
                     .find(|name| !name.is_empty())
             })
+    }
+
+    /// [`Self::window_app`] as the desktop shows it to the user, where it knows a name for it.
+    pub(super) fn window_app_label(&self, window: WindowId) -> Option<String> {
+        self.window_app(window).map(|id| {
+            self.backend
+                .application_name_provider()
+                .and_then(|provider| provider.application_name(None, &id))
+                .map(|name| sanitize_text(&name, WINDOW_LABEL_MAX_CHARS))
+                .filter(|name| !name.is_empty())
+                .unwrap_or(id)
+        })
     }
 
     /// Hands the conciliator the answer to a frame request that the latest
