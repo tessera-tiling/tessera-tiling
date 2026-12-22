@@ -24,6 +24,10 @@ impl SessionDriver for FakeDriver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         ScreenSpace::Root
     }
@@ -52,6 +56,10 @@ impl SessionDriver for NoNamingDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> ScreenSpace {

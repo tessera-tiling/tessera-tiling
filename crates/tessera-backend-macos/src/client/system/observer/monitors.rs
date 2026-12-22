@@ -9,14 +9,14 @@ pub(super) fn handler(f: impl Fn() + 'static) -> Handler {
     RcBlock::new(move |_: NonNull<NSNotification>| f())
 }
 
-/// A handler that logs `what`, raises `flag`, and announces `note` when there is one.
+/// A handler that logs `what`, calls `raise`, and announces `note` when there is one.
 pub(super) fn wake(
     what: &'static str,
-    flag: &Arc<AtomicBool>,
+    raise: impl Fn() + 'static,
     sink: &AxSink,
     note: Option<fn() -> AxNotification>,
 ) -> Handler {
-    let (raise, sink) = (Wakeups::raise(flag), sink.clone());
+    let sink = sink.clone();
     handler(move || {
         tessera_backend::trace::log_event_detail(
             crate::adapter::MACOS_SLUG,
@@ -34,13 +34,15 @@ pub(super) fn notifications(
     wakeups: &Wakeups,
     sink: &AxSink,
 ) -> Vec<(&'static NSNotificationName, Handler)> {
-    let resync = |what, note| wake(what, &wakeups.resync, sink, note);
+    let resync = |what, note| wake(what, wakeups.raise(&wakeups.resync), sink, note);
     // A hidden or unhidden app moves all its windows off or onto the screen: the observer
     // thread re-reads every window's state, so the main thread does no AX IPC here.
-    let hide = wake("hide", &wakeups.refresh, sink, None);
+    let hide = wake("hide", wakeups.raise(&wakeups.refresh), sink, None);
     // Cmd-Tab or a click on another app's window moves focus without an AX notification
     // from either app; the observer thread resolves the new app's focused window.
-    let activate = wake("activate", &wakeups.activated, sink, None);
+    let activate = wake("activate", wakeups.raise(&wakeups.activated), sink, None);
+    // The windows of a started app sent no notification: ask for a read at once.
+    let apps = |what| resync(what, Some(|| AxNotification::ApplicationsChanged));
     // Windows of the Space switched to start answering, the others stop: attach the apps
     // again and tell the session to re-read.
     let space = resync("space", Some(|| AxNotification::SpaceChanged));
@@ -58,13 +60,10 @@ pub(super) fn notifications(
     // SAFETY: reading immutable `NSWorkspace` notification-name statics.
     unsafe {
         vec![
-            (
-                NSWorkspaceDidLaunchApplicationNotification,
-                resync("launch", None),
-            ),
+            (NSWorkspaceDidLaunchApplicationNotification, apps("launch")),
             (
                 NSWorkspaceDidTerminateApplicationNotification,
-                resync("terminate", None),
+                apps("terminate"),
             ),
             (NSWorkspaceDidActivateApplicationNotification, activate),
             (NSWorkspaceDidHideApplicationNotification, hide.clone()),

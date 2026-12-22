@@ -61,7 +61,7 @@ impl Session {
         let output = match self.policy.arrangement {
             ArrangementMode::Shared => None,
             ArrangementMode::IndependentPerOutput => Some(
-                hint.or_else(|| self.policy_output())
+                hint.or_else(|| self.command_output())
                     .ok_or(CoreError::NoActiveWindow)?,
             ),
         };
@@ -125,7 +125,8 @@ impl Session {
         }
     }
 
-    fn policy_output(&self) -> Option<OutputId> {
+    /// The output a layout command that names none acts on.
+    pub fn command_output(&self) -> Option<OutputId> {
         let pointer = match self.policy.target_output_policy() {
             TargetOutputPolicy::Pointer => self
                 .pointer_output

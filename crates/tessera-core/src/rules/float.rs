@@ -81,7 +81,7 @@ impl FloatPlacement {
 }
 
 /// Why a window floats (or why it tiles).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum FloatReason {
     /// The configured list floats this window.
     ConfiguredFloating,
@@ -97,6 +97,7 @@ pub enum FloatReason {
     /// Maximized on both axes: left alone until it leaves the state.
     Maximized,
     /// Nothing floats this window.
+    #[default]
     NotFloating,
 }
 

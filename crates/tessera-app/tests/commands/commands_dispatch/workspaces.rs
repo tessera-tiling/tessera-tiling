@@ -206,16 +206,19 @@ fn shortcut_refused_by_the_core_does_not_fail_the_tick() {
     }
 }
 
-/// Presses `action` on three ticks; a refusal by the core must leave each Ok.
+fn press(fx: &mut Fixture, action: ShortcutAction) -> tessera_app::wiring::Handled {
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::ShortcutTriggered(action));
+    fx.session.handle(Input::Tick)
+}
+
+/// Presses `action` on three ticks; a refused press must leave each Ok.
 fn assert_refused_press_keeps_ticks_ok(fx: &mut Fixture, action: ShortcutAction) {
     for _ in 0..3 {
-        fx.shared
-            .events
-            .lock()
-            .unwrap()
-            .push(BackendEvent::ShortcutTriggered(action));
-        fx.session
-            .handle(Input::Tick)
+        press(fx, action)
             .result
             .expect("a refused shortcut is not a backend failure");
     }
@@ -226,6 +229,40 @@ fn assert_refused_press_keeps_ticks_ok(fx: &mut Fixture, action: ShortcutAction)
 fn throw_space_beyond_the_desktop_does_not_fail_the_tick() {
     let mut fx = fixture(CONFIG);
     assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::ThrowToWorkspace(9));
+}
+
+/// A key that moves the focus to an output with no window: it is refused, and the user reads why.
+#[test]
+fn focus_screen_on_an_output_without_windows_is_refused_with_its_reason() {
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .retain(|info| info.output == Some(SCREEN_A));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::FocusOutput(2));
+
+    let handled = press(&mut fx, ShortcutAction::FocusOutput(2));
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(shown, ["that monitor has no window to focus"]);
+}
+
+/// "Sticky window" on a desktop without that feature is refused the same way.
+#[test]
+fn a_key_the_desktop_does_not_support_is_refused_with_its_reason() {
+    let mut fx = fixture(CONFIG);
+    *fx.shared.faults.hide_sticky.lock().unwrap() = true;
+    assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::ToggleSticky);
+
+    let handled = press(&mut fx, ShortcutAction::ToggleSticky);
+    let reason = tessera_i18n::Localizer::with_locale("en").text(message_ids::BACKEND_UNSUPPORTED);
+    assert!(
+        handled
+            .feedback
+            .iter()
+            .any(|notice| notice.text.starts_with(&reason)),
+        "{:?}",
+        handled.feedback
+    );
 }
 
 /// `focus-screen-9` with two outputs: `InvalidScreenIndex`.
@@ -1076,7 +1113,7 @@ fn toggle_sticky_dispatches_set_window_sticky_effect_and_updates_state() {
 }
 
 #[test]
-fn focusing_an_empty_output_is_reported_unsupported_not_successful() {
+fn focusing_an_empty_output_is_refused_with_its_reason() {
     // Output B has no windows, so the reducer can only ask the adapter to
     // focus the output itself, which no backend facet can do.
     let mut inventory = snapshot();
@@ -1092,15 +1129,13 @@ fn focusing_an_empty_output_is_reported_unsupported_not_successful() {
         .map(drop)
         .unwrap_err();
 
-    assert_eq!(error.message_id(), message_ids::BACKEND_UNSUPPORTED);
-    assert_eq!(error.detail(), Some("focus-output"));
+    assert_eq!(error.message_id(), message_ids::OUTPUT_WITHOUT_WINDOW);
     assert!(fx.shared.take().is_empty());
 }
 
-/// An effect no backend facet can carry out says so, and keeps naming the
-/// effect, instead of reading as a backend that failed or never started.
+/// The reason reads as a sentence in every language, with no name of an internal effect.
 #[test]
-fn an_effect_the_backend_cannot_carry_out_renders_the_unsupported_text() {
+fn the_reason_of_an_empty_output_is_a_sentence_in_every_language() {
     let mut inventory = snapshot();
     inventory
         .windows
@@ -1117,8 +1152,11 @@ fn an_effect_the_backend_cannot_carry_out_renders_the_unsupported_text() {
     for locale in tessera_i18n::shipped_locales() {
         let localizer = tessera_i18n::Localizer::with_locale(locale);
         let rendered = error.render(&localizer);
-        let unsupported = localizer.text(message_ids::BACKEND_UNSUPPORTED);
-        assert_eq!(rendered, format!("{unsupported}: focus-output"), "{locale}");
+        assert_eq!(
+            rendered,
+            localizer.text(message_ids::OUTPUT_WITHOUT_WINDOW),
+            "{locale}"
+        );
         assert!(
             !rendered.contains(&localizer.text(message_ids::BACKEND)),
             "{locale}: {rendered}"

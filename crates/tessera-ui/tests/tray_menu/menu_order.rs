@@ -205,9 +205,9 @@ fn help_groups_diagnostics_and_recovery() {
     }
 }
 
-/// "Reorganize windows now" acts with organizing on or off; only a missing grant greys it.
+/// "Reorganize windows now" has nothing to do while organizing is off or without the grant.
 #[test]
-fn rearrange_is_greyed_only_by_the_missing_grant() {
+fn rearrange_is_greyed_while_organizing_is_off_or_the_grant_is_missing() {
     let localizer = Localizer::with_locale("en");
     let rearrange = |tiling: bool, missing: bool| {
         TrayMenuModel::new(tiling, LayoutId::Tall, vec![LayoutId::Tall])
@@ -218,7 +218,7 @@ fn rearrange_is_greyed_only_by_the_missing_grant() {
             .expect("the entry is always present")
     };
     assert!(rearrange(true, false).is_enabled());
-    assert!(rearrange(false, false).is_enabled());
+    assert!(!rearrange(false, false).is_enabled());
     assert!(!rearrange(true, true).is_enabled());
 }
 

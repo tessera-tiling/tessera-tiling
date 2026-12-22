@@ -6,6 +6,7 @@ mod commands_dispatch;
 mod control_jobs;
 mod control_sessions;
 mod events_native_drop;
+mod every_shortcut;
 mod extensions;
 mod minimize_effect;
 mod reload_projection;

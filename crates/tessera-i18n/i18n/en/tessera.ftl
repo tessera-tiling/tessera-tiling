@@ -124,6 +124,7 @@ log-warning-app-config-path-check-failed = the configuration file location could
 error-app-backend = the window-management backend could not be initialized
 error-app-backend-runtime = the window-management backend could not complete the operation
 error-app-backend-unsupported = the window-management backend does not support this operation
+error-app-output-without-window = that monitor has no window to focus
 error-app-backend-unsupported-picker = window picker
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -340,7 +341,7 @@ ui-action-arrangement-independent = Independent layout per output
 error-ui-margin-invalid = Margins accept whole numbers from 0 to 4294967295.
 error-ui-padding-invalid = The screen edges distance accepts whole numbers from 0 to 4294967295.
 error-ui-main-pane-count-invalid = The main pane accepts 1 to 32 windows.
-error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from 1 to 99.
+error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from { $min } to { $max }.
 error-ui-small-window-threshold-invalid = The small window threshold accepts whole numbers from { $min } to { $max }.
 error-ui-shortcut-accelerator-invalid = Shortcuts need a modifier and a key, like <Alt>space.
 error-ui-window-rule-invalid = Window rules are comma-separated non-empty patterns.
@@ -922,7 +923,17 @@ ui-overflow-policy-help = What to do with extra windows.
 ui-overflow-hud-warning-help = Shows a notice when this behavior is applied.
 hud-overflow-applied = Window limit reached: { $policy } applied to { $window }
 hud-size-limit-floated = Window { $window } cannot fit its size limits and now floats
+hud-windows-do-not-fit = The windows of monitor { $output } do not fit
+hud-minimum-size-does-not-fit = The minimum window size in the preferences does not fit monitor { $output }
 hud-resize-clamped = Window { $window } reached its size limit
+hud-reorganized = { $count ->
+    [one] { $count } window in place
+   *[other] { $count } windows in place
+}
+hud-reorganized-nothing = The windows are already in place
+hud-reorganized-returned = Back in the layout: { $windows }
+hud-reorganized-waiting = No room in the layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } not arranged: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1473,6 +1484,21 @@ hud-shortcut-needs-accessibility = Tessera needs Accessibility: { $path }
 hud-permission-granted = Tiling resumed: Accessibility permission granted
 hud-focus-follows-mouse-on = Window focus follows the pointer: on
 hud-focus-follows-mouse-off = Window focus follows the pointer: off
+hud-tiling-off = Tiling paused
+hud-tiling-on = Tiling resumed
+hud-new-windows-to-main-on = New windows open in the main pane: on
+hud-new-windows-to-main-off = New windows open in the main pane: off
+hud-presentation-mode-on = Presentation mode: on
+hud-presentation-mode-off = Presentation mode: off
+hud-rule-saved = Rule saved for { $app }
+hud-rule-not-saved = No rule saved: this window has no application name
+hud-monitor-outside-scope = Nothing changed: the monitor is outside the organization scope
+hud-scratchpad-empty = No window in the scratchpad
+hud-window-maximum = { $count ->
+    [0] Maximum windows: no limit
+   *[other] Maximum windows: { $count }
+}
+hud-scratchpad-assigned = Scratchpad window: { $app }
 error-ui-freedesktop-tray-stopped = the StatusNotifierItem service stopped
 ui-macos-translocated-title = Move Tessera to the Applications folder
 ui-macos-translocated-message = Tessera is running from a disk image or a quarantined location, where it is read-only and temporary. Quit Tessera, drag Tessera.app to the Applications folder, and open it from there. Then allow it under Privacy & Security > Accessibility.

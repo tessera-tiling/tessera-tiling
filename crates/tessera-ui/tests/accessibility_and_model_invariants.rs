@@ -280,6 +280,7 @@ fn hud_model_and_hud_messages_localize_without_raw_key_leaks_in_en_and_pt_br() {
         args.set("path", "System Settings");
         args.set("output", "DP-2");
         args.set("profile", "Evening");
+        args.set("reason", "too small");
 
         let en_text = if hud_id == "hud-window-title" {
             en.text(hud_id)
