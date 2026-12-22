@@ -30,14 +30,18 @@ fn set_ratio(state: &mut Session, ratio: f64) {
         options.main_pane_ratio = ratio;
         tessera_core::commands::apply_command(
             state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+            tessera_core::commands::Command::RestoreSlotOptions {
+                workspace: slot.workspace,
+                output: slot.output,
+                options,
+            },
         )
         .unwrap();
     }
 }
 
 fn ratio(state: &Session) -> f64 {
-    state.shared_layout().options.main_pane_ratio
+    state.effective(None).options.main_pane_ratio
 }
 
 /// `count` windows tiled by `layout` in a 2000x1000 area at ratio 0.5.
@@ -128,7 +132,11 @@ fn column_main_pane_count_resize_scales_group() {
         options.main_pane_count = 2;
         tessera_core::commands::apply_command(
             &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+            tessera_core::commands::Command::RestoreSlotOptions {
+                workspace: slot.workspace,
+                output: slot.output,
+                options,
+            },
         )
         .unwrap();
     }

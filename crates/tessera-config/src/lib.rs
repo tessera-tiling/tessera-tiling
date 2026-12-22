@@ -105,7 +105,7 @@ pub use bindings::{Bindings, ShortcutError, parse_chord};
 pub use error::{ConfigDiagnostic, ConfigError, InvalidReason, RowProblem, ValueError};
 pub use layouts::discover_custom_layouts;
 pub use layouts::workspace_layouts::{
-    LayoutProblem, LayoutReason, MalformedExtension, WorkspaceLayoutEntry,
+    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, WorkspaceLayoutEntry,
 };
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};
@@ -115,9 +115,10 @@ pub use schema::{
     config_key, is_known_key, is_preference_key, is_retired_key, json_schema, validate_raw_value,
 };
 pub use session_files::{
-    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, delete_session,
-    list_sessions, read_session, rename_session, session_path, write_session,
+    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, check_session,
+    delete_session, list_sessions, read_session, rename_session, session_path, write_session,
 };
+pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};
 
 use std::collections::BTreeMap;
@@ -133,6 +134,9 @@ use tessera_settings::FloatingBundle;
 pub const OUTPUT_LAYOUTS_KEY: &str = "tessera-output-layouts";
 /// Tessera-owned extension storing the selected layout by workspace index.
 pub const WORKSPACE_LAYOUTS_KEY: &str = "tessera-workspace-layouts";
+/// Tessera-owned extension holding the workspace number of each desktop of this computer, by the
+/// identifier the system gives the desktop. It means nothing on another computer.
+pub const DESKTOPS_KEY: &str = "tessera-desktops";
 /// Tessera-owned extension recording, per output storage key, the output
 /// classes whose layout suggestion the user dismissed.
 pub const LAYOUT_SUGGESTIONS_KEY: &str = "tessera-layout-suggestions";

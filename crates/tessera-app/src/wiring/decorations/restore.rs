@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// Whether the peer refused only because a snapshot must be read first.
+fn is_stale<T>(result: &Result<T, BackendError>) -> bool {
+    matches!(result, Err(error) if error.fault_kind() == Some(tessera_backend::FaultKind::StaleState))
+}
+
 impl App {
     /// Gives back the decorations of every window Tessera may have left bare,
     /// in one pass, a fullscreen or minimized one too: a clean shutdown
@@ -55,13 +60,16 @@ impl App {
         // The adapter reads each frame once and reports one not shown yet as
         // `Partial`. No later tick follows the exit, so the inventory is read
         // again, for at most `HIDE_SETTLE`, and a window whose frame it shows
-        // is asked again, which finishes the cleanup.
+        // is asked again, which finishes the cleanup. A stale session takes requests again
+        // after that read, so its windows are asked again too.
         let deadline = now + HIDE_SETTLE;
         loop {
             let waiting: Vec<usize> = results
                 .iter()
                 .enumerate()
-                .filter(|(_, result)| matches!(result, Ok(OperationResult::Partial { .. })))
+                .filter(|(_, result)| {
+                    matches!(result, Ok(OperationResult::Partial { .. })) || is_stale(result)
+                })
                 .map(|(index, _)| index)
                 .collect();
             if waiting.is_empty() || self.clock.now() >= deadline {
@@ -74,10 +82,12 @@ impl App {
             let ready: Vec<usize> = waiting
                 .into_iter()
                 .filter(|index| {
-                    self.state
-                        .window(windows[*index])
-                        .and_then(|w| w.observed.extents)
-                        .is_some_and(|e| e != tessera_core::geometry::Insets::default())
+                    is_stale(&results[*index])
+                        || self
+                            .state
+                            .window(windows[*index])
+                            .and_then(|w| w.observed.extents)
+                            .is_some_and(|e| e != tessera_core::geometry::Insets::default())
                 })
                 .collect();
             if ready.is_empty() {
@@ -96,8 +106,12 @@ impl App {
             // `Partial`: no frame showed in time. Not an adapter error, so no
             // `BackendError` is made up for it; the saved hints stay for a later restore.
             let unfinished = matches!(result, Ok(OperationResult::Partial { .. }));
-            let error = result.as_ref().err().cloned().map(OpFailure::from);
-            if unfinished || matches!(error, Some(OpFailure::Fatal(_))) {
+            let error = result
+                .as_ref()
+                .err()
+                .filter(|error| !matches!(error, BackendError::WindowGone { .. }))
+                .cloned();
+            if unfinished || error.is_some() {
                 if self
                     .state
                     .window(*window)

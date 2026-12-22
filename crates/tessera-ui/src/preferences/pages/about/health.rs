@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The health strip of the About page: hidden controls, capabilities and the integration group.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The row of the advanced log: the title and the line under it say what the switch does, the
@@ -37,14 +38,8 @@ pub(super) fn hidden(page: &NodeId, state: &AboutState) -> TreeNode {
     let rows = if rows.is_empty() {
         vec![
             TreeNode::new(card.child("none"), NodeKind::ListRow)
-                // `.empty` text starts at the card's edge, as a capability's name does.
-                .with_layout(LayoutSpec {
-                    axis: Axis::Vertical,
-                    align: Align::Start,
-                    compact: Compact::Keep,
-                    size: SizeRule::Intrinsic,
-                    ..LayoutSpec::of(NodeKind::ListRow)
-                })
+                // One line: it stands in the middle of the least height of a row.
+                .with_layout(LINE_ROW)
                 .with_child(
                     TreeNode::new(card.child("none").child("title"), NodeKind::Info)
                         .with_text(TextRef::new(tessera_i18n::ids::UI_ABOUT_HIDDEN_NONE))
@@ -75,7 +70,7 @@ pub(super) fn hidden(page: &NodeId, state: &AboutState) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Note)
         });
     // The heading is a sibling of the card, so the card is named by it for a reader.
-    let card = rows_card(&group.id, rows)
+    let card = super::super::rows::card_at(group.id.child("card"), rows)
         .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_ABOUT_HIDDEN_TITLE));
     group.with_child(hint).with_child(card)
 }
@@ -96,9 +91,6 @@ pub(super) fn capability(id: &NodeId, row: &HiddenControlRow) -> TreeNode {
             align: Align::Start,
             gap: Some(Spacing::Help),
             compact: Compact::Keep,
-            // The card's padding is the `.row` padding, inside the row's least height: a row as
-            // tall again would stand that padding twice under a name over its reason.
-            size: SizeRule::Intrinsic,
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_child(title)

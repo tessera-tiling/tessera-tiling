@@ -70,7 +70,8 @@ pub enum Spacing {
     FilterRow,
     /// Between a label and the caption under it, which follows it flush (`.check small`).
     Caption,
-    /// Between the options of a column of radios (`.radios { gap: 8px }`).
+    /// Between the options of a column of radios (`.radios { gap: 8px }`) and between the controls
+    /// of one row (`.ctl { gap: 8px }`).
     OptionColumn,
     /// Between the title line of a row and its description under it (`.copy>p { margin-top: 2px }`).
     RowDescription,

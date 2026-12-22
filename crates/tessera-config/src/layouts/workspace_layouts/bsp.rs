@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! BSP split positions and line weights remembered per output inside a
+//! BSP split positions, their flips and line weights remembered per output inside a
 //! workspace entry.
 
 use std::collections::BTreeMap;
@@ -9,7 +9,10 @@ use tessera_core::layout::bsp::{DEFAULT_SPLIT_RATIO, MAX_SPLIT_RATIO, MIN_SPLIT_
 use tessera_core::layout::{LayoutId, MAX_WEIGHT, MIN_WEIGHT, weights_are_usable};
 
 use super::encode::{promoted_field, workspace_entry_mut};
-use super::{ENTRY_BSP_SPLITS_FIELD, MalformedExtension, WORKSPACE_LAYOUTS_MALFORMED};
+use super::{
+    ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD, MalformedExtension,
+    WORKSPACE_LAYOUTS_MALFORMED,
+};
 use crate::{AppConfig, RawValue, WORKSPACE_LAYOUTS_KEY};
 
 /// The range a stored list may hold. Entries are keyed by output name for BSP
@@ -33,6 +36,20 @@ pub(super) fn raw_split_ratios(key: &str, value: &RawValue) -> Option<Vec<u16>> 
     items
         .iter()
         .map(|item| raw_split_ratio(item, &range))
+        .collect()
+}
+
+/// A stored list of flip flags, one for each split.
+pub(super) fn raw_flips(_key: &str, value: &RawValue) -> Option<Vec<bool>> {
+    let RawValue::Sequence(items) = value else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|item| match item {
+            RawValue::Bool(flipped) => Some(*flipped),
+            _ => None,
+        })
         .collect()
 }
 
@@ -78,16 +95,24 @@ impl AppConfig {
     /// entry; malformed ones are skipped (the load reports them) and stay in
     /// the stored document.
     pub fn bsp_splits(&self, workspace: u32) -> BTreeMap<String, Vec<u16>> {
-        let Some(fields) = self.workspace_fields(workspace) else {
-            return BTreeMap::new();
-        };
-        let Some(RawValue::Mapping(outputs)) = fields.get(ENTRY_BSP_SPLITS_FIELD) else {
-            return BTreeMap::new();
-        };
-        outputs
-            .iter()
-            .filter_map(|(output, value)| Some((output.clone(), raw_split_ratios(output, value)?)))
-            .collect()
+        stored_lists(
+            self.workspace_fields(workspace),
+            ENTRY_BSP_SPLITS_FIELD,
+            raw_split_ratios,
+        )
+        .collect()
+    }
+
+    /// Which BSP splits a workspace remembers as flipped, per backend output name: one flag
+    /// for each split, in the order of [`Self::bsp_splits`]. They live under the
+    /// `bsp-flipped` field, by the same rules.
+    pub fn bsp_flips(&self, workspace: u32) -> BTreeMap<String, Vec<bool>> {
+        stored_lists(
+            self.workspace_fields(workspace),
+            ENTRY_BSP_FLIPPED_FIELD,
+            raw_flips,
+        )
+        .collect()
     }
 
     /// Records the BSP split positions of one output inside a workspace,
@@ -113,6 +138,35 @@ impl AppConfig {
         };
         store_splits(current, layout, output, ratios)
     }
+
+    /// Records the flipped BSP splits of one output inside a workspace, by the rules of
+    /// [`Self::set_bsp_splits`]. A list without a flipped split is not stored.
+    pub fn set_bsp_flips(
+        &mut self,
+        workspace: u32,
+        output: &str,
+        flips: &[bool],
+    ) -> Result<bool, MalformedExtension> {
+        let Some((current, layout)) = workspace_entry_mut(&mut self.extra, workspace)? else {
+            return Ok(false);
+        };
+        store_flips(current, layout, output, flips)
+    }
+}
+
+/// The readable lists under `field` of an entry, with their keys.
+pub(super) fn stored_lists<T>(
+    fields: Option<&BTreeMap<String, RawValue>>,
+    field: &str,
+    read: impl Fn(&str, &RawValue) -> Option<T>,
+) -> impl Iterator<Item = (String, T)> {
+    match fields.and_then(|fields| fields.get(field)) {
+        Some(RawValue::Mapping(lists)) => Some(lists),
+        _ => None,
+    }
+    .into_iter()
+    .flatten()
+    .filter_map(move |(key, value)| Some((key.clone(), read(key, value)?)))
 }
 
 /// Writes `ratios` under `output` in the splits of the entry `current`, whose layout is `layout`:
@@ -123,24 +177,63 @@ pub(super) fn store_splits(
     output: &str,
     ratios: &[u16],
 ) -> Result<bool, MalformedExtension> {
+    let value = ratios
+        .iter()
+        .any(|milli| *milli != DEFAULT_SPLIT_RATIO)
+        .then(|| {
+            let items = ratios
+                .iter()
+                .map(|milli| RawValue::Integer(i64::from(*milli)));
+            RawValue::Sequence(items.collect())
+        });
+    let readable = |stored: &RawValue| raw_split_ratios(output, stored).is_some();
+    store_list(
+        current,
+        layout,
+        (ENTRY_BSP_SPLITS_FIELD, output),
+        value,
+        readable,
+    )
+}
+
+/// [`store_splits`] for the flip flags.
+pub(super) fn store_flips(
+    current: &mut RawValue,
+    layout: LayoutId,
+    output: &str,
+    flips: &[bool],
+) -> Result<bool, MalformedExtension> {
+    let value = flips
+        .contains(&true)
+        .then(|| RawValue::Sequence(flips.iter().copied().map(RawValue::Bool).collect()));
+    let readable = |stored: &RawValue| raw_flips(output, stored).is_some();
+    store_list(
+        current,
+        layout,
+        (ENTRY_BSP_FLIPPED_FIELD, output),
+        value,
+        readable,
+    )
+}
+
+/// Writes `value` at `field` and `output` of the entry `current`; `None` forgets what is there.
+fn store_list(
+    current: &mut RawValue,
+    layout: LayoutId,
+    (field, output): (&str, &str),
+    value: Option<RawValue>,
+    readable: impl Fn(&RawValue) -> bool,
+) -> Result<bool, MalformedExtension> {
     if let RawValue::Mapping(fields) = &*current
-        && let Some(RawValue::Mapping(outputs)) = fields.get(ENTRY_BSP_SPLITS_FIELD)
-        && outputs
-            .get(output)
-            .is_some_and(|value| raw_split_ratios(output, value).is_none())
+        && let Some(RawValue::Mapping(outputs)) = fields.get(field)
+        && outputs.get(output).is_some_and(|stored| !readable(stored))
     {
         return Err(WORKSPACE_LAYOUTS_MALFORMED);
     }
-    if ratios.iter().all(|milli| *milli == DEFAULT_SPLIT_RATIO) {
-        return forget_splits(current, output);
-    }
-    let value = RawValue::Sequence(
-        ratios
-            .iter()
-            .map(|milli| RawValue::Integer(i64::from(*milli)))
-            .collect(),
-    );
-    let outputs = promoted_field(current, layout, ENTRY_BSP_SPLITS_FIELD)?;
+    let Some(value) = value else {
+        return forget_list(current, field, output);
+    };
+    let outputs = promoted_field(current, layout, field)?;
     if outputs.get(output) == Some(&value) {
         return Ok(false);
     }
@@ -149,11 +242,15 @@ pub(super) fn store_splits(
 }
 
 /// Nothing to remember for `output`: only forgets what is stored.
-fn forget_splits(current: &mut RawValue, output: &str) -> Result<bool, MalformedExtension> {
+fn forget_list(
+    current: &mut RawValue,
+    field: &str,
+    output: &str,
+) -> Result<bool, MalformedExtension> {
     let RawValue::Mapping(fields) = current else {
         return Ok(false);
     };
-    let outputs = match fields.get_mut(ENTRY_BSP_SPLITS_FIELD) {
+    let outputs = match fields.get_mut(field) {
         None => return Ok(false),
         Some(RawValue::Mapping(outputs)) => outputs,
         Some(_) => return Err(WORKSPACE_LAYOUTS_MALFORMED),
@@ -162,7 +259,7 @@ fn forget_splits(current: &mut RawValue, output: &str) -> Result<bool, Malformed
         return Ok(false);
     }
     if outputs.is_empty() {
-        fields.remove(ENTRY_BSP_SPLITS_FIELD);
+        fields.remove(field);
     }
     Ok(true)
 }

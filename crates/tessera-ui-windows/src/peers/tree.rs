@@ -26,8 +26,8 @@ use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Align, Axis, ChildHint, Compact, ContainerHint, SizeRule, Span, TranslationTable, Weight,
-    WindowSpec, child_hints, container_hints, describes_row, flow_lines, shown,
+    Align, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable,
+    Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines, shown,
 };
 use tessera_ui::toolkit::names::{Color as Role, ColorScheme, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;

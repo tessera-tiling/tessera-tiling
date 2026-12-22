@@ -31,7 +31,8 @@ pub struct Entries<V> {
     /// The value of each key or relative file path.
     pub values: BTreeMap<String, V>,
     /// The edits the value of each key includes. A key with edits and no value was
-    /// removed; a key without edits was not edited since sync began.
+    /// removed; a key without edits was not edited since sync began; a key with neither
+    /// is not synced by that machine.
     pub edits: BTreeMap<String, Clock>,
 }
 
@@ -63,6 +64,21 @@ pub struct Merged<V> {
 /// the other one wins; two values that do not are a conflict.
 #[must_use]
 pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> Merged<V> {
+    merge_with_defaults(local, remote, None, |_| false)
+}
+
+/// Without a common history, compare unedited entries against the built-in
+/// values. Files have no built-in value. An explicit deletion still has edits.
+///
+/// `unread` names the entries this machine cannot read now: nobody knows whether the user
+/// changed them, so a change of the other machine is a conflict and replaces nothing.
+#[must_use]
+pub fn merge_with_defaults<V: Clone + PartialEq>(
+    local: &Entries<V>,
+    remote: &Entries<V>,
+    defaults: Option<&BTreeMap<String, V>>,
+    unread: impl Fn(&str) -> bool,
+) -> Merged<V> {
     let mut merged = Merged {
         apply: BTreeMap::new(),
         conflicts: Vec::new(),
@@ -82,8 +98,22 @@ pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> M
         let (mine, theirs) = (local.values.get(key), remote.values.get(key));
         let my_edits = local.edits.get(key).unwrap_or(&none);
         let their_edits = remote.edits.get(key).unwrap_or(&none);
+        if let Some(defaults) = defaults
+            && my_edits.is_empty()
+            && their_edits.is_empty()
+            && mine != theirs
+        {
+            let default = defaults.get(key);
+            if theirs.is_none() || theirs == default {
+                continue;
+            }
+            if (mine.is_none() || mine == default) && !unread(key) {
+                merged.apply.insert(key.clone(), theirs.cloned());
+                continue;
+            }
+        }
         let newer = !includes(my_edits, their_edits);
-        if mine == theirs || (newer && includes(their_edits, my_edits)) {
+        if mine == theirs || (newer && includes(their_edits, my_edits) && !unread(key)) {
             if newer {
                 include(merged.edits.entry(key.clone()).or_default(), their_edits);
                 merged.settled.push(key.clone());
@@ -91,7 +121,7 @@ pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> M
             if mine != theirs {
                 merged.apply.insert(key.clone(), theirs.cloned());
             }
-        } else if newer || (my_edits.is_empty() && their_edits.is_empty()) {
+        } else if newer || (my_edits.is_empty() && their_edits.is_empty() && theirs.is_some()) {
             merged.conflicts.push(Conflict {
                 key: key.clone(),
                 local: mine.cloned(),

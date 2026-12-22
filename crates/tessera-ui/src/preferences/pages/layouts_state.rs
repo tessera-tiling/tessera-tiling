@@ -16,17 +16,19 @@ use std::rc::Rc;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
+use self::answers::refused;
 use super::awaiting::Awaiting;
 use super::cards;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, CustomCliCommand, CycleMove, Refusals, add_id, cell_at, cell_change, cli_copy_button,
-    custom_layout_error_action, detail_id, folder_button, gallery_id, main_pane_size_id, move_id,
-    outside_cycle, page_id, remove_id, sample_id, use_id,
+    self, CustomCliCommand, CycleMove, Refusals, add_id, cell_at, cell_change, cell_saved,
+    cli_copy_button, custom_layout_error_action, detail_id, folder_button, gallery_id,
+    main_pane_size_id, move_id, outside_cycle, page_id, remove_id, sample_id, use_id,
 };
 use super::rows::RowsError;
-use super::state::{Escape, RowsState, Snapshot};
+use super::state::{Drafts, Escape, RowsState, Snapshot};
+use super::unsaved::UnsavedInputs;
 use crate::SectionId;
 use crate::preferences::edit::Edit;
 use crate::preferences::{
@@ -40,6 +42,7 @@ use crate::toolkit::profile::Profile;
 use crate::view_model::PreferencesDraft;
 use crate::view_model::pages::layouts::use_place;
 
+mod answers;
 mod moves;
 
 /// The session's confirmed model, shared by the page and its generic rows.
@@ -52,9 +55,13 @@ pub struct LayoutsPageState<P: Profile> {
     localizer: Rc<Localizer>,
     awaiting: Awaiting<Self>,
     snapshot: SharedSnapshot,
-    model: PreferencesModel,
+    draft: PreferencesDraft,
     cycle: CycleState,
     rows: RowsState<P>,
+    /// The input the user gave each control of the cards and the session has not taken yet.
+    unsaved: UnsavedInputs,
+    /// The controls of the page the user gave an input, for Escape.
+    drafts: Drafts,
     refusals: Refusals,
     tree: Tree,
     announcement: Option<TextRef>,
@@ -72,18 +79,22 @@ impl<P: Profile> LayoutsPageState<P> {
     ) -> Result<Self, RowsError> {
         let snapshot: SharedSnapshot = Rc::from(snapshot);
         let rows = rows_state(&content, &localizer, &snapshot)?;
-        let model = snapshot().model.preferences;
-        let cycle = CycleState::new(&model, &localizer);
+        let draft = snapshot();
+        let model = &draft.model.preferences;
+        let cycle = CycleState::new(model, &localizer);
         let refusals = Refusals::default();
+        let unsaved = UnsavedInputs::default();
         Ok(Self {
-            tree: build(&content, &cycle, &model, &refusals, &rows),
+            tree: build(&content, &cycle, model, &refusals, &rows, &unsaved),
             content,
             localizer,
             awaiting: Awaiting::default(),
             snapshot,
-            model,
+            draft,
             cycle,
             rows,
+            unsaved,
+            drafts: Drafts::default(),
             refusals,
             announcement: None,
             focus_return: None,
@@ -126,28 +137,39 @@ impl<P: Profile> LayoutsPageState<P> {
         self.copy.as_ref()
     }
 
-    /// Escape on the page: the latest control of the generic rows that holds a draft drops it
-    /// with the reason under its row, and the answer is the node the library refreshes. With
-    /// no draft left the answer is [`Escape::Pass`], and the window closes.
+    /// Escape on the page: the latest control that holds a draft drops it, with the reason
+    /// under its row for one of the generic rows, and the answer is the node the library
+    /// refreshes. With no draft left the answer is [`Escape::Pass`], and the window closes.
     pub fn on_escape(&mut self) -> Escape {
-        match self
-            .rows
-            .on_escape()
-            .expect("the Layouts section has no control without a title, checked by new")
-        {
-            Escape::Refresh(control) => {
-                self.rebuild();
-                Escape::Refresh(layouts::placed(&page_id(&self.content), &control))
-            }
-            answer => answer,
+        let page = page_id(&self.content);
+        let Some(node) = self.drafts.latest_held(|node| {
+            self.unsaved.shown(node) || self.rows.holds(&layouts::setting_of(&page, node))
+        }) else {
+            return Escape::Pass;
+        };
+        if !self.unsaved.remove(&node) {
+            self.rows
+                .escape(&layouts::setting_of(&page, &node))
+                .expect("the Layouts section has no control without a title, checked by new");
         }
+        self.rebuild();
+        Escape::Refresh(node)
     }
 
     /// The model the page draws, read from the session again. The cycle, the card shown and
-    /// the refusals stay as they are.
+    /// the refusals stay as they are. A value the session could not write gives way when its
+    /// setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) {
-        self.model = (self.snapshot)().model.preferences;
-        self.cycle.follow(&self.model, &self.localizer);
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        self.unsaved
+            .follow(SectionId::Layouts, &self.localizer, &before, &self.draft);
+        let page = page_id(&self.content);
+        let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
+        self.unsaved.give_way(|node| {
+            cell_saved(&page, before, node) != cell_saved(&page, now, node)
+                || (node.is_under(&detail_id(&page)) && before.layout_output != now.layout_output)
+        });
+        self.cycle.follow(now, &self.localizer);
         self.rows
             .session_changed()
             .expect("the Layouts section has no control without a title, checked by new");
@@ -194,32 +216,6 @@ impl<P: Profile> LayoutsPageState<P> {
         effects
     }
 
-    /// The session answered a change this page asked for: the page shows what it came to.
-    pub fn change_answered(
-        &mut self,
-        change: &PreferencesChange,
-        outcome: &Result<(), ChangeFailure>,
-    ) -> Vec<PageEffect> {
-        if let Some(then) = self.awaiting.answered(change) {
-            return then(self, outcome.clone());
-        }
-        let from_rows = self.rows.change_answered(change, outcome);
-        if from_rows.is_empty() {
-            return from_rows;
-        }
-        let page = page_id(&self.content);
-        self.session_changed();
-        let mut effects = vec![PageEffect::Realize];
-        effects.extend(from_rows.into_iter().filter_map(|effect| match effect {
-            PageEffect::RefreshControl(control) => {
-                Some(PageEffect::RefreshControl(layouts::placed(&page, &control)))
-            }
-            PageEffect::Realize => None,
-            other => Some(other),
-        }));
-        effects
-    }
-
     /// What a page shows when it heard the answer of the session: the model read again and the
     /// tree built again.
     fn finished(&mut self) -> Vec<PageEffect> {
@@ -231,6 +227,7 @@ impl<P: Profile> LayoutsPageState<P> {
         let page = page_id(&self.content);
         let setting = layouts::setting_of(&page, node);
         if self.rows.tree().get(&setting).is_some() && setting != page {
+            self.drafts.track(node, true);
             return self.on_setting(&setting, input);
         }
         let gallery = gallery_id(&page);
@@ -258,7 +255,7 @@ impl<P: Profile> LayoutsPageState<P> {
             if *node == add_id(&page) {
                 self.dialog = Some(DialogRequest::AddToCycle {
                     outside: outside_cycle(&self.cycle),
-                    drawn: Box::new(self.model.drawn),
+                    drawn: Box::new(self.model().drawn),
                 });
                 return Vec::new();
             }
@@ -278,7 +275,7 @@ impl<P: Profile> LayoutsPageState<P> {
         {
             return self.move_card(place, *to);
         }
-        if let Some((row, column)) = cell_at(&page, &self.model, node) {
+        if let Some((row, column)) = cell_at(&page, self.model(), node) {
             return match input {
                 Edit::Choice(index) => self.set_cell(node, row, column, index),
                 _ => Vec::new(),
@@ -335,22 +332,6 @@ impl<P: Profile> LayoutsPageState<P> {
             .collect()
     }
 
-    /// `change` for the monitor whose layout the page shows, when it changes that layout.
-    fn on_shown_monitor(&self, change: PreferencesChange) -> PreferencesChange {
-        match (self.model.layout_output, change) {
-            (
-                Some(output),
-                change @ (PreferencesChange::SelectLayout(_)
-                | PreferencesChange::SetMainPaneCount(_)
-                | PreferencesChange::SetMainPaneRatio(_)),
-            ) => PreferencesChange::OnOutput {
-                output,
-                change: Box::new(change),
-            },
-            (_, change) => change,
-        }
-    }
-
     /// The button that opens the folder of the reader's own layouts: the line under it says why
     /// the session refused.
     fn open_folder(&mut self) -> Vec<PageEffect> {
@@ -377,13 +358,21 @@ impl<P: Profile> LayoutsPageState<P> {
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
         };
-        match control_change(target, input, &self.model, &self.localizer) {
+        match control_change(
+            target,
+            input.clone(),
+            &self.draft.model.preferences,
+            &self.localizer,
+        ) {
             None => Vec::new(),
             Some(Err(field)) => {
                 self.refuse(gallery, Some(TextRef::new(field.message)));
                 Vec::new()
             }
-            Some(Ok(change)) => self.send(change, gallery),
+            Some(Ok(change)) => {
+                self.unsaved.keep(target, input);
+                self.send(change, node)
+            }
         }
     }
 
@@ -407,10 +396,14 @@ impl<P: Profile> LayoutsPageState<P> {
         let Some(layout) = self.chosen(node, index) else {
             return Vec::new();
         };
-        match cell_change(&self.model, row, column, layout) {
-            Some(change) => self.send(change, false),
-            None => Vec::new(),
-        }
+        let (Some(change), Some(cell)) = (
+            cell_change(self.model(), row, column, layout),
+            self.tree.get(node),
+        ) else {
+            return Vec::new();
+        };
+        self.unsaved.keep(cell, Edit::Choice(index));
+        self.send(change, node)
     }
 
     fn remove_card(&mut self, place: usize) -> Vec<PageEffect> {
@@ -460,7 +453,7 @@ impl<P: Profile> LayoutsPageState<P> {
     fn use_shown(&mut self) -> Vec<PageEffect> {
         self.refuse(true, None);
         let layout = self.cycle.shown();
-        let place = use_place(&self.model);
+        let place = use_place(self.model());
         let step = self.cycle.use_shown();
         self.cycle_step(step, move |state, edit, failure| {
             state.focus_return = state
@@ -528,38 +521,19 @@ impl<P: Profile> LayoutsPageState<P> {
         self.focus_return = edit.select.and_then(|at| self.card_at(at));
     }
 
-    /// Asks the session for `change`; the line under the gallery (`gallery`) or the table says
-    /// why a rejection did not apply. A value the session could not write is the window's to
-    /// say.
-    fn send(&mut self, change: PreferencesChange, gallery: bool) -> Vec<PageEffect> {
-        let change = self.on_shown_monitor(change);
-        vec![self.awaiting.ask(change, move |state, outcome| {
-            if let Err(failure) = outcome
-                && !failure.is_not_saved()
-            {
-                state.refuse(gallery, Some(refused(&failure)));
-            }
-            state.finished()
-        })]
-    }
-
-    /// Sets or clears the line under the gallery (`gallery`) or the table.
-    fn refuse(&mut self, gallery: bool, reason: Option<TextRef>) {
-        if gallery {
-            self.refusals.gallery = reason;
-        } else {
-            self.refusals.table = reason;
-        }
-    }
-
     fn rebuild(&mut self) {
         self.tree = build(
             &self.content,
             &self.cycle,
-            &self.model,
+            &self.draft.model.preferences,
             &self.refusals,
             &self.rows,
+            &self.unsaved,
         );
+    }
+
+    const fn model(&self) -> &PreferencesModel {
+        &self.draft.model.preferences
     }
 }
 
@@ -578,24 +552,20 @@ fn rows_state<P: Profile>(
     )
 }
 
-/// What a refused change says under its part of the page.
-fn refused(failure: &ChangeFailure) -> TextRef {
-    TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CHANGE_REFUSED)
-        .arg("reason", TextArg::Data(failure.message().to_owned()))
-}
-
 fn build<P: Profile>(
     content: &NodeId,
     cycle: &CycleState,
     model: &PreferencesModel,
     refusals: &Refusals,
     rows: &RowsState<P>,
+    unsaved: &UnsavedInputs,
 ) -> Tree {
     let settings = rows
         .tree()
         .get(&page_id(content))
         .map(|root| root.children.clone())
         .unwrap_or_default();
-    Tree::new(layouts::page(content, cycle, model, refusals, settings))
-        .expect("the nodes of the page are unique and nested under it")
+    let mut page = layouts::page(content, cycle, model, refusals, settings);
+    unsaved.place(&mut page);
+    Tree::new(page).expect("the nodes of the page are unique and nested under it")
 }

@@ -112,6 +112,13 @@ impl App {
         self.extensions.license.require(&self.access, feature)
     }
 
+    /// Tells the core whether a custom layout arranges the outputs that name one.
+    pub(super) fn project_custom_layout_access(&mut self) {
+        let allowed = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        self.state
+            .update_policy(|policy| policy.custom_layouts = allowed);
+    }
+
     /// Puts `access` in force. Losing custom layouts suspends a custom choice:
     /// the slot keeps it, the windows go back to the native layout and nothing
     /// is evaluated. Regaining them resumes it, or clears it with a notice when
@@ -125,6 +132,7 @@ impl App {
             self.record_preferences_change(SessionChange::Values);
         }
         self.access = access;
+        self.project_custom_layout_access();
         if had_window_sessions && self.require(Feature::WINDOW_SESSIONS).is_err() {
             self.cancel_restore();
         }
@@ -134,6 +142,10 @@ impl App {
             report(&self.localizer, &error);
         }
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        if has_custom_layouts != had_custom_layouts {
+            self.check_custom_layouts();
+            self.record_preferences_change(tessera_ui::preferences::SessionChange::Values);
+        }
         if self.state.custom_layout_keys().is_empty() {
             if had_custom_layouts && !has_custom_layouts {
                 self.layouts.clear_pending();

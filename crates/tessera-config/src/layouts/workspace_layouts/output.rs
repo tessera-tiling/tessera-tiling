@@ -6,16 +6,18 @@ use std::collections::BTreeMap;
 use tessera_core::layout::LayoutId;
 use tessera_core::layout::bsp::DEFAULT_SPLIT_RATIO;
 
-use super::bsp::{raw_split_ratios, store_splits};
+use super::bsp::{raw_flips, raw_split_ratios, store_flips, store_splits, stored_lists};
 use super::decode::{layout_entry_is_readable, workspace_entry_from_raw};
 use super::encode::workspace_entry_to_raw;
 use super::entries::WorkspaceLayoutEntry;
-use super::{ENTRY_BSP_SPLITS_FIELD, MalformedExtension, OUTPUT_LAYOUTS_MALFORMED};
+use super::{
+    ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD, MalformedExtension, OUTPUT_LAYOUTS_MALFORMED,
+};
 use crate::{AppConfig, OUTPUT_LAYOUTS_KEY, RawValue};
 
 /// The entry of every output: what the shared arrangement uses, and the splits, which belong to
 /// a workspace and an output.
-const EVERY_OUTPUT: &str = "*";
+pub(super) const EVERY_OUTPUT: &str = "*";
 
 impl AppConfig {
     /// Layouts chosen per output for `IndependentPerOutput`, keyed by the
@@ -48,21 +50,29 @@ impl AppConfig {
     /// The split positions and line weights stored outside the workspace entries: the workspace,
     /// the key [`Self::bsp_splits`] uses inside a workspace, and the list.
     pub fn every_output_splits(&self) -> Vec<(u32, String, Vec<u16>)> {
-        let Some(RawValue::Mapping(fields)) = self.stored_output_entry(EVERY_OUTPUT) else {
-            return Vec::new();
+        self.every_output_lists(ENTRY_BSP_SPLITS_FIELD, raw_split_ratios)
+    }
+
+    /// The flipped splits stored outside the workspace entries, keyed as
+    /// [`Self::every_output_splits`].
+    pub fn every_output_flips(&self) -> Vec<(u32, String, Vec<bool>)> {
+        self.every_output_lists(ENTRY_BSP_FLIPPED_FIELD, raw_flips)
+    }
+
+    fn every_output_lists<T>(
+        &self,
+        field: &str,
+        read: impl Fn(&str, &RawValue) -> Option<T>,
+    ) -> Vec<(u32, String, T)> {
+        let fields = match self.stored_output_entry(EVERY_OUTPUT) {
+            Some(RawValue::Mapping(fields)) => Some(fields),
+            _ => None,
         };
-        let Some(RawValue::Mapping(splits)) = fields.get(ENTRY_BSP_SPLITS_FIELD) else {
-            return Vec::new();
-        };
-        splits
-            .iter()
-            .filter_map(|(key, value)| {
+        let read = |key: &str, value: &RawValue| read(key.split_once('/')?.1, value);
+        stored_lists(fields, field, read)
+            .filter_map(|(key, list)| {
                 let (workspace, output) = key.split_once('/')?;
-                Some((
-                    workspace.parse().ok()?,
-                    output.to_owned(),
-                    raw_split_ratios(output, value)?,
-                ))
+                Some((workspace.parse().ok()?, output.to_owned(), list))
             })
             .collect()
     }
@@ -141,9 +151,35 @@ impl AppConfig {
         output: &str,
         ratios: &[u16],
     ) -> Result<bool, MalformedExtension> {
-        if self.stored_output_entry(EVERY_OUTPUT).is_none()
-            && ratios.iter().all(|ratio| *ratio == DEFAULT_SPLIT_RATIO)
-        {
+        let default = ratios.iter().all(|ratio| *ratio == DEFAULT_SPLIT_RATIO);
+        self.edit_every_output(layout, default, |entry, own| {
+            store_splits(entry, own, &format!("{workspace}/{output}"), ratios)
+        })
+    }
+
+    /// Records a list of [`Self::every_output_flips`], as [`Self::set_every_output_splits`]
+    /// records the positions.
+    pub fn set_every_output_flips(
+        &mut self,
+        layout: LayoutId,
+        workspace: u32,
+        output: &str,
+        flips: &[bool],
+    ) -> Result<bool, MalformedExtension> {
+        self.edit_every_output(layout, !flips.contains(&true), |entry, own| {
+            store_flips(entry, own, &format!("{workspace}/{output}"), flips)
+        })
+    }
+
+    /// Edits the entry of every output with `store`, which gets the layout the entry names. A
+    /// `default` list creates no entry.
+    fn edit_every_output(
+        &mut self,
+        layout: LayoutId,
+        default: bool,
+        store: impl FnOnce(&mut RawValue, LayoutId) -> Result<bool, MalformedExtension>,
+    ) -> Result<bool, MalformedExtension> {
+        if default && self.stored_output_entry(EVERY_OUTPUT).is_none() {
             return Ok(false);
         }
         let entries = self.output_entries_mut()?;
@@ -154,9 +190,7 @@ impl AppConfig {
         let Some(own) = workspace_entry_from_raw(&entry) else {
             return Err(OUTPUT_LAYOUTS_MALFORMED);
         };
-        let key = format!("{workspace}/{output}");
-        let changed = store_splits(&mut entry, own.layout, &key, ratios)
-            .map_err(|_| OUTPUT_LAYOUTS_MALFORMED)?;
+        let changed = store(&mut entry, own.layout).map_err(|_| OUTPUT_LAYOUTS_MALFORMED)?;
         if changed {
             entries.insert(EVERY_OUTPUT.to_owned(), entry);
         }

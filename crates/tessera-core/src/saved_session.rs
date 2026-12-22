@@ -189,6 +189,9 @@ pub enum RestoreOutcome {
     Placed,
     AlreadyPlaced,
     LaunchedAndPlaced,
+    /// The application has no window and the restore was asked to launch nothing.
+    NotRunning,
+    /// No installed application matches the entry.
     NotLaunchable,
     TimedOut,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
@@ -197,7 +200,7 @@ pub enum RestoreOutcome {
     },
     /// The entry names a workspace and the backend cannot move windows between workspaces.
     WorkspaceUnsupported,
-    /// A placement step failed; `error` is the message id.
+    /// The launch or a placement step failed; `error` is the message id, with its data.
     Failed {
         error: String,
     },

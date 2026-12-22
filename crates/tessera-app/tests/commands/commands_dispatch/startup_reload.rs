@@ -327,7 +327,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
         "layouts:\n  - tall\n  - wide\nfocus-follows-mouse: true\nnew-windows-to-main: true\n",
     );
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Tall
     );
     assert!(fx.session.state().policy.focus_follows_mouse);
@@ -347,7 +347,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
     .unwrap();
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Wide
     );
     assert_eq!(fx.session.state().policy.window_max_count, 2);
@@ -367,7 +367,7 @@ fn reloading_the_configuration_keeps_the_session_alive() {
     let error = fx.session.handle(Input::Reload).result.unwrap_err();
     assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_CONFIG_PARSE);
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Wide
     );
     assert_eq!(fx.session.state().policy.window_max_count, 2);
@@ -798,13 +798,34 @@ fn a_window_with_a_minimum_that_refuses_a_large_enough_slot_does_not_flap() {
 #[test]
 fn a_window_refused_under_a_custom_layout_does_not_flap() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    let answers = tessera_app_test_support::LayoutAnswers::default();
     fx.session.install_custom_layouts(Box::new(
-        tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")]),
+        tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+            .answered_by(&answers),
     ));
     fx.handle(Input::Action("select-custom-spiral".into()))
         .unwrap();
-    assert!(fx.session.custom_layout().is_some());
-    refuse(&fx, rect(0, 0, 300, 800));
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_some()
+    );
+    let given = rect(0, 0, 300, 800);
+    let output = fx.session.state().window(OVERFLOW_WINDOW).unwrap().output();
+    let placement = tessera_core::layout::Placement {
+        window: OVERFLOW_WINDOW,
+        frame: given,
+    };
+    let outcome = tessera_app::EvaluationOutcome {
+        placements: vec![placement],
+        state: None,
+    };
+    answers
+        .lock()
+        .unwrap()
+        .push((output, tessera_app::LayoutResult::Done(outcome)));
+    fx.handle(Input::Tick).unwrap();
+    refuse(&fx, given);
     for _ in 0..3 {
         fx.session.handle(Input::Tick).result.unwrap();
         fx.handle(tessera_app::wiring::Input::Command(
@@ -1315,7 +1336,6 @@ fn window_dropped_drag_swap_respects_learned_minimums_without_overlap() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn failed_save_keeps_value_and_reports_error() {
     let mut fx = fixture("layouts:\n  - tall\nfocus-follows-mouse: false\n");

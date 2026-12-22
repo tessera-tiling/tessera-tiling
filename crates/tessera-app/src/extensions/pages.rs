@@ -88,12 +88,13 @@ pub trait PageHost {
     ///
     /// The name is not a session name, sessions are refused or the session exists.
     fn save_session(&mut self, name: &str) -> Result<(), AppError>;
-    /// Restores the session `name`; with `launch`, missing applications are started.
+    /// Restores the session `name`; the saved setting says whether missing applications
+    /// are started.
     ///
     /// # Errors
     ///
     /// The name is not a session name, sessions are refused or the session does not read.
-    fn restore_session(&mut self, name: &str, launch: bool) -> Result<(), AppError>;
+    fn restore_session(&mut self, name: &str) -> Result<(), AppError>;
     /// Renames the session `from` to `to`.
     ///
     /// # Errors
@@ -120,6 +121,27 @@ pub struct WindowSessionFacts {
     pub last_restore: Option<(String, Vec<(String, RestoreOutcome)>)>,
 }
 
+/// Identity and delivery information for a computer in the selected folder.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SyncComputer {
+    pub machine: String,
+    pub label: String,
+    pub system: Option<String>,
+    pub format: u32,
+    pub written_at_unix: u64,
+    #[serde(default)]
+    pub imported_at: Option<u64>,
+}
+
+/// The two values awaiting a decision.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SyncConflict {
+    pub key: String,
+    pub label: String,
+    pub local: Option<serde_json::Value>,
+    pub remote: Option<serde_json::Value>,
+}
+
 /// What the session knows about folder sync.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SyncFacts {
@@ -129,15 +151,16 @@ pub struct SyncFacts {
     pub folder: Option<String>,
     /// The label of this machine.
     pub machine: Option<String>,
+    pub unreachable: bool,
     /// Whole minutes since the last export and import, absent before the first.
     pub last_export_minutes: Option<u64>,
     pub last_import_minutes: Option<u64>,
     /// The other machines seen, by label.
-    pub machines: Vec<String>,
+    pub machines: Vec<SyncComputer>,
     /// Machines whose snapshot the sync client has not delivered whole for a while.
     pub waiting: Vec<String>,
     /// The keys changed on two machines at once, awaiting a choice.
-    pub conflicts: Vec<String>,
+    pub conflicts: Vec<SyncConflict>,
     /// The last sync failure, already in the session's language.
     pub last_error: Option<String>,
 }

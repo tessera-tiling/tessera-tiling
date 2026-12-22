@@ -177,7 +177,8 @@ mod native_window_limit {
         assert_eq!(state.placements_for_output(output0).unwrap().len(), 3);
 
         let effects = apply_command(&mut state, Command::DecreaseWindowMaxCount)
-            .expect("decrease command succeeds");
+            .expect("decrease command succeeds")
+            .effects;
         assert_eq!(state.policy.window_max_count, 2);
         // Verify MinimizeWindow effects emitted for surplus windows
         let minimized_effects: Vec<u64> = effects
@@ -196,7 +197,8 @@ mod native_window_limit {
         assert_eq!(state.placements_for_output(output0).unwrap().len(), 2);
 
         let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
-            .expect("increase command succeeds");
+            .expect("increase command succeeds")
+            .effects;
         assert_eq!(state.policy.window_max_count, 3);
         let minimized_effects: Vec<u64> = effects
             .iter()
@@ -480,7 +482,9 @@ mod native_window_limit {
             state_a.windows.insert(w.id(), w);
         }
 
-        let effects_a = apply_command(&mut state_a, Command::SelectLayout(LayoutId::Tall)).unwrap();
+        let effects_a = apply_command(&mut state_a, Command::SelectLayout(LayoutId::Tall))
+            .unwrap()
+            .effects;
         let minimized_a: Vec<u64> = effects_a
             .iter()
             .filter_map(|effect| match effect {
@@ -519,7 +523,9 @@ mod native_window_limit {
             state_b.windows.insert(w.id(), w);
         }
 
-        let effects_b = apply_command(&mut state_b, Command::SelectLayout(LayoutId::Tall)).unwrap();
+        let effects_b = apply_command(&mut state_b, Command::SelectLayout(LayoutId::Tall))
+            .unwrap()
+            .effects;
         let minimized_b: Vec<u64> = effects_b
             .iter()
             .filter_map(|effect| match effect {
@@ -565,7 +571,9 @@ mod native_window_limit {
         }
 
         // Adding a 4th window exceeds the limit of 3
-        let effects = apply_command(&mut state, Command::AddWindow(Box::new(window(4)))).unwrap();
+        let effects = apply_command(&mut state, Command::AddWindow(Box::new(window(4))))
+            .unwrap()
+            .effects;
         let minimized: Vec<u64> = effects
             .iter()
             .filter_map(|effect| match effect {
@@ -609,7 +617,9 @@ mod native_window_limit {
         }
 
         // At limit 4 with 4 windows, 0 minimized
-        let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
+        let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Tall))
+            .unwrap()
+            .effects;
         assert!(
             !effects
                 .iter()
@@ -618,7 +628,9 @@ mod native_window_limit {
         assert_eq!(state.placements_for_output(output0).unwrap().len(), 4);
 
         // Decrease max count to 3 -> window 4 is minimized
-        let effects = apply_command(&mut state, Command::DecreaseWindowMaxCount).unwrap();
+        let effects = apply_command(&mut state, Command::DecreaseWindowMaxCount)
+            .unwrap()
+            .effects;
         assert_eq!(state.policy.window_max_count, 3);
         let minimized: Vec<u64> = effects
             .iter()
@@ -631,7 +643,9 @@ mod native_window_limit {
         assert_eq!(state.placements_for_output(output0).unwrap().len(), 3);
 
         // Increase max count back to 4 -> 0 minimized
-        let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount).unwrap();
+        let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
+            .unwrap()
+            .effects;
         assert_eq!(state.policy.window_max_count, 4);
         assert!(
             !effects
@@ -698,7 +712,8 @@ mod native_overflow {
             "surplus window must not occupy active tile"
         );
         let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Tall))
-            .expect("selecting current layout succeeds");
+            .expect("selecting current layout succeeds")
+            .effects;
         assert!(
             effects.contains(&Effect::MinimizeWindow {
                 window: WindowId::new(2)

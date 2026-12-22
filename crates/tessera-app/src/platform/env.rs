@@ -9,18 +9,33 @@ use tessera_ui::Platform;
 #[cfg(unix)]
 use super::trust;
 
-/// The per-user runtime directory as the environment names it, for a socket of
-/// the user: the XDG one on Linux, `TMPDIR` on macOS (a private per-user directory;
-/// a listener checks the socket directory below it for owner and mode `0700` anyway).
-/// `None` without Unix sockets.
-pub fn runtime_dir_variable() -> Option<PathBuf> {
+/// The per-user runtime directory, for a socket of the user: the XDG one on Linux,
+/// `TMPDIR` on macOS (a private per-user directory; a listener checks the socket
+/// directory below it for owner and mode `0700` anyway). `None` without Unix sockets.
+///
+/// An application can start a client of that socket without the variable; the system
+/// then names the same directory.
+pub fn runtime_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
-    const NAME: Option<&str> = Some("TMPDIR");
+    let (variable, system) = ("TMPDIR", std::env::temp_dir);
     #[cfg(all(unix, not(target_os = "macos")))]
-    const NAME: Option<&str> = Some("XDG_RUNTIME_DIR");
+    let (variable, system) = ("XDG_RUNTIME_DIR", || {
+        PathBuf::from(format!("/run/user/{}", rustix::process::geteuid().as_raw()))
+    });
+    #[cfg(unix)]
+    return Some(runtime_dir_from(std::env::var_os(variable), system));
     #[cfg(not(unix))]
-    const NAME: Option<&str> = None;
-    std::env::var_os(NAME?).map(PathBuf::from)
+    None
+}
+
+/// The directory a variable `named`, or the one of the `system` when it is unset or empty.
+pub fn runtime_dir_from(
+    named: Option<std::ffi::OsString>,
+    system: impl FnOnce() -> PathBuf,
+) -> PathBuf {
+    named
+        .filter(|named| !named.is_empty())
+        .map_or_else(system, PathBuf::from)
 }
 
 /// The locale links of the process environment: `TESSERA_LANG` and the system's

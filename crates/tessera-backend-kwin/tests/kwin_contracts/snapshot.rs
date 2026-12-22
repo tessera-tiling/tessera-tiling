@@ -28,7 +28,11 @@ use tessera_core::observed::{ParentRelation, WindowMembership};
 use tessera_core::rules::WindowType;
 
 fn request_page(epoch: u64, page_index: usize) -> KWinCommand {
-    KWinCommand::RequestSnapshotPage { epoch, page_index }
+    KWinCommand::RequestSnapshotPage {
+        epoch,
+        page_index,
+        include_workspace_keys: true,
+    }
 }
 
 fn invalidated(seq: u64, epoch: u64) -> KWinEvent {

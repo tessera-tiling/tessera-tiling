@@ -207,6 +207,9 @@ impl GtkFactory {
             && container(node).axis == Axis::Vertical
         {
             let built = titled_card_group(node.heading);
+            if let (Look::FormRow, TextSink::Label(title)) = (node.look, &built.text) {
+                title.add_css_class(ROW_TITLE_CLASS);
+            }
             if let (None, TextSink::Label(title)) = (node.heading, &built.text) {
                 // A plain title over its options, as a legend: it starts where they start,
                 // past the start pad of the group, and reads in the weight of a group heading.
@@ -233,10 +236,11 @@ impl GtkFactory {
             }
             built
         } else {
+            // A name the core keeps on one line ends in an ellipsis: nothing drops under it.
             let built = bare_group_with_name(
                 node.heading,
                 node.text.as_deref(),
-                orientation == gtk4::Orientation::Horizontal,
+                orientation == gtk4::Orientation::Horizontal && child(node).lines.is_none(),
             );
             if let Some(content) = built.root.downcast_ref::<gtk4::Box>() {
                 content.set_orientation(orientation);
@@ -268,6 +272,9 @@ impl GtkFactory {
                     node.heading_weight(level as u8 + 1).css(),
                 )),
             );
+        }
+        if let TextSink::Label(heading) = &built.text {
+            limit_lines(heading, node);
         }
         if let Some(name) = node
             .accessible_name

@@ -14,6 +14,25 @@ use crate::layout::{LayoutId, LayoutOptions};
 use crate::observed::Window;
 
 impl Session {
+    /// An exact saved entry for persistence and undo, without display fallback.
+    pub fn stored_layout(
+        &self,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
+    ) -> Option<&SlotLayout> {
+        self.layouts.get(&LayoutSlot { workspace, output })
+    }
+
+    /// Restore an exact entry, including a monitor hidden by a shared arrangement.
+    pub fn store_layout(
+        &mut self,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
+        entry: SlotLayout,
+    ) {
+        self.layouts.insert(LayoutSlot { workspace, output }, entry);
+    }
+
     /// Outputs that currently have a work area and are inside the scope.
     ///
     /// Ordered by [`OutputId`], so adapter effects are deterministic.
@@ -81,22 +100,27 @@ impl Session {
         }
     }
 
-    /// The shared layout and options, also the fallback of an output that has
-    /// no independent entry.
-    pub fn shared_layout(&self) -> OutputLayout {
-        let slot = LayoutSlot {
-            workspace: match self.policy.layout_memory {
-                LayoutMemory::Global => None,
-                LayoutMemory::PerWorkspace => Some(self.workspace),
-            },
-            output: None,
-        };
-        self.layouts
-            .get(&slot)
-            .map_or_else(OutputLayout::default, |s| OutputLayout {
-                layout: s.layout,
-                options: s.options,
-            })
+    /// The layout in force, including screen padding for a concrete monitor.
+    pub fn effective(&self, output: Option<OutputId>) -> SlotLayout {
+        let mut entry = self
+            .layouts
+            .get(&self.layout_slot(output))
+            .or_else(|| self.layouts.get(&self.layout_slot(None)))
+            .cloned()
+            .unwrap_or_default();
+        if let Some(id) = output {
+            let builtin = self.output(id).is_some_and(|o| o.builtin);
+            entry.options.margins = self.policy.screen_padding.on_output(builtin);
+        }
+        entry
+    }
+
+    /// Write the same slot that the current policy selects for reading.
+    pub fn slot_mut(&mut self, output: Option<OutputId>) -> &mut SlotLayout {
+        let slot = self.layout_slot(output);
+        // Padding is resolved at display time and must not enter stored options.
+        let fallback = self.effective(None);
+        self.layouts.entry(slot).or_insert(fallback)
     }
 
     /// Snapshot of all per-output layouts on `workspace`, or `None` under `Global`
@@ -120,7 +144,7 @@ impl Session {
             .layouts
             .get(&shared_slot)
             .map_or_else(OutputLayout::default, |s| OutputLayout {
-                layout: s.layout,
+                layout: s.layout(),
                 options: s.options,
             });
         let per_output = self
@@ -132,7 +156,7 @@ impl Session {
                         (
                             out,
                             OutputLayout {
-                                layout: s.layout,
+                                layout: s.layout(),
                                 options: s.options,
                             },
                         )
@@ -145,47 +169,39 @@ impl Session {
         Some(WorkspaceLayouts { shared, per_output })
     }
 
-    /// The layout and options of the slot that applies to `output`, or `None`
-    /// when that slot does not exist.
-    pub fn output_layout(&self, output: OutputId) -> Option<OutputLayout> {
-        self.layouts
-            .get(&self.layout_slot(Some(output)))
-            .map(|s| OutputLayout {
-                layout: s.layout,
-                options: s.options,
-            })
-    }
-
     /// The active layout choice (`Native` or `Custom(key)`) of the slot that
     /// applies to `output`, or `None` when that slot does not exist.
-    pub fn layout_choice(&self, output: Option<OutputId>) -> Option<&LayoutChoice> {
+    pub fn layout_choice(&self, output: Option<OutputId>) -> Option<LayoutChoice> {
         self.layouts
             .get(&self.layout_slot(output))
-            .map(|entry| &entry.choice)
+            .map(SlotLayout::choice)
+    }
+
+    /// Script named by this exact slot, including when suspended.
+    pub fn custom_layout_key(&self, output: Option<OutputId>) -> Option<&str> {
+        self.layouts.get(&self.layout_slot(output))?.custom_key()
     }
 
     /// Sets the active layout choice (`Native` or `Custom(key)`) for `output`.
     pub fn set_layout_choice(&mut self, output: Option<OutputId>, choice: LayoutChoice) {
         let scope = self.slot_scope(output);
-        self.ensure_slot(&scope).choice = choice;
+        self.slot_mut(scope.slot.output).choose(choice);
     }
 
     /// Keys of the custom layouts the slots name, in force or not.
     pub fn custom_layout_keys(&self) -> std::collections::BTreeSet<String> {
         self.layouts
             .values()
-            .filter_map(|entry| match &entry.choice {
-                LayoutChoice::Custom(key) => Some(key.clone()),
-                LayoutChoice::Native => None,
-            })
+            .filter_map(SlotLayout::custom_key)
+            .map(str::to_owned)
             .collect()
     }
 
     /// Leaves every slot that names the custom layout `key` to its built-in layout.
     pub fn forget_custom_layout(&mut self, key: &str) {
         for entry in self.layouts.values_mut() {
-            if matches!(&entry.choice, LayoutChoice::Custom(named) if named == key) {
-                entry.choice = LayoutChoice::Native;
+            if entry.custom_key() == Some(key) {
+                entry.pick(entry.layout());
             }
         }
     }
@@ -217,29 +233,16 @@ impl Session {
             .map(|output| output.id)
     }
 
-    /// The options that apply to `output`, with the screen padding resolved.
-    ///
-    /// The built-in output drops the configured padding when the
-    /// `disable-padding-on-builtin-display` preference is on; every other
-    /// output keeps it. Resolving it here keeps the applied frames, the
-    /// overflow decisions and the ratio recommendation on one path.
-    pub fn output_options(&self, output: OutputId) -> LayoutOptions {
-        let mut options = self.output_layout(output).unwrap_or_default().options;
-        let is_builtin = self.output(output).is_some_and(|o| o.builtin);
-        options.margins = self.policy.screen_padding.on_output(is_builtin);
-        options
-    }
-
-    /// Stores a layout for `output`, honoring the current arrangement mode.
+    /// Picks the built-in layout of `output`, honoring the current arrangement mode.
     pub fn set_output_layout(&mut self, output: OutputId, layout: LayoutId) {
         let scope = self.slot_scope(Some(output));
-        self.ensure_slot(&scope).layout = layout;
+        self.slot_mut(scope.slot.output).pick(layout);
     }
 
     /// Stores options for `output`, honoring the current arrangement mode.
     pub fn set_output_options(&mut self, output: OutputId, options: LayoutOptions) {
         let scope = self.slot_scope(Some(output));
-        self.ensure_slot(&scope).options = options;
+        self.slot_mut(scope.slot.output).options = options;
     }
 
     /// Remembers a layout's options in the active memory list (per-workspace in `Area`,

@@ -212,6 +212,7 @@ impl AppKitFactory {
             centered: child(node).centered,
             before_title: child(node).before_title,
             rests: kind == NodeKind::Number && child(node).size != SizeRule::Fill,
+            spans: child(node).span == tessera_ui::toolkit::layout::Span::Full,
             keeps_with_previous: child(node).keeps_with_previous,
             max_width: child(node).max_width_name,
             kind,

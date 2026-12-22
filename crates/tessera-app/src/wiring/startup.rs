@@ -95,13 +95,13 @@ pub(crate) fn run_mode_with_ui_config(
     report_language_override(&localizer, &choice);
 
     let open_preferences = mode.presents_preferences_on_start();
-    if !mode.claims_single_instance() {
+    if let crate::StartupMode::PreferencesWindow(page) = mode {
         // The preferences-only process is a client of the running controller: it takes no
         // claim (so no second launch redirects it) and opens no backend session of its own.
         let runtime_dir = crate::platform::dirs()?
             .runtime_dir()
             .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
-        return preferences_window::run(&application, runtime_dir, &extensions);
+        return preferences_window::run(&application, runtime_dir, &extensions, page);
     }
     if !crate::platform::claim_single_instance(open_preferences)? {
         // The running instance was told; a duplicate that opens nothing exits quietly.
@@ -110,8 +110,7 @@ pub(crate) fn run_mode_with_ui_config(
         }
         return Ok(());
     }
-    let first_activation = mode.on_start(crate::platform::session_permission_missing());
-    if claim_application(&application, first_activation)? {
+    if claim_application(&application, mode)? {
         return Ok(());
     }
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend

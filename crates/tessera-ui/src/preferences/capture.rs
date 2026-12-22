@@ -151,14 +151,14 @@ impl State {
 /// Centered suggested for it, and a portrait one estimated. The session holds a licence, so every Pro page is offered with the
 /// prototype's sample data: two custom scripts.
 pub fn reference(model: &mut PreferencesModel) {
-    use crate::preferences::CustomLayoutRow;
+    use crate::preferences::{CustomLayoutRow, CustomLayoutStatus};
     use tessera_core::layout::LayoutId as L;
     pro_licensed(model);
     model.layouts.custom_layouts = ["foco-central", "grade-assimetrica"]
         .map(|id| CustomLayoutRow {
             id: id.to_owned(),
             name: format!("{id}.js"),
-            error: None,
+            status: CustomLayoutStatus::Loads,
         })
         .to_vec();
     model.application.autostart = crate::autostart::AutostartState::Enabled;
@@ -398,6 +398,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         C::SetMcpEnabled(on) => {
             model.general.mcp_enabled = *on;
+            model.general.mcp_listener_failure = None;
             model.general.mcp_listener = if *on {
                 McpListenerState::Running
             } else {

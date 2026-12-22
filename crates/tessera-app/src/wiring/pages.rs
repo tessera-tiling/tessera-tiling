@@ -80,8 +80,8 @@ impl PageHost for App {
         self.save_window_session(self.sessions_dir()?, name, false, saved_at_unix)
     }
 
-    fn restore_session(&mut self, name: &str, launch: bool) -> Result<(), AppError> {
-        self.restore_session_named(name, launch)
+    fn restore_session(&mut self, name: &str) -> Result<(), AppError> {
+        self.restore_session_named(name)
     }
 
     fn rename_session(&mut self, from: &str, to: &str) -> Result<(), AppError> {
@@ -96,16 +96,13 @@ impl PageHost for App {
 }
 
 impl App {
-    /// Restores the session `name`; with `launch`, missing applications are started.
-    pub(crate) fn restore_session_named(
-        &mut self,
-        name: &str,
-        launch: bool,
-    ) -> Result<(), AppError> {
+    /// Restores the session `name`; the saved setting says whether missing applications
+    /// are started.
+    pub(crate) fn restore_session_named(&mut self, name: &str) -> Result<(), AppError> {
         let name = session_name(name)?;
         let dir = self.sessions_dir()?.to_path_buf();
         let launcher = self.session_launcher();
-        self.restore_window_session(&dir, &name, launcher.as_ref(), launch)
+        self.restore_window_session(&dir, &name, launcher.as_ref(), true)
     }
 }
 

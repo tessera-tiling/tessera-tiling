@@ -4,7 +4,7 @@ use tessera_core::commands::{Command, CoreError, Direction, Effect};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::bsp::BspTree;
 use tessera_core::layout::{LayoutId, WindowId};
-use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::model::{ArrangementMode, OutputId, Session, WorkspaceId};
 use tessera_core::observed::Window;
 
 fn win(id: u64, output: u32, workspace: u32) -> Window {
@@ -153,7 +153,7 @@ fn bsp_tree_and_layout_options_survive_workspace_output_and_layout_switches() {
     apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut s, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut s, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(s.shared_layout().layout, LayoutId::Tall);
+    assert_eq!(s.effective(None).layout(), LayoutId::Tall);
     assert_eq!(order(&s, 0), reordered);
     assert_eq!(order(&s, 1), vec![WindowId::new(4)]);
 
@@ -293,7 +293,7 @@ fn stateful_bsp_applies_screen_padding_and_frame_margins() {
             LayoutId::Bsp,
             Rect::new(0, 0, 800, 600).unwrap(),
             &tiles,
-            &s.output_options(OutputId::new(0)),
+            &s.effective(Some(OutputId::new(0))).options,
         )
     })
     .unwrap();
@@ -434,4 +434,131 @@ fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
     assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(Vec::new()));
     assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
     assert_eq!(order(&s, 1), [2, 6].map(WindowId::new));
+}
+
+/// The tree of an output that shows another layout still holds the windows that left since.
+#[test]
+fn a_swap_into_a_kept_bsp_tree_leaves_one_leaf_per_window() {
+    let mut s = state();
+    s.update_policy(|policy| policy.arrangement = ArrangementMode::IndependentPerOutput);
+    for id in 1..=3 {
+        add(&mut s, id, 0, 0);
+    }
+    let (here, there) = (OutputId::new(0), OutputId::new(1));
+    let show = |layout| Command::OnOutput {
+        output: here,
+        command: Box::new(Command::SelectLayout(layout)),
+    };
+    let [first, second, third] = [1, 2, 3].map(WindowId::new);
+    let swap = |left, right| Command::SwapWindows { left, right };
+    apply_command(&mut s, swap(first, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Column)).unwrap();
+    let away = Command::MoveWindowToOutput {
+        window: second,
+        output: there,
+    };
+    apply_command(&mut s, away).unwrap();
+
+    apply_command(&mut s, swap(third, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Bsp)).unwrap();
+
+    assert_eq!(order(&s, 0), [first, second]);
+    let area: u64 = s
+        .placements_for_output(here)
+        .unwrap()
+        .iter()
+        .map(|placed| u64::from(placed.frame.width()) * u64::from(placed.frame.height()))
+        .sum();
+    assert_eq!(area, 800 * 600, "the two tiles fill the output");
+}
+
+/// An observation during a drag takes the leaf of the dragged window out of the tree.
+#[test]
+fn a_dragged_window_returns_to_its_leaf_with_the_splits_around_it() {
+    let mut s = state();
+    for id in 1..=3 {
+        add(&mut s, id, 0, 0);
+    }
+    s.sync_bsp_trees();
+    let (dragged, area) = (WindowId::new(2), (WorkspaceId::new(0), OutputId::new(0)));
+    let tree = |s: &Session| s.areas[&area].bsp.clone().unwrap();
+    s.areas
+        .get_mut(&area)
+        .and_then(|area| area.bsp.as_mut())
+        .unwrap()
+        .set_split_ratio(1, 700);
+    let before = tree(&s);
+    let origin = s.drag_origin(dragged).unwrap();
+
+    s.window_mut(dragged).unwrap().observed.output = OutputId::new(1);
+    s.sync_bsp_trees();
+    assert_eq!(tree(&s).windows(), [1, 3].map(WindowId::new), "the setup");
+    let away = s.clone();
+    s.window_mut(dragged).unwrap().observed.output = OutputId::new(0);
+    s.sync_bsp_trees();
+    assert_eq!(
+        tree(&s).windows(),
+        [1, 3, 2].map(WindowId::new),
+        "the setup"
+    );
+
+    for mut s in [away, s] {
+        s.return_to_origin(origin.clone());
+        s.sync_bsp_trees();
+        assert_eq!(tree(&s), before);
+    }
+}
+
+/// A tree of the windows 1 to `windows`.
+fn grow(tree: &mut BspTree, windows: u64) {
+    for id in 1..=windows {
+        tree.insert(WindowId::new(id));
+    }
+}
+
+#[test]
+fn positions_that_wait_for_their_windows_are_stored_until_a_split_changes() {
+    let waiting = |windows| {
+        let mut tree = BspTree::new();
+        tree.remember(&[300, 620]);
+        grow(&mut tree, windows);
+        tree
+    };
+    for windows in 0..=3 {
+        assert_eq!(waiting(windows).stored_ratios(), [300, 620], "{windows}");
+    }
+    assert_eq!(waiting(4).stored_ratios(), [300, 620, 500]);
+
+    let mut moved = waiting(2);
+    moved.set_split_ratio(0, 700);
+    assert_eq!(moved.stored_ratios(), [700]);
+    let mut equal = waiting(2);
+    equal.equalize();
+    assert_eq!(equal.stored_ratios(), [500]);
+}
+
+#[test]
+fn flips_wait_for_a_tree_of_the_shape_they_describe() {
+    let area = Rect::new(0, 0, 800, 600).unwrap();
+    for (windows, applied) in [(1, false), (2, false), (3, true)] {
+        let (mut tree, mut plain) = (BspTree::new(), BspTree::new());
+        tree.remember_flips(&[false, true]);
+        grow(&mut tree, windows);
+        grow(&mut plain, windows);
+        assert_eq!(tree.stored_flips(), [false, true], "{windows}");
+        let flipped = tree.placements(area) != plain.placements(area);
+        assert_eq!(flipped, applied, "{windows}");
+    }
+
+    let mut tree = BspTree::new();
+    tree.remember_flips(&[false, true]);
+    grow(&mut tree, 4);
+    assert_eq!(tree.stored_flips(), [false, true, false]);
+    assert!(tree.flip_split(1));
+    assert_eq!(tree.stored_flips(), [false; 3]);
+
+    let mut larger = BspTree::new();
+    grow(&mut larger, 4);
+    larger.remember_flips(&[true]);
+    assert!(!larger.stored_flips().contains(&true));
 }

@@ -251,7 +251,8 @@ fn moving_window_across_monitor_boundaries_recalculates_both_displays() {
             output: PRIMARY_OUTPUT,
         },
     )
-    .expect("command move window back");
+    .expect("command move window back")
+    .effects;
 
     // Both outputs receive independently recomputed placements.
     assert!(effects.iter().any(|effect| matches!(
