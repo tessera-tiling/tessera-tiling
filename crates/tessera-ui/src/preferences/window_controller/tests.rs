@@ -466,6 +466,30 @@ mod with_pages {
         }
     }
 
+    #[test]
+    fn the_cheat_sheet_opens_from_the_shortcuts_page_and_copies_itself() {
+        use crate::preferences::pages::{dialogs, shortcuts};
+
+        let (mut window, mut host) = opened_on(SectionId::Shortcuts);
+        let button = shortcuts::cheat_sheet_id(&shortcuts::page_id(&content()));
+
+        window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
+
+        assert!(host.iter().any(|command| matches!(
+            command,
+            WindowCommand::OpenQuestion(DialogRequest::ShortcutsCheatSheet { entries, .. })
+                if !entries.is_empty()
+        )));
+        host.clear();
+        let copy = dialogs::cheat_sheet_copy_button(&dialogs::window_id());
+        window.handle(WindowInput::Edit(copy, Edit::Press), &mut host);
+        assert!(
+            host.iter().any(
+                |command| matches!(command, WindowCommand::Copy(text) if text.contains("- **"))
+            )
+        );
+    }
+
     fn about_copy() -> NodeId {
         let page = content().keyed("page", SectionId::About.id());
         card_id(&page, "identity").child("actions").child("copy")
