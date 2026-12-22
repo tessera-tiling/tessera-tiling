@@ -16,7 +16,7 @@
 //!
 //! UNRUN needs a real macOS session with Accessibility (TCC) consent.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,9 +49,6 @@ use objc2_foundation::{
 use tessera_backend::operation::Clock;
 use tessera_backend::{Heartbeat, WindowId};
 
-use super::tracking::RetryBudget;
-use tessera_core::ops::UNSUPPORTED_ATTACH_ATTEMPTS;
-
 use super::{AxAttribute, Element, check, copy, is_managed, read_string, snapshot};
 use crate::client::notification::{APP_NOTIFICATIONS, Kind, WINDOW_NOTIFICATIONS};
 use crate::client::{AxNotification, AxObservation, AxSink, AxWindowState};
@@ -60,8 +57,10 @@ use crate::error::lock;
 use crate::registry::{Entry, TrackedWindows};
 
 mod app;
+mod attach;
 mod monitors;
 use app::*;
+use attach::*;
 use monitors::*;
 
 impl TrackedWindows<Element> {
@@ -77,6 +76,15 @@ impl TrackedWindows<Element> {
     fn intern_seen(&mut self, pid: u32, app_id: &str, el: &AXUIElement) -> WindowId {
         self.seen(pid, app_id, Element(el.retain()), |a, b| a == b)
     }
+}
+
+/// What the observer thread shares with the client and the session.
+#[derive(Clone)]
+pub(super) struct Shared {
+    pub(super) registry: Arc<Mutex<TrackedWindows<Element>>>,
+    /// The apps heard from since their last read; see `SystemAxClient::heard`.
+    pub(super) heard: Arc<Mutex<HashSet<u32>>>,
+    pub(super) sink: AxSink,
 }
 
 /// The listed windows not yet subscribed by this observer.
@@ -108,141 +116,6 @@ fn subscribe_missing<T: Clone>(
     };
     for window in &fresh {
         track(window);
-    }
-}
-
-/// One app's observer and its run-loop source. Lives and dies on the observer thread.
-struct AppObserver {
-    observer: CFRetained<AXObserver>,
-    source: CFRetained<CFRunLoopSource>,
-    // Declared last: dropped after the observer that points at it.
-    ctx: Box<AppCtx>,
-}
-
-impl AppObserver {
-    fn attach(
-        pid: i32,
-        app_id: String,
-        registry: &Arc<Mutex<TrackedWindows<Element>>>,
-        sink: &AxSink,
-    ) -> Result<Self, AxError> {
-        let mut raw: *mut AXObserver = std::ptr::null_mut();
-        // SAFETY: `on_notification` matches `AXObserverCallback`; `raw` outlives the call.
-        check(unsafe { AXObserver::create(pid, Some(on_notification), NonNull::from(&mut raw)) })?;
-        // SAFETY: "Create" rule: the callee returns a +1 retained observer.
-        let observer = unsafe { CFRetained::from_raw(NonNull::new(raw).ok_or(AxError::Failure)?) };
-        let ctx = Box::new(AppCtx {
-            registry: registry.clone(),
-            subscribed: Mutex::new(Vec::new()),
-            sink: sink.clone(),
-            pid,
-            app_id,
-        });
-        // SAFETY: a valid pid; the call has no other preconditions.
-        let app = unsafe { AXUIElement::new_application(pid) };
-        for kind in APP_NOTIFICATIONS {
-            // SAFETY: valid observer, element and name; `ctx` outlives the observer.
-            let code = unsafe {
-                observer.add_notification(&app, &CFString::from_str(kind.name()), ctx.refcon())
-            };
-            // An app whose AX is not ready answers `CannotComplete`: drop the observer so the
-            // a retry attaches again (`sync_apps` inserts only on `Ok`), after the backoff of
-            // `RetryBudget`, which bounds the retries of `NotificationUnsupported`.
-            if kind == Kind::Created
-                && let Err(error) = AxError::from_code(code.0)
-                && !error.registration_settled()
-            {
-                return Err(error);
-            }
-        }
-        ctx.track_registered(&observer);
-        // SAFETY: the observer is valid; the source stays valid while it is retained.
-        let source = unsafe { observer.run_loop_source() };
-        // SAFETY: reading an immutable CF constant.
-        let mode = unsafe { kCFRunLoopDefaultMode };
-        CFRunLoop::current()
-            .ok_or(AxError::Failure)?
-            .add_source(Some(&source), mode);
-        Ok(Self {
-            observer,
-            source,
-            ctx,
-        })
-    }
-
-    /// Stops delivery and reports the app's windows gone.
-    fn detach(self) {
-        // SAFETY: reading an immutable CF constant.
-        let mode = unsafe { kCFRunLoopDefaultMode };
-        if let Some(run_loop) = CFRunLoop::current() {
-            run_loop.remove_source(Some(&self.source), mode);
-        }
-        let pid = u32::try_from(self.ctx.pid).unwrap_or(u32::MAX);
-        let gone = self.ctx.lock().remove_pid(pid);
-        for id in gone {
-            (self.ctx.sink)(AxNotification::WindowDestroyed(id));
-        }
-    }
-}
-
-/// Brings the observed apps in line with the running regular apps. Windows of attached apps
-/// are subscribed when the session's inventory read registers them (`track_registered`).
-/// `announce` reports each app attached now: its windows may have opened before the subscription.
-fn sync_apps(
-    apps: &mut HashMap<i32, AppObserver>,
-    retries: &mut RetryBudget<i32>,
-    registry: &Arc<Mutex<TrackedWindows<Element>>>,
-    sink: &AxSink,
-    clock: &dyn Clock,
-    announce: bool,
-) {
-    let running: HashMap<i32, String> = NSWorkspace::sharedWorkspace()
-        .runningApplications()
-        .to_vec()
-        .into_iter()
-        .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)
-        .map(|app| {
-            let pid = app.processIdentifier();
-            let (executable, _) = super::app_names(&app);
-            let app_id = super::stable_app_id(
-                app.bundleIdentifier().map(|s| s.to_string()),
-                &executable,
-                pid.unsigned_abs(),
-            );
-            (pid, app_id)
-        })
-        .collect();
-    retries.retain(|pid| running.contains_key(pid));
-    let gone: Vec<i32> = apps
-        .keys()
-        .copied()
-        .filter(|pid| !running.contains_key(pid))
-        .collect();
-    for pid in gone {
-        if let Some(app) = apps.remove(&pid) {
-            app.detach();
-        }
-    }
-    for (pid, app_id) in running {
-        if apps.contains_key(&pid) {
-            continue;
-        }
-        if !retries.should_try(&pid, clock.now()) {
-            continue;
-        }
-        match AppObserver::attach(pid, app_id, registry, sink) {
-            Ok(app) => {
-                apps.insert(pid, app);
-                retries.record_success(&pid);
-                if announce {
-                    sink(AxNotification::ApplicationsChanged);
-                }
-            }
-            Err(error) => {
-                let refused = matches!(error, AxError::NotificationUnsupported);
-                retries.record_failure(pid, refused, clock.now());
-            }
-        }
     }
 }
 
@@ -364,33 +237,24 @@ fn take(flag: &AtomicBool) -> bool {
     flag.swap(false, Ordering::AcqRel)
 }
 
-fn run(
-    registry: &Arc<Mutex<TrackedWindows<Element>>>,
-    sink: &AxSink,
-    stop: &AtomicBool,
-    wakeups: &Wakeups,
-    clock: &dyn Clock,
-) {
-    let mut apps = HashMap::new();
-    let mut retries = RetryBudget::new(UNSUPPORTED_ATTACH_ATTEMPTS);
+fn run(shared: &Shared, stop: &AtomicBool, wakeups: &Wakeups, clock: &dyn Clock) {
+    let mut apps = Apps::new();
     let mut heartbeat = Heartbeat::observer();
-    // The first pass attaches the apps whose windows the session's seed read lists.
-    let mut announce = false;
     wakeups.waker.install();
     while !stop.load(Ordering::Acquire) {
-        let requested = take(&wakeups.resync) || retries.due(clock.now());
+        let requested = take(&wakeups.resync) || apps.retry_due(clock.now());
         if heartbeat.due(requested, clock) {
-            sync_apps(&mut apps, &mut retries, registry, sink, clock, announce);
-            announce = true;
+            apps.sync(&wakeups.waker, clock);
         }
+        apps.attach_answered(shared, clock);
         if take(&wakeups.refresh) {
-            announce_states(registry, sink);
+            announce_states(&shared.registry, &shared.sink);
         }
         if take(&wakeups.activated) {
-            announce_frontmost(&apps);
+            announce_frontmost(&apps.attached);
         }
         if take(&wakeups.inventory) {
-            for app in apps.values() {
+            for app in apps.attached.values() {
                 app.ctx.track_registered(&app.observer);
             }
         }
@@ -401,7 +265,7 @@ fn run(
             std::thread::sleep(Heartbeat::OBSERVER_SLICE);
         }
     }
-    for (_, app) in apps.drain() {
+    for (_, app) in apps.attached.drain() {
         app.detach();
     }
 }
@@ -475,18 +339,18 @@ impl Drop for Observation {
 
 /// Starts every producer; `None` when the observer thread cannot be spawned.
 pub(super) fn start(
-    registry: Arc<Mutex<TrackedWindows<Element>>>,
+    shared: Shared,
     inventory: Arc<AtomicBool>,
     clock: Arc<dyn Clock>,
-    sink: AxSink,
 ) -> Option<AxObservation> {
     let stop = Arc::new(AtomicBool::new(false));
     let wakeups = Wakeups::new(inventory)?;
+    let sink = shared.sink.clone();
     let thread = {
-        let (stop, wakeups, sink) = (stop.clone(), wakeups.clone(), sink.clone());
+        let (stop, wakeups) = (stop.clone(), wakeups.clone());
         std::thread::Builder::new()
             .name("tessera-ax-observer".to_owned())
-            .spawn(move || run(&registry, &sink, &stop, &wakeups, clock.as_ref()))
+            .spawn(move || run(&shared, &stop, &wakeups, clock.as_ref()))
             .ok()?
     };
 
