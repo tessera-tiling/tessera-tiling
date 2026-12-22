@@ -27,7 +27,7 @@ pub use probe::{
 };
 pub use provided::{
     CONFORMANCE_COLOR, ProvidedNode, assert_provider_repeats_no_core_value, contributed_page_tree,
-    control_and_rule_form_tree, layout_suggestion_page_tree,
+    control_and_rule_form_tree, integration_page_tree, layout_suggestion_page_tree,
 };
 
 /// What a native object reports about the node it realizes.
