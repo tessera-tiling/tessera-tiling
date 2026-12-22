@@ -339,12 +339,13 @@ fn format_string_list(items: &[String]) -> String {
 /// replaced, never followed.
 pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result<()> {
     let dir = extension_dir(data_home);
-    let shell = data_home.join("gnome-shell");
-    std::fs::create_dir_all(shell.join("extensions"))?;
-    // On the same file system, and out of the directory where the Shell looks for extensions.
+    let extensions = data_home.join("gnome-shell/extensions");
+    std::fs::create_dir_all(&extensions)?;
+    // Beside the copy it replaces: `extensions` can be a link or a mount, and a rename stays on
+    // one file system.
     let stage = tempfile::Builder::new()
         .prefix(".tessera-")
-        .tempdir_in(&shell)?;
+        .tempdir_in(&extensions)?;
     let (new, old) = (stage.path().join("new"), stage.path().join("old"));
     std::fs::create_dir(&new)?;
     std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
@@ -676,7 +677,7 @@ mod tests {
                 .all(|file| std::fs::read(dir.join(file.name)).unwrap() == b"old")
         };
 
-        // The earlier copy cannot leave its place.
+        // Nothing can be made or moved beside the earlier copy.
         let extensions = dir.parent().unwrap();
         let mode = |mode| {
             std::fs::set_permissions(extensions, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -693,8 +694,27 @@ mod tests {
             Installed::Current
         );
         // Nothing but the extension stays.
-        let left = std::fs::read_dir(data.path().join("gnome-shell")).unwrap();
+        let left = std::fs::read_dir(extensions).unwrap();
         assert_eq!(left.count(), 1);
+    }
+
+    /// The folder of the extensions can be a link to another file system, where a rename from
+    /// outside fails.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_extensions_folder_on_another_file_system_takes_the_update() {
+        let data = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir_in("/dev/shm").unwrap();
+        std::fs::create_dir_all(data.path().join("gnome-shell")).unwrap();
+        std::os::unix::fs::symlink(other.path(), data.path().join("gnome-shell/extensions"))
+            .unwrap();
+        for _ in 0..2 {
+            install_files_with_home(data.path(), data.path()).unwrap();
+        }
+        assert_eq!(
+            inspect_with_home(data.path(), data.path()),
+            Installed::Current
+        );
     }
 
     /// The files a link leads to are not the ones of Tessera.
