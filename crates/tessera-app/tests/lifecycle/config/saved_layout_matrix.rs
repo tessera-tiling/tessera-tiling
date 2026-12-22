@@ -655,3 +655,25 @@ fn a_workspace_that_returns_keeps_what_the_session_changed() {
     plug(&mut fx, desk(&[0, 1, 2], 2, 2));
     assert_eq!(shown(&fx.session), (Column, 0.55));
 }
+
+#[test]
+fn a_desktop_that_does_not_count_from_zero_has_its_saved_layout() {
+    let fx = opened(SAVED_AREAS, desk(&[1], 1, 1));
+    assert_eq!(shown(&fx.session), (Wide, 0.62), "one desktop");
+    let fx = opened(SAVED_AREAS, desk(&[1, 2], 2, 2));
+    assert_eq!(shown(&fx.session), (Column, 0.7), "two desktops");
+    // The first desktop is closed: the other one keeps its id.
+    let mut fx = opened(SAVED_AREAS, desk(&[2], 2, 2));
+    let rows = tessera_app::wiring::preferences_model(&fx.session).workspace_layout_rows;
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| (row.workspace, row.name.as_str()))
+        .collect();
+    assert_eq!(rows, [(2, "Workspace 1")]);
+    fx.handle(Input::Preferences(P::SetWorkspaceLayout {
+        workspace: 2,
+        layout: Tall,
+    }))
+    .unwrap();
+    assert_eq!(shown(&fx.session).0, Tall, "picked in the settings");
+}
