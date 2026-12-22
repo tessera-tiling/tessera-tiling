@@ -41,7 +41,7 @@
 | `src/handle.rs` | `SessionEpoch`: tokens that prevent recycled window-handle races. |
 | `src/text.rs` | `sanitize_text`: filters untrusted text. |
 | `src/workspace.rs` | `WorkspaceRef` and `WorkspaceScope`. |
-| `src/sync.rs` | Configuration folder sync as pure values: `ConfigKey`, `SyncClass`, the exhaustive `class_of`, and `is_synced` (pinning). `src/sync/snapshot.rs`: `Manifest`, `FileDigest`, `next_generation` and the completeness check. `src/sync/merge.rs`: `merge3`, `merge_maps`, `Outcome`, `Conflict`. |
+| `src/sync.rs` | Configuration folder sync as pure values: `ConfigKey`, `SyncClass`, the exhaustive `class_of`, and `is_synced` (pinning). `src/sync/snapshot.rs`: `Manifest`, `FileDigest`, `next_generation` and the completeness check. `src/sync/merge.rs`: `Clock`, `Entries`, `merge`, `Conflict`. |
 | `src/sync/folder.rs` | The `SyncFolder` port (`machines`, `read`, `publish`, `clean_stale`), `SyncFolderError`, `MANIFEST_FILE`, `is_machine_id` and the folder path check. The mechanism lives in `tessera-app` (`platform/sync_folder.rs`); the fake in `tessera-app-test-support`. |
 | `tests/*.rs` | One test binary per area (`model.rs`, `layout.rs`, `layouts.rs`, `native_commands.rs`, `native_layout.rs`, `conciliation.rs`, `geometry.rs`, `overflow.rs`, `resize.rs`, `rules.rs`), with fixtures in `tests/support/`. |
 
@@ -74,7 +74,7 @@
   - `timing`: shared runtime durations (wake-loop `HEARTBEAT`, `POLL_INTERVAL`, decoration and relaunch settle) and pure decoration retry backoff; backend-semantic durations live in `tessera_backend::timing`.
   - `window`: window state rules over raw platform facts (application hiding, decoration restoration).
   - `shell`: the panel-plugin window check and the controller install locations.
-  - `sync`: `ConfigKey`, `SyncClass`, `class_of` (exhaustive, no wildcard) and `is_synced`; `sync::snapshot` (`Manifest`, `FileDigest`, `next_generation`); `sync::merge` (three-way `merge3`, `merge_maps`).
+  - `sync`: `ConfigKey`, `SyncClass`, `class_of` (exhaustive, no wildcard) and `is_synced`; `sync::snapshot` (`Manifest`, `FileDigest`, `next_generation`); `sync::merge` (`merge`: the value that includes the edits of the other one wins).
   - `text`: `sanitize_text` and `WINDOW_LABEL_MAX_CHARS`.
   - `window_limit`: `window_limit_range`, `windows_to_minimize`, and `windows_to_minimize_for_output` (0 means unlimited).
   - `workspace`: `WorkspaceRef` and `WorkspaceScope`.
