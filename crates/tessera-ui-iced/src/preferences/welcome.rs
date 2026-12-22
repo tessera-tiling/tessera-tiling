@@ -162,10 +162,10 @@ mod tests {
                     Box::new(|_, _, _| {}),
                     Box::new(|| {}),
                     Services {
-                        copy: Box::new(|_| None),
+                        copy: Box::new(|_| {}),
                         run: Box::new(|_| {}),
                         paint_dialog: Rc::new(|_, _| {}),
-                        arm: Box::new(|_, _| {}),
+                        after: Box::new(|_, _| {}),
                     },
                 );
                 host.present(None);
