@@ -91,6 +91,10 @@ impl SessionDriver for Xfwm4Session {
         tick
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn window_metadata(
         &self,
         window: WindowId,

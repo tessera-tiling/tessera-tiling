@@ -795,6 +795,8 @@ fn a_drop_at_the_output_edge_is_outside_the_tiling_grid() {
     let mut fx = fixture(CONFIG);
     let mut inventory = snapshot();
     inventory.windows.truncate(1);
+    // The point past the edge belongs to no other monitor.
+    inventory.outputs.truncate(1);
     let dragged = rect(500, 100, 500, 800);
     inventory.windows[0].frame = dragged;
     inventory.windows[0].client = dragged;

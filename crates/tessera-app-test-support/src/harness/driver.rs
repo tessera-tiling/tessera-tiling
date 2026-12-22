@@ -71,6 +71,10 @@ impl SessionDriver for Driver {
         Ok(events)
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn builtin_output(&self) -> Option<OutputId> {
         *self.0.builtin_output.lock().unwrap()
     }

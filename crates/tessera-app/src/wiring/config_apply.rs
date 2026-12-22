@@ -118,18 +118,15 @@ pub(super) fn apply_config(
         return Ok((Vec::new(), false));
     };
 
-    let (effects, deferred) = match apply_command(state, Command::SelectLayout(initial)) {
-        Ok(effects) => (effects, false),
-        Err(tessera_core::CoreError::Layout(
-            tessera_core::layout::LayoutError::FloorsExceedArea,
-        )) if cause == ProjectionCause::Start => {
-            state.update_policy(|policy| policy.tiling_enabled = false);
-            let result = apply_command(state, Command::SelectLayout(initial));
-            state.update_policy(|policy| policy.tiling_enabled = true);
-            (result.map_err(|error| AppError::command(&error))?, true)
-        }
-        Err(error) => return Err(AppError::command(&error)),
-    };
+    let mut effects = apply_command(state, Command::SelectLayout(initial))
+        .map_err(|error| AppError::command(&error))?;
+    // The start restores the layout of each output after this: no window leaves an output for
+    // the shared layout, which may not be the one it shows.
+    let refused = |effect: &Effect| matches!(effect, Effect::Retile { .. });
+    let deferred = cause == ProjectionCause::Start && effects.iter().any(refused);
+    if deferred {
+        effects.retain(|effect| !refused(effect));
+    }
     let effects = effects
         .into_iter()
         .filter(|effect| *effect != Effect::ShowLayoutHud)

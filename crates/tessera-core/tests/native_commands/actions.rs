@@ -19,7 +19,11 @@ fn app_window(id: u64, floating: bool, workspace: WorkspaceId) -> Window {
     w.observed.frame = Some(rect(0, 0, 400, 300));
     w.observed.identity.instance = "test".into();
     w.observed.identity.class = "Test".into();
-    w.model.floating_by_rule = floating;
+    w.model.set_rule_float(if floating {
+        tessera_core::rules::FloatReason::ConfiguredFloating
+    } else {
+        tessera_core::rules::FloatReason::NotFloating
+    });
     w.observed.client = Rect::new(0, 0, 400, 300);
     w
 }

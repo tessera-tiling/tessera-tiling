@@ -423,7 +423,7 @@ mod native_window_limit {
         // In floating layout, floating windows are included:
         for id in 1..=3 {
             let mut w = window(id);
-            w.model.floating_by_user = Some(true);
+            w.model.set_user_float(true);
             state.windows.insert(w.id(), w);
         }
 
@@ -654,7 +654,9 @@ mod native_overflow {
         let mut w = Window::new(WindowId::new(id), OutputId::new(0), WorkspaceId::new(0));
         w.observed.identity.instance = format!("app-{id}").into();
         w.observed.identity.class = format!("App{id}").into();
-        w.model.floating_by_user = floating.then_some(true);
+        if floating {
+            w.model.set_user_float(true);
+        }
         w.observed.client = Rect::new(0, 0, 400, 300);
         w
     }

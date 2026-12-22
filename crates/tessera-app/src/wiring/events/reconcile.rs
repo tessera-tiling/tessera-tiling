@@ -156,6 +156,10 @@ impl App {
             {
                 self.drop_hold.cancel(*window);
             }
+            // The gesture ended with no drop: where it began says nothing about the next one.
+            if let BackendEvent::WindowResizedByMouse { .. } = event {
+                self.drag_origin = None;
+            }
             match event {
                 // A backend with no workspace of its own (macOS Spaces) reports a switch as a
                 // change of the one workspace it has: `select_workspace` never runs, so the
@@ -201,6 +205,17 @@ impl App {
                                         "{}",
                                         self.localizer.text(LOG_EVENTS_SHORTCUT_NAMES_NO_COMMAND)
                                     );
+                                } else if [
+                                    message_ids::BACKEND_UNSUPPORTED,
+                                    message_ids::OUTPUT_WITHOUT_WINDOW,
+                                ]
+                                .contains(&error.message_id())
+                                {
+                                    // What this desktop cannot do for a key is an answer to the user.
+                                    // Counted as a failure, a held key would stop the session.
+                                    let notice = error.render(&self.localizer);
+                                    tracing::warn!(shortcut = %action.as_str(), "{notice}");
+                                    self.push_feedback(notice);
                                 } else {
                                     failure.get_or_insert(error);
                                 }
@@ -214,6 +229,7 @@ impl App {
                 } => older_drops.extend(self.hold_or_handle_drop(*window, *drop_target)),
                 BackendEvent::WindowDragged { window, frame } => {
                     tracing::debug!(event = "WindowDragged", ?window, ?frame);
+                    self.note_drag_origin(*window);
                 }
                 BackendEvent::WindowResizedByMouse { window, frame }
                     if latest_resizes.get(window) == Some(frame) =>
@@ -259,7 +275,6 @@ impl App {
                     // Settled before the dispatch loop.
                 }
                 BackendEvent::WindowDisappeared(window) => {
-                    self.overflow.arm_reclaim();
                     self.diagnostics
                         .retain_geometry_pending(|pending| pending != *window);
                 }
@@ -292,9 +307,6 @@ impl App {
         let tail = observation
             .and_then(|()| settle_failure.map_or(Ok(()), Err))
             .and_then(|()| self.tile_after_tick(relayout, observed, now));
-        if observed {
-            self.overflow.disarm_reclaim();
-        }
         match failure.or_else(|| tail.err()) {
             Some(error) => Err(error),
             None => Ok(true),

@@ -614,6 +614,10 @@ impl SessionDriver for StateDriver {
         self.inner.events()
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         self.inner.session_operations()
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::sync::Arc;
 use tessera_core::observed::ParentRelation;
+use tessera_core::observed::{FloatCause, OverflowFloat};
 
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
 use tessera_core::handle::SessionEpoch;
@@ -138,6 +139,28 @@ fn rebuild_replaces_all_observed_and_keeps_order() {
     );
     assert_eq!(delta.windows_added, vec![WindowId::new(3)]);
     assert_eq!(delta.windows_changed, vec![WindowId::new(1)]);
+}
+
+#[test]
+fn rebuild_keeps_the_automatic_float_with_the_slot_that_was_refused() {
+    let mut session = Session::default();
+    let window = || sample_window(1, 1, WindowMembership::One(WorkspaceId::new(0)));
+    let output = sample_output(1, rect(0, 0, 1920, 1080), None);
+    let rebuild =
+        || ObservedChange::Rebuild(base_snapshot(vec![output.clone()], vec![window()], 0));
+    session.observe(rebuild());
+    let refused = tessera_core::overflow::LearnedMinimum {
+        width: 500,
+        height: 800,
+    };
+    let float = OverflowFloat { refused };
+    let window = session.window_mut(WindowId::new(1)).unwrap();
+    assert!(window.model.set_overflow_float(Some(float)));
+
+    session.observe(rebuild());
+
+    let cause = session.window(WindowId::new(1)).unwrap().float_cause();
+    assert_eq!(cause, Some(FloatCause::Overflow(float)));
 }
 
 #[test]

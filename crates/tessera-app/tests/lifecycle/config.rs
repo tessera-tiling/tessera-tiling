@@ -26,6 +26,9 @@ mod dual_look_edit_and_reject;
 #[path = "config/layout_detail_controls.rs"]
 mod layout_detail_controls;
 #[cfg(unix)]
+#[path = "config/layout_under_pointer.rs"]
+mod layout_under_pointer;
+#[cfg(unix)]
 #[path = "config/main_pane_preferences_persistence.rs"]
 mod main_pane_preferences_persistence;
 #[cfg(unix)]
@@ -57,3 +60,6 @@ mod rule_enabled_switch;
 #[cfg(target_os = "linux")]
 #[path = "config/rules_cache.rs"]
 mod rules_cache;
+#[cfg(unix)]
+#[path = "config/window_limit_shortcut.rs"]
+mod window_limit_shortcut;

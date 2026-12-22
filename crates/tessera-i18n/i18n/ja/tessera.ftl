@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 設定ファイルの場所を確認�
 error-app-backend = ウィンドウ管理のバックエンドを初期化できませんでした
 error-app-backend-runtime = ウィンドウ管理のバックエンドが操作を完了できませんでした
 error-app-backend-unsupported = ウィンドウ管理のバックエンドはこの操作をサポートしていません
+error-app-output-without-window = そのモニターにはフォーカスできるウィンドウがありません
 error-app-backend-unsupported-picker = ウィンドウ選択
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -337,7 +338,7 @@ ui-action-arrangement-independent = ディスプレイごとに個別レイア�
 error-ui-margin-invalid = マージンには 0 から 4294967295 までの整数を指定できます。
 error-ui-padding-invalid = 画面の端からの距離には 0 から 4294967295 までの整数を指定できます。
 error-ui-main-pane-count-invalid = メインペインには 1 から 32 までのウィンドウを指定できます。
-error-ui-main-pane-ratio-invalid = メインペインの比率には 1 から 99 までの整数を指定できます。
+error-ui-main-pane-ratio-invalid = メインペインの比率には { $min } から { $max } までの整数を指定できます。
 error-ui-small-window-threshold-invalid = 小さいウィンドウのしきい値には { $min } から { $max } までの整数を指定できます。
 error-ui-shortcut-accelerator-invalid = ショートカットには、<Alt>space のように修飾キーとキーが必要です。
 error-ui-window-rule-invalid = ウィンドウルールは、空でないパターンをコンマ区切りで指定します。
@@ -907,7 +908,14 @@ ui-overflow-policy-help = 余ったウィンドウの扱い。
 ui-overflow-hud-warning-help = この動作の適用時に通知を表示します。
 hud-overflow-applied = ウィンドウ数の上限に達しました：{ $window } に { $policy } を適用しました
 hud-size-limit-floated = ウィンドウ { $window } はサイズ制限に収まらないためフローティングになりました
+hud-windows-do-not-fit = ディスプレイ { $output } のウィンドウが収まりません
+hud-minimum-size-does-not-fit = 環境設定の最小ウィンドウサイズがディスプレイ { $output } に収まりません
 hud-resize-clamped = ウィンドウ { $window } がサイズ制限に達しました
+hud-reorganized = ウィンドウ { $count } 個を配置しました
+hud-reorganized-nothing = ウィンドウはすでに整理されています
+hud-reorganized-returned = レイアウトに戻りました：{ $windows }
+hud-reorganized-waiting = レイアウトに空きがありません：{ $windows }
+hud-reorganized-blocked = ディスプレイ { $output } を整理できません：{ $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1444,6 +1452,21 @@ hud-shortcut-needs-accessibility = Tessera にはアクセシビリティが必�
 hud-permission-granted = ウィンドウの整理を再開：アクセシビリティが許可されました
 hud-focus-follows-mouse-on = ポインタでフォーカス：オン
 hud-focus-follows-mouse-off = ポインタでフォーカス：オフ
+hud-tiling-off = ウィンドウの整理を一時停止
+hud-tiling-on = ウィンドウの整理を再開
+hud-new-windows-to-main-on = 新しいウィンドウをメインペインで開く：オン
+hud-new-windows-to-main-off = 新しいウィンドウをメインペインで開く：オフ
+hud-presentation-mode-on = プレゼンテーションモード：オン
+hud-presentation-mode-off = プレゼンテーションモード：オフ
+hud-rule-saved = { $app } のルールを保存しました
+hud-rule-not-saved = ルールは保存されませんでした：このウィンドウにはアプリケーション名がありません
+hud-monitor-outside-scope = 変更はありません：ディスプレイが整理の適用範囲外です
+hud-scratchpad-empty = スクラッチパッドにウィンドウがありません
+hud-window-maximum = { $count ->
+    [0] 最大ウィンドウ数：制限なし
+   *[other] 最大ウィンドウ数：{ $count }
+}
+hud-scratchpad-assigned = スクラッチパッドウィンドウ：{ $app }
 error-ui-freedesktop-tray-stopped = StatusNotifierItem サービスが停止しました
 ui-macos-translocated-title = Tessera を「アプリケーション」フォルダに移動してください
 ui-macos-translocated-message = Tessera はディスクイメージまたは隔離された場所から実行されており、読み取り専用で一時的です。終了してから Tessera.app を「アプリケーション」フォルダへドラッグし、そこから開いて、「プライバシーとセキュリティ」>「アクセシビリティ」で許可してください。
