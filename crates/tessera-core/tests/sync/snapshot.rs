@@ -19,6 +19,7 @@ fn manifest(files: &[(&str, &[u8])]) -> Manifest {
             .iter()
             .map(|(path, bytes)| ((*path).to_owned(), FileDigest::of(bytes)))
             .collect(),
+        edits: None,
     }
 }
 

@@ -1726,6 +1726,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = 이 기능을 사용하려면 Tessera Pro가 필요합니다. 라이선스 키를 활성화하세요.
 error-access-platform-unavailable = 이 플랫폼에서는 Tessera Pro를 사용할 수 없습니다.
 ui-feature-gate-custom-layout-suspended = 사용자 지정 레이아웃 일시 중지됨: Tessera Pro가 필요합니다
+ui-custom-layout-not-restored = 사용자 지정 레이아웃을 복원하지 못했습니다. 스크립트가 없거나 읽을 수 없습니다: { $names }
+ui-custom-layout-not-restored-without-pro = 사용자 지정 레이아웃을 복원하지 못했습니다. Tessera Pro가 필요합니다: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1766,6 +1768,7 @@ error-sync-folder-invalid = 동기화 폴더는 전체 경로로 지정한 기�
 error-sync-folder-inside-tessera = 동기화 폴더는 Tessera의 설정 폴더나 상태 폴더 안에 둘 수 없습니다
 error-sync-folder-unwritable = 동기화 폴더를 읽거나 쓸 수 없습니다
 error-sync-symlink = 동기화 폴더에서 스냅샷 파일 자리에 심볼릭 링크가 있습니다. 링크는 따라가지 않습니다
+error-sync-file-too-large = 동기화 폴더의 파일이 너무 커서 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
 error-sync-conflict-not-found = 해당 키에 기록된 충돌이 없습니다
 
 ui-folder-chooser-title = 폴더 선택…

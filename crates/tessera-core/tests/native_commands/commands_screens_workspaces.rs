@@ -218,7 +218,7 @@ fn focus_screen_selects_output_and_updates_active_window() {
     assert_eq!(state.active_window(), Some(WindowId::new(3)));
 
     // Focusing screen 1 again retains window 3.
-    assert_eq!(focus(&mut state, 1), vec![Effect::Noop]);
+    assert_eq!(focus(&mut state, 1), Vec::<Effect>::new());
     assert_eq!(state.active_window(), Some(WindowId::new(3)));
 
     // Focus screen 0 (OUTPUT_A).
@@ -230,7 +230,7 @@ fn focus_screen_selects_output_and_updates_active_window() {
     state
         .record_focus(Some(WindowId::new(2)))
         .expect("focus a known window");
-    assert_eq!(focus(&mut state, 0), vec![Effect::Noop]);
+    assert_eq!(focus(&mut state, 0), Vec::<Effect>::new());
     assert_eq!(state.active_window(), Some(WindowId::new(2)));
 }
 

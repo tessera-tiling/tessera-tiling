@@ -12,7 +12,8 @@ impl<P: Profile> SettingsState<P> {
     /// Tracks the draft of the row of `node` and builds the tree again.
     pub(super) fn settled(&mut self, node: &NodeId) -> Result<(), RowsError> {
         if let Some(row) = node.key("row") {
-            let held = self.typed.contains_key(row) || self.refusals.contains_key(row);
+            let held = self.unsaved.get(row).is_some_and(Unsaved::shown)
+                || self.refusals.contains_key(row);
             self.drafts.track(node, held);
         }
         self.rebuild()
@@ -26,8 +27,8 @@ impl<P: Profile> SettingsState<P> {
     }
 
     /// Sends `change` to the session again, as the retry of the band does: the very same
-    /// change the reader asked for, so the session answers it the same way.
-    pub fn resend(&mut self, change: PreferencesChange) -> Vec<PageEffect> {
-        self.send(change, None, None, |_| Vec::new())
+    /// change the reader asked for, and its answer settles the row that asked.
+    pub fn resend(&self, change: PreferencesChange) -> Vec<PageEffect> {
+        vec![PageEffect::Submit(change)]
     }
 }

@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::merge::Clock;
+
 /// The only manifest format this build reads.
 pub const FORMAT: u32 = 1;
 /// The Shared keys of `tessera.yml`.
@@ -15,6 +17,8 @@ pub const SHARED_FILE: &str = "shared.yml";
 pub const SHARED_CAP: u64 = 1024 * 1024;
 /// Largest layout or session file, in bytes.
 pub const FILE_CAP: u64 = 256 * 1024;
+/// Largest manifest, in bytes: [`MAX_FILES`] files with long names, and their edits.
+pub const MANIFEST_CAP: u64 = 8 * 1024 * 1024;
 /// Most files one snapshot may list.
 pub const MAX_FILES: usize = 1000;
 
@@ -59,6 +63,10 @@ pub struct Manifest {
     pub written_at_unix: u64,
     /// Every file of the snapshot by relative path; unlisted files are ignored.
     pub files: BTreeMap<String, FileDigest>,
+    /// The edits the value of each key and file includes; `None` from a version of
+    /// Tessera that does not write them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<BTreeMap<String, Clock>>,
 }
 
 /// Why a snapshot cannot be imported. Every variant but

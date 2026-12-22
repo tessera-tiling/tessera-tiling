@@ -24,7 +24,6 @@ use tessera_backend_test_support::contract::fakes::{
 };
 use tessera_backend_test_support::contract::{self, ContractFixture, ContractSubject};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::observed::{Observed, Unobserved, WindowMembership};
 use tessera_core::rules::ManageabilityFacts;
 
@@ -116,9 +115,6 @@ macro_rules! reference_inputs {
         }
         fn timings(&self) -> BackendTimings {
             BackendTimings::DEFAULT
-        }
-        fn backoff(&self) -> BackoffPolicy {
-            BackoffPolicy::default()
         }
         fn listing_facts(&self, _window: WindowId) -> ManageabilityFacts {
             ordinary_window_facts()

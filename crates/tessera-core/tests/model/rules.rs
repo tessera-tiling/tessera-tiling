@@ -185,7 +185,7 @@ mod native_workspace_rules {
         let unmatched = with_identity(30, "unmatched-tool", "UnmatchedTool");
         assert_eq!(workspace_for(&unmatched, &rules, None), None);
         let effects = apply_command(&mut state, Command::AddWindow(Box::new(unmatched))).unwrap();
-        assert_eq!(effects, vec![Effect::Noop]);
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(30)).expect("window registered");
         assert_eq!(
             stored.observed.membership,
@@ -199,7 +199,7 @@ mod native_workspace_rules {
             Some(WorkspaceId::new(1))
         );
         let effects = apply_command(&mut state, Command::AddWindow(Box::new(matched))).unwrap();
-        assert_eq!(effects, vec![Effect::Noop]);
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(31)).expect("window registered");
         assert_eq!(
             stored.observed.membership,
