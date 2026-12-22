@@ -10,11 +10,13 @@ use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
 use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::harness::{CONFIG, Fixture, SCREEN_A, fixture_with, snapshot};
+use tessera_app_test_support::harness::{
+    CONFIG, Fixture, SCREEN_A, fixture_with, off_plan_frame, snapshot,
+};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
-use tessera_core::layout::LayoutId;
-use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason};
 use tessera_core::model::{ArrangementMode, OutputId};
 use tessera_settings::McpMode;
 use tessera_ui::preferences::PreferencesChange;
@@ -410,4 +412,70 @@ fn a_monitor_that_cannot_change_alone_is_refused_with_the_reason(
         }
     }
     assert!(!layouts(&fx).contains(&Some(LayoutId::Wide)));
+}
+
+/// A window of the second monitor keeps a size of its own. It says nothing about a change of
+/// the first monitor, and it is the reason when the change is on its own monitor.
+#[rstest::rstest]
+#[case::on_the_other_monitor(A, Outcome::Confirmed { basis: Basis::Backend })]
+#[case::on_the_changed_monitor(
+    B,
+    Outcome::Unconfirmed {
+        reason: UnconfirmedReason::Divergence,
+        windows: vec![WindowId::new(3)],
+    }
+)]
+fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
+    #[case] output: OutputId,
+    #[case] expected: Outcome,
+) {
+    let mut inventory = snapshot();
+    inventory.windows[2].frame = off_plan_frame();
+    inventory.windows[2].client = off_plan_frame();
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+
+    let mut ops = PendingOps::default();
+    let (reply, mut receiver) = oneshot::channel();
+    let asked = Instant::now();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "select_layout",
+                command: Command::OnOutput {
+                    output,
+                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        asked,
+    );
+    // The windows of the first monitor go where the change asks.
+    for placement in fx.session.state().placements_for_output(A).unwrap() {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = inventory
+            .iter_mut()
+            .flat_map(|inventory| &mut inventory.windows)
+            .find(|window| window.window == placement.window)
+            .expect("a window of the inventory");
+        window.frame = placement.frame;
+        window.client = placement.frame;
+    }
+    fx.tick();
+    let off_plan: Vec<_> = fx.session.divergences().iter().map(|d| d.window).collect();
+    assert_eq!(off_plan, [WindowId::new(3)]);
+    ops.evaluate(&fx.session, asked + CONFIRM_DEADLINE);
+    let Ok(Response::Mutation(outcome, _)) = receiver.try_recv() else {
+        panic!("no answer at the deadline");
+    };
+    assert_eq!(outcome, expected);
 }

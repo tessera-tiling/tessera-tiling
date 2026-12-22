@@ -3,7 +3,7 @@
 //! outcome of a mutation with the state view after it.
 
 use tessera_control::{Response, StateView};
-use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_core::mcp::{Outcome, RejectCode, UnconfirmedReason};
 use tessera_core::model::ArrangementMode;
 use tessera_core::{Command, CoreError};
 use tokio::sync::oneshot;
@@ -67,6 +67,13 @@ pub(super) fn session_answer(answer: Result<serde_json::Value, crate::AppError>)
 
 pub(super) fn rejected(code: RejectCode) -> Outcome {
     Outcome::Rejected { code, detail: None }
+}
+
+pub(super) fn unconfirmed(reason: UnconfirmedReason) -> Outcome {
+    Outcome::Unconfirmed {
+        reason,
+        windows: Vec::new(),
+    }
 }
 
 /// The ids a request can name when it named an output that does not exist.

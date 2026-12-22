@@ -18,7 +18,9 @@ use tessera_control::{
 };
 use tessera_core::Session;
 use tessera_core::commands::{Command, Effect};
+use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
+use tessera_core::model::OutputId;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
@@ -27,7 +29,7 @@ mod replies;
 use facts::missing_operation;
 use replies::{
     failure, known_outputs, one_layout_for_all, rejected, send_outcome, session_answer,
-    session_name, sync_reply, sync_result,
+    session_name, sync_reply, sync_result, unconfirmed,
 };
 
 /// One request crossing from a listener thread to the GLib thread.
@@ -38,8 +40,10 @@ pub struct ControlJob {
 }
 
 struct Pending {
-    /// Empty: a policy-owned change, confirmed by the absence of divergence.
+    /// Empty: a policy-owned change, confirmed by the absence of divergence on `arranged`.
     expectations: Vec<Expectation>,
+    /// The outputs the change arranged.
+    arranged: Vec<OutputId>,
     due: Instant,
     /// Only a snapshot observed after the request can confirm it.
     observed_after: u64,
@@ -51,11 +55,28 @@ impl Pending {
         if session.observation_count() <= self.observed_after {
             return false;
         }
-        if self.expectations.is_empty() {
-            session.divergences().is_empty()
-        } else {
-            self.expectations.iter().all(|e| e.holds(session))
+        self.expectations.iter().all(|e| e.holds(session)) && self.diverged(session).is_empty()
+    }
+
+    /// The windows off the plan on the outputs of a policy-owned change. A window the session
+    /// no longer knows has no output to rule it out.
+    fn diverged(&self, session: &App) -> Vec<WindowId> {
+        if !self.expectations.is_empty() {
+            return Vec::new();
         }
+        let state = session.state();
+        let mut windows: Vec<_> = session
+            .divergences()
+            .iter()
+            .map(|divergence| divergence.window)
+            .filter(|id| {
+                state
+                    .window(*id)
+                    .is_none_or(|window| self.arranged.contains(&window.output()))
+            })
+            .collect();
+        windows.dedup();
+        windows
     }
 }
 
@@ -386,6 +407,21 @@ impl PendingOps {
         }
         self.remember(session, (!restoring).then_some(snapshot));
         let _ = session.flush_effects();
+        // A custom layout and a new evaluation of the windows arrange every output.
+        let everywhere = custom.is_some() || all_effects.contains(&Effect::ReevaluateWindows);
+        let arranged = if everywhere {
+            session.state().tiled_outputs()
+        } else {
+            all_effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    Effect::ApplyFrames { output, .. }
+                    | Effect::Retile { output }
+                    | Effect::ForwardToCustomLayout { output, .. } => Some(*output),
+                    _ => None,
+                })
+                .collect()
+        };
         let returns = all_effects
             .iter()
             .any(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }));
@@ -395,6 +431,7 @@ impl PendingOps {
                 .filter_map(Expectation::from_effect)
                 .filter(|e| !(returns && matches!(e, Expectation::ActiveWorkspace { .. })))
                 .collect(),
+            arranged,
             due: now + deadline,
             observed_after: session.observation_count(),
             reply,
@@ -414,13 +451,14 @@ impl PendingOps {
                     basis: Basis::Backend,
                 }
             } else if now >= pending.due {
-                let diverged = pending.expectations.is_empty() && !session.divergences().is_empty();
+                let windows = pending.diverged(session);
                 Outcome::Unconfirmed {
-                    reason: if diverged {
-                        UnconfirmedReason::Divergence
-                    } else {
+                    reason: if windows.is_empty() {
                         UnconfirmedReason::Timeout
+                    } else {
+                        UnconfirmedReason::Divergence
                     },
+                    windows,
                 }
             } else {
                 self.pending.push(pending);
@@ -457,7 +495,7 @@ impl PendingOps {
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
     pub fn fail_all(&mut self, session: &App, reason: UnconfirmedReason) {
         for pending in std::mem::take(&mut self.pending) {
-            send_outcome(session, pending.reply, Outcome::Unconfirmed { reason });
+            send_outcome(session, pending.reply, unconfirmed(reason));
         }
     }
 
@@ -468,7 +506,7 @@ impl PendingOps {
         reason: UnconfirmedReason,
     ) {
         for job in jobs {
-            send_outcome(session, job.reply, Outcome::Unconfirmed { reason });
+            send_outcome(session, job.reply, unconfirmed(reason));
         }
     }
 }
