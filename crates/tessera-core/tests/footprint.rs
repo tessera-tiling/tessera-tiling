@@ -44,7 +44,7 @@ fn layout_choices_clear_the_custom_layout() {
 }
 
 #[test]
-fn a_monitor_layout_keeps_the_custom_layout() {
+fn a_monitor_layout_leaves_the_custom_layout_of_the_focused_monitor_and_persists() {
     let command = Command::SetWorkspaceOutputLayout {
         workspace: WORKSPACE,
         output: OutputId::new(1),

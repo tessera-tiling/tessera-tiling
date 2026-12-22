@@ -104,14 +104,13 @@ pub(super) fn set_workspace_layout(
         ensure_output_slots(state, owner);
         for (slot, entry) in &mut state.layouts {
             if slot.workspace == owner && slot.output.is_some() {
-                entry.layout = layout;
-                entry.choice = crate::model::LayoutChoice::Native;
+                entry.pick(layout);
             }
         }
     }
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
-        state.slot_mut(scope.slot.output).layout = layout;
+        state.slot_mut(scope.slot.output).pick(layout);
         Ok(state
             .tiled_outputs()
             .into_iter()
@@ -125,7 +124,7 @@ pub(super) fn set_workspace_layout(
             },
         };
         let entry = state.layouts.entry(scope.slot).or_default();
-        entry.layout = layout;
+        entry.pick(layout);
         Ok(Vec::new())
     } else {
         Ok(Vec::new())
@@ -144,7 +143,7 @@ pub(super) fn set_workspace_output_layout(
         return Err(CoreError::UnknownOutput(output));
     }
     if workspace == state.workspace || state.policy.layout_memory == LayoutMemory::Global {
-        state.slot_mut(Some(output)).layout = layout;
+        state.slot_mut(Some(output)).pick(layout);
         return Ok(vec![Effect::Retile { output }]);
     }
     ensure_output_slots(state, Some(workspace));
@@ -153,8 +152,7 @@ pub(super) fn set_workspace_output_layout(
         output: Some(output),
     };
     if let Some(entry) = state.layouts.get_mut(&slot) {
-        entry.layout = layout;
-        entry.choice = crate::model::LayoutChoice::Native;
+        entry.pick(layout);
     }
     Ok(Vec::new())
 }

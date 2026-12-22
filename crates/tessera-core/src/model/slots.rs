@@ -67,6 +67,14 @@ pub struct SlotLayout {
     pub options: LayoutOptions,
 }
 
+impl SlotLayout {
+    /// Arranges the slot by the built-in `layout`: a custom layout over it ends.
+    pub(crate) fn pick(&mut self, layout: LayoutId) {
+        self.layout = layout;
+        self.choice = LayoutChoice::Native;
+    }
+}
+
 impl Default for SlotLayout {
     fn default() -> Self {
         Self {

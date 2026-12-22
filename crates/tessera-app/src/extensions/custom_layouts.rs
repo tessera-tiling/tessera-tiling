@@ -199,6 +199,14 @@ pub trait CustomLayoutPort {
     ) -> Option<FinishedLayoutJob>;
     /// Queues the layout changes `events` imply for each of the layouts `keys`, the ones in use.
     fn queue_changes(&mut self, keys: &BTreeSet<String>, events: &[BackendEvent]);
+    /// Loads each of `scripts` off this thread, one after the other, and places nothing. The
+    /// checks of an earlier call are dropped.
+    fn check_scripts(&mut self, scripts: Vec<ActiveCustomLayout>);
+    /// Whether a script waits for its check or its answer.
+    fn checking_scripts(&self) -> bool;
+    /// Takes the next finished check: the key of the script, and why it does not load. Nothing
+    /// waits.
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)>;
 }
 
 /// The custom layouts of the core build: no script, no evaluation.
@@ -297,6 +305,16 @@ impl CustomLayoutPort for NoCustomLayouts {
     }
 
     fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
+
+    fn check_scripts(&mut self, _scripts: Vec<ActiveCustomLayout>) {}
+
+    fn checking_scripts(&self) -> bool {
+        false
+    }
+
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)> {
+        None
+    }
 }
 
 #[cfg(test)]
