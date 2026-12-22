@@ -69,6 +69,31 @@ fn a_layout_that_does_not_fit_its_monitor_is_refused_with_a_notice() {
 }
 
 #[test]
+fn the_layout_cycle_goes_on_past_a_layout_that_does_not_fit() {
+    let minimums = [(1, 500), (2, 480), (3, 700), (4, 400)];
+    let next = || Input::Command(Command::CycleLayout { forward: true });
+    let shown = |fx: &Fixture| {
+        let output = output_id(&fx.session, "A");
+        fx.session.state().output_layout(output).unwrap().layout
+    };
+    let mut fx = start(CONFIG, &[], &minimums);
+    fx.handle(next()).unwrap();
+    settle(&mut fx);
+    assert_eq!(shown(&fx), LayoutId::Grid, "past column");
+    assert_eq!(tiled(&fx, "A"), [1, 2, 3]);
+    assert_eq!(fx.take_feedback(), ["Layout: Grid (1)"]);
+
+    let config = CONFIG.replace("[tall, column, grid, wide]", "[tall, column]");
+    let mut fx = start(&config, &[], &minimums);
+    let before = frames(&fx);
+    assert!(fx.handle(next()).is_err());
+    settle(&mut fx);
+    assert_eq!(shown(&fx), LayoutId::Tall);
+    assert_eq!(frames(&fx), before);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
+}
+
+#[test]
 fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     let config = CONFIG.replace("A: tall", "A: column");
     let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
