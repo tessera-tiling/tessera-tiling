@@ -58,11 +58,31 @@ impl App {
         refreshed
     }
 
+    /// Remembers the output of `window` at the first step of its drag: an observation during
+    /// the drag can already list it on another one.
+    pub(super) fn note_drag_origin(&mut self, window: WindowId) {
+        if self
+            .drag_origin
+            .is_none_or(|(dragged, _)| dragged != window)
+        {
+            let snapshot = self.state.window(window);
+            self.drag_origin = snapshot.map(|snapshot| (window, snapshot.output()));
+        }
+    }
+
     /// A window the user dropped with the pointer: over another tiled window
     /// it swaps slots, outside the tiling grid it floats where it was placed.
     fn handle_drop(&mut self, window: WindowId, drop_target: DropTarget) {
         let mouse_swaps = self.store.config.mouse_swaps_windows();
-        let was_tiled = self.state.window(window).is_some_and(|w| !w.is_floating());
+        let origin = self
+            .drag_origin
+            .take_if(|(dragged, _)| *dragged == window)
+            .map(|(_, output)| output)
+            .or_else(|| self.state.window(window).map(Window::output));
+        let arranged = self.state.tiled_outputs();
+        // A window of an output out of scope was on no tile.
+        let was_tiled = origin.is_some_and(|output| arranged.contains(&output))
+            && self.state.window(window).is_some_and(|w| !w.is_floating());
         if was_tiled {
             // Dropped over another tiled window: swap slots.
             // Dropped anywhere else: the window stays where the
@@ -74,6 +94,7 @@ impl App {
                 .filter(|w| {
                     w.id() != window
                         && !w.is_floating()
+                        && arranged.contains(&w.output())
                         && !self.state.effective_minimized(w).is_known_true()
                         && !w.observed.off_space.is_known_true()
                         && self
@@ -96,11 +117,14 @@ impl App {
                     DropTarget::OverWindow(over) => w.id() == over,
                     DropTarget::Unknown => false,
                 })
-                .map(Window::id);
+                .map(|w| (w.id(), w.output()));
 
-            if let Some(target) = target
+            if let Some((target, _)) = target
                 && mouse_swaps
             {
+                if let Some(origin) = origin {
+                    self.state.return_to_output(window, origin);
+                }
                 // A drop is a gesture on windows that can vanish
                 // before it is handled; the tick goes on and the
                 // next observation re-tiles, so the failure is
@@ -115,9 +139,9 @@ impl App {
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
                 }
-            } else if target.is_none()
-                && let DropTarget::Position { x, y } = drop_target
-            {
+            } else if let Some((_, output)) = target {
+                self.drop_on_output(window, output);
+            } else if let DropTarget::Position { x, y } = drop_target {
                 // A drop the backend cannot position names no monitor, so the
                 // window keeps its slot.
                 self.drop_on_free_place(window, Point::new(x, y));
@@ -141,7 +165,11 @@ impl App {
             }
             return;
         };
-        // A window already on that monitor makes this a no-op.
+        self.drop_on_output(window, output);
+    }
+
+    /// Tiles the dropped `window` on `output`; nothing changes when it is already there.
+    fn drop_on_output(&mut self, window: WindowId, output: OutputId) {
         if let Err(error) = self.execute(Command::MoveWindowToOutput { window, output }) {
             tracing::warn!(event = "DropMoveFailed", ?window, %error);
         }

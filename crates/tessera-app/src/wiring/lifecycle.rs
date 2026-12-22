@@ -323,6 +323,7 @@ impl App {
             shortcuts: ShortcutState::default(),
             last_write_failure: None,
             drop_hold: Default::default(),
+            drag_origin: None,
             resize_notice: None,
             resize_loss: None,
             topology_profiles,

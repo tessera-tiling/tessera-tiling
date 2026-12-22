@@ -214,6 +214,7 @@ impl App {
                 } => older_drops.extend(self.hold_or_handle_drop(*window, *drop_target)),
                 BackendEvent::WindowDragged { window, frame } => {
                     tracing::debug!(event = "WindowDragged", ?window, ?frame);
+                    self.note_drag_origin(*window);
                 }
                 BackendEvent::WindowResizedByMouse { window, frame }
                     if latest_resizes.get(window) == Some(frame) =>

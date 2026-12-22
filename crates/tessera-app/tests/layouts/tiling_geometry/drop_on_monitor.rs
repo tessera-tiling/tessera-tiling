@@ -144,7 +144,7 @@ fn a_window_the_user_floated_stays_floating_when_it_is_dropped_on_another_monito
 }
 
 /// Over window 6, the third of the grid of B.
-const OVER_6: DropTarget = DropTarget::Position { x: 1200, y: 600 };
+const OVER_6: DropTarget = DropTarget::Position { x: 1700, y: 300 };
 
 /// The user drags window 2 of A over B and releases it at `target`; `observed` tells whether
 /// an inventory read during the drag already lists it on B.

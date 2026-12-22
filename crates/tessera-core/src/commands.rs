@@ -179,7 +179,8 @@ pub enum Command {
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
-    /// Swaps the position of two specific windows.
+    /// Swaps the position of two specific windows. Two tiled windows of different outputs trade
+    /// their outputs too.
     SwapWindows {
         left: WindowId,
         right: WindowId,
@@ -483,10 +484,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             Effect::ShowLayoutHud,
         )),
         Command::CustomLayoutCommand(command) => custom_layout_command(state, command),
-        Command::SwapWindows { left, right } => {
-            swap_window_order(state, left, right)?;
-            frame_effects(state, &state.tiled_outputs())
-        }
+        Command::SwapWindows { left, right } => swap_windows(state, left, right),
         Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
         Command::ShrinkMain => resize_main(state, false),
         Command::ExpandMain => resize_main(state, true),
