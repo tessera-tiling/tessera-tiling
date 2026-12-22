@@ -109,3 +109,160 @@ fn welcome_window_header_waits_without_disabling_a_ready_switch() {
             .any(|n| n.kind == NodeKind::Switch && n.enabled)
     );
 }
+
+fn pending(locale: &str) -> PreferencesModel {
+    let mut model = PreferencesModel::from_config(
+        tessera_settings::Settings::default(),
+        &Localizer::with_locale(locale),
+    );
+    model.welcome = Some(Welcome {
+        start_at_login: Some(false),
+        needs_permission: false,
+        can_arrange: false,
+    });
+    model
+}
+
+#[test]
+fn welcome_window_consent_cancel_retry_and_next_login() {
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+    use tessera_i18n::ids::{UI_INTEGRATION_RETRY, UI_WELCOME_RELOGIN};
+    use tessera_ui::{IntegrationError, IntegrationFault, IntegrationHandle, IntegrationState};
+    use tessera_ui_test_support::test_support::FakeIntegration;
+
+    let mut model = pending("en");
+    model.debug.backend = Some(Default::default());
+    let provider = FakeIntegration::new(IntegrationState::Absent);
+    model.debug.integration = Some(IntegrationHandle::new(provider.clone()));
+    let mut install = welcome::Install::default();
+    let prompt = install.ask(&model).unwrap();
+    assert!(
+        prompt
+            .id
+            .to_string()
+            .starts_with(&welcome::id().to_string())
+    );
+    assert!(!install.answer(&model, false));
+    assert_eq!(provider.applied.load(Ordering::SeqCst), 0);
+    *provider.fail.lock().unwrap() = Some(IntegrationError {
+        fault: IntegrationFault::Files,
+        detail: "denied".into(),
+    });
+    for retry in [false, true] {
+        assert!(install.ask(&model).is_some());
+        assert!(install.answer(&model, true));
+        let busy = install.tree(&model).unwrap();
+        assert!(!busy.children.last().unwrap().children[1].enabled);
+        let start = Instant::now();
+        while !install.poll() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::yield_now();
+        }
+        let tree = install.tree(&model).unwrap();
+        let main = &tree.children.last().unwrap().children[1];
+        assert_eq!(main.enabled, !retry);
+        let l = Localizer::with_locale("en");
+        if retry {
+            assert_eq!(
+                main.disabled_reason.as_ref().unwrap().resolve(&l),
+                l.text(UI_WELCOME_RELOGIN)
+            );
+            assert!(install.ask(&model).is_none());
+        } else {
+            assert_eq!(
+                main.text.as_ref().unwrap().resolve(&l),
+                l.text(UI_INTEGRATION_RETRY)
+            );
+            *provider.fail.lock().unwrap() = None;
+        }
+        assert_eq!(model.welcome.unwrap().start_at_login, Some(false));
+    }
+}
+
+#[test]
+fn welcome_window_keys_follow_platform_rebinding_and_removal() {
+    use tessera_core::actions::ids as cmd;
+    use tessera_ui::preferences::{
+        ModifierNames, PreferencesChange as C, WelcomePress, edit::Edit,
+    };
+    use tessera_ui::toolkit::component::{NodeState, Tree};
+    for locale in shipped_locales() {
+        let l = Localizer::with_locale(locale);
+        let mut model = pending(locale);
+        for names in [
+            ModifierNames::Win,
+            ModifierNames::Super,
+            ModifierNames::Glyphs,
+        ] {
+            model.general.terms.modifier_names = names;
+            let commands = [
+                cmd::CYCLE_LAYOUT,
+                cmd::FOCUS_CW,
+                cmd::SWAP_MAIN,
+                cmd::TOGGLE_FLOAT,
+                cmd::TOGGLE_TILING,
+            ];
+            for (i, cmd) in commands.iter().enumerate() {
+                model
+                    .shortcuts
+                    .command_accelerators
+                    .insert((*cmd).into(), format!("Super+F{}", i + 1));
+            }
+            model
+                .shortcuts
+                .command_accelerators
+                .remove(cmd::SHOW_SHORTCUTS);
+            let root = welcome::tree(&model).unwrap();
+            for (child, key) in root
+                .children
+                .iter()
+                .zip(["intro", "picture", "keys", "login", "footer"])
+            {
+                assert_eq!(child.id, welcome::id().child(key));
+            }
+            assert_eq!(root.children.len(), 5);
+            let rows = &root.children[2].children;
+            for (i, cmd) in commands.iter().enumerate() {
+                assert_eq!(rows[i].id, welcome::id().child("keys").child(cmd));
+                let label = rows[i].text.as_ref().unwrap().resolve(&l);
+                assert!(label.contains(&format!("F{}", i + 1)), "{label}");
+                assert_eq!(rows[i].accessible_name.as_ref().unwrap().resolve(&l), label);
+            }
+            let login = &root.children[3];
+            assert_eq!(login.state, NodeState::Checked(false));
+            assert_eq!(
+                welcome::event(model.welcome.unwrap(), &login.id, Edit::Toggle(true)),
+                Some(welcome::Action::Change(C::SetWelcomeStartAtLogin(true)))
+            );
+            assert_eq!(
+                welcome::event(
+                    model.welcome.unwrap(),
+                    &root.children[4].children[0].id,
+                    Edit::Press
+                ),
+                Some(welcome::Action::Change(C::PressWelcome(
+                    WelcomePress::NotNow
+                )))
+            );
+            for node in Tree::new(root).unwrap().nodes() {
+                if let Some(text) = &node.text {
+                    assert!(!text.resolve(&l).is_empty());
+                }
+            }
+            model
+                .shortcuts
+                .command_accelerators
+                .remove(cmd::CYCLE_LAYOUT);
+            let unbound = welcome::tree(&model).unwrap();
+            let label = unbound.children[2].children[0]
+                .text
+                .as_ref()
+                .unwrap()
+                .resolve(&l);
+            assert!(!label.contains("F1") && !label.is_empty());
+            let waiting = &unbound.children.last().unwrap().children[1];
+            assert!(!waiting.enabled && waiting.disabled_reason.is_some());
+        }
+    }
+}
