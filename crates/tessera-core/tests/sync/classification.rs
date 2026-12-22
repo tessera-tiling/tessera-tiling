@@ -35,6 +35,10 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("enables-window-count-hud", Shared),
     ("debug-layout-info", Local),
     ("restore-layouts-on-launch", Local),
+    ("layout-suggestions", Shared),
+    ("centered-max-width-percent", Shared),
+    ("adaptive-column-min-width-mm", Shared),
+    ("independent-layouts-per-output", Local),
     ("active-layout", Local),
     ("new-windows-to-main", Shared),
     ("follow-space-thrown-windows", Shared),
@@ -57,7 +61,6 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("mcp-allowed-tools", Local),
     ("smart-gaps", Shared),
     ("workspace-auto-back-and-forth", Shared),
-    ("show-support-requests", Local),
     ("window-sessions-launch", Local),
     // Tessera extensions.
     ("tessera-output-layouts", Local),
