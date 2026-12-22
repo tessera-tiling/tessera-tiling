@@ -58,7 +58,7 @@ build() {
 _package_base() {
     local root="${TESSERA_SOURCE_DIR:?Set TESSERA_SOURCE_DIR to the local checkout}"
     # makepkg owns pkgdir; stage separately because the shared installer refuses overlays.
-    local temporary payload build=tessera-app
+    local temporary payload build=tessera-app edition=core
     [[ -f "$root/crates/tessera-pro/packaging.env" ]] && { build=official; edition=official; }
     temporary=$(mktemp -d "$srcdir/tessera-stage.XXXXXXXX") || return
     payload="$temporary/payload"
@@ -66,7 +66,7 @@ _package_base() {
     python3 "$root/.github/workflows/packages/package.py" -p "$build" stage --binaries "$srcdir/target/release" \
         --destination "$payload" &&
         bash "$root/.github/workflows/packages/check-edition.sh" "$edition" "$payload/usr/bin/tessera" &&
-        cp -a "$payload/usr" "$pkgdir/"
+        cp -a --no-preserve=ownership "$payload/usr" "$pkgdir/"
     local status=$?
     rm -rf "$temporary"
     return "$status"
