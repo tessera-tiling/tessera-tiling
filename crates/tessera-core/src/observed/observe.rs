@@ -134,26 +134,7 @@ impl Session {
         for mut win in snapshot.windows {
             if let Some(prev) = old_windows.get(&win.id()) {
                 win.intent = prev.intent.clone();
-                win.model.floating_by_user =
-                    prev.model.floating_by_user.or(win.model.floating_by_user);
-                win.model.floating_by_overflow = prev.model.floating_by_overflow;
-                win.model.overflow_refused = prev.model.overflow_refused;
-                win.model.deferred_rules = prev
-                    .model
-                    .deferred_rules
-                    .clone()
-                    .or_else(|| win.model.deferred_rules.clone());
-                win.model.initial = prev.model.initial.or(win.model.initial);
-                win.model.learned_minimum =
-                    prev.model.learned_minimum.or(win.model.learned_minimum);
-                win.model.declared_minimum =
-                    win.model.declared_minimum.or(prev.model.declared_minimum);
-                win.model.learned_maximum =
-                    prev.model.learned_maximum.or(win.model.learned_maximum);
-                win.model.declared_maximum =
-                    win.model.declared_maximum.or(prev.model.declared_maximum);
-                win.model.ceiling_witness = prev.model.ceiling_witness;
-                win.model.floor_witness = prev.model.floor_witness;
+                win.model.carry_over(&prev.model);
             }
             if let Some(intent) = &win.intent.membership
                 && intent.is_confirmed_by(&win.observed.membership, seq)
@@ -245,7 +226,7 @@ impl Session {
 
     /// Clears all stale deferred floating rules and reconciles every window's
     /// rule-based floating state against `rules`, preserving explicit user
-    /// floating overrides (`floating_by_user`).
+    /// floating overrides.
     pub fn reconcile_rules_with_titles<F>(&mut self, rules: &WindowRuleSet, mut title_for: F)
     where
         F: FnMut(WindowId) -> Option<String>,
@@ -260,13 +241,13 @@ impl Session {
                 .unwrap_or((0, 0));
             if let Some(window) = self.windows.get_mut(&id) {
                 window.model.deferred_rules = None;
-                window.model.floating_by_rule = crate::rules::should_float_with_title_and_size(
+                let reason = crate::rules::should_float_with_title_and_size(
                     window,
                     rules,
                     title.as_deref(),
                     natural_size,
-                )
-                .floats();
+                );
+                window.model.set_rule_float(reason);
             }
         }
         self.sync_area_ranks();
@@ -282,7 +263,7 @@ impl Session {
     /// state for windows matching a workspace/area rule in `rules`.
     ///
     /// Unmatched windows keep their existing deferred rules and floating state;
-    /// explicit user floating overrides (`floating_by_user`) are preserved.
+    /// explicit user floating overrides are preserved.
     pub fn reconcile_workspace_rules_with_titles<F>(
         &mut self,
         rules: &WindowRuleSet,
@@ -302,13 +283,13 @@ impl Session {
                 && crate::rules::workspace_ref_for(window, rules, title.as_deref()).is_some()
             {
                 window.model.deferred_rules = None;
-                window.model.floating_by_rule = crate::rules::should_float_with_title_and_size(
+                let reason = crate::rules::should_float_with_title_and_size(
                     window,
                     rules,
                     title.as_deref(),
                     natural_size,
-                )
-                .floats();
+                );
+                window.model.set_rule_float(reason);
             }
         }
         self.sync_area_ranks();

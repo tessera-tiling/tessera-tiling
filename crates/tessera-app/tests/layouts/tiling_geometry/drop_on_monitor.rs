@@ -80,7 +80,7 @@ fn drop_at(fx: &mut Fixture, target: DropTarget, seen_on_b: bool) {
 
 fn user_float(fx: &Fixture) -> Option<bool> {
     let window = fx.session.state().window(WindowId::new(DRAGGED)).unwrap();
-    window.model.floating_by_user
+    window.model.user_float()
 }
 
 #[test]

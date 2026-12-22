@@ -174,24 +174,19 @@ pub(super) fn set_window_floating(
         return Ok(effects);
     }
     if current == floating {
-        if floating && snapshot.model.floating_by_overflow {
-            let model = &mut state
+        if floating && snapshot.model.overflow_float().is_some() {
+            let window = state
                 .window_mut(window)
-                .ok_or(CoreError::UnknownWindow(window))?
-                .model;
-            model.floating_by_user = Some(true);
-            model.floating_by_overflow = false;
-            model.overflow_refused = Default::default();
+                .ok_or(CoreError::UnknownWindow(window))?;
+            window.model.set_user_float(true);
         }
         return Ok(vec![Effect::Noop]);
     }
-    let model = &mut state
+    state
         .window_mut(window)
         .ok_or(CoreError::UnknownWindow(window))?
-        .model;
-    model.floating_by_user = Some(floating);
-    model.floating_by_overflow = false;
-    model.overflow_refused = Default::default();
+        .model
+        .set_user_float(floating);
     frame_effects(state, &[output])
 }
 

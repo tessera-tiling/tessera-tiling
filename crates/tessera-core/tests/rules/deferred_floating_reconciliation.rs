@@ -69,12 +69,16 @@ fn config_reload_clears_stale_deferred_floating_rules_and_tiles_window() {
     .normalize();
 
     let mut editor = window_with_class(1, output, workspace, "editor");
-    editor.model.floating_by_rule = true;
+    editor
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     editor.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut user_floated = window_with_class(2, output, workspace, "editor");
-    user_floated.model.floating_by_rule = true;
-    user_floated.model.floating_by_user = Some(true);
+    user_floated
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
+    user_floated.model.set_user_float(true);
     user_floated.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut session = session_with_windows(output, workspace, vec![editor, user_floated]);
@@ -148,16 +152,22 @@ fn changing_rule_from_floating_to_area_clears_deferred_entry_and_tiles_window() 
     .normalize();
 
     let mut editor = window_with_class(1, output, workspace, "editor");
-    editor.model.floating_by_rule = true;
+    editor
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     editor.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut other = window_with_class(2, output, workspace, "other");
-    other.model.floating_by_rule = true;
+    other
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     other.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut user_floated = window_with_class(3, output, workspace, "editor");
-    user_floated.model.floating_by_rule = true;
-    user_floated.model.floating_by_user = Some(true);
+    user_floated
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
+    user_floated.model.set_user_float(true);
     user_floated.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut session = session_with_windows(output, workspace, vec![editor, other, user_floated]);
@@ -220,11 +230,14 @@ fn title_scoped_area_rule_reconciles_only_matching_title() {
     .normalize();
 
     let mut docs = window_with_class(1, output, workspace, "browser");
-    docs.model.floating_by_rule = true;
+    docs.model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     docs.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut music = window_with_class(2, output, workspace, "browser");
-    music.model.floating_by_rule = true;
+    music
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     music.model.deferred_rules = Some(Arc::clone(&stale_deferred));
 
     let mut session = session_with_windows(output, workspace, vec![docs, music]);

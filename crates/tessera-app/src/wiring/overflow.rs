@@ -12,6 +12,7 @@
 
 use tessera_core::conciliation::{Order, Verdict};
 use tessera_core::geometry::Rect;
+use tessera_core::observed::OverflowFloat;
 use tessera_core::overflow::{
     LearnedMinimum, OverflowAction, OverflowPolicy, floors_fit, resolve_for_window, slot_size,
 };
@@ -120,11 +121,7 @@ impl App {
                         .conciliator
                         .reopen(outcome.window, outcome.requested);
                     if let Some(output) = self.state.window(outcome.window).map(Window::output)
-                        && self
-                            .state
-                            .windows
-                            .values()
-                            .any(|w| w.model.floating_by_overflow)
+                        && self.state.windows.values().any(Window::waits_for_space)
                     {
                         self.push_retile(output, RelayoutCause::WindowTopology);
                     }
@@ -274,11 +271,14 @@ impl App {
 
     /// Takes `window` out of the tiling and leaves it floating due to overflow.
     fn float_window(&mut self, window: WindowId, refused: LearnedMinimum) {
-        if let Some(snapshot) = self.state.window_mut(window) {
-            snapshot.model.floating_by_overflow = true;
-            snapshot.model.overflow_refused = refused;
+        let float = Some(OverflowFloat { refused });
+        let floats = self
+            .state
+            .window_mut(window)
+            .is_some_and(|snapshot| snapshot.model.set_overflow_float(float));
+        if floats {
+            self.overflow.note_floated(window);
         }
-        self.overflow.note_floated(window);
         if let Some(output) = self.state.window(window).map(Window::output) {
             self.queue_retile(output);
         }

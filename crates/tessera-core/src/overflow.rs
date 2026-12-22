@@ -12,7 +12,7 @@ use crate::error::CoreError;
 use crate::geometry::Rect;
 use crate::layout::{LayoutError, WindowId};
 use crate::model::{OutputId, Session};
-use crate::observed::Window;
+use crate::observed::{FloatCause, OverflowFloat, Window};
 use crate::window_limit::windows_to_minimize_for_output;
 
 /// Minimum size learned from the window manager for a single window.
@@ -173,17 +173,14 @@ fn readmitted(
     window: WindowId,
 ) -> Option<Session> {
     let snapshot = state.window(window)?;
-    if !snapshot.waits_for_space() {
+    let Some(FloatCause::Overflow(OverflowFloat { refused })) = snapshot.float_cause() else {
         return None;
-    }
-    let refused = snapshot.model.overflow_refused;
+    };
     let mut probe = state.clone();
     if snapshot.output() != output {
         probe.move_window_to_output(window, output).ok()?;
     }
-    let model = &mut probe.window_mut(window)?.model;
-    model.floating_by_overflow = false;
-    model.overflow_refused = LearnedMinimum::default();
+    probe.window_mut(window)?.model.set_overflow_float(None);
 
     let slot = slot_size(&probe, output, window)?;
     // The window manager already refused this much space, so asking again would loop.
@@ -319,7 +316,7 @@ impl OverflowDrain {
         self.floated.retain(|window| {
             let still_floating = state
                 .window(*window)
-                .is_some_and(|snapshot| snapshot.model.floating_by_overflow);
+                .is_some_and(|snapshot| snapshot.model.overflow_float().is_some());
             if !still_floating {
                 self.pending.remove(window);
             }

@@ -98,30 +98,27 @@ impl App {
                 };
                 let observed_size = state.client_size();
                 let natural_size = self.state.natural_size(state.id(), observed_size);
-                let rule_float = if let Some(deferred) = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.deferred_rules.as_ref())
-                {
-                    should_float_with_instance_identity(&state, deferred, &title, natural_size)
-                        || should_float_with_title_and_size(
-                            &state,
-                            &structural_rules,
-                            Some(&title),
-                            natural_size,
-                        )
-                        .floats()
+                let previous = self.state.window(state.id());
+                let deferred = previous.and_then(|w| w.model.deferred_rules.as_ref());
+                let reason = should_float_with_instance_identity(
+                    &state,
+                    deferred.map_or(&rules, |deferred| deferred),
+                    &title,
+                    natural_size,
+                );
+                let reason = if deferred.is_some() && !reason.floats() {
+                    should_float_with_title_and_size(
+                        &state,
+                        &structural_rules,
+                        Some(&title),
+                        natural_size,
+                    )
                 } else {
-                    should_float_with_instance_identity(&state, &rules, &title, natural_size)
+                    reason
                 };
-                state.model.floating_by_rule = rule_float;
-                state.model.floating_by_user = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.floating_by_user);
-                if let Some(previous) = self.state.window(state.id()) {
-                    state.model.floating_by_overflow = previous.model.floating_by_overflow;
-                    state.model.overflow_refused = previous.model.overflow_refused;
+                state.model.set_rule_float(reason);
+                if let Some(previous) = previous {
+                    state.model.carry_over(&previous.model);
                 }
                 if self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =

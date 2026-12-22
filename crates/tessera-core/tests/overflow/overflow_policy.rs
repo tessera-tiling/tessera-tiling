@@ -353,7 +353,7 @@ fn windows_that_do_not_tile_do_not_count_toward_the_fit() {
         .window_mut(WindowId::new(2))
         .expect("window 2 exists")
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
 
     assert!(floors_fit(&state, output));
 }
@@ -553,7 +553,11 @@ fn an_overflow_window_is_readmitted_when_area_grows_enough_for_its_floor() {
     let mut state = Session::default();
     state.set_work_area(output, rect(0, 0, 800, 800));
     learn_width(&mut state, 1, output, 900);
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
     assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
@@ -576,8 +580,8 @@ fn a_manually_floated_window_is_not_readmitted_from_overflow() {
     state.set_work_area(output, rect(0, 0, 1000, 800));
     learn_width(&mut state, 1, output, 900);
     let model = &mut state.window_mut(window).unwrap().model;
-    model.floating_by_overflow = true;
-    model.floating_by_user = Some(true);
+    model.set_overflow_float(Some(Default::default()));
+    model.set_user_float(true);
 
     assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
@@ -589,7 +593,7 @@ fn waiting(state: &mut Session, output: OutputId, ids: &[u64], width: u32) {
     for id in ids {
         learn_width(state, *id, output, width);
         let window = state.window_mut(WindowId::new(*id)).unwrap();
-        window.model.floating_by_overflow = true;
+        window.model.set_overflow_float(Some(Default::default()));
     }
     let area = state
         .areas
@@ -630,13 +634,16 @@ fn a_window_that_a_rule_floats_is_not_readmitted() {
     state.set_work_area(output, rect(0, 0, 1000, 800));
     waiting(&mut state, output, &[1], 600);
     let window = state.window_mut(WindowId::new(1)).unwrap();
-    window.model.floating_by_rule = true;
+    window
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
 
     assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
 }
 
 #[test]
 fn a_refused_slot_is_offered_again_only_when_it_is_larger() {
+    use tessera_core::observed::{FloatCause, OverflowFloat};
     use tessera_core::overflow::{OverflowPolicy, readmit};
 
     let output = OutputId::new(0);
@@ -657,18 +664,13 @@ fn a_refused_slot_is_offered_again_only_when_it_is_larger() {
             .windows
             .insert(window, window_on(1, output, WorkspaceId::new(0)));
         let model = &mut state.window_mut(window).unwrap().model;
-        model.floating_by_overflow = true;
-        model.overflow_refused = refused;
+        model.set_overflow_float(Some(OverflowFloat { refused }));
 
         let readmitted = readmit(&mut state, output, OverflowPolicy::Float);
         assert_eq!(!readmitted.is_empty(), returns, "{area:?}");
-        let model = &state.window(window).unwrap().model;
-        let left = if returns {
-            LearnedMinimum::default()
-        } else {
-            refused
-        };
-        assert_eq!(model.overflow_refused, left, "{area:?}");
+        let left = (!returns).then_some(FloatCause::Overflow(OverflowFloat { refused }));
+        let cause = state.window(window).unwrap().float_cause();
+        assert_eq!(cause, left, "{area:?}");
     }
 }
 
@@ -723,7 +725,11 @@ fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
     let mut state = Session::default();
     state.set_work_area(output, rect(0, 0, 1000, 800));
     learn_width(&mut state, 1, output, 900);
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
     apply_command(
         &mut state,
@@ -734,9 +740,8 @@ fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
     )
     .unwrap();
 
-    let model = &state.window(window).unwrap().model;
-    assert_eq!(model.floating_by_user, Some(true));
-    assert!(!model.floating_by_overflow);
+    let cause = state.window(window).unwrap().float_cause();
+    assert_eq!(cause, Some(tessera_core::observed::FloatCause::User));
     assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
 }
@@ -753,7 +758,11 @@ fn float_policy_readmission_requires_natural_slot_without_shrinking_neighbors() 
     state
         .windows
         .insert(WindowId::new(2), window_on(2, output, WorkspaceId::new(0)));
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
     assert!(readmit(&mut state, output, OverflowPolicy::Float).is_empty());
     assert!(state.window(window).unwrap().is_floating());

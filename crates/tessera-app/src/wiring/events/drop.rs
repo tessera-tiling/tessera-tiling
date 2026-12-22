@@ -137,7 +137,7 @@ impl App {
             .find(|output| areas[output].contains_point(point));
         let Some(output) = under_pointer else {
             if let Some(snapshot) = self.state.window_mut(window) {
-                snapshot.model.floating_by_user = Some(true);
+                snapshot.model.set_user_float(true);
             }
             return;
         };

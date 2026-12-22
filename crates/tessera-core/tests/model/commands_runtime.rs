@@ -129,7 +129,7 @@ fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
     assert_eq!(
         effects[0],

@@ -163,8 +163,7 @@ fn floats(fx: &Fixture, id: u64) -> bool {
         .state()
         .window(WindowId::new(id))
         .unwrap()
-        .model
-        .floating_by_overflow
+        .waits_for_space()
 }
 
 #[test]

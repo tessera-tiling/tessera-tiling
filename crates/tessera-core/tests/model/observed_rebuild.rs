@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::sync::Arc;
 use tessera_core::observed::ParentRelation;
+use tessera_core::observed::{FloatCause, OverflowFloat};
 
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
 use tessera_core::handle::SessionEpoch;
@@ -152,15 +153,14 @@ fn rebuild_keeps_the_automatic_float_with_the_slot_that_was_refused() {
         width: 500,
         height: 800,
     };
-    let model = &mut session.window_mut(WindowId::new(1)).unwrap().model;
-    model.floating_by_overflow = true;
-    model.overflow_refused = refused;
+    let float = OverflowFloat { refused };
+    let window = session.window_mut(WindowId::new(1)).unwrap();
+    assert!(window.model.set_overflow_float(Some(float)));
 
     session.observe(rebuild());
 
-    let model = &session.window(WindowId::new(1)).unwrap().model;
-    assert!(model.floating_by_overflow);
-    assert_eq!(model.overflow_refused, refused);
+    let cause = session.window(WindowId::new(1)).unwrap().float_cause();
+    assert_eq!(cause, Some(FloatCause::Overflow(float)));
 }
 
 #[test]

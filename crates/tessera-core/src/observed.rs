@@ -12,11 +12,13 @@ use crate::model::{
     ApplicationIdentity, IdentityField, OutputId, OutputKey, WindowRole, WorkspaceId,
 };
 use crate::overflow::{LearnedMaximum, LearnedMinimum};
-use crate::rules::{PlacementVerdict, WindowRuleSet, placement_verdict};
+use crate::rules::{FloatReason, PlacementVerdict, WindowRuleSet, placement_verdict};
 use crate::workspace::WorkspaceRef;
+mod float;
 mod intent;
 mod knowledge;
 mod observe;
+pub use float::{FloatCause, OverflowFloat};
 pub use intent::{Intent, SessionIntent, WindowIntent, WindowIntentKind};
 pub use knowledge::{Observed, ParentRelation, Unobserved};
 pub use observe::{ObservedChange, ObservedDelta, ObservedSnapshot};
@@ -343,12 +345,9 @@ pub struct InitialFrame {
 /// Model-owned per-window state that survives `Rebuild` observations.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WindowModel {
-    pub floating_by_user: Option<bool>,
-    pub floating_by_rule: bool,
-    pub floating_by_overflow: bool,
-    /// The slot the window manager refused before the window floated for lack of space; zero
-    /// when the minimum sizes explain it, or while the window does not float for that.
-    pub overflow_refused: LearnedMinimum,
+    user_float: Option<bool>,
+    rule_float: FloatReason,
+    overflow_float: Option<OverflowFloat>,
     pub deferred_rules: Option<Arc<WindowRuleSet>>,
     pub initial: Option<InitialFrame>,
     pub learned_minimum: Option<LearnedMinimum>,
@@ -396,23 +395,6 @@ impl Window {
             intent: WindowIntent::default(),
             model: WindowModel::default(),
         }
-    }
-
-    /// Whether the window is floating, preferring the user's explicit choice,
-    /// then a rule, then overflow handling.
-    pub const fn is_floating(&self) -> bool {
-        match self.model.floating_by_user {
-            Some(user) => user,
-            None => self.model.floating_by_rule || self.model.floating_by_overflow,
-        }
-    }
-
-    /// Whether the window floats only because no layout had room for it, so Tessera may tile it
-    /// again: neither the user nor a rule wants it to float.
-    pub const fn waits_for_space(&self) -> bool {
-        self.model.floating_by_overflow
-            && self.model.floating_by_user.is_none()
-            && !self.model.floating_by_rule
     }
 
     pub const fn id(&self) -> WindowId {

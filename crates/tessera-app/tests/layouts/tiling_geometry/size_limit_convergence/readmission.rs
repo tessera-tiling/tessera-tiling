@@ -313,7 +313,7 @@ fn a_window_the_user_floated_stays_floating_when_a_place_opens() {
     .unwrap();
     let stays = |fx: &Fixture| {
         let window = fx.session.state().window(WindowId::new(WAITING)).unwrap();
-        assert_eq!(window.model.floating_by_user, Some(true));
+        assert_eq!(window.model.user_float(), Some(true));
         assert_eq!(tiled_on(fx, WAITING), None);
     };
     close(&mut fx, NEIGHBOUR);

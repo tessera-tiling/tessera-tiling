@@ -76,7 +76,7 @@ fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
     s.window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     assert_eq!(
         s.placements_for_output(OutputId::new(0))
             .unwrap()
@@ -88,7 +88,7 @@ fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
     s.window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = false;
+        .set_rule_float(tessera_core::rules::FloatReason::NotFloating);
     assert_eq!(s.placements_for_output(OutputId::new(0)).unwrap().len(), 3);
 }
 
