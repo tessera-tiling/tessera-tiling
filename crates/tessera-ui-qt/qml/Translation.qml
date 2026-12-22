@@ -11,6 +11,9 @@ import org.kde.kirigami as Kirigami
 // no panel fixes a spacing, margin, size or radius of its own. A name below the `tessera-ui`
 // enums is one the panels need that the toolkit has not named yet; it is named by its role.
 QtObject {
+    // Whether the desktop asks for less motion: Kirigami's long duration is then 0 or 1 ms.
+    readonly property bool lessMotion: Kirigami.Units.longDuration <= 1
+
     // Spacing
     // `.page { padding: 22px }`; the name does not go through `Ui.space`, which would loop back here.
     readonly property real spacingPage: 22

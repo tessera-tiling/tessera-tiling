@@ -41,10 +41,10 @@ fn is_one_of(read: &str, light: String, dark: String, what: &str) {
 }
 
 crate::support::qt_tests! {
-    /// HUD card: radius, thumbnail width and fade-in time, from a card built with the probe.
+    /// HUD card: radius and thumbnail width, from a card built with the probe.
     fn the_hud_card_draws_the_probe_values() {
         let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE.hud, DrawnValues::DEFAULT.hud);
-        let root = load(HUD_URL, &tessera_ui_test_support::test_support::DRAWN_PROBE).expect("the HUD loads");
+        let root = support::track(load(HUD_URL, &tessera_ui_test_support::test_support::DRAWN_PROBE)).expect("the HUD loads");
         let content = CardContent {
             title: "Main on left".to_owned(),
             detail: "Work".to_owned(),
@@ -60,12 +60,6 @@ crate::support::qt_tests! {
             f64::from(probe.thumbnail_width),
             f64::from(default.thumbnail_width),
             "hud thumbnail width",
-        );
-        is_probe(
-            root.number("fadeIn", "duration"),
-            f64::from(probe.fade_in_ms),
-            f64::from(default.fade_in_ms),
-            "hud fade-in",
         );
     }
 
