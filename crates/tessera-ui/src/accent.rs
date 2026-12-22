@@ -76,24 +76,42 @@ pub fn painted_accent(system: [u8; 3], dark: bool) -> [u8; 3] {
 thread_local! {
     /// The platform accent the provider reports on this thread; `None` until it does.
     static SYSTEM_ACCENT: std::cell::Cell<Option<[u8; 3]>> = const { std::cell::Cell::new(None) };
+    /// The shades of the platform accent the platform fills a control with, light then dark;
+    /// `None` where it fills with the accent itself.
+    static SYSTEM_SHADES: std::cell::Cell<Option<[[u8; 3]; 2]>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// A provider reports the platform accent it reads, as an input of the core: the page shows the
 /// swatch of the accent in force from it ([`swatch_hex`]).
 pub fn report_system_accent(accent: [u8; 3]) {
+    report_system_shades(accent, None);
+}
+
+/// [`report_system_accent`] with the shade the platform fills a control with in each scheme.
+pub(crate) fn report_system_shades(accent: [u8; 3], shades: Option<[[u8; 3]; 2]>) {
     SYSTEM_ACCENT.with(|cell| cell.set(Some(accent)));
+    SYSTEM_SHADES.with(|cell| cell.set(shades));
 }
 
 /// Forgets the platform accent: no provider on this thread reports one any more.
 pub(crate) fn forget_system_accent() {
     SYSTEM_ACCENT.with(|cell| cell.set(None));
+    SYSTEM_SHADES.with(|cell| cell.set(None));
 }
 
 /// The accent in force as painted in `dark` or light ([`painted_accent`]): the user accent while
-/// one is set, else the platform accent the provider reported; `None` before either is known.
+/// one is set, else the platform accent the provider reported, in the shade the platform fills a
+/// control with in that scheme; `None` before either is known.
 #[must_use]
 pub fn accent_in_force(dark: bool) -> Option<[u8; 3]> {
-    let base = user_accent().or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))?;
+    let system = || {
+        SYSTEM_SHADES
+            .with(std::cell::Cell::get)
+            .map(|shades| shades[usize::from(dark)])
+            .or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))
+    };
+    let base = user_accent().or_else(system)?;
     Some(painted_accent(base, dark))
 }
 

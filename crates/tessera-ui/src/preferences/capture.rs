@@ -147,8 +147,8 @@ impl State {
 /// wiring before a state's `prepare`: the Application page starts at login with the overlay as
 /// the notice, the language follows the system, the About page has a session of nine windows
 /// and three area rules, the layout cycle is (Columns before Maximized), and the Layouts page
-/// lists the prototype's two monitors by name and connector: a large one measured, a portrait
-/// one estimated. The session holds a licence, so every Pro page is offered with the
+/// lists the prototype's two monitors by name and connector: a large one measured, with
+/// Centered suggested for it, and a portrait one estimated. The session holds a licence, so every Pro page is offered with the
 /// prototype's sample data: two custom scripts.
 pub fn reference(model: &mut PreferencesModel) {
     use crate::preferences::CustomLayoutRow;
@@ -164,9 +164,10 @@ pub fn reference(model: &mut PreferencesModel) {
     model.application.autostart = crate::autostart::AutostartState::Enabled;
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;
     model.general.language = None;
-    // A different application owns one shortcut so the Conflicts tab and About warning appear.
+    // The one combination the prototype's system holds moves a window to the next area. A session
+    // without areas lists no such command, so its pages count no conflict.
     model.shortcuts.registration = crate::ShortcutRegistration::Registered;
-    shortcut_conflict(model);
+    hold_shortcut(model, tessera_core::actions::ids::THROW_SPACE_RIGHT);
     model.debug.diagnostic_summary = Some(crate::preferences::DiagnosticSummary {
         outputs: model.outputs.clone(),
         window_count: 9,
@@ -187,22 +188,29 @@ pub fn reference(model: &mut PreferencesModel) {
     });
     model.layouts.active_cycle = vec![L::Tall, L::Wide, L::Column, L::Maximized];
     model.layout_suggestions = [
-        ("DP-2", tessera_core::layout::OutputClass::Large, 697, true),
+        (
+            "DP-2",
+            tessera_core::layout::OutputClass::Large,
+            697,
+            true,
+            Some(L::Centered),
+        ),
         (
             "DP-0",
             tessera_core::layout::OutputClass::Portrait,
             340,
             false,
+            None,
         ),
     ]
     .map(
-        |(output, class, width_mm, measured)| crate::preferences::LayoutSuggestionRow {
+        |(output, class, width_mm, measured, layout)| crate::preferences::LayoutSuggestionRow {
             output: output.to_owned(),
             name: monitor_label(model, output),
             class,
             width_mm,
             measured,
-            layout: None,
+            layout,
         },
     )
     .to_vec();
@@ -232,8 +240,13 @@ fn monitor_label(model: &PreferencesModel, connector: &str) -> String {
 
 fn nothing(_: &mut PreferencesModel) {}
 
+/// A conflict on a command every session offers.
 fn shortcut_conflict(model: &mut PreferencesModel) {
-    let command = "swap-screen-cw";
+    hold_shortcut(model, tessera_core::actions::ids::SWAP_SCREEN_CW);
+}
+
+/// Another application holds the combination of `command`.
+fn hold_shortcut(model: &mut PreferencesModel, command: &str) {
     let accelerator = model
         .shortcuts
         .command_accelerators

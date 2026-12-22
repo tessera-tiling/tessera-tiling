@@ -118,6 +118,9 @@ debug-layout-info: false
 # Whether last-used layout assignments per output are restored at startup.
 restore-layouts-on-launch: true
 
+# Whether each output has a layout of its own; false shows one layout on every output.
+independent-layouts-per-output: false
+
 # Whether a layout is suggested, never applied, for an output whose shape suits one.
 layout-suggestions: true
 

@@ -88,7 +88,13 @@ mod imp {
                         Some(run) if line.from + at + 1 == line.to => {
                             gtk4::Allocation::new(run.x, top + run.y, *wide, run.height)
                         }
-                        _ => gtk4::Allocation::new(start, top, *wide, line.height),
+                        // A label centres its text in its box, so the sentence keeps its own
+                        // height: a taller phrase would move the words away from it.
+                        Some(_) => {
+                            let own = child.widget.measure(gtk4::Orientation::Vertical, *wide).1;
+                            gtk4::Allocation::new(start, top, *wide, own)
+                        }
+                        None => gtk4::Allocation::new(start, top, *wide, line.height),
                     };
                     child.widget.size_allocate(&place, -1);
                     start += wide + column;
@@ -358,8 +364,9 @@ mod tests {
     const FIRST_LINE: &str = "Reorder the layouts with";
 
     /// The frames of a wrapping sentence and the short phrase after it in a wrapping group as
-    /// wide as the first line of the sentence, with the phrase declared an inline run or not.
-    fn frames(inline: bool) -> (gtk4::graphene::Rect, gtk4::graphene::Rect) {
+    /// wide as the first line of the sentence, with the phrase declared an inline run or not and
+    /// at least `tall` high.
+    fn frames(inline: bool, tall: i32) -> (gtk4::graphene::Rect, gtk4::graphene::Rect) {
         gtk4::init().expect("GTK display required");
         let width = gtk4::Label::new(Some(FIRST_LINE))
             .measure(gtk4::Orientation::Horizontal, -1)
@@ -370,6 +377,7 @@ mod tests {
         let sentence = gtk4::Label::new(Some(&format!("{FIRST_LINE} the keys")));
         sentence.set_wrap(true);
         let phrase = gtk4::Label::new(Some("Alt"));
+        phrase.set_size_request(-1, tall);
         if inline {
             phrase.add_css_class(INLINE_RUN);
         }
@@ -387,7 +395,7 @@ mod tests {
         if !display_available("a_declared_inline_run_stands_in_the_last_line_of_the_sentence") {
             return;
         }
-        let (sentence, phrase) = gtk4::test_synced(|| frames(true));
+        let (sentence, phrase) = gtk4::test_synced(|| frames(true, -1));
         assert_eq!(
             (
                 phrase.y() < sentence.y() + sentence.height(),
@@ -398,13 +406,25 @@ mod tests {
         );
     }
 
+    /// GTK centres the text of a label in its box: a box as tall as the key cap would move the
+    /// words away from the cap that stands in them.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_tall_inline_run_leaves_the_sentence_its_own_height() {
+        if !display_available("a_tall_inline_run_leaves_the_sentence_its_own_height") {
+            return;
+        }
+        let (plain, tall) = gtk4::test_synced(|| (frames(true, -1).0, frames(true, 40).0));
+        assert_eq!(tall.height(), plain.height());
+    }
+
     #[test]
     #[ignore = "live session: run with --ignored under the live-session harness"]
     fn an_undeclared_phrase_takes_a_line_below_the_sentence() {
         if !display_available("an_undeclared_phrase_takes_a_line_below_the_sentence") {
             return;
         }
-        let (sentence, phrase) = gtk4::test_synced(|| frames(false));
+        let (sentence, phrase) = gtk4::test_synced(|| frames(false, -1));
         assert!(
             phrase.y() >= sentence.y() + sentence.height(),
             "the phrase {phrase:?} overlaps {sentence:?}"

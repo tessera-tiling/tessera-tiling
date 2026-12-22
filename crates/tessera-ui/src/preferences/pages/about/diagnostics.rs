@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The diagnostics of the About page: the state of the session, divergences and warnings.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The Session group: the button that reads the snapshot again, at the end of the line over the
@@ -208,6 +209,7 @@ impl Warning {
         };
         TreeNode::new(row, NodeKind::ListRow)
             .with_look(Look::FormRow)
+            .with_layout(LINE_ROW)
             .with_text(self.title)
             .with_children(body)
             .with_children(

@@ -226,6 +226,10 @@ impl GtkFactory {
         }
         if let Some(class) = pill_class(node.look) {
             label.add_css_class(class);
+            // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+            if matches!(node.look, Look::Tag(_)) && child(node).ink == Some(Color::Text) {
+                label.add_css_class("tessera-pill-ink");
+            }
             // A pill is one line, however narrow its row.
             label.set_wrap(false);
             // A pill is as wide as its text, never stretched across its line.

@@ -134,8 +134,9 @@ impl DrawnValues {
             padding_inline: 12,
             border_width: 0,
         },
+        // `.chip-btn`: a pill in every design.
         chip: SmallValues {
-            radius: CONTROL_RADIUS,
+            radius: 99,
             padding_block: 3,
             padding_inline: 9,
             border_width: 1,

@@ -8,6 +8,7 @@
 //! (`BASE_DPI`). The realizer converts to device pixels at one border.
 
 use tessera_ui::toolkit::component::{Look, NodeKind};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::{ShellFrame, Size, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
 
@@ -282,12 +283,9 @@ impl TranslationTable for Win32Translation {
             Spacing::Tight => 4,
             // The head of a page, a banner and the groups of a page stand apart like sections.
             Spacing::Head | Spacing::Banner | Spacing::Group => 24,
-            // A heading, a row and the padding of a row read as one group.
-            Spacing::Heading
-            | Spacing::Row
-            | Spacing::RowPadH
-            | Spacing::RowPadV
-            | Spacing::RuleRowPadH => 8,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
+            // A heading and the padding of a row read as one group.
+            Spacing::Heading | Spacing::RowPadH | Spacing::RowPadV | Spacing::RuleRowPadH => 8,
             // The help line under a title, the inset of a heading and the second line of a row
             // in the compact form take the tightest space.
             Spacing::Help | Spacing::HeadingIndent | Spacing::CompactIndent => 4,

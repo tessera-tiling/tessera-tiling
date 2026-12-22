@@ -9,7 +9,7 @@ impl PreferencesWindow {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
         let title = self.app.window_title();
-        context.window_title(title.clone());
+        context.window_title(title);
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
@@ -218,12 +218,13 @@ impl PreferencesWindow {
             .preferred_height(WindowTitleBarHeight::Standard)
             .grid_row(0)
             .left_header(title_bar_mark_icon());
-        // Narrow, the title would push the header under the caption buttons; the window
-        // keeps its title for the taskbar and assistive technology.
+        // The bar names the application, as the prototype's does; the window keeps its own title
+        // for the taskbar and assistive technology. Narrow, the name would push the header under
+        // the caption buttons.
         let title_bar = if compact {
             title_bar
         } else {
-            title_bar.title(title.as_str())
+            title_bar.title(ShellText::Brand.text(&localizer, 0))
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),
@@ -454,6 +455,7 @@ impl PreferencesWindow {
         };
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
+        let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
         let return_ref: ElementRef = ElementRef::new();
         let host = self.app.host();
         let focus_button = if let Some(target) = host.focused()
@@ -473,7 +475,14 @@ impl PreferencesWindow {
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(
             "controls",
-            render_with_focus(tree, localizer, context, compact, None, focus_button),
+            render_with_focus(
+                tree,
+                localizer,
+                context,
+                (compact, room),
+                None,
+                focus_button,
+            ),
         )];
         let side = f64::from(if compact {
             drawn.page_padding_compact

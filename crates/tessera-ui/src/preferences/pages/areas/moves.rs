@@ -105,7 +105,7 @@ pub(super) fn on_move_id(page: &NodeId) -> NodeId {
 }
 
 /// What a move does beside moving: whether the view follows the window to the area it went
-/// to, as any page row holds a switch, with the line under it that says what it does now. The
+/// to, as any page row holds a switch, with the line under it that says what it does when off. The
 /// group exists only while windows move between areas and the session can follow them: with no
 /// area to go to there is nothing to follow.
 pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
@@ -129,8 +129,9 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
             TreeNode::new(row.clone(), NodeKind::ListRow)
                 .with_text(title.clone())
                 .with_child(
-                    TreeNode::new(row.child("description"), NodeKind::Note)
-                        .with_text(TextRef::new(follow_caption_id(on))),
+                    TreeNode::new(row.child("description"), NodeKind::Note).with_text(
+                        TextRef::new(tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS),
+                    ),
                 )
                 .with_child(
                     TreeNode::new(row.child("control"), NodeKind::Switch)

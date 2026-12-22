@@ -96,6 +96,13 @@ impl Session {
         }
     }
 
+    /// The layout and options a layout command that names no output changes: those of the
+    /// output it acts on, or the shared ones while it acts on none.
+    pub fn command_layout(&self) -> OutputLayout {
+        self.resolve_scope(None)
+            .map_or_else(|_| self.shared_layout(), |scope| self.scope_layout(&scope))
+    }
+
     /// The slot of `scope`, created from the shared layout when missing.
     pub fn ensure_slot(&mut self, scope: &ResolvedScope) -> &mut SlotLayout {
         let fallback = self.shared_layout();

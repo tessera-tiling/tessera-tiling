@@ -68,11 +68,18 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                     .and_then(|button| button.label())
                     .map(Into::into)
             });
-        let (x, y) = widget
-            .compute_point(root, &gtk4::graphene::Point::new(0.0, 0.0))
-            .map_or((0.0, 0.0), |point| {
-                (f64::from(point.x()), f64::from(point.y()))
-            });
+        // The border box, as the prototype measures it: `Widget::width` leaves out CSS padding.
+        let (x, y, box_width, box_height) =
+            widget
+                .compute_bounds(root)
+                .map_or((0.0, 0.0, 0.0, 0.0), |bounds| {
+                    (
+                        f64::from(bounds.x()),
+                        f64::from(bounds.y()),
+                        f64::from(bounds.width()),
+                        f64::from(bounds.height()),
+                    )
+                });
         let classes: Vec<String> = widget
             .css_classes()
             .iter()
@@ -84,8 +91,16 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             css_name.as_str(),
             "button" | "spinbutton" | "label" | "separator"
         );
-        let (button_fill, button_radius) = if widget.is_mapped() && painted {
-            control_paint(&widget, &renderer)
+        // Any other widget reports the ground its own style paints, as a card does. A layout box
+        // paints none: a pixel inside it belongs to a child or to the surface behind.
+        let (fill, corner) = if widget.is_mapped() {
+            control_paint(&widget, box_width, box_height, &renderer)
+        } else {
+            (None, None)
+        };
+        let painted = painted || fill.is_some_and(|[.., alpha]| alpha > 0);
+        let (button_fill, button_radius) = if painted {
+            (fill, corner)
         } else {
             (None, None)
         };
@@ -110,7 +125,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 &pixels,
                 pixel_width,
                 (x + 2.0) * scale_x,
-                (y + f64::from(widget.height()) / 2.0) * scale_y,
+                (y + box_height / 2.0) * scale_y,
             )
         } else {
             button_fill
@@ -127,7 +142,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
         let radius = if matches!(css_name.as_str(), "button" | "spinbutton") {
-            button_radius.or_else(|| rendered.border_radius_px(x, y, f64::from(widget.width())))
+            button_radius.or_else(|| rendered.border_radius_px(x, y, box_width))
         } else if painted && widget.is_mapped() {
             Some(button_radius.unwrap_or(0.0))
         } else {
@@ -139,8 +154,8 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
-            widget.width(),
-            widget.height(),
+            box_width,
+            box_height,
             font_px.map_or("null".to_owned(), |px| format!("{px:.2}")),
             text.map_or("null".to_owned(), |text| json_str(&text)),
             surface.map_or("null".to_owned(), rgba_array),
@@ -163,10 +178,10 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
 #[allow(deprecated)] // Snapshot CSS rendering takes the widget's live style context.
 fn control_paint(
     widget: &gtk4::Widget,
+    width: f64,
+    height: f64,
     renderer: &gtk4::gsk::Renderer,
 ) -> (Option<[u8; 4]>, Option<f64>) {
-    let width = f64::from(widget.width());
-    let height = f64::from(widget.height());
     if width <= 0.0 || height <= 0.0 {
         return (None, None);
     }
@@ -373,7 +388,9 @@ fn json_str(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{icon_loaded, icon_loaded_json};
+    use gtk4::prelude::*;
+
+    use super::{dump, icon_loaded, icon_loaded_json};
 
     #[test]
     fn empty_paintable_is_reported_as_unmeasured() {
@@ -400,6 +417,50 @@ mod tests {
         let image = gtk4::Image::from_gicon(&icon);
 
         assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
+    }
+
+    /// The box around a key cap paints nothing, so it reports nothing: the ground behind the key is
+    /// read from the card, with the corner of the card, and not from a pixel of the key.
+    #[test]
+    fn only_a_widget_that_paints_a_ground_reports_it() {
+        gtk4::init().expect("GTK display is available");
+        let css = gtk4::CssProvider::new();
+        css.load_from_string(".test-card { background-color: #343437; border-radius: 6px; }");
+        let window = gtk4::Window::new();
+        gtk4::style_context_add_provider_for_display(
+            &gtk4::prelude::WidgetExt::display(&window),
+            &css,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        card.add_css_class("test-card");
+        let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        around_the_key.add_css_class("test-around");
+        around_the_key.append(&gtk4::Label::new(Some("Shift")));
+        card.append(&around_the_key);
+        window.set_child(Some(&card));
+        window.present();
+        while !around_the_key.is_mapped() || around_the_key.width() == 0 {
+            gtk4::glib::MainContext::default().iteration(true);
+        }
+        let path = std::env::temp_dir().join(format!("tessera-ground-{}.json", std::process::id()));
+        dump(window.upcast_ref(), &path);
+        let written = std::fs::read_to_string(&path).expect("the dump is written");
+        std::fs::remove_file(&path).expect("the dump is removed");
+        let entry = |class: &str| {
+            written
+                .lines()
+                .find(|line| line.contains(class))
+                .unwrap_or_else(|| panic!("no {class} in {written}"))
+        };
+        let card = entry("test-card");
+        assert!(
+            card.contains("\"surface_rgba\":[52, 52, 55, 255]"),
+            "{card}"
+        );
+        assert!(card.contains("\"border_radius_px\":6.00"), "{card}");
+        let around = entry("test-around");
+        assert!(around.contains("\"surface_rgba\":null"), "{around}");
     }
 
     #[test]

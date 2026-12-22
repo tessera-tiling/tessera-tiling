@@ -42,6 +42,8 @@ pub(super) struct ChipIvars {
     inline: Cell<f64>,
     /// The fill of a chip that is on, as its node declares it; `None` while it is off.
     on: Cell<Option<Tint>>,
+    /// The radius the drawn values ask for: the corners take it up to half the height.
+    radius: Cell<f64>,
 }
 
 define_class!(
@@ -60,6 +62,13 @@ define_class!(
         fn intrinsic_content_size(&self) -> CGSize {
             let ivars = self.ivars();
             CGSize::new(ivars.natural.get() + 2.0 * ivars.inline.get(), -1.0)
+        }
+
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: `NSView`'s own method, no arguments.
+            unsafe { let _: () = msg_send![super(self), layout]; }
+            self.round();
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
@@ -85,6 +94,7 @@ impl ChipButton {
             natural: Cell::new(0.0),
             inline: Cell::new(0.0),
             on: Cell::new(None),
+            radius: Cell::new(0.0),
         });
         // SAFETY: `this` is a freshly allocated `NSButton` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
@@ -203,12 +213,21 @@ impl ChipButton {
         {
             constraint.setConstant(constant);
         }
+        self.ivars().radius.set(f64::from(values.radius));
+        self.round();
         if let Some(layer) = self.layer() {
-            layer.setCornerRadius(f64::from(values.radius));
             layer.setBorderWidth(f64::from(values.border_width));
         }
         self.ivars().on.set(on);
         self.paint();
+    }
+
+    /// A radius past half the height makes the ends of a layer elliptical, so it stops there.
+    fn round(&self) {
+        if let Some(layer) = self.layer() {
+            let half = self.frame().size.height / 2.0;
+            layer.setCornerRadius(self.ivars().radius.get().min(half));
+        }
     }
 
     /// Sets the layer's outline and fill, resolved in the chip's own appearance: a `CGColor`
@@ -227,6 +246,15 @@ impl ChipButton {
     }
 }
 
+/// The fill of a key cap (`--field`), read from the scheme it is drawn in: the text background of
+/// the system is darker than a card in the dark scheme.
+pub(crate) fn key_fill() -> Retained<NSColor> {
+    scheme_color(
+        &DrawnValues::for_design(tessera_ui::Design::MacOs),
+        |scheme| scheme.field,
+    )
+}
+
 /// One key cap: the chip of the node's drawn values around `text`. Its label draws at the
 /// scale the values declare (a share of the body text) on the line the core lays that text
 /// on, and not on the line of the caption font the row carries: the padding makes up the
@@ -239,7 +267,7 @@ pub(super) fn cap(
     let surface = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
     widgets::style_surface(
         &surface,
-        Some(&super::helpers::system_color(chip.fill)),
+        Some(&key_fill()),
         Some((
             f64::from(chip.shape.border_width),
             &NSColor::separatorColor(),

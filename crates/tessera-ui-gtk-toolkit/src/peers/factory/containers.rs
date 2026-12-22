@@ -285,12 +285,13 @@ impl GtkFactory {
             built.root.add_css_class("tessera-verdict");
             set_verdict_role_class(&built.root, node);
         }
-        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`).
+        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`), or above
+        // one that is a row of a card and pads itself (`.row.stack`).
         if child(node).ruled {
-            built.root.add_css_class(if node.look == Look::Knobs {
-                "tessera-knobs-divided"
-            } else {
-                "tessera-actions-divided"
+            built.root.add_css_class(match node.look {
+                Look::Knobs => "tessera-knobs-divided",
+                Look::FormRow => DIVIDED_CLASS,
+                _ => "tessera-actions-divided",
             });
         }
         if node.look == Look::Segmented {

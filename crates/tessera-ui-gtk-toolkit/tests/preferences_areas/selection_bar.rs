@@ -85,37 +85,6 @@ fn a_session_that_cannot_list_windows_says_so() {
     });
 }
 
-/// [`present`], but the session keeps the value the follow switch is set to, as the
-/// application's snapshot does: the page reads it back after each change.
-fn present_following(id: &str) -> (gtk4::ApplicationWindow, Changes) {
-    gtk4::init().expect("GTK display");
-    let app = support::application(format!(
-        "app.tesseratiling.test.preferences_areas_page.{id}"
-    ));
-    let session = Rc::new(RefCell::new(model()));
-    let changes: Changes = Rc::default();
-    let sink = Rc::clone(&changes);
-    let reading = Rc::clone(&session);
-    let window = tessera_ui_gtk_toolkit::present_preferences_with_services(
-        &app,
-        &tessera_ui_gtk_toolkit::preferences::PlainLook,
-        &tessera_ui_gtk_toolkit::PreferencesServices::new(
-            Rc::new(move || reading.borrow().clone()),
-            Rc::new(move |change| {
-                if let PreferencesChange::SetFollowSpaceThrownWindows(on) = change {
-                    session.borrow_mut().general.follow_space_thrown_windows = on;
-                }
-                sink.borrow_mut().push(change);
-                Ok(())
-            }),
-        )
-        .with_open_windows(Rc::new(windows)),
-    );
-    window.present();
-    support::settle();
-    (window, changes)
-}
-
 pub(super) fn follows() -> PreferencesModel {
     let mut model = model();
     model.general.follow_space_thrown_windows = true;
@@ -212,35 +181,6 @@ fn a_session_that_cannot_follow_shows_no_follow_switch() {
             !texts(root).contains(&Localizer::with_locale("en").text("ui-section-areas-on-move")),
             "a group with no switch is left out"
         );
-        window.close();
-    });
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_follow_caption_says_what_the_switch_does_in_its_present_state() {
-    gtk4::test_synced(|| {
-        let (window, _changes) = present_following("follow-caption");
-        let root = window.upcast_ref::<gtk4::Widget>();
-        let en = Localizer::with_locale("en");
-        let off = en.text("ui-tooltip-follow-space-thrown-windows");
-        let on = en.text("ui-tooltip-follow-space-thrown-windows-on");
-        let follow = support::named::<gtk4::Switch>(root, "session.follow-space");
-
-        assert!(!follow.is_active());
-        assert!(texts(root).contains(&off));
-        assert!(!texts(root).contains(&on));
-
-        follow.set_active(true);
-        assert!(
-            texts(root).contains(&on),
-            "the caption describes the switch on"
-        );
-        assert!(!texts(root).contains(&off));
-
-        follow.set_active(false);
-        assert!(texts(root).contains(&off), "and off again");
-        assert!(!texts(root).contains(&on));
         window.close();
     });
 }

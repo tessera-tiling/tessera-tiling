@@ -946,11 +946,8 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     tessera_ui::preferences::capture::reference(&mut model);
     (extension.reference)(&mut model);
-    match state {
-        Some(state) => (state.prepare)(&mut model),
-        // The one combination the prototype's system holds belongs to the areas, which macOS does
-        // not offer: at rest its Shortcuts page counts no conflict.
-        None => model.shortcuts.collisions.clear(),
+    if let Some(state) = state {
+        (state.prepare)(&mut model);
     }
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();

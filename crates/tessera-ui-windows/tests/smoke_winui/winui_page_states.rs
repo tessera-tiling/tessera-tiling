@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Page states a test sets up itself, in pt-BR: the toast of a window move with and without a
-//! failure, the line above the sidebar's last row, the "each side" strip of the spacing page, the layouts page with two monitors and
+//! failure, the line above the sidebar's last row, the hint over the layout cycle, the "each side" strip of the spacing page, the layouts page with two monitors and
 //! the padding of the rows in its organization card.
 
 use std::rc::Rc;
@@ -20,24 +20,29 @@ use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
+    IUIAutomationRangeValuePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ExpandCollapsePatternId,
+    UIA_InvokePatternId, UIA_RangeValuePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     UIA_ValuePatternId,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowRect};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetDesktopWindow, GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+};
 use windows::core::Interface;
 
 use crate::common;
-use common::uia::{process_window, wait_until, with_uia};
+use common::uia::{dip, process_window, px, wait_until, with_uia};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// UI Automation control types.
+const BUTTON: i32 = 50000;
 const CHECK_BOX: i32 = 50002;
 const COMBO_BOX: i32 = 50003;
 const EDIT: i32 = 50004;
 const LIST_ITEM: i32 = 50007;
+const LIST: i32 = 50008;
 const TEXT: i32 = 50020;
 
 type Sink = Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>;
@@ -64,19 +69,6 @@ fn open_host(model: PreferencesModel, windows: OpenWindows, sink: Sink) -> WinUi
 fn open_section(adapter: &WinUiRuntimeAdapter, section: SectionId) -> HWND {
     adapter.activate_action(&preferences_page_action(section));
     wait_until(TIMEOUT, process_window).expect("the preferences window appears")
-}
-
-fn dip(window: HWND, pixels: i32) -> f64 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    assert_ne!(dpi, 0, "window DPI");
-    f64::from(pixels) * 96.0 / f64::from(dpi)
-}
-
-fn px(window: HWND, dips: u32) -> i32 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
 }
 
 fn frame(window: HWND) -> RECT {
@@ -529,7 +521,8 @@ fn the_each_side_strip_sits_over_its_fields() {
 }
 
 /// The line above "About and diagnostics" keeps the core's distance to that row, its thickness
-/// and its inset, in the translucent line colour.
+/// and its inset, in the translucent line colour. UI Automation gives the row as it is painted,
+/// without the margin WinUI keeps around it, so the core's distances apply as they are.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
@@ -550,13 +543,17 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
         ..row
     };
     // The pane's backdrop is not one flat colour: each pixel is compared with the top of its column.
+    // Windows scales and fades a window in, so the line is read once two copies agree.
     let mut painted = Vec::new();
+    let mut last = Vec::new();
     let shot = wait_until(TIMEOUT, || {
         let shot = grab(above);
         painted = (0..shot.len())
             .filter(|&y| !near(shot[y][shot[y].len() / 2], shot[0][shot[y].len() / 2], 8))
             .collect();
-        (!painted.is_empty()).then_some(shot)
+        let still = shot == last;
+        last.clone_from(&shot);
+        (still && !painted.is_empty()).then_some(shot)
     })
     .unwrap_or_else(|| panic!("no line is painted in {above:?}, above {row:?}"));
     let inked: Vec<usize> = (0..shot[0].len())
@@ -580,14 +577,11 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
         "the thickness of the line, painted at {painted:?}"
     );
     assert!(
-        close(
-            shot.len() - 1 - painted[painted.len() - 1],
-            line.gap_below - Win32Translation::NAV_ROW_MARGIN_BLOCK
-        ),
+        close(shot.len() - 1 - painted[painted.len() - 1], line.gap_below),
         "the space under the line, painted at {painted:?} of {}",
         shot.len()
     );
-    let inset = Win32Translation::NAV_ROW_MARGIN_INLINE + drawn.sidebar_item.padding.inline;
+    let inset = drawn.sidebar_item.padding.inline;
     assert!(
         close(inked[0], inset) && close(shot[0].len() - 1 - inked[inked.len() - 1], inset),
         "the line runs from {} to {} of {}, not {inset} px in from each end",
@@ -614,6 +608,156 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
             )
         }),
         "the line {ink:?} is not the core line over {paper:?}"
+    );
+}
+
+/// Every part of the hint over the cycle shows inside the cycle's column, in the window's own
+/// width and at 430 px: the sentence breaks its lines there and none of it is cut.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_reorder_hint_shows_whole_in_the_cycle_column() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let cycle = localizer.text("ui-section-layouts-cycle");
+    let parts = [
+        localizer.text("ui-layouts-reorder-hint-before-alt"),
+        localizer.text("ui-key-alt"),
+        "\u{2191}".to_owned(),
+        "\u{2193}".to_owned(),
+        localizer.text("ui-layouts-reorder-hint-after-down"),
+    ];
+    for narrow in [false, true] {
+        if narrow {
+            // SAFETY: the window is live and owned by this process.
+            unsafe {
+                SetWindowPos(
+                    window,
+                    None,
+                    0,
+                    0,
+                    px(window, 430),
+                    px(window, 760),
+                    SWP_NOMOVE | SWP_NOZORDER,
+                )
+            }
+            .expect("the window takes the narrow size");
+        }
+        let mut raw = String::new();
+        let whole = wait_until(Duration::from_secs(10), || {
+            let page = frame(window);
+            let column = rects(window, &cycle, Some(LIST)).into_iter().next()?;
+            let shown: Vec<_> = parts
+                .iter()
+                .map(|part| rects(window, part, Some(TEXT)).into_iter().next())
+                .collect();
+            raw = format!("window {page:?}, column {column:?}, parts {shown:?}");
+            shown
+                .iter()
+                .all(|part| {
+                    part.is_some_and(|part| {
+                        part.left >= column.left - 1
+                            && part.right < column.right
+                            && part.bottom <= column.top
+                    })
+                })
+                .then_some(())
+        });
+        eprintln!("reorder hint raw, narrow {narrow}: {raw}");
+        assert!(
+            whole.is_some(),
+            "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
+        );
+    }
+}
+
+/// The number box named `name`: its value and the buttons it shows, by automation id. `press` is
+/// the button to invoke first.
+fn number_box(window: HWND, name: &str, press: Option<&str>) -> Option<(f64, Vec<String>)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries and one press over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, name)?,
+            )?;
+            for index in 0..all.Length()? {
+                let element = all.GetElement(index)?;
+                if !String::from_utf16_lossy(&element.CurrentClassName()?).ends_with("NumberBox") {
+                    continue;
+                }
+                let parts =
+                    element.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut buttons = Vec::new();
+                for index in 0..parts.Length()? {
+                    let part = parts.GetElement(index)?;
+                    if part.CurrentControlType()?.0 != BUTTON {
+                        continue;
+                    }
+                    let id = String::from_utf16_lossy(&part.CurrentAutomationId()?);
+                    if press == Some(id.as_str()) {
+                        part.GetCurrentPattern(UIA_InvokePatternId)?
+                            .cast::<IUIAutomationInvokePattern>()?
+                            .Invoke()?;
+                    }
+                    let rect = part.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        buttons.push(id);
+                    }
+                }
+                let value = element
+                    .GetCurrentPattern(UIA_RangeValuePatternId)?
+                    .cast::<IUIAutomationRangeValuePattern>()?
+                    .CurrentValue()?;
+                return Ok((value, buttons));
+            }
+            Err(windows::core::Error::empty())
+        }
+    })
+}
+
+/// The two numbers the core declares steppers show the buttons that step them, a press steps the
+/// value by one, and a plain number shows none.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_steppers_of_the_layouts_page_show_their_buttons() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let sample = localizer.text("ui-layouts-sample-windows");
+    let (before, _) = wait_until(TIMEOUT, || number_box(window, &sample, None))
+        .unwrap_or_else(|| panic!("the number {sample:?} shows"));
+    for name in [
+        sample.clone(),
+        localizer.text("ui-label-main-pane-count"),
+        localizer.text("ui-label-window-resize-interval"),
+    ] {
+        let (value, mut buttons) = wait_until(TIMEOUT, || number_box(window, &name, None))
+            .unwrap_or_else(|| panic!("the number {name:?} shows"));
+        buttons.sort();
+        eprintln!("stepper raw: {name:?} value {value}, buttons {buttons:?}");
+        if name == localizer.text("ui-label-window-resize-interval") {
+            assert!(buttons.is_empty(), "the plain number {name:?}: {buttons:?}");
+        } else {
+            assert_eq!(buttons, ["DownSpinButton", "UpSpinButton"], "{name:?}");
+        }
+    }
+    number_box(window, &sample, Some("UpSpinButton")).expect("the up button takes a press");
+    let after = wait_until(TIMEOUT, || {
+        number_box(window, &sample, None).filter(|(value, _)| *value > before)
+    });
+    assert_eq!(
+        after.map(|(value, _)| value),
+        Some(before + 1.0),
+        "one press adds one sample window"
     );
 }
 
@@ -763,9 +907,11 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
     }
     let ((wide, wide_ink), (narrow, narrow_ink)) = (measured[0], measured[1]);
     let line = wide.bottom - wide.top;
+    // The height of a line is rounded to physical pixels, so two lines can miss twice one by a
+    // pixel: a line and a half tells them from one line.
     // Narrow, the note wraps onto more lines, or its one line shows every glyph it shows wide.
     assert!(
-        narrow.bottom - narrow.top >= 2 * line || (narrow_ink - wide_ink).abs() <= 2,
+        2 * (narrow.bottom - narrow.top) >= 3 * line || (narrow_ink - wide_ink).abs() <= 2,
         "the narrow note {narrow:?} inks {narrow_ink} px of one line against {wide_ink} px of \
          the wide one {wide:?}: it is clipped"
     );

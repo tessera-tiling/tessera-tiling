@@ -86,9 +86,10 @@ pub struct DrawnValues {
     pub chip_padding: u32,
     /// Opacity of the success or warning banner border, in percent.
     pub banner_status_border_alpha_percent: u8,
-    /// A pill button (`.btn.pill`).
+    /// A pill button (`.btn.pill`), and a ratio preset of the layout card (`.chip-btn`).
     pub pill: SmallValues,
-    /// A chip (`.check.chip`).
+    /// A chip that stands alone (`.chip-btn`): a pill. A segment and a monitor of the map are
+    /// chips in the tree too, and round by [`Self::control_radius`].
     pub chip: SmallValues,
     /// The title bar of the window, when the library draws it.
     pub window_bar: WindowBarValues,

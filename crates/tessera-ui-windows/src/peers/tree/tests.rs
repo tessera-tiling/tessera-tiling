@@ -106,6 +106,24 @@ fn a_row_description_stands_the_row_description_gap_under_its_title() {
 }
 
 #[test]
+fn the_controls_of_a_row_stand_the_related_gap_apart() {
+    let controls = || {
+        vec![
+            KeyedView::new("value", TextBlock::new().text("8")),
+            KeyedView::new("unit", TextBlock::new().text("px")),
+        ]
+    };
+    assert_eq!(
+        control_cluster(&WinUiTranslation::default(), controls()),
+        StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .keyed_children(controls()),
+        "the controls stand 8 px apart, not the 16 px of the row"
+    );
+}
+
+#[test]
 fn a_text_that_wraps_at_a_measure_shares_the_row_and_the_action_beside_it_keeps_its_width() {
     let line = NodeId::root(Surface::Preferences).child("line");
     let description = TreeNode::new(line.child("description"), NodeKind::Note)
@@ -255,6 +273,30 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
         assert_eq!(tag.fill, None);
         assert_eq!(tag_paint(Look::Here, dark).fill, None);
     }
+}
+
+#[test]
+fn a_key_reads_in_the_ink_the_core_declares() {
+    assert_eq!(
+        super::labels::key_label("Alt".to_owned()),
+        TextBlock::new().text("Alt").foreground(role(Role::Text))
+    );
+}
+
+#[test]
+fn a_heading_reads_in_the_text_ink_and_a_help_line_in_the_muted_one() {
+    let note = || TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Note);
+    let mut heading = note();
+    heading.heading = Some(HeadingLevel::Two);
+    assert_eq!(super::labels::note_ink(&heading), Role::Text);
+    assert_eq!(
+        super::labels::note_ink(&note().with_look(Look::Help)),
+        Role::SecondaryText
+    );
+    assert_eq!(
+        super::labels::note_ink(&note().with_level(Level::Success)),
+        Role::Success
+    );
 }
 
 #[test]

@@ -43,8 +43,12 @@ fn the_mouse_shortcuts_link_keeps_its_arrow_at_narrow_width() {
     );
     adapter.activate_action(&preferences_page_action(SectionId::Mouse));
     let window = wait_until(APPEAR, process_window).expect("the Mouse preferences window appears");
+    let (width, height) = (
+        crate::common::uia::px(window, 430),
+        crate::common::uia::px(window, 760),
+    );
     // SAFETY: `window` is live.
-    let _ = unsafe { SetWindowPos(window, None, 0, 0, 430, 760, SWP_NOMOVE | SWP_NOZORDER) };
+    let _ = unsafe { SetWindowPos(window, None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER) };
     let link_text = localizer.text("ui-mouse-shortcuts-link");
     let Some((name, link, text)) = wait_until(APPEAR, || arrow_after_link(window, &link_text))
     else {

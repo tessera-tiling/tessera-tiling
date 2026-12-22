@@ -41,7 +41,6 @@ pub fn page<P: Profile>(
         note.look = Look::Help;
         note.layout.text = Some(Text::Body);
     }
-    groups.iter_mut().for_each(space_pictures);
     Ok(TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),
@@ -161,19 +160,6 @@ fn modifier_text(key: &str, terms: crate::preferences::SessionTerms) -> TextRef 
         Some((_, id)) => base_key_text(*id, terms.modifier_names),
         None => TextRef::verbatim(key),
     }
-}
-
-/// The picture of an option stands one row gap ([`Spacing::Row`]) from its title.
-fn space_pictures(node: &mut TreeNode) {
-    if node.kind == NodeKind::ListRow
-        && node
-            .children
-            .iter()
-            .any(|child| child.kind == NodeKind::Diagram)
-    {
-        node.layout.gap = Some(Spacing::Row);
-    }
-    node.children.iter_mut().for_each(space_pictures);
 }
 
 #[cfg(test)]

@@ -12,26 +12,37 @@ impl App {
             .map_err(EffectFailure::into_app_error)
     }
 
+    /// Refuses `command`, before any effect, when this build or the licence does not run it.
+    pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        if self.extensions.lacks_handler(command) {
+            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
+        }
+        // The handler asks the licence about the commands it sells, then the gate decides.
+        if let Some(handler) = self.extensions.handler(command) {
+            handler.admit(self.extensions.license(), &self.access, command)?;
+        }
+        if let GateDecision::Refused(refusal) = self.extensions.decide(command) {
+            return Err(AppError::gate_refused(refusal));
+        }
+        Ok(())
+    }
+
+    /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
+    pub(crate) fn try_command(
+        &self,
+        state: &mut Session,
+        command: Command,
+    ) -> Result<Vec<Effect>, CoreError> {
+        self.extensions.run_command(state, command)
+    }
+
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
             _ => None,
         };
-        if self.extensions.lacks_handler(&command) {
-            return Err(EffectFailure::Transient(AppError::new(
-                crate::message_ids::COMMAND_UNAVAILABLE,
-            )));
-        }
-        // The handler asks the licence about the commands it sells, then the gate decides.
-        if let Some(handler) = self.extensions.handler(&command) {
-            handler
-                .admit(self.extensions.license(), &self.access, &command)
-                .map_err(EffectFailure::Transient)?;
-        }
-        if let GateDecision::Refused(refusal) = self.extensions.decide(&command) {
-            return Err(EffectFailure::Transient(AppError::gate_refused(refusal)));
-        }
+        self.admit(&command).map_err(EffectFailure::Transient)?;
         let footprint = tessera_core::footprint::footprint(&command);
 
         // A session that cannot place windows keeps tiling off: turning it on
@@ -60,10 +71,8 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
-        let ran = match self.extensions.handler(&command) {
-            Some(handler) => handler.run(&mut self.state, command),
-            None => apply_command(&mut self.state, command),
-        };
+        let arrangement = self.state.policy.arrangement;
+        let ran = self.extensions.run_command(&mut self.state, command);
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {
@@ -95,6 +104,10 @@ impl App {
             }
         })?;
         self.queue_command_effects(effects, cause);
+        // More than one command changes it: a layout picked for one monitor does too.
+        if self.state.policy.arrangement != arrangement {
+            self.persist_arrangement();
+        }
         match footprint.persists {
             Persists::Nothing => {}
             Persists::OutputAndWorkspaceLayouts => {
@@ -298,12 +311,13 @@ impl App {
         self.flush_effects()?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
+        self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         Ok(())
     }
 
-    /// The preference-change steps of [`App::project`]: the policy and the
-    /// screen padding follow the file. The layout in use, the main pane the
+    /// The preference-change steps of [`App::project`]: the policy follows
+    /// the file. The layout in use, the main pane the
     /// user set at runtime and the runtime tiling switch stay as they are.
     fn project_preferences(&mut self) -> Result<(), AppError> {
         let settings = self
@@ -317,19 +331,6 @@ impl App {
             self.state.policy = std::sync::Arc::new(policy);
         }
         self.state.presets = settings.presets;
-        let slot = self.state.layout_slot(None);
-        let mut options = self
-            .state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        if options.margins != settings.options.margins {
-            options.margins = settings.options.margins;
-            self.apply(Command::RestoreSlotOptions { slot, options })?;
-            self.flush_effects()?;
-        }
         Ok(())
     }
 
@@ -355,6 +356,11 @@ impl App {
         // preference keeps them away. Restoring even when the projection
         // fails keeps them in the core state.
         let stored_custom_key = self.stored_custom_key();
+        // One layout for every output is in force before the selection, so the selection
+        // reaches it. A layout per output follows the seeding, which fills what an output lacks.
+        if self.saved_arrangement() == ArrangementMode::Shared {
+            self.follow_saved_arrangement()?;
+        }
         let projected = self.project_config();
         self.restore_output_layouts();
         self.refresh_layout_suggestions();
@@ -367,6 +373,7 @@ impl App {
             // while the memory is off.
             self.seed_workspace_layouts()?;
         }
+        self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)

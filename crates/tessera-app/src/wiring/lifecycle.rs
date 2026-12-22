@@ -13,7 +13,6 @@ use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_core::apply_command;
 use tessera_ui::autostart::{AutostartError, AutostartState};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";
@@ -296,10 +295,12 @@ impl App {
             space_change_announcement_owed: false,
             translator: observe::ObservationTranslator::default(),
             preferences_changes: SessionChanges::default(),
+            preferences_seen: None,
             window_manager: Self::window_manager_name(&backend),
             backend,
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
+            discovered_layouts: Vec::new(),
             process_requests: BTreeSet::new(),
             autostart: {
                 let state = env.autostart;
@@ -323,6 +324,7 @@ impl App {
             last_write_failure: None,
             drop_hold: Default::default(),
             resize_notice: None,
+            resize_loss: None,
             topology_profiles,
             current_topology_key: None,
             sync: Default::default(),
@@ -338,6 +340,7 @@ impl App {
         diagnostics.extend(session.warn_unsupported_selectors());
 
         session.project(ProjectionCause::Start)?;
+        session.compare_preferences_values();
         Ok((session, diagnostics))
     }
 

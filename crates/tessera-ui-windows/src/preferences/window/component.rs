@@ -22,6 +22,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{NavGroup, SectionId};
 use tessera_ui::preferences::pages::dialogs::{DialogRequest, initial_focus};
 use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::window_chrome::ShellText;
 use tessera_ui::preferences::window_controller::{PageOpenId, TimerId, WindowCommand, WindowInput};
 use tessera_ui::preferences::{ClickPickOutcome, OpenWindows, PreferencesModel};
 use tessera_ui::provider::Design;
@@ -141,6 +142,8 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
+    /// The width of the window in logical pixels, as it last reported it.
+    width: u32,
 }
 
 impl Drop for PreferencesWindow {
@@ -319,6 +322,7 @@ impl Component for PreferencesWindow {
             nav_item: RefCell::new(None),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
+            width: WindowSpec::PREFERENCES.width(),
         };
         for (question, reply) in queued_asks {
             window.handle_external_ask(question, reply);

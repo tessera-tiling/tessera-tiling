@@ -20,12 +20,13 @@ use super::super::{
     ArrangementChoice, LAYOUT_ENTRIES, PreferencesChange, PreferencesModel, layout_entry,
     layout_message,
 };
+use super::rows::LINE_ROW;
 use super::rows::refusal;
 
 use super::{cards, previews};
 use crate::toolkit::component::{
-    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, Symbol, TagTone,
-    TextArg, TextRef, TreeNode,
+    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, PreviewSpacing,
+    Symbol, TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Columns, Compact, LayoutSpec, SizeRule, Span, Weight};
@@ -206,6 +207,7 @@ fn suggestions(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
             };
             TreeNode::new(row_id.clone(), NodeKind::ListRow)
                 .with_look(Look::FormRow)
+                .with_layout(LINE_ROW)
                 .with_child(
                     TreeNode::new(copy.clone(), NodeKind::Group)
                         .with_layout(LayoutSpec {

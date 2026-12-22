@@ -903,32 +903,6 @@ fn window_opacity(window: HWND) -> f64 {
     }
 }
 
-/// The work area of the primary monitor, as the root hands it to the HUD.
-fn primary_work_area() -> tessera_core::geometry::Rect {
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
-    let mut area = RECT::default();
-    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` through the pointer, alive through the call.
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut area).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    }
-    .expect("the work area is readable");
-    tessera_core::geometry::Rect::new(
-        area.left,
-        area.top,
-        u32::try_from(area.right - area.left).expect("a work area has width"),
-        u32::try_from(area.bottom - area.top).expect("a work area has height"),
-    )
-    .expect("a work area")
-}
-
 /// The production HUD surface, placed on the primary work area, its card held a minute.
 fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
     use tessera_ui::HudSurface as _;
@@ -938,7 +912,7 @@ fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_window
         std::sync::Arc::clone(localizer),
         tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     );
-    surface.place_within(primary_work_area());
+    surface.place_within(common::work_area::primary_work_area());
     surface
 }
 

@@ -242,22 +242,13 @@ fn stateful_bsp_applies_screen_padding_and_frame_margins() {
         LayoutRequest, WindowFrameMargins, WindowTile, compute_layout_with_margins,
     };
     let mut s = state();
-    let slot = s.layout_slot(None);
-    {
-        let mut options = s.layouts().get(&slot).cloned().unwrap_or_default().options;
-        options.margins = Insets {
+    s.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             top: 20,
             right: 20,
             bottom: 20,
             left: 20,
         };
-        tessera_core::commands::apply_command(
-            &mut s,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
-    s.update_policy(|policy| {
         policy.window_frame_margins = WindowFrameMargins {
             enabled: true,
             smart: false,
@@ -303,7 +294,7 @@ fn stateful_bsp_applies_screen_padding_and_frame_margins() {
             LayoutId::Bsp,
             Rect::new(0, 0, 800, 600).unwrap(),
             &tiles,
-            &s.shared_layout().options,
+            &s.output_options(OutputId::new(0)),
         )
     })
     .unwrap();

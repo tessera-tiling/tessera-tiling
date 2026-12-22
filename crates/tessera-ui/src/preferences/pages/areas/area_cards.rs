@@ -132,6 +132,7 @@ pub(super) fn thumbnail_frame(card: &AreaCard, drawn: &DrawnValues) -> PreviewFr
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     }
 }
 

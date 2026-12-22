@@ -38,6 +38,11 @@ impl qobject::StyleCatalog {
             .expect("described row height is core-owned")
     }
 
+    /// The ink of the key hint in the search field, as `#rrggbb`.
+    pub fn key_hint_ink(&self, dark: bool) -> QString {
+        QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
+    }
+
     /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
     /// dressed with.
     pub fn hud_card_style(&self) -> QString {

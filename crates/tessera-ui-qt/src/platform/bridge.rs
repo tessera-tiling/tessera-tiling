@@ -395,6 +395,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "describedRowHeight"]
         fn described_row_height(self: &StyleCatalog) -> u32;
+        /// The ink of the key hint in the search field, as `#rrggbb`.
+        #[qinvokable]
+        #[cxx_name = "keyHintInk"]
+        fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

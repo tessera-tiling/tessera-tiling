@@ -43,7 +43,6 @@ fn the_usable_area_description_names_the_bars_of_the_platform() {
         for platform in EVERY {
             let id = match platform {
                 Some(Platform::MacOs) => tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR_MACOS,
-                Some(Platform::Windows) => tessera_i18n::ids::UI_TOOLTIP_IGNORE_TASKBAR,
                 _ => tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR,
             };
             assert_eq!(

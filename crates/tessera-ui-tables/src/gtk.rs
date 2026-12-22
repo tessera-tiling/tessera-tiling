@@ -10,6 +10,7 @@
 //! [`DrawnValues`]; this table only turns it into CSS.
 
 use tessera_ui::toolkit::component::Look;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
@@ -43,6 +44,10 @@ pub const DARK_CLASS: &str = "tessera-dark";
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";
 
+/// The ink of a small muted text of the light scheme: a tag and the key cap of the Xfce search
+/// (`--muted`). At [`SECONDARY_OPACITY`] a text this small reads too faint on a light card.
+pub const SMALL_MUTED_LIGHT: &str = "alpha(@window_fg_color, 0.8)";
+
 /// How much of the text colour a divider keeps.
 const SEPARATOR_OPACITY: &str = "0.15";
 
@@ -61,8 +66,9 @@ impl TranslationTable for GnomeHig {
             Spacing::Head | Spacing::Group => 24,
             // What follows a banner (`.banner { margin-bottom: 16px }`).
             Spacing::Banner => 16,
-            // A heading, a row and the side padding of a row read as one group.
-            Spacing::Heading | Spacing::Row | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
+            // A heading and the side padding of a row read as one group.
+            Spacing::Heading | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
             // The padding above and below a row's parts (`padding: 10px 12px`), which the core
             // adds to every list row.
             Spacing::RowPadV => 10,

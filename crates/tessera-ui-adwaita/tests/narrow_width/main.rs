@@ -17,3 +17,4 @@ mod header_title_narrow;
 mod language_combo_value;
 mod open_without_ring;
 mod row_dropdown_weight;
+mod row_gap;

@@ -74,6 +74,14 @@ struct McpFacts {
     undo_count: usize,
 }
 
+/// The session's values an open preferences window shows.
+struct PreferencesSeen {
+    workspace: CoreWorkspaceId,
+    policy: Arc<tessera_core::Policy>,
+    layouts: BTreeMap<tessera_core::model::LayoutSlot, tessera_core::model::SlotLayout>,
+    config: AppConfig,
+}
+
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
 pub struct App {
     /// The finished startup language, kept with the session so UI helpers and
@@ -115,6 +123,8 @@ pub struct App {
     /// What changed in the session since an open preferences window last asked; `tessera-ui`
     /// decides what the window does about it.
     preferences_changes: SessionChanges,
+    /// The values the preferences show, as of the last call that took the changes.
+    preferences_seen: Option<PreferencesSeen>,
     /// Kept alive for the whole run: dropping the session closes the window
     /// manager connection and the controller stops observing windows.
     backend: BackendSession,
@@ -126,6 +136,9 @@ pub struct App {
     backends: BackendRegistry,
     /// The custom layouts and their evaluations.
     layouts: Box<dyn crate::CustomLayoutPort>,
+    /// The scripts of the last discovery and why each unreadable one failed, read once there:
+    /// a page snapshot reads no file.
+    discovered_layouts: Vec<(String, Option<AppError>)>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
@@ -159,6 +172,8 @@ pub struct App {
     /// The window whose pointer resize last ran into a size limit, and when the
     /// drag last reported: events within one second of each other are one gesture.
     resize_notice: Option<(WindowId, std::time::Instant)>,
+    /// The same for the last drag no layout value could keep, which the log reports.
+    resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
     /// Saved arrangement profiles keyed by connected monitor topology.

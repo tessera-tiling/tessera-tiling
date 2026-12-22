@@ -85,7 +85,7 @@ fn two_commands_on_one_chord_make_a_conflict_list() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_notices_card_counts_the_conflicts_with_see_in_shortcuts_under_the_count() {
+fn the_notices_card_counts_the_conflicts_with_see_in_shortcuts_beside_the_count() {
     crate::support::synced(|| {
         for (style, look) in looks() {
             for width in [430, 680] {
@@ -116,10 +116,8 @@ fn the_notices_card_counts_the_conflicts_with_see_in_shortcuts_under_the_count()
                 );
                 let (count, see) = (at(&count), at(see.upcast_ref()));
                 assert!(
-                    see.y() >= count.y() + count.height() - 1.0,
-                    "{style} {width}: \"View in Shortcuts\" sits at {} under a count that ends at {}",
-                    see.y(),
-                    count.y() + count.height()
+                    see.x() >= count.x() + count.width() && see.y() < count.y() + count.height(),
+                    "{style} {width}: \"View in Shortcuts\" {see:?} stands beside the count {count:?}"
                 );
             }
         }

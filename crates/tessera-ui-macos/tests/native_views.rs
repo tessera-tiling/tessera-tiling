@@ -47,6 +47,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/chip_radius_and_tag_ink.rs"]
+mod chip_radius_and_tag_ink;
+
+#[cfg(target_os = "macos")]
 #[path = "pages/chips_wrap.rs"]
 mod chips_wrap;
 
@@ -108,6 +112,10 @@ mod layouts_cycle_row_cjk;
 #[cfg(target_os = "macos")]
 #[path = "layouts/layouts_cycle_row_columns.rs"]
 mod layouts_cycle_row_columns;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_detail_press.rs"]
+mod layouts_detail_press;
 
 #[cfg(target_os = "macos")]
 #[path = "layouts/layouts_frames_solve.rs"]
@@ -445,6 +453,7 @@ fn main() -> std::process::ExitCode {
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
+            ("chip_radius_and_tag_ink", chip_radius_and_tag_ink::run),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),
@@ -461,6 +470,7 @@ fn main() -> std::process::ExitCode {
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
+            ("layouts_detail_press", layouts_detail_press::run),
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
             ("menu_accelerator", menu_accelerator::run),

@@ -102,6 +102,11 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     // Qt writes a translucent colour as #AARRGGBB: the ink's own RGB at the core's alpha.
     let ink = open.text(&badge, "color");
     let filled = open.text(&fill, "color");
+    assert_eq!(
+        ink,
+        tessera_ui::toolkit::drawn::NavBadgeValues::warning_ink(dark_window(open)).hex(),
+        "the ink is the core's"
+    );
     let warning = values.fill(tessera_ui::toolkit::component::Level::Warning);
     assert_eq!(&filled[3..], &ink[1..], "the fill is the badge's ink");
     let alpha = u8::from_str_radix(&filled[1..3], 16).unwrap();

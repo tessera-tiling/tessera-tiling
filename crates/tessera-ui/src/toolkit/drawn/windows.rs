@@ -31,10 +31,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             rules: RulesValues {
                 row_min_height: 89,
                 code: TagValues {

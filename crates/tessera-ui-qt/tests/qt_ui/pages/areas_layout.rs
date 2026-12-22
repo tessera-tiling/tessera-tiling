@@ -7,7 +7,6 @@ use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui::toolkit::names::Measure;
-use tessera_ui::view_model::follow_caption_id;
 use tessera_ui_qt::platform::shim::Root;
 
 use super::areas_common::{
@@ -316,10 +315,9 @@ crate::support::qt_tests! {
             window_top(root, &follow(ControlId::FollowThrown)) > window_top(root, "areas-on-move-heading"),
             "the switch follows its title"
         );
-        // The caption describes the present state; the default settings have the switch on.
         assert_eq!(
             root.text(&follow(ControlId::FollowThrown), "description"),
-            Localizer::with_locale("en").text(follow_caption_id(true))
+            Localizer::with_locale("en").text("ui-tooltip-follow-space-thrown-windows")
         );
     }
 

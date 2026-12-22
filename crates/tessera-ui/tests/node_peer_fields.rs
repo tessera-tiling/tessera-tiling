@@ -108,6 +108,7 @@ fn a_layout_preview_names_its_layout_and_shares_the_picture_aspect() {
                 spacing: None,
                 layout_spacing: None,
                 windows: None,
+                options: None,
             })
         );
     }
@@ -142,6 +143,7 @@ fn the_spacing_preview_takes_its_cap_and_aspect_from_the_screen_frame() {
             spacing: Some(spacing),
             layout_spacing: None,
             windows: None,
+            options: None,
         }),
         "the picture carries the spacing the user set"
     );

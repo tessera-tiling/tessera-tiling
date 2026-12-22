@@ -10,7 +10,7 @@ use tessera_ui_gtk_toolkit::preferences::PlainLook;
 
 use std::sync::MutexGuard;
 
-use tessera_ui_tables::gtk::DARK_CLASS;
+use tessera_ui_tables::gtk::{CHIP_CLASS, DARK_CLASS};
 
 use crate::support::{
     OpenPreferences, descendants, exclusive, light_theme_named, pump_frames, section_stack,
@@ -19,7 +19,30 @@ use crate::support::{
 
 /// The sRGB bytes of `widget` as the window paints it.
 fn paint(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> (Vec<u8>, usize, usize) {
-    let (w, h) = (widget.width().max(1), widget.height().max(1));
+    paint_sized(
+        window,
+        widget,
+        (widget.width().max(1), widget.height().max(1)),
+    )
+}
+
+/// [`paint`] at the size of the border box, so a corner is drawn at its own radius.
+fn paint_box(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> (Vec<u8>, usize, usize) {
+    let bounds = widget
+        .compute_bounds(widget)
+        .expect("the widget is laid out");
+    paint_sized(
+        window,
+        widget,
+        (bounds.width() as i32, bounds.height() as i32),
+    )
+}
+
+fn paint_sized(
+    window: &gtk4::ApplicationWindow,
+    widget: &gtk4::Widget,
+    (w, h): (i32, i32),
+) -> (Vec<u8>, usize, usize) {
     let snapshot = gtk4::Snapshot::new();
     gtk4::gdk::prelude::PaintableExt::snapshot(
         &gtk4::WidgetPaintable::new(Some(widget)),
@@ -266,6 +289,128 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                 bytes[3]
             );
             open.window.destroy();
+        }
+    });
+}
+
+/// Whether the top edge of `widget` is already drawn 5 px in from its corner: it is at the 3 px
+/// radius of a control, and not at the round end of a pill.
+fn drawn_near_the_corner(open: &OpenPreferences, widget: &gtk4::Widget) -> bool {
+    let (bytes, _, _) = paint_box(&open.window, widget);
+    bytes[5 * 4 + 3] > 0
+}
+
+fn mapped_with_class(root: &gtk4::Widget, class: &str) -> Vec<gtk4::Widget> {
+    descendants(root)
+        .into_iter()
+        .filter(|widget| widget.has_css_class(class) && widget.is_mapped())
+        .collect()
+}
+
+/// The ratio chips of the Layouts page are pills. A monitor of the map is a chip too and keeps the
+/// radius of a control.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
+    if !crate::test_env::require_profile(
+        "the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.chips", SectionId::Layouts, 1120);
+        let page = open.page(SectionId::Layouts);
+        // The segments of a filter are chips too, with corners of their own.
+        let mut chips = mapped_with_class(&page, CHIP_CLASS);
+        chips.retain(|chip| {
+            chip.downcast_ref::<gtk4::Button>()
+                .and_then(ButtonExt::label)
+                .is_some_and(|label| label.ends_with('%'))
+        });
+        assert!(!chips.is_empty(), "the page shows its ratio chips");
+        for chip in &chips {
+            assert!(
+                !drawn_near_the_corner(&open, chip),
+                "a chip is not a pill: {:?}",
+                chip.css_classes()
+            );
+        }
+        // The same chip on the map of the monitors.
+        let map = chips[0].parent().expect("the chips stand in a row");
+        map.add_css_class("tessera-mon-nodes");
+        pump_frames(&open.window, 3);
+        assert!(
+            drawn_near_the_corner(&open, &chips[0]),
+            "a monitor is a pill"
+        );
+    });
+}
+
+/// The ink of the search key and of a muted tag, as the window resolves it in each scheme.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
+    if !crate::test_env::require_profile(
+        "the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.muted", SectionId::About, 1120);
+        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd").remove(0);
+        let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted").remove(0);
+        let share = |widget: &gtk4::Widget| (widget.color().alpha() * 100.0).round() as i32;
+        assert_eq!((share(&key), share(&tag)), (80, 80), "the light scheme");
+        let (bytes, w, h) = paint_box(&open.window, &key);
+        assert!(bytes[(h / 2 * w + 2) * 4 + 3] > 0, "the key is filled");
+        open.window.add_css_class(DARK_CLASS);
+        pump_frames(&open.window, 3);
+        assert_eq!((share(&key), share(&tag)), (60, 66), "the dark scheme");
+        // The class of a tag whose node asks for the text ink.
+        tag.add_css_class("tessera-pill-ink");
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the dark scheme");
+        open.window.remove_css_class(DARK_CLASS);
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the light scheme");
+    });
+}
+
+/// The primary button paints the gradient of the prototype, and the faded fill of the theme while
+/// it is disabled.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
+    if !crate::test_env::require_profile(
+        "the_xfce_primary_button_paints_the_prototype_fill_unless_disabled",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.primary", SectionId::Rules, 1120);
+        let button = mapped_with_class(&open.page(SectionId::Rules), "suggested-action").remove(0);
+        let fill = || {
+            let (bytes, w, h) = paint_box(&open.window, &button);
+            rgb(&bytes, w, 4, h / 2)
+        };
+        for (theme, enabled, disabled) in [
+            ("light", [65, 147, 233], [62, 146, 234]),
+            ("dark", [20, 94, 171], [18, 82, 149]),
+        ] {
+            let settings = gtk4::Settings::default().expect("GTK settings");
+            settings.set_gtk_application_prefer_dark_theme(theme == "dark");
+            // The theme name reloads the theme in the variant of the scheme.
+            settings.set_gtk_theme_name(Some("Default"));
+            settings.set_gtk_theme_name(Some("Greybird"));
+            button.set_sensitive(true);
+            pump_frames(&open.window, 30);
+            assert!(near(fill(), enabled, 6), "{theme}: {:?}", fill());
+            button.set_sensitive(false);
+            pump_frames(&open.window, 30);
+            assert!(near(fill(), disabled, 6), "{theme} disabled: {:?}", fill());
         }
     });
 }

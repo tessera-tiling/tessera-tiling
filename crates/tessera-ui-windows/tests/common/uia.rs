@@ -71,6 +71,22 @@ pub fn pump_messages() {
     }
 }
 
+/// `pixels` of the screen as logical pixels at the DPI of `window`. UI Automation measures in
+/// physical pixels, and the core declares every length in logical ones.
+pub fn dip(window: HWND, pixels: i32) -> f64 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0, "window DPI");
+    f64::from(pixels) * 96.0 / f64::from(dpi)
+}
+
+/// `dips` logical pixels as physical pixels at the DPI of `window`.
+pub fn px(window: HWND, dips: u32) -> i32 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
+}
+
 pub fn process_window() -> Option<HWND> {
     super::work_area::heal_stale_work_area();
     let mut found: Option<HWND> = None;
@@ -839,6 +855,34 @@ pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
                 .CurrentValue()
         }
     })
+}
+
+/// Sets the number control named `name` through its range-value pattern, as assistive technology
+/// does; `false` when it is missing or disabled.
+pub fn set_named_number(window: HWND, name: &str, value: f64) -> bool {
+    with_uia(window, |automation, root| {
+        let available = true_variant();
+        // SAFETY: plain reads and one value set on a live element of the UIA tree.
+        unsafe {
+            let condition = automation.CreateAndCondition(
+                &named_condition(automation, name)?,
+                &automation.CreatePropertyCondition(
+                    UIA_IsRangeValuePatternAvailablePropertyId,
+                    &available,
+                )?,
+            )?;
+            let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+            if !element.CurrentIsEnabled()?.as_bool() {
+                return Ok(false);
+            }
+            element
+                .GetCurrentPattern(UIA_RangeValuePatternId)?
+                .cast::<IUIAutomationRangeValuePattern>()?
+                .SetValue(value)?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
 }
 
 /// Toggles the switch named `name` through its UI Automation toggle pattern.

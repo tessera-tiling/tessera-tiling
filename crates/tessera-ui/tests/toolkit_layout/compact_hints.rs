@@ -10,7 +10,7 @@ fn a_container_hint_names_the_axis_the_alignment_and_the_spacing() {
         ContainerHint {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
+            gap: Some(Spacing::Row),
             drawn_gap: None,
             pad: Some(Inset::Drawn {
                 inline: DrawnValues::list_row().padding.inline,

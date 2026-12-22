@@ -212,7 +212,7 @@ pub(super) fn health_strip(
     };
 
     let (sc_level, sc_symbol, sc_status) = match model.shortcuts.registration {
-        ShortcutRegistration::Registered if model.shortcuts.collisions.is_empty() => (
+        ShortcutRegistration::Registered if shown_collisions(model).is_empty() => (
             Level::Success,
             Symbol::StatusGranted,
             tessera_i18n::ids::UI_ABOUT_HEALTH_OK,

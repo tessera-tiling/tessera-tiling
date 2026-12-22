@@ -135,6 +135,14 @@ pub fn group_card(id: NodeId, title: Option<TextRef>, rows: Vec<TreeNode>) -> Tr
     .with_child(card)
 }
 
+/// The layout of a row of settings (`.row`): in the narrow window its controls stay at its end
+/// and its text wraps beside them. Only a row that holds a pop-up or a slider stacks, since it
+/// asks for the whole line (`.row:has(.sel)`, `.row:has(input[type=range])`).
+pub const LINE_ROW: LayoutSpec = LayoutSpec {
+    compact: Compact::Keep,
+    ..LayoutSpec::of(NodeKind::ListRow)
+};
+
 /// A row of a card a page builds itself (`.row`): the column of `copy` that fills the row,
 /// then the `controls` at its end. The nodes of `copy` are children of `id/copy`.
 pub fn form_row(
@@ -151,8 +159,25 @@ pub fn form_row(
         .with_children(copy);
     TreeNode::new(id, NodeKind::ListRow)
         .with_look(Look::FormRow)
+        .with_layout(LINE_ROW)
         .with_child(column)
-        .with_children(controls)
+        .with_children(one_cluster(controls))
+}
+
+/// The controls of a row as one cluster (`.ctl { gap: 8px }`): the row gap parts the text from
+/// the first, a related gap parts each from the one before it.
+pub(super) fn one_cluster(
+    controls: impl IntoIterator<Item = TreeNode>,
+) -> impl Iterator<Item = TreeNode> {
+    controls
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut control)| {
+            if index > 0 && control.layout.lead.is_none() {
+                control.layout.lead = Some(Spacing::Related);
+            }
+            control
+        })
 }
 
 /// The help line of a row (`.row .help`), `id` under the copy of the row.
@@ -359,15 +384,9 @@ fn row_within(
         }
     } else if matches!(
         control.kind,
-        ControlKind::Toggle | ControlKind::Action | ControlKind::Color
+        ControlKind::Toggle | ControlKind::Action | ControlKind::Color | ControlKind::TextEntry
     ) {
-        // A switch or a button stays at the end of its row in the narrow window: the title and
-        // the line wrap beside it, the row does not stack (only a pop-up or a slider asks for
-        // the whole width, `.row:has(.sel)`).
-        LayoutSpec {
-            compact: Compact::Keep,
-            ..LayoutSpec::of(NodeKind::ListRow)
-        }
+        LINE_ROW
     } else {
         LayoutSpec::of(NodeKind::ListRow)
     };
@@ -383,8 +402,7 @@ fn row_within(
         .with_layout(layout)
         .with_children(description)
         .with_children(diagram)
-        .with_child(editor)
-        .with_children(unit);
+        .with_children(one_cluster(std::iter::once(editor).chain(unit)));
     if let Some(look) = row_look(&control.id) {
         row.look = look;
     }

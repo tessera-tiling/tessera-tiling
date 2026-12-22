@@ -13,6 +13,9 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "{BARE_END}",
         "{ROW_BLOCK}",
         "{FORM_ROW_BLOCK}",
+        "{ROW_GAP}",
+        "{ROW_GAP_COMPACT}",
+        "{COMPACT}",
     ] {
         assert!(!css.contains(placeholder), "unfilled {placeholder}");
     }
@@ -37,6 +40,39 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "bare end"
     );
     assert!(!css.contains("#0003"), "hard-coded shadow colour");
+    assert!(
+        css.contains("window.tessera-adw row:not(.entry) > box.header { border-spacing: 16px; }"),
+        "the text of a row stands the core's row gap from its control"
+    );
+    assert!(
+        css.contains(
+            "window.tessera-adw.tessera-compact row:not(.entry) > box.header { border-spacing: 10px; }"
+        ),
+        "the compact form brings them closer"
+    );
+}
+
+/// A chip that stands alone is a pill; a monitor of the map and a segment keep `--r-ctl`.
+#[test]
+fn a_chip_is_a_pill_and_a_monitor_or_a_segment_keeps_the_control_radius() {
+    let css = super::overrides_css(&DrawnValues::for_design(Design::Gnome));
+    let segment = format!(
+        "{} .tessera-drawn-chip",
+        tessera_ui::toolkit::names::AREA_SEGMENT_STYLE
+    );
+    for (target, radius) in [
+        ("button.tessera-drawn-chip", "99px"),
+        (".tessera-mon-nodes button.tessera-drawn-chip", "8px"),
+        (segment.as_str(), "8px"),
+    ] {
+        let head = format!("window.tessera-adw {target} {{");
+        let at = css.find(&head).expect("the rule");
+        let rule = &css[at..at + css[at..].find('}').expect("closes")];
+        assert!(
+            rule.contains(&format!("border-radius: {radius};")),
+            "{target}: {rule}"
+        );
+    }
 }
 
 use gtk4::gio;

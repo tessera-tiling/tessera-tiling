@@ -22,9 +22,17 @@ pub struct FakeCustomLayouts {
     layouts: BTreeMap<String, ActiveCustomLayout>,
     in_flight: Vec<OutputId>,
     waking: bool,
+    /// Scripts that are discovered and cannot be read.
+    unreadable: Vec<String>,
 }
 
 impl FakeCustomLayouts {
+    /// Also discovers `key`, whose file cannot be read.
+    pub fn with_unreadable(mut self, key: &str) -> Self {
+        self.unreadable.push(key.to_owned());
+        self
+    }
+
     /// Offers one script per `(key, source)`.
     pub fn with_scripts(scripts: &[(&str, &str)]) -> Self {
         Self {
@@ -51,14 +59,21 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn keys(&self) -> Vec<String> {
-        self.scripts.keys().cloned().collect()
+        self.scripts
+            .keys()
+            .chain(&self.unreadable)
+            .cloned()
+            .collect()
     }
 
     fn has_script(&self, key: &str) -> bool {
-        self.scripts.contains_key(key)
+        self.keys().iter().any(|known| known == key)
     }
 
     fn load(&self, key: &str, _localizer: &Localizer) -> Result<ActiveCustomLayout, AppError> {
+        if self.unreadable.iter().any(|known| known == key) {
+            return Err(AppError::with_detail(message_ids::CONFIG_LOAD, key));
+        }
         self.scripts
             .get(key)
             .map(|source| ActiveCustomLayout::new(key, source))
