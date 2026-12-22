@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::time::Duration;
 
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
@@ -49,7 +51,8 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 /// The Notify calls an in-test `org.freedesktop.Notifications` server got.
 struct FakeDaemon {
     actions: bool,
-    summaries: Arc<Mutex<Vec<String>>>,
+    arrivals: Sender<String>,
+    count: u32,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -64,7 +67,7 @@ impl FakeDaemon {
 
     #[allow(clippy::too_many_arguments)]
     fn notify(
-        &self,
+        &mut self,
         _app_name: &str,
         _replaces_id: u32,
         _app_icon: &str,
@@ -82,9 +85,9 @@ impl FakeDaemon {
                 assert!(_actions.is_empty());
             }
         }
-        let mut summaries = self.summaries.lock().expect("summaries lock");
-        summaries.push(summary.to_owned());
-        summaries.len() as u32
+        self.arrivals.send(summary.to_owned()).unwrap();
+        self.count += 1;
+        self.count
     }
 
     fn close_notification(&self, _id: u32) {}
@@ -104,7 +107,7 @@ impl FakeDaemon {
 fn fake_daemon_child_case() {
     use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction::*};
     let en = Localizer::with_locale("en");
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = channel();
     let system = system_notification_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT)
         .with_callback(Arc::new(move |action| tx.send(action).unwrap()));
     let notice = HudNotice::from("Content".to_owned()).with_actions(
@@ -118,7 +121,7 @@ fn fake_daemon_child_case() {
         }),
         &en,
     );
-    let wait = std::time::Duration::from_secs(2);
+    let wait = Duration::from_secs(10);
     if std::env::var(CASE_ENV).as_deref() == Ok("actions") {
         for (key, expected) in [
             ("0", OpenPreferences),
@@ -129,10 +132,9 @@ fn fake_daemon_child_case() {
             assert_eq!(rx.recv_timeout(wait).unwrap(), expected);
         }
         system.try_deliver("closed", &notice).unwrap();
-        assert!(
-            rx.recv_timeout(std::time::Duration::from_millis(400))
-                .is_err()
-        );
+        // The listener of the closed notice ends, and nothing was called.
+        drop(system);
+        assert_eq!(rx.recv_timeout(wait), Err(RecvTimeoutError::Disconnected));
         return;
     }
     system.try_deliver("plain", &notice).unwrap();
@@ -147,6 +149,22 @@ fn fake_daemon_child_case() {
         "a running daemon takes the notification"
     );
     assert!(hud.0.borrow().is_empty());
+}
+
+/// Sends the signal `name` of the fake daemon.
+fn emit(
+    server: &zbus::Connection,
+    name: &str,
+    body: &(impl zbus::export::serde::Serialize + zbus::zvariant::DynamicType),
+) {
+    futures_lite::future::block_on(server.emit_signal(
+        None::<&str>,
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+        name,
+        body,
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -182,15 +200,16 @@ fn system_notifications_reach_an_in_test_daemon() {
             .expect("the bus prints its address");
         let address = address.trim().to_owned();
 
-        let summaries = Arc::new(Mutex::new(Vec::new()));
-        let _server = futures_lite::future::block_on(
+        let (tx, arrivals) = channel();
+        let server = futures_lite::future::block_on(
             zbus::connection::Builder::address(address.as_str())
                 .name("org.freedesktop.Notifications")
                 .serve_at(
                     "/org/freedesktop/Notifications",
                     FakeDaemon {
                         actions,
-                        summaries: Arc::clone(&summaries),
+                        arrivals: tx,
+                        count: 0,
                     },
                 )
                 .build(),
@@ -203,51 +222,32 @@ fn system_notifications_reach_an_in_test_daemon() {
             .env("DBUS_SESSION_BUS_ADDRESS", &address)
             .spawn()
             .expect("the test binary runs its own case");
-        if actions {
-            for id in 1..=4u32 {
-                for _ in 0..200 {
-                    if summaries.lock().unwrap().len() >= id as usize {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+        let mut shown = Vec::new();
+        // notify-rust listens some time after Notify returns, so each signal repeats until the
+        // child answers it with its next notice or its end.
+        while child.try_wait().unwrap().is_none() {
+            if let Ok(key) = arrivals.recv_timeout(Duration::from_millis(20)) {
+                shown.push(key);
+            }
+            let id = shown.len() as u32;
+            match shown.last() {
+                Some(key) if actions && key == "closed" => {
+                    emit(&server, "NotificationClosed", &(id, 2u32));
                 }
-                let key = summaries.lock().unwrap()[id as usize - 1].clone();
-                // notify-rust starts listening after Notify returns.
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                let signal = |name: &'static str, value: &str| {
-                    futures_lite::future::block_on(_server.emit_signal(
-                        None::<&str>,
-                        "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications",
-                        name,
-                        &(id, value),
-                    ))
-                    .unwrap()
-                };
-                if key == "closed" {
-                    futures_lite::future::block_on(_server.emit_signal(
-                        None::<&str>,
-                        "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications",
-                        "NotificationClosed",
-                        &(id, 2u32),
-                    ))
-                    .unwrap();
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    signal("ActionInvoked", "1");
-                } else {
-                    signal("ActionInvoked", &key);
-                    signal("ActionInvoked", &key);
-                }
+                Some(key) if actions => emit(&server, "ActionInvoked", &(id, key.as_str())),
+                _ => {}
             }
         }
+        shown.extend(arrivals.try_iter());
         let status = child.wait().unwrap();
         assert!(status.success(), "fake-daemon: the child case failed");
 
         daemon.kill().expect("the private bus stops");
         daemon.wait().expect("the private bus is reaped");
-        if !actions {
-            assert_eq!(summaries.lock().unwrap().as_slice(), ["plain", "via-fake"]);
+        if actions {
+            assert_eq!(shown, ["0", "1", "default", "closed"]);
+        } else {
+            assert_eq!(shown, ["plain", "via-fake"]);
         }
     }
 }

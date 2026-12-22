@@ -34,13 +34,15 @@ mod platform_integrations;
 
 #[path = "smoke_shared/restore.rs"]
 mod restore;
+#[path = "smoke_shared/restore_x11.rs"]
+mod restore_x11;
 #[test]
 #[ignore = "requires a private desktop"]
 fn put_windows_back_live() {
     if !common::test_env::require_profile("put_windows_back_live", &["kwin-wayland"]) {
         return;
     }
-    restore::linux(
+    restore_x11::linux(
         &kwin_drag_retile_live::xwayland_display(),
         "KDE",
         kwin_drag_retile_live::reload_kwin_script,
