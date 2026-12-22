@@ -11,21 +11,27 @@ use tessera_ui::tray::TrayAction;
 
 use super::*;
 
-/// The built-in frames of the two stacked windows of A, half as high as the windows stay.
-const STACK: [(u64, i32); 2] = [(2, 0), (4, 400)];
+/// The built-in frames of windows 2 and 4 on A, half as wide as the windows can be.
+const TOO_NARROW: [(u64, i32); 2] = [(2, 500), (4, 750)];
 
-/// Three windows as high as monitor A, which never take a frame, and room on monitor B.
-fn full_height_stack() -> Fixture {
+/// Three windows on A, two of them with a minimum width that A cannot hold, and room on B.
+fn too_wide_for_a() -> Fixture {
     let mut inventory = snapshot();
     inventory
         .windows
         .push(window(4, SCREEN_A, rect(500, 0, 500, 800)));
-    fixture_with("", Some(inventory))
+    let fx = fixture_with("layouts: [column, row]\n", Some(inventory));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    for (id, _) in TOO_NARROW {
+        let window = WindowId::new(id);
+        fx.shared.min_widths.lock().unwrap().insert(window, 500);
+    }
+    fx
 }
 
 /// The desk after `spiral` was picked for A, before its script answered.
 fn computing() -> (Fixture, LayoutAnswers) {
-    let mut fx = full_height_stack();
+    let mut fx = too_wide_for_a();
     let answers = LayoutAnswers::default();
     let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
     fx.session.install_custom_layouts(Box::new(layouts));
@@ -69,7 +75,7 @@ fn on_a(fx: &Fixture) -> Vec<u64> {
 
 #[test]
 fn a_built_in_layout_moves_the_window_that_refuses_its_frame() {
-    let mut fx = full_height_stack();
+    let mut fx = too_wide_for_a();
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
@@ -98,7 +104,7 @@ fn the_normal_rule_applies_to_the_frames_of_the_script() {
     settle(&mut fx);
     assert_eq!(on_a(&fx), [1, 2, 4]);
     // The same frames the windows refused as built-in ones.
-    let frames = STACK.map(|(id, y)| (id, rect(500, y, 500, 400)));
+    let frames = TOO_NARROW.map(|(id, x)| (id, rect(x, 0, 250, 800)));
     answer(&fx, &answers, frames_of(&frames));
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4], "{:?}", fx.take_feedback());
@@ -110,16 +116,14 @@ fn a_late_refusal_of_a_built_in_frame_moves_no_window_after_the_answer() {
     let kept = rect(500, 0, 500, 800);
     answer(&fx, &answers, frames_of(&[(2, kept), (4, kept)]));
     fx.handle(Input::Tick).unwrap();
-    fx.shared
-        .events
-        .lock()
-        .unwrap()
-        .push(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-            WindowId::new(2),
-            rect(500, 0, 500, 400),
-            kept,
+    for (id, x) in TOO_NARROW {
+        fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
+            WindowId::new(id),
+            rect(x, 0, 250, 800),
+            rect(x, 0, 500, 800),
             GeometryStatus::Rejected,
         )));
-    settle(&mut fx);
+        settle(&mut fx);
+    }
     assert_eq!(on_a(&fx), [1, 2, 4], "{:?}", fx.take_feedback());
 }
