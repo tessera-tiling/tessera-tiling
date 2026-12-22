@@ -107,7 +107,9 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "keycap": node.look == Look::Keycap,
         // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
         // measures; null for any other look, so an error keeps its muted label.
-        "tag": tag_json(&record.drawn, node.look),
+        // The page draws a pill for a brand tag only: a muted one here is the reason of a failure,
+        // a text that wraps.
+        "tag": (node.look == Look::Tag(TagTone::Brand)).then(|| tag_json(&record.drawn)),
         // Whether the core draws this node as the call to action of its surface: QML
         // highlights the control instead of deciding the emphasis itself.
         "prominent": node.prominent,
@@ -394,14 +396,9 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
     })
 }
 
-/// The pill of a fact the core draws as a tag (`.tag`) of `look`: its shape and text from the
-/// core's drawn values; null for any other look. The Layouts custom-script rows are the only
-/// QML readers, so only a valid custom-script status draws a pill; an error status keeps the
-/// muted label the row already draws.
-pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
-    let Look::Tag(tone) = look else {
-        return serde_json::Value::Null;
-    };
+/// The pill of a fact the core draws as a tag (`.tag`): its shape and text from the core's
+/// drawn values.
+pub(crate) fn tag_json(drawn: &DrawnValues) -> serde_json::Value {
     let tag = drawn.areas.tag;
     serde_json::json!({
         "radius": tag.radius,
@@ -410,7 +407,6 @@ pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
         "borderWidth": tag.border_width,
         "textPercent": tag.text_percent,
         "weight": tag.text_weight.css(),
-        "muted": tone == TagTone::Muted,
     })
 }
 

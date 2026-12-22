@@ -12,7 +12,7 @@ use crate::preferences::widgets::PageRow;
 use crate::preferences::widgets::*;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::toolkit::component::{CardPosition, Look, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{CardPosition, Look, NodeKind, NodeState, TagTone};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::profile::Profile;
 
@@ -135,7 +135,8 @@ impl qobject::RowsModel {
                             .find(|child| matches!(child.look, Look::Tag(_)))
                     })
                     .map(|tag| {
-                        let mut pill = tag_json(&drawn, tag.look);
+                        let mut pill = tag_json(&drawn);
+                        pill["muted"] = (tag.look == Look::Tag(TagTone::Muted)).into();
                         pill["text"] = text_of(Some(tag), &localizer).into();
                         pill.to_string()
                     })
