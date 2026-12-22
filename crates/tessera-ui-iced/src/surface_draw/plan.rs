@@ -253,6 +253,8 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
             ];
             let mut widget = widget_of(node);
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
+            let style = style_of(node, above);
+            let one_line = crate::preferences::on_one_line(&node.layout);
             match &mut widget {
                 // The bar is as high as the title bar the table names, whatever its row holds.
                 Widget::TitleBar { .. } => frame.3 = IcedTable.metric(Measure::TitlebarHeight),
@@ -262,7 +264,8 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 // before the row's first control.
                 Widget::Group { title, at } if !title.is_empty() => {
                     let line = |room: u32| {
-                        crate::preferences::shaped(title, room as f32, BODY, false)
+                        let room = if one_line { f32::INFINITY } else { room as f32 };
+                        crate::preferences::shaped(title, room, BODY, false)
                             .height
                             .ceil() as u32
                     };
@@ -291,12 +294,25 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                                     .map(|child| child.x.saturating_sub(frame.0))
                                     .min()
                                     .unwrap_or(frame.2);
-                                let room = end.saturating_sub(2 * inset);
+                                let gap = hint(node).gap.map_or(0, |gap| IcedTable.spacing(gap));
+                                let room = end.saturating_sub((2 * inset).max(gap));
                                 (inset, frame.3.saturating_sub(line(room)) / 2, room)
                             })
                         });
                 }
                 _ => {}
+            }
+            // A text the core keeps on one line ends in an ellipsis; its semantics keep it whole.
+            if one_line {
+                let (text, room) = match &mut widget {
+                    Widget::Label(text) => (Some(text), frame.2),
+                    Widget::Group { title, at } => (Some(title), at.map_or(frame.2, |at| at.2)),
+                    _ => (None, 0),
+                };
+                if let Some(text) = text {
+                    let size = style.size.unwrap_or(BODY);
+                    *text = crate::preferences::one_line(text, room as f32, size, style.bold);
+                }
             }
             let behind = backdrop(node).map(|fill| Item {
                 id: node.id.child("backdrop"),
@@ -311,7 +327,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 frame,
                 enabled: node.enabled,
                 id: node.id.clone(),
-                style: style_of(node, above),
+                style,
                 semantics: Semantics::of(node),
             };
             behind.into_iter().chain(std::iter::once(item))

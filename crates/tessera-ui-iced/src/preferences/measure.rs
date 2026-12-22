@@ -38,6 +38,23 @@ pub(crate) fn shaped(content: &str, width: f32, size: f32, bold: bool) -> iced::
     .min_bounds()
 }
 
+/// `content` on one line `width` wide, cut at its tail with an ellipsis where it runs past.
+pub(crate) fn one_line(content: &str, width: f32, size: f32, bold: bool) -> String {
+    let fits = |text: &str| shaped(text, f32::INFINITY, size, bold).width <= width;
+    if fits(content) {
+        return content.to_owned();
+    }
+    let cut = |end: usize| format!("{}…", content[..end].trim_end());
+    let ends: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
+    let fitting = ends.partition_point(|end| fits(&cut(*end)));
+    cut(ends[fitting.saturating_sub(1)])
+}
+
+/// Whether the core keeps the text of a node with `layout` on one line.
+pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> bool {
+    layout.lines == Some(std::num::NonZeroU8::MIN)
+}
+
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
     let width = room;
     let text = node
@@ -56,9 +73,14 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     };
     let pill = surface_draw::pill(node.look, &DrawnValues::DEFAULT);
     let size = pill.map_or(size, surface_draw::pill_text);
-    let shaped_size = shaped(&text, width as f32, size, bold);
+    let line = if on_one_line(&node.layout) {
+        f32::INFINITY
+    } else {
+        width as f32
+    };
+    let shaped_size = shaped(&text, line, size, bold);
     let (text_width, height) = (
-        shaped_size.width.ceil() as u32,
+        (shaped_size.width.ceil() as u32).min(width),
         shaped_size.height.ceil().max(18.0) as u32,
     );
     // An application's icon is a square of the icon side, whatever its name says.
