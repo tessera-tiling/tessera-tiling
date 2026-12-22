@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 use tessera_ui::ChangeFailure;
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{LoopbackLink, PreferencesService, RemoteSession};
 use tessera_ui::preferences::wire::WIRE_VERSION;
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
@@ -147,9 +148,11 @@ fn an_activation_is_a_push_that_leaves_the_model_alone() {
     let mut session = RemoteSession::connect(LoopbackLink::new(service.clone())).expect("connects");
     let before = session.model().clone();
     let pushed = session
-        .accept(&PreferencesService::activate_line())
+        .accept(&PreferencesService::activate_line(Some(
+            SectionId::Shortcuts,
+        )))
         .expect("a push");
-    assert_eq!(pushed, Push::Activate);
+    assert_eq!(pushed, Push::Activate(Some(SectionId::Shortcuts)));
     assert_eq!(session.model(), &before);
 }
 

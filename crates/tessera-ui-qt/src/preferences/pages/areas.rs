@@ -2,9 +2,9 @@
 //! The Areas page as JSON for QML: its nodes, miniatures, drawn values and scheme, and the choice a drop makes.
 
 use crate::peers::factory::QtFactory;
-use crate::peers::json::{measure_name, monitor_topology_json};
+use crate::peers::json::{badge_json, measure_name, monitor_topology_json, palette_json};
 use serde_json::{Value, json};
-use tessera_ui::preview::PreviewColor;
+use tessera_ui::preview::{PreviewColor, thumbnail_plan};
 use tessera_ui::toolkit::component::{
     Level, Look, Miniature, MiniaturePiece, NodeState, TagTone, TreeNode,
 };
@@ -56,7 +56,10 @@ pub(crate) fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<Value> {
         "brand": matches!(node.look, Look::Tag(TagTone::Brand)),
         // The symbol beside the text, by name: the QML maps it to its own glyph (`Ui.symbol`).
         "symbol": node.symbol.map(|symbol| word(&symbol)),
-        "miniature": node.miniature.as_ref().map(miniature_json),
+        "miniature": node
+            .miniature
+            .as_ref()
+            .map(|miniature| miniature_json(miniature, &record.drawn)),
         "children": node
             .children
             .iter()
@@ -66,7 +69,9 @@ pub(crate) fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<Value> {
     }))
 }
 
-pub(crate) fn miniature_json(miniature: &Miniature) -> Value {
+/// What the picture of a card draws. `badge` counts the windows the layout covers, `null` for
+/// none; its measures are pixels, whatever the width of the card.
+pub(crate) fn miniature_json(miniature: &Miniature, drawn: &DrawnValues) -> Value {
     let pieces = |pieces: &[MiniaturePiece]| {
         pieces
             .iter()
@@ -79,7 +84,23 @@ pub(crate) fn miniature_json(miniature: &Miniature) -> Value {
             })
             .collect::<Vec<_>>()
     };
-    json!({ "tiled": pieces(&miniature.tiled), "floating": pieces(&miniature.floating) })
+    let area = drawn.preview.area;
+    let badge = thumbnail_plan(
+        &[],
+        miniature.hidden,
+        drawn,
+        f64::from(area.width()),
+        f64::from(area.height()),
+        None,
+    )
+    .and_then(|plan| plan.badge);
+    json!({
+        "tiled": pieces(&miniature.tiled),
+        "floating": pieces(&miniature.floating),
+        "badge": badge.as_ref().map(badge_json),
+        // Height over width of a picture narrower than its area, `null` for one that fills it.
+        "pictureAspect": miniature.picture_aspect,
+    })
 }
 
 pub(crate) fn drawn_json(drawn: &DrawnValues) -> Value {
@@ -129,5 +150,6 @@ pub(crate) fn scheme_json(scheme: &SchemeValues) -> Value {
     json!({
         "window": colors(window.fill, window.stroke, window.dots),
         "accent": colors(accent.fill, accent.stroke, accent.dots),
+        "palette": palette_json(&scheme.preview),
     })
 }

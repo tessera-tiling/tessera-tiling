@@ -38,6 +38,23 @@ pub(crate) fn shaped(content: &str, width: f32, size: f32, bold: bool) -> iced::
     .min_bounds()
 }
 
+/// `content` on one line `width` wide, cut at its tail with an ellipsis where it runs past.
+pub(crate) fn one_line(content: &str, width: f32, size: f32, bold: bool) -> String {
+    let fits = |text: &str| shaped(text, f32::INFINITY, size, bold).width <= width;
+    if fits(content) {
+        return content.to_owned();
+    }
+    let cut = |end: usize| format!("{}…", content[..end].trim_end());
+    let ends: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
+    let fitting = ends.partition_point(|end| fits(&cut(*end)));
+    cut(ends[fitting.saturating_sub(1)])
+}
+
+/// Whether the core keeps the text of a node with `layout` on one line.
+pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> bool {
+    layout.lines == Some(std::num::NonZeroU8::MIN)
+}
+
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
     let width = room;
     let text = node
@@ -56,9 +73,22 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     };
     let pill = surface_draw::pill(node.look, &DrawnValues::DEFAULT);
     let size = pill.map_or(size, surface_draw::pill_text);
-    let shaped_size = shaped(&text, width as f32, size, bold);
+    let line = if on_one_line(&node.layout) {
+        f32::INFINITY
+    } else {
+        width as f32
+    };
+    // A caption starts after its check box or circle, and wraps in what is left of the room.
+    let box_width = if node.look == Look::CaptionedCheckbox {
+        surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP
+    } else if node.kind == NodeKind::Radio {
+        surface_draw::RADIO_SIDE + surface_draw::RADIO_GAP
+    } else {
+        0
+    };
+    let shaped_size = shaped(&text, line - box_width as f32, size, bold);
     let (text_width, height) = (
-        shaped_size.width.ceil() as u32,
+        (shaped_size.width.ceil() as u32).min(width),
         shaped_size.height.ceil().max(18.0) as u32,
     );
     // An application's icon is a square of the icon side, whatever its name says.
@@ -111,7 +141,17 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     let kind_is_slider = matches!(node.state, NodeState::Number(_));
     let (least_width, least_height, padding) = match node.kind {
         _ if kind_is_slider => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
-        NodeKind::Choice | NodeKind::MenuButton => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
+        NodeKind::Choice | NodeKind::MenuButton => {
+            // iced draws an arrow as wide as the text is tall, one padding after it.
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            let arrow = surface_draw::BODY + padding.left;
+            (
+                CONTROL_WIDTH,
+                CONTROL_HEIGHT,
+                (padding.left + padding.right + arrow) as u32,
+            )
+        }
+        NodeKind::Radio => (0, 0, box_width),
         NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Number => {
             (CONTROL_WIDTH, CONTROL_HEIGHT, 0)
         }
@@ -125,11 +165,13 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         }
         NodeKind::NavItem => (0, IcedTable.metric(Measure::NavRowHeight), 0),
         NodeKind::Switch if node.look == Look::Checkbox => (CHECK_WIDTH, CONTROL_HEIGHT, 0),
+        NodeKind::Switch if node.look == Look::CaptionedCheckbox => (0, CONTROL_HEIGHT, box_width),
         NodeKind::Switch => (SWITCH_WIDTH, CONTROL_HEIGHT, 0),
         _ => (0, 0, 0),
     };
-    // A switch's text is its row's title, drawn by the row: the control is only the toggler.
-    let text_width = if node.kind == NodeKind::Switch {
+    // The text of a switch without a caption is its row's title, drawn by the row: the control is
+    // only the toggler.
+    let text_width = if node.kind == NodeKind::Switch && box_width == 0 {
         0
     } else {
         text_width

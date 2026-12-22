@@ -5,7 +5,7 @@ use super::factory::QtFactory;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::previews::picture_plan_settled;
 use tessera_ui::preview::{
-    PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
+    Badge, PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
@@ -434,7 +434,7 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
 /// The colors of one scheme's picture, one per role the core names: the screen behind the
 /// windows and its outline, the body, outline and title bar of a plain window and of the one
 /// the layout puts first.
-fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
+pub(crate) fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
     use serde_json::json;
 
     let hex = |role| palette.color(role).hex();
