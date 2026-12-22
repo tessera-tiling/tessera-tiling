@@ -330,6 +330,22 @@ impl<P: Profile> LayoutsPageState<P> {
             .collect()
     }
 
+    /// `change` for the monitor whose layout the page shows, when it changes that layout.
+    fn on_shown_monitor(&self, change: PreferencesChange) -> PreferencesChange {
+        match (self.model.layout_output, change) {
+            (
+                Some(output),
+                change @ (PreferencesChange::SelectLayout(_)
+                | PreferencesChange::SetMainPaneCount(_)
+                | PreferencesChange::SetMainPaneRatio(_)),
+            ) => PreferencesChange::OnOutput {
+                output,
+                change: Box::new(change),
+            },
+            (_, change) => change,
+        }
+    }
+
     /// The button that opens the folder of the reader's own layouts: the line under it says why
     /// the session refused.
     fn open_folder(&mut self) -> Vec<PageEffect> {
@@ -475,7 +491,7 @@ impl<P: Profile> LayoutsPageState<P> {
                 Vec::new()
             }
             Ok(ask) => {
-                let change = ask.change.clone();
+                let change = self.on_shown_monitor(ask.change.clone());
                 vec![self.awaiting.ask(change, move |state, outcome| {
                     let (edit, failure) = match outcome {
                         Ok(()) => (state.cycle.accept(&ask), None),
@@ -511,6 +527,7 @@ impl<P: Profile> LayoutsPageState<P> {
     /// why a rejection did not apply. A value the session could not write is the window's to
     /// say.
     fn send(&mut self, change: PreferencesChange, gallery: bool) -> Vec<PageEffect> {
+        let change = self.on_shown_monitor(change);
         vec![self.awaiting.ask(change, move |state, outcome| {
             if let Err(failure) = outcome
                 && !failure.is_not_saved()
