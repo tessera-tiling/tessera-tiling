@@ -262,3 +262,13 @@ pub(super) fn where_to_use(
         .with_child(table(bindings, &id, model, cycle))
         .with_children(refused.map(|reason| refusal(&id, reason.clone())))
 }
+fn cell_at(page: &NodeId, model: &PreferencesModel, node: &NodeId) -> Option<(usize, usize)> {
+    let table = table_id(&page.child("where"));
+    let columns = monitors(model);
+    areas(model).iter().enumerate().find_map(|(row, area)| {
+        columns
+            .iter()
+            .position(|output| cell_id(&table, &area.control, *output) == *node)
+            .map(|column| (row, column))
+    })
+}
