@@ -101,6 +101,11 @@ impl Painter<'_, '_> {
     }
 
     pub(super) fn card(&self, node: &TreeNode) -> View {
+        // Under a group without a frame the card of rows is still the list, not a card.
+        if !self.in_card.get() && is_row_list(node) {
+            let gap = LayoutSpec::of(NodeKind::Group).gap;
+            return self.row_cards(&node.children, spacing(&self.table, gap));
+        }
         let drawn = DrawnValues::for_design(Design::Windows);
         let card = Border::new().padding(Thickness::uniform(self.padding(node)));
         // The card the page shows as chosen wears the accent; any other the card stroke.
