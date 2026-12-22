@@ -37,7 +37,8 @@ QtObject {
     readonly property real spacingBanner: 16
     readonly property real spacingGroup: 22
     readonly property real spacingHeading: Kirigami.Units.largeSpacing
-    readonly property real spacingRow: 12
+    readonly property real spacingRow: 16
+    readonly property real spacingRowCompact: 10
     readonly property real spacingHelp: Kirigami.Units.smallSpacing
     readonly property real spacingHeadingIndent: Kirigami.Units.smallSpacing
     readonly property real spacingRowPadH: Kirigami.Units.largeSpacing

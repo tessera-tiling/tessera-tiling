@@ -79,6 +79,7 @@ QtObject {
         case "group": return Translation.spacingGroup;
         case "heading": return Translation.spacingHeading;
         case "row": return Translation.spacingRow;
+        case "rowcompact": return Translation.spacingRowCompact;
         case "help": return Translation.spacingHelp;
         case "headingindent": return Translation.spacingHeadingIndent;
         case "rowpadh": return Translation.spacingRowPadH;
