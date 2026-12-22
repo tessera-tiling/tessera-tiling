@@ -18,6 +18,9 @@ mod conciliation_floor_audit;
 #[path = "tiling_geometry/conciliation_report_audit.rs"]
 mod conciliation_report_audit;
 #[cfg(unix)]
+#[path = "tiling_geometry/drop_on_monitor.rs"]
+mod drop_on_monitor;
+#[cfg(unix)]
 #[path = "tiling_geometry/frame_conciliation_and_suppression_invariants.rs"]
 mod frame_conciliation_and_suppression_invariants;
 #[cfg(unix)]
