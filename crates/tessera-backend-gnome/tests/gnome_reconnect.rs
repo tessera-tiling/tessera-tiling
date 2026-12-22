@@ -12,15 +12,12 @@ use std::time::{Duration, Instant};
 
 use support::MockPeerVerifier;
 use support::tick::{tick_until, wait_for_work};
-use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendEvent, BackendFactory, ObservationStage};
 use tessera_backend::{SessionInvalidation, facets::Snapshot};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector, Redialer};
 use tessera_backend_gnome::doubles::fake_shell::{Dir, FakeShell};
 use tessera_core::backoff::MAX_COOLDOWN;
-use tessera_core::geometry::Rect;
-use tessera_core::layout::WindowId;
 
 const UID: u32 = 1000;
 const VERIFIER: MockPeerVerifier = MockPeerVerifier { reported_uid: UID };
@@ -106,13 +103,7 @@ fn a_restarted_shell_suspends_the_driver_and_a_new_epoch_resumes_it_with_the_obs
         "{again:?}"
     );
 
-    // Every operation says unavailable: never an applied outcome of a gone Shell.
-    let geometry = driver.geometry_request().expect("geometry offered");
-    let outcome = geometry.request(WindowId::new(10), Rect::new(0, 0, 50, 50).unwrap());
-    assert!(
-        matches!(outcome, Ok(OperationResult::Unsupported { .. })),
-        "{outcome:?}"
-    );
+    assert!(driver.geometry_request().is_none());
     assert!(!adapter.probe().is_available());
 
     // A new Shell comes up under a new epoch with another window: the driver redials by itself.
@@ -132,6 +123,7 @@ fn a_restarted_shell_suspends_the_driver_and_a_new_epoch_resumes_it_with_the_obs
         "a new epoch"
     );
     assert!(adapter.probe().is_available());
+    assert!(driver.geometry_request().is_some());
     // The session is released for dispatching after the snapshot of the new epoch.
     let released = tick_until(&*driver, "the session release", SETTLE, POLL, |tick| {
         tick.events

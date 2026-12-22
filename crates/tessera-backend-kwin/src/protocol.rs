@@ -505,6 +505,10 @@ impl KWinEvent {
 }
 
 impl SequencedEvent for KWinEvent {
+    fn command_only(&self) -> bool {
+        matches!(self, Self::OperationObserved { .. })
+    }
+
     fn seq(&self) -> u64 {
         KWinEvent::seq(self)
     }
