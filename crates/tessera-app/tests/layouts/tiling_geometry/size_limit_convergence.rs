@@ -13,6 +13,9 @@ use tessera_backend::{MinimumClientSize, OutputInfo, Snapshot, WindowId};
 use tessera_core::commands::Command;
 use tessera_core::geometry::Rect;
 
+#[path = "size_limit_convergence/readmission.rs"]
+mod readmission;
+
 const AREA: u32 = 1280;
 const SETTINGS: u64 = 2;
 
