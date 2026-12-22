@@ -339,6 +339,7 @@ impl App {
             window_ids,
             carries_state,
             retile_again,
+            last_try,
             deferred_commands,
             result,
         } = job;
@@ -359,8 +360,11 @@ impl App {
         let ok = matches!(result, LayoutResult::Done(_));
         let mut outcome = None;
         match result {
-            // A failure never falls back to a native layout.
-            LayoutResult::Failed { feedback } if still_chosen => self.push_feedback(feedback),
+            // A failure never falls back to a native layout. The user hears of one that no
+            // second try can heal.
+            LayoutResult::Failed { feedback } if still_chosen && last_try => {
+                self.push_feedback(feedback);
+            }
             LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => outcome = Some(done),
         }
@@ -375,6 +379,7 @@ impl App {
             CompletionPrev {
                 carries_state,
                 retile_again,
+                last_try,
             },
             CompletionNow {
                 ok,

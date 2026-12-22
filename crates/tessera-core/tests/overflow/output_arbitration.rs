@@ -121,6 +121,7 @@ fn prev(carries_state: bool, retile_again: bool) -> CompletionPrev {
     CompletionPrev {
         carries_state,
         retile_again,
+        last_try: true,
     }
 }
 
@@ -140,6 +141,31 @@ fn a_failure_writes_nothing_and_only_retiles_again_when_asked() {
         [Next::PushRetile]
     );
     assert_eq!(completion(prev(true, true), now(false, false, true)), []);
+}
+
+#[test]
+fn a_first_failure_is_tried_once_more_on_an_output_that_is_there() {
+    let first = CompletionPrev {
+        last_try: false,
+        ..prev(true, false)
+    };
+    let asked_again = CompletionPrev {
+        retile_again: true,
+        ..first
+    };
+    assert_eq!(
+        completion(first, now(false, true, true)),
+        [Next::PushRetile]
+    );
+    assert_eq!(
+        completion(asked_again, now(false, true, true)),
+        [Next::PushRetile]
+    );
+    assert_eq!(completion(first, now(false, false, true)), []);
+    assert_eq!(
+        completion(first, now(true, true, true)),
+        [Next::StoreState, Next::Plan]
+    );
 }
 
 #[test]
