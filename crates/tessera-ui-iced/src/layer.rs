@@ -115,15 +115,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         return Task::none();
     }
-    if let Message::Sized(window, size) = message {
-        if let Some(slot) = state
+    if let Message::Sized(window, size) = message
+        && let Some(slot) = state
             .windows
             .get(&window)
             .and_then(|id| state.slots.get_mut(id))
-        {
-            slot.size = Some(size);
-            return input_region(slot);
-        }
+    {
+        slot.size = Some(size);
+        return input_region(slot);
     }
     if !matches!(message, Message::Tick) {
         return Task::none();
