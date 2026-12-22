@@ -197,3 +197,92 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
     );
     drop(windows);
 }
+
+/// Presses Super+Page_Down, the shortcut of GNOME for the next workspace, inside Mutter.
+const NEXT_WORKSPACE_PY: &str = r#"
+import time, gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+D = "org.gnome.Mutter.RemoteDesktop"; S = D + ".Session"
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+def call(p, i, m, a=None):
+    r = bus.call_sync(D, p, i, m, a, None, Gio.DBusCallFlags.NONE, 20000, None)
+    return r.unpack() if r else ()
+s = call("/org/gnome/Mutter/RemoteDesktop", D, "CreateSession")[0]
+call(s, S, "Start")
+time.sleep(0.5)
+for key, down in [(125, True), (109, True), (109, False), (125, False)]:
+    call(s, S, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (key, down)))
+    time.sleep(0.1)
+time.sleep(1)
+call(s, S, "Stop")
+"#;
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_second_output_stays_tiled_across_a_workspace_switch() {
+    if !test_env::require_profile("gnome_multi_output_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (dir, config) = crate::gnome_drag_retile_live::scratch();
+    let mut pointer = Pointer::start(&dir);
+    // GNOME offers a second workspace only while the first one holds a window.
+    pointer.move_to(960, 540);
+    let _first = Client::spawn(&[], &dir, "tessera-ws-first");
+    let (mut observer, _epoch) = connect_observer(&socket());
+    window_titled(&mut observer, "tessera-ws-first");
+    pointer.move_to(SECOND_OUTPUT_X + 960, 540);
+    let mut ids = Vec::new();
+    let mut windows = Vec::new();
+    for title in ["tessera-ws-a", "tessera-ws-b"] {
+        windows.push(Client::spawn(&[], &dir, title));
+        ids.push(window_titled(&mut observer, title).window.raw());
+    }
+    let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
+    let _controller = Controller(
+        tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &config,
+        )
+        .args(["--autostart", "--tiling-enabled", "--log"])
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .expect("the tessera binary starts"),
+    );
+    let tiled = |ids: &[u64]| {
+        let frames = observed_frames(&socket(), ids)?;
+        let there = frames.iter().all(|f| f.x() >= SECOND_OUTPUT_X);
+        (there && !crate::live_harness::any_overlap(&frames)).then_some(frames)
+    };
+    let before = wait_for("the second output tiled", || tiled(&ids));
+
+    let active = |observer: &mut tessera_backend_gnome::client::GnomeIpcClient| {
+        observer.fetch_snapshot().unwrap().workspace
+    };
+    let old = active(&mut observer);
+    let script = dir.join("next_workspace.py");
+    std::fs::write(&script, NEXT_WORKSPACE_PY).unwrap();
+    assert!(
+        Command::new("python3")
+            .arg(&script)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let new = active(&mut observer);
+    assert_ne!(old, new, "the Shell did not switch the workspace");
+    std::thread::sleep(Duration::from_secs(2));
+    let switched = observed_frames(&socket(), &ids).unwrap();
+    eprintln!("switched {old:?} to {new:?}: before {before:?}, after {switched:?}");
+    assert_eq!(
+        switched, before,
+        "the switch moved windows of the second output"
+    );
+
+    windows.push(Client::spawn(&[], &dir, "tessera-ws-c"));
+    ids.push(window_titled(&mut observer, "tessera-ws-c").window.raw());
+    let three = wait_for("a third window tiled with the two", || tiled(&ids));
+    eprintln!("three windows: {three:?}");
+}
