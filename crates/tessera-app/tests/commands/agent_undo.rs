@@ -253,3 +253,30 @@ fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
     assert_eq!(entry(&fx, 0, "B").layout(), LayoutId::Grid);
 }
+
+#[test]
+fn review_the_undo_after_the_user_shared_the_layout_restores_tiling() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::MutateBatch(vec![
+            ("agent", Command::SetMainPaneRatio(0.7)),
+            ("agent", Command::DisableTiling),
+        ])),
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::Shared,
+    )))
+    .expect("the user shares one layout");
+    let outcome = undo(&mut fx, &mut ops);
+    assert_eq!(
+        (outcome, fx.session.state().policy.tiling_enabled),
+        (RESTORED, true)
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .expect("each monitor has its own layout again");
+    assert_eq!(entry(&fx, 0, "B").options.main_pane_ratio, 0.4);
+}

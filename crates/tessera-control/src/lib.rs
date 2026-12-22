@@ -261,12 +261,28 @@ impl ArrangementSnapshot {
         }
     }
 
-    /// The commands that put the snapshot back.
+    /// Save hidden monitors separately so ordinary restore commands still require
+    /// an addressable slot. Both the preview and the commit use this partition.
+    pub fn restore_hidden(&self, state: &mut Session) {
+        if state.policy.arrangement == tessera_core::ArrangementMode::Shared {
+            for (slot, entry) in &self.entries {
+                if slot.output.is_some() {
+                    state.store_layout(slot.workspace, slot.output, entry.clone());
+                }
+            }
+        }
+    }
+
+    /// The commands that put the visible part of the snapshot back.
     #[must_use]
-    pub fn commands(&self) -> Vec<Command> {
+    pub fn commands(&self, state: &Session) -> Vec<Command> {
         let entries = self
             .entries
             .iter()
+            .filter(|(slot, _)| {
+                slot.output.is_none()
+                    || state.policy.arrangement != tessera_core::ArrangementMode::Shared
+            })
             .map(|(slot, entry)| Command::RestoreSlot {
                 workspace: slot.workspace,
                 output: slot.output,

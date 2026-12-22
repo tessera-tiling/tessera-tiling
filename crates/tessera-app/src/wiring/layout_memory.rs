@@ -172,10 +172,16 @@ impl App {
         if self.state.policy.arrangement != ArrangementMode::IndependentPerOutput {
             return;
         }
+        self.persist_monitor_entries(|_| true);
+    }
+
+    fn persist_monitor_entries(&mut self, include: impl Fn(tessera_core::OutputId) -> bool) {
         let mut changed = false;
+        let workspace = self.state.layout_slot(None).workspace;
         for (output, key) in self.translator.output_keys() {
-            let slot = self.state.layout_slot(Some(*output));
-            if let Some(entry) = self.state.layouts().get(&slot) {
+            if include(*output)
+                && let Some(entry) = self.state.stored_layout(workspace, Some(*output))
+            {
                 let entry = stored_entry(
                     tessera_core::OutputLayout {
                         layout: entry.layout(),
@@ -200,8 +206,18 @@ impl App {
         &mut self,
         snapshot: &tessera_control::ArrangementSnapshot,
     ) -> Result<(), tessera_core::mcp::RejectCode> {
-        self.apply_control_commands(snapshot.commands(), None)?;
-        self.persist_output_layouts();
+        self.apply_control_commands(snapshot.commands(&self.state), None)?;
+        snapshot.restore_hidden(&mut self.state);
+        if self.state.policy.arrangement == ArrangementMode::Shared {
+            self.persist_monitor_entries(|output| {
+                snapshot
+                    .entries
+                    .keys()
+                    .any(|slot| slot.output == Some(output) && slot.workspace.is_none())
+            });
+        } else {
+            self.persist_output_layouts();
+        }
         self.persist_workspace_layouts();
         // A restored custom layout is told that it owns the arrangement again. A running
         // evaluation of the layout it replaces is discarded when it ends.

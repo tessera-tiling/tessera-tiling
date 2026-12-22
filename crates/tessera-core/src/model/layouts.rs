@@ -23,6 +23,16 @@ impl Session {
         self.layouts.get(&LayoutSlot { workspace, output })
     }
 
+    /// Restore an exact entry, including a monitor hidden by a shared arrangement.
+    pub fn store_layout(
+        &mut self,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
+        entry: SlotLayout,
+    ) {
+        self.layouts.insert(LayoutSlot { workspace, output }, entry);
+    }
+
     /// Outputs that currently have a work area and are inside the scope.
     ///
     /// Ordered by [`OutputId`], so adapter effects are deterministic.

@@ -306,7 +306,7 @@ impl PendingOps {
             Mutation::Restore => (
                 self.last_arrangement_snapshot
                     .as_ref()
-                    .map(ArrangementSnapshot::commands)
+                    .map(|snapshot| snapshot.commands(session.state()))
                     .unwrap_or_default(),
                 None,
             ),
@@ -347,6 +347,9 @@ impl PendingOps {
                 scratch.command_output(),
                 tessera_core::model::LayoutChoice::Custom(key.clone()),
             );
+        }
+        if restoring && let Some(snapshot) = &self.last_arrangement_snapshot {
+            snapshot.restore_hidden(&mut scratch);
         }
         if scratch == *session.state()
             && (restoring
