@@ -258,50 +258,48 @@ impl tessera_ui::NotificationStrategy for Heard {
 
 /// The controller stops after ten failed ticks. Alone it stays and tells the user on the card;
 /// under a service manager it tells the system and ends with a failure.
-#[test]
-fn ten_failures_end_the_loop_only_under_a_service_manager() {
+#[rstest::rstest]
+fn ten_failures_end_the_loop_only_under_a_service_manager(#[values(false, true)] supervised: bool) {
     static SCRIPT: Script = Script::new();
     static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
     SCRIPT
         .events_fail
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    for supervised in [false, true] {
-        let dir = tempfile::tempdir().expect("temporary config tree");
-        let session = scripted_session(dir.path().join("tessera.yml"), &FACTORY);
-        let (system, card) = (Heard::default(), Heard::default());
-        let notifier = Notifier::with_strategies(
-            NotificationStyle::Hud,
-            Rc::new(system.clone()),
-            Rc::new(card.clone()),
-        );
-        let runtime = ManualLoop::default();
-        let context = poller::PollContext {
-            supervised,
-            ..poll_context(
-                ApplicationHandle::from_runtime(runtime.clone()),
-                Rc::new(RefCell::new(session)),
-                Rc::new(RefCell::new(notifier)),
-            )
-        };
-        let terminal = Rc::clone(&context.terminal_backend_error);
-        poller::install(context);
-        for _ in 1..tessera_core::backoff::BACKEND_FAILURE_LIMIT {
-            assert!(runtime.tick());
-        }
-        assert_eq!(runtime.tick(), !supervised);
-        let told = |heard: &Heard| {
-            let stopped = |text: &&String| text.contains("lost contact");
-            heard.0.borrow().iter().filter(stopped).count()
-        };
-        assert_eq!(
-            (told(&system), told(&card)),
-            if supervised { (1, 0) } else { (0, 1) }
-        );
-        assert_eq!(
-            terminal.borrow().as_ref().map(AppError::message_id),
-            supervised.then_some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
-        );
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let session = scripted_session(dir.path().join("tessera.yml"), &FACTORY);
+    let (system, card) = (Heard::default(), Heard::default());
+    let notifier = Notifier::with_strategies(
+        NotificationStyle::Hud,
+        Rc::new(system.clone()),
+        Rc::new(card.clone()),
+    );
+    let runtime = ManualLoop::default();
+    let context = poller::PollContext {
+        supervised,
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::new(RefCell::new(session)),
+            Rc::new(RefCell::new(notifier)),
+        )
+    };
+    let terminal = Rc::clone(&context.terminal_backend_error);
+    poller::install(context);
+    for _ in 1..tessera_core::backoff::BACKEND_FAILURE_LIMIT {
+        assert!(runtime.tick());
     }
+    assert_eq!(runtime.tick(), !supervised);
+    let told = |heard: &Heard| {
+        let stopped = |text: &&String| text.contains("lost contact");
+        heard.0.borrow().iter().filter(stopped).count()
+    };
+    assert_eq!(
+        (told(&system), told(&card)),
+        if supervised { (1, 0) } else { (0, 1) }
+    );
+    assert_eq!(
+        terminal.borrow().as_ref().map(AppError::message_id),
+        supervised.then_some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
+    );
 }
 
 /// The first tick of a process that the user restarted says that Tessera is arranging again.
