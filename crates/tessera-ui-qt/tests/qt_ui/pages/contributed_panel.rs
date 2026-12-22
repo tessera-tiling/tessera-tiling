@@ -259,7 +259,53 @@ fn features(page: &NodeId) -> TreeNode {
             ..LayoutSpec::of(NodeKind::ListRow)
         }),
     );
+    rows.push(nested(&id));
     group_card(id, Some(TextRef::new(ids::UI_SECTION_ACTIONS)), rows)
+}
+
+/// The two buttons of [`nested`], by the last segment of their ids.
+const NESTED: [&str; 2] = ["choose", "disable"];
+
+/// The line that holds the buttons of the row `nested` of `features`.
+fn nested_line(features: &NodeId) -> NodeId {
+    features
+        .child("card")
+        .keyed("row", "nested")
+        .child("controls")
+        .child("line")
+}
+
+/// A row whose buttons share a line one group below its controls, as the Sync page lays out its
+/// folder row: side by side while they fit, one under the other in the compact form.
+fn nested(features: &NodeId) -> TreeNode {
+    let row = features.child("card").keyed("row", "nested");
+    let line = nested_line(features);
+    let buttons = TreeNode::new(line.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Start,
+            gap: Some(Spacing::Tight),
+            compact: Compact::Stack,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(NESTED.map(|key| {
+            TreeNode::new(line.child(key), NodeKind::Button)
+                .with_text(TextRef::verbatim(format!("nested {key}")))
+        }));
+    form_row(
+        row.clone(),
+        [
+            TreeNode::new(row.child("copy").child("path"), NodeKind::Info)
+                .with_text(TextRef::verbatim("~/Sync/nested".to_owned())),
+        ],
+        [TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons)],
+    )
+    .with_layout(LayoutSpec {
+        axis: Axis::Vertical,
+        align: Align::Start,
+        gap: Some(Spacing::Stacked),
+        ..LayoutSpec::of(NodeKind::ListRow)
+    })
 }
 
 /// The object name of the glyph of the feature row `key`.
@@ -459,6 +505,43 @@ crate::support::qt_tests! {
             assert!((choose_x - x).abs() <= 1.0 && (disable_x - x).abs() <= 1.0,
                 "{width} px: copy and controls do not share their leading edge");
         }
+    }
+
+    /// Buttons a group below the controls of a row are drawn on the axis the core declares, and
+    /// each press reaches the page.
+    fn a_line_of_buttons_inside_the_controls_of_a_row_is_drawn_and_answers() {
+        if !in_the_child("a_line_of_buttons_inside_the_controls_of_a_row_is_drawn_and_answers") {
+            return;
+        }
+        let open = open("1120", "780");
+        for (width, stacked) in [("1120", false), ("430", true)] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let bounds = |key: &str| {
+                let name = format!("settings-row-nested-{key}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{width} px: {name} is not drawn"))
+            };
+            let [[_, first, _, height], [_, second, ..]] = NESTED.map(bounds);
+            assert_eq!(second >= first + height, stacked, "{width} px: {first}+{height}, {second}");
+        }
+        HEARD.with_borrow_mut(Vec::clear);
+        for key in NESTED {
+            open.click(&format!("settings-row-nested-{key}"), "press a button of the line");
+        }
+        let line = nested_line(&page().child("features"));
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            NESTED.map(|key| (line.child(key).to_string(), Edit::Press))
+        );
+    }
+
+    fn every_text_a_contributed_page_declares_is_drawn() {
+        if !in_the_child("every_text_a_contributed_page_declares_is_drawn") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let faults = super::declared_nodes::undrawn_at_both_widths(&open);
+        assert!(faults.is_empty(), "not drawn:\n{}", faults.join("\n"));
     }
 
     fn a_search_answer_scrolls_to_its_control_and_focuses_it() {
