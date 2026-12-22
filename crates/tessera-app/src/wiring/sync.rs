@@ -67,6 +67,10 @@ struct Base {
     exported: Edits,
     #[serde(default)]
     imported: Edits,
+    /// The last generation this machine published before its version wrote edits: an entry
+    /// without edits may hold an edit up to it.
+    #[serde(default)]
+    updated: Option<u64>,
 }
 
 impl Base {
@@ -285,7 +289,14 @@ impl SyncLink {
 
     /// What this machine recorded.
     fn recorded(&self) -> Base {
-        read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default()
+        let file: serde_json::Value =
+            read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default();
+        let older = file.get("edits").is_none();
+        let mut base: Base = serde_json::from_value(file).unwrap_or_default();
+        if older {
+            base.updated = base.seen.get(&self.machine).copied();
+        }
+        base
     }
 
     /// What this machine recorded and the generation it published. A publish whose record
@@ -661,6 +672,19 @@ impl App {
                 manifest,
                 &clock,
             );
+        } else if let Some(updated) = base.updated
+            && clock.get(&link.machine) < Some(&updated)
+        {
+            // The other machine did not read what this one published before its update, so
+            // nobody knows which value is newer.
+            for (key, value) in &local.values {
+                if remote.values.get(key) != Some(value) {
+                    local
+                        .edits
+                        .entry(key.clone())
+                        .or_insert_with(|| Clock::from([(link.machine.clone(), updated)]));
+                }
+            }
         }
         // An edit to the newer value the other machine already has is no edit.
         for (key, before) in edited {
