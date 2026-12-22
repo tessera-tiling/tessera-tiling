@@ -109,6 +109,10 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
     let main = TreeNode::new(footer.child("main"), Kind::Button)
         .with_prominent()
         .with_enabled(welcome.can_arrange || welcome.needs_permission)
+        .with_disabled_reason(
+            (!welcome.can_arrange && !welcome.needs_permission)
+                .then(|| TextRef::new(UI_WELCOME_CONNECTING)),
+        )
         .with_text(TextRef::new(if welcome.needs_permission {
             UI_WELCOME_PERMISSION
         } else {

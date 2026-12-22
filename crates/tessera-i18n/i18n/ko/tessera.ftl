@@ -1895,6 +1895,7 @@ ui-welcome-arrange = 내 창 정렬
 ui-welcome-later = 나중에
 ui-welcome-permission = 권한 부여…
 ui-welcome-missing = 손쉬운 사용 권한이 없습니다
+ui-welcome-connecting = 창 관리자의 응답을 기다리는 중입니다.
 ui-welcome-wait = 응답 대기 중
 ui-welcome-granted = 아직 이동한 창이 없습니다. Tessera가 응답을 기다리고 있습니다.
 ui-welcome-off = Tessera가 열려 있으며 창 정렬은 꺼져 있습니다

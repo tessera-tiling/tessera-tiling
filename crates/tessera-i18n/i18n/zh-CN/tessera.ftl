@@ -1895,6 +1895,7 @@ ui-welcome-arrange = 排列我的窗口
 ui-welcome-later = 暂不
 ui-welcome-permission = 授予权限…
 ui-welcome-missing = 缺少辅助功能权限
+ui-welcome-connecting = 正在等待窗口管理器响应。
 ui-welcome-wait = 等待您的答复
 ui-welcome-granted = 尚未移动任何窗口。Tessera 正在等待您的答复。
 ui-welcome-off = Tessera 已打开，窗口排列已关闭

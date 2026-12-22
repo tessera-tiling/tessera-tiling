@@ -2005,6 +2005,7 @@ ui-welcome-arrange = Расположить окна
 ui-welcome-later = Не сейчас
 ui-welcome-permission = Разрешить…
 ui-welcome-missing = Нет разрешения на универсальный доступ
+ui-welcome-connecting = Ожидание ответа оконного менеджера.
 ui-welcome-wait = Ожидание ответа
 ui-welcome-granted = Окна ещё не перемещались. Tessera ждёт вашего ответа.
 ui-welcome-off = Tessera работает, размещение окон отключено

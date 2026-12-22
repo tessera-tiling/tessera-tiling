@@ -1946,6 +1946,7 @@ ui-welcome-arrange = Arrange my windows
 ui-welcome-later = Not now
 ui-welcome-permission = Give permission…
 ui-welcome-missing = The Accessibility permission is missing
+ui-welcome-connecting = Waiting for the window manager to respond.
 ui-welcome-wait = Waiting for your answer
 ui-welcome-granted = No window has moved yet. Tessera waits for your answer.
 ui-welcome-off = Tessera is open, with tiling off

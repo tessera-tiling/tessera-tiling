@@ -1895,6 +1895,7 @@ ui-welcome-arrange = ウインドウを並べる
 ui-welcome-later = 今はしない
 ui-welcome-permission = 許可する…
 ui-welcome-missing = アクセシビリティの許可がありません
+ui-welcome-connecting = ウィンドウマネージャーの応答を待っています。
 ui-welcome-wait = 回答を待っています
 ui-welcome-granted = ウインドウはまだ移動していません。Tessera は回答を待っています。
 ui-welcome-off = Tessera は起動中で、整列はオフです

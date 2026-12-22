@@ -1936,6 +1936,7 @@ ui-welcome-arrange = Disponi le mie finestre
 ui-welcome-later = Non ora
 ui-welcome-permission = Autorizza…
 ui-welcome-missing = Manca il permesso di accessibilità
+ui-welcome-connecting = In attesa della risposta del gestore delle finestre.
 ui-welcome-wait = In attesa della tua risposta
 ui-welcome-granted = Nessuna finestra si è spostata. Tessera attende la tua risposta.
 ui-welcome-off = Tessera è aperto con la disposizione disattivata

@@ -1936,6 +1936,7 @@ ui-welcome-arrange = Organizar mis ventanas
 ui-welcome-later = Ahora no
 ui-welcome-permission = Dar permiso…
 ui-welcome-missing = Falta el permiso de accesibilidad
+ui-welcome-connecting = Esperando la respuesta del gestor de ventanas.
 ui-welcome-wait = Esperando tu respuesta
 ui-welcome-granted = Ninguna ventana se ha movido. Tessera espera tu respuesta.
 ui-welcome-off = Tessera está abierto con la organización desactivada

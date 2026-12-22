@@ -1930,6 +1930,7 @@ ui-welcome-arrange = Meine Fenster anordnen
 ui-welcome-later = Jetzt nicht
 ui-welcome-permission = Zugriff erlauben…
 ui-welcome-missing = Die Berechtigung für Bedienungshilfen fehlt
+ui-welcome-connecting = Warten auf eine Antwort der Fensterverwaltung.
 ui-welcome-wait = Warten auf Ihre Antwort
 ui-welcome-granted = Kein Fenster wurde verschoben. Tessera wartet auf Ihre Antwort.
 ui-welcome-off = Tessera ist geöffnet und die Anordnung ist deaktiviert
