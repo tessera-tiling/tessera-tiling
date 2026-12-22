@@ -36,7 +36,9 @@ def rel(dx, dy):
     time.sleep(0.02)
 x = y = 0
 try:
-    for _ in range(80): rel(-300, -300)
+    # One axis at a time: a move that also pushes past the top edge does not reach the other output.
+    for _ in range(20): rel(-300, 0)
+    for _ in range(20): rel(0, -300)
     for line in sys.stdin:
         tx, ty = map(int, line.split())
         while x != tx or y != ty:
@@ -261,20 +263,12 @@ fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
     only_on_primary.set("true");
     let (dir, config) = crate::gnome_drag_retile_live::scratch();
     let (mut observer, _epoch) = connect_observer(&socket());
-    // GNOME offers a second workspace only while the first one holds a window of the primary output. A
-    // new pointer session can lose its first moves, and the window then opens on the other output.
-    let (mut pointer, _first) = wait_for("a window on the primary output", || {
-        let mut pointer = Pointer::start(&dir);
-        pointer.move_to(960, 540);
-        let client = Client::spawn(&[], &dir, "tessera-ws-first");
-        let window = window_titled(&mut observer, "tessera-ws-first");
-        if window.frame.x() < SECOND_OUTPUT_X {
-            return Some((pointer, client));
-        }
-        drop(client);
-        std::thread::sleep(Duration::from_secs(1));
-        None
-    });
+    // GNOME offers a second workspace only while the first one holds a window of the primary output.
+    let mut pointer = Pointer::start(&dir);
+    pointer.move_to(960, 540);
+    let _first = Client::spawn(&[], &dir, "tessera-ws-first");
+    let first = window_titled(&mut observer, "tessera-ws-first");
+    assert!(first.frame.x() < SECOND_OUTPUT_X, "{first:?}");
     pointer.move_to(SECOND_OUTPUT_X + 960, 540);
     let mut ids = Vec::new();
     let mut windows = Vec::new();
