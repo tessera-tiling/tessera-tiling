@@ -215,4 +215,4 @@ mod tests {
         );
     }
 }
-pub mod welcome;
+pub use pages::welcome;

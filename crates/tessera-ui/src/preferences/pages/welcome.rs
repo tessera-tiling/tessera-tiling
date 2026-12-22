@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The first decision is independent of the Preferences page selection.
-use super::{
+use crate::preferences::{
     ModifierNames, PreferencesModel,
     pages::{previews::layout_preview, shortcuts::keycap_titles_on},
 };
@@ -61,7 +61,7 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         command::TOGGLE_TILING,
     ]
     .map(|cmd| {
-        let label = super::commands::command_label(cmd, &l);
+        let label = crate::preferences::commands::command_label(cmd, &l);
         let chord = key(model, cmd);
         let text = TextRef::verbatim(format!("{label}   {chord}"));
         let mut row = TreeNode::new(keys.child(cmd), Kind::Info).with_text(text.clone());
@@ -122,7 +122,7 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
-    Change(super::PreferencesChange),
+    Change(crate::preferences::PreferencesChange),
     Permissions,
 }
 
@@ -130,8 +130,12 @@ pub fn main_button() -> NodeId {
     id().child("footer").child("main")
 }
 
-pub fn event(state: super::Welcome, node: &NodeId, input: super::edit::Edit) -> Option<Action> {
-    use super::{PreferencesChange as C, WelcomePress as P, edit::Edit};
+pub fn event(
+    state: crate::preferences::Welcome,
+    node: &NodeId,
+    input: crate::preferences::edit::Edit,
+) -> Option<Action> {
+    use crate::preferences::{PreferencesChange as C, WelcomePress as P, edit::Edit};
     match input {
         Edit::Toggle(value) if *node == id().child("login") && state.start_at_login.is_some() => {
             Some(Action::Change(C::SetWelcomeStartAtLogin(value)))
@@ -219,7 +223,7 @@ impl Install {
         self.flow
             .request(IntegrationAction::Install, &status.state)
             .ok()?;
-        Some(super::pages::dialogs::consent(
+        Some(super::dialogs::consent(
             &id(),
             IntegrationAction::Install,
             status,
