@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The reference pages of the wiki, made from the action table, the key registry, the
-//! catalog and the command grammar, and compared with the copies in `data/wiki/`.
+//! catalog and the command grammar, and compared with the copies in `data/wiki-reference/`.
 
 use clap::CommandFactory;
 use std::collections::BTreeSet;
@@ -360,7 +360,7 @@ fn every_command_and_option_has_a_description() {
 fn pages_dir() -> PathBuf {
     let manifest = std::env::var("CARGO_MANIFEST_DIR")
         .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_owned());
-    Path::new(&manifest).join("data/wiki")
+    Path::new(&manifest).join("data/wiki-reference")
 }
 
 #[test]
@@ -373,8 +373,10 @@ fn wiki_reference_pages_match_the_code() {
             std::fs::create_dir_all(&dir).expect("create the folder of the pages");
             std::fs::write(&path, &made).expect("write the page");
         }
-        let page = std::fs::read_to_string(&path).unwrap_or_default();
-        found.extend(differences(name, &page, &made));
+        match std::fs::read_to_string(&path) {
+            Ok(page) => found.extend(differences(name, &page, &made)),
+            Err(error) => found.push(format!("{}: {error}", path.display())),
+        }
     }
     assert!(found.is_empty(), "{}", report(&found));
 }

@@ -18,7 +18,7 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `cli/` | Target `cli`: argument grammar and rendering (`cli.rs` with `cli/`, see `cli/cli/AGENTS.md`), debug subcommands (`cli_debug.rs`, see `cli/cli_debug/AGENTS.md`) and Tier 3 black-box checks of the built `tessera` binary with `assert_cmd` + `predicates` (`behavior_cli.rs`), and the freshness check of the reference pages of the wiki (`wiki_reference.rs`): it fails when a page in `data/wiki/` differs from the code, or a command has no description. |
+| `cli/` | Target `cli`: argument grammar and rendering (`cli.rs` with `cli/`, see `cli/cli/AGENTS.md`), debug subcommands (`cli_debug.rs`, see `cli/cli_debug/AGENTS.md`) and Tier 3 black-box checks of the built `tessera` binary with `assert_cmd` + `predicates` (`behavior_cli.rs`), and the freshness check of the reference pages of the wiki (`wiki_reference.rs`): it fails when a page in `data/wiki-reference/` differs from the code, or a command has no description. |
 | `commands/` | Target `commands`: `commands_and_focus`, `commands_dispatch`, `minimize_effect`, `window_pick`, `window_decorations` (each with its `AGENTS.md`), plus the saved-session, custom-layout, native-drop, reload-projection and HUD-controller modules. |
 | `gnome/` | Targets of `gnome.rs` (see `gnome/AGENTS.md`) |
 | `kde_and_x11/` | Targets of `kde_and_x11.rs` (see `kde_and_x11/AGENTS.md`) |
