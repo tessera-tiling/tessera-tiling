@@ -151,8 +151,8 @@ pub use layout_cycle::{
     CycleAsk, CycleEdit, CycleState, SAMPLE_WINDOWS_DEFAULT, SAMPLE_WINDOWS_MAX, SAMPLE_WINDOWS_MIN,
 };
 pub use model::{
-    ArrangementChoice, LayoutSuggestionRow, Margins, PreferenceTab, PreferencesModel, RuleFields,
-    ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
+    PreferencesModel, RuleFields, ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 pub use pane_general::{
     ApplicationPaneModel, DecorationsSupport, GeneralPaneModel, HudOptions, LengthUnit,

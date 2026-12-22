@@ -35,8 +35,20 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         shortcuts.as_ref(),
         tessera_core::actions::ids::REEVALUATE_WINDOWS,
     ))
+    .with_restore_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS,
+    ))
     .with_layout_shortcuts(layout_shortcuts(shortcuts.as_ref()))
     .with_permission_missing(crate::platform::permission_missing(session.backend.id()))
+    .with_configuration(
+        session
+            .store
+            .fault
+            .as_ref()
+            .map(|f| f.title(session.localizer(), true)),
+        session.store.stopped,
+    )
     .with_custom_layouts(
         session.available_custom_layouts(),
         session.custom_layout().map(|active| active.key.clone()),

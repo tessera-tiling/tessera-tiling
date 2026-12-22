@@ -70,6 +70,7 @@ impl App {
         }
         let mut released = Vec::new();
         for window in hide {
+            self.state.record_first_frame(window);
             let result = facet.set_decorations(window, Decorations::Hidden);
             if matches!(
                 &result,

@@ -335,8 +335,8 @@ impl fmt::Debug for WindowTitle {
     }
 }
 
-/// Initial frame recorded when a window first appeared, before tiling.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Frame immediately before the first change Tessera made.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InitialFrame {
     pub frame: Rect,
     pub extents: Option<Insets>,
@@ -367,6 +367,9 @@ pub struct Window {
     pub intent: WindowIntent,
     pub model: WindowModel,
 }
+
+mod first_frame;
+pub use first_frame::matching_frame;
 
 impl Window {
     /// A window with neutral defaults: no frame, empty identity strings, every

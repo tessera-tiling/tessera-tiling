@@ -159,6 +159,7 @@ fn the_winui_provider_repeats_no_core_value() {
     let mut trees = reference_trees();
     trees.push(control_and_rule_form_tree());
     trees.push(contributed_page_tree());
+    trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());
@@ -992,6 +993,7 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    tessera_ui_test_support::conformance::assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 

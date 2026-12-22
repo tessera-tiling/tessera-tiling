@@ -1912,3 +1912,30 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-command-restore-window-positions = Вернуть окна на место
+hud-windows-restored = Окна возвращены на место. Раскладка отключена.
+hud-windows-already = Окна уже на месте. Раскладка отключена.
+hud-windows-empty = Нет окон для возврата. Раскладка отключена.
+hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-arrange-again = Расположить снова
+hud-arrange-tray = В трее выберите «{ $entry }».
+
+error-config-paused = Исправьте файл, чтобы изменить настройки
+error-window-stopped = Tessera потеряла связь с оконной системой
+ui-config-back = Настройки прочитаны. Раскладка возобновлена.
+ui-config-off = Настройки прочитаны. Раскладка отключена.
+ui-config-paused = Раскладка приостановлена
+ui-config-line = Ошибка конфигурации в строке { $line }
+ui-config-setting = Недопустимое значение { $setting }
+ui-config-read = Tessera не может прочитать настройки
+ui-config-paused-detail = Раскладка приостановлена.
+ui-config-unchanged = Файл не изменён.
+ui-config-open = Открыть файл
+ui-config-preferences = Открыть настройки
+ui-config-unmoved = Окна не перемещены. Файл не изменён.
+ui-config-tray = Раскладка приостановлена. Ошибка в строке { $line }
+ui-config-resumed = Tessera снова размещает окна
+ui-config-restarted = Tessera перезапущена
+ui-config-still = Окна остаются на месте.
+ui-config-retry = В файле всё ещё есть ошибка.

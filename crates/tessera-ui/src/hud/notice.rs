@@ -72,6 +72,8 @@ pub struct Reorganized {
 /// localizer the notice was built with; the tree is built from `refs`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HudNotice {
+    /// Primary button (also the card target) and optional second system button.
+    pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
     pub text: String,
     /// A layout card's title, when it differs from `text`: the bare layout name.
@@ -82,7 +84,41 @@ pub struct HudNotice {
     pub(crate) refs: NoticeRefs,
 }
 
+/// A label and the session command it activates.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NoticeAction {
+    pub label: TextRef,
+    pub action: crate::tray::TrayAction,
+}
+
+impl From<&str> for HudNotice {
+    fn from(text: &str) -> Self {
+        Self::from(text.to_owned())
+    }
+}
+
+impl From<&HudNotice> for HudNotice {
+    fn from(notice: &HudNotice) -> Self {
+        notice.clone()
+    }
+}
+
 impl HudNotice {
+    /// Word both labels in the same language as this announcement.
+    pub fn with_actions(
+        mut self,
+        first: NoticeAction,
+        second: Option<NoticeAction>,
+        localizer: &Localizer,
+    ) -> Self {
+        let word = |mut button: NoticeAction| {
+            button.label = TextRef::verbatim(button.label.resolve(localizer));
+            button
+        };
+        self.actions = Some((word(first), second.map(word)));
+        self
+    }
+
     /// Renders `message` and keeps the layout it names.
     pub fn new(message: HudMessage<'_>, localizer: &Localizer) -> Self {
         let summary = message_text(message);
@@ -91,6 +127,7 @@ impl HudNotice {
             title: None,
             detail: None,
             layout: message.layout(),
+            actions: None,
             refs: NoticeRefs {
                 summary,
                 title: None,
@@ -134,6 +171,7 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            actions: None,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -183,6 +221,7 @@ impl HudNotice {
             None => line.to_owned(),
         };
         Self {
+            actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
                 title: self
@@ -205,6 +244,7 @@ impl HudNotice {
 impl From<String> for HudNotice {
     fn from(text: String) -> Self {
         Self {
+            actions: None,
             refs: NoticeRefs {
                 summary: TextRef::verbatim(text.clone()),
                 title: None,
@@ -215,5 +255,36 @@ impl From<String> for HudNotice {
             detail: None,
             layout: None,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    Moved,
+    Already,
+    Empty,
+}
+
+impl HudNotice {
+    pub fn restored(outcome: Option<RestoreOutcome>, localizer: &Localizer) -> Self {
+        let key = match outcome {
+            Some(RestoreOutcome::Moved) => HudMessage::WindowsRestored,
+            Some(RestoreOutcome::Already) => HudMessage::WindowsAlready,
+            Some(RestoreOutcome::Empty) => HudMessage::WindowsEmpty,
+            None => HudMessage::WindowsUnavailable,
+        };
+        let notice = Self::new(key, localizer);
+        if outcome.is_none() {
+            return notice;
+        }
+        let line = message_text(HudMessage::ArrangeTray).resolve(localizer);
+        notice.with_line(&line).with_actions(
+            NoticeAction {
+                label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
+                action: crate::tray::TrayAction::ArrangeAgain,
+            },
+            None,
+            localizer,
+        )
     }
 }

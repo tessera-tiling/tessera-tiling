@@ -1802,3 +1802,30 @@ error-session-partial = セッション { $name } は一部だけ復元されま
 
 error-access-store-unavailable = このコンピューターではシートの資格情報を読み込むことも保存することもできません。
 ui-preferences-license-deactivate = このコンピューターの認証を解除
+
+ui-command-restore-window-positions = ウィンドウを元の位置に戻す
+hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。
+hud-windows-already = ウィンドウはすでに元の位置にあります。 ウィンドウの整理はオフです。
+hud-windows-empty = 戻すウィンドウがありません。 ウィンドウの整理はオフです。
+hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
+ui-arrange-again = もう一度整列
+hud-arrange-tray = トレイで「{ $entry }」を選択してください。
+
+error-config-paused = 設定を変更するにはファイルを修正してください
+error-window-stopped = ウィンドウシステムとの接続が切れました
+ui-config-back = 設定を読み込み、配置を再開しました。
+ui-config-off = 設定を読み込みました。配置はオフです。
+ui-config-paused = 配置を一時停止中
+ui-config-line = 設定ファイルの { $line } 行目にエラーがあります
+ui-config-setting = { $setting } の値が無効です
+ui-config-read = 設定ファイルを読み込めません
+ui-config-paused-detail = 配置を一時停止しました。
+ui-config-unchanged = ファイルは変更していません。
+ui-config-open = ファイルを開く
+ui-config-preferences = 設定を開く
+ui-config-unmoved = ウィンドウは移動していません。ファイルは変更していません。
+ui-config-tray = 配置を一時停止中。{ $line } 行目にエラーがあります
+ui-config-resumed = 配置を再開しました
+ui-config-restarted = Tessera を再起動しました
+ui-config-still = ウィンドウの位置は変わりません。
+ui-config-retry = ファイルにまだエラーがあります。

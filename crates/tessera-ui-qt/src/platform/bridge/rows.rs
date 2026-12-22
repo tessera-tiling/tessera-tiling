@@ -258,6 +258,12 @@ impl qobject::RowsModel {
     }
 
     /// The button of the failure band: the controller sends the change again.
+    pub fn secondary(self: Pin<&mut Self>) {
+        if let Some(app) = app() {
+            app.press_second();
+        }
+        self.refresh_all();
+    }
     pub fn retry(self: Pin<&mut Self>) {
         if let Some(app) = app() {
             app.press_retry();
@@ -362,6 +368,10 @@ impl qobject::RowsModel {
         let drawn = crate::peers::json::drawn_json(&app.drawn());
         let (title, description) = app.page_head();
         let feedback = app.feedback();
+        self.as_mut()
+            .set_feedback_code(QString::from(feedback.code.as_str()));
+        self.as_mut()
+            .set_feedback_second(QString::from(feedback.second_label.as_str()));
         self.as_mut().set_drawn(QString::from(drawn.to_string()));
         self.as_mut()
             .set_header_title(QString::from(title.as_str()));

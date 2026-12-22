@@ -14,7 +14,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::Design;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::preferences::pages::shell::shell;
+use tessera_ui::preferences::pages::shell::{ShellOptions, shell_with};
 use tessera_ui::provider::{Desktop, Platform, UiProviderId};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -129,10 +129,14 @@ impl WindowChrome for PlainChrome {
             .first()
             .map_or(SectionId::all()[0], |(section, _)| *section);
         let sections: Vec<SectionId> = rows.iter().map(|(section, _)| *section).collect();
-        let tree = shell(
+        let tree = shell_with(
             |section| rows.iter().any(|(offered, _)| *offered == section),
             shown,
             parts.tiling.as_ref().map(|tiling| tiling.enabled),
+            &ShellOptions {
+                pause_reason: parts.tiling.as_ref().and_then(|state| state.pause_reason),
+                ..Default::default()
+            },
         );
         let nodes = ShellNodes::of(&tree);
 
@@ -310,12 +314,21 @@ impl WindowChrome for PlainChrome {
         {
             keep_state_text(label, tiling);
             let offered: Vec<SectionId> = sections.clone();
+            let pause_reason = tiling.pause_reason;
             follow_tiling(
                 tiling,
                 &shell_realizer,
                 move |on| {
                     let offered = offered.clone();
-                    shell(move |section| offered.contains(&section), shown, Some(on))
+                    shell_with(
+                        move |section| offered.contains(&section),
+                        shown,
+                        Some(on),
+                        &ShellOptions {
+                            pause_reason,
+                            ..Default::default()
+                        },
+                    )
                 },
                 switch.clone(),
                 &parts.localizer,

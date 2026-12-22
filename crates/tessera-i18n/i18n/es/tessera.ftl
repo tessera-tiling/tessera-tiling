@@ -1843,3 +1843,30 @@ error-session-partial = la sesión { $name } solo se restauró en parte
 
 error-access-store-unavailable = La credencial del puesto no se puede leer ni guardar en este equipo.
 ui-preferences-license-deactivate = Desactivar este equipo
+
+ui-command-restore-window-positions = Devolver las ventanas a su sitio
+hud-windows-restored = Las ventanas han vuelto a su sitio. La organización está desactivada.
+hud-windows-already = Las ventanas ya están en su sitio. La organización está desactivada.
+hud-windows-empty = No hay ventanas que devolver. La organización está desactivada.
+hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
+ui-arrange-again = Organizar de nuevo
+hud-arrange-tray = En la bandeja, elige «{ $entry }».
+
+error-config-paused = Corrige el archivo para cambiar los ajustes
+error-window-stopped = Tessera perdió la conexión con el sistema de ventanas
+ui-config-back = Configuración leída. Se reanuda la organización.
+ui-config-off = Configuración leída. La organización sigue desactivada.
+ui-config-paused = Organización en pausa
+ui-config-line = Error de configuración en la línea { $line }
+ui-config-setting = Valor no válido en { $setting }
+ui-config-read = Tessera no puede leer la configuración
+ui-config-paused-detail = La organización está en pausa.
+ui-config-unchanged = Tessera no modificó el archivo.
+ui-config-open = Abrir el archivo
+ui-config-preferences = Abrir Preferencias
+ui-config-unmoved = No se movió ninguna ventana ni se modificó el archivo.
+ui-config-tray = Organización en pausa. Error en la línea { $line }
+ui-config-resumed = Tessera vuelve a organizar
+ui-config-restarted = Tessera se reinició
+ui-config-still = Las ventanas permanecen en su sitio.
+ui-config-retry = El archivo aún contiene un error.

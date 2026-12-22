@@ -22,6 +22,20 @@ pub(super) fn apply(
             session.deactivate_seat()?;
             Ok(None)
         }
+        PreferencesChange::OpenConfigFile => {
+            crate::platform::opener()
+                .open(tessera_ui::OpenRequest {
+                    target: tessera_ui::OpenTarget::File(session.store.path().into()),
+                })
+                .map_err(|e| AppError::with_detail(message_ids::COMMAND, e.to_string()))?;
+            Ok(None)
+        }
+        PreferencesChange::RetryConfiguration => {
+            session
+                .reload_config()
+                .map_err(|_| AppError::new(tessera_i18n::ids::UI_CONFIG_RETRY))?;
+            Ok(None)
+        }
         PreferencesChange::OpenConfigFolder => {
             let directory = session
                 .store

@@ -71,6 +71,10 @@ pub(super) fn organization_header(
         }
     });
     organization_switch(switch.view(), &header);
+    if !missing && let Some(message) = model.organization_warning() {
+        switch.view().setEnabled(false);
+        set_text(&state, &localizer.text(message));
+    }
     switch.view().setControlSize(NSControlSize::Small);
     anchors.push((
         header.anchor.clone(),

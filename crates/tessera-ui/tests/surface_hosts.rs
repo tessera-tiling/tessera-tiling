@@ -56,7 +56,7 @@ fn a_host_without_a_notification_service_fails_the_delivery() {
     let notice = HudNotice::new(HudMessage::PermissionRevoked, &english());
     assert!(matches!(
         NoopRuntime
-            .create_notifier(DrawnValues::DEFAULT)
+            .create_notifier(DrawnValues::DEFAULT, std::sync::Arc::new(|_| {}))
             .try_deliver("Tessera", &notice),
         Err(NotificationError::UnsupportedPlatform)
     ));

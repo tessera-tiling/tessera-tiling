@@ -211,6 +211,7 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 /// The layout suggestion notice and rows reach the mirror with the kind and the words the core
 /// resolves for each node.
 #[rstest::rstest]
+#[case::broken_configuration(tessera_ui_test_support::conformance::broken_configuration_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
 #[case::contributed_page(contributed_page_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
@@ -266,4 +267,19 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
         "the tree holds words"
     );
     assert_eq!(mirror, core);
+}
+
+#[test]
+fn notice_press() {
+    use tessera_ui::HudHost;
+    let runtime = tessera_ui_iced::IcedRuntime::new(
+        tessera_ui_iced::runtime::IcedRenderer::Software,
+        tessera_ui::hud::HudPlacement::Surface,
+    );
+    let hud = runtime.create_hud(
+        tessera_ui::hud::HUD_TIMEOUT,
+        std::sync::Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    tessera_ui_test_support::conformance::assert_notice_press(&*hud);
 }

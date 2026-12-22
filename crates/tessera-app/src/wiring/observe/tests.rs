@@ -588,3 +588,5 @@ fn a_resolution_change_tells_an_open_page_to_read_the_session_again() {
         tessera_ui::PreferencesRefresh::Reread
     );
 }
+
+mod paused;

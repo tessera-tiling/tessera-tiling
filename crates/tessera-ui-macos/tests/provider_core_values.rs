@@ -172,6 +172,7 @@ fn main() {
             let mut trees = reference_trees();
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
+            trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
             trees.extend([true, false].map(granted_page_tree));
             let mut provided = Vec::new();
@@ -1137,6 +1138,7 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    tessera_ui_test_support::conformance::assert_notice_press(&hud.surface);
     common::close_all(mtm);
 }
 

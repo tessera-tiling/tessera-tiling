@@ -156,8 +156,22 @@ impl tessera_ui::TrayHost for ManualLoop {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
-        Rc::new(tessera_ui::NativeNotificationProvider::default())
+        struct Press(tessera_ui::tray::TrayActionCallback);
+        impl tessera_ui::NotificationStrategy for Press {
+            fn try_deliver(
+                &self,
+                _: &str,
+                notice: &tessera_ui::hud::HudNotice,
+            ) -> Result<(), tessera_ui::NotificationError> {
+                if let Some((first, _)) = &notice.actions {
+                    (self.0)(first.action.clone());
+                }
+                Ok(())
+            }
+        }
+        Rc::new(Press(callback))
     }
 }
 
@@ -269,10 +283,17 @@ fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
 /// and tell nobody: the tick is what gives the running parts the new values.
 #[test]
 fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
+    check_live_settings("hud-duration-ms: 900\nnotification-style: system\n");
+}
+#[test]
+fn broken_configuration_correction_reaches_the_running_parts() {
+    check_live_settings("window-max-count: ]");
+}
+fn check_live_settings(initial: &str) {
     use std::time::Duration;
     use tessera_ui::color_scheme::SchemeChoice;
 
-    let (dir, session) = session_with_config("hud-duration-ms: 900\nnotification-style: system\n");
+    let (dir, session) = session_with_config(initial);
     let session = Rc::new(RefCell::new(session));
     let shown_for = Rc::new(std::cell::Cell::new(Duration::ZERO));
     let hud = Hud::from_surface(Box::new(tessera_app_test_support::SpyHudSurface(
@@ -325,6 +346,164 @@ fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
     assert_eq!(now(), expected);
     assert!(runtime.tick());
     assert_eq!(now(), expected, "the theme and the accent are told once");
+}
+
+#[test]
+fn notice_press_reaches_the_session_tray_queue_once() {
+    use tessera_ui::{
+        hud::{HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction,
+    };
+    static SCRIPT: Script = Script::new();
+    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
+    let dir = tempfile::tempdir().unwrap();
+    let session = Rc::new(RefCell::new(scripted_session(
+        dir.path().join("tessera/tessera.yml"),
+        &FACTORY,
+    )));
+    let app = ApplicationHandle::from_runtime(ManualLoop::default());
+    let tray = start_tray_loop(&app, &session, "en");
+    let strategy = system_notifier(&app, session.borrow().drawn(), &tray);
+    let notice = HudNotice::from("Notice".to_string()).with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &Localizer::with_locale("en"),
+    );
+    strategy.try_deliver("App", &notice).unwrap();
+    assert_eq!(
+        tray.requests.try_recv().unwrap(),
+        TrayAction::OpenPreferences
+    );
+    assert!(tray.requests.try_recv().is_err());
+}
+
+/// In an isolated session, press the first button, second button, body and card in order.
+#[test]
+#[ignore = "live session with notification access already granted and a focused test window"]
+fn notice_buttons_live() {
+    use std::{
+        sync::Arc,
+        time::{Duration, Instant},
+    };
+    use tessera_ui::{
+        hud::{HudNotice, NoticeAction},
+        toolkit::{component::TextRef, drawn::DrawnValues},
+        tray::TrayAction::*,
+    };
+    assert!(matches!(
+        crate::platform::notification_access(),
+        tessera_ui::NotificationAccess::Granted | tessera_ui::NotificationAccess::NotApplicable
+    ));
+    let selected = crate::platform::select_ui(
+        &tessera_config::AppConfig::default(),
+        crate::StartupMode::Controller,
+    )
+    .unwrap();
+    assert!(selected.fallback.is_none());
+    let app = selected.application;
+    app.lifecycle().register().unwrap();
+    assert!(!app.lifecycle().is_remote());
+    let _hold = app.lifecycle().hold();
+    let en = Arc::new(Localizer::with_locale("en"));
+    let notice = HudNotice::from("Test notice".to_owned()).with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: OpenPreferences,
+        },
+        Some(NoticeAction {
+            label: TextRef::verbatim("Copy"),
+            action: CopyReport,
+        }),
+        &en,
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    let callback: tessera_ui::tray::TrayActionCallback = Arc::new(move |action| {
+        let _ = tx.send(action);
+    });
+    let system = app
+        .tray()
+        .create_notifier(DrawnValues::DEFAULT, callback.clone());
+    let hud = Hud::for_application(&app, Duration::from_secs(6), en, DrawnValues::DEFAULT);
+    hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
+    hud.input().unwrap().bind(callback);
+    let result = Rc::new(RefCell::new(Vec::new()));
+    let events = result.clone();
+    let running = app.clone();
+    let mut step = 0;
+    let mut since = Instant::now();
+    let mut waiting = false;
+    app.timers().every(
+        Duration::from_millis(100),
+        Box::new(move || {
+            if !waiting {
+                if step == 3 {
+                    hud.show(&Hud::tree(&notice));
+                } else if system.try_deliver("Tessera", &notice).is_err() {
+                    running.lifecycle().quit();
+                    return false;
+                }
+                since = Instant::now();
+                waiting = true;
+            }
+            if let Ok(action) = rx.try_recv() {
+                events.borrow_mut().push(action);
+                step += 1;
+                waiting = false;
+            }
+            if step == 4 || since.elapsed() > Duration::from_secs(12) {
+                hud.destroy();
+                running.lifecycle().quit();
+                return false;
+            }
+            true
+        }),
+    );
+    app.lifecycle().run(&[]);
+    assert_eq!(
+        *result.borrow(),
+        [
+            OpenPreferences,
+            CopyReport,
+            OpenPreferences,
+            OpenPreferences
+        ]
+    );
+}
+
+mod stopped;
+
+#[test]
+fn broken_configuration_startup_notice_has_both_recovery_actions() {
+    let (_dir, session) = session_with_config("window-max-count: ]");
+    assert!(recovery_feedback(&session, true, false).is_empty());
+    let mut notices = recovery_feedback(&session, false, false);
+    assert_eq!(notices.len(), 1);
+    let notice = notices.pop().unwrap();
+    let (first, second) = notice.actions.unwrap();
+    assert_eq!(first.action, tessera_ui::tray::TrayAction::OpenPreferences);
+    assert_eq!(
+        second.unwrap().action,
+        tessera_ui::tray::TrayAction::OpenConfigFile
+    );
+}
+
+#[test]
+fn restart_after_loss_reports_the_actual_policy() {
+    for enabled in [true, false] {
+        let (_dir, session) = session_with_config(&format!("tiling-enabled: {enabled}"));
+        let feedback = recovery_feedback(&session, true, true);
+        assert_eq!(feedback.len(), 1);
+        let key = if enabled {
+            "ui-config-resumed"
+        } else {
+            "ui-config-restarted"
+        };
+        assert_eq!(feedback[0].text, session.localizer().text(key));
+    }
 }
 
 /// The control port and an adopted synchronized file reload inside the session, which cannot call

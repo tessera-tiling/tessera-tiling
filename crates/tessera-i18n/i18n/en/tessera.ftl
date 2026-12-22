@@ -1853,3 +1853,30 @@ error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-command-restore-window-positions = Put my windows back
+hud-windows-restored = Windows are back in place. Tiling is off.
+hud-windows-already = Your windows are already in place. Tiling is off.
+hud-windows-empty = There is no window to put back. Tiling is off.
+hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
+ui-arrange-again = Arrange again
+hud-arrange-tray = In the tray, choose “{ $entry }”.
+
+error-config-paused = Fix the file to change settings
+error-window-stopped = Tessera stopped arranging because it lost contact with the window system
+ui-config-back = Configuration read. Tiling is back.
+ui-config-off = Configuration read. Tiling stays off.
+ui-config-paused = Organization paused
+ui-config-line = The configuration file has an error on line { $line }
+ui-config-setting = Invalid configuration value in { $setting }
+ui-config-read = Tessera cannot read the configuration file
+ui-config-paused-detail = Tiling is paused.
+ui-config-unchanged = Tessera has not changed the file.
+ui-config-open = Open the file
+ui-config-preferences = Open Preferences
+ui-config-unmoved = No window was moved. Tessera has not changed the file.
+ui-config-tray = Tiling paused. Error on line { $line }
+ui-config-resumed = Tessera is arranging again
+ui-config-restarted = Tessera restarted
+ui-config-still = The windows stay where they are.
+ui-config-retry = The file still has an error.

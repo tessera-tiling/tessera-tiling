@@ -13,13 +13,18 @@ use tessera_ui::toolkit::tray::notification_text;
 pub struct AppNotificationPayload {
     title: String,
     body: String,
+    pub(crate) actions: Buttons,
 }
 
 impl AppNotificationPayload {
     /// Resolves the core notification tree with the application's localizer.
     pub fn from_tree(tree: &Tree, localizer: &Localizer) -> Option<Self> {
         let (title, body) = notification_text(tree, localizer)?;
-        Some(Self { title, body })
+        Some(Self {
+            title,
+            body,
+            actions: tessera_ui::toolkit::tray::notification_actions(tree, localizer),
+        })
     }
 
     /// Resolved notification title.
@@ -34,14 +39,30 @@ impl AppNotificationPayload {
 
     /// The toast XML `AppNotification` takes: the title and the body as the two generic lines.
     pub fn toast_xml(&self) -> String {
+        self.xml_for("preview")
+    }
+
+    fn xml_for(&self, id: &str) -> String {
+        let mut launch = String::new();
+        let mut buttons = String::new();
+        if !self.actions.is_empty() {
+            launch = format!(" launch=\"{id}:0\"");
+            buttons.push_str("<actions>");
+            for (index, (label, _)) in self.actions.iter().enumerate() {
+                let label = xml_text(label).replace('"', "&quot;");
+                buttons.push_str(&format!(
+                    "<action content=\"{label}\" arguments=\"{id}:{index}\"/>"
+                ));
+            }
+            buttons.push_str("</actions>");
+        }
         format!(
-            "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+            "<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{buttons}</toast>",
             xml_text(&self.title),
             xml_text(&self.body)
         )
     }
 
-    /// Returns title and body without copying their text.
     pub fn into_parts(self) -> (String, String) {
         (self.title, self.body)
     }
@@ -70,10 +91,65 @@ mod tests {
         let payload = AppNotificationPayload {
             title: "A & B".into(),
             body: "<move> done".into(),
+            actions: vec![],
         };
         assert_eq!(
             payload.toast_xml(),
             "<toast><visual><binding template=\"ToastGeneric\"><text>A &amp; B</text><text>&lt;move&gt; done</text></binding></visual></toast>"
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn notice_xml_and_invocation_agree_on_the_button_and_body() {
+    use tessera_ui::tray::TrayAction::*;
+    let payload = AppNotificationPayload {
+        title: "App".into(),
+        body: "Done".into(),
+        actions: vec![
+            ("A & B".into(), OpenPreferences),
+            ("Copy".into(), CopyReport),
+        ],
+    };
+    let xml = payload.xml_for("notice");
+    assert!(xml.contains("launch=\"notice:0\""));
+    assert!(xml.contains("content=\"A &amp; B\""));
+    assert!(xml.contains("arguments=\"notice:1\""));
+    let mut pending = Pending::default();
+    let (tx, rx) = std::sync::mpsc::channel();
+    pending.insert(
+        "notice".into(),
+        (
+            payload.actions,
+            std::sync::Arc::new(move |action| tx.send(action).unwrap()),
+        ),
+    );
+    assert!(invoked(&mut pending, "notice:2").is_none());
+    let (callback, action) = invoked(&mut pending, "notice:1").unwrap();
+    callback(action);
+    assert_eq!(rx.try_recv().unwrap(), CopyReport);
+    assert!(invoked(&mut pending, "notice:0").is_none());
+}
+
+type Buttons = Vec<(String, tessera_ui::tray::TrayAction)>;
+#[cfg(any(windows, test))]
+type Pending = std::collections::HashMap<String, (Buttons, tessera_ui::tray::TrayActionCallback)>;
+
+#[cfg(any(windows, test))]
+fn invoked(
+    pending: &mut Pending,
+    argument: &str,
+) -> Option<(
+    tessera_ui::tray::TrayActionCallback,
+    tessera_ui::tray::TrayAction,
+)> {
+    let (id, index) = argument.split_once(':')?;
+    let action = pending
+        .get(id)?
+        .0
+        .get(index.parse::<usize>().ok()?)?
+        .1
+        .clone();
+    Some((pending.remove(id)?.1, action))
 }

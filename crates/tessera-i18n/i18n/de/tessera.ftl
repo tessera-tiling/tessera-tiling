@@ -1837,3 +1837,30 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-command-restore-window-positions = Fenster zurücksetzen
+hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
+hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-arrange-again = Erneut anordnen
+hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
+
+error-config-paused = Zum Ändern der Einstellungen die Datei korrigieren
+error-window-stopped = Tessera hat den Kontakt zum Fenstersystem verloren
+ui-config-back = Konfiguration gelesen. Anordnung fortgesetzt.
+ui-config-off = Konfiguration gelesen. Anordnung bleibt aus.
+ui-config-paused = Anordnung pausiert
+ui-config-line = Konfigurationsfehler in Zeile { $line }
+ui-config-setting = Ungültiger Wert für { $setting }
+ui-config-read = Tessera kann die Konfiguration nicht lesen
+ui-config-paused-detail = Anordnung pausiert.
+ui-config-unchanged = Tessera hat die Datei nicht geändert.
+ui-config-open = Datei öffnen
+ui-config-preferences = Einstellungen öffnen
+ui-config-unmoved = Kein Fenster verschoben. Datei unverändert.
+ui-config-tray = Anordnung pausiert. Fehler in Zeile { $line }
+ui-config-resumed = Tessera ordnet wieder an
+ui-config-restarted = Tessera wurde neu gestartet
+ui-config-still = Die Fenster bleiben an ihrem Platz.
+ui-config-retry = Die Datei enthält noch einen Fehler.

@@ -511,6 +511,7 @@ QQC2.ApplicationWindow {
 
     // Reads the session's organization state into the switch of the title bar and its line.
     function readTiling() {
+        tiling.enabled = ShellActions.tilingAvailable();
         tiling.checked = ShellActions.tilingEnabled();
         tilingState.text = ShellActions.tilingStateText();
     }
@@ -649,10 +650,22 @@ QQC2.ApplicationWindow {
                     text: rows.feedback
                     Accessible.role: Accessible.AlertMessage
                     Accessible.name: rows.feedback
-                    actions: Kirigami.Action {
+                    actions: [Kirigami.Action {
                         objectName: "feedback-retry"
                         text: rows.feedbackAction
                         onTriggered: rows.retry()
+                    }, Kirigami.Action {
+                        text: rows.feedbackSecond
+                        visible: text !== ""
+                        onTriggered: rows.secondary()
+                    }]
+                    QQC2.Label {
+                        visible: rows.feedbackCode !== ""
+                        text: rows.feedbackCode
+                        textFormat: Text.PlainText
+                        font: Kirigami.Theme.fixedWidthFont
+                        wrapMode: Text.WrapAnywhere
+                        Accessible.name: text
                     }
                 }
 

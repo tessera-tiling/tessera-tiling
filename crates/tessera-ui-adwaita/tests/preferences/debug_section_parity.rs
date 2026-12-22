@@ -1005,7 +1005,7 @@ fn route(action: TrayAction) -> Route {
         TrayAction::ToggleTiling => {
             Route::Exempt("the window header's switch owns it, not the Diagnostics page")
         }
-        TrayAction::Reevaluate => {
+        TrayAction::RestoreWindowPositions | TrayAction::ArrangeAgain | TrayAction::Reevaluate => {
             Route::Exempt("the Diagnostics page does not repeat it; the tray menu owns it")
         }
         TrayAction::Relaunch => Route::Control {
@@ -1032,7 +1032,9 @@ fn route(action: TrayAction) -> Route {
         TrayAction::UseProfile(_) => Route::Exempt(
             "the Profiles page owns the choice; the Diagnostics page does not repeat it",
         ),
-        TrayAction::OpenPreferences => Route::Exempt("it opens this window"),
+        TrayAction::OpenConfigFile | TrayAction::OpenPreferences => {
+            Route::Exempt("it opens this window")
+        }
         TrayAction::OpenPermissions => {
             Route::Exempt("it opens this window on its permissions page")
         }

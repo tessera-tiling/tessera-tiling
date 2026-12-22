@@ -28,6 +28,9 @@ impl App {
             .preferences()
             .is_ok_and(|preferences| preferences.debug_layout_info);
         frame_conciliation::trace::log_output_plan(&self.localizer, output, &placements, verbose);
+        for placement in &placements {
+            self.record_move(placement.window);
+        }
         self.frames.plan_frames(output, placements, script);
         Ok(())
     }

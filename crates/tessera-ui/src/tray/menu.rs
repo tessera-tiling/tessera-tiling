@@ -17,6 +17,7 @@ pub const TRAY_ACTIONS_MIN_COUNT: usize = 9;
 /// User actions that can be triggered from the system tray menu.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TrayAction {
+    OpenConfigFile,
     /// Toggle global tiling on or off.
     ToggleTiling,
     /// Switch active layout on the focused output.
@@ -34,6 +35,8 @@ pub enum TrayAction {
     /// Reevaluate the open windows against the current rules and layout,
     /// keeping manual adjustments.
     Reevaluate,
+    RestoreWindowPositions,
+    ArrangeAgain,
     /// Copy the diagnostic report to the clipboard.
     CopyReport,
     /// Ask to reset the runtime layout assignments to the configuration; the
@@ -250,6 +253,8 @@ pub struct TrayMenuModel {
     /// The configured key combination of "Reorganize windows now"; `None`
     /// when that command is unbound. A disabled entry keeps the hint.
     pub reevaluate_shortcut: Option<TrayShortcut>,
+    /// The optional shortcut for returning windows to their original positions.
+    pub restore_shortcut: Option<TrayShortcut>,
     /// Direct `select-<layout>-layout` hints. A layout absent here, including
     /// every custom layout, shows no hint.
     pub layout_shortcuts: Vec<(LayoutId, TrayShortcut)>,
@@ -258,6 +263,8 @@ pub struct TrayMenuModel {
     /// windows" is marked for attention, unchecked, and opens the permissions
     /// page, and "Layout" and "Reorganize windows now" are unavailable.
     pub permission_missing: bool,
+    pub configuration_broken: Option<String>,
+    pub stopped: bool,
     /// Keys of the discovered custom (JS) layouts, offered after the native
     /// ones in the layout submenu.
     pub custom_layouts: Vec<String>,
@@ -303,6 +310,12 @@ pub enum TrayLayoutPlace {
 }
 
 impl TrayMenuModel {
+    pub fn with_configuration(mut self, fault: Option<String>, stopped: bool) -> Self {
+        self.configuration_broken = fault;
+        self.stopped = stopped;
+        self
+    }
+
     /// Creates a new model.
     pub fn new(
         tiling_enabled: bool,
@@ -319,9 +332,12 @@ impl TrayMenuModel {
             active_layout,
             layout_cycle,
             toggle_shortcut: None,
+            restore_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
+            configuration_broken: None,
+            stopped: false,
             custom_layouts: Vec::new(),
             active_custom_layout: None,
             layout_place: None,
@@ -346,6 +362,11 @@ impl TrayMenuModel {
         self
     }
 
+    #[must_use]
+    pub fn with_restore_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
+        self.restore_shortcut = shortcut;
+        self
+    }
     /// The same model with direct layout-selection hints. Layouts not listed
     /// stay unbound.
     #[must_use]
@@ -409,7 +430,10 @@ impl TrayMenuModel {
     /// system withholds stops it. The icon shows this, never `tiling_enabled`
     /// alone.
     pub fn organizing(&self) -> bool {
-        self.tiling_enabled && !self.permission_missing
+        self.tiling_enabled
+            && !self.permission_missing
+            && self.configuration_broken.is_none()
+            && !self.stopped
     }
 
     /// The icon the tray shows: [`Self::organizing`] decides.

@@ -189,6 +189,15 @@ impl App {
         };
         if tells_permission
             && let Err(error) = &result
+            && matches!(
+                error.message_id().as_str(),
+                "error-config-paused" | "error-window-stopped"
+            )
+        {
+            self.push_feedback(error.render(&self.localizer));
+        }
+        if tells_permission
+            && let Err(error) = &result
             && let Some(notice) = error.permission_notice(&self.localizer)
         {
             self.push_feedback(notice);
@@ -204,6 +213,9 @@ impl App {
 
     /// One poll: runs [`TICK`], then re-reads the built-in display.
     fn tick(&mut self) -> Result<Reply, AppError> {
+        if self.stopped() {
+            return Ok(Reply::Applied);
+        }
         if self.state.policy.focus_follows_mouse {
             self.observe_pointer_output();
         }
@@ -260,6 +272,9 @@ impl App {
 
     /// A preferences change, from the preferences window or the tray.
     fn preferences(&mut self, change: PreferencesChange) -> Result<Reply, AppError> {
+        if change.writes_preference() || matches!(change, PreferencesChange::ResetLayouts) {
+            self.store.refuse_while_broken()?;
+        }
         apply_change(self, change)
             .map(|announcement| announcement.map_or(Reply::Applied, Reply::Announce))
     }
@@ -280,18 +295,25 @@ impl App {
             }
             // "Preferences…" opens on the page the model names, resolved here, when the
             // item is used, not when the menu was built.
+            TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
             TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
+            TrayAction::RestoreWindowPositions => {
+                self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)
+            }
+            TrayAction::ArrangeAgain => self.action(tessera_core::actions::ids::ENABLE_TILING),
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),
             TrayAction::CopyReport => Ok(Reply::CopyReport(self.report_text())),
             // The tray asks first, as the About page does: the prompt's yes sends
             // `PreferencesChange::ResetLayouts` back through the preferences path.
             TrayAction::ResetLayouts => Ok(Reply::ConfirmResetLayouts),
             // `Effect::Relaunch` raises the flag the poll loop honours.
-            TrayAction::UseProfile(name) => self
-                .choose_profile(name.as_deref())
-                .map(|()| Reply::Applied),
+            TrayAction::UseProfile(name) => {
+                self.store.refuse_while_broken()?;
+                self.choose_profile(name.as_deref())
+                    .map(|()| Reply::Applied)
+            }
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }
@@ -325,14 +347,20 @@ impl App {
     /// extents it had when it was first seen.
     fn shut_down(&mut self) -> Result<Reply, AppError> {
         self.flush_scheduled_save(true);
+        if self.stopped() {
+            return Ok(Reply::Applied);
+        }
         self.shortcuts.wanted = false;
         let released = self.unregister_shortcuts();
-        let undecorated = self.restore_decorations();
-        let restored = self.restore_initial_geometry();
+        let restored = if self.store.fault.is_none() {
+            self.restore_initial_geometry(true).map(drop)
+        } else {
+            Ok(())
+        };
         let mut commands = Vec::new();
         let (mut ctx, mut components) = self.components(&mut commands);
         let stopped = shut_down_reversed(&mut components, &mut ctx);
-        let mut failures: Vec<AppError> = [released, undecorated, restored]
+        let mut failures: Vec<AppError> = [released, restored]
             .into_iter()
             .filter_map(Result::err)
             .chain(stopped)

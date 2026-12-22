@@ -86,6 +86,8 @@ pub mod qobject {
         #[qproperty(i32, count)]
         #[qproperty(QString, drawn)]
         #[qproperty(QString, feedback)]
+        #[qproperty(QString, feedback_code, cxx_name = "feedbackCode")]
+        #[qproperty(QString, feedback_second, cxx_name = "feedbackSecond")]
         #[qproperty(QString, feedback_action, cxx_name = "feedbackAction")]
         #[qproperty(bool, restart_pending, cxx_name = "restartPending")]
         #[qproperty(QString, header_title, cxx_name = "headerTitle")]
@@ -266,6 +268,8 @@ pub mod qobject {
         /// The retry of the feedback line.
         #[qinvokable]
         fn retry(self: Pin<&mut RowsModel>);
+        #[qinvokable]
+        fn secondary(self: Pin<&mut RowsModel>);
         /// The relaunch the notice of a changed look offers.
         #[qinvokable]
         fn relaunch(self: Pin<&mut RowsModel>);
@@ -315,6 +319,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "tilingEnabled"]
         fn tiling_enabled(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "tilingAvailable"]
+        fn tiling_available(self: &ShellActions) -> bool;
         /// The line beside the header's switch, in the shell's wording.
         #[qinvokable]
         #[cxx_name = "tilingStateText"]
@@ -349,6 +356,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setTiling"]
         fn set_tiling(self: &ShellActions, on: bool);
+        #[qinvokable]
+        #[cxx_name = "activateNotice"]
+        fn activate_notice(self: &ShellActions);
         /// The window went off the screen: the controller closes it too.
         #[qinvokable]
         #[cxx_name = "windowClosed"]
@@ -497,6 +507,8 @@ pub struct RowsModelRust {
     count: i32,
     drawn: QString,
     feedback: QString,
+    feedback_code: QString,
+    feedback_second: QString,
     feedback_action: QString,
     restart_pending: bool,
     header_title: QString,

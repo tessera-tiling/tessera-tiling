@@ -27,3 +27,29 @@ Bindings for `Microsoft.Windows.AppNotifications` (`AppNotificationManager`, `Ap
 ## Manual Notes
 
 Notes under this heading are written by humans and preserved on regeneration.
+
+### Regenerating the notification event
+
+Use Microsoft.WindowsAppSDK.Foundation 2.3.9 and windows-bindgen 0.66.0.
+Run in an empty directory with VENDOR set to the absolute path of this crate.
+Keep the license header and adapt the ABI import for windows-core 0.101.0.
+
+```sh
+curl -fsSLO https://api.nuget.org/v3-flatcontainer/microsoft.windowsappsdk.foundation/2.3.9/microsoft.windowsappsdk.foundation.2.3.9.nupkg
+shasum -a 256 microsoft.windowsappsdk.foundation.2.3.9.nupkg
+# 230bc605a3fc9ed689b2117056c5274923bf58b453fa44edde18a168bbf628be
+unzip -q microsoft.windowsappsdk.foundation.2.3.9.nupkg 'metadata/*' -d f
+cargo new regen && (cd regen && cargo add windows-bindgen@=0.66.0)
+echo 'fn main() { eprint!("{}", windows_bindgen::bindgen(std::env::args().skip(1))) }' > regen/src/main.rs
+cargo run --manifest-path regen/Cargo.toml -- \
+  --in default f/metadata/Microsoft.Windows.AppNotifications.winmd f/metadata/Microsoft.Windows.Foundation.winmd \
+  --out bindings.rs \
+  --filter Microsoft.Windows.AppNotifications.AppNotificationManager \
+    Microsoft.Windows.AppNotifications.AppNotification \
+    Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs \
+  --flat --no-comment --reference windows,skip-root,Windows
+perl -pi -e 's/windows_core::Type::from_abi/windows_core::imp::from_abi/g' bindings.rs
+(head -9 "$VENDOR/src/bindings.rs" && cat bindings.rs) > generated.rs
+rustfmt --edition 2024 generated.rs
+cp generated.rs "$VENDOR/src/bindings.rs"
+```

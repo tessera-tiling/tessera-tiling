@@ -94,7 +94,11 @@ pub trait TrayHost {
     /// whose delivery fails, so the notifier falls back on the HUD.
     ///
     /// `drawn` is the active drawn values: the notice's display time is one of them.
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy>;
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: crate::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy>;
 }
 
 /// What the window asks the composition root to open.
@@ -107,6 +111,8 @@ pub struct OpenRequest {
 /// A web address or existing directory requested by the UI.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OpenTarget {
+    /// Existing configuration file.
+    File(std::path::PathBuf),
     /// Existing directory, created by app before opening when needed.
     Folder(std::path::PathBuf),
     /// Address to open in default browser.

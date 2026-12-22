@@ -41,3 +41,53 @@ fn a_tree_that_is_no_notification_has_no_text_to_post() {
         None
     );
 }
+
+#[test]
+fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
+    use tessera_ui::{
+        hud::{Hud, HudNotice, NoticeAction, texts},
+        toolkit::{
+            component::TextRef,
+            tray::{notification_actions, notification_of},
+        },
+        tray::TrayAction::*,
+    };
+    let en = Localizer::with_locale("en");
+    let plain = HudNotice::from("Done".to_owned());
+    let button = |label: &str, action| NoticeAction {
+        label: TextRef::verbatim(label),
+        action,
+    };
+    for count in 0..=2 {
+        let notice = if count == 0 {
+            plain.clone()
+        } else {
+            plain.clone().with_actions(
+                button("Open", OpenPreferences),
+                (count == 2).then(|| button("Copy", CopyReport)),
+                &en,
+            )
+        };
+        let tree = notification_of("App", &notice);
+        assert_eq!(
+            notification_text(&tree, &en),
+            Some(("App".into(), "Done".into()))
+        );
+        assert_eq!(
+            notification_actions(&tree, &en),
+            [
+                ("Open".to_string(), OpenPreferences),
+                ("Copy".to_string(), CopyReport)
+            ][..count]
+        );
+        let card = Hud::tree(&notice);
+        assert_eq!(card.root().action, (count > 0).then_some(OpenPreferences));
+        assert_eq!(
+            texts(&card, &en).last().unwrap().1,
+            if count == 0 { "Done" } else { "Open" }
+        );
+        if count == 0 {
+            assert_eq!(tree.root().children.len(), 1);
+        }
+    }
+}

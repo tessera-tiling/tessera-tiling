@@ -27,6 +27,12 @@ use crate::{AppError, message_ids};
 /// merging and writing the file are decided here. It knows no session state:
 /// the session asks it to save and owns the clock that times a scheduled save.
 pub(super) struct ConfigStore {
+    pub(super) fault: Option<Box<fault::Fault>>,
+    candidate: Option<String>,
+    confirmed: Option<String>,
+    checked: Option<Instant>,
+    pub(super) stopped: bool,
+
     path: PathBuf,
     /// The configuration in effect: the file's, with the command-line
     /// overrides applied.
@@ -61,17 +67,27 @@ pub(super) struct ConfigStore {
     profile: Option<ProfileName>,
 }
 
+pub(super) mod fault;
 impl ConfigStore {
-    /// Reads the file at `path` ([`load_or_default`]) and applies the
+    /// Reads the file at `path` and applies the
     /// overrides; returns the diagnostics the caller must render.
     pub(super) fn load(
         path: PathBuf,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&path)?;
+        let (file_config, diagnostics, file_text, fault) = match fault::read(&path, overrides) {
+            Ok((config, diagnostics, text)) => (config, diagnostics, text, None),
+            Err(fault) => (Default::default(), Vec::new(), None, Some(fault)),
+        };
         let mut config = file_config.clone();
         config.apply_overrides(overrides);
+        config.tiling_enabled &= fault.is_none();
         let store = Self {
+            fault,
+            candidate: None,
+            confirmed: None,
+            checked: None,
+            stopped: false,
             path,
             config,
             file_config,
@@ -93,7 +109,19 @@ impl ConfigStore {
     /// and applies the overrides again. An unreadable or invalid file changes
     /// nothing and is the error.
     pub(super) fn reload(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&self.path)?;
+        let (file_config, diagnostics, file_text) = match self.confirmed.take() {
+            Some(text) => fault::decode(&self.path, &self.overrides, Some(text)),
+            None => fault::read(&self.path, &self.overrides),
+        }
+        .map_err(|fault| {
+            let error = fault.error.clone();
+            if self.fault.is_some() {
+                self.fault = Some(fault);
+            }
+            error
+        })?;
+        self.fault = None;
+        self.candidate = None;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
         self.file_text = file_text;
@@ -120,6 +148,7 @@ impl ConfigStore {
             None => base.clone(),
         };
         config.apply_overrides(&self.overrides);
+        config.tiling_enabled &= self.fault.is_none();
         config
     }
 
@@ -253,6 +282,7 @@ impl ConfigStore {
         floating_source: Option<&str>,
         before_write: impl FnMut(),
     ) -> Result<(), AppError> {
+        self.refuse_while_broken()?;
         // The profile's values stay out of the file like the overrides do.
         let config = match self.overlay() {
             Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
@@ -352,6 +382,9 @@ impl ConfigStore {
     /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`
     /// from `now`, unless one is already scheduled: later changes join it.
     pub(super) fn schedule_save(&mut self, now: Instant) {
+        if self.fault.is_some() {
+            return;
+        }
         self.save_due
             .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
     }
@@ -419,41 +452,6 @@ impl ConfigStore {
         let original_config = self.config.clone();
         self.edit_prefs(mutate)?;
         self.save_or_restore(original_config)
-    }
-}
-
-/// Reads the configuration, substituting defaults (plus one informational
-/// diagnostic) when the file does not exist yet. The file is read once: the
-/// configuration is decoded from the returned text, which is what the store
-/// later compares the disk against.
-///
-/// Startup and reload both read through it, so both see the same file.
-fn load_or_default(
-    config_path: &Path,
-) -> Result<(AppConfig, Vec<ConfigDiagnostic>, Option<String>), AppError> {
-    let text = read_file_text(config_path).map_err(|source| {
-        AppError::config_error(&ConfigError::Read {
-            path: config_path.to_path_buf(),
-            source,
-        })
-    })?;
-    match text {
-        Some(text) => {
-            let (config, diagnostics) =
-                tessera_config::persistence::decode_config(&text, config_path)
-                    .map_err(|error| AppError::config_error(&error))?;
-            Ok((config, diagnostics, Some(text)))
-        }
-        None => Ok((
-            AppConfig::default(),
-            vec![ConfigDiagnostic {
-                code: message_ids::CONFIG_DEFAULTS.as_str().to_owned(),
-                field: None,
-                detail: config_path.display().to_string(),
-                args: Vec::new(),
-            }],
-            None,
-        )),
     }
 }
 

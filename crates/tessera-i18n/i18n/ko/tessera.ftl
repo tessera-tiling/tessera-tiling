@@ -1802,3 +1802,30 @@ error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
 
 error-access-store-unavailable = 이 컴퓨터에서 좌석 자격 증명을 읽거나 저장할 수 없습니다.
 ui-preferences-license-deactivate = 이 컴퓨터 비활성화
+
+ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
+hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.
+hud-windows-already = 창이 이미 원래 위치에 있습니다. 창 정리가 꺼져 있습니다.
+hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습니다.
+hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
+ui-arrange-again = 다시 정렬
+hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
+
+error-config-paused = 설정을 변경하려면 파일을 수정하세요
+error-window-stopped = 창 시스템과의 연결이 끊겼습니다
+ui-config-back = 설정을 읽고 배치를 다시 시작했습니다.
+ui-config-off = 설정을 읽었습니다. 배치는 꺼져 있습니다.
+ui-config-paused = 배치 일시 중지
+ui-config-line = 설정 파일 { $line }번째 줄에 오류가 있습니다
+ui-config-setting = { $setting } 값이 올바르지 않습니다
+ui-config-read = 설정 파일을 읽을 수 없습니다
+ui-config-paused-detail = 배치를 일시 중지했습니다.
+ui-config-unchanged = 파일을 변경하지 않았습니다.
+ui-config-open = 파일 열기
+ui-config-preferences = 설정 열기
+ui-config-unmoved = 창을 이동하거나 파일을 변경하지 않았습니다.
+ui-config-tray = 배치 일시 중지. { $line }번째 줄 오류
+ui-config-resumed = 창을 다시 배치합니다
+ui-config-restarted = Tessera가 다시 시작되었습니다
+ui-config-still = 창은 현재 위치에 유지됩니다.
+ui-config-retry = 파일에 여전히 오류가 있습니다.

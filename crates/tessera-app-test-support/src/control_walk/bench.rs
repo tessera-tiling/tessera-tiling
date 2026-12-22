@@ -61,6 +61,7 @@ pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
         PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
+            | PreferencesChange::OpenConfigFile
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification

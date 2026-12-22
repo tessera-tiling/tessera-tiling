@@ -178,6 +178,7 @@ pub enum Command {
     ToggleNewWindowsToMain,
     Relaunch,
     ReevaluateWindows,
+    RestoreWindowPositions,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -382,6 +383,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::ToggleNewWindowsToMain
         | Command::Relaunch
         | Command::ReevaluateWindows
+        | Command::RestoreWindowPositions
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_)
         | Command::SwapWindows { .. }
@@ -574,6 +576,11 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleTiling => set_tiling(state, None),
         Command::EnableTiling => set_tiling(state, Some(true)),
         Command::DisableTiling => set_tiling(state, Some(false)),
+        Command::RestoreWindowPositions => {
+            let mut effects = set_tiling(state, Some(false))?;
+            effects.push(Effect::RestoreWindowPositions);
+            Ok(effects)
+        }
         Command::IncreaseWindowMaxCount => change_window_max_count(state, true),
         Command::DecreaseWindowMaxCount => change_window_max_count(state, false),
         Command::ToggleZoomFocused => toggle_zoom_focused(state),

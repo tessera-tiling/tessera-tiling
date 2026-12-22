@@ -39,6 +39,8 @@ pub struct StartupEnv {
     pub sync_state: Option<PathBuf>,
     /// Where window sessions are saved; `None` when the platform has no such folder.
     pub sessions_dir: Option<PathBuf>,
+    /// Private crash recovery file, absent in hermetic sessions.
+    pub first_frames: Option<PathBuf>,
     /// What a restore launches missing applications with.
     pub launcher: std::rc::Rc<dyn tessera_core::saved_session::Launcher>,
     /// What the extensions of this build add to the core.
@@ -55,6 +57,7 @@ impl StartupEnv {
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
             sync_state: None,
+            first_frames: None,
             sessions_dir: None,
             launcher: std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher),
             extensions: crate::Extensions::none(),
@@ -67,51 +70,6 @@ impl StartupEnv {
 pub struct OperationTraceSpec {
     pub dir: PathBuf,
     pub name: String,
-}
-
-/// The frame a window had when it was first seen, and the frame extents it
-/// was measured under.
-///
-/// Pattern: none; a plain value.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct InitialFrame {
-    pub(super) frame: Rect,
-    /// `None` when the backend cannot measure them.
-    pub(super) extents: Option<tessera_backend::FrameExtents>,
-}
-
-impl InitialFrame {
-    /// The same client, framed by the `current` extents.
-    ///
-    /// A frame is the client plus the extents around it, so the recorded
-    /// frame means a client rectangle only under the extents it was measured
-    /// with. Sent as a frame under other extents, it would move and resize
-    /// the client by the difference: the first sight asks `Restored` of every
-    /// window, which grows the frame of one a crashed session left bare. The
-    /// recorded frame is kept when either extents are unknown or nothing
-    /// changed.
-    fn under(&self, current: Option<tessera_backend::FrameExtents>) -> Rect {
-        let (Some(then), Some(now)) = (self.extents, current) else {
-            return self.frame;
-        };
-        if then == now {
-            return self.frame;
-        }
-        let client = i32::try_from(then.left)
-            .ok()
-            .zip(i32::try_from(then.top).ok())
-            .and_then(|(left, top)| {
-                Rect::new(
-                    self.frame.x().checked_add(left)?,
-                    self.frame.y().checked_add(top)?,
-                    self.frame.width().checked_sub(then.horizontal())?,
-                    self.frame.height().checked_sub(then.vertical())?,
-                )
-            });
-        client
-            .and_then(|client| now.expand(client))
-            .unwrap_or(self.frame)
-    }
 }
 
 enum StartupConfigSource<'a> {
@@ -274,10 +232,6 @@ impl App {
             );
         }
 
-        let topology_profiles = load_topology_profiles(&store.config);
-        let layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
-            super::layout_suggestions::stored_dismissals(&store.config),
-        );
         let mut session = Self {
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
@@ -288,6 +242,7 @@ impl App {
             feedback: Vec::new(),
             clock,
             frames: FrameConciliation::default(),
+            recovery: recovery::Recovery::load(env.first_frames),
             backend_reopened: false,
             overflow: OverflowDrain::default(),
             diagnostics: Diagnostics::default(),
@@ -327,16 +282,17 @@ impl App {
             drag_origin: None,
             resize_notice: None,
             resize_loss: None,
-            topology_profiles,
+            topology_profiles: Default::default(),
             current_topology_key: None,
             sync: Default::default(),
-            layout_suggestions,
+            layout_suggestions: Default::default(),
             profiles: Box::new(crate::NoContextProfiles),
             window_sessions: super::window_sessions::WindowSessions::new(
                 env.sessions_dir,
                 env.launcher,
             ),
         };
+        session.load_initial_values();
         session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
@@ -404,6 +360,7 @@ impl App {
 
 mod accessors;
 mod commands;
+mod reload;
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
@@ -460,3 +417,15 @@ fn load_topology_profiles(
 mod backend;
 #[cfg(test)]
 mod tests;
+
+impl App {
+    fn load_initial_values(&mut self) {
+        self.topology_profiles = load_topology_profiles(&self.store.config);
+        self.layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
+            super::layout_suggestions::stored_dismissals(&self.store.config),
+        );
+        self.current_topology_key = None;
+        self.workspace_layouts_unseeded = false;
+        self.state.forget_layouts();
+    }
+}

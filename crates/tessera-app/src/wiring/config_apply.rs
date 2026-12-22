@@ -37,9 +37,14 @@ pub(super) fn settings_policy(
     current: &Policy,
     settings: &CoreSettings,
 ) -> Result<Policy, AppError> {
-    let invalid = |reason: tessera_config::InvalidReason, field: &str| {
-        AppError::config_error(&reason.at(field))
-    };
+    checked_policy(current, settings).map_err(|error| AppError::config_error(&error))
+}
+
+pub(super) fn checked_policy(
+    current: &Policy,
+    settings: &CoreSettings,
+) -> Result<Policy, tessera_config::ConfigError> {
+    let invalid = |reason: tessera_config::InvalidReason, field: &str| reason.at(field);
     let mut policy = current.clone();
     policy.window_frame_margins = settings.window_frame_margins;
     policy.window_minimum_size = settings.window_minimum_size;

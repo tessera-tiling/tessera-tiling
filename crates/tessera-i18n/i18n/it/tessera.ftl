@@ -1843,3 +1843,30 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-command-restore-window-positions = Rimetti le finestre al loro posto
+hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.
+hud-windows-already = Le finestre sono già al loro posto. La disposizione è disattivata.
+hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disattivata.
+hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
+ui-arrange-again = Disponi di nuovo
+hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
+
+error-config-paused = Correggi il file per cambiare le impostazioni
+error-window-stopped = Tessera ha perso il contatto con il sistema delle finestre
+ui-config-back = Configurazione letta. Disposizione ripresa.
+ui-config-off = Configurazione letta. Disposizione ancora disattivata.
+ui-config-paused = Disposizione in pausa
+ui-config-line = Errore di configurazione alla riga { $line }
+ui-config-setting = Valore non valido per { $setting }
+ui-config-read = Tessera non riesce a leggere la configurazione
+ui-config-paused-detail = Disposizione in pausa.
+ui-config-unchanged = Tessera non ha modificato il file.
+ui-config-open = Apri il file
+ui-config-preferences = Apri le preferenze
+ui-config-unmoved = Nessuna finestra spostata. File invariato.
+ui-config-tray = Disposizione in pausa. Errore alla riga { $line }
+ui-config-resumed = Tessera dispone di nuovo le finestre
+ui-config-restarted = Tessera si è riavviato
+ui-config-still = Le finestre restano al loro posto.
+ui-config-retry = Il file contiene ancora un errore.

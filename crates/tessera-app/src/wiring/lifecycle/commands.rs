@@ -15,6 +15,7 @@ impl App {
 
     /// Refuses `command`, before any effect, when this build or the licence does not run it.
     pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        self.check_paused(command)?;
         if self.extensions.lacks_handler(command) {
             return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
         }
@@ -65,6 +66,15 @@ impl App {
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+        if self.stopped() {
+            if matches!(command, Command::Relaunch) {
+                self.process_requests.insert(ProcessRequest::Relaunch);
+                return Ok(());
+            }
+            return Err(EffectFailure::Transient(AppError::new(
+                tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+            )));
+        }
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
@@ -238,6 +248,7 @@ impl App {
     /// `now` is true (shutdown, reload); see
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
+        self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
         self.report_failed_save(saved);
     }
@@ -325,35 +336,6 @@ impl App {
             .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
     }
 
-    /// Re-reads the configuration without ending the session (`SIGHUP`).
-    ///
-    /// An unreadable or invalid file leaves the running configuration and the
-    /// tiled windows untouched and returns the error for the caller to report.
-    /// A binding that loads but cannot be registered is another matter: the
-    /// new file is already in force, so, as at the start, the failure is
-    /// reported and the reload goes on with the observation and the layout
-    /// pass, and returns the file's diagnostics.
-    ///
-    /// The remembered per-output layouts obey the
-    /// `restore-layouts-on-launch` preference here too: the file carries both
-    /// the preference and the remembered layouts, so a reload must not bring
-    /// back what the user asked not to restore.
-    pub(crate) fn reload_config(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        self.reload_license();
-        // A layout change still waiting for its save goes into the file first,
-        // or the reload would bring back the older entry.
-        self.flush_scheduled_save(true);
-        let mut diagnostics = self.store.reload()?;
-        let mut commands = Vec::new();
-        let (mut ctx, components) = self.components(&mut commands);
-        for component in components {
-            component.on_config_changed(&mut ctx);
-        }
-        diagnostics.extend(self.project(ProjectionCause::Reload)?);
-        self.process_requests.insert(ProcessRequest::FollowLanguage);
-        Ok(diagnostics)
-    }
-
     /// Projects the configuration in effect onto the session, in one order:
     /// window rules, selector warnings, layout memory, settings to policy and
     /// the layout selection, per-output layouts, layout suggestions,
@@ -366,6 +348,9 @@ impl App {
         &mut self,
         cause: ProjectionCause,
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
+        if self.stopped() {
+            return Ok(Vec::new());
+        }
         let policy_before = self.state.policy.clone();
         let layouts_before = self.state.layouts().clone();
         let diagnostics = match cause {
@@ -430,7 +415,9 @@ impl App {
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
         self.observe_backend()?;
-        let can_tile = self.missing_tiling_operations().is_empty();
+        let can_tile = !self.store.stopped
+            && self.store.fault.is_none()
+            && self.missing_tiling_operations().is_empty();
         apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
@@ -520,52 +507,6 @@ impl App {
         Ok(diagnostics)
     }
 
-    /// Puts every active window back at the frame it had when it first
-    /// appeared, so shutting down leaves the desktop as it was found.
-    ///
-    /// The initial frames become the conciliator's plan and one
-    /// reconciliation round sends them, against a fresh inventory read: a
-    /// window already back at its frame gets no request. A window that
-    /// vanished meanwhile is skipped; any other backend failure is returned
-    /// for the caller to report.
-    ///
-    /// Each frame is expressed in the extents its window has *now* (see
-    /// `InitialFrame::under`), so a window whose decorations changed since
-    /// it was first seen goes back to the client it had.
-    pub(in crate::wiring) fn restore_initial_geometry(&mut self) -> Result<(), AppError> {
-        // No inventory (display asleep): nothing to restore, as in `observe_backend`.
-        let snapshot = match self.backend.snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
-            Err(error) => return Err(AppError::backend_operation(error)),
-        };
-        let initial: Vec<Placement> = self
-            .state
-            .windows
-            .values()
-            .filter_map(|window| {
-                let first = window.model.initial?;
-                let first = super::InitialFrame {
-                    frame: first.frame,
-                    extents: first.extents.map(|e| tessera_backend::FrameExtents {
-                        top: e.top,
-                        right: e.right,
-                        bottom: e.bottom,
-                        left: e.left,
-                    }),
-                };
-                let now = snapshot.window(window.id()).and_then(|info| info.extents);
-                Some(Placement {
-                    window: window.id(),
-                    frame: first.under(now),
-                })
-            })
-            .collect();
-        self.capture(&snapshot);
-        self.frames.conciliator.plan_frames(&initial);
-        self.reconcile_now().map_err(EffectFailure::into_app_error)
-    }
-
     /// Restores the configured layout selection and tiles every output again
     /// (`PreferencesChange::ResetLayouts`, once the prompt was confirmed) from the
     /// file as it is on disk now, read the way a reload reads it. An unreadable or
@@ -590,7 +531,9 @@ impl App {
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
-        let can_tile = self.missing_tiling_operations().is_empty();
+        let can_tile = !self.store.stopped
+            && self.store.fault.is_none()
+            && self.missing_tiling_operations().is_empty();
         apply_config(&mut self.state, &self.store.config, can_tile)
     }
 

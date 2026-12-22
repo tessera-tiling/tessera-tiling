@@ -13,6 +13,9 @@ use crate::preferences::shell;
 pub struct ShellActionsRust {}
 
 impl qobject::ShellActions {
+    pub fn activate_notice(&self) {
+        crate::hud::activate_notice();
+    }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {
         let report = app()
@@ -21,6 +24,9 @@ impl qobject::ShellActions {
     }
 
     /// Whether the session organizes windows now (the header's switch).
+    pub fn tiling_available(&self) -> bool {
+        app().is_some_and(|app| app.model().pause_reason().is_none())
+    }
     pub fn tiling_enabled(&self) -> bool {
         app().is_some_and(|app| app.model().tiling_enabled)
     }

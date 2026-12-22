@@ -315,3 +315,138 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
         "the prototype offers Centered for the primary monitor"
     );
 }
+
+#[test]
+fn broken_configuration_and_stopped_on_every_page() {
+    use tessera_ui::preferences::{
+        ChangeFailure, ConfigurationFault, PreferencesChange as Change, SessionTerms,
+        edit::Edit,
+        pages::{
+            notices::{
+                state::{NoticesRequest, NoticesState},
+                with_band,
+            },
+            shell,
+        },
+    };
+    use tessera_ui::toolkit::component::{Look, NodeState};
+    let l = localizer();
+    for stopped in [false, true] {
+        for (title, code) in [
+            ("Line 14", Some("14  gap: ]")),
+            ("Invalid gap", None),
+            ("Cannot read", None),
+            ("", None),
+        ] {
+            if title.is_empty() && !stopped {
+                continue;
+            }
+            let mut model = PreferencesModel::new(&l);
+            tessera_ui::preferences::capture::reference(&mut model);
+            model.stopped = stopped;
+            model.configuration_fault = (!title.is_empty()).then(|| ConfigurationFault {
+                title: title.into(),
+                code: code.map(str::to_owned),
+                reason: "Invalid input".into(),
+            });
+            let mut notices = NoticesState::new(window_id(), content(), false, false);
+            notices.follow_configuration(&model);
+            let status = l.text(model.organization_warning().unwrap());
+            let shell = shell::shell_with(
+                |_| true,
+                SectionId::Application,
+                Some(false),
+                &shell::ShellOptions {
+                    pause_reason: model.pause_reason(),
+                    ..Default::default()
+                },
+            );
+            assert!(shell.get(&shell::paused_resume_id()).is_none());
+            assert!(shell.nodes().any(|n| n.kind == NodeKind::Switch
+                && !n.enabled
+                && n.state == NodeState::Checked(false)));
+            assert!(
+                shell
+                    .nodes()
+                    .any(|n| n.text.as_ref().is_some_and(|s| s.resolve(&l) == status))
+            );
+            for &section in SectionId::all() {
+                let tree = with_band(&page_tree(section, &model), &notices);
+                let bands: Vec<_> = tree
+                    .nodes()
+                    .filter(|n| {
+                        n.kind == NodeKind::Banner
+                            && matches!(n.id.key("banner"), Some("configuration" | "stopped"))
+                    })
+                    .collect();
+                assert_eq!(
+                    bands.len(),
+                    usize::from(stopped) + usize::from(!title.is_empty()),
+                    "{section:?}"
+                );
+                if stopped {
+                    let first = bands[0];
+                    assert_eq!(first.id.key("banner"), Some("stopped"));
+                    assert_eq!(
+                        notices.on_event(&first.children[1].id, Edit::Press),
+                        Some(NoticesRequest::Resend(Change::Relaunch))
+                    );
+                }
+                if !title.is_empty() {
+                    let band = bands.last().unwrap();
+                    let lines = &band.children[0].children;
+                    assert_eq!(lines[0].text.as_ref().unwrap().resolve(&l), title);
+                    assert!(
+                        lines
+                            .iter()
+                            .any(|n| n.text.as_ref().unwrap().resolve(&l) == "Invalid input")
+                    );
+                    assert_eq!(
+                        lines.iter().find(|n| n.look == Look::Command).map(|n| n
+                            .text
+                            .as_ref()
+                            .unwrap()
+                            .resolve(&l)),
+                        code.map(str::to_owned)
+                    );
+                    for (button, change) in
+                        [(1, Change::OpenConfigFile), (2, Change::RetryConfiguration)]
+                    {
+                        assert_eq!(
+                            notices.on_event(&band.children[button].id, Edit::Press),
+                            Some(NoticesRequest::Resend(change.clone()))
+                        );
+                        notices.record(
+                            &change,
+                            &Err(ChangeFailure::Rejected("failed".into())),
+                            SessionTerms::default(),
+                        );
+                        assert!(notices.toast().is_some());
+                        notices.expire();
+                    }
+                }
+                if section == SectionId::About {
+                    let rows: Vec<_> = tree
+                        .nodes()
+                        .filter(|n| n.kind == NodeKind::ListRow)
+                        .filter_map(|n| n.text.as_ref().map(|t| t.resolve(&l)))
+                        .collect();
+                    if stopped {
+                        assert!(rows.contains(&status), "{rows:?}");
+                    }
+                    if !title.is_empty() {
+                        assert!(
+                            rows.contains(&format!("{title} — Invalid input")),
+                            "{rows:?}"
+                        );
+                    }
+                    assert!(
+                        tree.nodes()
+                            .any(|n| n.id.key("card") == Some("reconciliation")
+                                && n.text.as_ref().is_some_and(|t| t.resolve(&l) == status))
+                    );
+                }
+            }
+        }
+    }
+}

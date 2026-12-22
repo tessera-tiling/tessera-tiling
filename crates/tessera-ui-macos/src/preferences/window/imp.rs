@@ -150,6 +150,11 @@ impl Prefs {
             && let Some(header) = header_switch(words, model.tiling_enabled, missing)
         {
             organization_switch(switch.view(), &header);
+            if !missing && let Some(message) = model.organization_warning() {
+                switch.view().setEnabled(false);
+                set_text(state, &words.text(message));
+                return;
+            }
             organization_state(
                 state,
                 words,

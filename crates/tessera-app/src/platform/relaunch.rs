@@ -98,7 +98,7 @@ pub fn relaunch_target(current: PathBuf) -> PathBuf {
 /// On unix `exec` only returns on failure; a successful relaunch keeps the PID, so a
 /// service manager sees one uninterrupted service.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     use std::os::unix::process::CommandExt;
 
     match relaunch_plan(None, tessera_ui::Platform::Linux) {
@@ -108,7 +108,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
 
             let error = std::process::Command::new(executable)
                 .args(std::env::args_os().skip(1))
-                .env(RELAUNCH_ENV, "1")
+                .env(RELAUNCH_ENV, marker(lost))
                 .exec();
 
             // io::Error (exec failure) has no Tessera variant to map; its text is the technical detail.
@@ -116,7 +116,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
         }
         RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => std::process::Command::new(executable)
             .args(std::env::args_os().skip(1))
-            .env(RELAUNCH_ENV, "1")
+            .env(RELAUNCH_ENV, marker(lost))
             .spawn()
             .map(|_| ())
             .map_err(|error| AppError::with_detail(RELAUNCH_EXEC, error.to_string())),
@@ -129,7 +129,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
 /// returns through its normal exit path, which releases the instance lock; an unbundled
 /// binary is spawned.
 #[cfg(target_os = "macos")]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     let failed = |error: std::io::Error| AppError::with_detail(RELAUNCH_EXEC, error.to_string());
     let args = std::env::args_os().skip(1);
     match relaunch_plan(
@@ -141,7 +141,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
                 .args(open_arguments(
                     &bundle,
                     args,
-                    std::env::vars_os().chain([(RELAUNCH_ENV.into(), "1".into())]),
+                    std::env::vars_os().chain([(RELAUNCH_ENV.into(), marker(lost).into())]),
                 ))
                 .status()
                 .map_err(failed)?;
@@ -152,7 +152,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
         }
         RelaunchPlan::Spawn | RelaunchPlan::Exec => std::process::Command::new(executable)
             .args(args)
-            .env(RELAUNCH_ENV, "1")
+            .env(RELAUNCH_ENV, marker(lost))
             .spawn()
             .map(|_| ())
             .map_err(failed),
@@ -168,7 +168,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
 /// started `tessera.exe` does not close the relaunched controller.
 /// shortcut: no process-replacement guarantee, a Windows service wrapper needs its own restart policy.
 #[cfg(not(unix))]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     match relaunch_plan(None, tessera_ui::Platform::Windows) {
         RelaunchPlan::Spawn => {}
         RelaunchPlan::OpenBundle(_) | RelaunchPlan::Exec => {
@@ -179,7 +179,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
     let mut command = std::process::Command::new(executable);
     command
         .args(std::env::args_os().skip(1))
-        .env(RELAUNCH_ENV, "1");
+        .env(RELAUNCH_ENV, marker(lost));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -224,3 +224,19 @@ fn open_arguments(
 
 #[cfg(test)]
 mod tests;
+
+fn marker(lost: bool) -> &'static str {
+    if lost { "window-system" } else { "1" }
+}
+/// Restarts the controller from an ordinary user request.
+pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+    relaunch_marked(executable, false)
+}
+/// Whether the user chose to restart after a lost display connection.
+pub fn restarted_after_loss() -> bool {
+    std::env::var(RELAUNCH_ENV).as_deref() == Ok(marker(true))
+}
+#[test]
+fn a_restart_after_loss_has_its_own_marker() {
+    assert_ne!(marker(true), marker(false));
+}

@@ -1846,3 +1846,30 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-command-restore-window-positions = Remettre mes fenêtres en place
+hud-windows-restored = Les fenêtres ont retrouvé leur place. La disposition automatique est désactivée.
+hud-windows-already = Les fenêtres sont déjà en place. La disposition automatique est désactivée.
+hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automatique est désactivée.
+hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
+ui-arrange-again = Réorganiser
+hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
+
+error-config-paused = Corrigez le fichier pour modifier les réglages
+error-window-stopped = Tessera a perdu le contact avec le système de fenêtres
+ui-config-back = Configuration lue. La disposition reprend.
+ui-config-off = Configuration lue. La disposition reste désactivée.
+ui-config-paused = Disposition en pause
+ui-config-line = Erreur de configuration à la ligne { $line }
+ui-config-setting = Valeur incorrecte pour { $setting }
+ui-config-read = Tessera ne peut pas lire la configuration
+ui-config-paused-detail = Disposition en pause.
+ui-config-unchanged = Tessera n’a pas modifié le fichier.
+ui-config-open = Ouvrir le fichier
+ui-config-preferences = Ouvrir les préférences
+ui-config-unmoved = Aucune fenêtre déplacée. Le fichier est intact.
+ui-config-tray = Disposition en pause. Erreur à la ligne { $line }
+ui-config-resumed = Tessera dispose à nouveau les fenêtres
+ui-config-restarted = Tessera a redémarré
+ui-config-still = Les fenêtres restent en place.
+ui-config-retry = Le fichier contient encore une erreur.
