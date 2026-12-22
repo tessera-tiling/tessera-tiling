@@ -299,6 +299,7 @@ impl SessionInner {
             Ok(snapshot) => Ok(tessera_backend::BackendTick {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures,
             }),
             Err(error) => {

@@ -33,6 +33,9 @@ pub struct BackendTick {
     pub events: Vec<BackendEvent>,
     /// `None` when the inventory read failed; `failures` then says why.
     pub snapshot: Option<Snapshot>,
+    /// The system has no inventory now, for example because every display sleeps. `false` with no
+    /// snapshot and no failure means that the inventory is not read yet.
+    pub no_inventory: bool,
     pub failures: Vec<ObservationFailure>,
 }
 
@@ -47,16 +50,19 @@ impl BackendTick {
             Ok(snapshot) => Self {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures: Vec::new(),
             },
             Err(BackendError::NoInventory) => Self {
                 events,
                 snapshot: None,
+                no_inventory: true,
                 failures: Vec::new(),
             },
             Err(error) => Self {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: vec![ObservationFailure {
                     stage: ObservationStage::Snapshot,
                     detail: error.to_string(),
@@ -403,6 +409,7 @@ impl SessionDriver for UnreachableDriver {
         Ok(BackendTick {
             events: Vec::new(),
             snapshot: None,
+            no_inventory: false,
             failures: Vec::new(),
         })
     }

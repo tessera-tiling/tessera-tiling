@@ -20,7 +20,18 @@ pub fn load(path: &Path) -> Result<Archive, SessionFileError> {
     if archive.entries.len() > crate::first_frames::LIMIT || !archive.store.valid() {
         return Err(SessionFileError::Corrupt(path.into()));
     }
-    archive.store.retain(|id| archive.entries.contains_key(&id));
+    // New numbers from 1, in the same order: there is always a next one for a new window.
+    let slots: BTreeMap<_, _> = archive
+        .entries
+        .keys()
+        .copied()
+        .zip((1..).map(WindowId::new))
+        .collect();
+    archive.store.remap(&slots);
+    archive.entries = std::mem::take(&mut archive.entries)
+        .into_iter()
+        .map(|(slot, row)| (slots[&slot], row))
+        .collect();
     Ok(archive)
 }
 pub fn save(path: &Path, data: &Archive) -> Result<(), SessionFileError> {

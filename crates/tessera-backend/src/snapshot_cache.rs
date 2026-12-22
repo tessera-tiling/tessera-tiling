@@ -83,6 +83,7 @@ impl SnapshotCache {
                 return Ok(BackendTick {
                     events,
                     snapshot: Some(cached),
+                    no_inventory: false,
                     failures: Vec::new(),
                 });
             }

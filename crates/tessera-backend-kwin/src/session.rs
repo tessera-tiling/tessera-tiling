@@ -103,6 +103,7 @@ impl KwinPlatform {
         BackendTick {
             events,
             snapshot: None,
+            no_inventory: false,
             failures: vec![ObservationFailure {
                 stage: ObservationStage::Integration,
                 detail: script_absent().to_string(),

@@ -38,7 +38,8 @@ pub(super) struct MonitorReturn {
     pub(super) dropped: Option<WindowId>,
     recorded: Option<Arrangement>,
     owners: BTreeMap<WindowId, String>,
-    returned: bool,
+    /// The connected monitors that were away at some moment since the last settled set.
+    returned: BTreeSet<String>,
     until: Option<Instant>,
     pub(super) tick: Option<Instant>,
     candidate: Option<(Instant, Arrangement)>,
@@ -228,20 +229,25 @@ impl MonitorReturn {
     pub(super) fn cancel_wait(&mut self) {
         self.until = None;
     }
-    pub(super) fn finish(&mut self, snapshot: Option<&tessera_backend::Snapshot>) {
+    /// `put_back`: the frames the quit asked for, which the system may not show yet.
+    pub(super) fn finish(
+        &mut self,
+        snapshot: Option<&tessera_backend::Snapshot>,
+        put_back: &HashMap<WindowId, (Rect, Rect)>,
+    ) {
         self.until = None;
         self.candidate = None;
         if self.disabled {
             return;
         }
-        if let Some(snapshot) = snapshot {
-            for (&id, slot) in &self.slots {
-                if let Some(info) = snapshot.window(id)
-                    && let Some((_, frame)) = self.data.entries.get_mut(slot)
-                {
-                    self.dirty |= *frame != info.frame;
-                    *frame = info.frame;
-                }
+        for (id, slot) in &self.slots {
+            let target = put_back.get(id).map(|&(_, target)| target);
+            let last = target.or_else(|| Some(snapshot?.window(*id)?.frame));
+            if let Some(last) = last
+                && let Some((_, frame)) = self.data.entries.get_mut(slot)
+            {
+                self.dirty |= *frame != last;
+                *frame = last;
             }
         }
         if !self.waiting.is_empty() {
@@ -253,9 +259,12 @@ impl MonitorReturn {
         }
         self.save();
     }
+    /// The system can move windows before it lists them again.
+    pub(super) fn pause_recording(&mut self) {
+        self.candidate = None;
+    }
     fn disconnect(&mut self, now: Instant) {
         if self.topology.is_some() {
-            self.returned = true;
             self.until = Some(now + QUIET);
             self.monitors = None;
             self.candidate = None;
@@ -371,7 +380,13 @@ impl App {
         let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
-            r.returned |= key.0.iter().any(|k| !r.identities.contains_key(k.as_str()));
+            let connected = || key.0.iter().map(|k| k.as_str());
+            r.returned.retain(|port| connected().any(|k| k == port));
+            r.returned.extend(
+                connected()
+                    .filter(|k| !r.identities.contains_key(*k))
+                    .map(str::to_owned),
+            );
             r.recorded = None;
             r.candidate = None;
             r.pending.clear();
@@ -460,12 +475,14 @@ impl App {
                     .iter()
                     .find(|(_, v)| *v == slot)
                     .and_then(|(id, _)| r.owners.get(id));
-                if r.returned || owner.is_some_and(|port| !r.identities.contains_key(port)) {
+                if !r.returned.is_empty()
+                    || owner.is_some_and(|port| !r.identities.contains_key(port))
+                {
                     r.pending.insert(*slot);
                 }
             }
         }
-        r.returned = false;
+        r.returned.clear();
 
         for id in &r.excluded {
             if let Some(slot) = r.slots.get(id) {
@@ -503,6 +520,13 @@ impl App {
             self.monitors.moving.insert(id);
             if let Some(ws) = mv.workspace {
                 self.frames.conciliator.order(id, StateOrder::Workspace(ws));
+            }
+            if mv.frame.is_some()
+                && !mv.arranged
+                && let Some(w) = self.state.window_mut(id)
+            {
+                // A first frame from the time without the monitor is a place the system chose.
+                w.model.initial = None;
             }
             if let Some(frame) = mv.frame
                 && self

@@ -12,7 +12,8 @@ pub(super) struct Recovery {
     waiting: Vec<Entry>,
     /// What the file holds; `None` after a read that failed, because then nobody knows.
     written: Option<Vec<Entry>>,
-    watches: HashMap<WindowId, (Rect, Rect)>,
+    /// The frame a window had before its put-back order, and the one it is ordered to.
+    pub(super) watches: HashMap<WindowId, (Rect, Rect)>,
     pub(super) due: Option<Instant>,
     warned: bool,
 }

@@ -346,6 +346,7 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
                     BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: Vec::new(),
                     }
                 }

@@ -350,7 +350,10 @@ impl App {
         let released = self.unregister_shortcuts();
         self.monitors.cancel_wait();
         let restored = self.restore_initial_geometry(true).map(drop);
-        self.monitors.finish(self.backend.snapshot().ok().as_ref());
+        self.monitors.finish(
+            self.backend.snapshot().ok().as_ref(),
+            &self.recovery.watches,
+        );
         let mut commands = Vec::new();
         let (mut ctx, mut components) = self.components(&mut commands);
         let stopped = shut_down_reversed(&mut components, &mut ctx);

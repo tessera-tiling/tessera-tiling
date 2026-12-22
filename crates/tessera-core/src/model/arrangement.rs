@@ -44,6 +44,8 @@ pub struct Place {
     workspace: Option<WorkspaceId>,
     frame: Rect,
     origin: (i32, i32),
+    /// Tessera had arranged the window there, so it knows an earlier frame to put it back to.
+    arranged: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Order {
@@ -77,6 +79,8 @@ pub struct ReturnMove {
     pub output: OutputId,
     pub workspace: Option<WorkspaceId>,
     pub frame: Option<Rect>,
+    /// Whether Tessera had arranged the window in that place before.
+    pub arranged: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReturnPlan {
@@ -118,6 +122,7 @@ impl Session {
                     workspace,
                     frame,
                     origin: (area.x(), area.y()),
+                    arranged: w.model.initial.is_some(),
                 },
             );
         }
@@ -187,6 +192,7 @@ impl Arrangement {
                     output,
                     workspace,
                     frame,
+                    arranged: p.arranged,
                 })
             })
             .collect();
@@ -268,12 +274,8 @@ impl ReturnPlan {
             if !changed {
                 continue;
             }
-            // A recorded window that is not here now has no place in the comparison.
-            let same_group = a
-                .rank
-                .iter()
-                .filter(|id| s.window(**id).is_some())
-                .eq(&rank);
+            // A recorded window without a place in the layout now is not part of the comparison.
+            let same_group = a.rank.iter().filter(|id| rank.contains(id)).eq(&rank);
             let target = s.areas.entry((a.workspace, *output)).or_default();
             if same_group {
                 target.weights.clone_from(&a.weights);

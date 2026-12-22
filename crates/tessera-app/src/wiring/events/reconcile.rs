@@ -67,17 +67,13 @@ impl App {
         }) {
             tick.snapshot = None;
         }
-        if tick.snapshot.is_none()
-            && (self.state.validity.resync_required()
-                || tick
-                    .events
-                    .iter()
-                    .any(|e| matches!(e, BackendEvent::OutputsChanged)))
-        {
-            self.missing_monitors();
-        }
         if let Some(snapshot) = &tick.snapshot {
             self.capture(snapshot);
+        } else if tick.no_inventory || self.state.validity.resync_required() {
+            self.missing_monitors();
+        } else if tick.events.contains(&BackendEvent::OutputsChanged) {
+            // The inventory of this change is still to come: no monitor is known to be away.
+            self.monitors.pause_recording();
         }
         let events = tick.events;
         if let Ok(facet) = self.backend.hotkey_register() {

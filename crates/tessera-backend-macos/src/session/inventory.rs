@@ -450,6 +450,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             return BackendTick {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: Vec::new(),
             };
         }
@@ -486,6 +487,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             None => BackendTick {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: Vec::new(),
             },
         }

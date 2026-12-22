@@ -91,6 +91,7 @@ fn a_long_display_sleep_is_not_a_backend_failure_and_tiling_resumes() {
         factory,
         "en",
     );
+    let clock = fx.manual_clock();
     fx.shared.take();
 
     asleep.store(true, Ordering::SeqCst);
@@ -118,6 +119,9 @@ fn a_long_display_sleep_is_not_a_backend_failure_and_tiling_resumes() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    // The set of monitors has to settle before the windows are arranged again.
+    clock.advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     assert!(
         fx.shared
