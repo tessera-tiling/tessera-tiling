@@ -3,12 +3,16 @@ use super::*;
 use tessera_core::observed::WindowMembership;
 use tessera_core::ops::{IDLE_SNAPSHOT_INTERVAL, STALE_HOLD_LIMIT};
 
-/// One finished read of the window list: whether it listed no other app at all, and the
-/// invalidation and membership generations it started at.
+/// What one read of the window list gave: the windows, whether it listed no other app at all,
+/// and every window the client knew then ([`AxClient::tracked_windows`]).
+type ReadWindows = (Arc<Vec<AxWindowSnapshot>>, bool, Option<Vec<WindowId>>);
+
+/// One finished read of the window list, and the invalidation and membership generations it
+/// started at.
 pub(super) struct InventoryRead {
     pub(super) generation: u64,
     pub(super) membership: u64,
-    pub(super) windows: Result<(Arc<Vec<AxWindowSnapshot>>, bool), BackendError>,
+    pub(super) windows: Result<ReadWindows, BackendError>,
 }
 
 #[derive(Default)]
@@ -115,7 +119,13 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
                 }
                 let result = client
                     .windows()
-                    .map(|windows| (Arc::new(windows), client.foreign_windows_unreadable()))
+                    .map(|windows| {
+                        (
+                            Arc::new(windows),
+                            client.foreign_windows_unreadable(),
+                            client.tracked_windows(),
+                        )
+                    })
                     .map_err(|error| {
                         map_ax_error_to_backend_error(
                             error,
@@ -126,7 +136,7 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
                 // An empty list is never cached: it is cheap to re-read, and an app whose
                 // windows opened before its observer attached has not notified yet. A
                 // notification during the read must not make it the next caller's cache.
-                if let Ok((windows, _)) = &result
+                if let Ok((windows, ..)) = &result
                     && !windows.is_empty()
                 {
                     let mut state = write(&events);
@@ -324,13 +334,19 @@ impl<C: AxClient> MacOsAxSession<C> {
             trusted && self.client.foreign_windows_unreadable(),
             Ordering::Relaxed,
         );
-        self.assemble_snapshot(displays, &windows)
+        // Only a read made now says which windows are gone: a remembered list is older than the
+        // newest window, and without the grant nothing is listed.
+        let tracked = (trusted && reuse == InventoryReuse::Fresh)
+            .then(|| self.client.tracked_windows())
+            .flatten();
+        self.assemble_snapshot(displays, &windows, tracked)
     }
 
     pub(super) fn assemble_snapshot(
         &self,
         displays: Vec<AxDisplaySnapshot>,
         windows: &[AxWindowSnapshot],
+        tracked: Option<Vec<WindowId>>,
     ) -> Result<Snapshot, BackendError> {
         let primary_display = displays
             .iter()
@@ -383,7 +399,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             window_infos.push(info);
         }
 
-        Ok(Snapshot {
+        let mut snapshot = Snapshot {
             screen,
             active_window,
             windows: window_infos,
@@ -395,7 +411,9 @@ impl<C: AxClient> MacOsAxSession<C> {
             ),
             workspace_names: vec![String::new()],
             outputs,
-        })
+        };
+        snapshot.set_elsewhere(tracked);
+        Ok(snapshot)
     }
 
     /// Bookkeeping of one complete inventory read: the pipeline's resync and the heartbeat clock.
@@ -437,11 +455,11 @@ impl<C: AxClient> MacOsAxSession<C> {
         let snapshot = finished
             .filter(|finished| finished.windows.is_err() || finished.membership == membership)
             .map(|finished| {
-                let (windows, unreadable) = finished.windows?;
+                let (windows, unreadable, tracked) = finished.windows?;
                 let displays = self.read_displays()?;
                 self.window_lists_unreadable
                     .store(unreadable, Ordering::Relaxed);
-                let snapshot = self.assemble_snapshot(displays, &windows)?;
+                let snapshot = self.assemble_snapshot(displays, &windows, tracked)?;
                 self.note_read();
                 Ok(snapshot)
             });

@@ -3,6 +3,8 @@ use super::common::*;
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::commands::Command;
+use tessera_core::layout::LayoutId;
+use tessera_core::observed::{Observed, Unobserved};
 
 fn report(f: &mut Fixture, s: Snapshot) {
     *f.shared.inventory.lock().unwrap() = Some(s);
@@ -478,4 +480,335 @@ fn a_session_restore_step_does_not_release_held_frames() {
     assert!(f.session.restore_in_progress());
     assert!(!returned(&f));
     assert!(requested_frames(&f.shared.take()).is_empty());
+}
+
+fn unknown() -> Observed<Vec<WindowId>> {
+    Observed::Unknown(Unobserved::Unread)
+}
+fn on_b(ids: &[u64], b: bool, elsewhere: &Observed<Vec<WindowId>>) -> Snapshot {
+    let mut s = snapshot();
+    s.windows.pop();
+    for &id in ids {
+        s.windows.push(if b {
+            window(id, SCREEN_B, rect(1000, 0, 600, 700))
+        } else {
+            window(id, SCREEN_A, rect(15, 15, 600, 700))
+        });
+    }
+    s.active_window = Some(WindowId::new(ids[0]));
+    s.elsewhere = elsewhere.clone();
+    s
+}
+fn undocked(ids: &[u64], elsewhere: &Observed<Vec<WindowId>>) -> Snapshot {
+    let mut s = on_b(ids, false, elsewhere);
+    s.outputs.pop();
+    s
+}
+fn settle_for(f: &mut Fixture, clock: &ManualClock, s: &Snapshot) {
+    report(f, s.clone());
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(2));
+        report(f, s.clone());
+    }
+}
+
+/// The splits of the BSP layout return with the monitor, also after a window was closed there.
+fn splits_return(elsewhere: Observed<Vec<WindowId>>) {
+    let mut f = fixture_with("layouts: [bsp]\n", Some(on_b(&[3, 5, 6], true, &elsewhere)));
+    let clock = f.manual_clock();
+    settle_for(&mut f, &clock, &on_b(&[3, 5, 6], true, &elsewhere));
+    settle_for(&mut f, &clock, &on_b(&[3, 5], true, &elsewhere));
+    f.handle(Input::Command(Command::FlipBspSplit)).unwrap();
+    settle_for(&mut f, &clock, &on_b(&[3, 5], true, &elsewhere));
+    let b = output_id(&f.session, "B");
+    let before = f.session.state().placements_for_output(b).unwrap();
+    settle_for(&mut f, &clock, &undocked(&[3, 5], &elsewhere));
+    settle_for(&mut f, &clock, &on_b(&[3, 5], false, &elsewhere));
+    let b = output_id(&f.session, "B");
+    assert_eq!(f.session.state().placements_for_output(b).unwrap(), before);
+}
+#[test]
+fn splits_return_when_the_system_lists_every_window() {
+    splits_return(Observed::Known(Vec::new()));
+}
+#[test]
+fn splits_return_when_the_system_does_not_say_which_windows_are_closed() {
+    splits_return(unknown());
+}
+
+/// `opened` windows open and close one after the other, then a window of the second monitor returns.
+fn returns_after(opened: u64, elsewhere: Observed<Vec<WindowId>>) {
+    let mut f = fixture_with("layouts: [tall]\n", Some(on_b(&[1000], true, &elsewhere)));
+    let clock = f.manual_clock();
+    for id in 1000..1000 + opened {
+        report(&mut f, on_b(&[id], true, &elsewhere));
+    }
+    settle_for(&mut f, &clock, &on_b(&[3], true, &elsewhere));
+    settle_for(&mut f, &clock, &undocked(&[3], &elsewhere));
+    settle_for(&mut f, &clock, &on_b(&[3], false, &elsewhere));
+    assert!(returned(&f));
+}
+#[test]
+fn a_long_session_still_returns_windows() {
+    returns_after(300, Observed::Known(Vec::new()));
+}
+#[test]
+fn a_short_session_returns_windows_when_the_system_does_not_say_which_are_closed() {
+    returns_after(20, unknown());
+}
+#[test]
+fn a_long_session_returns_windows_when_the_system_does_not_say_which_are_closed() {
+    returns_after(300, unknown());
+}
+
+/// Two monitors that share a storage key must not stop tiling.
+fn second_monitor(config: &str, keys: [&str; 2]) {
+    let mut one = snapshot();
+    one.outputs.pop();
+    one.windows.pop();
+    let mut f = fixture_with(config, Some(one));
+    for (out, key) in [SCREEN_A, SCREEN_B].into_iter().zip(keys) {
+        f.shared
+            .storage_keys
+            .lock()
+            .unwrap()
+            .insert(out, key.into());
+    }
+    *f.shared.apply_frames.lock().unwrap() = true;
+    f.session = reopen(&f.config, &f.shared);
+    let clock = f.manual_clock();
+    f.tick();
+    report(&mut f, snapshot());
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        f.tick();
+    }
+    f.shared.take();
+    // Any later layout change must reach the windows.
+    f.session
+        .handle(Input::Command(Command::SelectLayout(LayoutId::Row)))
+        .result
+        .unwrap();
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        f.session.handle(Input::Tick).result.unwrap();
+    }
+    let sent = f.shared.take();
+    let s = f.session.state();
+    assert!(
+        !requested_frames(&sent).is_empty(),
+        "{sent:?} {:?} {:?}",
+        s.effective(None).layout(),
+        s.placements_for_output(output_id(&f.session, "A"))
+    );
+}
+#[test]
+fn two_monitors_with_their_own_storage_keys_keep_tiling() {
+    second_monitor("layouts: [tall, row]\n", ["one", "two"]);
+}
+#[test]
+fn two_monitors_with_one_storage_key_tile_with_the_switch_off() {
+    let config = "layouts: [tall, row]\nreturn-windows-with-monitor: false\n";
+    second_monitor(config, ["same", "same"]);
+}
+#[test]
+fn two_monitors_with_one_storage_key_keep_tiling() {
+    second_monitor("layouts: [tall, row]\n", ["same", "same"]);
+}
+
+/// A floating window that Tessera only brought back to its own place.
+#[test]
+fn quit_leaves_a_returned_floating_window_on_its_monitor() {
+    let own = rect(1200, 100, 400, 300);
+    let mut docked = snapshot();
+    docked.windows[2].frame = own;
+    docked.windows[2].client = own;
+    let mut f = fixture_with("floating: ['*']\n", Some(docked.clone()));
+    for w in &docked.windows {
+        f.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(w.window, app_metadata("app", "Editor", "x"));
+    }
+    f.session = reopen(&f.config, &f.shared);
+    let clock = f.manual_clock();
+    *f.shared.apply_frames.lock().unwrap() = true;
+    settle_for(&mut f, &clock, &docked);
+    let id = WindowId::new(3);
+    assert!(
+        f.session
+            .state()
+            .window(id)
+            .unwrap()
+            .model
+            .initial
+            .is_none()
+    );
+    settle_for(&mut f, &clock, &away());
+    report(&mut f, displaced());
+    for _ in 0..4 {
+        clock.advance(Duration::from_secs(1));
+        f.tick();
+    }
+    let now = |f: &Fixture| {
+        f.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .window(id)
+            .unwrap()
+            .frame
+    };
+    assert_eq!(now(&f), own, "the monitor returned");
+    f.handle(Input::Shutdown).unwrap();
+    assert_eq!(now(&f), own, "quit moved a window that is in its own place");
+}
+
+/// Two equal monitors come back with new output ids: the left one is still the left one.
+#[test]
+fn equal_monitors_are_told_apart_by_position() {
+    let twin = |mut s: Snapshot| {
+        for o in &mut s.outputs {
+            o.identity = tessera_backend::MonitorIdentity::new("ABC", "twin", "");
+        }
+        s
+    };
+    let mut f = fixture_with("layouts: [tall]\n", Some(twin(snapshot())));
+    let clock = f.manual_clock();
+    settle_for(&mut f, &clock, &twin(snapshot()));
+    let mut one = twin(snapshot());
+    one.outputs.remove(0);
+    for w in &mut one.windows {
+        w.output = Some(SCREEN_B);
+        w.frame = rect(1015, 15, 600, 700);
+    }
+    settle_for(&mut f, &clock, &one);
+    // The left monitor returns as a new output with a higher id.
+    let new = tessera_backend::OutputId::new(77);
+    let mut back = one.clone();
+    let mut left = twin(snapshot()).outputs.remove(0);
+    left.output = new;
+    left.name = "C".into();
+    back.outputs.insert(0, left);
+    settle_for(&mut f, &clock, &back);
+    let s = f.session.state();
+    let left = output_id(&f.session, "C");
+    for id in [1, 2] {
+        assert_eq!(s.window(WindowId::new(id)).unwrap().output(), left, "{id}");
+    }
+    assert_ne!(s.window(WindowId::new(3)).unwrap().output(), left);
+}
+
+/// Two windows of one program with the same last frame: after a restart Tessera cannot
+/// tell them apart, so neither moves.
+#[test]
+fn an_ambiguous_match_after_a_restart_moves_nothing() {
+    let mut both = snapshot();
+    both.windows[1].output = Some(SCREEN_B);
+    let gather = |s: &Snapshot| {
+        let mut s = s.clone();
+        for w in &mut s.windows {
+            w.output = Some(SCREEN_A);
+            w.frame = rect(15, 15, 600, 700);
+            w.client = w.frame;
+        }
+        s
+    };
+    let mut f = fixture_with("layouts: [tall]\n", Some(both.clone()));
+    for w in &both.windows {
+        f.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(w.window, app_metadata("editor", "Editor", "x"));
+    }
+    let clock = f.manual_clock();
+    settle_for(&mut f, &clock, &both);
+    let mut laptop = gather(&both);
+    laptop.outputs.pop();
+    settle_for(&mut f, &clock, &laptop);
+    f.session = reopen(&f.config, &f.shared);
+    let clock = f.manual_clock();
+    report(&mut f, laptop.clone());
+    report(&mut f, gather(&both));
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(2));
+        report(&mut f, gather(&both));
+    }
+    let a = output_id(&f.session, "A");
+    for id in [1, 2, 3] {
+        let w = f.session.state().window(WindowId::new(id)).unwrap();
+        assert_eq!(w.output(), a, "{id}");
+    }
+}
+/// A monitor that reports no frame yet has no place in the set: nothing returns, tiling goes on,
+/// and the windows return once the monitor has its frame.
+#[test]
+fn a_monitor_without_a_frame_does_not_stop_tiling() {
+    let (mut f, clock) = desk("layouts: [tall, row]\n");
+    report(&mut f, away());
+    clock.advance(Duration::from_secs(2));
+    report(&mut f, away());
+    let mut blind = displaced();
+    blind.outputs[1].frame = None;
+    f.shared.own_work_areas.lock().unwrap().remove(&SCREEN_B);
+    report(&mut f, blind.clone());
+    f.shared.take();
+    f.session
+        .handle(Input::Command(Command::SelectLayout(LayoutId::Row)))
+        .result
+        .unwrap();
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(1));
+        f.session.handle(Input::Tick).result.unwrap();
+    }
+    assert!(!requested_frames(&f.shared.take()).is_empty());
+    assert!(!returned(&f));
+    report(&mut f, displaced());
+    clock.advance(Duration::from_secs(2));
+    f.tick();
+    assert!(returned(&f));
+}
+
+/// A new process does not meet the windows of other Spaces on macOS, so an empty list of hidden
+/// windows does not say that the window of the last run is closed.
+#[test]
+fn a_restart_keeps_the_place_of_a_window_the_new_process_has_not_met() {
+    let (mut f, clock) = desk("layouts: [tall]\n");
+    for w in snapshot().windows {
+        f.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(w.window, app_metadata("editor", "Editor", "x"));
+    }
+    settle_for(&mut f, &clock, &away());
+    let mut first = away();
+    first.windows.pop();
+    *f.shared.inventory.lock().unwrap() = Some(first.clone());
+    *f.shared.lists_every_window.lock().unwrap() = false;
+    f.session = reopen(&f.config, &f.shared);
+    let clock = f.manual_clock();
+    report(&mut f, first);
+    report(&mut f, away());
+    report(&mut f, displaced());
+    clock.advance(Duration::from_secs(2));
+    report(&mut f, displaced());
+    assert!(returned(&f));
+}
+
+#[test]
+fn a_file_that_turns_the_return_off_leaves_windows_where_the_system_put_them() {
+    let (mut f, clock) = desk("layouts: [tall]\nreturn-windows-with-monitor: false\n");
+    settle_for(&mut f, &clock, &away());
+    settle_for(&mut f, &clock, &displaced());
+    assert!(!returned(&f));
+    assert!(
+        !f.config
+            .with_file_name("monitor-arrangements.json")
+            .exists()
+    );
 }

@@ -112,12 +112,13 @@ impl MonitorReturn {
         }
         self.dirty = false;
     }
-    fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot) {
+    /// `every`: a window the session never listed is closed, not only out of sight.
+    fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot, every: bool) {
         if let Some(elsewhere) = snapshot.elsewhere.known() {
             self.slots
                 .retain(|id, _| snapshot.window(*id).is_some() || elsewhere.contains(id));
             self.owners.retain(|id, _| self.slots.contains_key(id));
-            if elsewhere.is_empty() {
+            if every && elsewhere.is_empty() {
                 self.waiting.retain(|slot| {
                     self.data.entries.get(slot).is_some_and(|(class, last)| {
                         state.windows.values().any(|w| {
@@ -156,14 +157,7 @@ impl MonitorReturn {
                 self.slots.insert(id, slot);
             }
         }
-        let live: BTreeSet<_> = self.slots.values().chain(&self.waiting).copied().collect();
-        let n = self.data.entries.len();
-        self.data.entries.retain(|slot, _| live.contains(slot));
-        if n != self.data.entries.len() {
-            self.data.store.retain(|slot| live.contains(&slot));
-            self.pending.retain(|slot| live.contains(slot));
-            self.dirty = true;
-        }
+        self.drop_unused_entries();
         for (&id, w) in &state.windows {
             let Some(frame) = w.observed.frame else {
                 continue;
@@ -171,17 +165,15 @@ impl MonitorReturn {
             let slot = if let Some(&slot) = self.slots.get(&id) {
                 slot
             } else {
-                if !state.policy.tiling_enabled
-                    || self.data.entries.len() >= tessera_config::first_frames::LIMIT
-                {
+                if !state.policy.tiling_enabled || !self.make_room(snapshot) {
                     continue;
                 }
-                let Some(slot) = (1..)
-                    .map(WindowId::new)
-                    .find(|k| !self.data.entries.contains_key(k))
-                else {
+                // Always the highest number, so the lowest one is the oldest entry.
+                let last = self.data.entries.keys().next_back();
+                let Some(slot) = last.map_or(Some(1), |slot| slot.raw().checked_add(1)) else {
                     continue;
                 };
+                let slot = WindowId::new(slot);
                 self.slots.insert(id, slot);
                 slot
             };
@@ -192,6 +184,47 @@ impl MonitorReturn {
             }
         }
     }
+    /// Forgets every entry that belongs to no window and waits for none.
+    fn drop_unused_entries(&mut self) {
+        let live: BTreeSet<_> = self.slots.values().chain(&self.waiting).copied().collect();
+        let n = self.data.entries.len();
+        self.data.entries.retain(|slot, _| live.contains(slot));
+        if n != self.data.entries.len() {
+            self.data.store.retain(|slot| live.contains(&slot));
+            self.pending.retain(|slot| live.contains(slot));
+            self.dirty = true;
+        }
+    }
+
+    /// Whether a new window can have an entry. At the limit the oldest entry whose window is not
+    /// present leaves: where the system does not say which windows are closed, that one most
+    /// likely is.
+    fn make_room(&mut self, snapshot: &tessera_backend::Snapshot) -> bool {
+        if self.data.entries.len() < tessera_config::first_frames::LIMIT {
+            return true;
+        }
+        let present: BTreeSet<_> = self
+            .slots
+            .iter()
+            .filter(|(id, _)| snapshot.window(**id).is_some())
+            .map(|(_, slot)| *slot)
+            .collect();
+        let Some(oldest) = self
+            .data
+            .entries
+            .keys()
+            .copied()
+            .find(|slot| !present.contains(slot))
+        else {
+            return false;
+        };
+        self.slots.retain(|_, slot| *slot != oldest);
+        self.owners.retain(|id, _| self.slots.contains_key(id));
+        self.waiting.remove(&oldest);
+        self.drop_unused_entries();
+        true
+    }
+
     pub(super) fn cancel_wait(&mut self) {
         self.until = None;
     }
@@ -314,6 +347,27 @@ impl App {
             r.disconnect(now);
             return Ok(());
         }
+        // A monitor without a frame, or one the snapshot does not list, has no place in the set:
+        // the windows of such a set stay where they are, and tiling goes on.
+        let placed = self.state.outputs.iter().all(|o| {
+            o.frame
+                .or(o.work_area(false, self.state.work_area_source))
+                .is_some()
+                && snapshot
+                    .outputs
+                    .iter()
+                    .any(|out| out.connected && self.translator.output_id(out.output) == Some(o.id))
+        });
+        if !placed {
+            r.monitors = None;
+            r.candidate = None;
+            if r.held() {
+                r.until = None;
+                r.excluded.clear();
+                self.frames.owe(RelayoutCause::OutputGeometry);
+            }
+            return self.apply_topology(key);
+        }
         let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
@@ -361,10 +415,6 @@ impl App {
                 frame.y(),
             ))
         }));
-        if m.outputs.is_empty() || m.outputs.len() != key.0.len() {
-            r.disconnect(now);
-            return Ok(());
-        }
         let late = r.monitors.as_ref().is_some_and(|old| old.key != m.key) && !change;
         if late {
             r.recorded = None;
@@ -381,7 +431,7 @@ impl App {
             self.current_topology_key = Some(key.clone());
         }
         r.topology = Some(key);
-        r.bind(&self.state, snapshot);
+        r.bind(&self.state, snapshot, self.backend.lists_every_window());
         if !r.held() {
             self.return_visible()?;
             self.monitors.record(&self.state, now);
@@ -460,7 +510,8 @@ impl App {
                     .window(id)
                     .is_some_and(|w| w.observed.frame != Some(frame))
             {
-                self.record_move(id);
+                // Its own place again, not a place that Tessera chose: no first frame.
+                self.withdraw_restore(id);
                 self.frames.conciliator.order_frame(id, frame);
             }
         }

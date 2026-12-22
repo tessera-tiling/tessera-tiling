@@ -248,7 +248,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 inventory_refresh.publish(InventoryRead {
                     generation: 0,
                     membership: 0,
-                    windows: Ok((windows, unreadable)),
+                    windows: Ok((windows, unreadable, client.tracked_windows())),
                 });
                 // The first tick owes the app this inventory: the loop must run it.
                 #[cfg(unix)]
@@ -431,6 +431,12 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
 
     fn screen_space(&self) -> ScreenSpace {
         ScreenSpace::Root
+    }
+
+    /// `AXWindows` may leave out the windows of other Spaces, and a new process has not met
+    /// them yet.
+    fn lists_every_window(&self) -> bool {
+        false
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {

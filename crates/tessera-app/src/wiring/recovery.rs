@@ -10,7 +10,8 @@ use tessera_ui::hud::{HudNotice, RestoreOutcome};
 pub(super) struct Recovery {
     path: Option<PathBuf>,
     waiting: Vec<Entry>,
-    written: Vec<Entry>,
+    /// What the file holds; `None` after a read that failed, because then nobody knows.
+    written: Option<Vec<Entry>>,
     watches: HashMap<WindowId, (Rect, Rect)>,
     pub(super) due: Option<Instant>,
     warned: bool,
@@ -18,19 +19,15 @@ pub(super) struct Recovery {
 
 impl Recovery {
     pub(super) fn load(path: Option<PathBuf>) -> Self {
-        let waiting = path
-            .as_deref()
-            .map(first_frames::load)
-            .transpose()
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error,"first-frames.json");
-                None
-            })
-            .unwrap_or_default();
+        let read = path.as_deref().map(first_frames::load).transpose();
+        let written = read
+            .map(Option::unwrap_or_default)
+            .inspect_err(|error| tracing::warn!(%error, "first-frames.json"))
+            .ok();
         Self {
             path,
-            written: waiting.clone(),
-            waiting,
+            waiting: written.clone().unwrap_or_default(),
+            written,
             ..Self::default()
         }
     }
@@ -70,7 +67,9 @@ impl Recovery {
         self.waiting.drain(..excess);
         let mut rows = self.waiting.clone();
         rows.extend(active);
-        if rows == self.written {
+        // A file that could not be read stays as evidence until there is something to write.
+        let unread = self.written.is_none() && rows.is_empty() && !force;
+        if unread || self.written.as_ref() == Some(&rows) {
             self.due = None;
             return;
         }
@@ -85,7 +84,7 @@ impl Recovery {
         }
         self.due = None;
         match first_frames::save(path, &rows) {
-            Ok(()) => self.written = rows,
+            Ok(()) => self.written = Some(rows),
             Err(error) => {
                 if !self.warned {
                     tracing::warn!(%error,"first-frames.json");
@@ -98,10 +97,15 @@ impl Recovery {
 
 impl App {
     pub(super) fn record_move(&mut self, id: WindowId) {
+        self.withdraw_restore(id);
+        self.state.record_first_frame(id);
+    }
+
+    /// Ends a put-back order of `id` that still runs, because another place is right for it now.
+    pub(super) fn withdraw_restore(&mut self, id: WindowId) {
         if let Some((_, target)) = self.recovery.watches.remove(&id) {
             self.frames.conciliator.withdraw(id, Order::Frame(target));
         }
-        self.state.record_first_frame(id);
     }
 
     pub(super) fn finish_restores(&mut self) {
@@ -117,12 +121,16 @@ impl App {
             {
                 return true;
             }
-            if let Some(actual) = w.observed.frame
-                && (actual == target || actual != old)
-            {
+            // A window that ignored the order still shows the old frame. The watch stays, so a
+            // place the user gives it later is seen as theirs.
+            let moved = w
+                .observed
+                .frame
+                .is_some_and(|actual| actual == target || actual != old);
+            if moved {
                 w.model.initial = None;
             }
-            false
+            !moved
         });
     }
 

@@ -53,6 +53,19 @@ struct Order {
     weights: BTreeMap<LayoutId, Vec<u16>>,
     bsp: Option<BspTree>,
 }
+impl Order {
+    /// The BSP tree without the windows `keep` refuses.
+    fn tree_of(&self, keep: impl Fn(WindowId) -> bool) -> Option<BspTree> {
+        let mut tree = self.bsp.clone()?;
+        for id in tree.windows() {
+            if !keep(id) {
+                tree.remove(id);
+            }
+        }
+        Some(tree)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrangement {
     pub windows: BTreeMap<WindowId, Place>,
@@ -203,7 +216,14 @@ impl Arrangement {
                     kept = true;
                 }
             }
-            if kept && current.rank == order.rank {
+            // The sizes and splits of the whole group stay until the user changes those of the
+            // windows that are present.
+            let present = |id| self.windows.contains_key(&id);
+            if kept
+                && current.rank == order.rank
+                && current.weights == order.weights
+                && current.bsp == order.tree_of(present)
+            {
                 *current = order.clone();
             }
         }
@@ -216,13 +236,7 @@ impl Arrangement {
         self.windows.retain(|id, _| keep(*id));
         for a in &mut self.orders {
             a.rank.retain(|id| self.windows.contains_key(id));
-            if let Some(tree) = &mut a.bsp {
-                for id in tree.windows() {
-                    if !a.rank.contains(&id) {
-                        tree.remove(id);
-                    }
-                }
-            }
+            a.bsp = a.tree_of(|id| a.rank.contains(&id));
         }
         self.orders.retain(|a| !a.rank.is_empty());
     }
@@ -254,10 +268,16 @@ impl ReturnPlan {
             if !changed {
                 continue;
             }
+            // A recorded window that is not here now has no place in the comparison.
+            let same_group = a
+                .rank
+                .iter()
+                .filter(|id| s.window(**id).is_some())
+                .eq(&rank);
             let target = s.areas.entry((a.workspace, *output)).or_default();
-            if rank == a.rank {
+            if same_group {
                 target.weights.clone_from(&a.weights);
-                target.bsp.clone_from(&a.bsp);
+                target.bsp = a.tree_of(|id| rank.contains(&id));
             }
             target.rank = rank;
         }

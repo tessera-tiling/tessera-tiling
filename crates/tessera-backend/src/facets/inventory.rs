@@ -376,6 +376,8 @@ pub struct WindowInfo {
 /// Complete observation of one session moment.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
+    /// The open windows the adapter knows and `windows` leaves out. A window it listed before
+    /// that is in neither is closed.
     pub elsewhere: Observed<Vec<WindowId>>,
     /// Root window geometry.
     pub screen: Rect,

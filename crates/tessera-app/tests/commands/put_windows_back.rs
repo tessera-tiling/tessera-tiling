@@ -463,3 +463,70 @@ fn a_refusal_does_not_block_other_windows() {
         OFF_PLAN_FRAME
     );
 }
+
+/// The window ignored the order, the user then placed it by hand, and Tessera quits.
+#[test]
+fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
+    let mut fx = recorded();
+    let clock = fx.manual_clock();
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    back(&mut fx);
+    for _ in 0..20 {
+        clock.advance(Duration::from_secs(2));
+        fx.tick();
+    }
+    let by_hand = rect(50, 60, 400, 400);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[0]
+        .frame = by_hand;
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(1),
+        frame: by_hand,
+    });
+    fx.tick();
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Shutdown).unwrap();
+    assert_eq!(
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .windows[0]
+            .frame,
+        by_hand
+    );
+}
+
+/// A clean quit deletes the file in every case, a damaged one included.
+#[test]
+fn a_clean_quit_deletes_a_damaged_file() {
+    let mut fx = fixture_off_plan("tiling-enabled: false\n");
+    let path = fx.config.with_file_name("first-frames.json");
+    std::fs::write(&path, "{ not json").unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    fx.tick();
+    fx.handle(Input::Shutdown).unwrap();
+    assert!(!path.exists());
+}
+
+/// A damaged file is evidence: it stays until there is something to write or the user quits.
+#[test]
+fn a_damaged_file_stays_until_a_window_is_arranged() {
+    let mut fx = fixture_off_plan("tiling-enabled: false\n");
+    let path = fx.config.with_file_name("first-frames.json");
+    std::fs::write(&path, "{ not json").unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    let clock = fx.manual_clock();
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(2));
+        fx.tick();
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+}

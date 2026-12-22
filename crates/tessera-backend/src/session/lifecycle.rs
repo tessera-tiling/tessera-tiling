@@ -346,6 +346,11 @@ impl BackendSession {
         self.driver.held_windows()
     }
 
+    /// Whether a window the session never listed is closed, not only out of sight.
+    pub fn lists_every_window(&self) -> bool {
+        self.driver.lists_every_window()
+    }
+
     /// Whether the system tiles a window by itself after a drag, so the
     /// caller holds a drop while the system places the window.
     pub fn native_drag_tiling(&self) -> bool {

@@ -93,6 +93,9 @@ impl SessionDriver for Driver {
     fn held_windows(&self) -> HashSet<WindowId> {
         self.0.held.lock().unwrap().clone()
     }
+    fn lists_every_window(&self) -> bool {
+        *self.0.lists_every_window.lock().unwrap()
+    }
 
     #[cfg(unix)]
     fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
