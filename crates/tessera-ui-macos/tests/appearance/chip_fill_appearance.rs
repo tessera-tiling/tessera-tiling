@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A chip that is off (the ratio presets of the Layouts page) fills its layer with the inset
 //! colour of the appearance the window is in: light in the light theme, dark in the dark one,
-//! also after the theme changes while the page is open.
+//! also after the theme changes while the page is open. Its ends are round, as a pill's.
 //!
 //! `harness = false`: the page is `NSView`s that only exist on the process main thread. The
 //! window is made transparent and click-through before the run loop can draw it, and closed at
@@ -54,6 +54,13 @@ mod native {
             !chips.is_empty(),
             "the Layouts page shows chips that are off"
         );
+        // `.chip-btn`: a preset is a pill, its ends as round as its height allows.
+        for chip in &chips {
+            let half = chip.frame().size.height / 2.0;
+            let radius = chip.layer().map(|layer| layer.cornerRadius());
+            assert!(half > 0.0, "the chip is laid out");
+            assert_eq!(radius, Some(half), "the ends of a preset are round");
+        }
         // Dark first, then light, then dark again: each switch happens with the page open.
         // SAFETY: the appearance name statics are valid on macOS.
         let themes = unsafe {

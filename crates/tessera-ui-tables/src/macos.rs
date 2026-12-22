@@ -35,6 +35,17 @@ fn body_size() -> f64 {
 pub struct AppKitTable;
 
 impl AppKitTable {
+    /// The ink of a muted text (`--muted`), which reads at 4.5:1 on a card. The secondary label of
+    /// the system is half the strength of the label in the light scheme and does not.
+    #[must_use]
+    pub const fn muted(dark: bool) -> [u8; 3] {
+        if dark {
+            [0xa9, 0xa9, 0xae]
+        } else {
+            [0x5c, 0x5c, 0x61]
+        }
+    }
+
     /// The line height of a text role, in points, as CSS leads a line: the body at the system
     /// size is 18.85, the fraction [`TranslationTable::text`] rounds up for the core. A
     /// paragraph draws this value, so its lines never grow by the rounding.

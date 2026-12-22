@@ -185,6 +185,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw button.tessera-drawn-chip \
             { min-height: %NONE%; min-width: %NONE%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border-radius: {CHIP_RADIUS}; border-width: {CHIP_BORDER}; \
             font-size: %CHIP_FONT%; font-weight: 500; }\n\
+            window.tessera-adw .tessera-mon-nodes button.tessera-drawn-chip \
+            { border-radius: {CONTROL_RADIUS}; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child \
              { padding: 0; margin: 0; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child > checkbutton \
@@ -204,7 +206,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw {SEG} flowboxchild { padding: 0; margin: 0; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip \
-            { min-height: %SEGMENT_CHIP_MIN%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border: none; border-radius: {CHIP_RADIUS}; \
+            { min-height: %SEGMENT_CHIP_MIN%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border: none; border-radius: {CONTROL_RADIUS}; \
             background: none; box-shadow: none; font-size: %BODY_FONT%; font-weight: 400; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip:checked \
             { background-color: {CARD}; box-shadow: %NONE% %HAIRLINE% %SHADOW_BLUR% {SEPARATOR}; \
@@ -268,6 +270,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         .replace("{CHIP_PAD_V}", &format!("{}px", drawn.chip.padding_block))
         .replace("{CHIP_PAD_H}", &format!("{}px", drawn.chip.padding_inline))
         .replace("{CHIP_RADIUS}", &format!("{}px", drawn.chip.radius))
+        .replace("{CONTROL_RADIUS}", &format!("{}px", drawn.control_radius))
         .replace("{CHIP_BORDER}", &format!("{}px", drawn.chip.border_width))
         .replace("{SEG}", AREA_SEGMENT_STYLE);
     css.push_str(&table.toast_css());

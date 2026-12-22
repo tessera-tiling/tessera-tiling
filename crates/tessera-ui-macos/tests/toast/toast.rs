@@ -581,10 +581,19 @@ mod native {
         let (aqua, dark_aqua) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
         for (name, dark, values) in [(aqua, false, &DRAWN.light), (dark_aqua, true, &DRAWN.dark)] {
             let appearance = NSAppearance::appearanceNamed(name).expect("a named appearance");
-            let wanted = values.danger.role.srgb(dark);
-            for (id, what) in [
-                ("ui-feedback-not-saved-detail-hint", "the failure note"),
-                ("ui-feedback-not-saved", "the failure band's title"),
+            let danger = values.danger.role.srgb(dark);
+            for (id, what, wanted) in [
+                (
+                    "ui-feedback-not-saved-detail-hint",
+                    "the failure note",
+                    danger,
+                ),
+                ("ui-feedback-not-saved", "the failure band's title", danger),
+                (
+                    "ui-feedback-retry-saved",
+                    "the line under the band's title",
+                    AppKitTable::muted(dark),
+                ),
             ] {
                 let color = ink(id);
                 let got = Cell::new(([0; 3], 0));
@@ -594,15 +603,10 @@ mod native {
                 assert_eq!(
                     got.get(),
                     (wanted, 100),
-                    "{what} takes the drawn danger (dark: {dark})"
+                    "{what} takes its declared ink (dark: {dark})"
                 );
             }
         }
-        assert_eq!(
-            ink("ui-feedback-retry-saved"),
-            NSColor::secondaryLabelColor(),
-            "the line under the band's title is muted"
-        );
     }
 
     /// A retry that fails again says so through the reader's announcement, even though the

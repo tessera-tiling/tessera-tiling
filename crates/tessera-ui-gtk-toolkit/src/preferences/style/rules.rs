@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The CSS of one scheme of the preferences window.
 
+use tessera_ui::Design;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -9,7 +10,10 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
+use tessera_ui_tables::gtk::{
+    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, SMALL_MUTED_LIGHT, XfceGreybird,
+    xfce::*,
+};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -98,7 +102,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {plain_rows}:selected label:not(.tessera-nav-badge) {{ color: {ink}; }}
 {scope}.tessera-group-title {{ color: {muted}; font-size: {TEXT_GROUP_TITLE}; \
  font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
-{scope}.tessera-kbd {{ color: {muted}; border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
+{scope}.tessera-kbd {{ color: {muted}; background-color: alpha(@window_fg_color, {TINT}); border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
  padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
 {window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
  border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; \
@@ -288,6 +292,10 @@ pub fn xfce_rules() -> String {
         "linear-gradient(to bottom, shade(@theme_bg_color, 1.16), shade(@theme_bg_color, 1.06))";
     let pressed =
         "linear-gradient(to bottom, shade(@theme_bg_color, 0.9), shade(@theme_bg_color, 0.82))";
+    // The primary button of the prototype. Greybird compiles its own gradient, which is darker than
+    // this one in the dark scheme.
+    let primary = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.07), shade(@theme_selected_bg_color, 0.99))";
+    let primary_hover = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.13), shade(@theme_selected_bg_color, 1.05))";
     let radius = format!("{}px", table.metric(Measure::CardRadius));
     let nav_row = format!("{}px", table.metric(Measure::NavRowHeight));
     // GTK adds the hairline of the XFCE row to its content height: the row itself keeps the
@@ -302,6 +310,7 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
+    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -327,6 +336,13 @@ pub fn xfce_rules() -> String {
 {window} switch {{ min-width: {XFCE_SWITCH_WIDTH}; min-height: {XFCE_SWITCH_HEIGHT}; }}
 {window} switch > slider {{ min-width: {XFCE_SWITCH_SLIDER_SIZE}; min-height: {XFCE_SWITCH_SLIDER_SIZE}; }}
 {window} button:not(.tessera-icon-button), {window} button.text-button:not(.tessera-icon-button) {{ min-height: {btn_height}; padding: {XFCE_BUTTON_PADDING}; border-radius: {radius}; font-size: {body_px}; }}
+{window} button.tessera-drawn-chip {{ border-radius: {chip_radius}px; }}
+{window} .tessera-mon-nodes button.tessera-drawn-chip {{ border-radius: {radius}; }}
+{window} .tessera-stepper {{ border: {hairline} solid {line}; border-radius: {radius}; background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
+{window} .tessera-stepper > button.tessera-stepper-button {{ border: none; border-radius: {SQUARE_RADIUS}; background: none; box-shadow: none; }}
+{window} .tessera-stepper > button.tessera-stepper-button:not(:first-child) {{ border-left: {hairline} solid {line}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
@@ -358,7 +374,8 @@ pub fn xfce_rules() -> String {
  border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
 {window} .tessera-search-bar entry > text {{ margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
- background-image: {button}; color: {fg}; font-family: inherit; }}
+ background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
@@ -383,6 +400,8 @@ pub fn xfce_rules() -> String {
  background-image: {hover}; }}
 {window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):active, {window} dropdown > button:active {{ \
  background-image: {pressed}; box-shadow: {PRESSED_INSET} {shade}; }}
+{window} button.suggested-action:not(:active) {{ background-image: {primary}; }}
+{window} button.suggested-action:hover:not(:disabled):not(:active) {{ background-image: {primary_hover}; }}
 {window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
 {window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}
 {window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {dim}; }}

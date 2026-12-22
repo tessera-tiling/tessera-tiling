@@ -39,6 +39,29 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
     assert!(!css.contains("#0003"), "hard-coded shadow colour");
 }
 
+/// A chip that stands alone is a pill; a monitor of the map and a segment keep `--r-ctl`.
+#[test]
+fn a_chip_is_a_pill_and_a_monitor_or_a_segment_keeps_the_control_radius() {
+    let css = super::overrides_css(&DrawnValues::for_design(Design::Gnome));
+    let segment = format!(
+        "{} .tessera-drawn-chip",
+        tessera_ui::toolkit::names::AREA_SEGMENT_STYLE
+    );
+    for (target, radius) in [
+        ("button.tessera-drawn-chip", "99px"),
+        (".tessera-mon-nodes button.tessera-drawn-chip", "8px"),
+        (segment.as_str(), "8px"),
+    ] {
+        let head = format!("window.tessera-adw {target} {{");
+        let at = css.find(&head).expect("the rule");
+        let rule = &css[at..at + css[at..].find('}').expect("closes")];
+        assert!(
+            rule.contains(&format!("border-radius: {radius};")),
+            "{target}: {rule}"
+        );
+    }
+}
+
 use gtk4::gio;
 use tessera_ui::Design;
 use tessera_ui::preferences::diagram::RowDiagram;

@@ -91,8 +91,16 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             css_name.as_str(),
             "button" | "spinbutton" | "label" | "separator"
         );
-        let (button_fill, button_radius) = if widget.is_mapped() && painted {
+        // Any other widget reports the ground its own style paints, as a card does. A layout box
+        // paints none: a pixel inside it belongs to a child or to the surface behind.
+        let (fill, corner) = if widget.is_mapped() {
             control_paint(&widget, box_width, box_height, &renderer)
+        } else {
+            (None, None)
+        };
+        let painted = painted || fill.is_some_and(|[.., alpha]| alpha > 0);
+        let (button_fill, button_radius) = if painted {
+            (fill, corner)
         } else {
             (None, None)
         };
@@ -380,7 +388,9 @@ fn json_str(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{icon_loaded, icon_loaded_json};
+    use gtk4::prelude::*;
+
+    use super::{dump, icon_loaded, icon_loaded_json};
 
     #[test]
     fn empty_paintable_is_reported_as_unmeasured() {
@@ -407,6 +417,50 @@ mod tests {
         let image = gtk4::Image::from_gicon(&icon);
 
         assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
+    }
+
+    /// The box around a key cap paints nothing, so it reports nothing: the ground behind the key is
+    /// read from the card, with the corner of the card, and not from a pixel of the key.
+    #[test]
+    fn only_a_widget_that_paints_a_ground_reports_it() {
+        gtk4::init().expect("GTK display is available");
+        let css = gtk4::CssProvider::new();
+        css.load_from_string(".test-card { background-color: #343437; border-radius: 6px; }");
+        let window = gtk4::Window::new();
+        gtk4::style_context_add_provider_for_display(
+            &gtk4::prelude::WidgetExt::display(&window),
+            &css,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        card.add_css_class("test-card");
+        let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        around_the_key.add_css_class("test-around");
+        around_the_key.append(&gtk4::Label::new(Some("Shift")));
+        card.append(&around_the_key);
+        window.set_child(Some(&card));
+        window.present();
+        while !around_the_key.is_mapped() || around_the_key.width() == 0 {
+            gtk4::glib::MainContext::default().iteration(true);
+        }
+        let path = std::env::temp_dir().join(format!("tessera-ground-{}.json", std::process::id()));
+        dump(window.upcast_ref(), &path);
+        let written = std::fs::read_to_string(&path).expect("the dump is written");
+        std::fs::remove_file(&path).expect("the dump is removed");
+        let entry = |class: &str| {
+            written
+                .lines()
+                .find(|line| line.contains(class))
+                .unwrap_or_else(|| panic!("no {class} in {written}"))
+        };
+        let card = entry("test-card");
+        assert!(
+            card.contains("\"surface_rgba\":[52, 52, 55, 255]"),
+            "{card}"
+        );
+        assert!(card.contains("\"border_radius_px\":6.00"), "{card}");
+        let around = entry("test-around");
+        assert!(around.contains("\"surface_rgba\":null"), "{around}");
     }
 
     #[test]

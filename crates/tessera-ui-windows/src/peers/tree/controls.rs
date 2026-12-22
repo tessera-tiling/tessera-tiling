@@ -366,7 +366,7 @@ impl Painter<'_, '_> {
                     .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
                     .border_brush(ThemeBrush::CardStroke)
                     .background(ThemeBrush::CardBackground)
-                    .content(TextBlock::new().text(key)),
+                    .content(super::labels::key_label(key)),
             )])
         });
         button

@@ -12,6 +12,25 @@ fn dark_pill_rules_are_well_formed_selectors() {
     assert!(!css.contains(".."));
 }
 
+/// The dim label of the theme reads too faint for a text as small as a tag on a light card.
+#[test]
+fn a_muted_tag_is_stronger_in_the_light_scheme() {
+    let css = pill_rules(&DrawnValues::DEFAULT);
+    for (class, ink) in [
+        (".tessera-pill-muted", "alpha(@window_fg_color, 0.8)"),
+        (
+            ".tessera-dark .tessera-pill-muted",
+            "alpha(@window_fg_color, 0.66)",
+        ),
+    ] {
+        let rule = css
+            .lines()
+            .rfind(|line| line.starts_with(&format!("{class} {{")))
+            .expect("the rule of the tag");
+        assert!(rule.ends_with(&format!("color: {ink}; }}")), "{rule}");
+    }
+}
+
 #[test]
 fn the_desktop_button_layout_loses_only_its_icon_button() {
     assert_eq!(

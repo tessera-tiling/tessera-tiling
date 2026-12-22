@@ -27,10 +27,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             rules: RulesValues {
                 code: TagValues {
                     radius: RADIUS,

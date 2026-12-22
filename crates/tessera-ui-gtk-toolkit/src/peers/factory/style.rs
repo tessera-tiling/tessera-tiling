@@ -2,6 +2,7 @@
 //! The CSS of the GTK peers: the classes the factory sets and the rules it loads from the core's drawn values.
 
 use super::*;
+use tessera_ui_tables::gtk::SMALL_MUTED_LIGHT;
 
 /// The class of the tinted column of the sidebar (`style.rs`).
 pub(super) const SIDEBAR_CLASS: &str = "tessera-sidebar";
@@ -175,7 +176,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             &line("tessera-pill-muted"),
             &separator,
             "transparent",
-            &secondary,
+            if dark { &secondary } else { SMALL_MUTED_LIGHT },
         );
         css += &ink(&line("tessera-pill-brand"), &brand, "transparent", &brand);
         css += &ink(&line("tessera-pill-here"), &brand, "transparent", &brand);

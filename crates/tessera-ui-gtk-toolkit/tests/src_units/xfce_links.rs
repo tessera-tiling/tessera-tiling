@@ -10,6 +10,7 @@ use crate::support::test_helpers::*;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
 use tessera_ui_gtk_toolkit::preferences::PreferencesServices;
 use tessera_ui_gtk_toolkit::preferences::bare_page;
+use tessera_ui_gtk_toolkit::preferences::style::rules::xfce_rules;
 use tessera_ui_gtk_toolkit::preferences::style::*;
 
 fn services_of(settings: tessera_settings::Settings) -> PreferencesServices {
@@ -37,6 +38,75 @@ fn the_stylesheet_keeps_the_disabled_ink() {
     let css = disabled_ink_rules();
     assert!(css.contains("row:disabled label"));
     assert!(css.contains("opacity: 1; color: alpha(@theme_fg_color, 0.9)"));
+}
+
+/// The declarations of the one rule of the XFCE sheet whose selector ends in `target`.
+fn xfce_rule<'a>(css: &'a str, target: &str) -> &'a str {
+    let head = format!("window.{WINDOW_CLASS}.{XFCE_CLASS} {target} {{");
+    let at = css.find(&head).expect("the rule") + head.len();
+    &css[at..at + css[at..].find('}').expect("closes")]
+}
+
+/// The general button rule of the look rounds at 3 px; a chip that stands alone is a pill, the
+/// monitors of the map keep the control radius, and a stepper is one box with square buttons.
+#[test]
+fn the_xfce_chips_are_pills_and_the_stepper_buttons_are_square() {
+    let css = xfce_rules();
+    let radius = |target: &str, value: &str| {
+        let rule = xfce_rule(&css, target);
+        assert!(
+            rule.contains(&format!("border-radius: {value};")),
+            "{target}: {rule}"
+        );
+    };
+    radius("button.tessera-drawn-chip", "99px");
+    radius(".tessera-mon-nodes button.tessera-drawn-chip", "3px");
+    radius(".tessera-stepper", "3px");
+    radius(".tessera-stepper > button.tessera-stepper-button", "0");
+}
+
+/// The primary button paints the gradient of the prototype in the selection colour of the theme, so
+/// a theme switch repaints it. The pressed face stays with the theme.
+#[test]
+fn the_xfce_primary_button_paints_the_selection_colour_of_the_theme() {
+    let css = xfce_rules();
+    let gradient = |target: &str, top: &str, bottom: &str| {
+        let rule = xfce_rule(&css, target);
+        let paint = format!(
+            "background-image: linear-gradient(to bottom, shade(@theme_selected_bg_color, {top}), shade(@theme_selected_bg_color, {bottom}));"
+        );
+        assert!(rule.contains(&paint), "{target}: {rule}");
+    };
+    gradient("button.suggested-action:not(:active)", "1.07", "0.99");
+    gradient(
+        "button.suggested-action:hover:not(:disabled):not(:active)",
+        "1.13",
+        "1.05",
+    );
+}
+
+/// The key of the search is muted ink on a filled cap (`.sidebar kbd`).
+#[test]
+fn the_search_key_is_muted_ink_on_a_filled_cap() {
+    let css = stylesheet(&custom_drawn());
+    let shared = css
+        .lines()
+        .find(|line| line.starts_with(".tessera-kbd {"))
+        .expect("the shared rule of the key");
+    assert!(
+        shared.contains("background-color: alpha(@window_fg_color, 0.06);"),
+        "{shared}"
+    );
+    let css = xfce_rules();
+    let light = xfce_rule(&css, ".tessera-kbd");
+    assert!(
+        light.contains("color: alpha(@window_fg_color, 0.8);"),
+        "{light}"
+    );
+    let dark = format!(
+        "window.{WINDOW_CLASS}.{XFCE_CLASS}.tessera-dark .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}"
+    );
+    assert!(css.contains(&dark), "{dark}");
 }
 
 /// On a window that leaves the accent to its provider the selected Layouts row paints the

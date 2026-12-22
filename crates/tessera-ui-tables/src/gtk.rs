@@ -43,6 +43,10 @@ pub const DARK_CLASS: &str = "tessera-dark";
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";
 
+/// The ink of a small muted text of the light scheme: a tag and the key cap of the Xfce search
+/// (`--muted`). At [`SECONDARY_OPACITY`] a text this small reads too faint on a light card.
+pub const SMALL_MUTED_LIGHT: &str = "alpha(@window_fg_color, 0.8)";
+
 /// How much of the text colour a divider keeps.
 const SEPARATOR_OPACITY: &str = "0.15";
 
