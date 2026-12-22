@@ -17,6 +17,14 @@ use tessera_core::commands::{
 };
 use tessera_i18n::ids;
 
+/// Why a discovered script is marked as failing.
+pub(super) enum ScriptFailure {
+    /// It cannot be read or does not load.
+    Load(AppError),
+    /// It loads, and its last evaluation failed with this localized feedback.
+    Run(String),
+}
+
 impl App {
     /// Directory holding the user's `.js` layouts: `layouts/` beside the
     /// configuration file (`~/.config/tessera/layouts/`).
@@ -52,7 +60,7 @@ impl App {
                     readable.push(script);
                     (key, None)
                 }
-                Err(error) => (key, Some(Err(error))),
+                Err(error) => (key, Some(Err(ScriptFailure::Load(error)))),
             })
             .collect();
         if !allowed {
@@ -69,10 +77,43 @@ impl App {
                 .iter_mut()
                 .find(|(discovered, _)| *discovered == key)
             {
-                *loads = Some(answer);
+                // The script loads, and failed on a monitor before this answer came.
+                if answer.is_ok() && matches!(loads, Some(Err(ScriptFailure::Run(_)))) {
+                    continue;
+                }
+                *loads = Some(answer.map_err(ScriptFailure::Load));
                 self.record_preferences_change(SessionChange::Values);
             }
         }
+    }
+
+    /// Marks the script `key` by how its evaluation ended, `failure` being the feedback of one
+    /// that failed, and tells an open preferences window. A script that works on one monitor
+    /// stays marked while it fails on another.
+    fn mark_script(&mut self, key: &str, failure: Option<String>) {
+        let fails_elsewhere = || {
+            self.failed_layouts.keys().any(|output| {
+                self.custom_layout_of(Some(*output))
+                    .is_some_and(|layout| layout.key == key)
+            })
+        };
+        if failure.is_none() && fails_elsewhere() {
+            return;
+        }
+        let Some((_, loads)) = self
+            .discovered_layouts
+            .iter_mut()
+            .find(|(discovered, _)| discovered == key)
+        else {
+            return;
+        };
+        *loads = match (&*loads, failure) {
+            (Some(Err(ScriptFailure::Run(_))), None) => Some(Ok(())),
+            (Some(Err(ScriptFailure::Load(_))), _) | (_, None) => return,
+            (Some(Err(ScriptFailure::Run(known))), Some(feedback)) if *known == feedback => return,
+            (_, Some(feedback)) => Some(Err(ScriptFailure::Run(feedback))),
+        };
+        self.record_preferences_change(SessionChange::Values);
     }
 
     /// The rows of the discovered layouts on the Layouts page.
@@ -86,7 +127,12 @@ impl App {
                 status: match loads {
                     None => CustomLayoutStatus::Unknown,
                     Some(Ok(())) => CustomLayoutStatus::Loads,
-                    Some(Err(error)) => CustomLayoutStatus::Fails(error.render(&self.localizer)),
+                    Some(Err(ScriptFailure::Load(error))) => {
+                        CustomLayoutStatus::Fails(error.render(&self.localizer))
+                    }
+                    Some(Err(ScriptFailure::Run(feedback))) => {
+                        CustomLayoutStatus::Fails(feedback.clone())
+                    }
                 },
             })
             .collect()
@@ -394,11 +440,13 @@ impl App {
             // second try can heal.
             LayoutResult::Failed { feedback } if still_chosen && last_try => {
                 self.failed_layouts.insert(output, feedback.clone());
+                self.mark_script(&layout.key, Some(feedback.clone()));
                 self.push_feedback(feedback);
             }
             LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => {
                 self.failed_layouts.remove(&output);
+                self.mark_script(&layout.key, None);
                 outcome = Some(done);
             }
         }
