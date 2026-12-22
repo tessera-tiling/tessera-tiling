@@ -12,6 +12,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{
     self, Align, Axis, Direction, LayoutSpec, Size, SizeRule, TranslationTable as _, Viewport,
+    child_form, container_hints,
 };
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::Realizer;
@@ -51,7 +52,11 @@ fn with_head(tree: &Tree) -> Tree {
             close
         });
     if let Some(first) = root.children.first_mut() {
-        first.layout.lead = first.layout.lead.or(root.layout.title_gap);
+        let title_gap = container_hints(tree.root(), false, &DrawnValues::DEFAULT).title_gap;
+        first.layout = LayoutSpec {
+            lead: child_form(&first.layout, false).lead.or(title_gap),
+            ..first.layout
+        };
     }
     let title = TreeNode::new(id.child("title"), NodeKind::Info)
         .with_text(title)
