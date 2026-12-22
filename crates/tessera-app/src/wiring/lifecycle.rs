@@ -337,6 +337,7 @@ impl App {
                 env.launcher,
             ),
         };
+        session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
         diagnostics.extend(session.warn_unsupported_selectors());
