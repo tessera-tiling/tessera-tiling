@@ -100,10 +100,15 @@ impl PendingOps {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
             Request::Mutate(command) => self.mutate(session, command, deadline, now, reply),
-            Request::MutateBatch(_) if grant.is_none_or(|grant| !permits(grant)) => {
+            // The grant of the batch does not grant the tools in it.
+            Request::MutateBatch(steps)
+                if grant.is_none_or(|grant| !permits(grant))
+                    || steps.iter().any(|(tool, _)| !permits(tool)) =>
+            {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
-            Request::MutateBatch(commands) => {
+            Request::MutateBatch(steps) => {
+                let commands = steps.into_iter().map(|(_, command)| command).collect();
                 self.mutate_batch(session, commands, deadline, now, reply)
             }
             Request::Reload => {
