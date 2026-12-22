@@ -33,6 +33,7 @@ use objc2_app_kit::{
     NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
+use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudNotice};
@@ -190,6 +191,26 @@ fn report_menu(
     }
 }
 
+/// The work area of the main screen as the core hands it to the notice: whole points from the top
+/// left of the primary screen, where AppKit counts from its bottom left.
+fn work_area(mtm: MainThreadMarker) -> Rect {
+    let visible = NSScreen::mainScreen(mtm)
+        .unwrap_or_else(|| fail("no screen"))
+        .visibleFrame();
+    let primary = NSScreen::screens(mtm)
+        .firstObject()
+        .unwrap_or_else(|| fail("no screen"))
+        .frame();
+    let top = primary.size.height - visible.origin.y - visible.size.height;
+    Rect::new(
+        visible.origin.x as i32,
+        top as i32,
+        visible.size.width as u32,
+        visible.size.height as u32,
+    )
+    .unwrap_or_else(|| fail("the main screen has no work area"))
+}
+
 /// Shows the notice of a layout change, without and with its count of windows, and reports
 /// whether a window on screen carries its words.
 fn report_notices(mtm: MainThreadMarker, theme: &str, locale: &str) {
@@ -213,12 +234,14 @@ fn report_notices(mtm: MainThreadMarker, theme: &str, locale: &str) {
             Arc::new(Localizer::with_locale(locale)),
             DrawnValues::for_design(Design::MacOs),
         );
+        // The notice draws nothing until it is told where, as the root does before every show.
+        hud.place_within(work_area(mtm));
         hud.show(&Hud::tree(&notice));
         wait(0.3);
         let present = NSApplication::sharedApplication(mtm)
             .windows()
             .iter()
-            .filter(|window| window.isVisible())
+            .filter(|window| window.isVisible() && window.screen().is_some())
             .filter_map(|window| window.contentView())
             .any(|content| {
                 let mut found = Vec::new();
