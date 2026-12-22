@@ -88,12 +88,13 @@ pub trait PageHost {
     ///
     /// The name is not a session name, sessions are refused or the session exists.
     fn save_session(&mut self, name: &str) -> Result<(), AppError>;
-    /// Restores the session `name`; with `launch`, missing applications are started.
+    /// Restores the session `name`; the saved setting says whether missing applications
+    /// are started.
     ///
     /// # Errors
     ///
     /// The name is not a session name, sessions are refused or the session does not read.
-    fn restore_session(&mut self, name: &str, launch: bool) -> Result<(), AppError>;
+    fn restore_session(&mut self, name: &str) -> Result<(), AppError>;
     /// Renames the session `from` to `to`.
     ///
     /// # Errors

@@ -224,34 +224,35 @@ pub enum LocalRequest {
     RenameSession { from: String, to: String },
 }
 
-/// What one agent action changed in the arrangement, as it was before the action.
+/// What one agent action changed in the arrangement: the values before it and the ones it left.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArrangementSnapshot {
-    /// The layout entries the action changed, each on its workspace and monitor.
-    pub entries: BTreeMap<LayoutAddress, SlotLayout>,
+    /// The layout entries the action changed, each on its workspace and monitor: as they were
+    /// before the action and as it left them.
+    pub entries: BTreeMap<LayoutAddress, (SlotLayout, SlotLayout)>,
     /// The tiling switch, when the action changed it.
     pub tiling_enabled: Option<bool>,
 }
 
 impl ArrangementSnapshot {
-    /// What differs between `before` and `after` an action, with the values of `before`.
+    /// What differs between `before` and `after` an action.
     #[must_use]
     pub fn of_change(before: Session, after: &Session) -> Self {
         let entries = after
             .layouts()
             .iter()
             .filter(|(slot, entry)| before.layouts().get(slot) != Some(entry))
-            .map(|(slot, _)| *slot)
+            .map(|(slot, entry)| (*slot, entry.clone()))
             .collect::<Vec<_>>()
             .into_iter()
-            .map(|slot| {
+            .map(|(slot, left)| {
                 // A slot the action created showed the shared layout until then.
                 let previous = before
                     .layouts()
                     .get(&slot)
                     .cloned()
                     .unwrap_or_else(|| before.effective(slot.output));
-                (slot, previous)
+                (slot, (previous, left))
             })
             .collect();
         let was_tiling = before.policy.tiling_enabled;
@@ -265,28 +266,35 @@ impl ArrangementSnapshot {
     /// an addressable slot. Both the preview and the commit use this partition.
     pub fn restore_hidden(&self, state: &mut Session) {
         if state.policy.arrangement == tessera_core::ArrangementMode::Shared {
-            for (slot, entry) in &self.entries {
+            let undone: Vec<_> = self.undone(state).collect();
+            for (slot, entry) in undone {
                 if slot.output.is_some() {
-                    state.store_layout(slot.workspace, slot.output, entry.clone());
+                    state.store_layout(slot.workspace, slot.output, entry);
                 }
             }
         }
     }
 
-    /// The commands that put the visible part of the snapshot back.
+    /// The entries the undo puts in `now`: a value that somebody changed after the action stays.
+    pub fn undone(&self, now: &Session) -> impl Iterator<Item = (LayoutAddress, SlotLayout)> {
+        self.entries.iter().filter_map(|(slot, (before, left))| {
+            Some((*slot, undone(now.layouts().get(slot)?, before, left)))
+        })
+    }
+
+    /// The commands that undo the visible part of the action in `now`.
     #[must_use]
-    pub fn commands(&self, state: &Session) -> Vec<Command> {
+    pub fn commands(&self, now: &Session) -> Vec<Command> {
         let entries = self
-            .entries
-            .iter()
+            .undone(now)
             .filter(|(slot, _)| {
                 slot.output.is_none()
-                    || state.policy.arrangement != tessera_core::ArrangementMode::Shared
+                    || now.policy.arrangement != tessera_core::ArrangementMode::Shared
             })
             .map(|(slot, entry)| Command::RestoreSlot {
                 workspace: slot.workspace,
                 output: slot.output,
-                entry: entry.clone(),
+                entry,
             });
         let tiling = self.tiling_enabled.map(|enabled| {
             if enabled {
@@ -296,6 +304,38 @@ impl ArrangementSnapshot {
             }
         });
         entries.chain(tiling).collect()
+    }
+}
+
+/// `now` without what an action changed: every value that still is as the action `left` it gets
+/// back the one from `before`.
+fn undone(now: &SlotLayout, before: &SlotLayout, left: &SlotLayout) -> SlotLayout {
+    // One pick sets the layout and the custom choice, so they go back together.
+    let picked_since = (now.layout(), now.custom_key()) != (left.layout(), left.custom_key());
+    let mut entry = if picked_since { now } else { before }.clone();
+    entry.options = now.options;
+    let (options, before, set) = (&mut entry.options, before.options, left.options);
+    // Each layout has its own ratio: under another layout this is not the action's.
+    if now.layout() == left.layout() {
+        put_back(
+            &mut options.main_pane_ratio,
+            before.main_pane_ratio,
+            set.main_pane_ratio,
+        );
+    }
+    put_back(
+        &mut options.main_pane_count,
+        before.main_pane_count,
+        set.main_pane_count,
+    );
+    put_back(&mut options.margins, before.margins, set.margins);
+    entry
+}
+
+/// Sets `value` back to `before` when it still is as the action `left` it.
+fn put_back<T: PartialEq>(value: &mut T, before: T, left: T) {
+    if *value == left {
+        *value = before;
     }
 }
 
@@ -309,6 +349,8 @@ pub enum Response {
     /// config): their schema belongs to the daemon, not to this crate.
     Json(serde_json::Value),
     Mutation(Outcome, StateView),
+    /// The daemon refused the request, a read or a change, and does not answer it later.
+    Refused(Outcome),
     /// The daemon could not answer: shut down, dropped the request, or the
     /// read is not served yet.
     Unavailable,

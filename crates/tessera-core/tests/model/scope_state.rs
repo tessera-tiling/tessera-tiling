@@ -590,3 +590,14 @@ fn ratio_and_count_commands_reach_the_next_tiling_result() {
     let placements = state.placements_for_output(A).unwrap();
     assert_eq!(placements[0].frame, rect(0, 0, 500, 800));
 }
+
+#[test]
+fn a_swap_with_a_window_outside_the_scope_changes_nothing() {
+    let mut state = two_output_state();
+    apply_command(&mut state, Command::SelectScope(TilingScope::Output(A))).unwrap();
+    for (left, right) in [(2, 10), (10, 2)] {
+        let [left, right] = [left, right].map(WindowId::new);
+        let swap = Command::SwapWindows { left, right };
+        assert_no_write(&mut state, swap, vec![Effect::LeaveUntouched { output: B }]);
+    }
+}

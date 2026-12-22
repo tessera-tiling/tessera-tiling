@@ -436,3 +436,46 @@ fn the_monitor_selector_names_the_scope_and_the_list_heading() {
         window.close();
     });
 }
+
+/// The mark of the card the user is on and a name longer than its line move nothing: the names
+/// and the selectors of both cards start at one height, and the long name ends in an ellipsis.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
+    const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+    gtk4::test_synced(|| {
+        let mut model = monitor_moves(model(&[(1, "Left"), (2, LONG)]));
+        model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+        model.focused_output = Some(1);
+        let window = present("line-up", model);
+        let root = window.upcast_ref::<gtk4::Widget>();
+        let cards = cards(&support::named::<gtk4::Widget>(root, "session.board"));
+        let top = |widget: &gtk4::Widget| {
+            widget
+                .compute_bounds(root)
+                .expect("the part is laid out")
+                .y()
+        };
+        let [left, long] = [(0, "Left"), (1, LONG)].map(|(card, name)| {
+            let label = find_by(&cards[card], |label: &gtk4::Label| label.text() == name)
+                .unwrap_or_else(|| panic!("the name of card {card}"));
+            let selector = find_by(&cards[card], |_: &gtk4::DropDown| true).expect("a selector");
+            (label, top(selector.upcast_ref()))
+        });
+        assert!(
+            (left.1 - long.1).abs() < 0.5,
+            "the selectors start at one height: {} and {}",
+            left.1,
+            long.1
+        );
+        assert!(
+            (top(left.0.upcast_ref()) - top(long.0.upcast_ref())).abs() < 0.5,
+            "the names start at one height"
+        );
+        assert!(
+            long.0.layout().is_ellipsized() && long.0.layout().line_count() == 1,
+            "the long name ends in an ellipsis on its line"
+        );
+        window.close();
+    });
+}

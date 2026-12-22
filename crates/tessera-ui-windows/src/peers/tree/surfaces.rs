@@ -102,15 +102,19 @@ impl Painter<'_, '_> {
 
     pub(super) fn card(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let card = Border::new().padding(Thickness::uniform(self.padding(node)));
-        // The card the page shows as chosen wears the accent; any other the card stroke.
-        let card = match paint::selected_border(node, &drawn) {
-            Some(width) => card
-                .border_thickness(Thickness::uniform(f64::from(width)))
-                .border_brush(brand_color(tessera_ui_platform_windows::system_accent())),
-            None => card
-                .border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
-                .border_brush(ThemeBrush::CardStroke),
+        let stroke = f64::from(drawn.card.border_width);
+        // The card the page shows as chosen wears the accent; any other the card stroke. The
+        // wider border takes its room from the padding: the content stays on the lines of the
+        // cards beside it.
+        let selected = paint::selected_border(node, &drawn).map(f64::from);
+        let border = selected.unwrap_or(stroke);
+        let card = Border::new()
+            .padding(Thickness::uniform(self.padding(node) + stroke - border))
+            .border_thickness(Thickness::uniform(border));
+        let card = if selected.is_some() {
+            card.border_brush(brand_color(tessera_ui_platform_windows::system_accent()))
+        } else {
+            card.border_brush(ThemeBrush::CardStroke)
         };
         let card = card
             .background(ThemeBrush::CardBackground)

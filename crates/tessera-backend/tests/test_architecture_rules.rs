@@ -169,6 +169,24 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                 let _ = span;
             }
         }
+        if rel.starts_with("crates/tessera-app/tests/") {
+            for attribute in text
+                .split("#[")
+                .chain(text.split("#!["))
+                .filter_map(|part| {
+                    part.strip_prefix("cfg(")?
+                        .split_once(']')
+                        .map(|(cfg, _)| cfg)
+                })
+            {
+                if attribute
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| matches!(word, "target_os" | "unix" | "windows" | "target_family"))
+                {
+                    bump(&mut out, &format!("os-gate:{rel}"));
+                }
+            }
+        }
         if rel.contains("/tests/") {
             if rel
                 .rsplit('/')

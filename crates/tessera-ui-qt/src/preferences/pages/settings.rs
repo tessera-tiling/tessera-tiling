@@ -19,9 +19,8 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
             .find(|node| node.id.to_string() == id)
             .map(|node| node.id.clone())
     };
-    controller
-        .page()
-        .and_then(|page| named(page.tree()))
+    app.drawn_tree()
+        .and_then(|tree| named(&tree))
         .or_else(|| controller.question().and_then(named))
 }
 

@@ -3,8 +3,11 @@
 
 use crate::model::commands_support::{state, unfocused_state};
 use tessera_core::CoreError;
-use tessera_core::layout::WindowId;
-use tessera_core::model::{ArrangementMode, LayoutMemory, OutputId, Session, WorkspaceId};
+use tessera_core::commands::{Command, Effect, apply_command};
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{
+    ArrangementMode, LayoutMemory, OutputId, Session, TilingScope, WorkspaceId,
+};
 use tessera_core::observed::{Observed, ObservedChange, Unobserved};
 
 const A: OutputId = OutputId::new(0);
@@ -159,7 +162,6 @@ fn a_missing_slot_inherits_the_shared_choice_without_creating_an_entry() {
 
 #[test]
 fn layout_reader_matrix() {
-    use tessera_core::layout::LayoutId;
     for memory in [LayoutMemory::Global, LayoutMemory::PerWorkspace] {
         for arrangement in [
             ArrangementMode::Shared,
@@ -205,7 +207,7 @@ fn layout_reader_matrix() {
 
 #[test]
 fn restore_one_monitor_never_writes_an_invisible_choice() {
-    use tessera_core::{Command, apply_command, layout::LayoutId, model::SlotLayout};
+    use tessera_core::model::SlotLayout;
     let mut session = Session::default();
     let before = session.clone();
     let result = apply_command(
@@ -225,7 +227,6 @@ fn restore_one_monitor_never_writes_an_invisible_choice() {
 
 #[test]
 fn a_shared_layout_refuses_monitor_edits_without_reporting_a_connected_monitor_missing() {
-    use tessera_core::{Command, apply_command, layout::LayoutId};
     let mut session = state();
     let before = session.clone();
     for (output, expected) in [
@@ -253,5 +254,86 @@ fn a_shared_layout_refuses_monitor_edits_without_reporting_a_connected_monitor_m
             assert_eq!(apply_command(&mut session, command).unwrap_err(), expected);
             assert_eq!(session, before);
         }
+    }
+}
+
+/// The commands that can name the output they change.
+fn on(output: OutputId) -> impl Iterator<Item = Command> {
+    [
+        Command::SelectLayout(LayoutId::Wide),
+        Command::ToggleLayout(LayoutId::Wide),
+        Command::CycleLayout { forward: true },
+        Command::SetMainPaneRatio(0.7),
+        Command::SetMainPaneCount(2),
+        Command::ExpandMain,
+        Command::ShrinkMain,
+    ]
+    .into_iter()
+    .map(move |command| Command::OnOutput {
+        output,
+        command: Box::new(command),
+    })
+}
+
+/// The focus is on A, inside the scope or not: neither matters to a command that names B.
+#[test]
+fn a_command_that_names_an_output_changes_only_that_one() {
+    for scope in [TilingScope::AllOutputs, TilingScope::Output(B)] {
+        for command in on(B) {
+            let mut session = independent();
+            session.update_policy(|policy| policy.scope = scope);
+            let before = session.clone();
+            let effects = apply_command(&mut session, command.clone()).expect("B is connected");
+            assert_ne!(
+                session.effective(Some(B)),
+                before.effective(Some(B)),
+                "{command:?}"
+            );
+            assert_eq!(
+                session.effective(Some(A)),
+                before.effective(Some(A)),
+                "{command:?}"
+            );
+            for effect in effects.effects {
+                match effect {
+                    Effect::ApplyFrames { output, .. }
+                    | Effect::ForwardToCustomLayout { output, .. } => {
+                        assert_eq!(output, B, "{command:?}");
+                    }
+                    Effect::ShowLayoutHud => {}
+                    other => panic!("{command:?}: {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_command_that_names_an_output_outside_the_scope_leaves_it_alone() {
+    for command in on(B) {
+        let mut session = independent();
+        session.update_policy(|policy| policy.scope = TilingScope::Output(A));
+        let before = session.clone();
+        assert_eq!(
+            apply_command(&mut session, command.clone()).map(|applied| applied.effects),
+            Ok(vec![Effect::LeaveUntouched { output: B }]),
+            "{command:?}"
+        );
+        assert_eq!(session, before, "{command:?}");
+    }
+}
+
+#[test]
+fn a_command_that_names_an_absent_output_is_refused() {
+    let absent = OutputId::new(9);
+    for command in on(absent) {
+        let mut session = independent();
+        let before = session.clone();
+        assert_eq!(
+            apply_command(&mut session, command.clone()),
+            Err(CoreError::UnknownOutput(absent)),
+            "{command:?}"
+        );
+        assert_eq!(session, before, "{command:?}");
     }
 }

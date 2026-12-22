@@ -263,7 +263,6 @@ cli-mcp-disabled = the MCP server is off. Set mcp-enabled: true in the configura
 cli-mcp-daemon-not-running = the Tessera daemon is not running or its MCP listener did not start, so there is nothing to connect to
 cli-mcp-daemon-closed = the Tessera daemon closed the connection without answering. It may already serve its maximum number of MCP agents
 cli-mcp-daemon-untrusted = the Tessera MCP socket is not trusted: its folder or the socket is not private to your user (owner or permissions), or another user's process answered. Nothing was relayed
-cli-mcp-unsupported-profile = the MCP server needs a window-manager backend that serves this session
 cli-mcp-unsupported-platform = the MCP bridge is not available on this operating system yet
 error-service-exit-status = the service command exited with an error status
 error-service-terminated = the service command was terminated before it finished
@@ -1820,6 +1819,7 @@ error-sync-folder-inside-tessera = the sync folder cannot be inside Tessera's ow
 error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
 error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
+error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…
@@ -1828,6 +1828,7 @@ ui-folder-chooser-failed = Could not choose a sync folder.
 
 ui-window-sessions-save = Save
 ui-window-sessions-restore = Restore
+ui-window-sessions-launch-missing = Launch missing applications
 ui-window-sessions-rename = Rename
 ui-window-sessions-delete = Delete
 ui-window-sessions-restored = Session restored: { $name }

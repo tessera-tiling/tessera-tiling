@@ -207,6 +207,8 @@ fn neighbor_in_direction(
 }
 
 /// Swaps two windows: inside one output their places, across two outputs also the outputs.
+///
+/// No window enters or leaves an output that the tiling scope excludes.
 pub(super) fn swap_windows(
     state: &mut Session,
     left: WindowId,
@@ -218,6 +220,9 @@ pub(super) fn swap_windows(
     if from == to {
         swap_window_order(state, left, right)?;
         return frame_effects(state, &state.tiled_outputs());
+    }
+    if let Some(effects) = leave_if_excluded(state, from).or_else(|| leave_if_excluded(state, to)) {
+        return Ok(effects);
     }
     if !state.is_window_tiled(one) || !state.is_window_tiled(two) {
         return Ok(Vec::new());

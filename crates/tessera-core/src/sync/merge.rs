@@ -31,7 +31,8 @@ pub struct Entries<V> {
     /// The value of each key or relative file path.
     pub values: BTreeMap<String, V>,
     /// The edits the value of each key includes. A key with edits and no value was
-    /// removed; a key without edits was not edited since sync began.
+    /// removed; a key without edits was not edited since sync began; a key with neither
+    /// is not synced by that machine.
     pub edits: BTreeMap<String, Clock>,
 }
 
@@ -91,7 +92,7 @@ pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> M
             if mine != theirs {
                 merged.apply.insert(key.clone(), theirs.cloned());
             }
-        } else if newer || (my_edits.is_empty() && their_edits.is_empty()) {
+        } else if newer || (my_edits.is_empty() && their_edits.is_empty() && theirs.is_some()) {
             merged.conflicts.push(Conflict {
                 key: key.clone(),
                 local: mine.cloned(),

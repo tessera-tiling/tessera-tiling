@@ -93,10 +93,15 @@ fn is_fluid(frame: &PreviewFrame) -> bool {
     frame.cap_width.is_none() && frame.spacing.is_none()
 }
 
-/// What a fluid picture needs from its view: a new picture each time its width changes (its
-/// height follows from the intrinsic size of the picture). The newest call of each view
-/// replaces the one before.
-fn follow_width(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues) {
+/// What a fluid picture needs from its view: a new picture, the one `plan` gives for a size, each
+/// time its width changes (its height follows from the intrinsic size of the picture). The newest
+/// call of each view replaces the one before.
+fn follow_width(
+    view: &NSImageView,
+    frame: PreviewFrame,
+    drawn: DrawnValues,
+    plan: impl Fn((f64, f64)) -> Option<PicturePlan> + 'static,
+) {
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     view.setPostsFrameChangedNotifications(true);
     let weak = Weak::from_retained(&view.retain());
@@ -108,8 +113,7 @@ fn follow_width(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues) {
             return;
         }
         let size = size_in(&view, &frame, &drawn);
-        let plan = picture_plan_settled(&frame, &drawn, size.0, size.1);
-        view.setImage(Some(&thumbnail_image(plan, size, drawn)));
+        view.setImage(Some(&thumbnail_image(plan(size), size, drawn)));
     });
     // SAFETY: `NSViewFrameDidChangeNotification` is an AppKit constant; the block is `'static`
     // and touches only the main-thread view it holds weakly, on the thread that posts.
@@ -131,23 +135,24 @@ fn follow_width(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues) {
 }
 
 /// Shows in `view` the thumbnail of an area's card: the cells of `miniature` with their letters
-/// and the badge of the windows left out, as large as the frame declares.
+/// and the badge of the windows left out, as large as the frame declares. A picture that takes the
+/// width of its card is drawn again each time that width changes.
 pub fn show_miniature(
     view: &NSImageView,
     frame: &PreviewFrame,
     miniature: &Miniature,
     drawn: DrawnValues,
 ) {
+    let cells = miniature_cells(miniature);
+    let (hidden, aspect) = (miniature.hidden, miniature.picture_aspect);
+    let plan = move |(width, height): (f64, f64)| {
+        thumbnail_plan(&cells, hidden, &drawn, width, height, aspect)
+    };
     let size = size_in(view, frame, &drawn);
-    let plan = thumbnail_plan(
-        &miniature_cells(miniature),
-        miniature.hidden,
-        &drawn,
-        size.0,
-        size.1,
-        miniature.picture_aspect,
-    );
-    view.setImage(Some(&thumbnail_image(plan, size, drawn)));
+    view.setImage(Some(&thumbnail_image(plan(size), size, drawn)));
+    if is_fluid(frame) {
+        follow_width(view, *frame, drawn, plan);
+    }
 }
 
 /// Shows in `view` the picture `frame` declares: the settled one at once, and, while the core's
@@ -161,7 +166,9 @@ pub fn show_preview(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues)
         return;
     }
     if is_fluid(&frame) {
-        follow_width(view, frame, drawn);
+        follow_width(view, frame, drawn, move |(width, height)| {
+            picture_plan_settled(&frame, &drawn, width, height)
+        });
     }
     let size = size_in(view, &frame, &drawn);
     let settled = picture_plan_settled(&frame, &drawn, size.0, size.1);

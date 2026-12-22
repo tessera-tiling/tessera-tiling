@@ -84,17 +84,32 @@ pub(super) fn switch_layout(
     }))
 }
 
-/// `cycle-layout`: the next configured layout on `target`. Cycling neither
-/// toggles back nor records a previous layout.
+/// `cycle-layout`: the next configured layout on `target` that has room for its windows; the
+/// last refusal when no other one has. Cycling neither toggles back nor records a previous
+/// layout.
 pub(super) fn cycle_layout(
     state: &mut Session,
     forward: bool,
     target: Option<OutputId>,
 ) -> Result<Vec<Effect>, CoreError> {
     let current = current_layout(state, target)?;
-    let next = next_layout(state.configured_layouts(), current, forward)?;
-    let switched = switch_layout(state, next, target)?;
-    target_effects(state, switched, true)
+    let configured = state.configured_layouts().to_vec();
+    let others = configured.iter().filter(|layout| **layout != current);
+    let mut next = current;
+    let mut refused = Err(CoreError::EmptyConfiguredLayouts);
+    for _ in 0..others.count().max(1) {
+        next = next_layout(&configured, next, forward)?;
+        // A layout that is skipped leaves nothing behind, so each one runs on a copy.
+        let mut tried = state.clone();
+        let switched = switch_layout(&mut tried, next, target)?;
+        let effects = target_effects(&mut tried, switched, target, true);
+        if !matches!(&effects, Err(CoreError::Layout(error)) if error.is_refusal()) {
+            *state = tried;
+            return effects;
+        }
+        refused = effects;
+    }
+    refused
 }
 
 /// Next entry of the configured cycle; a layout outside the list restarts at
@@ -124,8 +139,9 @@ pub(super) fn option_effects<F>(
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
+    let crowded = crowded_output(state, on);
     let target = mutate_options(state, on, mutate)?;
-    target_effects(state, target, false)
+    size_effects(state, target, on, crowded)
 }
 
 pub(super) fn resize_main(
@@ -247,8 +263,10 @@ pub(super) fn equalize_splits(
     state: &mut Session,
     target: CommandTarget,
 ) -> Result<Vec<Effect>, CoreError> {
+    let on = target.output;
+    let crowded = crowded_output(state, on);
     let default_ratio = LayoutOptions::default().main_pane_ratio;
-    let target = mutate_options(state, target.output, |options| {
+    let target = mutate_options(state, on, |options| {
         options.main_pane_ratio = default_ratio;
         Ok(())
     })?;
@@ -264,7 +282,7 @@ pub(super) fn equalize_splits(
             }
         }
     }
-    target_effects(state, Target::InScope(outputs), false)
+    size_effects(state, Target::InScope(outputs), on, crowded)
 }
 
 /// Flips the orientation of the BSP split above the focused window.

@@ -43,7 +43,7 @@ impl McpListenerPort for FakeMcpListener {
         _feedback: &mut Vec<HudNotice>,
     ) {
         self.calls.borrow_mut().push("follow");
-        session.borrow_mut().set_mcp_listener(self.state);
+        session.borrow_mut().set_mcp_listener(self.state, None);
     }
 
     fn run_jobs(&self, _session: &RefCell<App>, _pending: &RefCell<PendingOps>) {

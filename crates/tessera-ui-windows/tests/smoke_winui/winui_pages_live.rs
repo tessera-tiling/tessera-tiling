@@ -68,25 +68,25 @@ mod shortcuts_window {
         })
         .expect("a shortcut exposes its More button");
         let recorder = more.replacen("More options for ", "Change the shortcut for ", 1);
-        let (keys, button) = common::uia::wait_until(Duration::from_secs(30), || {
-            common::uia::with_uia(window, |automation, root| {
-                // SAFETY: `CurrentBoundingRectangle` is a plain read on elements just found
-                // under `root`; both are live and COM is initialized on this thread for the
-                // duration of `with_uia`.
+        let (keys, button) =
+            common::uia::scroll_until(window, Duration::from_secs(30), |automation, root| {
+                // SAFETY: plain reads on elements just found under `root`; both are live and
+                // COM is initialized on this thread for the duration of the closure.
                 unsafe {
-                    let keys = common::uia::named_element(automation, root, &recorder)?
-                        .CurrentBoundingRectangle()?;
-                    let button = common::uia::named_element(automation, root, &more)?
-                        .CurrentBoundingRectangle()?;
-                    if keys.bottom <= button.top {
+                    let keys = common::uia::named_element(automation, root, &recorder)?;
+                    let button = common::uia::named_element(automation, root, &more)?;
+                    let shown = !keys.CurrentIsOffscreen()?.as_bool()
+                        && !button.CurrentIsOffscreen()?.as_bool();
+                    let keys = keys.CurrentBoundingRectangle()?;
+                    let button = button.CurrentBoundingRectangle()?;
+                    if shown && keys.bottom <= button.top {
                         Ok((keys, button))
                     } else {
                         Err(windows::core::Error::empty())
                     }
                 }
             })
-        })
-        .expect("shortcut controls expose their geometry");
+            .expect("shortcut controls expose their geometry");
         assert!(
             keys.bottom <= button.top,
             "compact More button stands below its recorder: {keys:?}, {button:?}"
@@ -527,18 +527,16 @@ mod application_page {
         let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
             .expect("application window appears");
         let label = localizer.text("ui-label-accent-color");
-        let bounds = common::uia::wait_until(Duration::from_secs(30), || {
-            common::uia::with_uia(window, |automation, root| {
+        let bounds =
+            common::uia::scroll_until(window, Duration::from_secs(30), |automation, root| {
                 // SAFETY: the element comes from the live UIA tree under `root`, read while
-                // `with_uia` keeps COM initialized.
+                // `scroll_until` keeps COM initialized.
                 unsafe {
-                    common::uia::scroll_to_end(automation, root)?;
-                    let picker = common::uia::largest_live_button(automation, root, &label)?;
-                    picker.CurrentBoundingRectangle()
+                    common::uia::largest_live_button(automation, root, &label)?
+                        .CurrentBoundingRectangle()
                 }
             })
-        })
-        .expect("the accent swatch is on screen and enabled");
+            .expect("the accent swatch is on screen and enabled");
         let mouse = |flags: MOUSE_EVENT_FLAGS| INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {

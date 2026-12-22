@@ -159,7 +159,7 @@ impl DecorationPolicy {
         now: Instant,
     ) {
         let previous = self.windows.get(&window).copied();
-        let next = match result.map_err(OpFailure::from) {
+        let next = match result {
             Ok(OperationResult::Applied { .. }) => match asked {
                 Decorations::Hidden => DecorationState::Hidden {
                     sent: now,
@@ -207,11 +207,11 @@ impl DecorationPolicy {
                     retry_at: now + backoff(attempts),
                 }
             }
-            Err(OpFailure::Transient(_)) => {
+            Err(BackendError::WindowGone { .. }) => {
                 self.windows.remove(&window);
                 return;
             }
-            Err(OpFailure::Fatal(BackendError::DecorationsRefused { reason, .. })) => {
+            Err(BackendError::DecorationsRefused { reason, .. }) => {
                 let attempts = match previous {
                     Some(DecorationState::Refused { attempts, .. }) => attempts + 1,
                     _ => 0,
@@ -222,7 +222,7 @@ impl DecorationPolicy {
                     retry_at: (!reason.is_permanent()).then(|| now + backoff(attempts)),
                 }
             }
-            Err(OpFailure::Fatal(error)) => {
+            Err(error) => {
                 tracing::warn!(
                     window = window.raw(),
                     ?asked,

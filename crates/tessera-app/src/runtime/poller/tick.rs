@@ -20,7 +20,8 @@ use crate::control::PendingOps;
 use crate::extensions::McpListenerPort;
 use crate::platform::SignalSource;
 use crate::wiring::{
-    App, Input, PREFERENCES_ACTION, Reply, apply_live_settings, tray_model, tray_tree,
+    App, Input, PREFERENCES_ACTION, Reply, apply_live_settings, follow_configured_language,
+    tray_model, tray_tree,
 };
 use crate::{AppError, message_ids};
 
@@ -29,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    open_page, poll_outcome, stop_after_backend_failure, stop_controller,
+    poll_outcome, show_page, stop_after_backend_failure, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -84,8 +85,8 @@ impl TickState {
     /// One tick, in this order (a contract): 1. pending daemon signals,
     /// 2. the backend reconciliation, with the window count and the failure
     /// streak, 2b. the MCP mutations that reconciliation confirmed, 3. queued
-    /// tray actions, 3b. queued MCP jobs, 4. the settings the HUD, the notifier and the look
-    /// follow, then the feedback of every input,
+    /// tray actions, 3b. queued MCP jobs, 4. the language of a reload, the settings the HUD,
+    /// the notifier and the look follow, then the feedback of every input,
     /// 5. the tray mirror and an open preferences window, 6. quit, progress and relaunch. `Break` leaves the
     /// loop.
     pub(super) fn tick(&mut self) -> ControlFlow<()> {
@@ -121,6 +122,16 @@ impl TickState {
         self.mcp.notify_changes(&self.session);
         let relaunch = self.session.borrow().relaunch_requested();
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
+        if self.session.borrow_mut().take_language_request() {
+            let links = crate::platform::locale_env();
+            feedback.extend(follow_configured_language(&self.session, &links));
+            // The rest of the tick speaks the new language.
+            follow_active_locale(
+                &self.active_locale,
+                &mut self.localizer_locale,
+                &mut self.localizer,
+            );
+        }
         apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
         self.mirror_tray(tray.touched);
@@ -145,7 +156,7 @@ impl TickState {
         self.control.run_jobs(&self.session, &self.pending_mcp);
         self.control.run_preferences(&self.prefs_service);
         // A preferences window already open in its own process is raised instead of opened again.
-        if self.control.take_open_preferences() && !self.control.activate_preferences() {
+        if self.control.take_open_preferences() && !self.control.activate_preferences(None) {
             self.application
                 .actions()
                 .activate_action(PREFERENCES_ACTION);
@@ -264,7 +275,9 @@ impl TickState {
                         announcement,
                     );
                 }
-                Ok(Reply::OpenPage(section)) => open_page(&self.application, section),
+                Ok(Reply::OpenPage(section)) => {
+                    show_page(&self.control, &self.application, section);
+                }
                 Ok(Reply::OpenPermissions) => {
                     // A provider without a permissions page opens Preferences.
                     let action = if self

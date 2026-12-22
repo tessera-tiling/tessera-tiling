@@ -257,7 +257,6 @@ cli-mcp-disabled = o servidor MCP está desativado. Defina mcp-enabled: true na 
 cli-mcp-daemon-not-running = o daemon do Tessera não está em execução ou seu ouvinte MCP não iniciou, então não há onde se conectar
 cli-mcp-daemon-closed = o daemon do Tessera encerrou a conexão sem responder. Ele pode já estar atendendo o número máximo de agentes MCP
 cli-mcp-daemon-untrusted = o socket MCP do Tessera não é confiável: a pasta ou o socket não é privado do seu usuário (dono ou permissões), ou o processo de outro usuário respondeu. Nada foi retransmitido
-cli-mcp-unsupported-profile = o servidor MCP precisa de um backend de gerenciador de janelas que atenda esta sessão
 cli-mcp-unsupported-platform = a ponte MCP ainda não está disponível neste sistema operacional
 error-service-exit-status = o comando do serviço terminou com um código de erro
 error-service-terminated = o comando do serviço foi encerrado antes de terminar
@@ -1827,6 +1826,7 @@ error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar de
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
 error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
+error-sync-session-invalid = um arquivo de sessão na pasta de sincronização não é uma sessão salva válida, por isso não foi usado
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…
@@ -1835,6 +1835,7 @@ ui-folder-chooser-failed = Não foi possível escolher uma pasta de sincronizaç
 
 ui-window-sessions-save = Salvar
 ui-window-sessions-restore = Restaurar
+ui-window-sessions-launch-missing = Abrir aplicativos que faltam
 ui-window-sessions-rename = Renomear
 ui-window-sessions-delete = Excluir
 ui-window-sessions-restored = Sessão restaurada: { $name }
