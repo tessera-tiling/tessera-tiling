@@ -164,6 +164,7 @@ impl PreferencesHub {
     }
 
     /// Whether a window is connected and subscribed.
+    #[cfg(test)]
     pub(crate) fn has_window(&self) -> bool {
         self.subscribers
             .lock()
