@@ -127,9 +127,21 @@ pub(super) fn set_workspace_layout(
     }
 }
 
+/// A connected monitor in a shared arrangement has no independent layout to edit.
+fn check_monitor_slot(state: &Session, output: Option<OutputId>) -> Result<(), CoreError> {
+    if let Some(output) = output
+        && state.policy.arrangement == ArrangementMode::Shared
+    {
+        return Err(if state.output(output).is_some() {
+            CoreError::Unhandled
+        } else {
+            CoreError::UnknownOutput(output)
+        });
+    }
+    Ok(())
+}
+
 /// Sets the layout one monitor shows for a workspace.
-/// A shared arrangement has no addressable monitor slot. `UnknownOutput` in
-/// that case refers to the layout address, even for a connected monitor.
 pub(super) fn set_workspace_output_layout(
     state: &mut Session,
     workspace: WorkspaceId,
@@ -137,9 +149,7 @@ pub(super) fn set_workspace_output_layout(
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
     check_workspace(workspace_count(state)?, workspace.raw())?;
-    if state.policy.arrangement == ArrangementMode::Shared {
-        return Err(CoreError::UnknownOutput(output));
-    }
+    check_monitor_slot(state, Some(output))?;
     if workspace == state.workspace || state.policy.layout_memory == LayoutMemory::Global {
         state.slot_mut(Some(output)).pick(layout);
         return Ok(vec![Effect::Retile { output }]);
@@ -162,11 +172,7 @@ pub(super) fn restore_slot_options(
     slot: crate::model::LayoutSlot,
     options: LayoutOptions,
 ) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = slot.output
-        && state.policy.arrangement == ArrangementMode::Shared
-    {
-        return Err(CoreError::UnknownOutput(output));
-    }
+    check_monitor_slot(state, slot.output)?;
     state.layouts.entry(slot).or_default().options = options;
     Ok(Vec::new())
 }
@@ -177,11 +183,7 @@ pub(super) fn restore_slot(
     slot: crate::model::LayoutSlot,
     entry: crate::model::SlotLayout,
 ) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = slot.output
-        && state.policy.arrangement == ArrangementMode::Shared
-    {
-        return Err(CoreError::UnknownOutput(output));
-    }
+    check_monitor_slot(state, slot.output)?;
     if state.layouts.get(&slot) == Some(&entry) {
         return Ok(Vec::new());
     }

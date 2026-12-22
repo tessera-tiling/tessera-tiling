@@ -222,3 +222,36 @@ fn restore_one_monitor_never_writes_an_invisible_choice() {
         assert_eq!(session.effective(Some(B)).layout(), LayoutId::Wide);
     }
 }
+
+#[test]
+fn a_shared_layout_refuses_monitor_edits_without_reporting_a_connected_monitor_missing() {
+    use tessera_core::{Command, apply_command, layout::LayoutId};
+    let mut session = state();
+    let before = session.clone();
+    for (output, expected) in [
+        (B, CoreError::Unhandled),
+        (OutputId::new(9), CoreError::UnknownOutput(OutputId::new(9))),
+    ] {
+        let workspace = session.workspace;
+        for command in [
+            Command::SetWorkspaceOutputLayout {
+                workspace,
+                output,
+                layout: LayoutId::Wide,
+            },
+            Command::RestoreSlot {
+                workspace: Some(workspace),
+                output: Some(output),
+                entry: Default::default(),
+            },
+            Command::RestoreSlotOptions {
+                workspace: Some(workspace),
+                output: Some(output),
+                options: Default::default(),
+            },
+        ] {
+            assert_eq!(apply_command(&mut session, command), Err(expected.clone()));
+            assert_eq!(session, before);
+        }
+    }
+}
