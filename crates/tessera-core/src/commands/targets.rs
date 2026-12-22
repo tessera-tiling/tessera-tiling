@@ -44,7 +44,7 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
     Ok(out_of_scope(state, output))
 }
 
-/// The output whose room decides whether a size or layout command is refused: `on`, else the
+/// The output whose room decides whether a command that rearranges it is refused: `on`, else the
 /// one that commands act on. A custom layout in force makes its own frames, so it is never refused.
 fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
     let own = on.or_else(|| state.command_output())?;
@@ -56,21 +56,20 @@ fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
     (state.policy.tiling_enabled && !custom).then_some(own)
 }
 
-/// The output of a size command when its windows have no room even before the command.
-pub(super) fn crowded_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
-    judged_output(state, on).filter(|own| !floors_fit(state, *own))
-}
-
-/// Effects of a size command, where `crowded` is what [`crowded_output`] gave before it.
+/// Runs `change`, which rearranges the windows of an output, and gives its effects. Every
+/// command that moves windows or sizes inside an output goes through here: it is refused when
+/// `on`, or the output that commands act on, has no room for the result.
 ///
-/// On a crowded output one step can help and not be enough, so it is not refused. The windows
-/// there keep their frames until they fit: a retile would let the overflow policy take one out.
-pub(super) fn size_effects(
+/// On an output that had no room before it, one step can help and not be enough, so it is not
+/// refused. The windows there keep their frames until they fit: a retile would let the overflow
+/// policy take one out.
+pub(super) fn rearrange(
     state: &mut Session,
-    mut target: Target,
     on: Option<OutputId>,
-    crowded: Option<OutputId>,
+    change: impl FnOnce(&mut Session) -> Result<Target, CoreError>,
 ) -> Result<Vec<Effect>, CoreError> {
+    let crowded = judged_output(state, on).filter(|own| !floors_fit(state, *own));
+    let mut target = change(state)?;
     if let Target::InScope(outputs) = &mut target
         && let Some(own) = crowded
         && !floors_fit(state, own)
@@ -78,18 +77,6 @@ pub(super) fn size_effects(
         outputs.retain(|output| *output != own);
     }
     target_effects(state, target, on, false)
-}
-
-/// The output a layout command acts on when the tiling scope excludes it: the one the command
-/// names, else the focused window's.
-pub(super) fn excluded_target(
-    state: &Session,
-    named: Option<OutputId>,
-) -> Result<Option<OutputId>, CoreError> {
-    match named {
-        Some(output) => Ok(out_of_scope(state, output)),
-        None => excluded_focus(state),
-    }
 }
 
 /// Effects for a [`Target`], optionally announcing the layout HUD.

@@ -145,3 +145,86 @@ fn every_command_is_listed_once() {
     assert_eq!(names.len(), every_command().len());
     assert_eq!(names.len(), 64, "Command has 64 variants");
 }
+
+/// Commands that keep the windows of an output and may still leave them no room: they set the
+/// session up or bring another arrangement in force, and the overflow policy settles the rest.
+fn leaves_the_room_to_the_policy(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::SelectScope(_)
+            | Command::SelectArrangement(_)
+            | Command::SetWorkspaceLayout { .. }
+            | Command::SetWorkspaceOutputLayout { .. }
+            | Command::RestoreSlotOptions { .. }
+            | Command::RestoreSlot { .. }
+    )
+}
+
+/// Three windows on output 0 in `layout`: `tall` needs `minimum` and each other one 3/7 of it.
+fn tight(layout: LayoutId, focused: u64, tall: u64, minimum: (u32, u32)) -> crate::Session {
+    let mut state = crate::Session::default();
+    let (output, workspace) = (OutputId::new(0), WorkspaceId::new(0));
+    let area = crate::geometry::Rect::new(0, 0, 1000, 800).unwrap();
+    state.set_work_area(output, area);
+    for id in 1..=3 {
+        let window = Window::new(WindowId::new(id), output, workspace);
+        crate::apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    }
+    crate::apply_command(&mut state, Command::SelectLayout(layout)).unwrap();
+    state.record_focus(Some(WindowId::new(focused))).unwrap();
+    let (width, height) = minimum;
+    for id in 1..=3 {
+        let part = if id == tall { 7 } else { 3 };
+        let minimum = crate::overflow::LearnedMinimum {
+            width: width * part / 7,
+            height: height * part / 7,
+        };
+        state.record_learned_minimum(WindowId::new(id), minimum);
+    }
+    state
+}
+
+/// A new command that rearranges an output goes through `targets::rearrange`, or this fails.
+#[test]
+fn no_command_takes_the_room_of_an_output_that_keeps_its_windows() {
+    let output = OutputId::new(0);
+    let fits = |state: &crate::Session| crate::overflow::floors_fit(state, output);
+    let mut taken = std::collections::BTreeSet::new();
+    let mut directions = every_command();
+    for direction in [
+        Direction::Left,
+        Direction::Right,
+        Direction::Up,
+        Direction::Down,
+    ] {
+        directions.push(Command::SwapFocused { direction });
+    }
+    for direction in [
+        CardinalDirection::Right,
+        CardinalDirection::Up,
+        CardinalDirection::Down,
+    ] {
+        directions.push(Command::SwapCardinal(direction));
+    }
+    for layout in LayoutId::ALL {
+        for (focused, tall) in (1..=3).flat_map(|f| (1..=3).map(move |t| (f, t))) {
+            for minimum in [(0, 700), (700, 0), (0, 500), (400, 500)] {
+                let before = tight(layout, focused, tall, minimum);
+                if !fits(&before) {
+                    continue;
+                }
+                for command in &directions {
+                    let mut after = before.clone();
+                    if crate::apply_command(&mut after, command.clone()).is_ok()
+                        && after.tiled_window_ids(output).len() == 3
+                        && !fits(&after)
+                        && !leaves_the_room_to_the_policy(command)
+                    {
+                        taken.insert(format!("{command:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(taken.is_empty(), "{taken:#?}");
+}

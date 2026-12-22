@@ -41,6 +41,7 @@ pub use files::{flush_directory, open_regular_file};
 pub use relaunch::{relaunch, relaunch_target};
 pub use service_manager::{notify_service_manager, service_watchdog_interval};
 pub use signals::SignalSource;
+pub(crate) use sync_folder::{computer_name, sync_system};
 pub use sync_folder::{machine_id_bits, validate_sync_folder};
 pub(crate) use wake::{DescriptorWatch, watch_readable};
 pub use wake::{LoopWaker, WakeFd, WakeReceiver, wake_channel};

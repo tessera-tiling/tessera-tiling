@@ -159,7 +159,7 @@ fn the_sync_folder_is_written_only_by_the_follower() {
     assert_eq!(sites("(self.folders)("), set(&["wiring/sync.rs::connect"]));
     assert_eq!(
         sites("folder.publish("),
-        set(&["wiring/sync.rs::sync_export"])
+        set(&["wiring/sync/export.rs::sync_export"])
     );
 }
 
@@ -168,15 +168,25 @@ fn the_exported_files_come_only_from_the_classification() {
     // `shared_keys` keeps the Shared keys; `cap_of` admits only classified paths.
     assert_eq!(
         sites("shared_keys("),
-        set(&["wiring/sync.rs::local_sync_files"])
+        set(&[
+            "wiring/sync/base.rs::commit",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_text",
+        ])
     );
-    assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
+    assert_eq!(
+        sites("cap_of("),
+        set(&["wiring/sync/local.rs::local_sync_files"])
+    );
     assert_eq!(
         sites("local_sync_files("),
         set(&[
             "wiring/sync.rs::resolve_sync_conflict",
-            "wiring/sync.rs::sync_export",
-            "wiring/sync.rs::sync_import",
+            "wiring/sync/export.rs::sync_export",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/pane.rs::sync_conflicts",
         ])
     );
 }

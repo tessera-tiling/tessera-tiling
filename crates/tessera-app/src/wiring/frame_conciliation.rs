@@ -33,7 +33,7 @@ pub(super) struct FrameConciliation {
     unobserved_outcomes: Vec<SettleOutcome>,
     /// The latest layout answer of each output on the active workspace.
     /// Together they are the frame plan the conciliator receives.
-    planned: BTreeMap<OutputId, Vec<Placement>>,
+    planned: BTreeMap<OutputId, OutputPlan>,
     /// Windows the window limit ordered iconified and that got no tile
     /// since. The limit orders each one once: the core asks again on every
     /// re-tile while the window is over the limit, and a window the user
@@ -55,6 +55,13 @@ pub(super) struct FrameConciliation {
     pub(super) placed_fullscreen: HashSet<WindowId>,
     /// Debug evidence for suspected feedback loops.
     pub(super) feedback: feedback::FeedbackProbe,
+}
+
+/// The latest layout answer of one output.
+struct OutputPlan {
+    placements: Vec<Placement>,
+    /// Key of the custom layout whose script gave the placements; `None` for a built-in layout.
+    script: Option<String>,
 }
 
 impl Default for FrameConciliation {

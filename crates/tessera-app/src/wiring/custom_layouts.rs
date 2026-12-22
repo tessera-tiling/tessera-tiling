@@ -417,18 +417,20 @@ impl App {
                 windows_unchanged,
             },
         );
+        let mut new_state = false;
         for step in steps {
             match step {
                 Next::StoreState => {
                     if let Some(done) = &outcome
                         && let Some(stored) = self.layouts.layout_mut(&layout.key)
                     {
+                        new_state = stored.state != done.state;
                         stored.state = done.state.clone();
                     }
                 }
                 Next::Plan => {
                     if let Some(done) = outcome.take() {
-                        self.plan_output_frames(output, done.placements)?;
+                        self.plan_output_frames(output, done.placements, Some(&layout.key))?;
                     }
                 }
                 Next::PushRetile => self.push_retile(output, RelayoutCause::CustomLayout),
@@ -439,7 +441,25 @@ impl App {
                 .into_iter()
                 .filter(|effect| keep_deferred(effect, output, output_present)),
         );
+        if new_state {
+            self.retile_others_of_script(&layout.key, output);
+        }
         Ok(())
+    }
+
+    /// Retiles the outputs other than `placed` that show the script `key`: it has one state for
+    /// all of them. One whose retile is queued already is not asked for twice.
+    fn retile_others_of_script(&mut self, key: &str, placed: OutputId) {
+        for output in self.state.tiled_outputs() {
+            let shows_it = output != placed
+                && !self.state.tiled_window_ids(output).is_empty()
+                && self
+                    .custom_layout_of(Some(output))
+                    .is_some_and(|layout| layout.key == key);
+            if shows_it && !self.effects.contains(&Effect::Retile { output }) {
+                self.push_retile(output, RelayoutCause::CustomLayout);
+            }
+        }
     }
 
     /// Dispatches a layout command to the active custom layout and applies the

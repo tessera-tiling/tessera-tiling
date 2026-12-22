@@ -128,17 +128,17 @@ impl App {
                     // owns the arrangement: ask the layout for the geometry
                     // instead of overwriting its frames.
                     if let Some(placements) = self.output_placements(output)? {
-                        self.plan_output_frames(output, placements)?;
+                        self.plan_output_frames(output, placements, None)?;
                     }
                 } else {
-                    self.plan_output_frames(output, placements)?;
+                    self.plan_output_frames(output, placements, None)?;
                 }
             }
             Effect::Retile { output } => {
                 self.readmit_windows(output);
                 self.record_membership();
                 if let Some(placements) = self.output_placements(output)? {
-                    self.plan_output_frames(output, placements)?;
+                    self.plan_output_frames(output, placements, None)?;
                 }
             }
             Effect::FocusWindow { window } => self.focus_window_effect(window)?,

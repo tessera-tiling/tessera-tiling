@@ -13,10 +13,13 @@ impl App {
     /// with it. A fullscreen Tessera did not place (the user's own F11 or the
     /// macOS green button) is never touched: it holds no tile while the OS
     /// reports it fullscreen and tiles again when it leaves.
+    ///
+    /// `script` is the custom layout that gave the placements, if one did.
     pub(in crate::wiring) fn plan_output_frames(
         &mut self,
         output: OutputId,
         placements: Vec<tessera_core::layout::Placement>,
+        script: Option<&str>,
     ) -> Result<(), EffectFailure> {
         self.exit_stale_fullscreen(output)?;
         let verbose = self
@@ -28,7 +31,7 @@ impl App {
         for placement in &placements {
             self.record_move(placement.window);
         }
-        self.frames.plan_frames(output, placements);
+        self.frames.plan_frames(output, placements, script);
         Ok(())
     }
 

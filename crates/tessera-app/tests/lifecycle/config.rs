@@ -51,5 +51,7 @@ mod resize_step;
 mod rule_enabled_switch;
 #[path = "config/rules_cache.rs"]
 mod rules_cache;
+#[path = "config/saved_layout_matrix.rs"]
+mod saved_layout_matrix;
 #[path = "config/window_limit_shortcut.rs"]
 mod window_limit_shortcut;

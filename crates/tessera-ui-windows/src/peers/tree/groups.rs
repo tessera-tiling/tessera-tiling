@@ -411,14 +411,25 @@ impl Painter<'_, '_> {
             })
             .collect();
         let siblings: Vec<TreeNode> = members.iter().map(|child| (*child).clone()).collect();
+        StackPanel::new()
+            .spacing(f64::from(drawn.group_heading_gap))
+            .keyed_children([
+                KeyedView::new("heading", self.group_heading(node)),
+                KeyedView::new("rows", self.row_cards(&siblings, self.gap(node))),
+            ])
+            .into()
+    }
+
+    /// `.list>.row`: the rows of a list `gap` apart, each a card of its own.
+    pub(super) fn row_cards(&self, siblings: &[TreeNode], gap: f64) -> View {
         let rows: Vec<KeyedView> = siblings
             .iter()
             .filter(|child| {
-                shown(child, self.compact) && !paint::is_consumed_description(child, &siblings)
+                shown(child, self.compact) && !paint::is_consumed_description(child, siblings)
             })
             .map(|child| {
-                let view = self.member(child, &siblings);
-                let view: View = if is_row_card(child.kind) {
+                let view = self.member(child, siblings);
+                let view: View = if is_row_card(child) {
                     self.chrome(Border::new().content(view), true)
                 } else {
                     view
@@ -426,18 +437,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(child.id.to_string(), view)
             })
             .collect();
-        StackPanel::new()
-            .spacing(f64::from(drawn.group_heading_gap))
-            .keyed_children([
-                KeyedView::new("heading", self.group_heading(node)),
-                KeyedView::new(
-                    "rows",
-                    StackPanel::new()
-                        .spacing(self.gap(node))
-                        .keyed_children(rows),
-                ),
-            ])
-            .into()
+        StackPanel::new().spacing(gap).keyed_children(rows).into()
     }
 
     /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,

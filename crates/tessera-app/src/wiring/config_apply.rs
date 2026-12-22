@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tessera_config::{AppConfig, CoreSettings};
 use tessera_core::geometry::Insets;
-use tessera_core::layout::LayoutOptions;
+use tessera_core::layout::{LayoutId, LayoutOptions};
 use tessera_core::{Command, Policy, Session, apply_command};
 
 use crate::AppError;
@@ -92,6 +92,14 @@ fn apply_settings(state: &mut Session, settings: CoreSettings) -> Result<(), App
     Ok(())
 }
 
+/// The layout a start selects: the one in use when the configuration names one this build
+/// knows (inside the cycle or not), the first configured layout otherwise.
+pub(super) fn initial_layout(config: &AppConfig) -> Option<LayoutId> {
+    config
+        .active_layout()
+        .or_else(|| config.layouts.first().copied())
+}
+
 /// Projects a decoded configuration onto the core state and selects the
 /// layout in use (`active-layout`, else the first configured layout).
 ///
@@ -112,12 +120,7 @@ pub(super) fn apply_config(
     apply_settings(state, settings)?;
     state.update_policy(|policy| policy.tiling_enabled &= can_tile);
 
-    // The layout in use when the configuration names one this build knows
-    // (inside the cycle or not), the first configured layout otherwise.
-    let Some(initial) = config
-        .active_layout()
-        .or_else(|| config.layouts.first().copied())
-    else {
+    let Some(initial) = initial_layout(config) else {
         // An empty cycle stays at the core defaults rather than aborting; the
         // configuration crate already reported the empty key.
         return Ok(());

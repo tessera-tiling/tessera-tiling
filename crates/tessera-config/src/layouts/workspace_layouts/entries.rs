@@ -94,7 +94,7 @@ impl AppConfig {
     /// replaced: it is kept as it is and the error is returned, until the
     /// user fixes the file. The fields of an existing readable mapping entry
     /// other than `layout`, `main-pane-ratio`, `main-pane-count` and
-    /// `custom-layout` (unknown ones, `outputs`, `bsp-splits`) are kept. A stored
+    /// `custom-layout` (unknown ones, `outputs`, `bsp-splits`, `bsp-flipped`) are kept. A stored
     /// `tessera-workspace-layouts` that is not a mapping is malformed: it is
     /// kept as it is, nothing is stored and the error is returned. Otherwise
     /// returns whether the stored document changed.

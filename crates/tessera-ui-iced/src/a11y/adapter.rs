@@ -53,7 +53,8 @@ type Platform = accesskit_windows::SubclassingAdapter;
 type Platform = accesskit_macos::SubclassingAdapter;
 
 struct Attached {
-    adapter: Platform,
+    /// `None` until the system has made the window.
+    adapter: Option<Platform>,
     latest: Latest,
 }
 
@@ -91,19 +92,35 @@ fn platform(handle: &dyn window::Window, latest: Latest, actions: Actions) -> Op
     })
 }
 
-/// Attaches the adapter of window `id` before it is first shown; runs inside `window::run`, on
-/// the event-loop thread.
-pub(crate) fn attach(
-    handle: &dyn window::Window,
-    id: window::Id,
-    tree: TreeUpdate,
-    shared: Arc<Shared>,
-) {
+/// Keeps `tree` for window `id`, which the system is about to make: a repaint before
+/// [`attach`] replaces it.
+pub(crate) fn expect(id: window::Id, tree: TreeUpdate) {
     let latest = Latest(Arc::new(Mutex::new(tree)));
-    let actions = Actions { shared, window: id };
-    if let Some(adapter) = platform(handle, latest.clone(), actions) {
-        ADAPTERS.with_borrow_mut(|adapters| adapters.insert(id, Attached { adapter, latest }));
-    }
+    ADAPTERS.with_borrow_mut(|adapters| {
+        adapters.insert(
+            id,
+            Attached {
+                adapter: None,
+                latest,
+            },
+        )
+    });
+}
+
+/// Attaches the adapter of the window `id` that [`expect`] named, before it is first shown, with
+/// its newest tree; runs inside `window::run`, on the event-loop thread.
+pub(crate) fn attach(handle: &dyn window::Window, id: window::Id, shared: Arc<Shared>) {
+    let latest =
+        ADAPTERS.with_borrow(|adapters| adapters.get(&id).map(|attached| attached.latest.clone()));
+    let Some(latest) = latest else {
+        return;
+    };
+    let adapter = platform(handle, latest, Actions { shared, window: id });
+    ADAPTERS.with_borrow_mut(|adapters| {
+        if let Some(attached) = adapters.get_mut(&id) {
+            attached.adapter = adapter;
+        }
+    });
 }
 
 /// [`attach`] for a layer-shell surface, which has no window handle; AT-SPI needs none.
@@ -112,24 +129,41 @@ pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Share
     let latest = Latest(Arc::new(Mutex::new(tree)));
     let actions = Actions { shared, window: id };
     let adapter = accesskit_unix::Adapter::new(latest.clone(), actions, Deactivated);
-    ADAPTERS.with_borrow_mut(|adapters| adapters.insert(id, Attached { adapter, latest }));
+    ADAPTERS.with_borrow_mut(|adapters| {
+        adapters.insert(
+            id,
+            Attached {
+                adapter: Some(adapter),
+                latest,
+            },
+        )
+    });
 }
 
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
-    let events = ADAPTERS.with_borrow_mut(|adapters| {
-        adapters.get_mut(&id).map(|attached| {
-            tree.clone_into(&mut attached.latest.0.lock().expect("tree"));
-            attached.adapter.update_if_active(|| tree)
-        })
+    #[cfg(not(target_os = "linux"))]
+    let mut raised = None;
+    ADAPTERS.with_borrow_mut(|adapters| {
+        let Some(attached) = adapters.get_mut(&id) else {
+            return;
+        };
+        tree.clone_into(&mut attached.latest.0.lock().expect("tree"));
+        let Some(adapter) = &mut attached.adapter else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        adapter.update_if_active(|| tree);
+        #[cfg(not(target_os = "linux"))]
+        {
+            raised = adapter.update_if_active(|| tree);
+        }
     });
     // Raised outside the borrow: an assistive technology may call back in while it reads them.
     #[cfg(not(target_os = "linux"))]
-    if let Some(Some(events)) = events {
+    if let Some(events) = raised {
         events.raise();
     }
-    #[cfg(target_os = "linux")]
-    let _: Option<()> = events;
 }
 
 /// Serves `tree` of the panel `id`, which has the keyboard: AT-SPI tells the focus of a window
@@ -137,8 +171,8 @@ pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
 pub(crate) fn update_focused(id: window::Id, tree: TreeUpdate) {
     #[cfg(target_os = "linux")]
     ADAPTERS.with_borrow_mut(|adapters| {
-        if let Some(attached) = adapters.get_mut(&id) {
-            attached.adapter.update_window_focus_state(true);
+        if let Some(adapter) = adapters.get_mut(&id).and_then(|a| a.adapter.as_mut()) {
+            adapter.update_window_focus_state(true);
         }
     });
     update(id, tree);
@@ -155,6 +189,21 @@ mod tests {
 
     use super::*;
     use crate::shell::Queued;
+
+    /// A window that is repainted while the system makes it is read as it is painted last.
+    #[test]
+    fn a_repaint_before_the_window_is_made_is_the_first_tree_read() {
+        let window = window::Id::unique();
+        let titled = |title| crate::a11y::tree(&[], title, false);
+        expect(window, titled("Areas and windows"));
+        update(window, titled("About and diagnostics"));
+        let mut latest = ADAPTERS.with_borrow(|adapters| adapters[&window].latest.clone());
+        assert_eq!(
+            latest.request_initial_tree(),
+            Some(titled("About and diagnostics"))
+        );
+        detach(window);
+    }
 
     /// An assistive technology's action leaves the adapter as a queued action of its window,
     /// for the daemon loop to map against the scene it painted.

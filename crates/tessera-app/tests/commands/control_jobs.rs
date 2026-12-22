@@ -135,7 +135,7 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
         Some(snapshot()),
     );
     let mut ops = PendingOps::default();
-    let count = |session: &App| session.state().shared_layout().options.main_pane_count;
+    let count = |session: &App| session.state().effective(None).options.main_pane_count;
     let before = count(&fx.session);
     let (reply, _receiver) = oneshot::channel();
     ops.submit(
@@ -383,7 +383,12 @@ fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, O
 
 fn layouts(fx: &Fixture) -> [Option<LayoutId>; 2] {
     let state = fx.session.state();
-    [A, B].map(|output| state.output_layout(output).map(|slot| slot.layout))
+    [A, B].map(|output| {
+        state
+            .layouts()
+            .get(&state.layout_slot(Some(output)))
+            .map(|slot| slot.layout())
+    })
 }
 
 #[test]
@@ -498,7 +503,15 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
         )))
         .result
         .unwrap();
-    let slots = |fx: &Fixture| [A, B].map(|output| fx.session.state().output_layout(output));
+    let slots = |fx: &Fixture| {
+        let state = fx.session.state();
+        [A, B].map(|output| {
+            state
+                .layouts()
+                .get(&state.layout_slot(Some(output)))
+                .cloned()
+        })
+    };
     let before = slots(&fx);
     let on_b = |command| Command::OnOutput {
         output: B,
@@ -525,7 +538,7 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
     let named = named.expect("the monitor has a layout");
     assert_eq!(
         (
-            named.layout,
+            named.layout(),
             named.options.main_pane_ratio,
             named.options.main_pane_count
         ),

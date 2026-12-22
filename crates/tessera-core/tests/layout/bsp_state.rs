@@ -508,3 +508,57 @@ fn a_dragged_window_returns_to_its_leaf_with_the_splits_around_it() {
         assert_eq!(tree(&s), before);
     }
 }
+
+/// A tree of the windows 1 to `windows`.
+fn grow(tree: &mut BspTree, windows: u64) {
+    for id in 1..=windows {
+        tree.insert(WindowId::new(id));
+    }
+}
+
+#[test]
+fn positions_that_wait_for_their_windows_are_stored_until_a_split_changes() {
+    let waiting = |windows| {
+        let mut tree = BspTree::new();
+        tree.remember(&[300, 620]);
+        grow(&mut tree, windows);
+        tree
+    };
+    for windows in 0..=3 {
+        assert_eq!(waiting(windows).stored_ratios(), [300, 620], "{windows}");
+    }
+    assert_eq!(waiting(4).stored_ratios(), [300, 620, 500]);
+
+    let mut moved = waiting(2);
+    moved.set_split_ratio(0, 700);
+    assert_eq!(moved.stored_ratios(), [700]);
+    let mut equal = waiting(2);
+    equal.equalize();
+    assert_eq!(equal.stored_ratios(), [500]);
+}
+
+#[test]
+fn flips_wait_for_a_tree_of_the_shape_they_describe() {
+    let area = Rect::new(0, 0, 800, 600).unwrap();
+    for (windows, applied) in [(1, false), (2, false), (3, true)] {
+        let (mut tree, mut plain) = (BspTree::new(), BspTree::new());
+        tree.remember_flips(&[false, true]);
+        grow(&mut tree, windows);
+        grow(&mut plain, windows);
+        assert_eq!(tree.stored_flips(), [false, true], "{windows}");
+        let flipped = tree.placements(area) != plain.placements(area);
+        assert_eq!(flipped, applied, "{windows}");
+    }
+
+    let mut tree = BspTree::new();
+    tree.remember_flips(&[false, true]);
+    grow(&mut tree, 4);
+    assert_eq!(tree.stored_flips(), [false, true, false]);
+    assert!(tree.flip_split(1));
+    assert_eq!(tree.stored_flips(), [false; 3]);
+
+    let mut larger = BspTree::new();
+    grow(&mut larger, 4);
+    larger.remember_flips(&[true]);
+    assert!(!larger.stored_flips().contains(&true));
+}

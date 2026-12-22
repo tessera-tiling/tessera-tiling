@@ -74,6 +74,8 @@ mod native {
             .collect();
         let labels: Vec<_> = segments.iter().map(|row| row[9].as_str()).collect();
         assert_eq!(labels, ["Main", "All"]);
+        let enabled: Vec<_> = segments.iter().map(|row| row[14].as_str()).collect();
+        assert_eq!(enabled, ["1", "1"]);
         let number = |row: usize, column: usize| segments[row][column].parse::<f64>().unwrap();
         assert!(
             (number(0, 2) + number(0, 4) - number(1, 2)).abs() <= 0.1,
