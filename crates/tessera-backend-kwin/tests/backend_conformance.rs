@@ -43,7 +43,6 @@ use tessera_backend_test_support::contract::conformance::{
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::model::WorkspaceId;
 use tessera_core::rules::ManageabilityFacts;
@@ -338,16 +337,6 @@ impl ConformanceHarness for KwinHarness {
 
     fn timings(&self) -> BackendTimings {
         KwinSettlePolicy.timings()
-    }
-
-    // The script hello retries between the timings' backoff bounds.
-    fn backoff(&self) -> BackoffPolicy {
-        let timings = self.timings();
-        BackoffPolicy {
-            threshold: 1,
-            base: timings.hello_backoff_min,
-            max: timings.hello_backoff_max,
-        }
     }
 
     // The script lists one titled normal window of `org.example.app`.

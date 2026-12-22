@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::snapshot::cap_of;
+use super::snapshot::{MANIFEST_CAP, cap_of};
 
 /// The file a machine writes last; a snapshot without it is incomplete.
 pub const MANIFEST_FILE: &str = "manifest.json";
@@ -30,6 +30,16 @@ pub enum SyncFolderError {
     /// The chosen folder lies inside Tessera's own configuration or state folder.
     #[error("{} is inside a Tessera folder", .0.display())]
     InsideOwnFolder(PathBuf),
+    /// A file is longer than [`folder_cap`] allows; its content is not kept.
+    #[error("{} is larger than {cap} bytes", file_name(machine, path))]
+    TooLarge {
+        /// The machine whose directory holds the file.
+        machine: String,
+        /// The file in that directory.
+        path: String,
+        /// The largest size read, in bytes.
+        cap: u64,
+    },
     /// The file system refused an operation on `path`.
     #[error("{} failed: {kind}", path.display())]
     Io {
@@ -52,7 +62,8 @@ pub trait SyncFolder {
     ///
     /// # Errors
     /// [`SyncFolderError::UnsafePath`] for a path that is not a snapshot file or the
-    /// manifest, [`SyncFolderError::Symlink`] for a symlink on the way.
+    /// manifest, [`SyncFolderError::Symlink`] for a symlink on the way,
+    /// [`SyncFolderError::TooLarge`] for a file over [`folder_cap`].
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError>;
 
     /// Writes `files` to this machine's directory, then `manifest`. Nothing is
@@ -80,9 +91,20 @@ pub fn is_machine_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Whether `path` names a file a machine's directory may hold.
-pub fn is_folder_path(path: &str) -> bool {
-    path == MANIFEST_FILE || cap_of(path).is_some()
+/// The largest size read of `path`, a file a machine's directory may hold.
+///
+/// # Errors
+/// [`SyncFolderError::UnsafePath`] for any other path.
+pub fn folder_cap(path: &str) -> Result<u64, SyncFolderError> {
+    if path == MANIFEST_FILE {
+        return Ok(MANIFEST_CAP);
+    }
+    cap_of(path).ok_or_else(|| SyncFolderError::UnsafePath(path.to_owned()))
+}
+
+/// File `path` of `machine` as the user finds it in the chosen folder.
+pub fn file_name(machine: &str, path: &str) -> String {
+    format!("Tessera/machines/{machine}/{path}")
 }
 
 /// The first path of `files` a machine's directory may not hold.
@@ -90,8 +112,5 @@ pub fn is_folder_path(path: &str) -> bool {
 /// # Errors
 /// [`SyncFolderError::UnsafePath`] naming that path.
 pub fn check_paths<'a>(mut files: impl Iterator<Item = &'a String>) -> Result<(), SyncFolderError> {
-    match files.find(|path| !is_folder_path(path)) {
-        Some(path) => Err(SyncFolderError::UnsafePath(path.clone())),
-        None => Ok(()),
-    }
+    files.try_for_each(|path| folder_cap(path).map(drop))
 }

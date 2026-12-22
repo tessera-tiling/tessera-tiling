@@ -34,7 +34,6 @@ use tessera_backend_test_support::contract::{
 };
 use tessera_backend_x11::XFWM4_SLUG;
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, Rect, Rotation};
 use tessera_core::rules::{ManageabilityFacts, TitleKnowledge};
 use x11rb::connection::Connection;
@@ -604,12 +603,6 @@ impl ConformanceHarness for XfceHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    // The adapter holds one X connection in process: no link of its own to back off, so the
-    // shared default policy.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
     }
 
     // The window's own X properties: shown by its client, named, transient for another window.

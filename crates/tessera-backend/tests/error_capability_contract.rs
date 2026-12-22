@@ -318,13 +318,11 @@ fn a_snapshot_lists_only_manageable_windows() {
 }
 
 mod lifecycle {
-    use std::time::Duration;
     use tessera_backend::pipeline::EventPipeline;
     use tessera_backend_test_support::contract::{
         events_loss_violations, events_order_violations, session_permission_violations,
-        session_reconnect_violations, session_restart_violations,
+        session_restart_violations,
     };
-    use tessera_core::backoff::BackoffPolicy;
 
     #[test]
     fn the_pipeline_satisfies_every_lifecycle_case() {
@@ -333,13 +331,6 @@ mod lifecycle {
         assert_eq!(events_loss_violations(&EventPipeline::new()), none);
         assert_eq!(session_restart_violations(&EventPipeline::new()), none);
         assert_eq!(session_permission_violations(&EventPipeline::new()), none);
-        assert_eq!(
-            session_reconnect_violations(
-                &tessera_backend_test_support::FakeClock::new(),
-                BackoffPolicy::fixed(Duration::from_millis(50))
-            ),
-            none
-        );
     }
 
     #[test]

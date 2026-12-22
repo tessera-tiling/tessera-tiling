@@ -70,7 +70,6 @@ fn ask(session: &mut App, request: Request) -> Value {
         &|_| true,
         ControlJob {
             request,
-            grant: None,
             deadline: CONFIRM_DEADLINE,
             reply,
         },
@@ -113,7 +112,10 @@ fn an_explicit_choice_without_pro_is_refused(
 ) {
     let (_dir, mut session) = evening_session(access);
     for name in [Some("evening".to_owned()), None] {
-        let answer = ask(&mut session, Request::UseProfile(name));
+        let answer = ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::UseProfile(name)),
+        );
         assert_eq!(answer["ok"], Value::Bool(false));
         assert_eq!(answer["error_id"], Value::from(error_id));
         assert_eq!(active(&session), None);
@@ -156,17 +158,25 @@ fn a_choice_kept_while_pro_is_away_is_unused_until_it_returns() {
     let (_dir, mut session) = evening_session(pro());
     let answer = ask(
         &mut session,
-        Request::UseProfile(Some("evening".to_owned())),
+        Request::Local(tessera_control::LocalRequest::UseProfile(Some(
+            "evening".to_owned(),
+        ))),
     );
     assert_eq!(answer["ok"], Value::Bool(true));
 
     session.with_feature_access(free());
-    let report = ask(&mut session, Request::ReadProfiles);
+    let report = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadProfiles),
+    );
     assert_eq!(report["active"], Value::Null);
     assert_eq!(report["access"], Value::from("locked"));
 
     session.with_feature_access(pro());
-    let report = ask(&mut session, Request::ReadProfiles);
+    let report = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadProfiles),
+    );
     assert_eq!(report["active"], Value::from("evening"));
     assert_eq!(report["manual"], Value::from("evening"));
     assert_eq!(report["access"], Value::from("available"));

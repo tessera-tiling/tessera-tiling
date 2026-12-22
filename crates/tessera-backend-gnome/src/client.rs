@@ -318,6 +318,16 @@ impl GnomeIpcClient {
 
     /// Takes the events the extension pushed since the last call, in order, draining the wake pipe.
     pub fn drain_events(&mut self) -> Vec<GnomeEvent> {
+        self.drain_slots()
+            .into_iter()
+            .filter_map(|slot| match slot {
+                tessera_backend::Slot::Event(event) => Some(event),
+                tessera_backend::Slot::Lost { .. } => None,
+            })
+            .collect()
+    }
+
+    fn drain_slots(&mut self) -> Vec<tessera_backend::Slot<GnomeEvent>> {
         self.drain_wake();
         self.pump_link();
         self.gate.drain()
