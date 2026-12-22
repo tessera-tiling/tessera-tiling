@@ -340,7 +340,11 @@ fn selecting_a_stored_custom_layout_that_is_not_in_force_is_no_repeat() {
 
     fx.session.install_custom_layouts(readable());
     assert_eq!(select_spiral(&mut fx, &mut ops), None);
-    assert!(fx.session.custom_layout().is_some());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_some()
+    );
 }
 
 /// The backend is down while a window of the other monitor is off its place, so arranging fails:

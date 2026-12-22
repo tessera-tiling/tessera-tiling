@@ -290,8 +290,8 @@ impl App {
         // The user asked for it: frames given up on get a fresh budget.
         self.frames.conciliator.renew_frames();
         let before = self.windows_without_room();
-        let native = self.custom_layout().is_none();
         for output in self.state.tiled_outputs() {
+            let native = self.custom_layout_of(Some(output)).is_none();
             // An output whose layout cannot run would end the pass for the ones after it.
             let runs = !matches!(
                 self.state.placements_for_output(output),
@@ -318,6 +318,7 @@ impl App {
         let waiting = self.windows_without_room();
         let mut outcome = Reorganized::default();
         for output in self.state.tiled_outputs() {
+            let native = self.custom_layout_of(Some(output)).is_none();
             match self.state.placements_for_output(output) {
                 Err(CoreError::Layout(error)) if native => {
                     let names = self.translator.output_names();
@@ -335,7 +336,8 @@ impl App {
             .map(|window| self.window_label(*window))
             .collect();
         // A custom layout answers later: what it moves is not known yet.
-        outcome.moved = requested || !native || !outcome.returned.is_empty();
+        let computes = !self.custom_layouts_in_use().is_empty();
+        outcome.moved = requested || computes || !outcome.returned.is_empty();
         Ok(outcome)
     }
 

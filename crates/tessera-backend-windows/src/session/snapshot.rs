@@ -133,6 +133,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             windows,
             workspace: active,
             workspace_names: Self::workspace_names(&workspaces),
+            workspace_keys: self.workspace_keys(),
             workspaces,
             outputs,
         };

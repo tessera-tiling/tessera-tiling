@@ -439,6 +439,7 @@ mod tests {
             KWinCommand::RequestSnapshotPage {
                 epoch: 1,
                 page_index: 0,
+                include_workspace_keys: true,
             },
         );
 

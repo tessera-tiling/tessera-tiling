@@ -222,6 +222,7 @@ impl CompositorBridgeClient for FakeClient {
                 workspace: WORKSPACE,
                 workspaces: vec![WORKSPACE],
                 workspace_names: vec![String::new()],
+                workspace_keys: Vec::new(),
                 outputs: populated.outputs,
             },
         })

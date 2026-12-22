@@ -6,13 +6,18 @@ use super::*;
 use tessera_core::layout::LayoutId;
 
 impl App {
-    /// Hands the stored splits to the areas of the connected monitors `include` names; a tree
-    /// takes them once it has the shape they describe.
-    pub(super) fn seed_splits(&mut self, include: impl Fn(OutputId) -> bool) {
+    /// Hands the stored splits to the areas of `workspaces` on the connected monitors `include`
+    /// names; a tree takes them once it has the shape they describe. The splits of one layout for
+    /// every area do not depend on `workspaces`.
+    pub(super) fn seed_splits(
+        &mut self,
+        workspaces: &BTreeSet<CoreWorkspaceId>,
+        include: impl Fn(OutputId) -> bool,
+    ) {
         let config = &self.store.config;
         let (ratios, flips) = if self.per_workspace_layouts_enabled() {
             let mut lists = (Vec::new(), Vec::new());
-            for index in 0..self.state.workspace_count().unwrap_or(0) {
+            for index in workspaces.iter().map(|workspace| workspace.raw()) {
                 let ratios = config.bsp_splits(index).into_iter();
                 lists.0.extend(ratios.map(|(key, list)| (index, key, list)));
                 let flips = config.bsp_flips(index).into_iter();

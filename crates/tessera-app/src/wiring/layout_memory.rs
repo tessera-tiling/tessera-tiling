@@ -95,7 +95,7 @@ impl App {
                 tracing::warn!(%error, "remembered main pane not restored");
             }
         }
-        self.seed_splits(|_| true);
+        self.seed_splits(&self.known_workspaces(), |_| true);
     }
 
     /// Restores what the file holds for monitors the session sees for the first time after
@@ -114,9 +114,9 @@ impl App {
             self.restore_monitor_entries(|output| late.contains(&output));
         }
         if restores || self.per_workspace_layouts_enabled() {
-            self.seed_splits(|output| late.contains(&output));
+            self.seed_splits(&self.known_workspaces(), |output| late.contains(&output));
         }
-        self.seed_layouts_from_config(true, Some(late))?;
+        self.seed_layouts_from_config(true, None, Some(late))?;
         if self.state.custom_layout_keys() != loaded {
             self.resume_custom_layouts();
         }
@@ -165,7 +165,7 @@ impl App {
             Err(error) => return Err(AppError::command(&error)),
         }
         if !apply_active && before != saved && saved == ArrangementMode::IndependentPerOutput {
-            self.seed_layouts_from_config(false, Some(&self.connected_monitors()))?;
+            self.seed_layouts_from_config(false, None, Some(&self.connected_monitors()))?;
             self.persist_workspace_layout(self.state.workspace);
             return Ok(());
         }
@@ -182,7 +182,7 @@ impl App {
             return Ok(());
         }
         self.restore_output_layouts();
-        self.seed_layouts_from_config(true, Some(&self.connected_monitors()))
+        self.seed_layouts_from_config(true, None, Some(&self.connected_monitors()))
     }
 
     /// Writes the arrangement in force to the configuration.
@@ -418,7 +418,7 @@ impl App {
         apply_command(&mut self.state, Command::SetLayoutMemory(memory))
             .map_err(|error| AppError::command(&error))?;
         if turned_on {
-            self.seed_layouts_from_config(false, None)?;
+            self.seed_layouts_from_config(false, None, None)?;
             self.resume_custom_layouts();
             // The layout kept on screen is now what this workspace remembers;
             // the file must say so too, or a restart brings back the older
@@ -433,46 +433,53 @@ impl App {
 
     /// Seeds runtime layout memory from configuration when the preference is enabled.
     pub fn seed_workspace_layouts(&mut self) -> Result<(), AppError> {
-        self.seed_layouts_from_config(true, None)
+        self.seed_layouts_from_config(true, None, None)
     }
 
     /// Fills the runtime layout memory from the saved entries.
     ///
     /// `apply_active` says what happens to the active workspace: at startup its
     /// saved entry fills the slot on screen; when the preference is turned on at runtime the
-    /// workspace is left out, so the layout on screen stays. `monitors` limits it to the entries
+    /// workspace is left out, so the layout on screen stays. `late` limits it to
+    /// those workspaces, which the session does not know yet. `monitors` limits it to the entries
     /// of those monitors, and leaves the shared entries and the splits as they are.
-    fn seed_layouts_from_config(
+    pub(super) fn seed_layouts_from_config(
         &mut self,
         apply_active: bool,
+        late: Option<&BTreeSet<CoreWorkspaceId>>,
         monitors: Option<&BTreeSet<OutputId>>,
     ) -> Result<(), AppError> {
         self.diagnostics.clear_workspace_layout_warnings();
         if !self.per_workspace_layouts_enabled() {
             return Ok(());
         }
-        let Some(workspace_count) = self.state.workspace_count() else {
+        if self.state.workspace_count().is_none() {
             // No entry can be checked against the session yet: the first observation that
             // knows the workspaces seeds them.
             self.workspace_layouts_unseeded |= apply_active;
             return Ok(());
-        };
+        }
+        let known = self.known_workspaces();
+        let wanted = late.unwrap_or(&known);
         self.workspace_layouts_unseeded = false;
         let stored = self.store.config.workspace_layout_entries();
         if apply_active && monitors.is_none() {
-            self.seed_splits(|_| true);
+            self.seed_splits(wanted, |_| true);
         }
         for (index, entry) in stored {
-            if index >= workspace_count {
-                self.diagnostics.warn_workspace_out_of_range(index);
+            let target_ws = CoreWorkspaceId::new(index);
+            if !wanted.contains(&target_ws) {
+                // A desktop known by name is absent while it has no window.
+                if !known.contains(&target_ws) && !self.translator.numbers_from_file {
+                    self.diagnostics.warn_workspace_out_of_range(index);
+                }
                 continue;
             }
-            if !apply_active && index == self.state.workspace.raw() {
+            if !apply_active && target_ws == self.state.workspace {
                 continue;
             }
             let base_options = self.state.effective(None).options;
             let options = seeded_options(base_options, &entry);
-            let target_ws = CoreWorkspaceId::new(index);
             // An entry an earlier build wrote under the legacy key goes first, so the entry
             // under the current key wins when both exist.
             let mut entries: Vec<_> = self

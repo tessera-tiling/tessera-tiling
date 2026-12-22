@@ -131,7 +131,10 @@ impl App {
         // entry; the persisted per-output layouts then win again — unless the
         // preference keeps them away. Restoring even when the projection
         // fails keeps them in the core state.
-        let stored_custom_key = self.stored_custom_key();
+        // The file can change which output the layout commands act on: the choice goes back
+        // to the output it was read from.
+        let output = self.state.command_output();
+        let stored_custom_key = self.stored_custom_key(output);
         // One layout for every output is in force before the selection, so the selection
         // reaches it. A layout per output follows the seeding, which fills what an output lacks.
         if self.saved_arrangement() == ArrangementMode::Shared {
@@ -155,10 +158,8 @@ impl App {
             && self.layouts.has_script(&key)
         {
             // The choice survives the selection above, suspended or not.
-            self.state.set_layout_choice(
-                self.state.command_output(),
-                tessera_core::model::LayoutChoice::Custom(key),
-            );
+            self.state
+                .set_layout_choice(output, tessera_core::model::LayoutChoice::Custom(key));
             self.persist_output_layouts();
             self.persist_workspace_layouts();
         }
