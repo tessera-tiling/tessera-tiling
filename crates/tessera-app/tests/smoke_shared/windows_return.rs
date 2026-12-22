@@ -8,7 +8,8 @@ use std::{
 };
 use x11rb::{
     connection::Connection,
-    protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask},
+    protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, PropMode},
+    wrapper::ConnectionExt as _,
 };
 
 struct Guard(Child);
@@ -32,6 +33,59 @@ fn until(mut condition: impl FnMut() -> bool) {
         assert!(Instant::now() < deadline, "monitor transition timed out");
         std::thread::yield_now();
     }
+}
+/// KWin tells X clients of one desktop only, so its desktops are read and set on its own port.
+fn kwin(object: &str, method: &str, args: &[&str]) -> String {
+    let out = Command::new("gdbus")
+        .args(["call", "--session", "--dest", "org.kde.KWin"])
+        .args(["--object-path", object, "--method", method])
+        .args(args)
+        .output()
+        .expect("gdbus");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+/// The part of `text` between `start` and `end`.
+fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    text.split_once(start)?
+        .1
+        .split_once(end)
+        .map(|(part, _)| part)
+}
+/// The desktops of the window titled `title`, as KWin names them.
+fn kwin_desktop(title: &str) -> Option<String> {
+    let found = kwin("/WindowsRunner", "org.kde.krunner1.Match", &[title]);
+    let id = format!("{{{}}}", between(&found, "'0_{", "}'")?);
+    let info = kwin("/KWin", "org.kde.KWin.getWindowInfo", &[&id]);
+    between(&info, "'desktops': <", ">").map(str::to_owned)
+}
+fn kwin_to_second_desktop(title: &str) {
+    let script = tempfile::NamedTempFile::new().unwrap();
+    let code = format!(
+        "workspace.windowList().filter(w => w.caption === '{title}')\
+         .forEach(w => {{ w.desktops = [workspace.desktops[1]]; }});"
+    );
+    std::fs::write(script.path(), code).unwrap();
+    let path = script.path().to_str().unwrap();
+    let load = "org.kde.kwin.Scripting.loadScript";
+    kwin("/Scripting", load, &[path, title]);
+    kwin("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+    until(|| kwin_desktop(title).is_some_and(|now| now.contains(&kwin_second())));
+    kwin(
+        "/Scripting",
+        "org.kde.kwin.Scripting.unloadScript",
+        &[title],
+    );
+}
+/// The id of the second desktop; empty when there is one desktop only.
+fn kwin_second() -> String {
+    let all = kwin(
+        "/VirtualDesktopManager",
+        "org.freedesktop.DBus.Properties.Get",
+        &["org.kde.KWin.VirtualDesktopManager", "desktops"],
+    );
+    between(&all, "), (1, '", "'")
+        .unwrap_or_default()
+        .to_owned()
 }
 pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce()) {
     let mut switch = Switch(
@@ -65,19 +119,39 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
     let class = format!("monitorreturn{}", std::process::id());
     let offset = if side == 0 { 0 } else { half };
     let ids = [x.map(&class, offset + 60), x.map(&class, offset + 300)];
-    let workspace = |w| {
-        x.values(w, b"_NET_WM_DESKTOP", AtomEnum::CARDINAL)
-            .first()
-            .copied()
+    let titles = [0, 1].map(|i| format!("{class}-{i}"));
+    for (&id, title) in ids.iter().zip(&titles) {
+        let (name, utf8) = (x.atom(b"_NET_WM_NAME"), x.atom(b"UTF8_STRING"));
+        x.conn
+            .change_property8(PropMode::REPLACE, id, name, utf8, title.as_bytes())
+            .unwrap();
+    }
+    x.conn.flush().unwrap();
+    let kde = desktop == "KDE";
+    let workspace = |i: usize| {
+        if kde {
+            return kwin_desktop(&titles[i]);
+        }
+        let desktop = x.values(ids[i], b"_NET_WM_DESKTOP", AtomEnum::CARDINAL);
+        desktop.first().map(u32::to_string)
     };
     let second = desktop != "GNOME" || side == 0;
     if second {
         let desktops = x.values(root, b"_NET_NUMBER_OF_DESKTOPS", AtomEnum::CARDINAL);
-        if desktops.first() < Some(&2) {
+        let one = if kde {
+            kwin_second().is_empty()
+        } else {
+            desktops.first() < Some(&2)
+        };
+        if one {
             drop(switch);
             test_env::unrun("windows_return", "desktop", "need two workspaces");
             return;
         }
+    }
+    if second && kde {
+        kwin_to_second_desktop(&titles[1]);
+    } else if second {
         let event =
             ClientMessageEvent::new(32, ids[1], x.atom(b"_NET_WM_DESKTOP"), [1, 1, 0, 0, 0]);
         x.conn
@@ -89,7 +163,7 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
             )
             .unwrap();
         x.conn.flush().unwrap();
-        until(|| workspace(ids[1]) == Some(1));
+        until(|| workspace(1).as_deref() == Some("1"));
     }
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config/tessera");
@@ -133,7 +207,8 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
     });
     let before = ids.map(|w| x.area(w));
     assert_eq!(before[0].0 >= half, side == 1);
-    let spaces = ids.map(workspace);
+    let spaces = [0, 1].map(workspace);
+    assert!(spaces.iter().all(Option::is_some), "{spaces:?}");
     writeln!(switch.0.stdin.as_mut().unwrap(), "remove").unwrap();
     assert_eq!(lines.next().unwrap().unwrap(), "removed");
     until(|| {
@@ -151,5 +226,5 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
                 .is_some_and(|set| set.len() == 2)
         }) && ids.map(|w| x.area(w)) == before
     });
-    assert_eq!(ids.map(workspace), spaces);
+    assert_eq!([0, 1].map(workspace), spaces);
 }
