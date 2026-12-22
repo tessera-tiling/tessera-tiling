@@ -480,7 +480,8 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
     assert_eq!(outcome, expected);
 }
 
-/// The undo puts back the monitor the agent named, not the one with the focus.
+/// The undo puts back the layout, the size and the count of the monitor the agent named, not of
+/// the one with the focus.
 #[test]
 fn an_undo_puts_back_the_monitor_the_agent_named() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
@@ -490,26 +491,39 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
         )))
         .result
         .unwrap();
-    let before = layouts(&fx);
+    let slots = |fx: &Fixture| [A, B].map(|output| fx.session.state().output_layout(output));
+    let before = slots(&fx);
+    let on_b = |command| Command::OnOutput {
+        output: B,
+        command: Box::new(command),
+    };
     let mut ops = PendingOps::default();
     let (reply, _receiver) = oneshot::channel();
     ops.submit(
         &mut fx.session,
         &|_| true,
         ControlJob {
-            request: Request::Agent(tessera_control::AgentRequest::Mutate {
-                tool: "select_layout",
-                command: Command::OnOutput {
-                    output: B,
-                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
-                },
-            }),
+            request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
+                ("select_layout", on_b(Command::SelectLayout(LayoutId::Wide))),
+                ("set_main_ratio", on_b(Command::SetMainPaneRatio(0.7))),
+                ("set_main_count", on_b(Command::SetMainPaneCount(3))),
+            ])),
             deadline: CONFIRM_DEADLINE,
             reply,
         },
         Instant::now(),
     );
-    assert_eq!(layouts(&fx), [before[0], Some(LayoutId::Wide)]);
+    let [focused, named] = slots(&fx);
+    assert_eq!(focused, before[0]);
+    let named = named.expect("the monitor has a layout");
+    assert_eq!(
+        (
+            named.layout,
+            named.options.main_pane_ratio,
+            named.options.main_pane_count
+        ),
+        (LayoutId::Wide, 0.7, 3)
+    );
     ops.undo_last_arrangement(&mut fx.session);
-    assert_eq!(layouts(&fx), before);
+    assert_eq!(slots(&fx), before);
 }
