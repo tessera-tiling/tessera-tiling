@@ -24,13 +24,14 @@ LAUNCHER = package.ROOT / ".github/workflows/packages/linux/launcher.sh"
 def stage(flavor, destination, binaries):
     """Stages one flavor into the new directory `destination`; returns its file list."""
     # The systemd unit hardcodes /usr/bin/tessera, which no portable layout has. The portable
-    # artifacts are the official build's, so they carry the layout worker.
+    # artifacts carry the layout worker only when the official settings exist.
+    official = package.OFFICIAL_PACKAGES.is_file()
     package.stage(
         destination,
         binaries,
-        package.build_license("official"),
+        package.build_license("official" if official else "tessera-app"),
         systemd=False,
-        worker=True,
+        worker=official,
         notices=package.build_notices(),
     )
     package.stage_providers(destination, binaries)

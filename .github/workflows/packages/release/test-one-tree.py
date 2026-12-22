@@ -21,6 +21,27 @@ class Release(unittest.TestCase):
         for job in re.split(r"^  [\w-]+:$", workflow.split("\njobs:", 1)[1], flags=re.M):
             self.assertLessEqual(job.count("uses: actions/checkout@"), 1)
 
+    def test_core_portable_payloads(self):
+        import tempfile
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(HERE.parent))
+        self.addCleanup(sys.path.pop, 0)
+        import portable
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for binary in ("tessera", "libtessera_ui_plugin_gtk.so", "libtessera_ui_plugin_qt.so"):
+                (root / binary).write_bytes(b"core")
+            with patch.object(portable.package, "OFFICIAL_PACKAGES", root / "absent"):
+                for flavor in portable.FLAVORS:
+                    dest = root / flavor
+                    files = portable.stage(flavor, dest, root)
+                    self.assertIn("usr/bin/tessera", files)
+                    self.assertNotIn("usr/bin/tessera-layout-worker", files)
+                    self.assertEqual((dest / "usr/share/licenses/tessera/LICENSE").read_bytes(),
+                                     (ROOT / "LICENSE").read_bytes())
+
     def test_source_asset(self):
         assets = json.loads((ROOT / ".releaserc.json").read_text())["plugins"]
         pattern = "release-assets/tessera-*-core-source.tar.gz"
