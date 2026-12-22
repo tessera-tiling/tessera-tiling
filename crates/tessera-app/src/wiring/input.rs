@@ -204,6 +204,9 @@ impl App {
 
     /// One poll: runs [`TICK`], then re-reads the built-in display.
     fn tick(&mut self) -> Result<Reply, AppError> {
+        if self.state.policy.focus_follows_mouse {
+            self.observe_pointer_output();
+        }
         let mut result = Ok(());
         for step in TICK {
             result = result.and(step(self));

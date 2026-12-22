@@ -77,15 +77,15 @@ impl App {
         let key = layout.key.clone();
         self.layouts.activate(layout);
         self.state.set_layout_choice(
-            self.state.focused_output(),
+            self.state.command_output(),
             tessera_core::model::LayoutChoice::Custom(key),
         );
     }
 
-    /// Drops the custom layout of `output`, or of the focused output when `None`.
+    /// Drops the custom layout of `output`, or of the output layout commands act on when `None`.
     pub(crate) fn clear_custom_layout(&mut self, output: Option<OutputId>) {
         self.state.set_layout_choice(
-            output.or_else(|| self.state.focused_output()),
+            output.or_else(|| self.state.command_output()),
             tessera_core::model::LayoutChoice::Native,
         );
         self.layouts.clear_pending();
@@ -102,15 +102,15 @@ impl App {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
-        match self.state.layout_choice(self.state.focused_output()) {
+        match self.state.layout_choice(self.state.command_output()) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => self.layouts.layout(key),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }
     }
 
-    /// The custom layout the focused output's slot names, suspended or not.
+    /// The custom layout named by the slot layout commands change, suspended or not.
     pub fn stored_custom_key(&self) -> Option<String> {
-        match self.state.layout_choice(self.state.focused_output()) {
+        match self.state.layout_choice(self.state.command_output()) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }
@@ -120,7 +120,7 @@ impl App {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
-        let key = match self.state.layout_choice(self.state.focused_output()) {
+        let key = match self.state.layout_choice(self.state.command_output()) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => key.clone(),
             Some(tessera_core::model::LayoutChoice::Native) | None => return None,
         };

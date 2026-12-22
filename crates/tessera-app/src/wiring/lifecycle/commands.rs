@@ -16,7 +16,7 @@ impl App {
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
-            _ => None,
+            _ => self.state.command_output(),
         };
         if self.extensions.lacks_handler(&command) {
             return Err(EffectFailure::Transient(AppError::new(
@@ -173,23 +173,11 @@ impl App {
         self.flush_effects_classified()
     }
 
-    /// Resolves an action id to its command. A layout command acts on the
-    /// output under the pointer, the same for every input that carries one.
+    /// Resolves an action id to its command.
     fn action_command(&self, id: &str) -> Result<Command, AppError> {
         let focused_output = self.state.focused_output();
-        let command = tessera_core::actions::action_command_for(id, focused_output)
-            .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))?;
-        if matches!(
-            command,
-            Command::SelectLayout(_) | Command::ToggleLayout(_) | Command::CycleLayout { .. }
-        ) && let Some(output) = self.state.layout_command_output(self.hud_pointer())
-        {
-            return Ok(Command::OnOutput {
-                output,
-                command: Box::new(command),
-            });
-        }
-        Ok(command)
+        tessera_core::actions::action_command_for(id, focused_output)
+            .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
     }
 
     /// Re-reads the configuration without ending the session (`SIGHUP`).
@@ -386,7 +374,7 @@ impl App {
             } else {
                 // Suspended: the choice survives the reload without its script being run.
                 self.state.set_layout_choice(
-                    self.state.focused_output(),
+                    self.state.command_output(),
                     tessera_core::model::LayoutChoice::Custom(key),
                 );
             }
