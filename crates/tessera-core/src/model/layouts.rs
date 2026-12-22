@@ -116,14 +116,23 @@ impl Session {
         }
     }
 
+    /// The entry of `output`, else the one its workspace shares, without screen padding.
+    fn entry_in_force(&self, output: Option<OutputId>) -> SlotLayout {
+        let own = self.layout_slot(output);
+        let shared = LayoutSlot {
+            output: None,
+            ..own
+        };
+        [own, shared, self.layout_slot(None)]
+            .iter()
+            .find_map(|slot| self.layouts.get(slot))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The layout in force, including screen padding for a concrete monitor.
     pub fn effective(&self, output: Option<OutputId>) -> SlotLayout {
-        let mut entry = self
-            .layouts
-            .get(&self.layout_slot(output))
-            .or_else(|| self.layouts.get(&self.layout_slot(None)))
-            .cloned()
-            .unwrap_or_default();
+        let mut entry = self.entry_in_force(output);
         if let Some(id) = output {
             let builtin = self.output(id).is_some_and(|o| o.builtin);
             entry.options.margins = self.policy.screen_padding.on_output(builtin);
@@ -135,7 +144,7 @@ impl Session {
     pub fn slot_mut(&mut self, output: Option<OutputId>) -> &mut SlotLayout {
         let slot = self.layout_slot(output);
         // Padding is resolved at display time and must not enter stored options.
-        let fallback = self.effective(None);
+        let fallback = self.entry_in_force(output);
         self.layouts.entry(slot).or_insert(fallback)
     }
 

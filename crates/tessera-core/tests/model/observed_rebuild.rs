@@ -646,23 +646,24 @@ fn an_output_that_loses_its_workspaces_for_a_while_gets_every_arrangement_back()
     }
 }
 
-fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: ArrangementMode) {
-    let output = OutputId::new(2);
-    let seen = |ws: u32, spans: bool| {
-        let ObservedChange::Rebuild(mut snapshot) = beside_an_output_without_workspaces(ws) else {
-            unreachable!()
-        };
-        snapshot.workspaces = [0, 1, 2]
-            .map(|id| Workspace {
-                id: WorkspaceId::new(id),
-                name: String::new(),
-            })
-            .to_vec();
-        if !spans {
-            snapshot.outputs_on_every_workspace.clear();
-        }
-        ObservedChange::Rebuild(snapshot)
+/// The same windows with three workspaces, `ws` active; output 2 has workspaces unless it `spans`.
+fn on_three_workspaces(ws: u32, spans: bool) -> ObservedChange {
+    let ObservedChange::Rebuild(mut snapshot) = beside_an_output_without_workspaces(ws) else {
+        unreachable!()
     };
+    snapshot.workspaces = [0, 1, 2]
+        .map(|id| Workspace {
+            id: WorkspaceId::new(id),
+            name: String::new(),
+        })
+        .to_vec();
+    if !spans {
+        snapshot.outputs_on_every_workspace.clear();
+    }
+    ObservedChange::Rebuild(snapshot)
+}
+
+fn session_with(memory: LayoutMemory, arrangement: ArrangementMode) -> Session {
     let mut session = Session::default();
     for command in [
         Command::SetLayoutMemory(memory),
@@ -670,8 +671,14 @@ fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: Arrangeme
     ] {
         apply_command(&mut session, command).unwrap();
     }
+    session
+}
+
+fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: ArrangementMode) {
+    let output = OutputId::new(2);
+    let mut session = session_with(memory, arrangement);
     for (ws, layout) in [(0, LayoutId::Tall), (1, LayoutId::Wide), (2, LayoutId::Bsp)] {
-        session.observe(seen(ws, false));
+        session.observe(on_three_workspaces(ws, false));
         for command in [
             Command::SelectLayout(LayoutId::Column),
             Command::SetMainPaneRatio(0.7),
@@ -702,7 +709,7 @@ fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: Arrangeme
         let areas = session.areas.iter().map(|(key, value)| (*key, area(value)));
         (session.layouts().clone(), areas.collect::<Vec<_>>())
     };
-    session.observe(seen(0, false));
+    session.observe(on_three_workspaces(0, false));
     let before = kept(&session);
     for (ws, spans) in [
         (0, true),
@@ -712,7 +719,7 @@ fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: Arrangeme
         (1, false),
         (2, false),
     ] {
-        session.observe(seen(ws, spans));
+        session.observe(on_three_workspaces(ws, spans));
     }
     assert_eq!(kept(&session), before, "{memory:?} {arrangement:?}");
 }
@@ -735,4 +742,186 @@ fn a_window_without_workspaces_sent_to_one_keeps_its_place() {
     session.drop_intent(before[1], tessera_core::WindowIntentKind::Workspace);
     session.observe(beside_an_output_without_workspaces(0));
     assert_eq!(session.tiled_window_ids(output), before);
+}
+
+#[test]
+fn a_window_sent_away_just_before_its_output_gets_or_loses_workspaces_stays() {
+    for spans in [true, false] {
+        let mut session = Session::default();
+        session.observe(on_three_workspaces(0, spans));
+        session
+            .move_window_to_workspace(WindowId::new(3), WorkspaceId::new(1))
+            .unwrap();
+        session.observe(on_three_workspaces(0, !spans));
+        let tiled = session.tiled_window_ids(OutputId::new(2));
+        assert_eq!(tiled.len(), 2, "without workspaces before: {spans}");
+    }
+}
+
+/// A window that arrives on the active workspace goes last, as on another output.
+#[test]
+fn a_window_sent_to_the_active_workspace_goes_last() {
+    let mut session = Session::default();
+    session.update_policy(|policy| policy.new_windows_to_main = true);
+    session.observe(on_three_workspaces(0, false));
+    let ObservedChange::Rebuild(mut snapshot) = on_three_workspaces(0, false) else {
+        unreachable!()
+    };
+    let elsewhere = WindowMembership::One(WorkspaceId::new(1));
+    snapshot.windows.push(sample_window(9, 1, elsewhere));
+    session.observe(ObservedChange::Rebuild(snapshot));
+    session
+        .move_window_to_workspace(WindowId::new(9), WorkspaceId::new(0))
+        .unwrap();
+    assert_eq!(
+        session.tiled_window_ids(OutputId::new(1)),
+        [1, 2, 9].map(WindowId::new)
+    );
+}
+
+#[test]
+fn a_drag_on_an_output_without_workspaces_keeps_the_splits_of_the_active_workspace() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    for ws in [0, 1] {
+        session.observe(on_three_workspaces(ws, false));
+        session.set_output_layout(output, LayoutId::Bsp);
+        session.sync_bsp_trees();
+    }
+    let hidden = (WorkspaceId::new(1), output);
+    let tree = session.areas.get_mut(&hidden).unwrap().bsp.as_mut();
+    tree.unwrap().remove(WindowId::new(4));
+    let before = session.areas[&hidden].bsp.clone();
+    session.observe(on_three_workspaces(1, true));
+    session.sync_bsp_trees();
+    let origin = session.drag_origin(WindowId::new(3)).unwrap();
+    session.return_to_origin(origin);
+    assert_eq!(session.areas[&hidden].bsp, before);
+}
+
+/// Output 2 without a layout of its own takes the shared one of the first workspace, which it
+/// shows, and not the one of the active workspace.
+#[test]
+fn an_output_without_workspaces_takes_the_layout_of_the_first_one() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    for (ws, layout) in [(0, LayoutId::Wide), (2, LayoutId::Column)] {
+        let mut entry = tessera_core::model::SlotLayout::default();
+        entry.pick(layout);
+        session.store_layout(Some(WorkspaceId::new(ws)), None, entry);
+    }
+    session.observe(on_three_workspaces(2, true));
+    assert_eq!(
+        session.effective(Some(output)).layout(),
+        LayoutId::Wide,
+        "shown"
+    );
+    let ratio = Command::OnOutput {
+        output,
+        command: Box::new(Command::SetMainPaneRatio(0.7)),
+    };
+    apply_command(&mut session, ratio).unwrap();
+    let stored = session.stored_layout(Some(WorkspaceId::new(0)), Some(output));
+    assert_eq!(stored.unwrap().layout(), LayoutId::Wide, "stored");
+}
+
+#[test]
+fn one_layout_for_every_workspace_keeps_the_main_pane_of_an_output_without_workspaces() {
+    let ratio = |spans: bool| {
+        let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
+        let ObservedChange::Rebuild(mut snapshot) = on_three_workspaces(1, spans) else {
+            unreachable!()
+        };
+        // The options that all outputs share are remembered under output 0.
+        let first = OutputId::new(0);
+        for output in &mut snapshot.outputs {
+            if output.id == OutputId::new(2) {
+                output.id = first;
+            }
+        }
+        for output in &mut snapshot.outputs_on_every_workspace {
+            *output = first;
+        }
+        snapshot.windows.truncate(2);
+        session.observe(ObservedChange::Rebuild(snapshot));
+        for command in [
+            Command::SelectLayout(LayoutId::Column),
+            Command::SetMainPaneRatio(0.7),
+            Command::SelectLayout(LayoutId::Wide),
+            Command::SetLayoutMemory(LayoutMemory::Global),
+            Command::SelectLayout(LayoutId::Column),
+        ] {
+            apply_command(&mut session, command).unwrap();
+        }
+        session.effective(None).options.main_pane_ratio
+    };
+    assert_eq!(ratio(true), ratio(false));
+}
+
+/// Output 2 shows the first workspace while workspace 1 is active. A choice for the first
+/// workspace is on screen at once, and a choice for the active one is not for output 2.
+#[test]
+fn a_layout_choice_reaches_an_output_without_workspaces() {
+    let output = OutputId::new(2);
+    let on = |ws, layout| Command::SetWorkspaceOutputLayout {
+        workspace: WorkspaceId::new(ws),
+        output,
+        layout,
+    };
+    let area = |ws, layout| Command::SetWorkspaceLayout {
+        workspace: WorkspaceId::new(ws),
+        layout,
+    };
+    let retiles = |commands: &[Command]| {
+        let mut session = session_with(
+            LayoutMemory::PerWorkspace,
+            ArrangementMode::IndependentPerOutput,
+        );
+        for (ws, layout) in [(0, LayoutId::Tall), (1, LayoutId::Column)] {
+            session.observe(on_three_workspaces(ws, false));
+            apply_command(&mut session, on(ws, layout)).unwrap();
+        }
+        session.observe(on_three_workspaces(1, true));
+        assert_eq!(session.effective(Some(output)).layout(), LayoutId::Tall);
+        let mut effects = Vec::new();
+        for command in commands {
+            effects = apply_command(&mut session, command.clone())
+                .unwrap()
+                .effects;
+        }
+        let hidden = session.stored_layout(Some(WorkspaceId::new(1)), Some(output));
+        assert_eq!(hidden.unwrap().layout(), LayoutId::Column, "{commands:?}");
+        let retiled = effects.contains(&tessera_core::commands::Effect::Retile { output });
+        (session.effective(Some(output)).layout(), retiled)
+    };
+    let mut tall = tessera_core::model::SlotLayout::default();
+    tall.pick(LayoutId::Tall);
+    let undo = Command::RestoreSlot {
+        workspace: Some(WorkspaceId::new(0)),
+        output: Some(output),
+        entry: tall,
+    };
+    let wide = LayoutId::Wide;
+    assert_eq!(retiles(&[on(0, wide)]), (wide, true), "the monitor");
+    assert_eq!(
+        retiles(&[area(0, wide)]),
+        (wide, true),
+        "the first workspace"
+    );
+    assert_eq!(
+        retiles(&[area(1, wide)]).0,
+        LayoutId::Tall,
+        "the active workspace"
+    );
+    assert_eq!(
+        retiles(&[on(0, wide), undo]),
+        (LayoutId::Tall, true),
+        "undo"
+    );
 }

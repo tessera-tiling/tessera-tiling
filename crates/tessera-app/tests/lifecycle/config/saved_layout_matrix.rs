@@ -673,3 +673,32 @@ fn a_monitor_that_loses_its_workspaces_for_a_while_keeps_every_choice(
         assert_eq!(all(&mut fx)[1..], before[1..]);
     }
 }
+
+/// The session on workspace `active`, where B shows the same windows on every one if it `spans`.
+fn started(config: &str, active: u32, spans: bool) -> Fixture {
+    let mut fx = fixture_with(config, Some(snapshot()));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let desk = beside_b(&fx, active, spans);
+    *fx.shared.inventory.lock().unwrap() = Some(desk);
+    start(&mut fx.session);
+    fx
+}
+
+/// B shows the first workspace, so it starts with the layout of that one.
+#[rstest]
+fn a_monitor_without_workspaces_starts_its_own_layout_from_the_first_one(
+    #[values(true, false)] spans: bool,
+) {
+    let mut fx = started(&base(true, false), 0, false);
+    for (workspace, layout) in [(0, Wide), (2, Column)] {
+        apply(&mut fx, prefs(P::SetWorkspaceLayout { workspace, layout }));
+    }
+    let desk = beside_b(&fx, 2, spans);
+    plug(&mut fx, desk);
+    let own = P::SetArrangement(ArrangementChoice::IndependentPerOutput);
+    apply(&mut fx, prefs(own));
+    let desk = beside_b(&fx, 0, false);
+    plug(&mut fx, desk);
+    let shown = seen(&fx.session)[3].clone();
+    assert!(shown.starts_with("B: wide"), "{shown}");
+}

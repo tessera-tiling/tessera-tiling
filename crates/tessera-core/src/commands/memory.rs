@@ -18,9 +18,9 @@ pub(super) fn set_layout_memory(
     let carried: Vec<_> = if entering_global {
         state
             .areas
-            .iter()
-            .filter(|((ws, output), _)| *ws == state.live_workspace(Some(*output)))
-            .flat_map(|(_, area)| area.remembered_layouts.iter().cloned())
+            .values()
+            .flat_map(|area| area.remembered_layouts.iter().cloned())
+            .filter(|entry| entry.workspace == state.live_workspace(entry.output))
             .collect()
     } else {
         Vec::new()
@@ -83,7 +83,8 @@ fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
 
 /// Sets a workspace's layout: the shared one and, with a layout per output, the one of each
 /// of its outputs. Their main pane options stay. In the shared arrangement the layouts of the
-/// outputs are not shown, and are kept for when each output has its own again.
+/// outputs are not shown, and are kept for when each output has its own again. So is the one of
+/// an output that shows another workspace now.
 pub(super) fn set_workspace_layout(
     state: &mut Session,
     workspace: WorkspaceId,
@@ -97,9 +98,16 @@ pub(super) fn set_workspace_layout(
     let independent = state.policy.arrangement == ArrangementMode::IndependentPerOutput;
     if independent && (remembered || workspace == state.workspace) {
         let owner = remembered.then_some(workspace);
+        let elsewhere = |output| state.area_key(workspace, output).0 != workspace;
+        let kept: Vec<crate::model::LayoutSlot> = state
+            .layouts
+            .keys()
+            .filter(|slot| slot.workspace.is_some() && slot.output.is_some_and(elsewhere))
+            .copied()
+            .collect();
         ensure_output_slots(state, owner);
         for (slot, entry) in &mut state.layouts {
-            if slot.workspace == owner && slot.output.is_some() {
+            if slot.workspace == owner && slot.output.is_some() && !kept.contains(slot) {
                 entry.pick(layout);
             }
         }
@@ -121,7 +129,7 @@ pub(super) fn set_workspace_layout(
         };
         let entry = state.layouts.entry(scope.slot).or_default();
         entry.pick(layout);
-        Ok(Vec::new())
+        Ok(retile_showing(state, workspace))
     } else {
         Ok(Vec::new())
     }
@@ -150,7 +158,9 @@ pub(super) fn set_workspace_output_layout(
 ) -> Result<Vec<Effect>, CoreError> {
     check_workspace(workspace_count(state)?, workspace.raw())?;
     check_monitor_slot(state, Some(output))?;
-    if workspace == state.workspace || state.policy.layout_memory == LayoutMemory::Global {
+    if [state.workspace, state.live_workspace(Some(output))].contains(&workspace)
+        || state.policy.layout_memory == LayoutMemory::Global
+    {
         state.slot_mut(Some(output)).pick(layout);
         return Ok(vec![Effect::Retile { output }]);
     }
@@ -188,14 +198,21 @@ pub(super) fn restore_slot(
         return Ok(Vec::new());
     }
     state.layouts.insert(slot, entry);
-    // A slot of another workspace shows nothing until that workspace is selected.
-    if slot
-        .workspace
-        .is_some_and(|workspace| workspace != state.workspace)
-    {
-        return Ok(Vec::new());
-    }
-    Ok(retile_tiled(state))
+    Ok(match slot.workspace {
+        Some(workspace) if workspace != state.workspace => retile_showing(state, workspace),
+        _ => retile_tiled(state),
+    })
+}
+
+/// Retiles the outputs that show `workspace`: none for one that is not active, except an output
+/// that shows the same windows on every workspace.
+fn retile_showing(state: &Session, workspace: WorkspaceId) -> Vec<Effect> {
+    let mut effects = retile_tiled(state);
+    effects.retain(|effect| {
+        matches!(effect, Effect::Retile { output }
+            if state.layout_slot(Some(*output)).workspace == Some(workspace))
+    });
+    effects
 }
 
 fn retile_tiled(state: &Session) -> Vec<Effect> {

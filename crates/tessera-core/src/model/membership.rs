@@ -242,7 +242,7 @@ impl Session {
         Some(DragOrigin {
             window,
             output,
-            workspace: self.workspace,
+            workspace: self.live_workspace(Some(output)),
             tree: area.and_then(|area| area.bsp.clone()),
         })
     }
@@ -284,6 +284,15 @@ impl Session {
             .get(&window)
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
+        // An output that shows the same windows on every workspace keeps the window where it is.
+        if self.outputs_on_every_workspace.contains(&output) {
+            return Ok(());
+        }
+        let old_ws = self.workspace;
+        if let Some(area) = self.areas.get_mut(&(old_ws, output)) {
+            area.rank.retain(|id| *id != window);
+        }
+        let mut target_rank = self.area_members(workspace, output);
         let snapshot = self.windows.get_mut(&window).unwrap();
         if !snapshot.is_sticky() {
             snapshot.intent.workspace = Some(Intent {
@@ -291,19 +300,9 @@ impl Session {
                 issued_after: seq,
             });
         }
-        let old = self.area_key(self.workspace, output);
-        let new = self.area_key(workspace, output);
-        // An output that shows the same windows on every workspace keeps the window where it is.
-        if old == new {
-            return Ok(());
-        }
-        if let Some(area) = self.areas.get_mut(&old) {
-            area.rank.retain(|id| *id != window);
-        }
-        let mut target_rank = self.area_members(workspace, output);
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
-        self.areas.entry(new).or_default().rank = target_rank;
+        self.areas.entry((workspace, output)).or_default().rank = target_rank;
         Ok(())
     }
 }
