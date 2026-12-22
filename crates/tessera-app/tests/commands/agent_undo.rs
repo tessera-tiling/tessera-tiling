@@ -9,7 +9,7 @@ use tessera_app::wiring::preferences_model;
 use tessera_app_test_support::FakeCustomLayouts;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{
-    Fixture, Input, execute_confirmed, fixture_with, output_id, rect, reopen, snapshot,
+    Fixture, Input, execute_confirmed, fixture_with, free, output_id, rect, reopen, snapshot,
 };
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
@@ -337,4 +337,32 @@ fn a_custom_layout_the_backend_cannot_arrange_yet_is_not_refused() {
         .unwrap()
         .contains("spiral");
     assert_eq!((outcome, selected, stored), (None, true, true));
+}
+
+/// A script that cannot be read and a session without the license refuse before anything changes.
+#[rstest::rstest]
+#[case::unreadable_script(true)]
+#[case::no_license(false)]
+fn a_refused_custom_layout_changes_neither_the_session_nor_the_configuration(
+    #[case] licensed: bool,
+) {
+    let (mut fx, mut ops) = pointer_on_b();
+    let layouts = if licensed {
+        FakeCustomLayouts::default().with_unreadable("spiral")
+    } else {
+        fx.session.with_feature_access(free());
+        FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+    };
+    fx.session.install_custom_layouts(Box::new(layouts));
+    let before = fx.session.state().clone();
+
+    let refused = select_spiral(&mut fx, &mut ops);
+    assert!(
+        matches!(refused, Some(Outcome::Rejected { .. })),
+        "{refused:?}"
+    );
+    assert!(&before == fx.session.state());
+    fx.write_scheduled_save();
+    let stored = std::fs::read_to_string(&fx.config).unwrap();
+    assert!(!stored.contains("spiral"), "{stored}");
 }
