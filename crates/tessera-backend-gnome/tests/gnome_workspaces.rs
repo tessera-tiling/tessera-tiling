@@ -307,7 +307,7 @@ fn an_answer_of_another_epoch_is_never_taken_for_the_current_workspaces_or_windo
             .workspaces()
             .is_err()
     );
-    assert!(driver.inspection().is_none());
+    assert!(driver.inspection().expect("offered").environment().is_err());
 }
 
 #[test]
