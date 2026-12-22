@@ -61,3 +61,49 @@ fn set_autostart_uses_only_the_injected_provider() {
         assert_eq!(on.load(Ordering::SeqCst), value);
     }
 }
+
+#[test]
+fn welcome_press_only_explicit_buttons_apply_the_box_once() {
+    use tessera_ui::preferences::WelcomePress::*;
+    for press in [Arrange, NotNow, Closed] {
+        for checked in [true, false] {
+            let (mut fx, on) = setup();
+            fx.session
+                .handle(Input::Preferences(
+                    PreferencesChange::SetWelcomeStartAtLogin(checked),
+                ))
+                .result
+                .unwrap();
+            assert!(!on.load(Ordering::SeqCst));
+            fx.session
+                .handle(Input::Preferences(PreferencesChange::PressWelcome(press)))
+                .result
+                .unwrap();
+            assert_eq!(on.load(Ordering::SeqCst), checked && press != Closed);
+            assert_eq!(fx.session.state().policy.tiling_enabled, press == Arrange);
+            fx.session
+                .handle(Input::Preferences(PreferencesChange::PressWelcome(NotNow)))
+                .result
+                .unwrap();
+            assert_eq!(fx.session.state().policy.tiling_enabled, press == Arrange);
+        }
+    }
+}
+
+#[test]
+fn welcome_press_external_enable_only_accepts_a_visible_box() {
+    for shown in [true, false] {
+        let (mut fx, on) = setup();
+        if shown {
+            fx.session
+                .handle(Input::Preferences(PreferencesChange::WelcomeShown))
+                .result
+                .unwrap();
+        }
+        fx.session
+            .handle(Input::Action("enable-tiling".into()))
+            .result
+            .unwrap();
+        assert_eq!(on.load(Ordering::SeqCst), shown);
+    }
+}
