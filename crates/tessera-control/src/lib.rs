@@ -143,11 +143,18 @@ pub fn reject_text(code: RejectCode) -> &'static str {
     }
 }
 
-/// Maximum number of commands accepted in a single [`Request::MutateBatch`].
+/// Maximum number of commands accepted in a single [`AgentRequest::MutateBatch`].
 pub const MAX_MUTATE_BATCH: usize = 8;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
+    Read(ReadRequest),
+    Local(LocalRequest),
+    Agent(AgentRequest),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadRequest {
     ReadState,
     ReadWindows,
     ReadActiveWindow,
@@ -158,7 +165,14 @@ pub enum Request {
     ReadRules,
     ReadConfig,
     ReadPresets,
-    Mutate(Command),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentRequest {
+    Mutate {
+        tool: &'static str,
+        command: Command,
+    },
     /// Execute up to [`MAX_MUTATE_BATCH`] core commands atomically with one pre-batch snapshot.
     /// Each command names the tool that grants it.
     MutateBatch(Vec<(&'static str, Command)>),
@@ -167,6 +181,10 @@ pub enum Request {
     SelectCustomLayout(String),
     /// Restore the arrangement snapshot captured before the previous MCP mutation.
     RestoreLastArrangement,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LocalRequest {
     /// Reload configuration and active custom layout scripts.
     Reload,
     /// Execute a canonical action id (`cycle-layout`, `focus-cw`, ...).
@@ -180,10 +198,7 @@ pub enum Request {
     /// Read the other machines' snapshots and export now.
     SyncNow,
     /// Settle a recorded conflict: take the other machine's value, or keep this one.
-    ResolveSyncConflict {
-        key: String,
-        take_remote: bool,
-    },
+    ResolveSyncConflict { key: String, take_remote: bool },
     /// Per output: its class, what is known of its width, and the pending
     /// layout suggestion or why there is none.
     ReadLayoutSuggestions,
@@ -196,27 +211,15 @@ pub enum Request {
     /// Read the licence file again and report the access it gives.
     ReloadAccess,
     /// Save the current windows as the window session `name`; an existing one only with `replace`.
-    SaveSession {
-        name: String,
-        replace: bool,
-    },
+    SaveSession { name: String, replace: bool },
     /// Restore the window session `name`; with `launch`, missing applications are started.
-    RestoreSession {
-        name: String,
-        launch: bool,
-    },
+    RestoreSession { name: String, launch: bool },
     /// Read the saved window sessions and whether a restore is running.
     ReadSessions,
     /// Delete the window session `name`; `force` also removes a file that does not read.
-    DeleteSession {
-        name: String,
-        force: bool,
-    },
+    DeleteSession { name: String, force: bool },
     /// Rename the window session `from` to `to`.
-    RenameSession {
-        from: String,
-        to: String,
-    },
+    RenameSession { from: String, to: String },
 }
 
 /// Snapshot of the session arrangement captured before an MCP mutation.
@@ -290,28 +293,28 @@ pub trait SessionFacts {
 
 /// The answer to a read request. Mutations take the reducer path in the
 /// daemon, never a read.
-pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
+pub fn read_response(facts: &impl SessionFacts, request: &ReadRequest) -> Response {
     let state = facts.state();
     match request {
-        Request::ReadState => Response::State(StateView::new(state)),
-        Request::ReadWindows => Response::Windows(
+        ReadRequest::ReadState => Response::State(StateView::new(state)),
+        ReadRequest::ReadWindows => Response::Windows(
             state
                 .windows
                 .values()
                 .map(|w| WindowView::in_session(state, w))
                 .collect(),
         ),
-        Request::ReadActiveWindow => Response::ActiveWindow(
+        ReadRequest::ReadActiveWindow => Response::ActiveWindow(
             state
                 .active_window()
                 .and_then(|id| state.window(id))
                 .map(|w| WindowView::in_session(state, w)),
         ),
-        Request::ReadWorkspaces => Response::Json(serde_json::json!({
+        ReadRequest::ReadWorkspaces => Response::Json(serde_json::json!({
             "active": state.workspace.raw(),
             "count": state.workspace_count(),
         })),
-        Request::ReadOutputs => Response::Json(serde_json::Value::Array(
+        ReadRequest::ReadOutputs => Response::Json(serde_json::Value::Array(
             facts
                 .output_names()
                 .into_iter()
@@ -326,7 +329,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
         // keyed by its wire name. The three keys earlier clients read
         // (`window_focus_request`, `window_sticky`, `window_workspace_move`)
         // are among them, unchanged; every other operation is new.
-        Request::ReadCapabilities => {
+        ReadRequest::ReadCapabilities => {
             let mut report = serde_json::Map::new();
             report.insert(
                 "missing_tiling_operations".into(),
@@ -348,7 +351,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
             }
             Response::Json(report.into())
         }
-        Request::ReadReconciliation => {
+        ReadRequest::ReadReconciliation => {
             let reconciliation = facts.reconciliation();
             Response::Json(
                 serde_json::to_value(ReconciliationResponse {
@@ -373,7 +376,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 .expect("reconciliation response is serializable"),
             )
         }
-        Request::ReadRules => Response::Rules(RulesView {
+        ReadRequest::ReadRules => Response::Rules(RulesView {
             floating_is_blacklist: facts.floating_is_blacklist(),
             floating: facts
                 .floating_rules()
@@ -384,10 +387,10 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 })
                 .collect(),
         }),
-        Request::ReadConfig => facts
+        ReadRequest::ReadConfig => facts
             .preferences_json()
             .map_or(Response::Unavailable, Response::Json),
-        Request::ReadPresets => {
+        ReadRequest::ReadPresets => {
             let presets: Vec<PresetView> = state
                 .presets
                 .iter()
@@ -400,27 +403,6 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 .collect();
             Response::Json(serde_json::json!({ "presets": presets }))
         }
-        Request::Mutate(_)
-        | Request::MutateBatch(_)
-        | Request::SelectCustomLayout(_)
-        | Request::RestoreLastArrangement
-        | Request::Reload
-        | Request::RunAction(_)
-        | Request::ReloadAccess
-        | Request::ReadSync
-        | Request::SetSyncFolder(_)
-        | Request::DisableSync
-        | Request::SyncNow
-        | Request::ResolveSyncConflict { .. }
-        | Request::ReadLayoutSuggestions
-        | Request::ApplyLayoutSuggestion(_)
-        | Request::ReadProfiles
-        | Request::UseProfile(_)
-        | Request::SaveSession { .. }
-        | Request::RestoreSession { .. }
-        | Request::ReadSessions
-        | Request::DeleteSession { .. }
-        | Request::RenameSession { .. } => Response::Unavailable,
     }
 }
 

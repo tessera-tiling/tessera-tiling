@@ -17,15 +17,17 @@ use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Outcome, RejectCode};
 use tokio::sync::oneshot;
 
-fn run(grant: Option<&'static str>, permits: &dyn Fn(&str) -> bool) -> Response {
-    run_request(Request::Mutate(Command::FocusMain), grant, permits)
+fn run(permits: &dyn Fn(&str) -> bool) -> Response {
+    run_request(
+        Request::Agent(tessera_control::AgentRequest::Mutate {
+            tool: "focus_main",
+            command: Command::FocusMain,
+        }),
+        permits,
+    )
 }
 
-fn run_request(
-    request: Request,
-    grant: Option<&'static str>,
-    permits: &dyn Fn(&str) -> bool,
-) -> Response {
+fn run_request(request: Request, permits: &dyn Fn(&str) -> bool) -> Response {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
     let (reply, mut receiver) = oneshot::channel();
     PendingOps::default().submit(
@@ -33,7 +35,6 @@ fn run_request(
         permits,
         ControlJob {
             request,
-            grant,
             deadline: CONFIRM_DEADLINE,
             reply,
         },
@@ -56,14 +57,9 @@ fn denied(response: &Response) -> bool {
 }
 
 #[test]
-fn a_mutation_without_a_grant_is_refused_whatever_the_grants_permit() {
-    assert!(denied(&run(None, &|_| true)));
-}
-
-#[test]
 fn a_mutation_is_checked_against_the_live_grants_by_its_grant_name() {
     let asked = RefCell::new(Vec::new());
-    let response = run(Some("focus_main"), &|name| {
+    let response = run(&|name| {
         asked.borrow_mut().push(name.to_owned());
         false
     });
@@ -73,9 +69,7 @@ fn a_mutation_is_checked_against_the_live_grants_by_its_grant_name() {
 
 #[test]
 fn a_mutation_with_a_permitted_grant_runs() {
-    assert!(!denied(
-        &run(Some("focus_main"), &|name| name == "focus_main")
-    ));
+    assert!(!denied(&run(&|name| name == "focus_main")));
 }
 
 #[rstest::rstest]
@@ -90,9 +84,10 @@ fn a_batch_runs_only_with_a_live_grant_for_each_tool(
         ("focus_main", Command::FocusMain),
         ("select_layout", Command::SelectLayout(LayoutId::Wide)),
     ];
-    let response = run_request(Request::MutateBatch(steps), Some("apply_batch"), &|name| {
-        granted.contains(&name)
-    });
+    let response = run_request(
+        Request::Agent(tessera_control::AgentRequest::MutateBatch(steps)),
+        &|name| granted.contains(&name),
+    );
     assert_eq!(denied(&response), refused, "{response:?}");
 }
 
@@ -107,8 +102,10 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
         &mut fx.session,
         &|_| true,
         ControlJob {
-            request: Request::Mutate(Command::CycleLayout { forward: true }),
-            grant: Some("cycle_layout"),
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "cycle_layout",
+                command: Command::CycleLayout { forward: true },
+            }),
             deadline: CONFIRM_DEADLINE,
             reply,
         },
@@ -135,7 +132,6 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             &|_| true,
             ControlJob {
                 request,
-                grant: Some("set_main_count"),
                 deadline: CONFIRM_DEADLINE,
                 reply,
             },
@@ -148,14 +144,26 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
     };
     let two = || Command::SetMainPaneCount(2);
 
-    assert_eq!(submit(Request::Mutate(two())), (2, None));
-    let (count, answer) = submit(Request::Mutate(two()));
+    assert_eq!(
+        submit(Request::Agent(tessera_control::AgentRequest::Mutate {
+            tool: "focus_main",
+            command: two()
+        })),
+        (2, None)
+    );
+    let (count, answer) = submit(Request::Agent(tessera_control::AgentRequest::Mutate {
+        tool: "focus_main",
+        command: two(),
+    }));
     assert_eq!(count, 2);
     assert!(
         matches!(answer, Some(Response::Mutation(Outcome::NoChange, _))),
         "{answer:?}"
     );
-    let three = Request::MutateBatch(vec![("set_main_count", Command::SetMainPaneCount(3))]);
+    let three = Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![(
+        "set_main_count",
+        Command::SetMainPaneCount(3),
+    )]));
     assert_eq!(submit(three), (3, None));
 }
 
@@ -163,8 +171,10 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
 #[test]
 fn a_command_this_build_does_not_run_is_unavailable_with_the_reason() {
     let response = run_request(
-        Request::Mutate(Command::SavePreset("desk".to_owned())),
-        Some("save_preset"),
+        Request::Agent(tessera_control::AgentRequest::Mutate {
+            tool: "save_preset",
+            command: Command::SavePreset("desk".to_owned()),
+        }),
         &|_| true,
     );
     assert!(
@@ -196,7 +206,6 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
             &|_| true,
             ControlJob {
                 request,
-                grant: Some("layout"),
                 deadline: CONFIRM_DEADLINE,
                 reply,
             },
@@ -211,20 +220,26 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
     ] {
         let before = fx.session.state().clone();
         assert!(
-            send(&mut fx.session, Request::Mutate(command))
-                .try_recv()
-                .is_err()
+            send(
+                &mut fx.session,
+                Request::Agent(tessera_control::AgentRequest::Mutate {
+                    tool: "focus_main",
+                    command: command
+                })
+            )
+            .try_recv()
+            .is_err()
         );
         assert!(&before != fx.session.state());
     }
     let before = fx.session.state().clone();
     let mut failed = send(
         &mut fx.session,
-        Request::MutateBatch(vec![
+        Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
             ("ratio", Command::SetMainPaneRatio(0.62)),
             ("count", Command::SetMainPaneCount(4)),
             ("count", Command::SetMainPaneCount(0)),
-        ]),
+        ])),
     );
     assert!(matches!(
         failed.try_recv(),
@@ -233,9 +248,15 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
     assert_eq!(&before, fx.session.state());
     let _pending = send(
         &mut fx.session,
-        Request::Mutate(Command::SetMainPaneCount(3)),
+        Request::Agent(tessera_control::AgentRequest::Mutate {
+            tool: "set_main_count",
+            command: Command::SetMainPaneCount(3),
+        }),
     );
-    let mut restored = send(&mut fx.session, Request::RestoreLastArrangement);
+    let mut restored = send(
+        &mut fx.session,
+        Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
+    );
     assert_eq!(
         fx.session.state().focused_layout().options.main_pane_count,
         before.focused_layout().options.main_pane_count
@@ -244,4 +265,26 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
         restored.try_recv(),
         Err(oneshot::error::TryRecvError::Empty)
     ));
+}
+
+#[test]
+fn denied_batch_never_applies_its_first_command() {
+    let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    let before = fx.session.state().clone();
+    let (reply, mut receiver) = oneshot::channel();
+    PendingOps::default().submit(
+        &mut fx.session,
+        &|name| name != "select_layout",
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
+                ("set_main_count", Command::SetMainPaneCount(4)),
+                ("select_layout", Command::SelectLayout(LayoutId::Wide)),
+            ])),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    assert!(denied(&receiver.try_recv().unwrap()));
+    assert_eq!(fx.session.state(), &before);
 }

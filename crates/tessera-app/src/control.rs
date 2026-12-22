@@ -32,10 +32,6 @@ use replies::{
 /// One request crossing from a listener thread to the GLib thread.
 pub struct ControlJob {
     pub request: Request,
-    /// The name that admitted the request, checked again against the live
-    /// grants when the job runs. A mutation without one is refused
-    /// (`PolicyDenied`); a read needs no check.
-    pub grant: Option<&'static str>,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
 }
@@ -95,204 +91,195 @@ impl PendingOps {
     ) {
         let ControlJob {
             request,
-            grant,
+
             deadline,
             reply,
         } = job;
         match request {
-            // A mutation without the grant that admitted it has nothing to check
-            // the live grants against: refused, never applied.
-            Request::Mutate(_) if grant.is_none_or(|grant| !permits(grant)) => {
-                send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
-            }
-            Request::Mutate(command) => self.commit(
-                session,
-                Mutation::Commands(vec![command]),
-                deadline,
-                now,
-                reply,
-            ),
-            // The grant of the batch does not grant the tools in it.
-            Request::MutateBatch(steps)
-                if grant.is_none_or(|grant| !permits(grant))
-                    || steps.iter().any(|(tool, _)| !permits(tool)) =>
-            {
-                send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
-            }
-            Request::MutateBatch(steps) => {
-                let commands = steps.into_iter().map(|(_, command)| command).collect();
-                self.commit(session, Mutation::Commands(commands), deadline, now, reply)
-            }
-            Request::Reload => {
-                let json = match session.reload_config() {
-                    Ok(diagnostics) => serde_json::json!({
-                        "ok": true,
-                        "diagnostics": diagnostics.len(),
-                    }),
-                    Err(error) => failure(&error, error.message_id(), error.exit_status()),
-                };
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::ReloadAccess => {
-                session.reload_license();
-                let json = match session.license_report() {
-                    Some(license) => serde_json::json!({ "ok": true, "license": license }),
-                    None => {
-                        let error = crate::AppError::new(crate::message_ids::COMMAND_UNAVAILABLE);
-                        failure(&error, error.message_id(), None)
-                    }
-                };
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::RunAction(action_id) => {
-                let json = match session.execute_action(&action_id) {
-                    Ok(()) => serde_json::json!({
-                        "ok": true,
-                        "action": action_id,
-                    }),
-                    Err(error) => {
-                        let mut json = failure(&error, error.message_id(), error.exit_status());
-                        json["action"] = action_id.into();
-                        json
-                    }
-                };
-                let _ = reply.send(Response::Json(json));
-            }
-            // No grant drives sync: a request carrying one was not admitted.
-            Request::ReadSync
-            | Request::SetSyncFolder(_)
-            | Request::DisableSync
-            | Request::SyncNow
-            | Request::ResolveSyncConflict { .. }
-                if grant.is_some() =>
-            {
-                send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
-            }
-            // Reading and turning sync off stay free; writing the folder needs Pro.
-            Request::SetSyncFolder(_) | Request::SyncNow | Request::ResolveSyncConflict { .. }
-                if let Err(error) = session.require(Feature::CONFIG_SYNC) =>
-            {
-                let mut json = sync_reply(session, Err(&error));
-                json["error_id"] = error.message_id().as_str().into();
-                if let Some(status) = error.exit_status() {
-                    json["exit_status"] = status.into();
-                }
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::ReadSync => {
-                let _ = reply.send(Response::Json(sync_reply(
-                    session,
-                    Ok::<(), std::convert::Infallible>(()),
-                )));
-            }
-            Request::SetSyncFolder(folder) => {
-                let result = session.set_sync_folder(std::path::Path::new(&folder));
-                let _ = reply.send(Response::Json(sync_result(session, result)));
-            }
-            Request::DisableSync => {
-                let result = session.disable_sync();
-                let _ = reply.send(Response::Json(sync_result(session, result)));
-            }
-            Request::SyncNow => {
-                let result = session.sync_now();
-                let _ = reply.send(Response::Json(sync_result(session, result)));
-            }
-            Request::ResolveSyncConflict { key, take_remote } => {
-                let result = session.resolve_sync_conflict(&key, take_remote);
-                let _ = reply.send(Response::Json(sync_result(session, result)));
-            }
-            Request::ReadLayoutSuggestions => {
-                let json = serde_json::json!({
-                    "ok": true,
-                    "outputs": session.layout_suggestion_report(),
-                });
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::ApplyLayoutSuggestion(output) => {
-                let json = match session.accept_layout_suggestion(&output) {
-                    Ok(true) => serde_json::json!({ "ok": true }),
-                    Ok(false) => serde_json::json!({
-                        "ok": false,
-                        "error": format!("no pending layout suggestion for {output}"),
-                    }),
-                    Err(error) => serde_json::json!({
-                        "ok": false,
-                        "error": error.to_string(),
-                    }),
-                };
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::SelectCustomLayout(_) if grant.is_none_or(|grant| !permits(grant)) => {
-                send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
-            }
-            Request::SelectCustomLayout(key) => {
-                self.commit(session, Mutation::Custom(key), deadline, now, reply)
-            }
-            Request::RestoreLastArrangement if grant.is_none_or(|grant| !permits(grant)) => {
-                send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
-            }
-            Request::RestoreLastArrangement => {
-                self.commit(session, Mutation::Restore, deadline, now, reply)
-            }
-            Request::ReadProfiles => {
-                let _ = reply.send(Response::Json(session.profiles_report()));
-            }
-            Request::UseProfile(name) => {
-                let json = match session.use_profile(name.as_deref()) {
-                    Ok(()) => serde_json::json!({
-                        "ok": true,
-                        "active": session.active_profile().map(|name| name.as_str()),
-                    }),
-                    Err(error) => failure(&error, error.message_id(), error.exit_status()),
-                };
-                let _ = reply.send(Response::Json(json));
-            }
-            Request::SaveSession { name, replace } => {
-                let saved_at_unix = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |elapsed| elapsed.as_secs());
-                let done = session_name(&name).and_then(|name| {
-                    session.save_window_session(
-                        session.sessions_dir()?,
-                        name,
-                        replace,
-                        saved_at_unix,
-                    )
-                });
-                let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
-            }
-            Request::RestoreSession { name, launch } => {
-                let done = session_name(&name).and_then(|name| {
-                    let dir = session.sessions_dir()?.to_path_buf();
-                    let launcher = session.session_launcher();
-                    session.restore_window_session(&dir, &name, launcher.as_ref(), launch)
-                });
-                let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
-            }
-            Request::ReadSessions => {
-                let _ = reply.send(session_answer(session.window_sessions_report()));
-            }
-            Request::DeleteSession { name, force } => {
-                let done = session_name(&name).and_then(|name| {
-                    session.delete_window_session(session.sessions_dir()?, &name, force)
-                });
-                let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
-            }
-            Request::RenameSession { from, to } => {
-                let done = session_name(&from)
-                    .and_then(|from| Ok((from, session_name(&to)?)))
-                    .and_then(|(from, to)| {
-                        session.rename_window_session(session.sessions_dir()?, &from, &to)
-                    });
-                let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
-            }
-            read => {
-                // A receiver that went away has nobody to answer.
+            Request::Read(read) => {
                 let _ = reply.send(read_response(session, &read));
             }
+            Request::Agent(agent) => {
+                use tessera_control::AgentRequest;
+                let (tool, mutation) = match agent {
+                    AgentRequest::Mutate { tool, command } => {
+                        (tool, Mutation::Commands(vec![command]))
+                    }
+                    AgentRequest::MutateBatch(steps) => {
+                        if steps.iter().any(|(tool, _)| !permits(tool)) {
+                            return send_outcome(
+                                session,
+                                reply,
+                                rejected(RejectCode::PolicyDenied),
+                            );
+                        }
+                        (
+                            "apply_batch",
+                            Mutation::Commands(
+                                steps.into_iter().map(|(_, command)| command).collect(),
+                            ),
+                        )
+                    }
+                    AgentRequest::SelectCustomLayout(key) => {
+                        ("select_custom_layout", Mutation::Custom(key))
+                    }
+                    AgentRequest::RestoreLastArrangement => {
+                        ("restore_last_arrangement", Mutation::Restore)
+                    }
+                };
+                if !permits(tool) {
+                    return send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
+                }
+                self.commit(session, mutation, deadline, now, reply);
+            }
+            Request::Local(local) => match local {
+                tessera_control::LocalRequest::Reload => {
+                    let json = match session.reload_config() {
+                        Ok(diagnostics) => serde_json::json!({
+                            "ok": true,
+                            "diagnostics": diagnostics.len(),
+                        }),
+                        Err(error) => failure(&error, error.message_id(), error.exit_status()),
+                    };
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::ReloadAccess => {
+                    session.reload_license();
+                    let json = match session.license_report() {
+                        Some(license) => serde_json::json!({ "ok": true, "license": license }),
+                        None => {
+                            let error =
+                                crate::AppError::new(crate::message_ids::COMMAND_UNAVAILABLE);
+                            failure(&error, error.message_id(), None)
+                        }
+                    };
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::RunAction(action_id) => {
+                    let json = match session.execute_action(&action_id) {
+                        Ok(()) => serde_json::json!({
+                            "ok": true,
+                            "action": action_id,
+                        }),
+                        Err(error) => {
+                            let mut json = failure(&error, error.message_id(), error.exit_status());
+                            json["action"] = action_id.into();
+                            json
+                        }
+                    };
+                    let _ = reply.send(Response::Json(json));
+                }
+                // Reading and turning sync off stay free; writing the folder needs Pro.
+                tessera_control::LocalRequest::SetSyncFolder(_)
+                | tessera_control::LocalRequest::SyncNow
+                | tessera_control::LocalRequest::ResolveSyncConflict { .. }
+                    if let Err(error) = session.require(Feature::CONFIG_SYNC) =>
+                {
+                    let mut json = sync_reply(session, Err(&error));
+                    json["error_id"] = error.message_id().as_str().into();
+                    if let Some(status) = error.exit_status() {
+                        json["exit_status"] = status.into();
+                    }
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::ReadSync => {
+                    let _ = reply.send(Response::Json(sync_reply(
+                        session,
+                        Ok::<(), std::convert::Infallible>(()),
+                    )));
+                }
+                tessera_control::LocalRequest::SetSyncFolder(folder) => {
+                    let result = session.set_sync_folder(std::path::Path::new(&folder));
+                    let _ = reply.send(Response::Json(sync_result(session, result)));
+                }
+                tessera_control::LocalRequest::DisableSync => {
+                    let result = session.disable_sync();
+                    let _ = reply.send(Response::Json(sync_result(session, result)));
+                }
+                tessera_control::LocalRequest::SyncNow => {
+                    let result = session.sync_now();
+                    let _ = reply.send(Response::Json(sync_result(session, result)));
+                }
+                tessera_control::LocalRequest::ResolveSyncConflict { key, take_remote } => {
+                    let result = session.resolve_sync_conflict(&key, take_remote);
+                    let _ = reply.send(Response::Json(sync_result(session, result)));
+                }
+                tessera_control::LocalRequest::ReadLayoutSuggestions => {
+                    let json = serde_json::json!({
+                        "ok": true,
+                        "outputs": session.layout_suggestion_report(),
+                    });
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::ApplyLayoutSuggestion(output) => {
+                    let json = match session.accept_layout_suggestion(&output) {
+                        Ok(true) => serde_json::json!({ "ok": true }),
+                        Ok(false) => serde_json::json!({
+                            "ok": false,
+                            "error": format!("no pending layout suggestion for {output}"),
+                        }),
+                        Err(error) => serde_json::json!({
+                            "ok": false,
+                            "error": error.to_string(),
+                        }),
+                    };
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::ReadProfiles => {
+                    let _ = reply.send(Response::Json(session.profiles_report()));
+                }
+                tessera_control::LocalRequest::UseProfile(name) => {
+                    let json = match session.use_profile(name.as_deref()) {
+                        Ok(()) => serde_json::json!({
+                            "ok": true,
+                            "active": session.active_profile().map(|name| name.as_str()),
+                        }),
+                        Err(error) => failure(&error, error.message_id(), error.exit_status()),
+                    };
+                    let _ = reply.send(Response::Json(json));
+                }
+                tessera_control::LocalRequest::SaveSession { name, replace } => {
+                    let saved_at_unix = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |elapsed| elapsed.as_secs());
+                    let done = session_name(&name).and_then(|name| {
+                        session.save_window_session(
+                            session.sessions_dir()?,
+                            name,
+                            replace,
+                            saved_at_unix,
+                        )
+                    });
+                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                }
+                tessera_control::LocalRequest::RestoreSession { name, launch } => {
+                    let done = session_name(&name).and_then(|name| {
+                        let dir = session.sessions_dir()?.to_path_buf();
+                        let launcher = session.session_launcher();
+                        session.restore_window_session(&dir, &name, launcher.as_ref(), launch)
+                    });
+                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                }
+                tessera_control::LocalRequest::ReadSessions => {
+                    let _ = reply.send(session_answer(session.window_sessions_report()));
+                }
+                tessera_control::LocalRequest::DeleteSession { name, force } => {
+                    let done = session_name(&name).and_then(|name| {
+                        session.delete_window_session(session.sessions_dir()?, &name, force)
+                    });
+                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                }
+                tessera_control::LocalRequest::RenameSession { from, to } => {
+                    let done = session_name(&from)
+                        .and_then(|from| Ok((from, session_name(&to)?)))
+                        .and_then(|(from, to)| {
+                            session.rename_window_session(session.sessions_dir()?, &from, &to)
+                        });
+                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                }
+            },
         }
     }
-
     fn commit(
         &mut self,
         session: &mut App,
