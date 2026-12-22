@@ -114,6 +114,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
         "accessibleName": record.accessible_name,
+        "description": record.description,
         "checked": match record.state {
             NodeState::Checked(on) => Some(on),
             _ => None,

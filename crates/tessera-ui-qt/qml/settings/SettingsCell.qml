@@ -43,6 +43,8 @@ Item {
     // A switch or a field a bare group holds is a row of its own, its control the node itself.
     readonly property var control: Ui.part(node, "control") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
     readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "snapshots") : null)
+    // What a reader hears after the title of the row: the core's words, also why it is off.
+    readonly property string spoken: Ui.spoken(choice ?? control) || Ui.text(description)
     // The strip that picks the format of the command: one toggle each.
     readonly property var formats: Ui.part(node, "format") ? Ui.part(node, "format").children.filter(child => child.kind === "Chip") : []
     readonly property var unit: Ui.part(node, "unit")
@@ -698,7 +700,7 @@ Item {
             status: cell.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: Ui.text(cell.refusal)
             Accessible.name: label
-            Accessible.description: description
+            Accessible.description: cell.spoken
 
             CardSegment {
                 parent: row
@@ -747,7 +749,7 @@ Item {
             controlNodeId: cell.described ? cell.control.id : ""
             unitNodeId: cell.described && cell.unit ? cell.unit.id : ""
             Accessible.name: label
-            Accessible.description: cell.failed ? statusMessage : description
+            Accessible.description: cell.failed ? statusMessage : cell.spoken
 
             // Emitted on Enter and on focus loss, never on every key.
             onValueModified: {
@@ -779,7 +781,7 @@ Item {
             descriptionProbeNodeId: cell.descriptionProbeId
             controlNodeId: cell.described ? cell.control.id : ""
             Accessible.name: label
-            Accessible.description: description
+            Accessible.description: cell.spoken
 
             // The pick is a text of the page, as the edit of an entry is.
             onPicked: hex => cell.controller.edit(cell.control.id, hex)
@@ -808,7 +810,7 @@ Item {
             controlNodeId: cell.described ? cell.control.id : ""
             unitNodeId: cell.described && cell.unit ? cell.unit.id : ""
             Accessible.name: label
-            Accessible.description: cell.failed ? statusMessage : description
+            Accessible.description: cell.failed ? statusMessage : cell.spoken
 
             // Enter and focus loss both end the edit; the row commits once per edit.
             onEditingFinished: {
@@ -840,7 +842,7 @@ Item {
             background: null
             focusPolicy: Qt.NoFocus
             Accessible.name: label
-            Accessible.description: description
+            Accessible.description: cell.spoken
 
             ColumnLayout {
                 parent: row.fieldHost
@@ -960,7 +962,7 @@ Item {
             model: cell.choice.options.map(option => ({ text: option.text }))
             currentIndex: cell.choice.selected ?? -1
             Accessible.name: label
-            Accessible.description: description
+            Accessible.description: cell.spoken
 
             onActivated: position => {
                 cell.controller.choose(cell.choice.id, position);
@@ -979,6 +981,7 @@ Item {
             objectName: "settings-row-" + cell.anchor
             title: Ui.text(Ui.part(cell.control, "title")) || Ui.text(cell.node)
             description: Ui.text(cell.description)
+            spoken: cell.spoken
             options: cell.options.map(option => Ui.text(Ui.part(option, "radio")))
             descriptions: cell.options.map(option => Ui.text(Ui.part(option, "help")))
             selected: cell.options.findIndex(option => Ui.part(option, "radio").checked === true)
@@ -1074,7 +1077,7 @@ Item {
             controlNodeId: cell.described ? cell.control.id : ""
             titleNodeId: cell.described ? cell.node.id + "#title" : ""
             Accessible.name: label
-            Accessible.description: description
+            Accessible.description: cell.spoken
 
             CardSegment {
                 parent: row

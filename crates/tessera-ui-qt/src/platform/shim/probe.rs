@@ -65,6 +65,12 @@ unsafe extern "C" {
         out: *mut c_char,
         capacity: c_int,
     ) -> c_int;
+    fn tessera_qt_accessible_description(
+        root: *mut c_void,
+        name: *const c_char,
+        out: *mut c_char,
+        capacity: c_int,
+    ) -> c_int;
     fn tessera_qt_emit(root: *mut c_void, name: *const c_char, method: *const c_char) -> c_int;
     fn tessera_qt_emit_int(
         root: *mut c_void,
@@ -216,6 +222,16 @@ impl Root {
         copy_text(|out, capacity| {
             // SAFETY: `out` has `capacity` bytes.
             unsafe { tessera_qt_accessible_name(self.0, name.as_ptr(), out, capacity) }
+        })
+    }
+
+    /// The accessible description (`Accessible.description`) of the child `object_name`, which a
+    /// screen reader reads after the name.
+    pub fn accessible_description(self, object_name: &str) -> Option<String> {
+        let name = c_string(object_name);
+        copy_text(|out, capacity| {
+            // SAFETY: `out` has `capacity` bytes.
+            unsafe { tessera_qt_accessible_description(self.0, name.as_ptr(), out, capacity) }
         })
     }
 

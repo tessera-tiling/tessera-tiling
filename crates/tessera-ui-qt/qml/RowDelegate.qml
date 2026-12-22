@@ -237,6 +237,7 @@ DelegateChooser {
             width: chooser.delegateWidth(control)
             title: rowTitle
             description: rowDescription
+            spoken: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             options: rowOptions
             descriptions: rowOptionHelp
             selected: rowSelected
@@ -279,7 +280,7 @@ DelegateChooser {
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
-            Accessible.description: rowError !== "" ? rowError : rowDescription
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             unit: rowUnit
             unitObjectName: "row-" + rowPosition + "-unit"
             boxMaximumWidth: rowBoxWidth !== "" ? Ui.measure(rowBoxWidth) : Number.POSITIVE_INFINITY
@@ -326,7 +327,7 @@ DelegateChooser {
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
-            Accessible.description: rowDescription
+            Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             value: rowValue
 
             // The pick reaches the core as the text `#rrggbb`, like any edit of a text.
@@ -369,7 +370,7 @@ DelegateChooser {
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
-            Accessible.description: rowError !== "" ? rowError : rowDescription
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             unit: rowUnit
             unitObjectName: "row-" + rowPosition + "-unit"
 
