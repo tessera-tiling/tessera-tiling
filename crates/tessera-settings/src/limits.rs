@@ -2,6 +2,7 @@
 //! Defaults, accepted ranges and stored spellings of the bounded settings.
 
 use tessera_core::{
+    model::RESIZE_STEP_PERCENT_BOUNDS,
     overflow::OverflowPolicy,
     window_limit::{SMALL_WINDOW_SIZE_DEFAULT, SMALL_WINDOW_SIZE_MAX},
 };
@@ -36,9 +37,9 @@ pub const OVERFLOW_POLICY_KEYS: [(OverflowPolicy, &str); 4] = [
 /// Default for `window-resize-step`: a percentage, not a ratio.
 pub const WINDOW_RESIZE_STEP_DEFAULT: f64 = 5.0;
 /// Smallest accepted `window-resize-step`.
-pub const WINDOW_RESIZE_STEP_MIN: f64 = 1.0;
+pub const WINDOW_RESIZE_STEP_MIN: f64 = RESIZE_STEP_PERCENT_BOUNDS.0;
 /// Largest accepted `window-resize-step`.
-pub const WINDOW_RESIZE_STEP_MAX: f64 = 100.0;
+pub const WINDOW_RESIZE_STEP_MAX: f64 = RESIZE_STEP_PERCENT_BOUNDS.1;
 
 /// Default for `hud-duration-ms`: how long the HUD stays on screen.
 ///

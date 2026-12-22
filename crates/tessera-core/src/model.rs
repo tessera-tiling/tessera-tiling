@@ -48,7 +48,8 @@ mod slots;
 pub mod topology;
 pub use focus::{FocusHistory, MAX_MRU_LEN};
 pub use ids::{DisplayId, OutputId, OutputKey, OutputOrderKey, WorkspaceId};
-pub use policy::{ArrangementMode, Policy, TilingScope};
+pub(crate) use policy::resize_step_in_bounds;
+pub use policy::{ArrangementMode, Policy, RESIZE_STEP_PERCENT_BOUNDS, TilingScope};
 pub use presets::{LayoutPreset, PresetStore};
 pub use scope::{ResolvedScope, ScopeReach, TargetOutputPolicy};
 pub use slots::{

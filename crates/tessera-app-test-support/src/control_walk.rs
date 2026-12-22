@@ -352,13 +352,14 @@ fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
                 .map(|at| (Edit::Choice(at), shows(at)))
                 .collect()
         }
-        (_, NodeState::Number(number)) => [
-            number.value.checked_add(number.step),
-            number.value.checked_sub(number.step),
-        ]
+        // The next value and both ends: a limit the engine does not share shows at an end.
+        (_, NodeState::Number(number)) => BTreeSet::from([
+            number.value.saturating_add(number.step).min(number.high),
+            number.low,
+            number.high,
+        ])
         .into_iter()
-        .flatten()
-        .filter(|value| (number.low..=number.high).contains(value))
+        .filter(|value| *value != number.value)
         .map(|value| (Edit::Number(value), Some(value.to_string())))
         .collect(),
         (NodeKind::Entry | NodeKind::TextField, _) => {
