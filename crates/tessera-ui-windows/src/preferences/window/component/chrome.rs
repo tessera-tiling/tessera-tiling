@@ -44,6 +44,20 @@ impl PreferencesWindow {
             return StackPanel::new().keyed_children(views).into();
         }
         let model = self.app.model();
+        if self.welcome
+            && let Some(mut root) = tessera_ui::preferences::welcome::tree(&model)
+        {
+            context.window_title(localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE));
+            root.kind = NodeKind::Group;
+            let content = render_focused(&root, &localizer, context, compact, None);
+            let sender = context.sender();
+            return ScrollViewer::new()
+                .content(content)
+                .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
+                    info.key.0 == 27 && sender.send(Message::Remote(RemoteEvent::Closed))
+                }))
+                .into();
+        }
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();

@@ -303,7 +303,7 @@ impl WinUiApp {
                 line(&model) != line(&shown)
             }
         };
-        if changed {
+        if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }
     }

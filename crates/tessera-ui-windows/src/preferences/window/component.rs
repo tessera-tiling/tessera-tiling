@@ -123,6 +123,7 @@ pub(crate) struct PendingEffects {
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
+    welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
     timers: Vec<(TimerId, ComponentTimer)>,
@@ -311,7 +312,12 @@ impl Component for PreferencesWindow {
         app.post(WindowInput::Open {
             page: Some(input.first_page.id().to_owned()),
         });
+        let welcome = input.model.welcome.is_some();
+        if welcome {
+            app.submit(PreferencesChange::WelcomeShown);
+        }
         let mut window = Self {
+            welcome,
             app,
             pending,
             timers: Vec::new(),
@@ -340,6 +346,10 @@ impl Component for PreferencesWindow {
     fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();
+            self.welcome = input.model.welcome.is_some();
+            if self.welcome {
+                self.app.submit(PreferencesChange::WelcomeShown);
+            }
             self.app.open_page(
                 input.first_page,
                 input.model.clone(),
@@ -354,6 +364,10 @@ impl Component for PreferencesWindow {
         // The reactor aborts the process on a panic: nothing unwinds into it.
         guarded_winui("winui update", (), || {
             self.handle_message(message);
+            if self.welcome && self.app.model().welcome.is_none() {
+                self.welcome = false;
+                self.pending.close.set(true);
+            }
             self.drain_effects(context);
         });
     }
