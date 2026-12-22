@@ -281,6 +281,11 @@ fn preferences_model_with(
         .map(|(id, area)| (id.raw(), (area.width(), area.height())))
         .collect();
     model.focused_output = state.focused_output().map(|id| id.raw());
+    model.layout_output = state
+        .resolve_scope(None)
+        .ok()
+        .and_then(|scope| scope.slot.output)
+        .map(|id| id.raw());
     model.workspace_layout_rows = (0..state.workspace_count().unwrap_or(0))
         .map(|workspace| tessera_ui::preferences::WorkspaceLayoutRow {
             workspace,
