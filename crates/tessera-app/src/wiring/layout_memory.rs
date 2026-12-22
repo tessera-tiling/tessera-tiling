@@ -9,7 +9,7 @@ use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
 use tessera_core::apply_command;
-use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
+use tessera_core::model::SlotLayout;
 
 impl App {
     /// Restores the persisted per-output layouts into the core state.
@@ -45,48 +45,47 @@ impl App {
             })
             .collect();
         for (output, stored) in found {
-            let slot = LayoutSlot {
-                workspace: self.state.layout_slot(None).workspace,
-                output: Some(output),
-            };
-            let shared_options = self.state.shared_layout().options;
-            let mut entry = self
+            if self.state.policy.arrangement == ArrangementMode::Shared {
+                continue;
+            }
+            let slot = self.state.layout_slot(Some(output));
+            let shared_options = self.state.effective(None).options;
+            let options = self
                 .state
                 .layouts()
                 .get(&slot)
-                .cloned()
-                .unwrap_or(SlotLayout {
-                    layout: stored.layout,
-                    options: shared_options,
-                    ..SlotLayout::default()
-                });
-            entry.layout = stored.layout;
-            entry.options = seeded_options(entry.options, &stored);
-            entry.choice = seeded_choice(stored.custom);
-            if let Err(error) = self.apply(Command::RestoreSlot { slot, entry }) {
+                .map_or(shared_options, |entry| entry.options);
+            let options = seeded_options(options, &stored);
+            let entry = SlotLayout::new(stored.layout, stored.custom, options);
+            if let Err(error) = self.apply(Command::RestoreSlot {
+                workspace: slot.workspace,
+                output: slot.output,
+                entry,
+            }) {
                 tracing::warn!(%error, "remembered output layout not restored");
             }
         }
     }
 
     /// Restores what one layout for every area keeps outside the entries of the outputs: the
-    /// main pane and the custom layout of the shared layout, and the splits. What is stored for
-    /// another layout than the selected one stays in the file.
+    /// main pane of the shared layout and the splits. A main pane stored for another layout than
+    /// the selected one stays in the file.
     fn restore_global_layout(&mut self) {
-        let shared = self.state.shared_layout();
+        let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout
+            && stored.layout == shared.layout()
         {
             let restored = Command::RestoreSlot {
-                slot: self.state.layout_slot(None),
-                entry: SlotLayout {
-                    layout: shared.layout,
-                    options: seeded_options(shared.options, &stored),
-                    choice: seeded_choice(stored.custom),
-                },
+                workspace: self.state.layout_slot(None).workspace,
+                output: None,
+                entry: SlotLayout::new(
+                    stored.layout,
+                    stored.custom.clone(),
+                    seeded_options(shared.options, &stored),
+                ),
             };
             if let Err(error) = self.apply(restored) {
-                tracing::warn!(%error, "remembered shared layout not restored");
+                tracing::warn!(%error, "remembered main pane not restored");
             }
         }
         let mut splits: BTreeMap<u32, BTreeMap<String, Vec<u16>>> = BTreeMap::new();
@@ -128,12 +127,32 @@ impl App {
 
     /// Puts the session in the saved arrangement. The frames are left to the relayout that
     /// ends the projection, which also reports a layout that does not fit.
-    pub(super) fn follow_saved_arrangement(&mut self) -> Result<(), AppError> {
+    pub(super) fn follow_saved_arrangement(&mut self, apply_active: bool) -> Result<(), AppError> {
+        let before = self.state.policy.arrangement;
         let saved = self.saved_arrangement();
         match apply_command(&mut self.state, Command::SelectArrangement(saved)) {
-            Ok(_) | Err(CoreError::Layout(_)) => Ok(()),
-            Err(error) => Err(AppError::command(&error)),
+            Ok(_) | Err(CoreError::Layout(_)) => {}
+            Err(error) => return Err(AppError::command(&error)),
         }
+        if !apply_active && before != saved && saved == ArrangementMode::IndependentPerOutput {
+            self.seed_layouts_from_config(false, true)?;
+            self.persist_workspace_layout(self.state.workspace);
+            return Ok(());
+        }
+        self.restore_monitors_after(before)
+    }
+
+    /// Restores the entries of the monitors when the arrangement in force has just started to
+    /// give each monitor its own layout: a shared arrangement refuses them.
+    pub(super) fn restore_monitors_after(
+        &mut self,
+        before: ArrangementMode,
+    ) -> Result<(), AppError> {
+        if before == self.state.policy.arrangement || before != ArrangementMode::Shared {
+            return Ok(());
+        }
+        self.restore_output_layouts();
+        self.seed_layouts_from_config(true, true)
     }
 
     /// Writes the arrangement in force to the configuration.
@@ -160,19 +179,22 @@ impl App {
         if self.state.policy.arrangement != ArrangementMode::IndependentPerOutput {
             return;
         }
+        self.persist_monitor_entries(|_| true);
+    }
+
+    fn persist_monitor_entries(&mut self, include: impl Fn(tessera_core::OutputId) -> bool) {
         let mut changed = false;
+        let workspace = self.state.layout_slot(None).workspace;
         for (output, key) in self.translator.output_keys() {
-            let slot = LayoutSlot {
-                workspace: self.state.layout_slot(None).workspace,
-                output: Some(*output),
-            };
-            if let Some(entry) = self.state.layouts().get(&slot) {
+            if include(*output)
+                && let Some(entry) = self.state.stored_layout(workspace, Some(*output))
+            {
                 let entry = stored_entry(
                     tessera_core::OutputLayout {
-                        layout: entry.layout,
+                        layout: entry.layout(),
                         options: entry.options,
                     },
-                    custom_key(&entry.choice),
+                    entry.custom_key().map(str::to_owned),
                 );
                 changed |= self.store.layout_changed(
                     |config| config.set_output_layout_entry(&key.key, entry),
@@ -185,29 +207,34 @@ impl App {
         }
     }
 
-    /// Runs the `commands` that undo an agent action and saves the result: unlike a projection,
-    /// the undo is a choice of the user.
+    /// Undoes an agent action, on the workspaces and monitors where it changed something, and
+    /// saves the result: unlike a projection, the undo is a choice of the user.
     pub(crate) fn restore_arrangement(
         &mut self,
-        commands: Vec<Command>,
+        snapshot: &tessera_control::ArrangementSnapshot,
     ) -> Result<(), tessera_core::mcp::RejectCode> {
-        let restored: Vec<String> = commands
-            .iter()
-            .filter_map(|command| match command {
-                Command::RestoreSlot { slot, entry } => match &entry.choice {
-                    LayoutChoice::Custom(key)
-                        if self.state.layouts().get(slot).map(|now| &now.choice)
-                            != Some(&entry.choice) =>
-                    {
-                        Some(key.clone())
-                    }
-                    _ => None,
-                },
-                _ => None,
+        let restored: Vec<String> = snapshot
+            .undone(&self.state)
+            .filter_map(|(slot, entry)| {
+                let shown = self.state.layouts().get(&slot)?.custom_key();
+                entry
+                    .custom_key()
+                    .filter(|key| shown != Some(*key))
+                    .map(str::to_owned)
             })
             .collect();
-        self.apply_control_commands(commands, None)?;
-        self.persist_output_layouts();
+        self.apply_control_commands(snapshot.commands(&self.state), None)?;
+        snapshot.restore_hidden(&mut self.state);
+        if self.state.policy.arrangement == ArrangementMode::Shared {
+            self.persist_monitor_entries(|output| {
+                snapshot
+                    .entries
+                    .keys()
+                    .any(|slot| slot.output == Some(output) && slot.workspace.is_none())
+            });
+        } else {
+            self.persist_output_layouts();
+        }
         self.persist_workspace_layouts();
         // A restored custom layout is told that it owns the arrangement again. A running
         // evaluation of the layout it replaces is discarded when it ends.
@@ -264,11 +291,10 @@ impl App {
                 continue;
             };
             let custom = |output| {
-                let slot = LayoutSlot {
-                    workspace: Some(workspace),
-                    output,
-                };
-                custom_key(&self.state.layouts().get(&slot)?.choice)
+                self.state
+                    .stored_layout(Some(workspace), output)?
+                    .custom_key()
+                    .map(str::to_owned)
             };
             changed |= self.store.layout_changed(
                 |config| {
@@ -317,14 +343,17 @@ impl App {
     /// the shared ones, and the splits.
     fn persist_global_layout(&mut self) {
         self.persist_output_layouts();
-        let shared = self.state.shared_layout();
+        let shared = self.state.effective(None);
         let mut changed = false;
         if self.state.policy.arrangement == ArrangementMode::Shared {
             changed |= self.store.layout_changed(
                 |config| {
                     config.set_every_output_entry(stored_entry(
-                        shared,
-                        self.state.layout_choice(None).and_then(custom_key),
+                        tessera_core::OutputLayout {
+                            layout: shared.layout(),
+                            options: shared.options,
+                        },
+                        self.state.custom_layout_key(None).map(str::to_owned),
                     ))
                 },
                 &self.localizer,
@@ -338,7 +367,7 @@ impl App {
                 changed |= self.store.layout_changed(
                     |config| {
                         config.set_every_output_splits(
-                            shared.layout,
+                            shared.layout(),
                             workspace.raw(),
                             &split_key,
                             &ratios,
@@ -381,7 +410,7 @@ impl App {
         apply_command(&mut self.state, Command::SetLayoutMemory(memory))
             .map_err(|error| AppError::command(&error))?;
         if turned_on {
-            self.seed_layouts_from_config(false)?;
+            self.seed_layouts_from_config(false, false)?;
             self.resume_custom_layouts();
             // The layout kept on screen is now what this workspace remembers;
             // the file must say so too, or a restart brings back the older
@@ -396,15 +425,20 @@ impl App {
 
     /// Seeds runtime layout memory from configuration when the preference is enabled.
     pub fn seed_workspace_layouts(&mut self) -> Result<(), AppError> {
-        self.seed_layouts_from_config(true)
+        self.seed_layouts_from_config(true, false)
     }
 
     /// Fills the runtime layout memory from the saved entries.
     ///
     /// `apply_active` says what happens to the active workspace: at startup its
     /// saved entry fills the slot on screen; when the preference is turned on at runtime the
-    /// workspace is left out, so the layout on screen stays.
-    fn seed_layouts_from_config(&mut self, apply_active: bool) -> Result<(), AppError> {
+    /// workspace is left out, so the layout on screen stays. `monitors_only` leaves the shared
+    /// entries and the splits as they are.
+    fn seed_layouts_from_config(
+        &mut self,
+        apply_active: bool,
+        monitors_only: bool,
+    ) -> Result<(), AppError> {
         self.diagnostics.clear_workspace_layout_warnings();
         if !self.per_workspace_layouts_enabled() {
             return Ok(());
@@ -417,7 +451,7 @@ impl App {
         };
         self.workspace_layouts_unseeded = false;
         let stored = self.store.config.workspace_layout_entries();
-        if apply_active {
+        if apply_active && !monitors_only {
             self.seed_bsp_splits();
         }
         for (index, entry) in stored {
@@ -428,7 +462,7 @@ impl App {
             if !apply_active && index == self.state.workspace.raw() {
                 continue;
             }
-            let base_options = self.state.shared_layout().options;
+            let base_options = self.state.effective(None).options;
             let options = seeded_options(base_options, &entry);
             let target_ws = CoreWorkspaceId::new(index);
             // An entry an earlier build wrote under the legacy key goes first, so the entry
@@ -445,29 +479,23 @@ impl App {
                 .collect();
             entries.sort_by_key(|(_, legacy, _)| !legacy);
             for (output, _, stored) in entries {
+                if self.state.policy.arrangement == ArrangementMode::Shared {
+                    continue;
+                }
                 let options = seeded_options(base_options, &stored);
                 self.apply(Command::RestoreSlot {
-                    slot: LayoutSlot {
-                        workspace: Some(target_ws),
-                        output: Some(output),
-                    },
-                    entry: SlotLayout {
-                        layout: stored.layout,
-                        choice: seeded_choice(stored.custom),
-                        options,
-                    },
+                    workspace: Some(target_ws),
+                    output: Some(output),
+                    entry: SlotLayout::new(stored.layout, stored.custom, options),
                 })?;
             }
+            if monitors_only {
+                continue;
+            }
             self.apply(Command::RestoreSlot {
-                slot: LayoutSlot {
-                    workspace: Some(target_ws),
-                    output: None,
-                },
-                entry: SlotLayout {
-                    layout: entry.layout,
-                    choice: seeded_choice(entry.custom),
-                    options,
-                },
+                workspace: Some(target_ws),
+                output: None,
+                entry: SlotLayout::new(entry.layout, entry.custom, options),
             })?;
         }
         Ok(())
@@ -542,19 +570,6 @@ impl App {
                 }
             })
     }
-}
-
-/// The key of the custom layout `choice` names, as the configuration stores it.
-fn custom_key(choice: &LayoutChoice) -> Option<String> {
-    match choice {
-        LayoutChoice::Custom(key) => Some(key.clone()),
-        LayoutChoice::Native => None,
-    }
-}
-
-/// The inverse of [`custom_key`].
-fn seeded_choice(custom: Option<String>) -> LayoutChoice {
-    custom.map_or(LayoutChoice::Native, LayoutChoice::Custom)
 }
 
 /// The configuration form of a layout, its options and the custom layout over it.

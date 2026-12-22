@@ -1873,3 +1873,12 @@ ui-panel-line-area-number = { $count ->
         [2] 작업 공간 { $first } 또는 { $last }(으)로 이동
        *[other] 작업 공간 { $first }~{ $last }(으)로 이동
     }
+
+
+ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
+hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.
+hud-windows-already = 창이 이미 원래 위치에 있습니다. 창 정리가 꺼져 있습니다.
+hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습니다.
+hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
+ui-arrange-again = 다시 정렬
+hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.

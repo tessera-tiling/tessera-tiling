@@ -270,6 +270,7 @@ impl App {
             .collect();
         let target_before = self.state.resolve_scope(None).ok();
         let delta = self.state.observe(change);
+        self.finish_restores();
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);
@@ -303,9 +304,10 @@ impl App {
                 && self.state.policy.layout_hud_on_space_change
                 && !silenced
             {
-                self.push_feedback(
-                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
-                );
+                self.push_feedback(self.layout_notice(
+                    self.state.effective(self.state.command_output()).layout(),
+                    &self.localizer,
+                ));
             }
         }
         self.prune_gone_windows(&previous_order);
@@ -318,7 +320,7 @@ impl App {
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
-                main_pane_ratio: self.state.shared_layout().options.main_pane_ratio,
+                main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
@@ -343,7 +345,11 @@ impl App {
                     .options;
                 options.main_pane_ratio =
                     tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
-                self.apply(Command::RestoreSlotOptions { slot, options })?;
+                self.apply(Command::RestoreSlotOptions {
+                    workspace: slot.workspace,
+                    output: slot.output,
+                    options,
+                })?;
                 self.store.config.window_margin_size = profile.gap;
                 self.state
                     .update_policy(|policy| policy.window_frame_margins.size = profile.gap);

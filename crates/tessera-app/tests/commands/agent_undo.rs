@@ -15,7 +15,7 @@ use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
 use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode};
-use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
+use tessera_core::model::{LayoutChoice, SlotLayout};
 use tessera_core::{ArrangementMode, Command, WorkspaceId};
 use tokio::sync::oneshot;
 
@@ -93,11 +93,14 @@ fn point_at(fx: &mut Fixture, monitor: &str) {
 
 /// What `monitor` holds on `workspace`.
 fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
-    let slot = LayoutSlot {
-        workspace: Some(WorkspaceId::new(workspace)),
-        output: Some(output_id(&fx.session, monitor)),
-    };
-    fx.session.state().layouts()[&slot].clone()
+    fx.session
+        .state()
+        .stored_layout(
+            Some(WorkspaceId::new(workspace)),
+            Some(output_id(&fx.session, monitor)),
+        )
+        .unwrap()
+        .clone()
 }
 
 #[test]
@@ -156,17 +159,17 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
         fx.handle(Input::Command(command)).expect("the user acts");
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
-    assert_eq!(entry(&fx, 0, "A").layout, LayoutId::Tall);
+    assert_eq!(entry(&fx, 0, "A").layout(), LayoutId::Tall);
     assert_eq!(entry(&fx, 0, "B"), b);
     assert!(!fx.session.state().policy.tiling_enabled);
 
     fx.write_scheduled_save();
     let restarted = reopen(&fx.config, &fx.shared);
-    let kept = restarted
+    let kept = restarted.state().layouts()[&restarted
         .state()
-        .output_layout(output_id(&restarted, "B"))
-        .expect("B has a layout");
-    assert_eq!((kept.layout, kept.options), (b.layout, b.options));
+        .layout_slot(Some(output_id(&restarted, "B")))]
+        .clone();
+    assert_eq!((kept.layout(), kept.options), (b.layout(), b.options));
 }
 
 #[test]
@@ -192,13 +195,13 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
         &mut ops,
         Request::Agent(AgentRequest::SelectCustomLayout("spiral".to_owned())),
     );
-    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    assert_eq!(entry(&fx, 0, "B").choice(), spiral);
     submit(
         &mut fx,
         &mut ops,
         mutate(Command::SelectLayout(LayoutId::Grid)),
     );
-    assert_eq!(entry(&fx, 0, "B").choice, LayoutChoice::Native);
+    assert_eq!(entry(&fx, 0, "B").choice(), LayoutChoice::Native);
 
     point_at(&mut fx, "A");
     let mut answer = submit(
@@ -206,8 +209,8 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
         &mut ops,
         Request::Agent(AgentRequest::RestoreLastArrangement),
     );
-    assert_eq!(entry(&fx, 0, "A").choice, LayoutChoice::Native);
-    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    assert_eq!(entry(&fx, 0, "A").choice(), LayoutChoice::Native);
+    assert_eq!(entry(&fx, 0, "B").choice(), spiral);
     // The double never finishes an evaluation, and the undo waits for the script it restored.
     fx.handle(Input::Tick).expect("the tick observes");
     ops.evaluate(&fx.session, Instant::now());
@@ -257,7 +260,59 @@ fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
         submit(&mut fx, &mut ops, mutate(Command::SelectLayout(layout)));
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
-    assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);
+    assert_eq!(entry(&fx, 0, "B").layout(), LayoutId::Grid);
+}
+
+#[test]
+fn review_the_undo_after_the_user_shared_the_layout_restores_tiling() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::MutateBatch(vec![
+            ("agent", Command::SetMainPaneRatio(0.7)),
+            ("agent", Command::DisableTiling),
+        ])),
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::Shared,
+    )))
+    .expect("the user shares one layout");
+    let outcome = undo(&mut fx, &mut ops);
+    assert_eq!(
+        (outcome, fx.session.state().policy.tiling_enabled),
+        (RESTORED, true)
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .expect("each monitor has its own layout again");
+    assert_eq!(entry(&fx, 0, "B").options.main_pane_ratio, 0.4);
+}
+
+/// The user shares one layout after the agent changed a monitor: the entry of the monitor, which
+/// the shared layout hides, follows the same rule.
+#[test]
+fn the_undo_keeps_a_later_step_on_a_monitor_that_one_shared_layout_hides() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
+    for command in [
+        Command::SetMainPaneCount(2),
+        Command::SelectArrangement(ArrangementMode::Shared),
+    ] {
+        fx.handle(Input::Command(command)).expect("the user acts");
+    }
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .expect("each monitor has its own layout again");
+    let options = entry(&fx, 0, "B").options;
+    assert_eq!((options.main_pane_ratio, options.main_pane_count), (0.4, 2));
 }
 
 /// What selecting the custom layout `spiral` answers at once; `None` while it waits.
@@ -332,7 +387,7 @@ fn a_custom_layout_the_backend_cannot_arrange_yet_is_not_refused() {
     clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
     fx.handle(Input::Tick).expect("the tick saves");
 
-    let selected = entry(&fx, 0, "B").choice != LayoutChoice::Native;
+    let selected = entry(&fx, 0, "B").choice() != LayoutChoice::Native;
     let stored = std::fs::read_to_string(&fx.config)
         .unwrap()
         .contains("spiral");
@@ -396,7 +451,7 @@ fn the_undo_keeps_a_later_step_of_the_user_on_the_same_monitor(
     let after = entry(&fx, 0, "B");
     assert_eq!(
         (
-            after.layout,
+            after.layout(),
             after.options.main_pane_ratio,
             after.options.main_pane_count
         ),
@@ -436,6 +491,9 @@ fn the_undo_of_a_custom_layout_keeps_the_count_the_user_set() {
         Request::Agent(AgentRequest::RestoreLastArrangement),
     );
     let after = entry(&fx, 0, "B");
-    assert_eq!((after.layout, after.choice), (before.layout, before.choice));
+    assert_eq!(
+        (after.layout(), after.choice()),
+        (before.layout(), before.choice())
+    );
     assert_eq!(after.options.main_pane_count, 3);
 }

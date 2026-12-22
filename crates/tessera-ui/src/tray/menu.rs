@@ -35,6 +35,8 @@ pub enum TrayAction {
     /// keeping manual adjustments.
     Reevaluate,
     ShowShortcuts,
+    RestoreWindowPositions,
+    ArrangeAgain,
     /// Copy the diagnostic report to the clipboard.
     CopyReport,
     /// Ask to reset the runtime layout assignments to the configuration; the
@@ -253,6 +255,8 @@ pub struct TrayMenuModel {
     /// when that command is unbound. A disabled entry keeps the hint.
     pub panel_shortcut: Option<TrayShortcut>,
     pub reevaluate_shortcut: Option<TrayShortcut>,
+    /// The optional shortcut for returning windows to their original positions.
+    pub restore_shortcut: Option<TrayShortcut>,
     /// Direct `select-<layout>-layout` hints. A layout absent here, including
     /// every custom layout, shows no hint.
     pub layout_shortcuts: Vec<(LayoutId, TrayShortcut)>,
@@ -324,6 +328,7 @@ impl TrayMenuModel {
             layout_cycle,
             toggle_shortcut: None,
             panel_shortcut: None,
+            restore_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
@@ -355,6 +360,11 @@ impl TrayMenuModel {
         self
     }
 
+    #[must_use]
+    pub fn with_restore_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
+        self.restore_shortcut = shortcut;
+        self
+    }
     /// The same model with direct layout-selection hints. Layouts not listed
     /// stay unbound.
     #[must_use]

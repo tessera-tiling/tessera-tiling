@@ -262,3 +262,34 @@ impl From<String> for HudNotice {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    Moved,
+    Already,
+    Empty,
+}
+
+impl HudNotice {
+    pub fn restored(outcome: Option<RestoreOutcome>, localizer: &Localizer) -> Self {
+        let key = match outcome {
+            Some(RestoreOutcome::Moved) => HudMessage::WindowsRestored,
+            Some(RestoreOutcome::Already) => HudMessage::WindowsAlready,
+            Some(RestoreOutcome::Empty) => HudMessage::WindowsEmpty,
+            None => HudMessage::WindowsUnavailable,
+        };
+        let notice = Self::new(key, localizer);
+        if outcome.is_none() {
+            return notice;
+        }
+        let line = message_text(HudMessage::ArrangeTray).resolve(localizer);
+        notice.with_line(&line).with_actions(
+            NoticeAction {
+                label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
+                action: crate::tray::TrayAction::ArrangeAgain,
+            },
+            None,
+            localizer,
+        )
+    }
+}

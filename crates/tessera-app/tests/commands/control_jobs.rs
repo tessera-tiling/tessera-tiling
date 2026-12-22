@@ -191,7 +191,7 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             Instant::now(),
         );
         (
-            fx.session.state().shared_layout().options.main_pane_count,
+            fx.session.state().effective(None).options.main_pane_count,
             receiver.try_recv().ok(),
         )
     };
@@ -311,8 +311,15 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
         Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
     );
     assert_eq!(
-        fx.session.state().command_layout().options.main_pane_count,
-        before.command_layout().options.main_pane_count
+        fx.session
+            .state()
+            .effective(fx.session.state().command_output())
+            .options
+            .main_pane_count,
+        before
+            .effective(before.command_output())
+            .options
+            .main_pane_count
     );
     assert!(matches!(
         restored.try_recv(),

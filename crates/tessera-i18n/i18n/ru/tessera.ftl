@@ -1983,3 +1983,12 @@ ui-panel-line-area-number = { $count ->
         [2] Перенести на рабочий стол { $first } или { $last }
        *[other] Перенести на рабочий стол от { $first } до { $last }
     }
+
+
+ui-command-restore-window-positions = Вернуть окна на место
+hud-windows-restored = Окна возвращены на место. Раскладка отключена.
+hud-windows-already = Окна уже на месте. Раскладка отключена.
+hud-windows-empty = Нет окон для возврата. Раскладка отключена.
+hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-arrange-again = Расположить снова
+hud-arrange-tray = В трее выберите «{ $entry }».

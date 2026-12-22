@@ -436,3 +436,17 @@ fn shortcuts_entry_above_preferences_even_when_paused_and_without_permission() {
         assert_eq!(panel.shortcut, key);
     }
 }
+#[test]
+fn restore_is_available_with_tiling_off_but_requires_permission() {
+    for missing in [false, true] {
+        let menu = TrayMenuModel::new(false, LayoutId::Tall, vec![LayoutId::Tall])
+            .with_permission_missing(missing)
+            .tree_items(&Localizer::with_locale("en"));
+        let restore = entry(&menu, &TrayAction::RestoreWindowPositions);
+        assert_eq!(restore.is_enabled(), !missing);
+        assert_eq!(
+            place_of(&menu, restore),
+            place_of(&menu, entry(&menu, &TrayAction::Reevaluate)) + 1
+        );
+    }
+}

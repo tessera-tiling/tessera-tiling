@@ -114,6 +114,7 @@ macro_rules! with_fixed_actions {
             DISABLE_TILING, "disable-tiling", Command::DisableTiling, None, ShortcutAction::DisableTiling;
             REEVALUATE_WINDOWS, "reevaluate-windows", Command::ReevaluateWindows, Some("mod1+z"), ShortcutAction::ReevaluateWindows;
             SHOW_SHORTCUTS, "show-shortcuts", Command::ShowShortcuts, Some("mod1+/"), ShortcutAction::ShowShortcuts;
+            RESTORE_WINDOW_POSITIONS, "restore-window-positions", Command::RestoreWindowPositions, None, ShortcutAction::RestoreWindowPositions;
             DISPLAY_CURRENT_LAYOUT, "display-current-layout", Command::DisplayLayoutHud, Some("mod1+i"), ShortcutAction::DisplayCurrentLayout;
             TOGGLE_FOCUS_FOLLOWS_MOUSE, "toggle-focus-follows-mouse", Command::ToggleFocusFollowsMouse, Some("mod2+x"), ShortcutAction::ToggleFocusFollowsMouse;
             TOGGLE_NEW_WINDOWS_TO_MAIN, "toggle-new-windows-to-main", Command::ToggleNewWindowsToMain, None, ShortcutAction::ToggleNewWindowsToMain;

@@ -75,7 +75,8 @@ impl App {
             },
         );
         let output = self.state.window(window).map(Window::output);
-        let old_ratio = output.map(|output| self.state.output_options(output).main_pane_ratio);
+        let old_ratio =
+            output.map(|output| self.state.effective(Some(output)).options.main_pane_ratio);
         let previous = self
             .state
             .window(window)

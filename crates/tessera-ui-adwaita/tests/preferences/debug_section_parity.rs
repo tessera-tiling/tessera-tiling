@@ -1005,7 +1005,10 @@ fn route(action: TrayAction) -> Route {
         TrayAction::ToggleTiling => {
             Route::Exempt("the window header's switch owns it, not the Diagnostics page")
         }
-        TrayAction::ShowShortcuts | TrayAction::Reevaluate => {
+        TrayAction::RestoreWindowPositions
+        | TrayAction::ShowShortcuts
+        | TrayAction::ArrangeAgain
+        | TrayAction::Reevaluate => {
             Route::Exempt("the Diagnostics page does not repeat it; the tray menu owns it")
         }
         TrayAction::Relaunch => Route::Control {

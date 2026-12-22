@@ -289,6 +289,10 @@ impl App {
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
             TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
+            TrayAction::RestoreWindowPositions => {
+                self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)
+            }
+            TrayAction::ArrangeAgain => self.action(tessera_core::actions::ids::ENABLE_TILING),
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),
             TrayAction::CopyReport => Ok(Reply::CopyReport(self.report_text())),
             // The tray asks first, as the About page does: the prompt's yes sends
@@ -334,12 +338,11 @@ impl App {
         self.flush_scheduled_save(true);
         self.shortcuts.wanted = false;
         let released = self.unregister_shortcuts();
-        let undecorated = self.restore_decorations();
-        let restored = self.restore_initial_geometry();
+        let restored = self.restore_initial_geometry(true).map(drop);
         let mut commands = Vec::new();
         let (mut ctx, mut components) = self.components(&mut commands);
         let stopped = shut_down_reversed(&mut components, &mut ctx);
-        let mut failures: Vec<AppError> = [released, undecorated, restored]
+        let mut failures: Vec<AppError> = [released, restored]
             .into_iter()
             .filter_map(Result::err)
             .chain(stopped)

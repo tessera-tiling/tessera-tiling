@@ -41,7 +41,7 @@ fn frames(fx: &Fixture) -> Vec<Rect> {
 fn layouts(session: &App) -> [LayoutId; 2] {
     ["A", "B"].map(|name| {
         let output = output_id(session, name);
-        session.state().output_layout(output).unwrap().layout
+        session.state().layouts()[&session.state().layout_slot(Some(output))].layout()
     })
 }
 
@@ -130,4 +130,122 @@ fn a_reload_follows_the_key_in_both_directions() {
         assert_eq!(fx.session.state().policy.arrangement, mode);
         assert_eq!(layouts(&fx.session), expected);
     }
+}
+
+#[test]
+fn command_changes_survive_restart_together() {
+    let mut fx = two_monitors(&TWO_MONITORS.replace("column, main", "tall, main"));
+    start(&mut fx.session);
+    let values = |app: &App| {
+        let state = app.state();
+        (
+            state.policy.arrangement,
+            state.policy.window_max_count,
+            state.layouts()[&state.layout_slot(Some(output_id(app, "A")))]
+                .options
+                .main_pane_ratio,
+        )
+    };
+    let before = values(&fx.session);
+    for command in [
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+        Command::IncreaseWindowMaxCount,
+        Command::ExpandMain,
+    ] {
+        fx.handle(Input::Command(command)).unwrap();
+    }
+    let after = values(&fx.session);
+    assert_ne!(before.0, after.0);
+    assert_ne!(before.1, after.1);
+    assert_ne!(before.2, after.2);
+    fx.session.save().unwrap();
+    let mut restarted = reopen(&fx.config, &fx.shared);
+    start(&mut restarted);
+    assert_eq!(values(&restarted), after);
+}
+
+const REVIEW_PROFILE: &str = "\
+per-workspace-layouts: false
+layouts: [tall, wide, grid, column]
+tessera-output-layouts: { A: column, B: wide }
+profiles:
+  - name: evening
+    when:
+      time: { days: [mon], from: \"18:00\", to: \"23:00\" }
+    set:
+      output-layouts: { A: grid }
+";
+
+#[rstest]
+#[case::per_monitor(true)]
+#[case::shared_then_per_monitor(false)]
+fn review_a_profile_switch_gives_each_monitor_the_layout_of_the_profile(#[case] independent: bool) {
+    use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
+    use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+    let at = |hour| {
+        Fact::Known(LocalTime {
+            day: Weekday::Mon,
+            minute: LocalMinute::from_hm(hour, 0).unwrap(),
+        })
+    };
+    let mut fx = two_monitors(&format!("{KEY}: {independent}\n{REVIEW_PROFILE}"));
+    let clock = std::sync::Arc::new(FakeWallClock::default());
+    clock.set(at(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
+    fx.session.with_feature_access(pro());
+    start(&mut fx.session);
+    let arrange = |fx: &mut Fixture, mode| {
+        fx.handle(Input::Command(Command::SelectArrangement(mode)))
+            .unwrap();
+    };
+    clock.set(at(19));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.active_profile().is_some());
+    if !independent {
+        assert_eq!(layouts(&fx.session), [LayoutId::Tall; 2]);
+        arrange(&mut fx, ArrangementMode::IndependentPerOutput);
+    }
+    assert_eq!(layouts(&fx.session), [LayoutId::Grid, LayoutId::Wide]);
+    if !independent {
+        arrange(&mut fx, ArrangementMode::Shared);
+    }
+    clock.set(at(23));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.active_profile().is_none());
+    if !independent {
+        arrange(&mut fx, ArrangementMode::IndependentPerOutput);
+    }
+    assert_eq!(layouts(&fx.session), [LayoutId::Column, LayoutId::Wide]);
+}
+
+#[rstest]
+#[case::per_monitor(true)]
+#[case::shared_then_per_monitor(false)]
+fn review_a_monitor_that_returns_has_its_own_layout(#[case] independent: bool) {
+    let mut fx = two_monitors(&format!("{KEY}: {independent}\n{TWO_MONITORS}"));
+    start(&mut fx.session);
+    for connected in [false, true] {
+        let mut inventory = snapshot();
+        if !connected {
+            inventory.outputs.retain(|output| output.output != SCREEN_B);
+            for window in &mut inventory.windows {
+                window.output = Some(SCREEN_A);
+            }
+        }
+        *fx.shared.inventory.lock().unwrap() = Some(inventory);
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(tessera_backend::BackendEvent::OutputsChanged);
+        fx.handle(Input::Tick).unwrap();
+    }
+    if !independent {
+        fx.handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .unwrap();
+    }
+    assert_eq!(layouts(&fx.session), [LayoutId::Column, LayoutId::Wide]);
 }

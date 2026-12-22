@@ -1914,3 +1914,12 @@ ui-panel-line-area-number = { $count ->
         [2] Sposta nello spazio { $first } o { $last }
        *[other] Sposta nello spazio da { $first } a { $last }
     }
+
+
+ui-command-restore-window-positions = Rimetti le finestre al loro posto
+hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.
+hud-windows-already = Le finestre sono già al loro posto. La disposizione è disattivata.
+hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disattivata.
+hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
+ui-arrange-again = Disponi di nuovo
+hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».

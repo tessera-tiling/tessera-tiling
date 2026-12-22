@@ -36,3 +36,17 @@ mod platform_integrations;
 
 #[path = "support/integration_window.rs"]
 mod integration_window;
+#[path = "smoke_shared/restore.rs"]
+mod restore;
+#[test]
+#[ignore = "requires a private desktop"]
+fn put_windows_back_live() {
+    if !common::test_env::require_profile("put_windows_back_live", &["kwin-wayland"]) {
+        return;
+    }
+    restore::linux(
+        &kwin_drag_retile_live::xwayland_display(),
+        "KDE",
+        kwin_drag_retile_live::reload_kwin_script,
+    );
+}

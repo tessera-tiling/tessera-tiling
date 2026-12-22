@@ -86,6 +86,7 @@ impl Default for Bindings {
         for id in [
             tessera_core::actions::ids::ENABLE_TILING,
             tessera_core::actions::ids::DISABLE_TILING,
+            tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS,
         ] {
             commands.insert(id.to_owned(), CommandBinding::Disabled);
         }

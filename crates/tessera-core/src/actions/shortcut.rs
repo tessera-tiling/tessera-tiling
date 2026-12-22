@@ -63,6 +63,7 @@ pub enum ShortcutAction {
     /// `show-shortcuts`.
     ReevaluateWindows,
     ShowShortcuts,
+    RestoreWindowPositions,
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
     /// `toggle-new-windows-to-main`.

@@ -91,6 +91,7 @@ pub enum Effect {
     Relaunch,
     ShowShortcuts,
     ReevaluateWindows,
+    RestoreWindowPositions,
     /// Forward `command` to the active custom layout's `commands` table.
     ///
     /// Emitted for `command1`–`command4` and for the native main-pane commands
@@ -124,6 +125,7 @@ impl Effect {
             | Self::ActivateWorkspace { .. }
             | Self::ActivateWorkspaceAfter { .. }
             | Self::ReevaluateWindows
+            | Self::RestoreWindowPositions
             | Self::ForwardToCustomLayout { .. }
             | Self::SaveFocusedWindowRule { .. } => true,
             Self::LeaveUntouched { .. }

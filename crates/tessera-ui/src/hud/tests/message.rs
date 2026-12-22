@@ -127,6 +127,11 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::ResizeClamped { window: "Settings" },
         HudMessage::Reorganized(3),
         HudMessage::ReorganizedNothing,
+        HudMessage::ArrangeTray,
+        HudMessage::WindowsUnavailable,
+        HudMessage::WindowsEmpty,
+        HudMessage::WindowsAlready,
+        HudMessage::WindowsRestored,
         HudMessage::ReorganizedReturned { windows: "Editor" },
         HudMessage::ReorganizedWaiting { windows: "Editor" },
         HudMessage::ReorganizedBlocked {
@@ -180,6 +185,11 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::ResizeClamped { .. }
             | HudMessage::Reorganized(_)
             | HudMessage::ReorganizedNothing
+            | HudMessage::ArrangeTray
+            | HudMessage::WindowsUnavailable
+            | HudMessage::WindowsEmpty
+            | HudMessage::WindowsAlready
+            | HudMessage::WindowsRestored
             | HudMessage::ReorganizedReturned { .. }
             | HudMessage::ReorganizedWaiting { .. }
             | HudMessage::ReorganizedBlocked { .. }

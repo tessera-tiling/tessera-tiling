@@ -210,6 +210,7 @@ fn page_command_ids() -> Vec<String> {
         ids::TOGGLE_PRESENTATION_MODE,
         ids::REEVALUATE_WINDOWS,
         ids::SHOW_SHORTCUTS,
+        ids::RESTORE_WINDOW_POSITIONS,
         ids::TOGGLE_FOCUS_FOLLOWS_MOUSE,
         ids::RELAUNCH_CONTROLLER,
     ]));

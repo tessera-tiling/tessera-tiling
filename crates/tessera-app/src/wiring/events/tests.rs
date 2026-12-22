@@ -138,6 +138,7 @@ fn snapshot_omitting_window_prunes_session_state_and_keeps_survivors() {
     let mut session = scripted_session(config_path, &FACTORY_PRUNE);
     session.handle(Input::Tick).result.unwrap();
     for window in [gone, kept] {
+        session.state.record_first_frame(window);
         session
             .state
             .window_mut(window)

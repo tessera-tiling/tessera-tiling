@@ -21,7 +21,7 @@ use tessera_core::conciliation::{
 };
 use tessera_core::geometry::Rect;
 use tessera_core::mcp::{Outcome, RejectCode};
-use tessera_core::model::{LayoutSlot, OutputId, ResolvedScope, ScopeReach, Session, SlotLayout};
+use tessera_core::model::{LayoutAddress, OutputId, Session, SlotLayout};
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 mod confirm;
@@ -229,7 +229,7 @@ pub enum LocalRequest {
 pub struct ArrangementSnapshot {
     /// The layout entries the action changed, each on its workspace and monitor: as they were
     /// before the action and as it left them.
-    pub entries: BTreeMap<LayoutSlot, (SlotLayout, SlotLayout)>,
+    pub entries: BTreeMap<LayoutAddress, (SlotLayout, SlotLayout)>,
     /// The tiling switch, when the action changed it.
     pub tiling_enabled: Option<bool>,
 }
@@ -237,7 +237,7 @@ pub struct ArrangementSnapshot {
 impl ArrangementSnapshot {
     /// What differs between `before` and `after` an action.
     #[must_use]
-    pub fn of_change(mut before: Session, after: &Session) -> Self {
+    pub fn of_change(before: Session, after: &Session) -> Self {
         let entries = after
             .layouts()
             .iter()
@@ -247,11 +247,12 @@ impl ArrangementSnapshot {
             .into_iter()
             .map(|(slot, left)| {
                 // A slot the action created showed the shared layout until then.
-                let scope = ResolvedScope {
-                    slot,
-                    reach: ScopeReach::ThisSlot,
-                };
-                (slot, (before.ensure_slot(&scope).clone(), left))
+                let previous = before
+                    .layouts()
+                    .get(&slot)
+                    .cloned()
+                    .unwrap_or_else(|| before.effective(slot.output));
+                (slot, (previous, left))
             })
             .collect();
         let was_tiling = before.policy.tiling_enabled;
@@ -287,7 +288,11 @@ impl ArrangementSnapshot {
                 entry.layout = before.layout;
                 entry.choice = before.choice.clone();
             }
-            Some(Command::RestoreSlot { slot: *slot, entry })
+            Some(Command::RestoreSlot {
+                workspace: slot.workspace,
+                output: slot.output,
+                entry,
+            })
         });
         let tiling = self.tiling_enabled.map(|enabled| {
             if enabled {
@@ -297,6 +302,18 @@ impl ArrangementSnapshot {
             }
         });
         entries.chain(tiling).collect()
+    }
+
+    /// Save hidden monitors separately so ordinary restore commands still require
+    /// an addressable slot. Both the preview and the commit use this partition.
+    pub fn restore_hidden(&self, state: &mut Session) {
+        if state.policy.arrangement == tessera_core::ArrangementMode::Shared {
+            for (slot, entry) in &self.entries {
+                if slot.output.is_some() {
+                    state.store_layout(slot.workspace, slot.output, entry.clone());
+                }
+            }
+        }
     }
 }
 

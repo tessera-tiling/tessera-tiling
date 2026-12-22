@@ -1908,3 +1908,12 @@ ui-panel-line-area-number = { $count ->
         [2] Auf Arbeitsfläche { $first } oder { $last } verschieben
        *[other] Auf Arbeitsfläche { $first } bis { $last } verschieben
     }
+
+
+ui-command-restore-window-positions = Fenster zurücksetzen
+hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
+hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-arrange-again = Erneut anordnen
+hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.

@@ -61,6 +61,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
         sync_state: crate::platform::dirs()
             .ok()
             .and_then(|dirs| dirs.sync_state_dir().ok()),
+        first_frames: crate::platform::dirs()?.first_frames(),
         sessions_dir: crate::platform::dirs()?.sessions_dir().ok(),
         launcher: extensions.session_launcher(),
         extensions,

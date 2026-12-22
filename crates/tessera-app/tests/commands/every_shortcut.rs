@@ -414,3 +414,11 @@ fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
     assert!(!fx.session.panel_requested());
     assert_eq!(fx.session.state().active_window(), active);
 }
+
+#[test]
+fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
+    let mut fx = scene("restore-window-positions");
+    assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
+    press(&mut fx, "toggle-presentation-mode");
+    assert!(press(&mut fx, "restore-window-positions").is_empty());
+}

@@ -830,7 +830,7 @@ fn a_window_can_be_floated_while_the_others_do_not_fit() {
     }
     let window = WindowId::new(1);
     let float = |floating| Command::SetWindowFloating { window, floating };
-    let effects = apply_command(&mut state, float(true)).unwrap();
+    let effects = apply_command(&mut state, float(true)).unwrap().effects;
     assert_eq!(effects, [Effect::Retile { output }]);
     assert!(state.window(window).unwrap().is_floating());
     assert!(apply_command(&mut state, float(false)).is_err());

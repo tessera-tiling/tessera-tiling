@@ -78,8 +78,15 @@ fn apply_settings(state: &mut Session, settings: CoreSettings) -> Result<(), App
         margins: Insets::default(),
         ..settings.options
     };
-    apply_command(state, Command::RestoreSlotOptions { slot, options })
-        .map_err(|error| AppError::command(&error))?;
+    apply_command(
+        state,
+        Command::RestoreSlotOptions {
+            workspace: slot.workspace,
+            output: slot.output,
+            options,
+        },
+    )
+    .map_err(|error| AppError::command(&error))?;
     state.policy = Arc::new(policy);
     state.presets = settings.presets;
     Ok(())
@@ -155,7 +162,7 @@ mod tests {
 
         apply_config(&mut state, &config, true).unwrap();
         assert!(state.policy.tiling_enabled);
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
         assert!(matches!(
             state.placements_for_output(output),
             Err(tessera_core::CoreError::Layout(
@@ -196,7 +203,7 @@ mod tests {
         config.set_preferences(&preferences).unwrap();
         apply_config(&mut state, &config, true).unwrap();
         assert_eq!(
-            state.shared_layout().layout,
+            state.effective(None).layout(),
             tessera_core::layout::LayoutId::Wide
         );
         assert!(!state.policy.tiling_enabled);

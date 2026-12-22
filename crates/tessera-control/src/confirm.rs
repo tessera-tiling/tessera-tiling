@@ -49,6 +49,7 @@ pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
         | Effect::ShowShortcuts
         | Effect::Relaunch
         | Effect::ReevaluateWindows
+        | Effect::RestoreWindowPositions
         | Effect::ForwardToCustomLayout { .. }
         | Effect::SaveFocusedWindowRule { .. } => None,
     }
@@ -111,6 +112,7 @@ impl Expectation {
             | Effect::ShowShortcuts
             | Effect::Relaunch
             | Effect::ReevaluateWindows
+            | Effect::RestoreWindowPositions
             | Effect::ForwardToCustomLayout { .. }
             | Effect::SaveFocusedWindowRule { .. } => None,
         }
@@ -210,6 +212,7 @@ mod tests {
             (Effect::ShowShortcuts, None),
             (Effect::Relaunch, None),
             (Effect::ReevaluateWindows, None),
+            (Effect::RestoreWindowPositions, None),
             (
                 Effect::ForwardToCustomLayout {
                     command: MainPaneCommand::ExpandMain.into(),

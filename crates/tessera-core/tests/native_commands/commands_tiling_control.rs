@@ -62,3 +62,18 @@ fn test_window_max_count_bounds_and_defaults() {
     apply_command(&mut state, Command::DecreaseWindowMaxCount).unwrap();
     assert_eq!(state.policy.window_max_count, 0);
 }
+
+#[test]
+fn restore_window_positions_disables_before_restoring_even_when_repeated() {
+    use tessera_core::commands::Effect;
+    let mut s = Session::default();
+    for _ in 0..2 {
+        let mut expected = apply_command(&mut s.clone(), Command::DisableTiling).unwrap();
+        expected.effects.push(Effect::RestoreWindowPositions);
+        assert_eq!(
+            apply_command(&mut s, Command::RestoreWindowPositions).unwrap(),
+            expected
+        );
+        assert!(!s.policy.tiling_enabled);
+    }
+}

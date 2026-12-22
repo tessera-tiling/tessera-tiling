@@ -75,6 +75,11 @@ pub enum HudMessage<'a> {
     Reorganized(usize),
     /// "Reorganize windows now" found every window on its tile.
     ReorganizedNothing,
+    ArrangeTray,
+    WindowsUnavailable,
+    WindowsEmpty,
+    WindowsAlready,
+    WindowsRestored,
     /// The windows it brought back from a float for lack of space (localized, listed).
     ReorganizedReturned {
         windows: &'a str,
@@ -158,6 +163,11 @@ impl HudMessage<'_> {
             Self::MinimumSizeDoesNotFit { .. } => tessera_i18n::ids::HUD_MINIMUM_SIZE_DOES_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
             Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
+            Self::WindowsRestored => tessera_i18n::ids::HUD_WINDOWS_RESTORED,
+            Self::WindowsAlready => tessera_i18n::ids::HUD_WINDOWS_ALREADY,
+            Self::WindowsEmpty => tessera_i18n::ids::HUD_WINDOWS_EMPTY,
+            Self::WindowsUnavailable => tessera_i18n::ids::HUD_WINDOWS_UNAVAILABLE,
+            Self::ArrangeTray => tessera_i18n::ids::HUD_ARRANGE_TRAY,
             Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
             Self::ReorganizedReturned { .. } => tessera_i18n::ids::HUD_REORGANIZED_RETURNED,
             Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
@@ -212,6 +222,11 @@ impl HudMessage<'_> {
             | Self::ResizeClamped { .. }
             | Self::Reorganized(_)
             | Self::ReorganizedNothing
+            | Self::ArrangeTray
+            | Self::WindowsUnavailable
+            | Self::WindowsEmpty
+            | Self::WindowsAlready
+            | Self::WindowsRestored
             | Self::ReorganizedReturned { .. }
             | Self::ReorganizedWaiting { .. }
             | Self::ReorganizedBlocked { .. }

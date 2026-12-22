@@ -1931,3 +1931,12 @@ ui-panel-line-area-number = { $count ->
         [2] Mover à área { $first } ou { $last }
        *[other] Mover à área { $first } a { $last }
     }
+
+
+ui-command-restore-window-positions = Devolver as janelas ao lugar
+hud-windows-restored = Janelas devolvidas ao lugar. A organização está desativada.
+hud-windows-already = As janelas já estão no lugar. A organização está desativada.
+hud-windows-empty = Não há janela para devolver. A organização está desativada.
+hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
+ui-arrange-again = Organizar de novo
+hud-arrange-tray = Na bandeja, escolha “{ $entry }”.

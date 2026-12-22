@@ -1873,3 +1873,12 @@ ui-panel-line-area-number = { $count ->
         [2] 移到工作区 { $first } 或 { $last }
        *[other] 移到工作区 { $first } 至 { $last }
     }
+
+
+ui-command-restore-window-positions = 将窗口放回原位
+hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。
+hud-windows-already = 窗口已在原位。 窗口整理已关闭。
+hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
+hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
+ui-arrange-again = 重新排列
+hud-arrange-tray = 在托盘中选择“{ $entry }”。

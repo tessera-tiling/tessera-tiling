@@ -152,11 +152,7 @@ pub enum Command {
     CycleLayout {
         forward: bool,
     },
-    /// Runs a layout command ([`Command::SelectLayout`],
-    /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) or a main pane
-    /// value ([`Command::SetMainPaneRatio`], [`Command::SetMainPaneCount`],
-    /// [`Command::ExpandMain`], [`Command::ShrinkMain`]) on `output` instead of the
-    /// focused output; any other command runs unchanged.
+    /// Directs a layout or pane command to a named output. Other commands are refused.
     OnOutput {
         output: OutputId,
         command: Box<Command>,
@@ -181,6 +177,7 @@ pub enum Command {
     Relaunch,
     ReevaluateWindows,
     ShowShortcuts,
+    RestoreWindowPositions,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -258,14 +255,16 @@ pub enum Command {
     /// changes, so it saves nothing, clears no custom layout and owes no
     /// effect: the caller that projected the options recomputes the frames.
     RestoreSlotOptions {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         options: LayoutOptions,
     },
     /// Puts back a whole slot entry from the configuration or from the
     /// remembered layouts. Like [`Command::RestoreSlotOptions`] it is not a
     /// choice and saves nothing, but a changed entry retiles the tiled outputs.
     RestoreSlot {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         entry: SlotLayout,
     },
     /// Toggles global window tiling on or off.
@@ -347,14 +346,81 @@ impl AsRef<str> for ForwardedCommand {
     }
 }
 
-/// Applies `command` to `state` and returns the effects to perform.
-///
-/// On [`Err`] the state is unchanged.
-pub fn apply_command(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
+/// Saved portions of a successful transition.
+#[derive(Debug, Default, PartialEq)]
+pub struct Changed {
+    pub policy: bool,
+    pub layouts: bool,
+    pub presets: bool,
+    pub splits: bool,
+    pub workspaces: std::collections::BTreeSet<crate::WorkspaceId>,
+}
+
+/// Effects and state differences produced together.
+#[derive(Debug, PartialEq)]
+pub struct Applied {
+    pub effects: Vec<Effect>,
+    pub changed: Changed,
+}
+
+impl Applied {
+    /// Compare extension transitions by the same rules as native commands.
+    pub fn between(before: &Session, after: &Session, effects: Vec<Effect>) -> Self {
+        let mut changed = Changed {
+            policy: before.policy != after.policy,
+            presets: before.presets != after.presets,
+            layouts: before.global_remembered_layouts != after.global_remembered_layouts,
+            ..Changed::default()
+        };
+        for slot in before.layouts.keys().chain(after.layouts.keys()) {
+            // Switching to independent mode seeds missing monitors from the shared
+            // slot. These are defaults, not choices to restore at the next start.
+            if before.policy.arrangement != after.policy.arrangement
+                && slot.output.is_some()
+                && !before.layouts.contains_key(slot)
+                && after.layouts.get(slot).is_some_and(|entry| {
+                    let shared = before.effective(None);
+                    entry.layout() == shared.layout() && entry.options == shared.options
+                })
+            {
+                continue;
+            }
+            if before.layouts.get(slot) != after.layouts.get(slot) {
+                changed.layouts = true;
+                changed
+                    .workspaces
+                    .insert(slot.workspace.unwrap_or(after.workspace));
+            }
+        }
+        for key in before.areas.keys().chain(after.areas.keys()) {
+            let splits =
+                |area: &&crate::model::Area| !area.weights.is_empty() || area.bsp.is_some();
+            if before
+                .areas
+                .get(key)
+                .filter(splits)
+                .map(|a| (&a.weights, &a.bsp))
+                != after
+                    .areas
+                    .get(key)
+                    .filter(splits)
+                    .map(|a| (&a.weights, &a.bsp))
+            {
+                changed.splits = true;
+                changed.workspaces.insert(key.0);
+            }
+        }
+        Self { effects, changed }
+    }
+}
+
+/// Applies a command atomically.
+pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
     let mut candidate = state.clone();
     let effects = reduce(&mut candidate, command)?;
+    let applied = Applied::between(state, &candidate, effects);
     *state = candidate;
-    Ok(effects)
+    Ok(applied)
 }
 
 /// Whether only an extension runs `command`: the reducer leaves it
@@ -385,6 +451,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::Relaunch
         | Command::ReevaluateWindows
         | Command::ShowShortcuts
+        | Command::RestoreWindowPositions
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_)
         | Command::SwapWindows { .. }
@@ -444,40 +511,78 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
+/// The physical monitor survives even when all monitors share one layout slot.
+#[derive(Clone, Copy)]
+struct CommandTarget {
+    output: Option<OutputId>,
+}
+
+impl CommandTarget {
+    fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
+        if let Some(output) = explicit
+            && state.output(output).is_none()
+        {
+            return Err(CoreError::UnknownOutput(output));
+        }
+        Ok(Self {
+            output: explicit.or_else(|| state.command_output()),
+        })
+    }
+
+    fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
+        self.output
+            .and_then(|output| leave_if_excluded(state, output))
+    }
+}
+
 fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
+    let (explicit, command) = match command {
+        Command::OnOutput { output, command } => (Some(output), *command),
+        other => (None, other),
+    };
+    let layout_command = matches!(
+        command,
+        Command::SelectLayout(_)
+            | Command::ToggleLayout(_)
+            | Command::CycleLayout { .. }
+            | Command::SetMainPaneRatio(_)
+            | Command::SetMainPaneCount(_)
+            | Command::ExpandMain
+            | Command::ShrinkMain
+            | Command::IncreaseMainPaneCount
+            | Command::DecreaseMainPaneCount
+            | Command::CustomLayoutCommand(_)
+            | Command::EqualizeSplits
+            | Command::FlipBspSplit
+    );
+    if explicit.is_some() && !layout_command {
+        return Err(CoreError::Unhandled);
+    }
+    // A BSP split belongs to the focused window even when the pointer has moved.
+    let explicit = if matches!(command, Command::FlipBspSplit) {
+        explicit.or_else(|| state.focused_output())
+    } else {
+        explicit
+    };
+    let target = CommandTarget::resolve(state, explicit)?;
+    if layout_command && let Some(effects) = target.excluded(state) {
+        return Ok(effects);
+    }
     match command {
         Command::AddWindow(window) => add_window(state, *window),
         Command::RemoveWindow(window) => remove_window(state, window),
         Command::SetActiveWindow(window) => set_active_window(state, window),
         Command::SelectLayout(layout) => {
             // Setting a layout neither toggles back nor records a previous one.
-            let target = switch_layout(state, layout, None)?;
-            target_effects(state, target, None, true)
+            let target = switch_layout(state, layout, target.output)?;
+            target_effects(state, target, true)
         }
         Command::ToggleLayout(layout) => {
-            let target = toggle_layout(state, layout, None)?;
-            target_effects(state, target, None, true)
+            let target = toggle_layout(state, layout, target.output)?;
+            target_effects(state, target, true)
         }
-        Command::CycleLayout { forward } => cycle_layout(state, forward, None),
-        Command::OnOutput { output, .. } if state.output(output).is_none() => {
-            Err(CoreError::UnknownOutput(output))
-        }
-        Command::OnOutput { output, command } => match *command {
-            Command::SelectLayout(layout) => {
-                let target = switch_layout(state, layout, Some(output))?;
-                target_effects(state, target, Some(output), true)
-            }
-            Command::ToggleLayout(layout) => {
-                let target = toggle_layout(state, layout, Some(output))?;
-                target_effects(state, target, Some(output), true)
-            }
-            Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
-            Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, Some(output)),
-            Command::SetMainPaneCount(count) => set_main_pane_count(state, count, Some(output)),
-            Command::ExpandMain => resize_main(state, true, Some(output)),
-            Command::ShrinkMain => resize_main(state, false, Some(output)),
-            other => reduce(state, other),
-        },
+        Command::CycleLayout { forward } => cycle_layout(state, forward, target.output),
+        Command::OnOutput { .. } => Err(CoreError::Unhandled),
         Command::SwapFocused { direction } => swap_focused(state, direction),
         Command::Focus(direction) => focus_circular(state, direction),
         Command::Swap(direction) => swap_circular(state, direction),
@@ -495,13 +600,13 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             state.policy.layout_hud && !state.layout_hud_silenced(),
             Effect::ShowLayoutHud,
         )),
-        Command::CustomLayoutCommand(command) => custom_layout_command(state, command),
+        Command::CustomLayoutCommand(command) => custom_layout_command(state, command, target),
         Command::SwapWindows { left, right } => swap_windows(state, left, right),
-        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
-        Command::ShrinkMain => resize_main(state, false, None),
-        Command::ExpandMain => resize_main(state, true, None),
-        Command::IncreaseMainPaneCount => main_pane_count(state, true),
-        Command::DecreaseMainPaneCount => main_pane_count(state, false),
+        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, target.output),
+        Command::ShrinkMain => resize_main(state, false, target),
+        Command::ExpandMain => resize_main(state, true, target),
+        Command::IncreaseMainPaneCount => main_pane_count(state, true, target),
+        Command::DecreaseMainPaneCount => main_pane_count(state, false, target),
         Command::ToggleFloat => toggle_float(state),
         Command::ToggleSticky => toggle_sticky(state),
         Command::MoveWindowToOutput { window, output } => {
@@ -527,11 +632,24 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             output,
             layout,
         } => set_workspace_output_layout(state, workspace, output, layout),
-        Command::RestoreSlotOptions { slot, options } => restore_slot_options(state, slot, options),
-        Command::RestoreSlot { slot, entry } => restore_slot(state, slot, entry),
+        Command::RestoreSlotOptions {
+            workspace,
+            output,
+            options,
+        } => restore_slot_options(state, LayoutSlot { workspace, output }, options),
+        Command::RestoreSlot {
+            workspace,
+            output,
+            entry,
+        } => restore_slot(state, LayoutSlot { workspace, output }, entry),
         Command::ToggleTiling => set_tiling(state, None),
         Command::EnableTiling => set_tiling(state, Some(true)),
         Command::DisableTiling => set_tiling(state, Some(false)),
+        Command::RestoreWindowPositions => {
+            let mut effects = set_tiling(state, Some(false))?;
+            effects.push(Effect::RestoreWindowPositions);
+            Ok(effects)
+        }
         Command::IncreaseWindowMaxCount => change_window_max_count(state, true),
         Command::DecreaseWindowMaxCount => change_window_max_count(state, false),
         Command::ToggleZoomFocused => toggle_zoom_focused(state),
@@ -546,9 +664,9 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         // captures and applies one.
         Command::SavePreset(_) | Command::ApplyPreset(_) => Err(CoreError::Unhandled),
         Command::DeletePreset(name) => delete_preset(state, &name),
-        Command::EqualizeSplits => equalize_splits(state),
-        Command::FlipBspSplit => flip_bsp_split(state),
-        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, None),
+        Command::EqualizeSplits => equalize_splits(state, target),
+        Command::FlipBspSplit => flip_bsp_split(state, target),
+        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, target.output),
         Command::FocusMruBack => focus_mru_back(state),
         Command::FocusNextSameApp { forward } => focus_next_same_app(state, forward),
         Command::SaveFocusedWindowRule => save_focused_window_rule(state),

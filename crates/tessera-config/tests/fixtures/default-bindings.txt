@@ -191,6 +191,7 @@
         "key": "t"
     },
     "enable-tiling": false,
+    "restore-window-positions": false,
     "disable-tiling": false,
     "display-current-layout": {
         "mod": "mod1",

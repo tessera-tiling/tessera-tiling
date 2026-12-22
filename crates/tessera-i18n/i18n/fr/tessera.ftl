@@ -1917,3 +1917,12 @@ ui-panel-line-area-number = { $count ->
         [2] Déplacer vers l’espace { $first } ou { $last }
        *[other] Déplacer vers l’espace { $first } à { $last }
     }
+
+
+ui-command-restore-window-positions = Remettre mes fenêtres en place
+hud-windows-restored = Les fenêtres ont retrouvé leur place. La disposition automatique est désactivée.
+hud-windows-already = Les fenêtres sont déjà en place. La disposition automatique est désactivée.
+hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automatique est désactivée.
+hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
+ui-arrange-again = Réorganiser
+hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».

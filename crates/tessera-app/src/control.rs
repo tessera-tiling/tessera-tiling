@@ -390,6 +390,9 @@ impl PendingOps {
                 tessera_core::model::LayoutChoice::Custom(key.clone()),
             );
         }
+        if restoring && let Some(snapshot) = &self.last_arrangement_snapshot {
+            snapshot.restore_hidden(&mut scratch);
+        }
         if scratch == *session.state()
             && in_force
             && (restoring

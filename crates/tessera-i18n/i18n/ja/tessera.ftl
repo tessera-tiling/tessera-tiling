@@ -1873,3 +1873,12 @@ ui-panel-line-area-number = { $count ->
         [2] ワークスペース { $first } または { $last } へ移動
        *[other] ワークスペース { $first }～{ $last } へ移動
     }
+
+
+ui-command-restore-window-positions = ウィンドウを元の位置に戻す
+hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。
+hud-windows-already = ウィンドウはすでに元の位置にあります。 ウィンドウの整理はオフです。
+hud-windows-empty = 戻すウィンドウがありません。 ウィンドウの整理はオフです。
+hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
+ui-arrange-again = もう一度整列
+hud-arrange-tray = トレイで「{ $entry }」を選択してください。

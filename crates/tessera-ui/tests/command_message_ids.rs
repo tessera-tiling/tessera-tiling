@@ -41,6 +41,10 @@ const GOLDEN: [(&str, &str); 31] = [
     (ids::REEVALUATE_WINDOWS, "ui-command-reevaluate-windows"),
     (ids::SHOW_SHORTCUTS, "ui-command-show-shortcuts"),
     (
+        ids::RESTORE_WINDOW_POSITIONS,
+        "ui-command-restore-window-positions",
+    ),
+    (
         ids::DISPLAY_CURRENT_LAYOUT,
         "ui-command-display-current-layout",
     ),

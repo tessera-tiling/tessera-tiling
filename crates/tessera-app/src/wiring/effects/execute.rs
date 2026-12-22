@@ -34,13 +34,19 @@ impl App {
     fn flush_effects_classified_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         if self.state.validity.resync_required() {
             // The frames wait for a validated snapshot; what needs no window still runs.
+            let restoring = self
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::RestoreWindowPositions));
             let queued = self.effects.len();
             self.effects.retain(|effect| !effect.needs_windows());
             let dropped = self.effects.len() < queued;
             let ran = self.drain_effects_at(now);
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
-            if dropped {
+            if restoring {
+                self.restore_notice(None);
+            } else if dropped {
                 let notice = self
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
@@ -110,6 +116,7 @@ impl App {
                 self.record_membership();
                 if scratchpad {
                     let placement = placements[0];
+                    self.record_move(placement.window);
                     self.frames
                         .conciliator
                         .withdraw(placement.window, tessera_core::conciliation::Order::Iconify);
@@ -190,39 +197,28 @@ impl App {
             // the shortcut also persists it, as the Mouse page does, so a restart and the
             // page read the same value. A failed write keeps the toggle and is reported.
             Effect::SetFocusFollowsMouse { enabled } => {
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.focus_follows_mouse = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
                 self.push_feedback(HudNotice::new(
                     HudMessage::FocusFollowsMouseChanged(enabled),
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { enabled } => {
-                self.store.config.tiling_enabled = enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
-            Effect::SetNewWindowsToMain { enabled } => {
-                // The toggle already applies, so a failed write keeps it in
-                // the configuration in effect and is only reported.
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.new_windows_to_main = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
-            }
+            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {
                 self.flush_scheduled_save(true);
                 self.process_requests.insert(ProcessRequest::Relaunch);
+            }
+            Effect::RestoreWindowPositions => {
+                let before = self.feedback.len();
+                let outcome = self
+                    .restore_initial_geometry(false)
+                    .map_err(EffectFailure::Fatal)?;
+                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                for refusal in self.feedback.drain(before..) {
+                    notice = notice.with_line(&refusal.text);
+                }
+                self.push_feedback(notice);
             }
             Effect::ShowShortcuts => {
                 if let Some(wake) = &self.shortcuts.panel_waker {
@@ -250,9 +246,10 @@ impl App {
                 workspace,
             } => self.forward_to_custom_layout(command, output, workspace)?,
             Effect::ShowLayoutHud => {
-                self.push_feedback(
-                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
-                );
+                self.push_feedback(self.layout_notice(
+                    self.state.effective(self.state.command_output()).layout(),
+                    &self.localizer,
+                ));
             }
             Effect::MinimizeWindow { window } => {
                 if self.state.scratchpad_window == Some(window) {
@@ -438,9 +435,27 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            report(&self.localizer, &error);
-            self.push_feedback(error.render(&self.localizer));
+            self.report_write_failure(&error);
         }
+    }
+
+    /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
+        report(&self.localizer, error);
+        let detail = if error.message_id() == message_ids::CONFIG_SAVE {
+            error.detail().unwrap_or_default().to_owned()
+        } else {
+            error.render(&self.localizer)
+        };
+        if self
+            .store
+            .last_write_failure
+            .replace(detail.clone())
+            .is_none()
+        {
+            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
+        }
+        detail
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
@@ -513,6 +528,7 @@ impl App {
         else {
             return Ok(());
         };
+        self.record_move(window);
         let sources = self
             .state
             .work_areas()
