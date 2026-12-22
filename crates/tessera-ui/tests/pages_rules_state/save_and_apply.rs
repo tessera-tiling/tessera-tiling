@@ -135,7 +135,7 @@ fn editing_a_rule_opens_it_and_saving_rewrites_it_where_it_stands() {
 #[case::sticky("sticky", (false, true, false))]
 #[case::full_screen("open-fullscreen", (false, false, true))]
 fn each_switch_of_the_effect_moves_and_is_saved(
-    #[case] switch: &str,
+    #[case] switch: &'static str,
     #[case] saved: (bool, bool, bool),
 ) {
     let (mut state, asked) = page_state();
