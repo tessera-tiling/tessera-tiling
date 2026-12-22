@@ -125,9 +125,26 @@ fn evidence() -> Option<PathBuf> {
 
 /// Writes whether AppKit shows the state of the checklist cell `<page>-<theme>@<state>`.
 fn report(page: &str, theme: &str, state: &str, present: bool) {
+    write_state(page, theme, state, &format!("{{\"present\":{present}}}\n"));
+}
+
+/// As [`report`], with the titles of the items of the open `menus`.
+fn report_items(page: &str, theme: &str, state: &str, present: bool, menus: &[&NSMenu]) {
+    // A title holds no control character, so the quotes Rust escapes are the ones JSON does.
+    let titles: Vec<String> = menus
+        .iter()
+        .flat_map(|menu| menu.itemArray())
+        .filter(|item| !item.isSeparatorItem() && !item.isHidden())
+        .map(|item| item.title().to_string())
+        .collect();
+    let shown = format!("{{\"present\":{present},\"items\":{titles:?}}}\n");
+    write_state(page, theme, state, &shown);
+}
+
+fn write_state(page: &str, theme: &str, state: &str, shown: &str) {
     let dir = evidence().unwrap_or_else(|| fail("TESSERA_PREVIEW_EVIDENCE is not set"));
     let path = dir.join(format!("{page}-{theme}@{state}.state.json"));
-    std::fs::write(&path, format!("{{\"present\":{present}}}\n"))
+    std::fs::write(&path, shown)
         .unwrap_or_else(|error| fail(&format!("cannot write {}: {error}", path.display())));
 }
 
@@ -170,19 +187,26 @@ fn report_menu(
         worded && windows == 2 && submenu.is_some() && submenu == chosen.as_ref()
     };
     let alone = worded && windows == 1;
+    let opened = |submenu: Option<&Retained<NSMenuItem>>| submenu.and_then(|item| item.submenu());
     match (state, moment) {
         ("normal", "status-menu") => {
-            report("areas", theme, "11-bandeja-menu", alone);
+            report_items("areas", theme, "11-bandeja-menu", alone, &[menu]);
             report("bandeja", theme, "13-bandeja-normal", alone);
         }
         ("normal", "status-menu-layouts") => {
             let present = open(submenus.first());
-            report("areas", theme, "11-bandeja-menu-layout-aberto", present);
+            if let Some(layouts) = opened(submenus.first()) {
+                let cell = "11-bandeja-menu-layout-aberto";
+                report_items("areas", theme, cell, present, &[menu, &layouts]);
+            }
             report("bandeja", theme, "13-bandeja-submenu-layouts", present);
         }
         ("normal", "status-menu-help") => {
             let present = open(submenus.last());
-            report("areas", theme, "11-bandeja-menu-ajuda-aberta", present);
+            if let Some(help) = opened(submenus.last()) {
+                let cell = "11-bandeja-menu-ajuda-aberta";
+                report_items("areas", theme, cell, present, &[menu, &help]);
+            }
             report("bandeja", theme, "13-bandeja-submenu-ajuda", present);
         }
         ("off", _) => report("bandeja", theme, "13-bandeja-organizacao-desativada", alone),
@@ -337,7 +361,7 @@ fn state() -> String {
 }
 
 /// The model the status menu test builds: every row shows, in `state`.
-fn model(state: &str) -> TrayMenuModel {
+fn model(state: &str, locale: &str) -> TrayMenuModel {
     let model = TrayMenuModel::new(
         state != "off",
         LayoutId::Tall,
@@ -350,7 +374,12 @@ fn model(state: &str) -> TrayMenuModel {
     )
     .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
     .with_layout_place(Some(TrayLayoutPlace::Monitor(
-        "Principal (DP-2)".to_owned(),
+        if locale.starts_with("en") {
+            "Primary (DP-2)"
+        } else {
+            "Principal (DP-2)"
+        }
+        .to_owned(),
     )));
     model.with_permission_missing(state == "pending")
 }
@@ -534,7 +563,7 @@ fn run(mtm: MainThreadMarker, out: &Path) {
         };
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         for state in &states {
-            let model = model(state);
+            let model = model(state, &locale);
             let tree = tray_menu(&model);
             backend
                 .publish(model.icon(), &tree, &localizer)
