@@ -5,7 +5,7 @@
 use super::Effect;
 use crate::error::CoreError;
 use crate::layout::WindowId;
-use crate::model::{OutputId, Session};
+use crate::model::{LayoutChoice, OutputId, Session};
 use crate::window_limit::windows_to_minimize_for_output;
 
 /// Where a focused-output command is allowed to write.
@@ -51,16 +51,29 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
 
 /// Effects for a [`Target`], optionally announcing the layout HUD.
 ///
+/// A command the user gives to one output, `on` or the one that commands act on, is refused
+/// when that output has no room for what it asks: no window leaves an output for a key press.
+/// Another output that refuses its windows is left to the overflow policy.
+///
 /// The layout HUD is only *requested* when the user asked for it: the
 /// runtime flag is the projection of `enables-layout-hud`, and the adapter
 /// decides how the request is rendered.
 pub(super) fn target_effects(
     state: &mut Session,
     target: Target,
+    on: Option<OutputId>,
     layout_hud: bool,
 ) -> Result<Vec<Effect>, CoreError> {
     match target {
         Target::InScope(outputs) => {
+            if let Some(own) = on.or_else(|| state.command_output())
+                && outputs.contains(&own)
+                && state.policy.tiling_enabled
+                // A custom layout makes its own frames.
+                && !matches!(state.layout_choice(Some(own)), Some(LayoutChoice::Custom(_)))
+            {
+                state.placements_for_output(own)?;
+            }
             let mut effects = frame_effects(state, &outputs)?;
             if layout_hud && state.policy.layout_hud && !state.layout_hud_silenced() {
                 effects.push(Effect::ShowLayoutHud);

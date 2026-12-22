@@ -103,7 +103,7 @@ pub(super) fn cycle_layout(
     let current = current_layout(state, target)?;
     let next = next_layout(state.configured_layouts(), current, forward)?;
     let switched = switch_layout(state, next, target)?;
-    target_effects(state, switched, true)
+    target_effects(state, switched, target, true)
 }
 
 /// Next entry of the configured cycle; a layout outside the list restarts at
@@ -134,7 +134,7 @@ where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
     let target = mutate_options(state, on, mutate)?;
-    target_effects(state, target, false)
+    target_effects(state, target, on, false)
 }
 
 pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effect>, CoreError> {
@@ -314,7 +314,7 @@ pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreEr
             }
         }
     }
-    target_effects(state, Target::InScope(outputs), false)
+    target_effects(state, Target::InScope(outputs), None, false)
 }
 
 /// Flips the orientation of the BSP split above the focused window.

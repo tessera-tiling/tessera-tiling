@@ -269,7 +269,7 @@ pub(super) fn apply_preset(
             tree.remember(&preset.bsp_splits);
         }
     }
-    target_effects(state, Target::InScope(outputs), true)
+    target_effects(state, Target::InScope(outputs), None, true)
 }
 
 /// Deletes a saved layout preset by `name`.
