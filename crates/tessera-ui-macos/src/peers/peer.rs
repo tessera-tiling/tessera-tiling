@@ -44,6 +44,8 @@ pub struct AppKitPeer {
     /// Whether the node rests at the width it is drawn at, and takes none of the room its
     /// container stretches its children into (a number box with no fill).
     pub(super) rests: bool,
+    /// Whether the node takes the whole line across its parent (`Span::Full`).
+    pub(super) spans: bool,
     /// Whether the core keeps the node with the child before it, on the same line.
     pub(super) keeps_with_previous: bool,
     pub(super) kind: NodeKind,
