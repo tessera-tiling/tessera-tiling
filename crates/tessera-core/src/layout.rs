@@ -42,6 +42,7 @@ pub use types::{
     ScreenPadding, SmartGapsMode, WidthLimits, WindowFrameMargins, WindowId, WindowMinimumSize,
     WindowTile,
 };
+pub(crate) use weights::scaled_down;
 pub use weights::{DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT, weight_slot_count, weights_are_usable};
 
 /// Maximum layout changes kept until a custom layout evaluation drains them.
