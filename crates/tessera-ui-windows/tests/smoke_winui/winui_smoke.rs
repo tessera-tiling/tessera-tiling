@@ -129,6 +129,14 @@ fn the_provider_action_opens_the_winui_window_and_close_keeps_the_process_alive(
         1,
         "the page description reaches the screen once"
     );
+    let (work, frame) = (monitor_work_area(window), visible_frame(window));
+    assert!(
+        frame.left >= work.left
+            && frame.top >= work.top
+            && frame.right <= work.right
+            && frame.bottom <= work.bottom,
+        "the window {frame:?} opens inside the work area {work:?}, clear of the taskbar"
+    );
     let fixed_width = expected_frame_width(window);
     assert!(
         wait_until(APPEAR, || (visible_width(window) == fixed_width)
@@ -340,8 +348,8 @@ fn window_dpi(window: HWND) -> u32 {
     unsafe { GetDpiForWindow(window) }.max(96)
 }
 
-/// The work area of the monitor that holds `window`, in logical pixels.
-fn work_area(window: HWND, dpi: u32) -> Size {
+/// The work area of the monitor that holds `window`, in physical pixels.
+fn monitor_work_area(window: HWND) -> RECT {
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -351,9 +359,15 @@ fn work_area(window: HWND, dpi: u32) -> Size {
     // SAFETY: `info` is the valid out-pointer filled from the window's monitor.
     let reported = unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool();
     assert!(reported, "the window's monitor reports its work area");
+    info.rcWork
+}
+
+/// The work area of the monitor that holds `window`, in logical pixels.
+fn work_area(window: HWND, dpi: u32) -> Size {
+    let work = monitor_work_area(window);
     Size {
-        width: logical(info.rcWork.right - info.rcWork.left, dpi),
-        height: logical(info.rcWork.bottom - info.rcWork.top, dpi),
+        width: logical(work.right - work.left, dpi),
+        height: logical(work.bottom - work.top, dpi),
     }
 }
 
@@ -364,8 +378,8 @@ fn expected_frame_width(window: HWND) -> i32 {
     physical(policy.fixed_width, dpi)
 }
 
-/// The live visible frame width: what the reader sees, without the drop shadow.
-fn visible_width(window: HWND) -> i32 {
+/// The live visible frame: what the reader sees, without the drop shadow.
+fn visible_frame(window: HWND) -> RECT {
     let mut frame = RECT::default();
     // SAFETY: `frame` is a valid out-structure for the DWM bounds.
     unsafe {
@@ -377,6 +391,12 @@ fn visible_width(window: HWND) -> i32 {
         )
     }
     .expect("the visible frame is readable");
+    frame
+}
+
+/// The width of the live visible frame.
+fn visible_width(window: HWND) -> i32 {
+    let frame = visible_frame(window);
     frame.right - frame.left
 }
 
