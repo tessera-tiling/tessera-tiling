@@ -7,11 +7,13 @@ use std::collections::HashMap;
 
 use rstest::rstest;
 use tessera_i18n::Localizer;
-use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::preferences::pages::rows::LINE_ROW;
+use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Direction, Rect, Size, TranslationTable, Viewport, solve_with_last_lines,
+    Direction, LayoutSpec, Rect, Size, TranslationTable, Viewport, WindowSpec,
+    solve_with_last_lines,
 };
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::Profile;
@@ -338,4 +340,69 @@ fn an_inline_phrase_runs_on_in_the_last_line_of_its_sentence(
         checked > 0,
         "no swept sentence wraps before a phrase that fits its last line"
     );
+}
+
+/// Every text and button of a row with a long name, a long description and a button that leaves
+/// the row, touches the button or has no room, at each window width from 360 to 1200: in a row
+/// that stacks in the narrow form and in one that keeps its line.
+fn cut_row_texts(table: &impl TranslationTable, drawn: &DrawnValues) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for (form, layout) in [
+        ("stacks", LayoutSpec::of(NodeKind::ListRow)),
+        ("keeps", LINE_ROW),
+    ] {
+        let id = NodeId::root(Surface::Preferences).child("row");
+        let text = TreeNode::new(id.child("description"), NodeKind::Note).with_text(
+            TextRef::verbatim("priority 10 · Changes window-margins, window-margin-size"),
+        );
+        let button = TreeNode::new(id.child("use"), NodeKind::Button)
+            .with_text(TextRef::verbatim("Use now"));
+        let row = TreeNode::new(id.clone(), NodeKind::ListRow)
+            .with_layout(layout)
+            .with_text(TextRef::verbatim("docked at the desk in the office"))
+            .with_children([text.clone(), button.clone()]);
+        let root = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Group);
+        let tree = Tree::new(root.with_child(row)).expect("the row builds");
+        for width in 360..=1200 {
+            let size = Size { width, height: 800 };
+            let viewport = Viewport {
+                size,
+                compact: WindowSpec::PREFERENCES.viewport(size).compact,
+            };
+            let solved = resolved(&tree, table, viewport, drawn);
+            let [row, text, button] = [&id, &text.id, &button.id].map(|id| solved.rects[id]);
+            let stacked = button.y >= text.y + text.height;
+            let holds = |part: Rect| {
+                part.x >= row.x
+                    && part.x + part.width <= row.x + row.width
+                    && part.y + part.height <= row.y + row.height
+            };
+            // The name stands over the description, in the same column.
+            let whole = button.width >= 49 && text.width >= 49 && text.y >= row.y + 20;
+            let apart = stacked || text.x + text.width <= button.x;
+            let turned = stacked == (viewport.compact && form == "stacks");
+            if !(holds(text) && holds(button) && whole && apart && turned) {
+                wrong.push(format!(
+                    "{form} at {width}: row {row:?}, text {text:?}, button {button:?}"
+                ));
+            }
+        }
+    }
+    wrong
+}
+
+/// A row that carries its description shows its name, its description and its whole button at
+/// every width, and turns into a column in the narrow form unless it declares that it keeps its
+/// line.
+#[rstest]
+#[case::gnome_hig(|| cut_row_texts(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| cut_row_texts(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| cut_row_texts(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::appkit(|| cut_row_texts(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| cut_row_texts(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| cut_row_texts(&IcedTable, &DrawnValues::DEFAULT))]
+fn a_row_shows_its_name_its_description_and_its_button_at_every_width(
+    #[case] cut: fn() -> Vec<String>,
+) {
+    assert_eq!(cut(), Vec::<String>::new());
 }
