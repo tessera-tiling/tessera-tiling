@@ -170,3 +170,26 @@ fn a_taken_or_agreed_value_includes_the_edits_of_both_machines() {
     assert_eq!(conflict.edits, local.edits, "a conflict stays one");
     assert_eq!(conflict.settled, Vec::<String>::new());
 }
+
+#[test]
+fn only_a_first_meeting_prefers_an_unedited_non_default() {
+    use tessera_core::sync::merge::merge_with_defaults;
+    let defaults = BTreeMap::from([("hud".to_owned(), 8)]);
+    let old = entries(Some(12), &[]);
+    let fresh = entries(Some(8), &[]);
+    let missing = entries(None, &[]);
+    assert_eq!(merge(&fresh, &old).conflicts.len(), 1);
+    for local in [&fresh, &missing] {
+        let result = merge_with_defaults(local, &old, Some(&defaults));
+        assert_eq!(result.apply["hud"], Some(12));
+        assert!(result.conflicts.is_empty());
+        let reverse = merge_with_defaults(&old, local, Some(&defaults));
+        assert!(reverse.apply.is_empty() && reverse.conflicts.is_empty());
+    }
+    assert_eq!(
+        merge_with_defaults(&old, &entries(Some(14), &[]), Some(&defaults))
+            .conflicts
+            .len(),
+        1
+    );
+}

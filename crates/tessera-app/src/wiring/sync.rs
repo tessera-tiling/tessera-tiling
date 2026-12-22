@@ -345,7 +345,26 @@ impl App {
         };
         let Some(dir) = dir else { return };
         match SyncLink::open(&dir, self.extensions.sync_folder.clone()) {
-            Ok(link) => self.sync.link = Some(link),
+            Ok(link) => {
+                if self
+                    .require(crate::extensions::Feature::CONFIG_SYNC)
+                    .is_ok()
+                {
+                    for key in [
+                        "screen-padding-left",
+                        "screen-padding-right",
+                        "screen-padding-top",
+                        "screen-padding-bottom",
+                        "ui-style",
+                        "tiling-enabled",
+                    ] {
+                        if let Err(error) = remove_file(&link.conflict_file(key)) {
+                            tracing::warn!(%error,"could not retire a local conflict");
+                        }
+                    }
+                }
+                self.sync.link = Some(link);
+            }
             Err(error) => tracing::warn!(%error, "folder sync state not opened"),
         }
     }

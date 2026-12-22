@@ -171,7 +171,7 @@ fn the_exported_files_come_only_from_the_classification() {
         set(&[
             "wiring/sync.rs::commit",
             "wiring/sync/import.rs::sync_import",
-            "wiring/sync.rs::local_sync_files"
+            "wiring/sync/export.rs::local_sync_files"
         ])
     );
     assert_eq!(

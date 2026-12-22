@@ -99,14 +99,6 @@ impl App {
     /// stops only the snapshot that holds it.
     pub(super) fn sync_poll(&mut self) -> Result<(), SyncError> {
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
-        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        for conflict in link.conflicts() {
-            if !is_synced_file(&conflict.key)
-                && !is_synced_here(&conflict.key, &AppConfig::default())
-            {
-                remove_file(&link.conflict_file(&conflict.key))?;
-            }
-        }
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {
             self.sync_import(base, candidate)?;
