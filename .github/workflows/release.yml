@@ -1,17 +1,6 @@
 name: Release
 
-# Builds and publishes an official release: this public GPL core repository plus the private
-# Pro repository `tessera-tiling-pro`, checked out at pro/ with its `core` submodule set to this
-# checkout. The core is read without a token; Pro is read with a short-lived GitHub App token
-# scoped to that one repository.
-#
-# Cost rule: the runners, logs, artifacts and the release itself live in this public repository.
-#
-#   version  -> records the core head of the release branch and the latest published Pro release
-#               tag (any channel); `semantic-release --dry-run` (.releaserc.json) computes the
-#               version from the core commits; Pro's third-party notices are checked against its
-#               lock. No version: no release.
-#   build*   -> every distribution job builds those exact SHAs with the version stamped in.
+# Compute one release version from the branch history and build its exact commit.
 #   verify   -> the built binaries report the version.
 #   publish  -> the only job with write access: semantic-release prepends the notes to
 #               CHANGELOG.md, commits it on top of the built SHA as
@@ -19,10 +8,7 @@ name: Release
 #               and the assets. The commit changes only CHANGELOG.md, so the assets match the tag.
 #
 # Channels: `alpha` (1.0.0-alpha.N), `beta` (-beta.N), `rc` (-rc.N) or `main` (stable); promote
-# by merging alpha -> beta -> rc -> main. Pro is the latest published Pro release: the highest
-# vX.Y.Z or vX.Y.Z-<id>.N tag by semver precedence on any channel, which Pro's own release
-# workflow cuts on push; a Pro-only change ships with the next core release. A stable core
-# release can ship with a prerelease Pro.
+# by merging alpha -> beta -> rc -> main.
 #
 # Runs on every push to a release branch; `[skip ci]` keeps the release commit from starting
 # another run. A manual run with `dry_run` builds, signs and checks every asset and publishes
@@ -48,9 +34,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  PRO_REPOSITORY: tessera-tiling/tessera-tiling-pro
   # Official build: the EULA and its SPDX id go into every package.
-  TESSERA_LICENSE_FILE: pro/LICENSE
+  TESSERA_LICENSE_FILE: crates/tessera-pro/LICENSE
   TESSERA_LICENSE_SPDX: LicenseRef-Tessera-EULA
 
 jobs:
@@ -63,7 +48,6 @@ jobs:
       published: ${{ steps.next.outputs.published }}
       version: ${{ steps.next.outputs.version }}
       sha: ${{ steps.head.outputs.sha }}
-      pro_sha: ${{ steps.head.outputs.pro_sha }}
     steps:
       - name: Fail unless run on a release branch
         shell: bash
@@ -80,46 +64,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Mint a read-only token for the Pro repository
-        id: pro_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: tessera-tiling
-          repositories: tessera-tiling-pro
-          permission-contents: read
-
-      - name: Check out Pro with full history and every tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PRO_REPOSITORY }}
-          token: ${{ steps.pro_token.outputs.token }}
-          path: pro
-          fetch-depth: 0
-          persist-credentials: false
-
-      # versionsort.suffix=- sorts v1.0.0-alpha.N before v1.0.0, as semver precedence does.
-      - name: Check out the latest published Pro release tag
-        id: pro
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag=$(git -C pro -c versionsort.suffix=- tag -l 'v*' --sort=-v:refname | head -n 1)
-          if [[ -z "${tag}" ]]; then
-            echo "::warning::No Tessera Pro release tag yet; nothing is released."
-          else
-            git -C pro checkout --quiet "${tag}"
-          fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-
-      - name: Record the core and Pro SHAs that will be built
+      - name: Record the workspace commit
         id: head
         shell: bash
         run: |
           set -euo pipefail
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "pro_sha=$(git -C pro rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # semantic-release checks push permission with `git push --dry-run` even in dry-run
       # mode, so this one step needs write access to the core. It pushes nothing.
@@ -144,10 +94,8 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ steps.app_write.outputs.token }}
-          PRO_TAG: ${{ steps.pro.outputs.tag }}
         run: |
           set -euo pipefail
-          if [[ -z "${PRO_TAG}" ]]; then echo "published=false" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
           npm install --prefix "${RUNNER_TEMP}/semantic-release" --no-save --no-audit --no-fund \
             semantic-release@25.0.9 conventional-changelog-conventionalcommits@9.3.1 \
             @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
@@ -156,23 +104,16 @@ jobs:
           echo "published=$([[ -n "${version}" ]] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
 
-      # Pro has no CI of its own: its notices are checked against its lock before any build,
-      # after the version, so a run with nothing to release skips it.
       - name: Install cargo-about
-        if: steps.pro.outputs.tag != '' && steps.next.outputs.published == 'true'
+        if: steps.next.outputs.published == 'true'
         uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-about@0.9.3
 
-      - name: Check Pro's third-party notices against its lock
-        if: steps.pro.outputs.tag != '' && steps.next.outputs.published == 'true'
+      - name: Check workspace notices
+        if: steps.next.outputs.published == 'true'
         shell: bash
-        env:
-          CORE_SHA: ${{ steps.head.outputs.sha }}
-        run: |
-          set -euo pipefail
-          bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
-          bash .github/scripts/third-party-licenses.sh --check pro
+        run: bash .github/scripts/third-party-licenses.sh --check
   images:
     name: Base images
     needs: version
@@ -249,30 +190,9 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
 
-      - name: Mint a read-only token for the Pro repository
-        id: pro_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: tessera-tiling
-          repositories: tessera-tiling-pro
-          permission-contents: read
-
-      - name: Check out Pro at the recorded SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PRO_REPOSITORY }}
-          ref: ${{ needs.version.outputs.pro_sha }}
-          token: ${{ steps.pro_token.outputs.token }}
-          path: pro
-          persist-credentials: false
-
-      - name: Prepare the official tree (core gitlink, lock gate, licence)
+      - name: Prepare official licences and build output
         shell: bash
-        env:
-          CORE_SHA: ${{ needs.version.outputs.sha }}
-        run: bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
+        run: bash .github/workflows/packages/release/prepare-official-tree.sh
 
       - name: Trust the workspace for git
         # The container runs as root while the checkout may be owned by another uid;
@@ -372,30 +292,9 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
 
-      - name: Mint a read-only token for the Pro repository
-        id: pro_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: tessera-tiling
-          repositories: tessera-tiling-pro
-          permission-contents: read
-
-      - name: Check out Pro at the recorded SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PRO_REPOSITORY }}
-          ref: ${{ needs.version.outputs.pro_sha }}
-          token: ${{ steps.pro_token.outputs.token }}
-          path: pro
-          persist-credentials: false
-
-      - name: Prepare the official tree (core gitlink, lock gate, licence)
+      - name: Prepare official licences and build output
         shell: bash
-        env:
-          CORE_SHA: ${{ needs.version.outputs.sha }}
-        run: bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
+        run: bash .github/workflows/packages/release/prepare-official-tree.sh
 
       - name: Remap build paths in the release binaries
         shell: bash
@@ -504,30 +403,9 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
 
-      - name: Mint a read-only token for the Pro repository
-        id: pro_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: tessera-tiling
-          repositories: tessera-tiling-pro
-          permission-contents: read
-
-      - name: Check out Pro at the recorded SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PRO_REPOSITORY }}
-          ref: ${{ needs.version.outputs.pro_sha }}
-          token: ${{ steps.pro_token.outputs.token }}
-          path: pro
-          persist-credentials: false
-
-      - name: Prepare the official tree (core gitlink, lock gate, licence)
+      - name: Prepare official licences and build output
         shell: bash
-        env:
-          CORE_SHA: ${{ needs.version.outputs.sha }}
-        run: bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
+        run: bash .github/workflows/packages/release/prepare-official-tree.sh
 
       # /Brepro: the MSVC linker stamps a content hash, not the link time, so the .zip is
       # identical across builds. The workspace path must stay fixed (see remap-paths.sh).
@@ -648,32 +526,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The manifests and the AUR recipe carry the official licence, which pro/packaging.env names.
-      - name: Mint a read-only token for the Pro repository
-        id: pro_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: tessera-tiling
-          repositories: tessera-tiling-pro
-          permission-contents: read
-
-      - name: Check out Pro at the recorded SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PRO_REPOSITORY }}
-          ref: ${{ needs.version.outputs.pro_sha }}
-          token: ${{ steps.pro_token.outputs.token }}
-          path: pro
-          persist-credentials: false
+      - name: Export locked core sources
+        shell: bash
+        run: bash .github/workflows/packages/release/core-source.sh
 
       # Relicenses tracked recipes in place; @semantic-release/git commits only CHANGELOG.md.
-      - name: Prepare the official tree (core gitlink, lock gate, licence)
+      - name: Prepare official licences and build output
         shell: bash
-        env:
-          CORE_SHA: ${{ needs.version.outputs.sha }}
-        run: bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
+        run: bash .github/workflows/packages/release/prepare-official-tree.sh
 
       - name: Download every build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
