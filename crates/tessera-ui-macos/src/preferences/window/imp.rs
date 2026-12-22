@@ -156,6 +156,7 @@ impl Prefs {
                 model.tiling_enabled,
                 missing,
                 model.window_lists_unreadable,
+                model.welcome.is_some(),
                 model.permission_pane,
             );
         }
