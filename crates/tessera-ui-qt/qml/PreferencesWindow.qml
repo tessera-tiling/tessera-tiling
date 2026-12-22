@@ -635,38 +635,29 @@ QQC2.ApplicationWindow {
                     color: Ui.mutedText
                 }
 
-                // A write that failed: the native error message, its text the write failure's line
-                // (title, then detail) and the retry its action.
-                Kirigami.InlineMessage {
-                    id: feedback
-
-                    objectName: "feedback"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
+                // The failures, the widest first: the stop, the broken file, the save.
+                FailureBand {
+                    place: 0
+                    rows: rows
                     Layout.leftMargin: window.pageInset
                     Layout.rightMargin: window.pageInset
-                    visible: !window.panelOpen && rows.feedback !== ""
-                    type: Kirigami.MessageType.Error
-                    text: rows.feedback
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: rows.feedback
-                    actions: [Kirigami.Action {
-                        objectName: "feedback-retry"
-                        text: rows.feedbackAction
-                        onTriggered: rows.retry()
-                    }, Kirigami.Action {
-                        text: rows.feedbackSecond
-                        visible: text !== ""
-                        onTriggered: rows.secondary()
-                    }]
-                    QQC2.Label {
-                        visible: rows.feedbackCode !== ""
-                        text: rows.feedbackCode
-                        textFormat: Text.PlainText
-                        font: Kirigami.Theme.fixedWidthFont
-                        wrapMode: Text.WrapAnywhere
-                        Accessible.name: text
-                    }
+                    panelOpen: window.panelOpen
+                }
+
+                FailureBand {
+                    place: 1
+                    rows: rows
+                    Layout.leftMargin: window.pageInset
+                    Layout.rightMargin: window.pageInset
+                    panelOpen: window.panelOpen
+                }
+
+                FailureBand {
+                    place: 2
+                    rows: rows
+                    Layout.leftMargin: window.pageInset
+                    Layout.rightMargin: window.pageInset
+                    panelOpen: window.panelOpen
                 }
 
                 // A changed look applies from the next start: say so, and offer the restart.

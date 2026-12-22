@@ -219,12 +219,12 @@ pub(super) fn layout_suggestion_band(
     band
 }
 
-/// `page` with the failure band of `notices` at the end of the page head, under the
-/// description: the one way the band enters a
+/// `page` with the failure bands of `notices` at the end of the page head, under the
+/// description: the one way a band enters a
 /// page. The layout suggestion joins it on the Layouts page only. The rest of the page stands a banner gap under the band (`.banner`'s
 /// `margin-bottom`), where it stands a page-head gap under a head with no band. The library
 /// builds the page shown with it and every other page with the plain tree, so the window has
-/// one band.
+/// each band once.
 pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
     fn place(node: &mut TreeNode, notices: &NoticesState) -> bool {
         let head = page_head_id(&node.id);
@@ -234,31 +234,21 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
             let suggestion = layouts
                 .then(|| notices.layout_suggestion_band_under(&node.children[at].id))
                 .flatten();
-            let band: Vec<TreeNode> = notices
-                .band_under(&node.children[at].id)
-                .into_iter()
-                .chain(
-                    notices
-                        .fault
-                        .as_ref()
-                        .filter(|_| notices.stopped)
-                        .map(|f| configuration_band(&node.children[at].id, f)),
-                )
-                .chain(suggestion)
-                .collect();
-            if !band.is_empty()
+            let mut bands = notices.bands_under(&node.children[at].id);
+            bands.extend(suggestion);
+            if !bands.is_empty()
                 && let Some(next) = node.children.get_mut(at + 1)
             {
                 next.layout.lead = Some(Spacing::Banner);
             }
-            node.children[at].children.extend(band);
+            node.children[at].children.extend(bands);
             return true;
         }
         node.children.iter_mut().any(|child| place(child, notices))
     }
     let mut root = page.root().clone();
     place(&mut root, notices);
-    Tree::new(root).expect("the band is one node under the page head")
+    Tree::new(root).expect("each band is one node under the page head")
 }
 
 #[test]
@@ -270,7 +260,7 @@ fn broken_configuration_has_a_code_row_and_two_actions() {
         code: Some("14  x: ]".into()),
         reason: "bad value".into(),
     });
-    let band = notices.band_under(&id).unwrap();
+    let band = notices.bands_under(&id).remove(0);
     assert_eq!(band.children[0].children[3].look, Look::Command);
     assert_eq!(band.children.len(), 3);
     for node in &band.children[1..] {

@@ -85,10 +85,7 @@ pub mod qobject {
         #[qml_element]
         #[qproperty(i32, count)]
         #[qproperty(QString, drawn)]
-        #[qproperty(QString, feedback)]
-        #[qproperty(QString, feedback_code, cxx_name = "feedbackCode")]
-        #[qproperty(QString, feedback_second, cxx_name = "feedbackSecond")]
-        #[qproperty(QString, feedback_action, cxx_name = "feedbackAction")]
+        #[qproperty(QString, bands)]
         #[qproperty(bool, restart_pending, cxx_name = "restartPending")]
         #[qproperty(QString, header_title, cxx_name = "headerTitle")]
         #[qproperty(QString, description)]
@@ -265,11 +262,10 @@ pub mod qobject {
         /// A combo box shows option `index`.
         #[qinvokable]
         fn select(self: Pin<&mut RowsModel>, row: i32, index: i32);
-        /// The retry of the feedback line.
+        /// The button `button` of the failure band `band`.
         #[qinvokable]
-        fn retry(self: Pin<&mut RowsModel>);
-        #[qinvokable]
-        fn secondary(self: Pin<&mut RowsModel>);
+        #[cxx_name = "pressBand"]
+        fn press_band(self: Pin<&mut RowsModel>, band: i32, button: i32);
         /// The relaunch the notice of a changed look offers.
         #[qinvokable]
         fn relaunch(self: Pin<&mut RowsModel>);
@@ -506,10 +502,8 @@ impl Default for SectionsModelRust {
 pub struct RowsModelRust {
     count: i32,
     drawn: QString,
-    feedback: QString,
-    feedback_code: QString,
-    feedback_second: QString,
-    feedback_action: QString,
+    /// The failure bands of the window, as JSON.
+    bands: QString,
     restart_pending: bool,
     header_title: QString,
     description: QString,

@@ -650,3 +650,77 @@ fn every_state_text_is_in_every_shipped_catalog() {
         }
     }
 }
+
+/// The page of `section` with the bands of `notices`, for a model with these faults.
+fn banded(
+    notices: &mut NoticesState,
+    stopped: bool,
+    broken: bool,
+) -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::{notices::with_band, shell::headed};
+    use tessera_ui::preferences::{ConfigurationFault, PreferencesModel};
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.stopped = stopped;
+    model.configuration_fault = broken.then(|| ConfigurationFault {
+        title: "Line 14".to_owned(),
+        code: None,
+        reason: "Invalid input".to_owned(),
+    });
+    notices.follow_configuration(&model);
+    let page = content().keyed("page", SectionId::Application.id());
+    let page = TreeNode::new(page, NodeKind::Group);
+    let plain = Tree::new(headed(page, SectionId::Application, &model, None)).unwrap();
+    with_band(&plain, notices)
+}
+
+fn bands(tree: &tessera_ui::toolkit::component::Tree) -> Vec<&TreeNode> {
+    use tessera_ui::toolkit::component::NodeKind;
+    tree.nodes()
+        .filter(|node| node.kind == NodeKind::Banner)
+        .collect()
+}
+
+/// Settings can still be changed while Tessera is stopped, so a refused save keeps its band and
+/// its retry, under the band that restarts Tessera.
+#[test]
+fn a_failed_save_stands_under_the_band_of_the_stop() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, false);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(keys, [Some("stopped"), Some("save-failed")]);
+    let presses = shown.iter().map(|band| {
+        let button = band.children.last().unwrap();
+        assert!(button.enabled);
+        notices.on_event(&button.id, Edit::Press)
+    });
+    let presses: Vec<_> = presses.collect();
+    assert_eq!(
+        presses,
+        [PreferencesChange::Relaunch, hud()].map(|change| Some(NoticesRequest::Resend(change)))
+    );
+}
+
+/// Nothing can be saved into a broken file, so the retry waits for the correction.
+#[test]
+fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, true);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(
+        keys,
+        [Some("stopped"), Some("configuration"), Some("save-failed")]
+    );
+    let on = |band: usize| {
+        shown[band].children[1..]
+            .iter()
+            .all(|button| button.enabled)
+    };
+    assert_eq!([on(0), on(1), on(2)], [true, true, false]);
+}

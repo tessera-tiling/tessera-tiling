@@ -227,18 +227,17 @@ impl NoticesState {
         ))
     }
 
-    /// The failure band, a child of `content`, for a reader of its words; `None` while it has
-    /// no line. See [`band_under`](Self::band_under).
+    /// The first failure band, a child of `content`, for a reader of its words; `None` while
+    /// there is none. See [`bands_under`](Self::bands_under).
     pub fn band(&self) -> Option<TreeNode> {
-        self.band_under(&self.content)
+        self.bands_under(&self.content).into_iter().next()
     }
 
-    /// The failure band, a child of `parent` (the head of the page shown, through
-    /// [`with_band`](super::with_band)); `None` while it has no line. A change the
-    /// configuration could not write gives it its title (the session's own message) and the
-    /// hint under it, ahead of the controls whose edit waits.
-    pub fn band_under(&self, parent: &NodeId) -> Option<TreeNode> {
-        if self.stopped {
+    /// The failure bands, children of `parent` (the head of the page shown, through
+    /// [`with_band`](super::with_band)), the widest failure first: the stop, the broken file, the
+    /// change that was not saved. None hides another: each one has a way out of its own.
+    pub fn bands_under(&self, parent: &NodeId) -> Vec<TreeNode> {
+        let stopped = self.stopped.then(|| {
             let mut band = super::banner_row(
                 parent.keyed("banner", "stopped"),
                 Level::Failure,
@@ -249,11 +248,24 @@ impl NoticesState {
                 Some(TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH)),
             );
             super::band_shape(&mut band, true);
-            return Some(band);
+            band
+        });
+        let fault = self
+            .fault
+            .as_ref()
+            .map(|fault| super::configuration_band(parent, fault));
+        let mut refused = self.refused_band(parent);
+        // Nothing can be written into a broken file; the permissions page still opens.
+        if fault.is_some() && !self.permission_remedy() {
+            refused.iter_mut().for_each(super::lock_while_broken);
         }
-        if let Some(fault) = &self.fault {
-            return Some(super::configuration_band(parent, fault));
-        }
+        stopped.into_iter().chain(fault).chain(refused).collect()
+    }
+
+    /// The band of the changes the session did not take; `None` while it has no line. A change
+    /// the configuration could not write gives it its title (the session's own message) and the
+    /// hint under it, ahead of the controls whose edit waits.
+    fn refused_band(&self, parent: &NodeId) -> Option<TreeNode> {
         let title = self
             .write_failure
             .as_ref()

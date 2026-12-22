@@ -293,12 +293,9 @@ crate::support::qt_tests! {
         assert_eq!(open.text("feedback", "visible"), "true");
         let hint = localizer.text("ui-feedback-not-saved-detail-hint");
         let text = format!("{title}\n{hint}");
-        assert!(
-            open.root
-                .type_of("feedback")
-                .is_some_and(|kind| kind.contains("InlineMessage")),
-            "the band is not a Kirigami.InlineMessage: {:?}",
-            open.root.type_of("feedback")
+        assert_eq!(
+            open.root.type_of("feedback").as_deref(),
+            Some("FailureBand")
         );
         assert_eq!(
             open.root.type_of("feedback-body"),
@@ -343,6 +340,47 @@ crate::support::qt_tests! {
         assert!(open.root.emit("feedback-retry", "triggered"));
         support::settle();
         assert_eq!(open.sent.borrow().len(), before + 1, "retry sent no edit");
+    }
+
+    /// Tessera stopped, the file is broken and a save failed: each failure has its own band and
+    /// its own buttons, and only the retry of the save waits for the correction.
+    fn each_failure_has_a_band_with_its_own_buttons() {
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let open = OpenWindow::builder()
+            .edit(|model| model.stopped = true)
+            .judge(|change, _| match change {
+                PreferencesChange::SetFocusFollowsMouse(_) => Err(ChangeFailure::NotSaved {
+                    message: "not saved".to_owned(),
+                    detail: "disk full".to_owned(),
+                }),
+                _ => Ok(()),
+            })
+            .open();
+        open.show(SectionId::Mouse);
+        let row = open.row("general.focus-follows-mouse");
+        let target = open.text(&row, "checked") != "true";
+        assert!(open.root.set_text(&row, "checked", &target.to_string()));
+        assert!(open.root.emit(&row, "toggled"));
+        support::settle();
+
+        let stopped = localizer.text("error-window-stopped");
+        assert!(open.text("feedback", "text").starts_with(&stopped));
+        assert!(open.text("feedback-1", "text").starts_with("not saved"));
+        assert_eq!(open.text("feedback-1", "visible"), "true");
+        assert_eq!(open.text("feedback-1-retry", "enabled"), "true");
+        assert_eq!(open.text("feedback-2", "visible"), "false");
+        open.sent.borrow_mut().clear();
+        assert!(open.root.emit("feedback-retry", "triggered"));
+        support::settle();
+        assert!(open.root.emit("feedback-1-retry", "triggered"));
+        support::settle();
+        assert_eq!(
+            open.sent(),
+            [
+                PreferencesChange::Relaunch,
+                PreferencesChange::SetFocusFollowsMouse(target)
+            ]
+        );
     }
 
     /// The toast draws the colours the core's style gives, in the scheme the window draws: the
