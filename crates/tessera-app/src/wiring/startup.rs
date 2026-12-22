@@ -293,6 +293,7 @@ pub(crate) fn run_mode_with_ui_config(
         mirror_tray: Box::new(mirror_tray),
         reconcile_tray: Box::new(reconcile_tray),
         startup_feedback,
+        supervised: crate::platform::supervised(),
     });
 
     // The app-specific `--preferences` and `--autostart` arguments were already

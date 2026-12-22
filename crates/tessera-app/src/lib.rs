@@ -292,6 +292,18 @@ mod tests {
         assert_eq!(*presented.borrow(), 1);
     }
 
+    /// The service manager starts the controller again: a dialog would wait for nobody.
+    #[test]
+    fn a_supervised_loss_fails_without_a_dialog() {
+        let result = start_gui(
+            || Ok(()),
+            || Err(AppError::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED)),
+            |text| panic!("a dialog says {text}"),
+            &ProcessLanguage::default(),
+        );
+        assert!(result.is_err(), "the process ends with a failure code");
+    }
+
     #[test]
     fn default_rules_float_the_application_id() {
         assert!(

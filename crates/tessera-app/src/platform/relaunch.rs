@@ -106,17 +106,12 @@ pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
             // Give the D-Bus daemon a moment to process disconnection of the previous GApplication.
             std::thread::sleep(RELAUNCH_SETTLE);
 
-            let error = std::process::Command::new(executable)
-                .args(std::env::args_os().skip(1))
-                .env(RELAUNCH_ENV, marker(lost))
-                .exec();
+            let error = marked_copy(executable, lost).exec();
 
             // io::Error (exec failure) has no Tessera variant to map; its text is the technical detail.
             Err(AppError::with_detail(RELAUNCH_EXEC, error.to_string()))
         }
-        RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => std::process::Command::new(executable)
-            .args(std::env::args_os().skip(1))
-            .env(RELAUNCH_ENV, marker(lost))
+        RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => marked_copy(executable, lost)
             .spawn()
             .map(|_| ())
             .map_err(|error| AppError::with_detail(RELAUNCH_EXEC, error.to_string())),
@@ -131,7 +126,6 @@ pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
 #[cfg(target_os = "macos")]
 pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     let failed = |error: std::io::Error| AppError::with_detail(RELAUNCH_EXEC, error.to_string());
-    let args = std::env::args_os().skip(1);
     match relaunch_plan(
         tessera_ui_macos::bundle_of(executable),
         tessera_ui::Platform::MacOs,
@@ -140,7 +134,7 @@ pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
             let status = std::process::Command::new("/usr/bin/open")
                 .args(open_arguments(
                     &bundle,
-                    args,
+                    std::env::args_os().skip(1),
                     std::env::vars_os().chain([(RELAUNCH_ENV.into(), marker(lost).into())]),
                 ))
                 .status()
@@ -150,9 +144,7 @@ pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
                 .then_some(())
                 .ok_or_else(|| AppError::with_detail(RELAUNCH_EXEC, status.to_string()))
         }
-        RelaunchPlan::Spawn | RelaunchPlan::Exec => std::process::Command::new(executable)
-            .args(args)
-            .env(RELAUNCH_ENV, marker(lost))
+        RelaunchPlan::Spawn | RelaunchPlan::Exec => marked_copy(executable, lost)
             .spawn()
             .map(|_| ())
             .map_err(failed),
@@ -176,10 +168,7 @@ pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
         }
     }
 
-    let mut command = std::process::Command::new(executable);
-    command
-        .args(std::env::args_os().skip(1))
-        .env(RELAUNCH_ENV, marker(lost));
+    let mut command = marked_copy(executable, lost);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -225,6 +214,15 @@ fn open_arguments(
 #[cfg(test)]
 mod tests;
 
+/// `executable` with the arguments of this process and the marker the copy reads back.
+fn marked_copy(executable: &Path, lost: bool) -> std::process::Command {
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(std::env::args_os().skip(1))
+        .env(RELAUNCH_ENV, marker(lost));
+    command
+}
+
 fn marker(lost: bool) -> &'static str {
     if lost { "window-system" } else { "1" }
 }
@@ -239,4 +237,12 @@ pub fn restarted_after_loss() -> bool {
 #[test]
 fn a_restart_after_loss_has_its_own_marker() {
     assert_ne!(marker(true), marker(false));
+    for lost in [true, false] {
+        let copy = marked_copy(Path::new("tessera"), lost);
+        let mut environment = copy.get_envs();
+        assert_eq!(
+            environment.next(),
+            Some((RELAUNCH_ENV.as_ref(), Some(marker(lost).as_ref())))
+        );
+    }
 }

@@ -98,22 +98,13 @@ fn a_stopped_loop_sleeps_over_unread_events_and_wakes_for_the_tray() {
     let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
     let tray = crate::runtime::wakeup::waking_sender(tray, waker);
     poller::install(poller::PollContext {
-        session: Rc::clone(&session),
-        app_notifier: Rc::new(RefCell::new(silent_notifier())),
-        hud: Rc::default(),
-        application: ApplicationHandle::from_runtime(runtime.clone()),
-        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
-        terminal_backend_error: Rc::new(RefCell::new(None)),
-        active_locale: Rc::new(std::cell::Cell::new("en")),
-        signals: SignalSource::install().expect("signal source"),
-        notifier: crate::runtime::daemon::DaemonNotifier::with_notify(|_| Ok(())),
-        readiness: Rc::new(poller::ReadinessGate::new()),
         tray_requests,
-        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
         wakes: Some(wakes),
-        mirror_tray: Box::new(|_, _| {}),
-        reconcile_tray: Box::new(|| {}),
-        startup_feedback: Vec::new(),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::clone(&session),
+            Rc::new(RefCell::new(silent_notifier())),
+        )
     });
     *shared.faults.fail_snapshot.lock().unwrap() = true;
     for _ in 0..30 {

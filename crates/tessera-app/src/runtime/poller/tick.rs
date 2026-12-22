@@ -63,6 +63,7 @@ pub(super) struct TickState {
     pub(super) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
     pub(super) startup_feedback: Vec<HudNotice>,
+    pub(super) supervised: bool,
     pub(super) last_tray_model: TrayMenuModel,
     /// When the pending login-item approval was last re-read.
     pub(super) autostart_checked: Instant,
@@ -254,7 +255,7 @@ impl TickState {
                     report(&self.localizer, &error);
                     let notice = self.session.borrow_mut().stop_arranging();
                     let Some(terminal) = supervised_failure(
-                        crate::platform::supervised(),
+                        self.supervised,
                         &self.app_notifier.borrow(),
                         &notice.text,
                     ) else {
