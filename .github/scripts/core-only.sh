@@ -17,7 +17,12 @@ p = pathlib.Path(sys.argv[1]) / "Cargo.toml"
 s = p.read_text()
 pattern = ', "crates/tessera-pro/tessera-*"'
 assert s.count(pattern) == 1
-p.write_text(s.replace(pattern, ""))
+s = s.replace(pattern, "")
+# Unused workspace dependencies survive lock pruning. Drop their absent paths too.
+s = "".join(line for line in s.splitlines(keepends=True)
+            if 'path = "crates/tessera-pro' not in line)
+assert "crates/tessera-pro" not in s
+p.write_text(s)
 PY
 (
     cd "$dest"

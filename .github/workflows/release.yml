@@ -221,6 +221,10 @@ jobs:
           cache: "true"
           sccache: "true"
 
+      - name: Install the pinned native package test runner
+        if: matrix.distro.name == 'debian-trixie' || matrix.distro.name == 'fedora-43'
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+
       - name: Synchronize Cargo.toml to the authoritative version
         shell: bash
         run: bash .github/workflows/packages/linux/stamp-version.sh
