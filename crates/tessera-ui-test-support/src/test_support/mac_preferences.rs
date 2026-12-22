@@ -46,9 +46,8 @@ pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
     model
 }
 
-/// The MCP tools of the official build, by wire name and whether each changes the desktop, in
-/// the order its preferences list them.
-pub const MCP_TOOLS: [(&str, bool); 40] = [
+/// Sample rows for standalone previews. Keep a long list to exercise scrolling.
+pub const SAMPLE_MCP_TOOLS: [(&str, bool); 40] = [
     ("get_tiling_state", false),
     ("list_windows", false),
     ("list_workspaces", false),
@@ -91,9 +90,9 @@ pub const MCP_TOOLS: [(&str, bool); 40] = [
     ("apply_batch", true),
 ];
 
-/// [`MCP_TOOLS`] as the preferences rows that list them.
+/// [`SAMPLE_MCP_TOOLS`] as the preferences rows that list them.
 pub fn mcp_tool_rows() -> Vec<McpToolRow> {
-    MCP_TOOLS
+    SAMPLE_MCP_TOOLS
         .iter()
         .map(|&(name, mutates)| McpToolRow {
             name: name.to_owned(),

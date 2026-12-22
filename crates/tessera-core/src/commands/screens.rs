@@ -40,7 +40,7 @@ pub(super) fn focus_screen(
         return Ok(effects);
     }
     if state.focused_output() == Some(output) && state.active_window.is_some() {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let remembered = state
         .focus_history_on(output)
