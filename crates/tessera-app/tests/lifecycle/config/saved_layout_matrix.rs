@@ -896,24 +896,19 @@ fn a_monitor_without_workspaces_keeps_its_script_when_another_workspace_gets_a_l
     assert_eq!(on_b(&restart(&fx)), before, "after a restart");
 }
 
-/// The desktop removes the first workspace once it is empty. B shows the same windows before and
-/// after, so it keeps its layout, although the workspace that is the first one now has another.
-fn first_workspace_goes(mut fx: Fixture) {
-    let desk = keyed(beside_b(&fx, 1, true), &["a", "b", "c"]);
-    plug(&mut fx, desk);
-    let before = "B: column 0.700 x1";
-    assert_eq!(seen(&fx.session)[3], before);
-    let mut desk = beside_b(&fx, 0, true);
-    desk.workspaces.pop();
-    desk.workspace_names.pop();
-    plug(&mut fx, keyed(desk, &["b", "c"]));
-    assert_eq!(seen(&fx.session)[3], before);
-    fx.write_scheduled_save();
-    assert_eq!(seen(&restart(&fx))[3], before, "after a restart");
+/// B without workspaces, on `active`, with the workspaces `keys`.
+fn docked(fx: &Fixture, active: u32, keys: &[&str]) -> tessera_backend::Snapshot {
+    let mut desk = beside_b(fx, active, true);
+    desk.workspaces.truncate(keys.len());
+    desk.workspace_names.truncate(keys.len());
+    keyed(desk, keys)
 }
 
-#[test]
-fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
+/// What B shows on the first workspace of [`own_layouts`].
+const FIRST_OF_B: &str = "B: column 0.700 x1";
+
+/// B has a layout of its own on the first workspace and another one on the second.
+fn own_layouts() -> Fixture {
     let mut fx = started(&base(true, true), 0, false);
     for (workspace, layout, ratio) in [(0, Column, 0.7), (1, Wide, 0.62)] {
         let desk = beside_b(&fx, workspace, false);
@@ -928,7 +923,25 @@ fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
                 .unwrap();
         }
     }
-    first_workspace_goes(fx);
+    let desk = docked(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+    fx
+}
+
+/// The desktop removes the first workspace once it is empty. B shows the same windows before and
+/// after, so it keeps its layout, although the workspace that is the first one now has another.
+fn first_workspace_goes(mut fx: Fixture) {
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+    fx.write_scheduled_save();
+    assert_eq!(seen(&restart(&fx))[3], FIRST_OF_B, "after a restart");
+}
+
+#[test]
+fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
+    first_workspace_goes(own_layouts());
 }
 
 #[test]
@@ -936,5 +949,46 @@ fn a_monitor_without_workspaces_keeps_the_shared_layout_when_the_first_one_goes(
     let saved = "tessera-workspace-layouts:
   \"0\": { layout: column, main-pane-ratio: 0.7 }
   \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
-    first_workspace_goes(started(&(base(true, true) + saved), 1, true));
+    let mut fx = started(&(base(true, true) + saved), 1, true);
+    let desk = docked(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    first_workspace_goes(fx);
+}
+
+/// B is unplugged while the first workspace goes, and comes back without workspaces.
+#[rstest]
+fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_the_first_one_goes(
+    #[values(false, true)] restarted: bool,
+) {
+    let mut fx = own_layouts();
+    for (active, keys) in [(1, &["a", "b", "c"][..]), (0, &["b", "c"])] {
+        let mut desk = docked(&fx, active, keys);
+        desk.outputs.retain(|output| output.output != SCREEN_B);
+        for window in &mut desk.windows {
+            window.output = Some(SCREEN_A);
+        }
+        plug(&mut fx, desk);
+    }
+    if restarted {
+        fx.write_scheduled_save();
+        fx.session = restart(&fx);
+    }
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+/// While the monitors share one layout, only the file knows the one of B.
+#[test]
+fn the_file_keeps_the_layout_of_a_monitor_without_workspaces_when_the_first_one_goes() {
+    let mut fx = own_layouts();
+    other_arrangement(&mut fx.session);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    other_arrangement(&mut fx.session);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
 }
