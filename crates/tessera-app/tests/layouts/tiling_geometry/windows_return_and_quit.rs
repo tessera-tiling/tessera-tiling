@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The return of windows on a system that does what Tessera asks, from the dock to the quit.
 use super::common::*;
+
+#[path = "windows_return_and_quit/desks.rs"]
+mod desks;
+
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::commands::Command;

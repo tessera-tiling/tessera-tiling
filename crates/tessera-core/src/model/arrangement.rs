@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A monitor's index in a sorted multiset survives connector and output id changes.
-use super::{OutputId, Session, WorkspaceId};
+use super::{OutputId, Session, WorkspaceId, renumber::renumbered};
 use crate::{
     geometry::{Rect, fit_inside},
     layout::{LayoutId, WindowId, bsp::BspTree},
@@ -343,6 +343,25 @@ impl ArrangementStore {
     pub fn retain(&mut self, keep: impl Fn(WindowId) -> bool) {
         for (_, a) in &mut self.0 {
             a.retain(&keep);
+        }
+    }
+    /// Follows the workspaces whose number changed, as [`Session::renumber_workspaces`] does.
+    pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) {
+        for (_, a) in &mut self.0 {
+            for p in a.windows.values_mut() {
+                p.workspace = p.workspace.and_then(|ws| renumbered(moved, ws));
+            }
+            a.orders.retain_mut(|order| {
+                let new = renumbered(moved, order.workspace);
+                order.workspace = new.unwrap_or(order.workspace);
+                new.is_some()
+            });
+        }
+    }
+    /// The windows return to their monitor and stay on the workspace they are on.
+    pub fn forget_workspaces(&mut self) {
+        for p in self.0.iter_mut().flat_map(|(_, a)| a.windows.values_mut()) {
+            p.workspace = None;
         }
     }
     pub fn remap(&mut self, map: &BTreeMap<WindowId, WindowId>) {

@@ -48,6 +48,7 @@ impl App {
             return;
         }
         self.state.renumber_workspaces(moved);
+        self.monitors.renumber_workspaces(moved);
         let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
         if self.store.config.renumber_workspaces(&numbers.collect()) {
             self.schedule_save();

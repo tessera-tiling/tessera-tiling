@@ -51,6 +51,17 @@ pub(super) struct MonitorReturn {
     disabled: bool,
 }
 
+fn identity_key(identity: &tessera_backend::MonitorIdentity) -> String {
+    format!(
+        "{}:{}{}:{}{}",
+        identity.maker.len(),
+        identity.maker,
+        identity.model.len(),
+        identity.model,
+        identity.serial.as_deref().unwrap_or_default()
+    )
+}
+
 fn position(w: &Window) -> Position {
     (
         w.observed.output,
@@ -226,6 +237,24 @@ impl MonitorReturn {
         true
     }
 
+    /// Follows the workspaces whose number changed.
+    pub(super) fn renumber_workspaces(
+        &mut self,
+        moved: &BTreeMap<CoreWorkspaceId, CoreWorkspaceId>,
+    ) {
+        self.data.store.renumber_workspaces(moved);
+        self.workspaces_changed();
+    }
+    pub(super) fn forget_workspaces(&mut self) {
+        self.data.store.forget_workspaces();
+        self.workspaces_changed();
+    }
+    fn workspaces_changed(&mut self) {
+        self.recorded = None;
+        self.candidate = None;
+        self.dirty = true;
+    }
+
     pub(super) fn cancel_wait(&mut self) {
         self.until = None;
     }
@@ -377,6 +406,19 @@ impl App {
             }
             return self.apply_topology(key);
         }
+        // Another monitor on the same port: the laptop slept between two desks.
+        for out in snapshot.outputs.iter().filter(|o| o.connected) {
+            if let Some(identity) = &out.identity
+                && let Some(id) = self.translator.output_id(out.output)
+                && let Some(o) = self.state.outputs.iter().find(|o| o.id == id)
+                && r.identities
+                    .get(o.key.as_str())
+                    .is_some_and(|old| !old.is_empty() && *old != identity_key(identity))
+            {
+                r.identities.remove(o.key.as_str());
+                r.monitors = None;
+            }
+        }
         let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
@@ -407,14 +449,7 @@ impl App {
             };
             let entry = r.identities.entry(o.key.as_str().to_owned()).or_default();
             if let Some(identity) = &out.identity {
-                *entry = format!(
-                    "{}:{}{}:{}{}",
-                    identity.maker.len(),
-                    identity.maker,
-                    identity.model.len(),
-                    identity.model,
-                    identity.serial.as_deref().unwrap_or_default()
-                );
+                *entry = identity_key(identity);
             }
         }
         let m = Monitors::new(self.state.outputs.iter().filter_map(|o| {

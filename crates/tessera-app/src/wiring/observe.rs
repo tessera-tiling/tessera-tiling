@@ -281,6 +281,13 @@ impl App {
         let custom_layouts = self.state.custom_layout_keys();
         let moved = self.translator.renumbered_workspaces(&snapshot);
         self.follow_renumbered_workspaces(&moved);
+        // Which one was removed is not known without names, so no recorded number is certain.
+        if count_known
+            && snapshot.workspace_keys.is_empty()
+            && workspaces.len() < self.state.workspaces.len()
+        {
+            self.monitors.forget_workspaces();
+        }
         self.remember_workspace_numbers();
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
