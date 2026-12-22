@@ -157,3 +157,38 @@ fn a_monitor_layout_for_another_workspace_shows_once_the_workspace_does() {
         );
     }
 }
+
+/// Each choice on the card puts the windows of both monitors where the same choice puts them
+/// when the monitors share one layout.
+#[test]
+fn every_layout_of_an_area_arranges_the_windows_of_both_monitors() {
+    let frames = |independent: bool, layout| {
+        let mut desk = snapshot();
+        for id in [4, 5] {
+            desk.windows
+                .push(window(id, SCREEN_B, rect(1100, 100, 600, 600)));
+        }
+        let mut fx = fixture_with(
+            &format!("independent-layouts-per-output: {independent}\nlayouts: [tall]\n"),
+            Some(desk),
+        );
+        *fx.shared.apply_frames.lock().unwrap() = true;
+        fx.handle(Input::Tick).unwrap();
+        apply_change(
+            &mut fx.session,
+            PreferencesChange::SetWorkspaceLayout {
+                workspace: 0,
+                layout,
+            },
+        )
+        .unwrap();
+        fx.handle(Input::Tick).unwrap();
+        let inventory = fx.shared.inventory.lock().unwrap();
+        let windows = &inventory.as_ref().unwrap().windows;
+        windows.iter().map(|one| one.frame).collect::<Vec<_>>()
+    };
+    for layout in LayoutId::ALL {
+        assert_eq!(frames(true, layout), frames(false, layout), "{layout:?}");
+    }
+    assert_ne!(frames(true, LayoutId::Wide), frames(true, LayoutId::Tall));
+}

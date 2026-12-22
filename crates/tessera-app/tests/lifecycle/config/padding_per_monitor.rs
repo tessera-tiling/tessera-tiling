@@ -21,7 +21,10 @@ fn frame(fx: &Fixture, window: u64) -> Rect {
 /// reaches both at once, and turning it off gives the space back on both.
 #[test]
 fn a_screen_padding_edit_reaches_every_monitor_with_a_layout_of_its_own() {
-    let mut fx = fixture("independent-layouts-per-output: true\nlayouts: [tall]\n");
+    let mut fx = fixture_with(
+        "independent-layouts-per-output: true\nlayouts: [tall]\n",
+        Some(snapshot()),
+    );
     *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Tick).result.unwrap();
     for (padding, a, b) in [
