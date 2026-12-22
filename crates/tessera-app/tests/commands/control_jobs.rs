@@ -13,17 +13,26 @@ use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{CONFIG, fixture_with, snapshot};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
+use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Outcome, RejectCode};
 use tokio::sync::oneshot;
 
 fn run(grant: Option<&'static str>, permits: &dyn Fn(&str) -> bool) -> Response {
+    run_request(Request::Mutate(Command::FocusMain), grant, permits)
+}
+
+fn run_request(
+    request: Request,
+    grant: Option<&'static str>,
+    permits: &dyn Fn(&str) -> bool,
+) -> Response {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
     let (reply, mut receiver) = oneshot::channel();
     PendingOps::default().submit(
         &mut fx.session,
         permits,
         ControlJob {
-            request: Request::Mutate(Command::FocusMain),
+            request,
             grant,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -67,6 +76,24 @@ fn a_mutation_with_a_permitted_grant_runs() {
     assert!(!denied(
         &run(Some("focus_main"), &|name| name == "focus_main")
     ));
+}
+
+#[rstest::rstest]
+#[case::batch_alone(&["apply_batch"], true)]
+#[case::one_tool_of_the_batch(&["apply_batch", "focus_main"], true)]
+#[case::every_tool_of_the_batch(&["apply_batch", "focus_main", "select_layout"], false)]
+fn a_batch_runs_only_with_a_live_grant_for_each_tool(
+    #[case] granted: &[&str],
+    #[case] refused: bool,
+) {
+    let steps = vec![
+        ("focus_main", Command::FocusMain),
+        ("select_layout", Command::SelectLayout(LayoutId::Wide)),
+    ];
+    let response = run_request(Request::MutateBatch(steps), Some("apply_batch"), &|name| {
+        granted.contains(&name)
+    });
+    assert_eq!(denied(&response), refused, "{response:?}");
 }
 
 /// An agent's change leaves one arrangement the agents page can put back, and the page's

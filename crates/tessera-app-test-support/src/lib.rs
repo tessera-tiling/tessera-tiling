@@ -2,6 +2,7 @@
 //! Shared test support for application-level behavior tests.
 
 pub mod context_profiles;
+pub mod control_walk;
 pub mod custom_layouts;
 pub mod extension;
 pub mod harness;

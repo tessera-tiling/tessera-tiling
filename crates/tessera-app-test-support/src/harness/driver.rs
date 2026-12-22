@@ -75,6 +75,14 @@ impl SessionDriver for Driver {
         *self.0.builtin_output.lock().unwrap()
     }
 
+    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
+        let key = self.0.storage_keys.lock().unwrap().get(&output).cloned()?;
+        Some(tessera_backend::OutputStorageKey {
+            key,
+            legacy: Vec::new(),
+        })
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         *self.0.screen_space.lock().unwrap()
     }

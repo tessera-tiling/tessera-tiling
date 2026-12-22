@@ -16,6 +16,7 @@ tessera-backend.workspace = true
 tessera-backend-test-support.workspace = true
 tessera-core.workspace = true
 tessera-i18n.workspace = true
+tessera-settings.workspace = true
 tessera-ui.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

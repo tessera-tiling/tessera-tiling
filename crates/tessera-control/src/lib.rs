@@ -160,7 +160,8 @@ pub enum Request {
     ReadPresets,
     Mutate(Command),
     /// Execute up to [`MAX_MUTATE_BATCH`] core commands atomically with one pre-batch snapshot.
-    MutateBatch(Vec<Command>),
+    /// Each command names the tool that grants it.
+    MutateBatch(Vec<(&'static str, Command)>),
     /// Activate the discovered custom (JS) layout with this key: it is not a
     /// core `Command`, so the daemon resolves the key against its discovered scripts.
     SelectCustomLayout(String),
