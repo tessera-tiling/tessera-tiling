@@ -11,7 +11,7 @@ use super::merge::Clock;
 use crate::saved_session::SessionName;
 
 /// The only manifest format this build reads.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The Shared keys of `tessera.yml`.
 pub const SHARED_FILE: &str = "shared.yml";
 /// Largest `shared.yml`, in bytes.
@@ -22,6 +22,9 @@ pub const FILE_CAP: u64 = 256 * 1024;
 pub const MANIFEST_CAP: u64 = 8 * 1024 * 1024;
 /// Most files one snapshot may list.
 pub const MAX_FILES: usize = 1000;
+
+/// Highest generation read: no real folder comes near it, and the ones after it have room.
+pub const MAX_GENERATION: u64 = 1 << 53;
 
 /// Size and SHA-256 of one snapshot file.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -56,6 +59,9 @@ pub struct Manifest {
     pub machine: String,
     /// The writer's user-editable label.
     pub label: String,
+    /// Operating system of the writer, for display only.
+    #[serde(default)]
+    pub system: Option<String>,
     /// Lamport generation of this snapshot; see [`next_generation`].
     pub generation: u64,
     /// Generation of each machine's snapshot this one was merged from.
@@ -68,16 +74,23 @@ pub struct Manifest {
     /// Tessera that does not write them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<BTreeMap<String, Clock>>,
+    /// What was published before a version that writes edits: an entry without edits may hold
+    /// an edit up to it. Empty when no computer it comes from had an older version.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub before_update: Clock,
 }
 
 /// Why a snapshot cannot be imported. Every variant but
-/// [`SnapshotError::UnsupportedFormat`] and the caps is retried at the next
+/// [`SnapshotError::UnsupportedFormat`], the caps and the generation is retried at the next
 /// poll, because a sync client may still be delivering files.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SnapshotError {
     /// The manifest names a format this build does not read.
     #[error("unsupported sync format {0}")]
     UnsupportedFormat(u32),
+    /// A generation, a base generation or an edit is over [`MAX_GENERATION`].
+    #[error("a generation is out of range")]
+    GenerationOutOfRange,
     /// The manifest lists more than [`MAX_FILES`] files.
     #[error("snapshot lists {0} files")]
     TooManyFiles(usize),
@@ -110,6 +123,20 @@ pub fn next_generation(seen: impl IntoIterator<Item = u64>) -> u64 {
 }
 
 impl Manifest {
+    /// Whether no number of the manifest is over [`MAX_GENERATION`], so the next generation
+    /// of every machine is a new one.
+    #[must_use]
+    pub fn generations_in_range(&self) -> bool {
+        let edits = self.edits.iter().flat_map(BTreeMap::values);
+        std::iter::once(&self.generation)
+            .chain(
+                edits
+                    .chain([&self.base, &self.before_update])
+                    .flat_map(BTreeMap::values),
+            )
+            .all(|generation| *generation <= MAX_GENERATION)
+    }
+
     /// Whether the snapshot is complete: a known format, only snapshot paths
     /// within the caps, and every file `read` returns matching its digest.
     /// `read` gets the relative path and returns `None` for an absent file.
@@ -122,6 +149,9 @@ impl Manifest {
     ) -> Result<(), SnapshotError> {
         if self.format != FORMAT {
             return Err(SnapshotError::UnsupportedFormat(self.format));
+        }
+        if !self.generations_in_range() {
+            return Err(SnapshotError::GenerationOutOfRange);
         }
         if self.files.len() > MAX_FILES {
             return Err(SnapshotError::TooManyFiles(self.files.len()));

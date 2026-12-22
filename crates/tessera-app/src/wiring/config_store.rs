@@ -3,13 +3,15 @@
 //! configuration in effect, and when the next write is due.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use tessera_config::persistence::{SavedSession, SessionSave};
+use tessera_config::persistence::{SaveRequest, SavedSession, SessionSave, save_with};
+use tessera_config::sync::apply_shared;
 use tessera_config::{
-    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension,
+    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, RawValue,
 };
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
@@ -132,6 +134,53 @@ impl ConfigStore {
     pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
         self.profile = profile;
         self.config = self.layered(&self.file_config);
+    }
+
+    /// The settings the user saved: the file's, without the active profile and the overrides.
+    pub(super) fn saved(&self) -> &AppConfig {
+        &self.file_config
+    }
+
+    /// Whether there was no file when the session last read it.
+    pub(super) fn file_is_missing(&self) -> bool {
+        self.file_text.is_none()
+    }
+
+    /// Whether somebody edited the file since the session read or wrote it. A file that is
+    /// gone is no edit: the next write brings it back whole.
+    pub(super) fn edited_outside(&mut self) -> std::io::Result<bool> {
+        let text = read_file_text(&self.path)?;
+        if text.is_none() {
+            self.file_text = None;
+        }
+        Ok(text != self.file_text)
+    }
+
+    /// Writes the Shared keys another machine changed into the file. The active profile and
+    /// the overrides stay on top of them. A file that is no longer the one this session read
+    /// is left as it is, with [`ConfigError::ChangedDuringSave`]. Unsaved changes are lost, so
+    /// the caller writes a scheduled save first.
+    pub(super) fn import_shared(
+        &mut self,
+        changes: &BTreeMap<String, Option<RawValue>>,
+    ) -> Result<(), ConfigError> {
+        let document = apply_shared(&self.path, &self.file_config, changes)?;
+        let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
+        let (text, unsynced) = match save_with(&self.path, &document, &request) {
+            Ok(text) => (text, None),
+            Err(error) => match error.written_text().map(str::to_owned) {
+                Some(text) => (text, Some(error)),
+                None => return Err(error),
+            },
+        };
+        self.adopt_saved(SavedSession {
+            document,
+            adopted: None,
+            text,
+            unsynced,
+        });
+        self.config = self.layered(&self.file_config);
+        Ok(())
     }
 
     /// The configuration file.
