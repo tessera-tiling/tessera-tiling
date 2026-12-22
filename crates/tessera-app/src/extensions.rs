@@ -41,7 +41,7 @@ pub use custom_layouts::{
 
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
 pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
-pub use pages::{NoPages, PageHost, PagePort, SyncFacts, WindowSessionFacts};
+pub use pages::{NoPages, PageHost, PagePort, ProfileFacts, SyncFacts, WindowSessionFacts};
 
 /// Makes the custom-layout engine of one session.
 pub type CustomLayoutsFactory = Rc<dyn Fn() -> Box<dyn CustomLayoutPort>>;

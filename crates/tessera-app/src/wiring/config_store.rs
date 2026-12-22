@@ -121,6 +121,18 @@ impl ConfigStore {
         config
     }
 
+    pub(super) fn profile_revision(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        self.file_text.hash(&mut hash);
+        format!("{:016x}", hash.finish())
+    }
+    pub(super) fn profile_base(&self) -> AppConfig {
+        self.overlay().map_or_else(
+            || self.config.clone(),
+            |overlay| self.config.without_profile(&overlay, &self.file_config),
+        )
+    }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {
         self.profile.as_ref()
@@ -205,10 +217,7 @@ impl ConfigStore {
         before_write: impl FnMut(),
     ) -> Result<(), AppError> {
         // The profile's values stay out of the file like the overrides do.
-        let config = match self.overlay() {
-            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
-            None => self.config.clone(),
-        };
+        let config = self.profile_base();
         let saved = SessionSave {
             path: &self.path,
             config: &config,

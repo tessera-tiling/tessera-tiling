@@ -68,7 +68,8 @@ impl App {
             .state
             .active_window()
             .and_then(|window| self.state.window(window))
-            .map(Window::application_identity);
+            .map(Window::application_identity)
+            .filter(external_application);
         ObservedContext {
             outputs,
             focused_app,
@@ -108,10 +109,20 @@ impl App {
     /// control port reports them.
     pub(crate) fn profiles_report(&self) -> serde_json::Value {
         let (profiles, _) = self.store.config.profiles();
+        let facts = self.profiles.facts(self.observed_context());
+        let rules: Vec<_> = profiles
+            .iter()
+            .map(|p| ProfileRule {
+                name: &p.name,
+                priority: p.priority,
+                when: &p.when,
+            })
+            .collect();
+        let states = tessera_core::profiles::verdicts(&rules, &facts, self.active_profile());
         let profiles: Vec<_> = profiles
             .iter()
-            .map(|profile| {
-                serde_json::json!({ "name": profile.name.as_str(), "priority": profile.priority })
+            .zip(states).map(|(profile,verdict)| {
+                serde_json::json!({ "name": profile.name.as_str(), "priority": profile.priority,"verdict":verdict })
             })
             .collect();
         let explanation = self.profiles.explanation();
@@ -123,7 +134,7 @@ impl App {
             })
             .collect();
         serde_json::json!({
-            "profiles": profiles,
+            "profiles": profiles, "facts": {"outputs":facts.outputs.is_known(),"focused-app":facts.focused_app.is_known(),"time":facts.local_time.is_known(),"network":facts.network.is_known()},
             "active": self.active_profile().map(ProfileName::as_str),
             "manual": self.profiles.manual().map(ProfileName::as_str),
             "reason": explanation.map(|explanation| format!("{:?}", explanation.reason)),
@@ -187,5 +198,112 @@ impl App {
             &self.localizer,
         ));
         Ok(())
+    }
+}
+
+fn external_application(app: &tessera_core::ApplicationIdentity) -> bool {
+    !app.is_empty()
+        && !tessera_core::IdentityField::ALL
+            .iter()
+            .filter_map(|f| app.get_field(*f))
+            .any(|s| {
+                matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "tessera"
+                        | "tessera.exe"
+                        | "tessera-gui"
+                        | "tessera-gui.exe"
+                        | "app.tesseratiling.tessera"
+                        | "app.tesseratiling.smoke"
+                )
+            })
+}
+
+impl App {
+    pub(super) fn editor_facts(&self) -> crate::ProfileFacts {
+        let base = self.store.profile_base();
+        let observed = self.observed_context();
+        let mut applications = Vec::new();
+        for app in observed
+            .focused_app
+            .iter()
+            .cloned()
+            .chain(
+                self.state
+                    .windows
+                    .values()
+                    .map(Window::application_identity),
+            )
+            .filter(external_application)
+        {
+            if !applications.contains(&app) {
+                applications.push(app);
+            }
+        }
+        let layouts = self
+            .translator
+            .output_keys()
+            .iter()
+            .map(|(id, key)| {
+                let layout = self.state.effective(Some(*id)).layout().key().to_owned();
+                (key.key.clone(), layout)
+            })
+            .collect();
+        crate::ProfileFacts {
+            context: self.profiles.facts(observed),
+            applications,
+            layouts,
+            gap: base.window_margin_size,
+            padding: base.screen_padding_top,
+            revision: self.store.profile_revision(),
+        }
+    }
+
+    pub(super) fn edit_profiles(
+        &mut self,
+        revision: &str,
+        edit: &tessera_config::ProfileEdit,
+    ) -> Result<(), AppError> {
+        use tessera_config::ProfileEdit;
+        self.require(Feature::CONTEXT_PROFILES)?;
+        if self.store.profile_revision() != revision {
+            return Err(AppError::config_save(
+                &tessera_config::ConfigError::ChangedDuringSave {
+                    path: self.store.path().into(),
+                },
+            ));
+        }
+        let previous = self.store.config.clone();
+        let old = match edit {
+            ProfileEdit::Save { index: Some(i), .. } | ProfileEdit::Delete { index: i }
+                if previous.profile_order().contains(i) =>
+            {
+                previous.profile_entries()[*i]["name"]
+                    .as_str()
+                    .and_then(|s| ProfileName::parse(s).ok())
+            }
+            _ => None,
+        };
+        let saved = self.store.config.set_profiles(edit).map_err(|e| {
+            AppError::with_detail(crate::message_ids::PROFILE_INVALID, e.to_string())
+        })?;
+        self.store.save_or_restore(previous)?;
+        let mut active = self.store.profile().cloned();
+        if let Some(old) = old {
+            let new = saved.and_then(|i| {
+                self.store.config.profile_entries()[i]["name"]
+                    .as_str()
+                    .and_then(|s| ProfileName::parse(s).ok())
+            });
+            if new.as_ref() != Some(&old) {
+                self.profiles.replace_name(&old, new.as_ref());
+                if active.as_ref() == Some(&old) {
+                    active = new;
+                }
+            }
+        }
+        self.store.set_profile(active);
+        self.project(ProjectionCause::ProfileSwitch)?;
+        self.follow_profiles()
     }
 }
