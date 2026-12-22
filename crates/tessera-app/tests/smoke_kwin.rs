@@ -31,3 +31,18 @@ mod kwin_debug_windows;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/platform_integrations.rs"]
 mod platform_integrations;
+
+#[path = "smoke_shared/restore.rs"]
+mod restore;
+#[test]
+#[ignore = "requires a private desktop"]
+fn put_windows_back_live() {
+    if !common::test_env::require_profile("put_windows_back_live", &["kwin-wayland"]) {
+        return;
+    }
+    restore::linux(
+        &kwin_drag_retile_live::xwayland_display(),
+        "KDE",
+        kwin_drag_retile_live::reload_kwin_script,
+    );
+}

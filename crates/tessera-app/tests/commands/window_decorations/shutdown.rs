@@ -232,3 +232,39 @@ fn the_shutdown_input_gives_back_the_frames_and_every_decoration() {
         "the window goes back to its first frame: {log:?}"
     );
 }
+#[test]
+fn put_windows_back_restores_title_bars_and_arranges_again() {
+    let mut fx = fixture(HIDE_TILED);
+    for _ in 0..4 {
+        fx.tick();
+    }
+    let result = fx
+        .session
+        .handle(Input::Tray(TrayAction::RestoreWindowPositions));
+    result.result.unwrap();
+    assert_eq!(result.feedback.len(), 1);
+    let button = result.feedback[0]
+        .actions
+        .as_ref()
+        .unwrap()
+        .0
+        .action
+        .clone();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    for _ in 0..3 {
+        fx.tick();
+    }
+    for n in [1, 2] {
+        assert!(!fx.decor.is_hidden(id(n)));
+        assert_eq!(
+            fx.window(id(n)).frame,
+            inventory().window(id(n)).unwrap().frame
+        );
+    }
+    fx.session
+        .handle(Input::Tray(button.clone()))
+        .result
+        .unwrap();
+    fx.session.handle(Input::Tray(button)).result.unwrap();
+    assert!(fx.session.state().policy.tiling_enabled);
+}

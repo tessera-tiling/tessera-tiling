@@ -1833,3 +1833,11 @@ error-session-partial = la sesión { $name } solo se restauró en parte
 
 error-access-store-unavailable = La credencial del puesto no se puede leer ni guardar en este equipo.
 ui-preferences-license-deactivate = Desactivar este equipo
+
+ui-command-restore-window-positions = Devolver las ventanas a su sitio
+hud-windows-restored = Las ventanas han vuelto a su sitio. La organización está desactivada.
+hud-windows-already = Las ventanas ya están en su sitio. La organización está desactivada.
+hud-windows-empty = No hay ventanas que devolver. La organización está desactivada.
+hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
+ui-arrange-again = Organizar de nuevo
+hud-arrange-tray = En la bandeja, elige «{ $entry }».

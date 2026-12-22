@@ -1827,3 +1827,11 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-command-restore-window-positions = Fenster zurücksetzen
+hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
+hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-arrange-again = Erneut anordnen
+hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.

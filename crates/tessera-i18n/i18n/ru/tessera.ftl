@@ -1902,3 +1902,11 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-command-restore-window-positions = Вернуть окна на место
+hud-windows-restored = Окна возвращены на место. Раскладка отключена.
+hud-windows-already = Окна уже на месте. Раскладка отключена.
+hud-windows-empty = Нет окон для возврата. Раскладка отключена.
+hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-arrange-again = Расположить снова
+hud-arrange-tray = В трее выберите «{ $entry }».

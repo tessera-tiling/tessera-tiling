@@ -307,6 +307,15 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 .map(|profiles| profile_menu(&id, profiles)),
         )
         .with_child(reevaluate)
+        .with_child(hinted(
+            acting(
+                id.child("restore"),
+                TextRef::new(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS),
+                TrayAction::RestoreWindowPositions,
+            )
+            .with_enabled(!model.permission_missing),
+            model.restore_shortcut.as_ref(),
+        ))
         .with_children(
             contributions
                 .iter()
@@ -394,8 +403,16 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::ProfileSwitched(Some(profile)) => {
             text.arg("profile", TextArg::Data(profile.to_owned()))
         }
+        HudMessage::ArrangeTray => text.arg(
+            "entry",
+            TextArg::Text(TextRef::new(tessera_i18n::ids::UI_TRAY_ORGANIZE)),
+        ),
         HudMessage::CardLayout
         | HudMessage::ReorganizedNothing
+        | HudMessage::WindowsUnavailable
+        | HudMessage::WindowsEmpty
+        | HudMessage::WindowsAlready
+        | HudMessage::WindowsRestored
         | HudMessage::ProfileSwitched(None)
         | HudMessage::PermissionRevoked
         | HudMessage::PermissionGranted

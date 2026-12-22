@@ -195,12 +195,14 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
+    let first_frames = Some(config.with_file_name("first-frames.json"));
     App::load_with_registry_and_env(
         config,
         locale,
         registry,
         Box::new(tessera_app::wiring::SystemClock),
         tessera_app::wiring::StartupEnv {
+            first_frames,
             extensions: tessera_app::Extensions::none()
                 .with_license(crate::extension::FakeLicense(free()))
                 .with_mcp_tools(["list_windows", "list_outputs"].map(|name| {

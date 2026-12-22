@@ -84,6 +84,7 @@ macro_rules! scalar_settings {
 pub mod bindings;
 mod codec;
 mod error;
+pub mod first_frames;
 mod layouts;
 mod overrides;
 pub mod preferences;

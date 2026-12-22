@@ -38,6 +38,7 @@ impl App {
                 .map(|pending| pending.deadline()),
             self.decorations_deadline(),
             self.store.save_due(),
+            self.recovery.due,
             self.sync_deadline(),
             self.drop_hold.deadline(),
             self.profiles.next_check(),

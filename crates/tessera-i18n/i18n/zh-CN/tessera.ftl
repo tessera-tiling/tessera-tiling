@@ -1792,3 +1792,11 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+ui-command-restore-window-positions = 将窗口放回原位
+hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。
+hud-windows-already = 窗口已在原位。 窗口整理已关闭。
+hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
+hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
+ui-arrange-again = 重新排列
+hud-arrange-tray = 在托盘中选择“{ $entry }”。

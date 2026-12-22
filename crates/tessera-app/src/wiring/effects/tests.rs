@@ -219,7 +219,7 @@ fn reconcile_emits_structured_divergence_correction_and_give_up_diagnostics() {
     };
 
     conciliation.capture(&snapshot);
-    let plan = vec![Placement {
+    let plan = vec![tessera_core::layout::Placement {
         window: win,
         frame: requested_frame,
     }];
