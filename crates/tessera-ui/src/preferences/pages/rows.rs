@@ -454,4 +454,15 @@ mod tests {
         let row = form_row(id, [], []);
         assert_eq!(row.children[0].layout.gap, Some(Spacing::RowDescription));
     }
+
+    /// `.ctl { gap: 8px }` on every system, where the related gap is wider on some.
+    #[test]
+    fn the_controls_of_a_row_stand_the_control_gap_apart() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let button = |name| TreeNode::new(id.child(name), NodeKind::Button);
+        let leads: Vec<_> = one_cluster([button("one"), button("two")])
+            .map(|control| control.layout.lead)
+            .collect();
+        assert_eq!(leads, [None, Some(Spacing::OptionColumn)]);
+    }
 }
