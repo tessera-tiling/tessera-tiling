@@ -112,6 +112,8 @@ pub struct FinishedLayoutJob {
     pub carries_state: bool,
     /// The output was asked to retile while the evaluation ran.
     pub retile_again: bool,
+    /// A failure is final: the evaluation was a second try, or ran a command.
+    pub last_try: bool,
     /// Custom commands that arrived while the evaluation ran, in order.
     pub deferred_commands: Vec<Effect>,
     /// What the evaluation answered.
@@ -131,7 +133,8 @@ pub enum LayoutResult {
 /// evaluations in flight and queued changes. It places nothing: the session
 /// plans the geometry it answers.
 pub trait CustomLayoutPort {
-    /// Discovers the scripts in `directory` again. A missing directory is no
+    /// Discovers the scripts in `directory` again and activates each stored layout whose script
+    /// changed, wherever it is in use. A missing directory is no
     /// script; any other failure clears them and gives its localized feedback.
     fn discover(&mut self, directory: &Path, localizer: &Localizer) -> Option<String>;
     /// Keys of the discovered scripts, in stable filename order.
@@ -191,7 +194,8 @@ pub trait CustomLayoutPort {
     ) -> Result<(), AppError>;
     /// Takes the next finished evaluation at or after `cursor`, in order,
     /// moving the cursor past each one still running; `None` once every one
-    /// from the cursor on was polled. Nothing waits.
+    /// from the cursor on was polled. Nothing waits. The changes a failed
+    /// evaluation carried wait for the next one of their layout.
     fn next_finished(
         &mut self,
         cursor: &mut usize,
@@ -199,6 +203,14 @@ pub trait CustomLayoutPort {
     ) -> Option<FinishedLayoutJob>;
     /// Queues the layout changes `events` imply for each of the layouts `keys`, the ones in use.
     fn queue_changes(&mut self, keys: &BTreeSet<String>, events: &[BackendEvent]);
+    /// Loads each of `scripts` off this thread, one after the other, and places nothing. The
+    /// checks of an earlier call are dropped.
+    fn check_scripts(&mut self, scripts: Vec<ActiveCustomLayout>);
+    /// Whether a script waits for its check or its answer.
+    fn checking_scripts(&self) -> bool;
+    /// Takes the next finished check: the key of the script, and why it does not load. Nothing
+    /// waits.
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)>;
 }
 
 /// The custom layouts of the core build: no script, no evaluation.
@@ -297,6 +309,16 @@ impl CustomLayoutPort for NoCustomLayouts {
     }
 
     fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
+
+    fn check_scripts(&mut self, _scripts: Vec<ActiveCustomLayout>) {}
+
+    fn checking_scripts(&self) -> bool {
+        false
+    }
+
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)> {
+        None
+    }
 }
 
 #[cfg(test)]

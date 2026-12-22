@@ -54,10 +54,10 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
     adapter.activate_action(&preferences_page_action(SectionId::Session));
     let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
         .expect("areas window appears");
-    let (select, pop_up) = common::uia::wait_until(Duration::from_secs(30), || {
-        common::uia::with_uia(window, |automation, root| {
+    let (select, pop_up) =
+        common::uia::scroll_until(window, Duration::from_secs(30), |automation, root| {
             // SAFETY: plain reads over the live UI Automation tree: `GetElement` indexes
-            // below the `Length` just read, and `with_uia` keeps COM initialized on this
+            // below the `Length` just read, and `scroll_until` keeps COM initialized on this
             // thread until the closure returns.
             unsafe {
                 let all =
@@ -66,6 +66,9 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
                 let mut combos = Vec::new();
                 for i in 0..all.Length()? {
                     let element = all.GetElement(i)?;
+                    if element.CurrentIsOffscreen()?.as_bool() {
+                        continue;
+                    }
                     let rect = element.CurrentBoundingRectangle()?;
                     match element.CurrentControlType()?.0 {
                         CHECK_BOX if select.is_none() => select = Some(rect),
@@ -83,8 +86,7 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
                 Ok((select, pop_up))
             }
         })
-    })
-    .expect("the window row draws its check box and its pop-up");
+        .expect("the window row draws its check box and its pop-up");
     // SAFETY: the window is live.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
     assert_ne!(dpi, 0, "window DPI");

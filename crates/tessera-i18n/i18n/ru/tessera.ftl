@@ -262,7 +262,6 @@ cli-mcp-disabled = сервер MCP отключён. Задайте mcp-enabled
 cli-mcp-daemon-not-running = демон Tessera не запущен или его MCP-слушатель не стартовал, подключаться не к чему
 cli-mcp-daemon-closed = демон Tessera закрыл соединение, не ответив. Возможно, он уже обслуживает максимальное число агентов MCP
 cli-mcp-daemon-untrusted = сокету MCP Tessera нельзя доверять: его папка или сам сокет не является личным для вашего пользователя (владелец или права доступа), либо ответил процесс другого пользователя. Ничего не передано
-cli-mcp-unsupported-profile = серверу MCP нужен бэкенд оконного менеджера, обслуживающий этот сеанс
 cli-mcp-unsupported-platform = мост MCP пока недоступен в этой операционной системе
 error-service-exit-status = команда службы завершилась с кодом ошибки
 error-service-terminated = команда службы была прервана до завершения
@@ -1879,6 +1878,7 @@ error-sync-folder-inside-tessera = папка синхронизации не м
 error-sync-folder-unwritable = папку синхронизации невозможно прочитать или записать
 error-sync-symlink = в папке синхронизации вместо файла снимка находится символическая ссылка; по ней никогда не переходят
 error-sync-file-too-large = файл в папке синхронизации слишком велик для чтения, поэтому тот компьютер не синхронизируется
+error-sync-session-invalid = файл сеанса в папке синхронизации не является сохранённым сеансом, поэтому он не использован
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…
@@ -1887,6 +1887,7 @@ ui-folder-chooser-failed = Не удалось выбрать папку син�
 
 ui-window-sessions-save = Сохранить
 ui-window-sessions-restore = Восстановить
+ui-window-sessions-launch-missing = Запускать недостающие приложения
 ui-window-sessions-rename = Переименовать
 ui-window-sessions-delete = Удалить
 ui-window-sessions-restored = Сеанс восстановлен: { $name }

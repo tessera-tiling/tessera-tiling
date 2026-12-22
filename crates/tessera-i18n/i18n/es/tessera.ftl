@@ -260,7 +260,6 @@ cli-mcp-disabled = el servidor MCP está desactivado; establece mcp-enabled: tru
 cli-mcp-daemon-not-running = el demonio de Tessera no se está ejecutando o su oyente MCP no pudo iniciarse, así que no hay nada a lo que conectarse
 cli-mcp-daemon-closed = el demonio de Tessera cerró la conexión sin responder; puede que ya atienda el número máximo de agentes MCP
 cli-mcp-daemon-untrusted = no se confía en el socket MCP de Tessera: su carpeta o el socket no es privado de tu usuario (propietario o permisos), o respondió el proceso de otro usuario; no se retransmitió nada
-cli-mcp-unsupported-profile = el servidor MCP necesita un backend de gestor de ventanas que atienda esta sesión
 cli-mcp-unsupported-platform = el puente MCP aún no está disponible en este sistema operativo
 error-service-exit-status = el comando del servicio terminó con un estado de error
 error-service-terminated = el comando del servicio se terminó antes de finalizar
@@ -1810,6 +1809,7 @@ error-sync-folder-inside-tessera = la carpeta de sincronización no puede estar 
 error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sincronización
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
 error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
+error-sync-session-invalid = un archivo de sesión de la carpeta de sincronización no es una sesión guardada válida, así que no se usó
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…
@@ -1818,6 +1818,7 @@ ui-folder-chooser-failed = No se pudo elegir una carpeta de sincronización.
 
 ui-window-sessions-save = Guardar
 ui-window-sessions-restore = Restaurar
+ui-window-sessions-launch-missing = Abrir las aplicaciones que falten
 ui-window-sessions-rename = Cambiar nombre
 ui-window-sessions-delete = Eliminar
 ui-window-sessions-restored = Sesión restaurada: { $name }

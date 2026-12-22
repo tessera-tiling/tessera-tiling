@@ -232,3 +232,33 @@ fn the_shutdown_input_gives_back_the_frames_and_every_decoration() {
         "the window goes back to its first frame: {log:?}"
     );
 }
+
+#[test]
+fn a_stale_session_gives_the_decorations_back_at_shutdown() {
+    let mut fx = fixture(HIDE_TILED);
+    fx.tick();
+    fx.tick();
+    assert!(fx.decor.is_hidden(id(1)) && fx.decor.is_hidden(id(2)));
+    *fx.decor.stale.lock().unwrap() = 1;
+
+    fx.session.handle(Input::Shutdown).result.unwrap();
+
+    assert!(!fx.decor.is_hidden(id(1)) && !fx.decor.is_hidden(id(2)));
+}
+
+#[test]
+fn a_session_that_stays_stale_at_shutdown_names_the_decorations() {
+    let mut fx = fixture(HIDE_TILED);
+    fx.tick();
+    fx.tick();
+    assert!(fx.decor.is_hidden(id(1)));
+    *fx.decor.stale.lock().unwrap() = usize::MAX;
+
+    let error = fx
+        .session
+        .handle(Input::Shutdown)
+        .result
+        .expect_err("the windows stay bare");
+
+    assert_eq!(error.message_id(), message_ids::DECORATIONS_RESTORE);
+}
