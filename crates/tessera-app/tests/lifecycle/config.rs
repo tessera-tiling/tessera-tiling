@@ -19,6 +19,9 @@ mod config_error_localization;
 #[cfg(unix)]
 #[path = "config/config_saved_unsynced.rs"]
 mod config_saved_unsynced;
+#[cfg(unix)]
+#[path = "config/custom_layout_per_monitor.rs"]
+mod custom_layout_per_monitor;
 #[cfg(target_os = "linux")]
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
