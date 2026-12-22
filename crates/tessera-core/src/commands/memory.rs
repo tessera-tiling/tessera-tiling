@@ -128,6 +128,8 @@ pub(super) fn set_workspace_layout(
 }
 
 /// Sets the layout one monitor shows for a workspace.
+/// A shared arrangement has no addressable monitor slot. `UnknownOutput` in
+/// that case refers to the layout address, even for a connected monitor.
 pub(super) fn set_workspace_output_layout(
     state: &mut Session,
     workspace: WorkspaceId,

@@ -242,19 +242,7 @@ pub(super) fn custom_layout_command(
     }])
 }
 
-/// The `ForwardToCustomLayout` effect for `command`, when a layout owner is
-/// resolvable.
-///
-/// Native main-pane commands also exist in the reference implementation's
-/// custom layouts (as the `commands` keys `expandMain`, `shrinkMain`,
-/// `increaseMain`, and `decreaseMain`), so the reducer always offers the
-/// delegation. The protocol-neutral core does not track whether a JavaScript
-/// layout currently owns the arrangement: the adapter ignores the effect when
-/// no custom layout is active, exactly as it does for `command1`–`command4`.
-///
-/// An out-of-scope focus or a state without any resolvable output returns
-/// `None`; the native command already produced its own effects and nothing is
-/// delegated.
+/// Resets the main pane, line weights and BSP splits on the targeted outputs.
 pub(super) fn equalize_splits(
     state: &mut Session,
     target: CommandTarget,
