@@ -52,6 +52,10 @@ type Edits = BTreeMap<String, Clock>;
 struct Base {
     /// The generation seen of each machine, this one included.
     seen: Clock,
+    /// The generation of the last snapshot of each machine that this one imported itself.
+    /// `None` in a base written before this field.
+    #[serde(default)]
+    read: Option<Clock>,
     files: Files,
     /// Empty in a base written before this field.
     #[serde(default)]
@@ -457,7 +461,7 @@ impl App {
         Ok(true)
     }
 
-    /// The newest complete snapshot no import has seen, and a file over its limit when
+    /// The newest complete snapshot this machine did not import, and a file over its limit when
     /// one was refused; counts the incomplete snapshots.
     fn sync_candidate(
         &mut self,
@@ -481,9 +485,13 @@ impl App {
             let manifest = read(MANIFEST_FILE)?
                 .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
                 .filter(|manifest| manifest.machine == machine);
-            if let Some(manifest) = &manifest
-                && base.seen.get(&machine) >= Some(&manifest.generation)
-            {
+            // A snapshot without edits, read after a newer edit of a third machine, would be
+            // a false conflict: what another machine read of it counts as read.
+            let read_before = |manifest: &Manifest| match (&manifest.edits, &base.read) {
+                (Some(_), Some(imported)) => imported.get(&machine) >= Some(&manifest.generation),
+                _ => base.seen.get(&machine) >= Some(&manifest.generation),
+            };
+            if manifest.as_ref().is_some_and(read_before) {
                 self.sync.incomplete.remove(&machine);
                 continue;
             }
@@ -643,6 +651,9 @@ impl App {
         for key in &merged.settled {
             remove_file(&link.conflict_file(key))?;
         }
+        base.read
+            .get_or_insert_with(|| base.seen.clone())
+            .insert(manifest.machine.clone(), manifest.generation);
         include(&mut base.seen, &clock);
         // As this machine writes them, so its form of a value is not an edit.
         base.files = self.local_sync_files()?;
