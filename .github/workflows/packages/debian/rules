@@ -51,7 +51,7 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 endif
 
 override_dh_auto_install:
-	install -Dm755 $(BIN)/tessera $(DESTDIR_ROOT)/usr/bin/tessera
+	install -Dm755 $(BIN)/$(or $(TESSERA_OFFICIAL_BIN),tessera) $(DESTDIR_ROOT)/usr/bin/tessera
 	install -Dm644 $(LICENSE_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/LICENSE
 	install -Dm644 $(NOTICES_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt
 ifdef TESSERA_OFFICIAL_PACKAGE

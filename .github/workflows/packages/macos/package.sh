@@ -87,9 +87,11 @@ done
 rm -rf "$universal"
 mkdir -p "$universal"
 for exe in tessera tessera-layout-worker; do
+    input=$exe
+    if [ "$exe" = tessera ]; then input=${TESSERA_OFFICIAL_BIN:-tessera}; fi
     lipo -create -output "$universal/$exe" \
-        "$target_dir/aarch64-apple-darwin/$profile/$exe" \
-        "$target_dir/x86_64-apple-darwin/$profile/$exe"
+        "$target_dir/aarch64-apple-darwin/$profile/$input" \
+        "$target_dir/x86_64-apple-darwin/$profile/$input"
     if [ "$profile" = release ]; then strip -x "$universal/$exe"; fi
 done
 reported=$("$universal/tessera" --version | awk '{print $NF}')

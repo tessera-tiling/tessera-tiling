@@ -205,6 +205,13 @@ else
         cargo build $flag --locked --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE" --features sidecar \
             --target-dir "${CARGO_TARGET_DIR:-$root/target}" --target "$triple"
     fi
+    if [ -n "${TESSERA_OFFICIAL_BIN:-}" ]; then
+        mkdir -p "$stage_root/programs"
+        cp "$bin_dir/$TESSERA_OFFICIAL_BIN.exe" "$stage_root/programs/tessera.exe"
+        cp "$bin_dir/$TESSERA_OFFICIAL_GUI.exe" "$stage_root/programs/tessera-gui.exe"
+        cp "$bin_dir/tessera-layout-worker.exe" "$stage_root/programs/"
+        bin_dir=$stage_root/programs
+    fi
     # Only a Windows host can run the exe: the binary must report the packaged version. Only
     # tessera.exe can: tessera-gui.exe has no console to print to.
     case ${OSTYPE:-} in msys* | cygwin*)

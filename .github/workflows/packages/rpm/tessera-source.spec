@@ -129,7 +129,10 @@ desktop-file-validate crates/tessera-app/data/app.tesseratiling.Tessera.desktop
 appstream-util validate-relax --nonet crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml
 
 %install
-install -Dm755 target/release/tessera %{buildroot}%{_bindir}/tessera
+%if %{with_worker}
+. pro/packaging.env
+%endif
+install -Dm755 "target/release/${TESSERA_OFFICIAL_BIN:-tessera}" %{buildroot}%{_bindir}/tessera
 %if %{with worker}
 # Only the official build has the layout worker; %files reads the list written here.
 install -Dm755 target/release/tessera-layout-worker %{buildroot}%{_bindir}/tessera-layout-worker

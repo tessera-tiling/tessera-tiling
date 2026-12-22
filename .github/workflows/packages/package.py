@@ -147,7 +147,8 @@ def stage(destination, binaries, license, systemd=True, worker=False, notices=RO
 
     # Only the official build ships the layout worker: its crate is Pro.
     for binary in ("tessera", "tessera-layout-worker") if worker else ("tessera",):
-        install(binaries / binary, f"usr/bin/{binary}", 0o755)
+        source = official_packages().get("TESSERA_OFFICIAL_BIN", binary) if worker and binary == "tessera" else binary
+        install(binaries / source, f"usr/bin/{binary}", 0o755)
     license_file, spdx = license
     install(license_file, "usr/share/licenses/tessera/LICENSE")
     install(notices, "usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt")
