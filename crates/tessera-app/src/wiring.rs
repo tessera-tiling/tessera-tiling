@@ -182,6 +182,8 @@ pub struct App {
     sync: sync::SyncFollower,
     /// The layout offered for each output and what keeps new offers away.
     layout_suggestions: layout_suggestions::LayoutSuggestions,
+    /// What the parts outside the session were last given ([`apply_live_settings`]).
+    live_settings: live_settings::LiveSettings,
     /// The context-profile follower of this build.
     profiles: Box<dyn crate::ContextProfilePort>,
     /// The window session restore in progress and the report of the last one.
@@ -408,8 +410,8 @@ pub use input::{Handled, Input, Reply};
 
 mod language;
 pub use language::{
-    apply_configured_language, apply_hud_timeout, apply_language, apply_language_switch,
-    configured_hud_timeout, relocalize_tray,
+    apply_configured_language, apply_language, apply_language_switch, configured_hud_timeout,
+    relocalize_tray,
 };
 
 mod layout_memory;
@@ -425,6 +427,9 @@ mod lifecycle;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 
 mod license;
+
+mod live_settings;
+pub(crate) use live_settings::apply_live_settings;
 
 mod observe;
 

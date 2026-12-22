@@ -280,6 +280,7 @@ impl App {
         );
         let mut session = Self {
             localizer: Localizer::with_locale(locale),
+            live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,
             attempted_effects: std::cell::Cell::new(0),
             state: Session::default(),
