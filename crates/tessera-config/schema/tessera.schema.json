@@ -1711,6 +1711,14 @@
       },
       "type": "array"
     },
+    "tessera-desktops": {
+      "additionalProperties": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",

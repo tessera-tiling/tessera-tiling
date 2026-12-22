@@ -209,14 +209,9 @@ impl App {
         Some(failed)
     }
 
-    /// The custom layout of the command output, if any.
-    pub fn custom_layout(&self) -> Option<&ActiveCustomLayout> {
-        self.custom_layout_of(self.state.command_output())
-    }
-
     /// The custom layout that arranges `output`, if any. A choice kept while the
     /// session may not use custom layouts is suspended and reads as none.
-    pub(super) fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
+    pub fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
@@ -232,11 +227,9 @@ impl App {
             .collect()
     }
 
-    /// The custom layout named by the slot layout commands change, suspended or not.
-    pub fn stored_custom_key(&self) -> Option<String> {
-        self.state
-            .custom_layout_key(self.state.command_output())
-            .map(str::to_owned)
+    /// The custom layout named by the slot of `output`, suspended or not.
+    pub fn stored_custom_key(&self, output: Option<OutputId>) -> Option<String> {
+        self.state.custom_layout_key(output).map(str::to_owned)
     }
 
     /// Native placements for `output`, or the custom layout's geometry when one

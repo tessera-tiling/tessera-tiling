@@ -133,9 +133,12 @@ pub struct PollRequest {
 )]
 pub enum KWinCommand {
     // `Hello` is a method of the service, not a command.
+    /// `include_workspace_keys` asks for `workspace_keys`; an older script ignores it.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
+        #[serde(default)]
+        include_workspace_keys: bool,
     },
     MoveResizeWindow {
         epoch: u64,
@@ -180,10 +183,7 @@ pub enum KWinCommand {
         hotkeys: Vec<WireHotkey>,
     },
     /// Lets go of every shortcut `RegisterHotkeys` grabbed.
-    UnregisterHotkeys {
-        epoch: u64,
-        operation_id: u64,
-    },
+    UnregisterHotkeys { epoch: u64, operation_id: u64 },
 }
 
 /// One shortcut the script is asked to grab: `id` names it in `HotkeyTriggered`, `sequence` is
@@ -236,6 +236,10 @@ pub struct KWinSnapshotPage {
     pub outputs: Vec<KWinOutputDto>,
     pub active_workspace: u32,
     pub workspaces_count: u32,
+    /// What tells each workspace from the others while they exist, in order. Absent from an older
+    /// script: a moved workspace then goes unnoticed.
+    #[serde(default)]
+    pub workspace_keys: Vec<String>,
     pub focused_window: Option<u64>,
     /// `workspace.cursorPos` when the script read it, on the first page only. Absent when KWin
     /// gave no usable position: the pointer read then reports unavailable, never a made-up point.

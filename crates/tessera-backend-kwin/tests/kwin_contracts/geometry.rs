@@ -51,6 +51,7 @@ fn kwin_output_geometry_facet_and_window_associations() {
                 },
             ],
             workspaces_count: 2,
+            workspace_keys: Vec::new(),
             focused_window: Some(10),
             ..page(epoch, 0, 1, vec![w1.clone(), w2.clone()])
         })
@@ -123,6 +124,7 @@ fn kwin_snapshot_never_invents_geometry() {
                 primary: true,
             }],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(31),
             ..page(epoch, 0, 1, vec![w_bad.clone(), w_good.clone()])
         })
@@ -145,6 +147,7 @@ fn kwin_snapshot_never_invents_geometry() {
                 primary: true,
             }],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(32),
             ..page(epoch, 0, 1, vec![window(32)])
         })
@@ -213,6 +216,7 @@ fn kwin_window_with_invalid_frame_is_logged_at_debug() {
                 primary: true,
             }],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(31),
             ..page(epoch, 0, 1, vec![bad.clone(), window(31)])
         })
@@ -284,6 +288,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
                 },
             ],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(10),
             ..page(epoch, 0, 1, vec![w1.clone()])
         })
@@ -347,6 +352,7 @@ fn kwin_output_geometry_invalid_scale_rejects_with_malformed() {
                 primary: true,
             }],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(20),
             ..page(epoch, 0, 1, vec![w1.clone()])
         })
@@ -384,6 +390,7 @@ fn kwin_output_geometry_absent_rotation_is_not_invented() {
                 primary: true,
             }],
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(31),
             ..page(epoch, 0, 1, vec![w1.clone()])
         })
@@ -432,6 +439,7 @@ fn snapshot_with_outputs(
                 })
                 .collect(),
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(10),
             ..page(epoch, 0, 1, vec![on_first.clone()])
         })
