@@ -59,8 +59,8 @@ fn show(placement: HudPlacement, after: Box<dyn FnOnce(&dyn HudSurface)>) -> Exi
         DrawnValues::DEFAULT,
     ));
     let notice = HudNotice::new(HudMessage::WindowCount(3), &localizer);
-    surface.show(&hud(&notice));
     surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
+    surface.show(&hud(&notice));
     let shown = Rc::clone(&surface);
     runtime.once_after(SETTLE, Box::new(move || after(&*shown)));
     let code = runtime.run(&[]);
