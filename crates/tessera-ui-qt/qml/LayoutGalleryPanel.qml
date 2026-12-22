@@ -40,6 +40,8 @@ QQC2.ScrollView {
 
     readonly property var page: model.tree
     readonly property var drawn: model.drawn
+    // The layout suggested for a monitor; it exists only until the reader answers it.
+    readonly property var suggestion: Ui.parts(Ui.part(page, "page-head"), "banner").find(band => band.key === "layout-suggestion") ?? null
     // The top of the page: the column of the cycle beside the card of the layout shown.
     readonly property var split: Ui.part(page, "split")
     // The column of the cycle: its header and list.
@@ -389,6 +391,21 @@ QQC2.ScrollView {
         }
     }
 
+    // A button of the suggestion: the part of the band called `part`, as an item that names its
+    // node.
+    component SuggestionAction: Kirigami.Action {
+        id: answer
+        required property string part
+        readonly property var node: Ui.part(root.suggestion, part)
+        text: Ui.text(node)
+        onTriggered: root.press(node.id)
+        displayComponent: QQC2.Button {
+            objectName: "layouts-suggestion-" + answer.part
+            readonly property string nodeId: answer.node ? answer.node.id : ""
+            action: answer
+        }
+    }
+
     ColumnLayout {
         id: body
 
@@ -407,11 +424,29 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
+        Kirigami.InlineMessage {
+            objectName: "layouts-suggestion"
+            readonly property string nodeId: root.suggestion ? root.suggestion.id : ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: root.suggestion !== null
+            type: Kirigami.MessageType.Information
+            text: root.suggestion ? (root.suggestion.accessibleName ?? "") : ""
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
+            actions: [
+                SuggestionAction { part: "action" },
+                SuggestionAction { part: "dismiss" }
+            ]
+        }
+
         // The cycle: a title, the list of the cycle in one column and the card of the layout
         // shown in the other; in the compact window the card stacks under the list.
         ColumnLayout {
             objectName: "layouts-cycle"
             Layout.fillWidth: true
+            // Under the band the tree names another gap than the one between the parts.
+            Layout.topMargin: root.suggestion ? Ui.lead(root.split, root.page.gap) : 0
             visible: root.cycle !== null
             spacing: Ui.space(root.cycle ? root.cycle.gap : null)
 
