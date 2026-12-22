@@ -85,6 +85,18 @@ pub(super) fn size_effects(
     target_effects(state, target, on, false)
 }
 
+/// The output a layout command acts on when the tiling scope excludes it: the one the command
+/// names, else the focused window's.
+pub(super) fn excluded_target(
+    state: &Session,
+    named: Option<OutputId>,
+) -> Result<Option<OutputId>, CoreError> {
+    match named {
+        Some(output) => Ok(out_of_scope(state, output)),
+        None => excluded_focus(state),
+    }
+}
+
 /// Effects for a [`Target`], optionally announcing the layout HUD.
 ///
 /// A command the user gives to one output, `on` or the one that commands act on, is refused

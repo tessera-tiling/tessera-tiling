@@ -3,9 +3,11 @@
 
 use crate::model::commands_support::{state, unfocused_state};
 use tessera_core::CoreError;
-use tessera_core::layout::WindowId;
+use tessera_core::commands::{Command, Effect, apply_command};
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::model::{
-    ArrangementMode, LayoutMemory, LayoutSlot, OutputId, ScopeReach, Session, WorkspaceId,
+    ArrangementMode, LayoutMemory, LayoutSlot, OutputId, ScopeReach, Session, TilingScope,
+    WorkspaceId,
 };
 use tessera_core::observed::{Observed, ObservedChange, Unobserved};
 
@@ -168,4 +170,85 @@ fn a_lookup_for_an_absent_slot_returns_none() {
     let absent = OutputId::new(9);
     assert_eq!(session.output_layout(absent), None);
     assert_eq!(session.layout_choice(Some(absent)), None);
+}
+
+/// The commands that can name the output they change.
+fn on(output: OutputId) -> impl Iterator<Item = Command> {
+    [
+        Command::SelectLayout(LayoutId::Wide),
+        Command::ToggleLayout(LayoutId::Wide),
+        Command::CycleLayout { forward: true },
+        Command::SetMainPaneRatio(0.7),
+        Command::SetMainPaneCount(2),
+        Command::ExpandMain,
+        Command::ShrinkMain,
+    ]
+    .into_iter()
+    .map(move |command| Command::OnOutput {
+        output,
+        command: Box::new(command),
+    })
+}
+
+/// The focus is on A, inside the scope or not: neither matters to a command that names B.
+#[test]
+fn a_command_that_names_an_output_changes_only_that_one() {
+    for scope in [TilingScope::AllOutputs, TilingScope::Output(B)] {
+        for command in on(B) {
+            let mut session = independent();
+            session.update_policy(|policy| policy.scope = scope);
+            let before = session.clone();
+            let effects = apply_command(&mut session, command.clone()).expect("B is connected");
+            assert_ne!(
+                session.output_layout(B),
+                before.output_layout(B),
+                "{command:?}"
+            );
+            assert_eq!(
+                session.output_layout(A),
+                before.output_layout(A),
+                "{command:?}"
+            );
+            for effect in effects {
+                match effect {
+                    Effect::ApplyFrames { output, .. }
+                    | Effect::ForwardToCustomLayout { output, .. } => {
+                        assert_eq!(output, B, "{command:?}");
+                    }
+                    Effect::ShowLayoutHud => {}
+                    other => panic!("{command:?}: {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_command_that_names_an_output_outside_the_scope_leaves_it_alone() {
+    for command in on(B) {
+        let mut session = independent();
+        session.update_policy(|policy| policy.scope = TilingScope::Output(A));
+        let before = session.clone();
+        assert_eq!(
+            apply_command(&mut session, command.clone()),
+            Ok(vec![Effect::LeaveUntouched { output: B }]),
+            "{command:?}"
+        );
+        assert_eq!(session, before, "{command:?}");
+    }
+}
+
+#[test]
+fn a_command_that_names_an_absent_output_is_refused() {
+    let absent = OutputId::new(9);
+    for command in on(absent) {
+        let mut session = independent();
+        let before = session.clone();
+        assert_eq!(
+            apply_command(&mut session, command.clone()),
+            Err(CoreError::UnknownOutput(absent)),
+            "{command:?}"
+        );
+        assert_eq!(session, before, "{command:?}");
+    }
 }

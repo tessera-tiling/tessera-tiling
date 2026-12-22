@@ -260,7 +260,6 @@ cli-mcp-disabled = le serveur MCP est désactivé ; définissez mcp-enabled: tru
 cli-mcp-daemon-not-running = le démon Tessera n’est pas en cours d’exécution ou son écouteur MCP n’a pas démarré, il n’y a donc rien à quoi se connecter
 cli-mcp-daemon-closed = le démon Tessera a fermé la connexion sans répondre ; il sert peut-être déjà le nombre maximal d’agents MCP
 cli-mcp-daemon-untrusted = le socket MCP de Tessera n’est pas fiable : son dossier ou le socket n’est pas privé pour votre utilisateur (propriétaire ou permissions), ou le processus d’un autre utilisateur a répondu ; rien n’a été relayé
-cli-mcp-unsupported-profile = le serveur MCP nécessite un backend de gestionnaire de fenêtres qui prend en charge cette session
 cli-mcp-unsupported-platform = le pont MCP n'est pas encore disponible sur ce système d'exploitation
 error-service-exit-status = la commande du service s’est terminée avec un code d’erreur
 error-service-terminated = la commande du service a été interrompue avant la fin

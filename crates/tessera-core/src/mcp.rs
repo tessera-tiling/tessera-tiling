@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::commands::CoreError;
+use crate::layout::WindowId;
 
 /// Whether a tool only reads or changes the desktop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +188,12 @@ pub enum Outcome {
     },
     Unconfirmed {
         reason: UnconfirmedReason,
+        /// The windows that kept another frame, for a divergence.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        windows: Vec<WindowId>,
+        /// What the change ran into, in the language of the session.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
     },
 }
 

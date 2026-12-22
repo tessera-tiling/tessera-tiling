@@ -259,7 +259,6 @@ cli-mcp-disabled = MCP 서버가 꺼져 있음. 설정에서 mcp-enabled: true �
 cli-mcp-daemon-not-running = Tessera 데몬이 실행 중이 아니거나 MCP 리스너가 시작되지 않아 연결할 대상이 없음
 cli-mcp-daemon-closed = Tessera 데몬이 응답 없이 연결을 닫음. 이미 MCP 에이전트 최대 수를 처리 중일 수 있음
 cli-mcp-daemon-untrusted = Tessera MCP 소켓을 신뢰할 수 없음. 폴더 또는 소켓이 현재 사용자 전용이 아니거나(소유자 또는 권한) 다른 사용자의 프로세스가 응답함. 아무것도 중계하지 않음
-cli-mcp-unsupported-profile = MCP 서버에는 이 세션을 처리하는 창 관리자 백엔드가 필요함
 cli-mcp-unsupported-platform = MCP 브리지는 아직 이 운영 체제에서 사용할 수 없음
 error-service-exit-status = 서비스 명령이 오류 상태로 종료됨
 error-service-terminated = 서비스 명령이 완료되기 전에 종료됨

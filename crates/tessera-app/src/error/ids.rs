@@ -244,8 +244,6 @@ pub mod message_ids {
     /// `tessera mcp`: the socket or its directory is not this user's, or the
     /// process behind it is not; nothing was relayed.
     pub const MCP_DAEMON_UNTRUSTED: Message = ids::CLI_MCP_DAEMON_UNTRUSTED;
-    /// `tessera mcp`: no backend serves this session.
-    pub const MCP_UNSUPPORTED_PROFILE: Message = ids::CLI_MCP_UNSUPPORTED_PROFILE;
     /// `tessera mcp`: the MCP bridge is not built for this operating system.
     pub const MCP_UNSUPPORTED_PLATFORM: Message = ids::CLI_MCP_UNSUPPORTED_PLATFORM;
     /// The MCP listener could not start; the detail is the cause.

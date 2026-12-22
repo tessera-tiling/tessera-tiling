@@ -52,7 +52,7 @@ impl App {
             .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
             .and_then(|()| match custom {
                 Some(key) => self
-                    .select_custom_layout(key)
+                    .choose_custom_layout(key)
                     .map_err(|_| RejectCode::Layout),
                 None => Ok(()),
             });
