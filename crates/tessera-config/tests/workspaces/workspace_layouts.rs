@@ -751,3 +751,44 @@ fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
     );
     assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new()));
 }
+
+#[test]
+fn the_oldest_absent_desktop_goes_over_the_limit_and_takes_its_layouts_along() {
+    let mut config = AppConfig::default();
+    let limit = u32::try_from(tessera_config::MAX_DESKTOPS).unwrap();
+    let desktop = |number: u32| (format!("desktop-{number}"), number);
+    for number in 1..=limit {
+        config.set_workspace_layout(number, LayoutId::Wide).unwrap();
+        assert!(config.remember_desktops(&[desktop(number)].into()));
+    }
+    // Desktop 1 is in use, so desktop 2 is the oldest that can go.
+    assert!(config.remember_desktops(&[desktop(1), desktop(limit + 1)].into()));
+    let known: Vec<u32> = config.desktop_numbers().into_values().collect();
+    assert_eq!(known.len(), tessera_config::MAX_DESKTOPS);
+    assert!(known.contains(&1) && !known.contains(&2) && known.contains(&(limit + 1)));
+    let layouts = config.workspace_layouts();
+    assert!(layouts.contains_key(&1) && !layouts.contains_key(&2) && layouts.contains_key(&3));
+    assert!(
+        !config.remember_desktops(&[desktop(1)].into()),
+        "nothing new"
+    );
+}
+
+/// The identifiers name desktops of this computer only.
+#[test]
+fn the_desktops_of_a_computer_never_reach_the_shared_folder() {
+    let path = std::path::Path::new("tessera.yml");
+    let mut config = AppConfig::default();
+    config.remember_desktops(&[("desktop-a".to_owned(), 1)].into());
+    config.set_workspace_layout(1, LayoutId::Wide).unwrap();
+    let shared = tessera_config::sync::shared_keys(path, &config).unwrap();
+    for key in [tessera_config::DESKTOPS_KEY, WORKSPACE_LAYOUTS_KEY] {
+        assert!(!shared.contains_key(key), "{key}");
+    }
+    let sent = "tessera-desktops: {desktop-b: 1}\ntessera-workspace-layouts: {\"1\": tall}\n";
+    let read = tessera_config::sync::decode_shared(sent, path).unwrap();
+    assert!(read.is_empty(), "{read:?}");
+    let changes = [(tessera_config::DESKTOPS_KEY.to_owned(), None)].into();
+    let applied = tessera_config::sync::apply_shared(path, &config, &changes).unwrap();
+    assert_eq!(applied.desktop_numbers(), config.desktop_numbers());
+}

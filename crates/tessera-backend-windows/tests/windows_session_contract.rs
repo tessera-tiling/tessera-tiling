@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Windows User32, UIPI, DWM, and Desktop GUID contract tests.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -808,9 +809,32 @@ fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     assert_eq!(environment.desktop_count, 2);
     assert_eq!(environment.current_desktop, Some(0));
 
-    // A desktop that comes back gets a new id, never one handed out before.
-    let reopened = session.get_or_register_desktop(guids[1]);
-    assert!(ids.iter().all(|id| *id != reopened));
+    // A new desktop never gets an id handed out before; the one that comes back has its own.
+    let opened = session.get_or_register_desktop(DesktopGuid::new([4; 16]));
+    assert!(ids.iter().all(|id| *id != opened));
+    assert_eq!(session.get_or_register_desktop(guids[1]), ids[1]);
+}
+
+/// The next session starts while another desktop is in front: each desktop has its number again.
+#[test]
+fn a_desktop_has_the_same_id_after_a_restart_whatever_desktop_is_in_front() {
+    let guids = [DesktopGuid::new([1; 16]), DesktopGuid::new([2; 16])];
+    let read = |front: usize, known: &BTreeMap<String, WorkspaceId>, next| {
+        let (client, _clock, session) = setup_test_session();
+        assert!(session.restore_workspace_ids(known, next));
+        client.insert_window(window(1, Some(guids[front])));
+        client.set_foreground(Some(Hwnd::new(1)));
+        *client.cloaked_desktops.lock().unwrap() = vec![guids[1 - front]];
+        let snapshot = session.snapshot().expect("snapshot");
+        let keys = snapshot.workspace_keys.into_iter();
+        let ids: BTreeMap<_, _> = keys.zip(snapshot.workspaces).collect();
+        (ids, snapshot.workspace)
+    };
+    let (first, on_first) = read(0, &BTreeMap::new(), WorkspaceId::FIRST);
+    let (second, on_second) = read(1, &first, WorkspaceId::new(3));
+    assert_eq!(first, second);
+    assert_eq!(first[&guids[0].to_string()], on_first);
+    assert_eq!(first[&guids[1].to_string()], on_second);
 }
 
 #[test]
