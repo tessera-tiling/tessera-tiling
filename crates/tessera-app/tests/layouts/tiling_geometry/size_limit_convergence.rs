@@ -17,6 +17,8 @@ use tessera_core::geometry::Rect;
 mod by_height;
 #[path = "size_limit_convergence/layout_not_kept.rs"]
 mod layout_not_kept;
+#[path = "size_limit_convergence/provisional_frames.rs"]
+mod provisional_frames;
 #[path = "size_limit_convergence/readmission.rs"]
 mod readmission;
 #[path = "size_limit_convergence/refusal_per_monitor.rs"]
