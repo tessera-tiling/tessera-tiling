@@ -9,8 +9,9 @@ use tessera_core::layout::WindowId;
 use tessera_core::model::WorkspaceId;
 use tessera_core::observed::{Observed, ParentRelation, Unobserved, WindowMembership};
 
-/// Rectangle as it crosses the bridge IPC.
+/// Rectangle as it crosses the bridge IPC: exactly these four numbers, nothing else.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WireRect {
     pub x: i32,
     pub y: i32,

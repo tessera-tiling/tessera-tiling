@@ -346,7 +346,7 @@ fn a_field_of_a_later_release_is_ignored() {
     );
     let responses = runs[0]["responses"].as_array().expect("the responses");
     let event = serde_json::json!({"kind": "event", "frame": {"event": "window_frame_changed", "payload": {
-        "seq": 1, "epoch": 7, "window_id": 1, "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}}});
+        "seq": 1, "epoch": 7, "window_id": 1, "window_type": "normal", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}}});
     let pushes = responses.iter().map(|response| {
         serde_json::json!({"kind": "response", "frame": {"epoch": 7, "response": response}})
     });
