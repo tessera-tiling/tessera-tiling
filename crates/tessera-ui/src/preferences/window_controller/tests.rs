@@ -1346,14 +1346,14 @@ mod with_pages {
     }
 
     /// A page that counts how often the controller tells it to leave.
-    struct Spy(Rc<std::cell::Cell<u32>>);
+    struct Spy(Rc<std::cell::Cell<u32>>, crate::toolkit::component::Tree);
 
     impl PreferencesPage for Spy {
         fn section(&self) -> SectionId {
             SectionId::Rules
         }
         fn tree(&self) -> &crate::toolkit::component::Tree {
-            unreachable!("the controller tests never read the spy's tree")
+            &self.1
         }
         fn handle_event(&mut self, _: &NodeId, _: Edit) -> Vec<PageEffect> {
             Vec::new()
@@ -1373,7 +1373,10 @@ mod with_pages {
 
     impl PageOpener for SpyPages {
         fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
-            Ok(Box::new(Spy(Rc::clone(&self.0))))
+            use crate::toolkit::component::{NodeKind, Tree, TreeNode};
+            let link = TreeNode::new(content().child("link"), NodeKind::Button)
+                .with_opens(other_section());
+            Ok(Box::new(Spy(Rc::clone(&self.0), Tree::new(link).unwrap())))
         }
         fn set_localizer(&self, _: Rc<Localizer>) {}
     }
@@ -1388,6 +1391,17 @@ mod with_pages {
         let mut host = Vec::new();
         window.handle(WindowInput::Open { page: None }, &mut host);
         (window, host, left)
+    }
+
+    #[test]
+    fn the_controller_follows_a_declared_link_without_a_page_handler() {
+        let (mut window, mut host, _) = spied();
+        host.clear();
+        window.handle(
+            WindowInput::Edit(content().child("link"), Edit::Press),
+            &mut host,
+        );
+        assert!(host.contains(&WindowCommand::Show(other_section())));
     }
 
     #[test]

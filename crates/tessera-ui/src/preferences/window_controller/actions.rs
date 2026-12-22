@@ -42,6 +42,15 @@ impl WindowController {
             self.notice(request, host);
             return;
         }
+        if edit == Edit::Press
+            && let Some(section) = self
+                .page()
+                .and_then(|page| page.tree().get(node))
+                .and_then(|target| target.opens)
+        {
+            self.navigate(section, host);
+            return;
+        }
         let effects = self.with_page(|page| page.handle_event(node, edit));
         self.editing = Some(node.clone());
         self.run(effects, host);
