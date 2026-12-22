@@ -214,12 +214,9 @@ impl PendingOps {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
             Request::SelectCustomLayout(key) => {
-                let snapshot = ArrangementSnapshot::capture(
-                    session.state(),
-                    session.custom_layout().map(|active| active.key.clone()),
-                );
+                let before = session.state().clone();
                 if select_custom_layout(session, &key, reply) {
-                    self.remember(session, Some(snapshot));
+                    self.remember_change(session, before);
                 }
             }
             Request::RestoreLastArrangement if grant.is_none_or(|grant| !permits(grant)) => {
@@ -335,14 +332,11 @@ impl PendingOps {
         {
             return send_outcome(session, reply, Outcome::NoChange);
         }
-        let snapshot = ArrangementSnapshot::capture(
-            session.state(),
-            session.custom_layout().map(|active| active.key.clone()),
-        );
+        let before = session.state().clone();
         if session.apply(command).is_err() {
             return send_outcome(session, reply, rejected(RejectCode::BackendFailed));
         }
-        self.remember(session, Some(snapshot));
+        self.remember_change(session, before);
         // From here the command is committed: a flush the backend fails leaves
         // the rest queued for the next tick, so the op still waits for its
         // observation. `rejected` would invite a resend, and a relative command
@@ -420,16 +414,13 @@ impl PendingOps {
         {
             return send_outcome(session, reply, Outcome::NoChange);
         }
-        let snapshot = ArrangementSnapshot::capture(
-            session.state(),
-            session.custom_layout().map(|active| active.key.clone()),
-        );
+        let before = session.state().clone();
         for command in commands {
             if session.apply(command).is_err() {
                 return send_outcome(session, reply, rejected(RejectCode::BackendFailed));
             }
         }
-        self.remember(session, Some(snapshot));
+        self.remember_change(session, before);
         let _ = session.flush_effects();
         let returns = all_effects
             .iter()
@@ -486,6 +477,15 @@ impl PendingOps {
         self.restore_last_arrangement(session, reply);
     }
 
+    /// Keeps what an agent action changed since `before` for the undo. An action that changed
+    /// nothing the undo restores leaves the kept state as it is.
+    fn remember_change(&mut self, session: &mut App, before: Session) {
+        let snapshot = ArrangementSnapshot::of_change(before, session.state());
+        if snapshot != ArrangementSnapshot::default() {
+            self.remember(session, Some(snapshot));
+        }
+    }
+
     /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
     /// the agents page can undo.
     fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
@@ -497,28 +497,12 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
-        let Some(snapshot) = self.last_arrangement_snapshot.take() else {
-            return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        };
+        let snapshot = self.last_arrangement_snapshot.take().unwrap_or_default();
         self.remember(session, None);
-        let restore_tiling = if snapshot.tiling_enabled {
-            Command::EnableTiling
-        } else {
-            Command::DisableTiling
-        };
-        let layout_ok = if let Some(key) = snapshot.custom_layout_key {
-            session.select_custom_layout(&key).is_ok()
-        } else {
-            session
-                .apply(Command::SelectLayout(snapshot.layout))
-                .is_ok()
-        };
-        let ratio_ok = session
-            .apply(Command::SetMainPaneRatio(snapshot.main_pane_ratio))
-            .is_ok();
-        let tiling_ok = session.apply(restore_tiling).is_ok();
-        let outcome = if layout_ok && ratio_ok && tiling_ok {
-            let _ = session.flush_effects();
+        if snapshot.holds_in(session.state()) {
+            return send_outcome(session, reply, Outcome::NoChange);
+        }
+        let outcome = if session.restore_arrangement(snapshot).is_ok() {
             Outcome::Confirmed {
                 basis: Basis::Backend,
             }
@@ -576,21 +560,4 @@ fn select_custom_layout(session: &mut App, key: &str, reply: oneshot::Sender<Res
     };
     send_outcome(session, reply, outcome);
     applied
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arrangement_snapshot_captures_layout_and_tiling_state() {
-        let session = Session::default();
-        let snap = ArrangementSnapshot::capture(&session, None);
-        assert_eq!(snap.layout, session.command_layout().layout);
-        assert_eq!(snap.custom_layout_key, None);
-        assert_eq!(snap.tiling_enabled, session.policy.tiling_enabled);
-
-        let ops = PendingOps::default();
-        assert!(ops.last_arrangement_snapshot().is_none());
-    }
 }

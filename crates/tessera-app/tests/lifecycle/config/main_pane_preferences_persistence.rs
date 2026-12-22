@@ -28,12 +28,15 @@ fn the_main_pane_set_in_the_preferences_is_saved_with_the_area() {
 }
 
 #[test]
-fn without_the_area_memory_the_main_pane_stays_out_of_the_file() {
+fn without_the_area_memory_the_main_pane_is_saved_outside_the_areas() {
     let mut fx = fixture("per-workspace-layouts: false\nlayouts:\n  - tall\n  - wide\n");
-    let before = std::fs::read(&fx.config).unwrap();
     set_main_pane(&mut fx);
 
-    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+    let (saved, _) = load_config(&fx.config).unwrap();
+    assert!(saved.workspace_layout_entries().is_empty());
+    let entry = saved.every_output_entry().expect("the shared main pane");
+    assert_eq!(entry.main_pane_ratio, Some(0.7));
+    assert_eq!(entry.main_pane_count, Some(2));
 }
 
 #[test]

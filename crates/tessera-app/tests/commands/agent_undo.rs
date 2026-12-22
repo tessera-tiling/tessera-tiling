@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The undo of an agent action puts back what the action changed, on the workspace and the
+//! monitor where it changed it, wherever the user is by then.
+
+use std::time::Instant;
+
+use tessera_app::control::{ControlJob, PendingOps};
+use tessera_app::wiring::preferences_model;
+use tessera_app_test_support::FakeCustomLayouts;
+use tessera_app_test_support::assert_eq;
+use tessera_app_test_support::harness::{
+    Fixture, Input, execute_confirmed, fixture_with, output_id, reopen, snapshot,
+};
+use tessera_control::{CONFIRM_DEADLINE, Request, Response};
+use tessera_core::geometry::Point;
+use tessera_core::layout::LayoutId;
+use tessera_core::mcp::{Basis, Outcome};
+use tessera_core::model::{LayoutChoice, LayoutSlot, SlotLayout};
+use tessera_core::{ArrangementMode, Command, WorkspaceId};
+use tokio::sync::oneshot;
+
+const TWO_MONITORS: &str = "\
+layouts: [column, tall, wide, grid]
+focus-follows-mouse: true
+tessera-workspace-layouts:
+  \"0\":
+    layout: tall
+    outputs:
+      A: column
+      B: { layout: wide, main-pane-ratio: 0.4 }
+";
+
+fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> Option<Response> {
+    let (reply, mut answer) = oneshot::channel();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request,
+            grant: Some("agent"),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    answer.try_recv().ok()
+}
+
+fn undo(fx: &mut Fixture, ops: &mut PendingOps) -> Outcome {
+    match submit(fx, ops, Request::RestoreLastArrangement) {
+        Some(Response::Mutation(outcome, _)) => outcome,
+        other => panic!("the undo answers at once: {other:?}"),
+    }
+}
+
+const RESTORED: Outcome = Outcome::Confirmed {
+    basis: Basis::Backend,
+};
+
+/// Each monitor has its own layout, the focus is on a window of A and the pointer on B.
+fn pointer_on_b() -> (Fixture, PendingOps) {
+    let mut fx = fixture_with(TWO_MONITORS, Some(snapshot()));
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .expect("the arrangement applies");
+    point_at(&mut fx, "B");
+    (fx, PendingOps::default())
+}
+
+fn point_at(fx: &mut Fixture, monitor: &str) {
+    let x = if monitor == "A" { 500 } else { 1500 };
+    *fx.shared.pointer.lock().unwrap() = Some(Point { x, y: 400 });
+    fx.handle(Input::Tick).expect("the tick runs");
+}
+
+/// What `monitor` holds on `workspace`.
+fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
+    let slot = LayoutSlot {
+        workspace: Some(WorkspaceId::new(workspace)),
+        output: Some(output_id(&fx.session, monitor)),
+    };
+    fx.session.state().layouts()[&slot].clone()
+}
+
+#[test]
+fn the_undo_restores_the_monitor_the_agent_changed() {
+    let (mut fx, mut ops) = pointer_on_b();
+    let (a, b) = (entry(&fx, 0, "A"), entry(&fx, 0, "B"));
+
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SetMainPaneRatio(0.7)),
+    );
+    assert_eq!(entry(&fx, 0, "B").options.main_pane_ratio, 0.7);
+
+    point_at(&mut fx, "A");
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!((entry(&fx, 0, "A"), entry(&fx, 0, "B")), (a, b));
+}
+
+#[test]
+fn the_undo_restores_the_workspace_the_agent_changed() {
+    let (mut fx, mut ops) = pointer_on_b();
+    let first = (entry(&fx, 0, "A"), entry(&fx, 0, "B"));
+
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    execute_confirmed(
+        &mut fx.session,
+        &fx.shared,
+        Command::SelectWorkspace(WorkspaceId::new(1)),
+    );
+    assert_eq!(fx.session.state().workspace, WorkspaceId::new(1));
+    fx.handle(Input::Command(Command::SelectLayout(LayoutId::Tall)))
+        .expect("the user picks a layout");
+    let second = (entry(&fx, 1, "A"), entry(&fx, 1, "B"));
+
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!((entry(&fx, 0, "A"), entry(&fx, 0, "B")), first);
+    assert_eq!((entry(&fx, 1, "A"), entry(&fx, 1, "B")), second);
+}
+
+#[test]
+fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
+    let (mut fx, mut ops) = pointer_on_b();
+    let b = entry(&fx, 0, "B");
+
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    point_at(&mut fx, "A");
+    for command in [
+        Command::SelectLayout(LayoutId::Tall),
+        Command::DisableTiling,
+    ] {
+        fx.handle(Input::Command(command)).expect("the user acts");
+    }
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "A").layout, LayoutId::Tall);
+    assert_eq!(entry(&fx, 0, "B"), b);
+    assert!(!fx.session.state().policy.tiling_enabled);
+
+    fx.write_scheduled_save();
+    let restarted = reopen(&fx.config, &fx.shared);
+    let kept = restarted
+        .state()
+        .output_layout(output_id(&restarted, "B"))
+        .expect("B has a layout");
+    assert_eq!((kept.layout, kept.options), (b.layout, b.options));
+}
+
+#[test]
+fn the_undo_turns_tiling_on_again() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, Request::Mutate(Command::DisableTiling));
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert!(fx.session.state().policy.tiling_enabled);
+}
+
+#[test]
+fn the_undo_restores_the_custom_layout_of_the_monitor() {
+    let (mut fx, mut ops) = pointer_on_b();
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral", "x",
+        )])));
+    let spiral = LayoutChoice::Custom("spiral".to_owned());
+
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::SelectCustomLayout("spiral".to_owned()),
+    );
+    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    assert_eq!(entry(&fx, 0, "B").choice, LayoutChoice::Native);
+
+    point_at(&mut fx, "A");
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "A").choice, LayoutChoice::Native);
+    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+}
+
+/// A step the undo cannot restore leaves the last layout change of the agent to be undone.
+#[test]
+fn a_later_step_without_a_layout_change_keeps_the_undo() {
+    let (mut fx, mut ops) = pointer_on_b();
+    let b = entry(&fx, 0, "B");
+    for command in [
+        Command::SelectLayout(LayoutId::Grid),
+        Command::ToggleFloat,
+        Command::FocusMain,
+    ] {
+        submit(&mut fx, &mut ops, Request::Mutate(command));
+    }
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "B"), b);
+}
+
+#[test]
+fn an_undo_that_restores_nothing_says_so() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, Request::Mutate(Command::ToggleFloat));
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+
+    // The user put the layout back by hand before the undo.
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SetMainPaneRatio(0.7)),
+    );
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.4)))
+        .expect("the user puts the ratio back");
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+}
+
+#[test]
+fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
+    let (mut fx, mut ops) = pointer_on_b();
+    for layout in [LayoutId::Grid, LayoutId::Tall] {
+        submit(
+            &mut fx,
+            &mut ops,
+            Request::Mutate(Command::SelectLayout(layout)),
+        );
+    }
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);
+}
