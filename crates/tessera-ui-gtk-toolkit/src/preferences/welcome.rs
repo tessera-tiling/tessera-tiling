@@ -39,6 +39,7 @@ fn parts(mut root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree) {
 }
 
 pub(super) struct Host {
+    install: RefCell<welcome::Install>,
     app: gtk4::Application,
     open: RefCell<Option<(gtk4::ApplicationWindow, Vec<Box<dyn TreeRealizer>>)>>,
 }
@@ -46,17 +47,18 @@ impl Host {
     pub(super) fn new(app: &gtk4::Application) -> Self {
         Self {
             app: app.clone(),
+            install: RefCell::default(),
             open: RefCell::default(),
         }
     }
     pub(super) fn show(
-        &self,
+        self: &Rc<Self>,
         services: &PreferencesServices,
-        look: &dyn GtkLook,
+        look: &Rc<dyn GtkLook>,
         raise: bool,
     ) -> bool {
         let model = services.current();
-        let Some(root) = welcome::tree(&model) else {
+        let Some(root) = self.install.borrow().tree(&model) else {
             if let Some((window, _)) = self.open.borrow_mut().take() {
                 window.destroy();
             }
@@ -102,12 +104,25 @@ impl Host {
         peers.clear();
         for (tree, scroll) in [(&body, true), (&footer, false)] {
             let sink = services.clone();
+            let owner = Rc::downgrade(self);
+            let theme = look.clone();
+            let parent = window.downgrade();
             let mut view = look.realizer(
                 &self.app,
                 words.clone(),
                 Rc::new(move |event| {
-                    if let UiEvent::Control { node, input } = event
-                        && let Some(state) = sink.current().welcome
+                    let UiEvent::Control { node, input } = event else {
+                        return;
+                    };
+                    if node == welcome::main_button()
+                        && matches!(input, tessera_ui::preferences::edit::Edit::Press)
+                        && let Some(this) = owner.upgrade()
+                        && let Some(win) = parent.upgrade()
+                        && this.ask(&win, &sink, &theme)
+                    {
+                        return;
+                    }
+                    if let Some(state) = sink.current().welcome
                         && let Some(welcome::Action::Change(change)) =
                             welcome::event(state, &node, input)
                     {
@@ -140,6 +155,73 @@ impl Host {
                 button.grab_focus();
             }
         }
+        true
+    }
+}
+
+impl Host {
+    fn ask(
+        self: &Rc<Self>,
+        parent: &gtk4::ApplicationWindow,
+        services: &PreferencesServices,
+        look: &Rc<dyn GtkLook>,
+    ) -> bool {
+        let model = services.current();
+        let Some(tree) = self.install.borrow_mut().ask(&model) else {
+            return false;
+        };
+        let words = model.localizer();
+        let title = |node: &tessera_ui::toolkit::component::TreeNode| {
+            node.text
+                .as_ref()
+                .map(|t| t.resolve(&words))
+                .unwrap_or_default()
+        };
+        let dialog = gtk4::Dialog::builder()
+            .modal(true)
+            .destroy_with_parent(true)
+            .transient_for(parent)
+            .title(title(&tree))
+            .build();
+        let body = gtk4::Label::new(Some(&title(&tree.children[0])));
+        body.set_wrap(true);
+        body.set_max_width_chars(55);
+        dialog.content_area().append(&body);
+        let cancel = dialog.add_button(&title(&tree.children[1]), gtk4::ResponseType::Cancel);
+        dialog.add_button(&title(&tree.children[2]), gtk4::ResponseType::Accept);
+        dialog.set_default_response(gtk4::ResponseType::Cancel);
+        let owner = Rc::downgrade(self);
+        let services = services.clone();
+        let look = look.clone();
+        dialog.connect_response(move |dialog, answer| {
+            dialog.destroy();
+            let Some(this) = owner.upgrade() else {
+                return;
+            };
+            if !this
+                .install
+                .borrow_mut()
+                .answer(&services.current(), answer == gtk4::ResponseType::Accept)
+            {
+                return;
+            }
+            this.show(&services, &look, false);
+            let owner = owner.clone();
+            let services = services.clone();
+            let look = look.clone();
+            glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+                let Some(this) = owner.upgrade() else {
+                    return glib::ControlFlow::Break;
+                };
+                if !this.install.borrow_mut().poll() {
+                    return glib::ControlFlow::Continue;
+                }
+                this.show(&services, &look, false);
+                glib::ControlFlow::Break
+            });
+        });
+        dialog.present();
+        cancel.grab_focus();
         true
     }
 }

@@ -47,7 +47,7 @@ impl PreferencesLauncher {
 
     /// A window on screen reads the session again; a closed or absent one is left alone.
     pub(crate) fn follow_session(&self) {
-        self.welcome.show(&self.services, self.look.as_ref(), false);
+        self.welcome.show(&self.services, &self.look, false);
         self.window.follow_session();
     }
 
@@ -55,7 +55,7 @@ impl PreferencesLauncher {
     /// one is given, keeping its drafts and an open question; a closed one opens fresh from a
     /// new snapshot.
     pub(crate) fn open(&self, page: Option<SectionId>) {
-        if page.is_none() && self.welcome.show(&self.services, self.look.as_ref(), true) {
+        if page.is_none() && self.welcome.show(&self.services, &self.look, true) {
             return;
         }
         self.window
@@ -66,6 +66,7 @@ impl PreferencesLauncher {
     /// again, in the language it now speaks. A closed window is left alone and nothing opens by
     /// itself.
     pub(crate) fn reloaded(&self) {
+        self.welcome.show(&self.services, &self.look, false);
         self.window.follow_language();
         self.window.follow_session();
     }
