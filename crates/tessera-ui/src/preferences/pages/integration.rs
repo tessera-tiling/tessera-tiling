@@ -47,6 +47,15 @@ pub fn action_of(parent: &NodeId, node: &NodeId) -> Option<IntegrationAction> {
 /// consent question ([`dialogs::consent`](super::dialogs::consent)). Nothing at all where the
 /// session offers no integration.
 pub fn group(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
+    group_with(parent, strip, |action| {
+        TreeNode::new(action_id(parent, action), NodeKind::Button)
+    })
+}
+pub(super) fn group_with(
+    parent: &NodeId,
+    strip: &IntegrationStrip,
+    mut button: impl FnMut(IntegrationAction) -> TreeNode,
+) -> Option<TreeNode> {
     let status = strip.status.as_ref()?;
     let id = group_id(parent);
     let title = TreeNode::new(id.child("title"), NodeKind::Info)
@@ -55,7 +64,7 @@ pub fn group(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
         .with_text(TextRef::new(status.kind.description_id()));
     let state = TreeNode::new(id.child("state"), NodeKind::Info).with_text(state_text(status));
     let actions = status.state.actions().iter().map(|&action| {
-        TreeNode::new(action_id(parent, action), NodeKind::Button)
+        button(action)
             .with_enabled(!strip.running)
             .with_text(TextRef::new(action_label_id(action, &status.state)))
     });

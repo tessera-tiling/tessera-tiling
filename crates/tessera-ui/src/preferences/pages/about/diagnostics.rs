@@ -7,7 +7,11 @@ use super::*;
 /// The Session group: the button that reads the snapshot again, at the end of the line over the
 /// card of the facts the snapshot holds, and under the card what the session says of it.
 /// Without a snapshot the card still stands, every fact saying it was not reported.
-pub(super) fn diagnostics(page: &NodeId, model: &PreferencesModel) -> TreeNode {
+pub(super) fn diagnostics(
+    bindings: &mut Commands,
+    page: &NodeId,
+    model: &PreferencesModel,
+) -> TreeNode {
     let group = headed_section(page, "session", tessera_i18n::ids::UI_SECTION_DEBUG_SUMMARY);
     debug_assert_eq!(group.id, session_id(page));
     let id = group.id.clone();
@@ -52,6 +56,7 @@ pub(super) fn diagnostics(page: &NodeId, model: &PreferencesModel) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(action_button(
+            bindings,
             page,
             Action::Refresh,
             TextRef::new(tessera_i18n::ids::UI_DEBUG_REFRESH),
@@ -183,7 +188,7 @@ impl Warning {
         }
     }
 
-    pub(super) fn node(self, page: &NodeId, card: &NodeId) -> TreeNode {
+    pub(super) fn node(self, bindings: &mut Commands, page: &NodeId, card: &NodeId) -> TreeNode {
         let row = card.keyed("row", self.key);
         let description = row.child("description");
         let body = match (self.body, self.detail) {
@@ -214,7 +219,7 @@ impl Warning {
             .with_children(body)
             .with_children(
                 self.button
-                    .map(|(action, text)| action_button(page, action, text)),
+                    .map(|(action, text)| action_button(bindings, page, action, text)),
             )
     }
 }
@@ -223,7 +228,11 @@ impl Warning {
 /// saved area rules that cannot act, how many shortcuts the display server kept (a title and a
 /// line, with the way to the Shortcuts page beside them) and the last save that failed. `None`
 /// when there is nothing to say and no snapshot to say it with.
-pub(super) fn warnings(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
+pub(super) fn warnings(
+    bindings: &mut Commands,
+    page: &NodeId,
+    model: &PreferencesModel,
+) -> Option<TreeNode> {
     let problems = problems(model);
     let ruleless = area_rules_without_effect(model);
     let conflicts = shown_collisions(model).len();
@@ -297,7 +306,7 @@ pub(super) fn warnings(page: &NodeId, model: &PreferencesModel) -> Option<TreeNo
     let spoken: Vec<TextRef> = lines.iter().map(Warning::line).collect();
     let rows: Vec<TreeNode> = lines
         .into_iter()
-        .map(|line| line.node(page, &card))
+        .map(|line| line.node(bindings, page, &card))
         .collect();
     let card = ruled_card(&group.id, rows).with_accessible_name(TextRef::lines(spoken));
     Some(group.with_child(card))

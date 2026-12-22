@@ -126,13 +126,14 @@ impl AboutPageState {
         let model = snapshot();
         let state = AboutState::new(model.clone(), localizer);
         let status = AboutStatus::default();
-        let tree = Self::build_tree(&parent, &state, &model, &status);
+        let mut bindings = Default::default();
+        let tree = Self::build_tree(&mut bindings, &parent, &state, &model, &status);
         Self {
             parent,
             state,
             status,
             snapshot,
-            bindings: about::messages(&tree),
+            bindings,
             tree,
             copying: None,
             said: None,
@@ -145,19 +146,26 @@ impl AboutPageState {
     }
 
     fn build_tree(
+        bindings: &mut super::bindings::Bindings<about::Message>,
         parent: &NodeId,
         state: &AboutState,
         model: &PreferencesModel,
         status: &AboutStatus,
     ) -> Tree {
-        let page = about::page(parent, state, model);
+        bindings.0.clear();
+        let page = about::build(parent, state, model, bindings);
         let line = about::status_node(&page.id, status);
         Tree::new(page.with_children(line)).expect("valid about page tree")
     }
 
     fn rebuild(&mut self, model: &PreferencesModel) {
-        self.tree = Self::build_tree(&self.parent, &self.state, model, &self.status);
-        self.bindings = about::messages(&self.tree);
+        self.tree = Self::build_tree(
+            &mut self.bindings,
+            &self.parent,
+            &self.state,
+            model,
+            &self.status,
+        );
     }
 
     /// Current declared node tree for the About page.
@@ -322,10 +330,15 @@ impl PreferencesPage for AboutPageState {
         let parent = self.parent.clone();
         let model = (self.snapshot)();
         let opened = self.state.reveal(&mut self.tree, anchor, |state| {
-            Some(Self::build_tree(&parent, state, &model, &self.status))
+            Some(Self::build_tree(
+                &mut self.bindings,
+                &parent,
+                state,
+                &model,
+                &self.status,
+            ))
         });
         if opened {
-            self.bindings = about::messages(&self.tree);
             vec![PageEffect::Realize]
         } else {
             Vec::new()

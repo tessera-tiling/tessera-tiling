@@ -5,6 +5,7 @@ use super::*;
 
 /// The two lines of a verdict on one window: what happens, why, and where it opens.
 pub(super) fn verdict(
+    bindings: &mut Commands,
     state: &RulesState,
     model: &PreferencesModel,
     id: &NodeId,
@@ -92,7 +93,12 @@ pub(super) fn verdict(
                 ),
             )
             .with_child(
-                TreeNode::new(lines_id.child("chain").child("edit-rule"), NodeKind::Button)
+                bindings
+                    .control(
+                        lines_id.child("chain").child("edit-rule"),
+                        NodeKind::Button,
+                        Message::Verdict,
+                    )
                     .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_EDIT)),
             )
     });
@@ -163,6 +169,7 @@ pub(super) fn verdict(
 /// The test of the rules on an open window (`.tester`): its label, the window offered and the
 /// verdict on the one the reader picked (`tested`, the first until then).
 pub(super) fn test(
+    bindings: &mut Commands,
     state: &RulesState,
     model: &PreferencesModel,
     page: &NodeId,
@@ -185,7 +192,8 @@ pub(super) fn test(
         ..LayoutSpec::of(NodeKind::Info)
     });
     // The label above draws the legend; the choice keeps it as its name for assistive technology.
-    let choice = TreeNode::new(id.child("window"), NodeKind::Choice)
+    let choice = bindings
+        .control(id.child("window"), NodeKind::Choice, Message::Test)
         .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_RULES_TEST_LABEL))
         .with_layout(LayoutSpec {
             span: Span::Full,
@@ -211,7 +219,7 @@ pub(super) fn test(
         .with_child(label)
         .with_child(choice);
     match windows.get(selected) {
-        Some(window) => test.with_child(verdict(state, model, &id, window)),
+        Some(window) => test.with_child(verdict(bindings, state, model, &id, window)),
         None => test.with_child(node(
             id.child("none"),
             NodeKind::Note,

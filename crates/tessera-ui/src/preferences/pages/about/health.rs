@@ -6,7 +6,11 @@ use super::*;
 /// The row of the advanced log: the title and the line under it say what the switch does, the
 /// switch is at the end. It carries the control id of the setting, so the peer sends the change
 /// the setting stands for.
-pub(super) fn debug_info_row(fold: &NodeId, model: &PreferencesModel) -> TreeNode {
+pub(super) fn debug_info_row(
+    bindings: &mut Commands,
+    fold: &NodeId,
+    model: &PreferencesModel,
+) -> TreeNode {
     let row = fold.keyed("row", ControlId::DebugShowInfo.id());
     let description = row.child("description");
     TreeNode::new(row.clone(), NodeKind::ListRow)
@@ -16,14 +20,16 @@ pub(super) fn debug_info_row(fold: &NodeId, model: &PreferencesModel) -> TreeNod
                 .with_text(TextRef::new(tessera_i18n::ids::UI_TOOLTIP_SHOW_DEBUG_INFO)),
         )
         .with_child(
-            TreeNode::new(
-                row.keyed("control", ControlId::DebugShowInfo.id()),
-                NodeKind::Switch,
-            )
-            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_SHOW_DEBUG_INFO))
-            .with_state(NodeState::Checked(model.debug.debug_layout_info))
-            .with_described_by([description])
-            .with_anchor(ControlId::DebugShowInfo.id()),
+            bindings
+                .control(
+                    row.keyed("control", ControlId::DebugShowInfo.id()),
+                    NodeKind::Switch,
+                    Message::Setting,
+                )
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_SHOW_DEBUG_INFO))
+                .with_state(NodeState::Checked(model.debug.debug_layout_info))
+                .with_described_by([description])
+                .with_anchor(ControlId::DebugShowInfo.id()),
         )
 }
 
@@ -109,8 +115,21 @@ pub(super) fn capability(id: &NodeId, row: &HiddenControlRow) -> TreeNode {
 /// and rule themselves as the rows of the Session card (the title with its description, the
 /// state), and the buttons that change the state at the end of the line under the card. The
 /// buttons keep the ids of the shared group, so each is still a child of the group by its id.
-pub(super) fn integration_group(page: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
-    let mut group = integration::group(page, strip)?;
+pub(super) fn integration_group(
+    bindings: &mut Commands,
+    page: &NodeId,
+    strip: &IntegrationStrip,
+) -> Option<TreeNode> {
+    let mut group = integration::group_with(page, strip, |action| {
+        action_button_node(
+            bindings,
+            page,
+            match action {
+                IntegrationAction::Install => Action::Install,
+                IntegrationAction::Remove => Action::Remove,
+            },
+        )
+    })?;
     let card_id = group.id.child("card");
     let mut parts = std::mem::take(&mut group.children).into_iter();
     let (mut title, mut description, mut state) = (parts.next()?, parts.next()?, parts.next()?);
