@@ -125,18 +125,28 @@ pub(crate) fn attach(handle: &dyn window::Window, id: window::Id, shared: Arc<Sh
 
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
-    let events = ADAPTERS.with_borrow_mut(|adapters| {
-        let attached = adapters.get_mut(&id)?;
+    #[cfg(not(target_os = "linux"))]
+    let mut raised = None;
+    ADAPTERS.with_borrow_mut(|adapters| {
+        let Some(attached) = adapters.get_mut(&id) else {
+            return;
+        };
         tree.clone_into(&mut attached.latest.0.lock().expect("tree"));
-        Some(attached.adapter.as_mut()?.update_if_active(|| tree))
+        let Some(adapter) = &mut attached.adapter else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        adapter.update_if_active(|| tree);
+        #[cfg(not(target_os = "linux"))]
+        {
+            raised = adapter.update_if_active(|| tree);
+        }
     });
     // Raised outside the borrow: an assistive technology may call back in while it reads them.
     #[cfg(not(target_os = "linux"))]
-    if let Some(Some(events)) = events {
+    if let Some(events) = raised {
         events.raise();
     }
-    #[cfg(target_os = "linux")]
-    let _: Option<()> = events;
 }
 
 /// Drops the adapter of window `id`, before the window closes.
