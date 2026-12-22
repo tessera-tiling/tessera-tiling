@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::Interface;
 
 use crate::common;
-use common::uia::{process_window, wait_until, with_uia};
+use common::uia::{dip, process_window, px, wait_until, with_uia};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -69,19 +69,6 @@ fn open_host(model: PreferencesModel, windows: OpenWindows, sink: Sink) -> WinUi
 fn open_section(adapter: &WinUiRuntimeAdapter, section: SectionId) -> HWND {
     adapter.activate_action(&preferences_page_action(section));
     wait_until(TIMEOUT, process_window).expect("the preferences window appears")
-}
-
-fn dip(window: HWND, pixels: i32) -> f64 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    assert_ne!(dpi, 0, "window DPI");
-    f64::from(pixels) * 96.0 / f64::from(dpi)
-}
-
-fn px(window: HWND, dips: u32) -> i32 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
 }
 
 fn frame(window: HWND) -> RECT {
@@ -920,9 +907,11 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
     }
     let ((wide, wide_ink), (narrow, narrow_ink)) = (measured[0], measured[1]);
     let line = wide.bottom - wide.top;
+    // The height of a line is rounded to physical pixels, so two lines can miss twice one by a
+    // pixel: a line and a half tells them from one line.
     // Narrow, the note wraps onto more lines, or its one line shows every glyph it shows wide.
     assert!(
-        narrow.bottom - narrow.top >= 2 * line || (narrow_ink - wide_ink).abs() <= 2,
+        2 * (narrow.bottom - narrow.top) >= 3 * line || (narrow_ink - wide_ink).abs() <= 2,
         "the narrow note {narrow:?} inks {narrow_ink} px of one line against {wide_ink} px of \
          the wide one {wide:?}: it is clipped"
     );
