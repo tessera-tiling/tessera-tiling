@@ -83,11 +83,7 @@ impl CompositorPlatform for GnomePlatform {
                         failures: vec![failure],
                     });
                 }
-                Link::Reconnected => {
-                    // The new connection holds none of the old one's grabs.
-                    self.restore_hotkeys(core);
-                }
-                Link::Live => {}
+                Link::Reconnected | Link::Live => {}
             }
             let mut pending = Some(events);
             let tick = core.snapshot_cache().tick_with(
@@ -196,11 +192,5 @@ impl CompositorPlatform for GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
     ) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError> {
         self.release(core)
-    }
-
-    fn poll_reregister_keymap(
-        &self,
-    ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        self.hotkeys.take_restored().transpose()
     }
 }

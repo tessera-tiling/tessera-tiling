@@ -335,6 +335,7 @@ impl GnomeIpcClient {
     /// Disconnects transport and invalidates connection state.
     pub fn disconnect(&mut self) {
         self.link = None;
+        self.supported_operations.clear();
         self.session_token = None;
         self.gate.require_resnapshot();
     }

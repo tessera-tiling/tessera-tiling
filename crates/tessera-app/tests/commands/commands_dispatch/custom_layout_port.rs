@@ -93,6 +93,8 @@ fn a_running_evaluation_with_a_waker_asks_for_no_poll() {
         .handle(Input::Action("select-custom-spiral".into()))
         .result
         .unwrap();
+    // The save of the choice has a deadline of its own.
+    fx.write_scheduled_save();
     assert!(fx.session.pending_custom_layouts() > 0);
 
     assert_eq!(fx.session.next_deadline(), None);

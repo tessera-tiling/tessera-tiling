@@ -21,8 +21,9 @@ use tessera_backend::facets::{
     ConflictDetection, DecorationRefusal, Decorations, HotkeyRegisterOutcome,
     HotkeyUnregisterOutcome, KeyBinding, OutputId, OutputInfo,
 };
-use tessera_backend::operation::{DiagnosticCode, SystemClock};
+use tessera_backend::operation::DiagnosticCode;
 use tessera_backend::{InspectionRequest, OperationSet, UnsupportedReason};
+use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::{Point, RationalScale, Rotation};
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
 
@@ -31,6 +32,8 @@ use tessera_backend_bridge::{IpcFault, Page};
 /// What the fake peer answers and signals, and what it was sent.
 #[derive(Default)]
 pub(crate) struct Peer {
+    clock: FakeClock,
+    delay: std::time::Duration,
     pub sent: Vec<(BridgeCommand, u64, OperationId)>,
     /// Replies in order; once none is left the peer answers `Unsupported`.
     pub replies: VecDeque<Result<OperationReply, Unanswered>>,
@@ -105,6 +108,7 @@ impl BridgeMutationTransport for FakeClient {
         command: BridgeCommand,
     ) -> Result<Result<OperationReply, Unanswered>, IpcFault> {
         let mut peer = self.peer.lock().unwrap();
+        peer.clock.advance(peer.delay);
         peer.sent.push((command, epoch, operation_id));
         Ok(peer
             .replies
@@ -132,7 +136,7 @@ impl BridgeMutationTransport for FakeClient {
     }
 
     fn clock(&self) -> Arc<dyn Clock> {
-        Arc::new(SystemClock)
+        Arc::new(self.peer.lock().unwrap().clock.clone())
     }
 
     fn previous_frame(&self, window: WindowId) -> Option<Rect> {
@@ -147,7 +151,7 @@ impl BridgeMutationTransport for FakeClient {
 pub(crate) struct FakePlatform {
     announced: OperationSet,
     peer: Shared,
-    clock: SystemClock,
+    clock: FakeClock,
 }
 
 fn unsupported<T>() -> Result<T, BackendError> {
@@ -250,7 +254,7 @@ pub(crate) fn open(announced: &[BackendOperation]) -> (BridgeSessionDriver<FakeP
     let platform = FakePlatform {
         announced: OperationSet::from_slice(announced),
         peer: Arc::clone(&peer),
-        clock: SystemClock,
+        clock: peer.lock().unwrap().clock.clone(),
     };
     (BridgeSessionDriver::new(platform), peer)
 }
@@ -339,4 +343,30 @@ fn a_denied_border_change_becomes_the_refusal_the_caller_acts_on() {
             ..
         })
     ));
+}
+
+#[test]
+fn delayed_geometry_reply_keeps_the_pending_wire_operation() {
+    let (driver, peer) = open(&[BackendOperation::WindowMove]);
+    {
+        let mut state = peer.lock().unwrap();
+        state.delay = std::time::Duration::from_millis(2500);
+        state.replies.push_back(Ok(OperationReply::Applied {
+            operation_id: 0,
+            observed_frame: None,
+            signal_monotonic_us: None,
+        }));
+    }
+    let result = driver
+        .geometry_request()
+        .unwrap()
+        .request(WindowId::new(7), Rect::new(10, 20, 300, 200).unwrap())
+        .unwrap();
+    let state = peer.lock().unwrap();
+    assert_eq!(state.sent.len(), 1);
+    assert!(
+        matches!(result, OperationResult::PendingConfirmation { operation_id, .. }
+        if operation_id == state.sent[0].2),
+        "{result:?}"
+    );
 }

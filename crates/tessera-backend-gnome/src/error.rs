@@ -63,7 +63,7 @@ impl From<GnomeBridgeError> for BackendError {
     fn from(error: GnomeBridgeError) -> Self {
         match error {
             GnomeBridgeError::Snapshot(err) => read_error("snapshot", err),
-            GnomeBridgeError::Mutation(err) => protocol_error(err),
+            GnomeBridgeError::Mutation(err) => read_error("mutation", err),
         }
     }
 }
@@ -77,13 +77,6 @@ pub(crate) fn extension_gone() -> BackendError {
             kind: tessera_backend::IntegrationKind::ShellExtension,
         },
     }
-}
-
-pub(crate) fn protocol_error(error: GnomeIpcError) -> BackendError {
-    BackendError::protocol(
-        tessera_backend::BackendOperation::WindowObserve,
-        error.to_string(),
-    )
 }
 
 /// A failed read of the extension: a gone Shell is the absent integration, any other failure

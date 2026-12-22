@@ -107,25 +107,6 @@ impl Observation for Signal {
     }
 }
 
-/// A signal prompts a read at once, and a slow poll catches a signal that never came.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Hybrid {
-    pub interval: Duration,
-}
-
-impl Observation for Hybrid {
-    fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
-        Reread {
-            interval: self.interval,
-        }
-        .next_look(sent_at, last_look)
-    }
-
-    fn accepts_signal(&self) -> bool {
-        true
-    }
-}
-
 /// Submits one request for `window`, which was just read at `seen`: judges it against the ledger
 /// and sends it when it may go out. The ledger changes only once the transport accepted it, so a
 /// failed send leaves an earlier request in flight as it was.

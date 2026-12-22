@@ -45,8 +45,10 @@ fn run(output: Option<&str>, apply: bool, json: bool) -> (Result<String, AppErro
         &mut out,
         &mut |request| {
             let reply = match &request {
-                Request::ReadLayoutSuggestions => report(),
-                Request::ApplyLayoutSuggestion(_) => json!({ "ok": true }),
+                Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions) => report(),
+                Request::Local(tessera_control::LocalRequest::ApplyLayoutSuggestion(_)) => {
+                    json!({ "ok": true })
+                }
                 other => panic!("unexpected request {other:?}"),
             };
             requests.push(request);
@@ -89,7 +91,12 @@ fn layout_suggest_prints_class_width_and_the_suggestion_or_why_none() {
             "hdmi-1 (standard, estimated width 508 mm): no suggestion, the current layout suits this shape",
         ]
     );
-    assert_eq!(requests, [Request::ReadLayoutSuggestions]);
+    assert_eq!(
+        requests,
+        [Request::Local(
+            tessera_control::LocalRequest::ReadLayoutSuggestions
+        )]
+    );
 }
 
 #[test]
@@ -113,15 +120,22 @@ fn layout_suggest_apply_applies_only_the_pending_suggestions() {
     assert_eq!(
         requests,
         [
-            Request::ReadLayoutSuggestions,
-            Request::ApplyLayoutSuggestion("dp-1".to_owned()),
+            Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions),
+            Request::Local(tessera_control::LocalRequest::ApplyLayoutSuggestion(
+                "dp-1".to_owned()
+            )),
         ]
     );
 
     // An output without a pending suggestion has nothing to apply.
     let (nothing, requests) = run(Some("hdmi-1"), true, false);
     assert!(nothing.is_err());
-    assert_eq!(requests, [Request::ReadLayoutSuggestions]);
+    assert_eq!(
+        requests,
+        [Request::Local(
+            tessera_control::LocalRequest::ReadLayoutSuggestions
+        )]
+    );
 }
 
 #[test]

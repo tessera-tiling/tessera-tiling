@@ -109,6 +109,9 @@ impl App {
         effects: Vec<Effect>,
         cause: Option<RelayoutCause>,
     ) {
+        if effects.is_empty() && !self.state.policy.tiling_enabled {
+            self.record_membership();
+        }
         self.overflow.sync_readmitted(&self.state);
         if let Some(cause) = cause {
             for effect in &effects {
@@ -145,9 +148,12 @@ impl App {
         Ok(())
     }
 
-    /// Re-tiles under a changed window limit, minimizing the windows over it
+    /// Re-tiles under the window limit, minimizing the windows over it
     /// first, as a core command does (`MinimizeWindow` before the frames).
-    pub(in crate::wiring) fn retile_under_window_limit(&mut self) -> Result<(), AppError> {
+    pub(in crate::wiring) fn retile_under_window_limit(
+        &mut self,
+        cause: RelayoutCause,
+    ) -> Result<(), AppError> {
         let over_limit: Vec<WindowId> = self
             .state
             .tiled_outputs()
@@ -159,7 +165,7 @@ impl App {
                 .into_iter()
                 .map(|window| Effect::MinimizeWindow { window }),
         );
-        self.retile_all(RelayoutCause::WindowLimit)
+        self.retile_all(cause)
     }
 
     /// One conciliation step: the frame plan reaches the conciliator, which

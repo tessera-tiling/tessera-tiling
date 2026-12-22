@@ -48,6 +48,7 @@ const WORKSPACE_LAYOUTS_MALFORMED: MalformedExtension = MalformedExtension {
 const ENTRY_LAYOUT_FIELD: &str = "layout";
 const ENTRY_RATIO_FIELD: &str = "main-pane-ratio";
 const ENTRY_COUNT_FIELD: &str = "main-pane-count";
+const ENTRY_CUSTOM_FIELD: &str = "custom-layout";
 const ENTRY_OUTPUTS_FIELD: &str = "outputs";
 const ENTRY_BSP_SPLITS_FIELD: &str = "bsp-splits";
 
