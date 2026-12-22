@@ -475,3 +475,20 @@ fn the_page_names_the_pane_its_host_injected_in_every_locale() {
         }
     }
 }
+
+#[test]
+fn welcome_window_permission_button_requires_grant_and_a_pending_choice() {
+    let mut page = state_of(PermissionState::Denied);
+    let offered = |page: &PermissionPageState| {
+        page.tree()
+            .children
+            .iter()
+            .any(|child| child.id == page_id(&content()).child("arrange"))
+    };
+    page.set_waiting(true);
+    assert!(!offered(&page));
+    page.observe(true);
+    assert!(offered(&page));
+    page.set_waiting(false);
+    assert!(!offered(&page));
+}
