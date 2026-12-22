@@ -76,7 +76,7 @@ impl qobject::AboutController {
             "dialog": app.question_json(),
             "drawn": drawn_of(&factory),
             "busy": app.integration_busy(),
-            "result": page.tree().get(&tessera_ui::preferences::pages::integration::result_id(&page.tree().root().id)).and_then(|node|match &node.state{tessera_ui::toolkit::component::NodeState::Text(text)=>Some(text.clone()),_=>app.integration_result().map(|(text,_)|text)}).unwrap_or_default(),
+            "result": app.integration_result().map(|(text,_)|text).unwrap_or_default(),
         });
         self.set_data(QString::from(data.to_string()));
     }

@@ -13,9 +13,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use tessera_i18n::Localizer;
-use tessera_ui::integration::{
-    Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob, error_text, outcome_text,
-};
+use tessera_ui::integration::{Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob};
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::Segment;
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
@@ -192,8 +190,6 @@ pub struct QtApp {
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     /// The integration change that runs on a worker thread, if any.
     job: RefCell<Option<IntegrationJob>>,
-    /// What the last integration change said, and whether it failed.
-    integration: RefCell<Option<(String, bool)>>,
     /// Which tick of the follow loop is the live one; a new page or window ends the old loop.
     follow: Cell<u64>,
     queue: RefCell<VecDeque<WindowInput>>,
@@ -281,7 +277,6 @@ impl QtApp {
                 )),
                 snapshot,
                 job: RefCell::default(),
-                integration: RefCell::default(),
                 follow: Cell::new(0),
                 queue: RefCell::default(),
                 heard: RefCell::default(),
@@ -415,6 +410,16 @@ impl QtApp {
 
     /// What the last integration change said, and whether it failed.
     pub fn integration_result(&self) -> Option<(String, bool)> {
-        self.integration.borrow().clone()
+        use tessera_ui::toolkit::component::{Level, NodeState};
+        let controller = self.controller();
+        let tree = controller.page()?.tree();
+        let node = tree.get(&tessera_ui::preferences::pages::integration::result_id(
+            &tree.root().id,
+        ))?;
+        let text = match &node.state {
+            NodeState::Text(value) => value.clone(),
+            _ => node.text.as_ref()?.resolve(&self.localizer()),
+        };
+        Some((text, node.level == Level::Failure))
     }
 }

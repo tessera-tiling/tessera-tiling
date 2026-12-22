@@ -84,6 +84,18 @@ QQC2.ScrollView {
         }
     }
 
+    QuestionPrompt {
+        id: consentPrompt
+        objectName: "areas-consent"
+        actionPrefix: "areas-consent"
+        question: root.model.dialog ?? null
+        onAnswered: name => {
+            const node = Ui.part(question, name)
+            if (node)
+                root.press(node.id)
+        }
+    }
+
     AreasController {
         id: areas
         objectName: "areas-controller"
@@ -94,6 +106,10 @@ QQC2.ScrollView {
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
             root.model = next;
+            if (next.dialog && !consentPrompt.opened)
+                consentPrompt.open();
+            else if (!next.dialog && consentPrompt.opened)
+                consentPrompt.close();
             const window = root.host;
             if (noticed && window && window.say) {
                 const undoId = next.notice.undoId;
@@ -131,6 +147,8 @@ QQC2.ScrollView {
             text: band ? band.children[0].children.map(line => line.text).join("\n") : ""
             actions: [
                 Kirigami.Action {
+                    objectName: "areas-integration"
+                    enabled: !!parentBand.button && parentBand.button.enabled
                     visible: !!parentBand.button
                     text: parentBand.button ? parentBand.button.text : ""
                     onTriggered: root.press(parentBand.button.id)

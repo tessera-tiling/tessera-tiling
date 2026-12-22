@@ -268,3 +268,40 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
     );
     assert_eq!(mirror, core);
 }
+
+#[test]
+fn integration_band_asks_before_delivering_exactly_one_change() {
+    use tessera_ui::preferences::pages::dialogs::confirm_button_id;
+    let mut session = model(430);
+    tessera_ui::preferences::capture::missing_integration(&mut session);
+    let mut window = Window::new(session, Rc::new(|_| unreachable!()));
+    window.handle(WindowInput::Open {
+        page: Some(SectionId::Session.id().into()),
+    });
+    let id = window
+        .store
+        .nodes()
+        .into_iter()
+        .find(|n| n.id.key("action") == Some("install"))
+        .unwrap()
+        .id;
+    for yes in [false, true] {
+        window.handle(WindowInput::Edit(id.clone(), Edit::Press));
+        let q = &window.controller.question().unwrap().root().id;
+        let answer = if yes {
+            confirm_button_id(q)
+        } else {
+            q.child("cancel")
+        };
+        window.handle(WindowInput::Edit(answer, Edit::Press));
+        assert!(window.controller.question().is_none());
+        assert_eq!(
+            window
+                .commands
+                .iter()
+                .filter(|cmd| matches!(cmd, WindowCommand::RunIntegration(_)))
+                .count(),
+            usize::from(yes)
+        );
+    }
+}
