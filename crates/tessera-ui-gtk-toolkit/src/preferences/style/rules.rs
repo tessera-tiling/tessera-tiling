@@ -264,6 +264,13 @@ pub fn alpha_css(percent: u8) -> String {
     }
 }
 
+/// The sidebar of the XFCE design, the tint of its selected row and the two ends of the shine laid
+/// over that tint at half strength: the conflict badge is read on them (`badge_ink`).
+pub(super) const XFCE_SIDEBAR: &str = "shade(@theme_bg_color, 1.07)";
+pub(super) const XFCE_SELECTED_TINT: &str = "alpha(@theme_selected_bg_color, 0.25)";
+pub(super) const XFCE_RAISE: &str = "shade(@theme_bg_color, 1.04)";
+pub(super) const XFCE_SINK: &str = "shade(@theme_bg_color, 0.96)";
+
 /// The measures of the XFCE design over the rules above: a window that carries
 /// [`XFCE_CLASS`] takes the Greybird radius and row heights, and wins by its extra class.
 pub fn xfce_rules() -> String {
@@ -276,10 +283,10 @@ pub fn xfce_rules() -> String {
     let dim = "alpha(@theme_fg_color, 0.6)";
     let line = "@borders";
     let field = "@theme_base_color";
-    let tint = "alpha(@theme_selected_bg_color, 0.25)";
-    let raise = "shade(@theme_bg_color, 1.04)";
-    let sink = "shade(@theme_bg_color, 0.96)";
-    let sidebar = "shade(@theme_bg_color, 1.07)";
+    let tint = XFCE_SELECTED_TINT;
+    let raise = XFCE_RAISE;
+    let sink = XFCE_SINK;
+    let sidebar = XFCE_SIDEBAR;
     let hi = "alpha(shade(@theme_bg_color, 1.9), 0.6)";
     let shade = "alpha(shade(@theme_bg_color, 0.3), 0.4)";
     let button =
