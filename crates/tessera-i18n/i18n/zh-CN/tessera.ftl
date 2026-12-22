@@ -1767,6 +1767,7 @@ error-sync-folder-invalid = 同步文件夹必须是以完整路径给出的已�
 error-sync-folder-inside-tessera = 同步文件夹不能位于 Tessera 自己的配置或状态文件夹内
 error-sync-folder-unwritable = 无法读取或写入同步文件夹
 error-sync-symlink = 同步文件夹中快照文件的位置是一个符号链接；Tessera 从不跟随它
+error-sync-file-too-large = 同步文件夹中的一个文件过大，无法读取，因此不会同步那台电脑
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…

@@ -1802,6 +1802,7 @@ error-sync-folder-invalid = der Sync-Ordner muss ein vorhandener Ordner mit voll
 error-sync-folder-inside-tessera = der Sync-Ordner darf nicht im Konfigurations- oder Statusordner von Tessera liegen
 error-sync-folder-unwritable = der Sync-Ordner kann nicht gelesen oder geschrieben werden
 error-sync-symlink = der Sync-Ordner enthält einen symbolischen Link an der Stelle einer Snapshot-Datei; ihm wird nie gefolgt
+error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, daher wird dieser Computer nicht synchronisiert
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…
