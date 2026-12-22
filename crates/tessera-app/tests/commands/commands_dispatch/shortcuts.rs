@@ -970,11 +970,21 @@ fn unknown_actions_are_refused_as_usage_errors() {
 /// the new chord included.
 #[test]
 fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_back() {
+    reconnect_edit(true);
+}
+
+#[test]
+fn reconnect_edit_survives_a_visible_but_unsupported_facet() {
+    reconnect_edit(false);
+}
+
+fn reconnect_edit(hidden: bool) {
     use tessera_ui::preferences::ShortcutRegistration;
 
     let mut fx = fixture(CONFIG);
     start_shortcuts(&mut fx.session).unwrap();
-    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = hidden;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1009,6 +1019,7 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
     );
 
     *fx.shared.faults.hide_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = false;
     fx.shared
         .events
         .lock()

@@ -146,26 +146,8 @@ fn a_gone_extension_is_the_absent_integration_not_an_empty_workspace_list() {
     let (adapter, _model) = adapter(ScriptedShell::start(every_operation()));
     let driver = open(&adapter);
     adapter.client().lock().unwrap().disconnect();
-    let facet = driver.workspace_enumeration().expect("still announced");
-    assert!(matches!(
-        facet.workspaces(),
-        Err(BackendError::UnavailableBackend {
-            reason: UnavailableReason::IntegrationAbsent {
-                kind: tessera_backend::IntegrationKind::ShellExtension
-            },
-            ..
-        })
-    ));
-    let inspection = driver.inspection().expect("still announced");
-    assert!(matches!(
-        inspection.environment(),
-        Err(BackendError::UnavailableBackend {
-            reason: UnavailableReason::IntegrationAbsent {
-                kind: tessera_backend::IntegrationKind::ShellExtension
-            },
-            ..
-        })
-    ));
+    assert!(driver.workspace_enumeration().is_none());
+    assert!(driver.inspection().is_none());
 }
 
 #[test]
@@ -325,7 +307,7 @@ fn an_answer_of_another_epoch_is_never_taken_for_the_current_workspaces_or_windo
             .workspaces()
             .is_err()
     );
-    assert!(driver.inspection().expect("offered").environment().is_err());
+    assert!(driver.inspection().is_none());
 }
 
 #[test]

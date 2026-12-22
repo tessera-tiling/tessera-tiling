@@ -30,6 +30,8 @@ pub struct Faults {
     pub hide_sticky: Mutex<bool>,
     /// Hides the hotkey facets, as an extension backend does while its script is gone.
     pub hide_hotkeys: Mutex<bool>,
+    /// Keep the facet visible while its transport is down.
+    pub unsupported_hotkeys: Mutex<bool>,
     /// Hides the workspace-activation facet, as a backend without the operation does.
     pub hide_workspace_activation: Mutex<bool>,
     /// Hides the minimize facet, as a backend without the operation does.

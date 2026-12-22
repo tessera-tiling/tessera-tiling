@@ -399,7 +399,7 @@ fn released_shell_session(
 }
 
 #[test]
-fn without_a_connection_a_register_and_a_release_are_unsupported_not_applied() {
+fn a_lost_connection_withdraws_both_hotkey_facets() {
     let (_dir, shell, adapter, driver) = released_shell_session("hotkeys-offline");
     let bindings = [binding("space", true, ShortcutAction::CycleLayoutForward)];
     shell.crash();
@@ -411,30 +411,8 @@ fn without_a_connection_a_register_and_a_release_are_unsupported_not_applied() {
             .register(&bindings)
             .is_err()
     );
-    let registered = driver
-        .hotkey_register()
-        .unwrap()
-        .register(&bindings)
-        .unwrap();
-    assert!(
-        matches!(
-            registered,
-            OperationResult::Unsupported {
-                reason: DiagnosticCode::CapabilityUnavailable
-            }
-        ),
-        "{registered:?}"
-    );
-    let released = driver.hotkey_unregister().unwrap().unregister().unwrap();
-    assert!(
-        matches!(
-            released,
-            OperationResult::Unsupported {
-                reason: DiagnosticCode::CapabilityUnavailable
-            }
-        ),
-        "{released:?}"
-    );
+    assert!(driver.hotkey_register().is_none());
+    assert!(driver.hotkey_unregister().is_none());
     drop(driver);
     drop(adapter);
 }
