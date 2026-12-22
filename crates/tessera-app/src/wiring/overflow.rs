@@ -153,6 +153,10 @@ impl App {
             );
         }
 
+        if self.is_provisional(outcome.window, outcome.requested) {
+            return Ok(());
+        }
+
         // A refilled conciliator budget expires the pending retile.
         self.overflow.observe_budget(
             outcome.window,
@@ -173,6 +177,19 @@ impl App {
             outcome.window,
             self.refused_slot(outcome.window, outcome.requested),
         )
+    }
+
+    /// Whether the script that arranges the output of `window` did not give it `frame`. The
+    /// answer of the script replaces such a frame, so a refusal of it takes no window out.
+    fn is_provisional(&self, window: WindowId, frame: Rect) -> bool {
+        let Some(output) = self.state.window(window).map(Window::output) else {
+            return false;
+        };
+        self.custom_layout_of(Some(output)).is_some_and(|layout| {
+            !self
+                .frames
+                .is_script_frame(output, &layout.key, window, frame)
+        })
     }
 
     /// The space `window` must not be offered again after it refused the frame `requested`.
