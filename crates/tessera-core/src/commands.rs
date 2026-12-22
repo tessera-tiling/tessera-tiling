@@ -64,8 +64,8 @@ pub use routing::{
 use screens::*;
 use session::*;
 use targets::{
-    Target, active_window, crowded_output, excluded_focus, frame_effects, leave_if_excluded,
-    size_effects, target_effects, wrap_step,
+    Target, active_window, excluded_focus, frame_effects, leave_if_excluded, rearrange,
+    target_effects, wrap_step,
 };
 use transfer::*;
 use windows::*;
