@@ -537,6 +537,23 @@ fn round_trip(
     (job.request, client.join().expect("the client ends"))
 }
 
+/// The answer about sync holds both texts of every conflict, so it can be larger than any request.
+#[test]
+fn an_answer_larger_than_a_request_may_be_arrives_whole() {
+    let conflicts = serde_json::json!({ "ok": true, "conflicts": "x".repeat(4 * 1024 * 1024) });
+
+    let (_, reply) = round_trip(
+        Request::Local(tessera_control::LocalRequest::ReadSync),
+        conflicts.clone(),
+    );
+
+    let body = reply
+        .expect("the control port answers")
+        .body
+        .expect("a body");
+    assert!(body["conflicts"] == conflicts["conflicts"], "cut");
+}
+
 #[test]
 fn the_profile_requests_reach_the_daemon_and_carry_its_whole_answer() {
     let report = serde_json::json!({ "profiles": [{ "name": "work" }], "active": "work" });

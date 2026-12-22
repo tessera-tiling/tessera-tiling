@@ -116,17 +116,23 @@ fn restart_gui() -> Result<(), AppError> {
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));
+    let mut stays = false;
     let forced = match restart_plan(asked) {
         RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
             RESTART_POLLS,
             || process_alive(pid),
             || std::thread::sleep(RESTART_POLL),
-            || terminate_in_session(pid),
+            || stays = !terminate_in_session(pid) && process_alive(pid),
         ),
         RestartPlan::StartFresh => true,
     };
     if !forced {
         return Ok(());
+    }
+    if stays {
+        return Err(failed(std::io::Error::other(
+            "the running Tessera does not end",
+        )));
     }
     let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
     std::process::Command::new(target)
@@ -156,9 +162,9 @@ fn process_alive(pid: u32) -> bool {
 }
 
 /// Ends `pid` only when it is a Tessera of this installation in this process's session (never
-/// another user's, never another program).
+/// another user's, never another program). Whether it did.
 #[allow(unsafe_code)]
-fn terminate_in_session(pid: u32) {
+fn terminate_in_session(pid: u32) -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::System::Threading::{
@@ -168,7 +174,7 @@ fn terminate_in_session(pid: u32) {
     use windows::core::PWSTR;
 
     let Ok(current) = std::env::current_exe().and_then(std::fs::canonicalize) else {
-        return;
+        return false;
     };
     let session = |pid| {
         let mut id = 0;
@@ -181,27 +187,26 @@ fn terminate_in_session(pid: u32) {
     // and closed; `image` is valid for the `length` units that the call may write.
     unsafe {
         if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
-            return;
+            return false;
         }
         let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
-        if let Ok(handle) = OpenProcess(rights, false, pid) {
-            let mut image = [0u16; 1024];
-            let mut length = image.len() as u32;
-            let named = QueryFullProcessImageNameW(
-                handle,
-                PROCESS_NAME_WIN32,
-                PWSTR(image.as_mut_ptr()),
-                &mut length,
-            );
-            let image = String::from_utf16_lossy(&image[..length as usize]);
-            if named.is_ok()
-                && std::fs::canonicalize(image)
-                    .is_ok_and(|image| super::relaunch::is_tessera(&image, &current))
-            {
-                let _ = TerminateProcess(handle, 1);
-            }
-            let _ = CloseHandle(handle);
-        }
+        let Ok(handle) = OpenProcess(rights, false, pid) else {
+            return false;
+        };
+        let mut image = [0u16; 1024];
+        let mut length = image.len() as u32;
+        let named = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(image.as_mut_ptr()),
+            &mut length,
+        );
+        let ended = named.is_ok()
+            && std::fs::canonicalize(String::from_utf16_lossy(&image[..length as usize]))
+                .is_ok_and(|image| super::relaunch::is_tessera(&image, &current))
+            && TerminateProcess(handle, 1).is_ok();
+        let _ = CloseHandle(handle);
+        ended
     }
 }
 
@@ -220,12 +225,12 @@ mod tests {
             .spawn()
             .expect("a process that waits");
 
-        super::terminate_in_session(child.id());
+        let told = super::terminate_in_session(child.id());
 
         std::thread::sleep(std::time::Duration::from_millis(200));
         let gone = child.try_wait().expect("its state").is_some();
         let _ = child.kill();
         let _ = child.wait();
-        assert_eq!(gone, ended);
+        assert_eq!((told, gone), (ended, ended));
     }
 }

@@ -2,7 +2,7 @@
 //! The control port's socket on each OS: a Unix domain socket in the runtime directory,
 //! or a loopback TCP port elsewhere.
 
-use std::io::{BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
@@ -33,6 +33,10 @@ pub(super) const COMMANDS: usize = super::QUEUE_CAPACITY;
 const SESSIONS: usize = 16;
 /// The pause after the system refused to hand over a connection (no file handle left).
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+/// The most bytes of an answer that a client reads. The one about sync holds both texts of every
+/// conflict, so it is far larger than a request.
+const ANSWER_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// The field of an answer that holds [`Secrets::proof`].
 const PROOF: &str = "proof";
@@ -314,17 +318,26 @@ fn answer(stream: &ControlStream, reply: &ControlReply, proof: Option<&str>) {
     let _ = writeln!(Bounded::new(stream), "{answer}");
 }
 
-/// Reads the answer on `stream`, and believes it only with `proof`, when the port has one.
+/// Reads the answer on `stream`, and believes it only with `proof`, when the port has one. Only
+/// the proof is read before that, as the port does with the secret of a request.
 fn read_answer(stream: &ControlStream, proof: Option<&str>) -> Result<ControlReply, AppError> {
+    #[derive(serde::Deserialize)]
+    struct Shown {
+        proof: String,
+    }
     let mut line = String::new();
-    read_request(&mut BufReader::new(Bounded::new(stream)), &mut line).map_err(failed)?;
+    BufReader::new(Bounded::new(stream).take(ANSWER_LIMIT))
+        .read_line(&mut line)
+        .map_err(failed)?;
+    if let Some(proof) = proof
+        && !serde_json::from_str::<Shown>(&line).is_ok_and(|shown| shown.proof == proof)
+    {
+        return Err(failed("the program on the control port is not Tessera"));
+    }
     let mut answer: serde_json::Value = serde_json::from_str(&line).map_err(failed)?;
     // Taken out: a command can print the rest.
-    let shown = answer
-        .as_object_mut()
-        .and_then(|answer| answer.remove(PROOF));
-    if proof.is_some() && shown.as_ref().and_then(serde_json::Value::as_str) != proof {
-        return Err(failed("the program on the control port is not Tessera"));
+    if let Some(answer) = answer.as_object_mut() {
+        answer.remove(PROOF);
     }
     Ok(ControlReply::from_value(&answer))
 }
