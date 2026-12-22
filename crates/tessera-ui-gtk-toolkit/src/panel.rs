@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_held_key_paints_the_widgets_that_stand() {
         gtk::init().expect("GTK display required");
-        let app = gtk::Application::new(None, gtk::gio::ApplicationFlags::NON_UNIQUE);
+        let app = gtk::Application::new(None::<&str>, gtk::gio::ApplicationFlags::NON_UNIQUE);
         app.register(gtk::gio::Cancellable::NONE).unwrap();
         let l = tessera_i18n::Localizer::with_locale("en");
         let model = tessera_ui::PreferencesModel::new(&l);
