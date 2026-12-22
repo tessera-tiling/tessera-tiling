@@ -132,16 +132,16 @@ fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {
     }
 }
 
-/// Each option of the rule editor is a check box with its caption beside it, not a bare control.
-#[test]
-fn the_rule_editor_draws_the_caption_of_each_option() {
+/// The editor of a new rule over a window `height` tall, in light and in dark.
+fn rule_editor(height: u32) -> [crate::dialogs::Painted; 2] {
     let page = Rc::new(RefCell::new(Vec::new()));
     let mut host = host(Rc::clone(&page));
-    let dialog = Rc::new(RefCell::new(Vec::new()));
+    let dialog = Rc::new(RefCell::new(None));
     host.services.paint_dialog = Rc::new({
         let dialog = Rc::clone(&dialog);
-        move |items, _| *dialog.borrow_mut() = items.unwrap_or_default()
+        move |items, _| *dialog.borrow_mut() = items
     });
+    host.resized(1000, height);
     host.open(SectionId::Rules);
     let add = page
         .borrow()
@@ -150,17 +150,35 @@ fn the_rule_editor_draws_the_caption_of_each_option() {
         .expect("the button of a new rule")
         .id
         .clone();
-    for dark in [false, true] {
+    [false, true].map(|dark| {
         host.set_dark(dark);
         host.event(crate::input::to_neutral(
             &add,
             crate::input::IcedInput::Press,
         ));
-        let items = dialog.borrow().clone();
-        let size = (
-            crate::dialogs::SIZE.0,
-            crate::surface_draw::content_height(&items),
-        );
+        let painted = dialog.borrow_mut().take().expect("the editor opens");
+        host.dialog_closed();
+        painted
+    })
+}
+
+/// The items of `items` under the footer of their dialog, and the rest.
+fn by_footer(items: &[Item]) -> (Vec<Item>, Vec<Item>) {
+    let footer = items
+        .iter()
+        .find(|item| item.id.name() == Some("footer"))
+        .expect("the editor has a footer");
+    items
+        .iter()
+        .cloned()
+        .partition(|item| item.id == footer.id || item.id.is_under(&footer.id))
+}
+
+/// Each option of the rule editor is a check box with its caption beside it, not a bare control,
+/// and in a window tall enough the footer stands under all of them.
+#[test]
+fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
+    for (dark, (items, size)) in [false, true].into_iter().zip(rule_editor(2000)) {
         let pixels = render(&items, size, dark);
         let scheme = if dark { "dark" } else { "light" };
         save(&format!("rule-editor-{scheme}"), &pixels, size);
@@ -175,8 +193,56 @@ fn the_rule_editor_draws_the_caption_of_each_option() {
                 "{option:?}"
             );
         }
-        host.dialog_closed();
+        let (footer, form) = by_footer(&items);
+        let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+        for item in form
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+        {
+            assert!(
+                item.frame.1 + item.frame.3 <= top,
+                "{item:?} runs under {top}"
+            );
+        }
+        assert!(crate::surface_draw::content_height(&items) <= size.1);
+        let at = |x: u32, y: u32| &pixels[((y * size.0 + x) * 4) as usize..][..4];
+        assert!(
+            at(size.0 - 4, 4) == at(4, 4),
+            "a form that fits has no scrollbar"
+        );
+        // A label that wraps in its own width loses its second line: its last letter tells.
+        for item in form
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Radio { .. }))
+        {
+            let (x, y, width, height) = item.frame;
+            let ink = (y..y + height)
+                .flat_map(|y| (x + width - 9..x + width).map(move |x| (x, y)))
+                .any(|(x, y)| at(x, y) != at(4, 4));
+            assert!(ink, "{item:?} is cut");
+        }
     }
+}
+
+/// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
+/// form that scrolls paints nothing in its place.
+#[test]
+fn the_footer_of_the_rule_editor_stays_clear_of_a_form_that_scrolls() {
+    let [(items, size), _] = rule_editor(560);
+    assert_eq!(size.1, 560);
+    let (footer, form) = by_footer(&items);
+    let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+    assert!(
+        crate::surface_draw::content_height(&form) > top,
+        "the form scrolls"
+    );
+    assert!(crate::surface_draw::content_height(&footer) <= size.1);
+    let strip = |items: &[Item]| render(items, size, false).split_off((top * size.0 * 4) as usize);
+    save("rule-editor-short", &render(&items, size, false), size);
+    assert!(
+        strip(&items) == strip(&footer),
+        "the form paints over the footer"
+    );
 }
 
 /// An enabled control draws as iced draws it live, in its full ink, not in the faded ink of a

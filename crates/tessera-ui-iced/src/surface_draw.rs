@@ -14,6 +14,7 @@ use iced::widget::{
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
+use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
 use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
@@ -167,6 +168,9 @@ pub(crate) const HEADING_TWO: f32 = 17.0;
 /// The side of a check box, and the gap between it and its caption.
 pub(crate) const CHECK_SIDE: u32 = 16;
 pub(crate) const CHECK_GAP: u32 = 9;
+/// The circle of a radio button and the gap before its label.
+pub(crate) const RADIO_SIDE: u32 = 16;
+pub(crate) const RADIO_GAP: u32 = 8;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(
@@ -305,7 +309,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             iced::widget::radio(label.as_str(), true, selected.then_some(true), move |on| {
                 Msg(id.clone(), IcedInput::Toggle(on))
             })
+            .size(RADIO_SIDE)
+            .spacing(RADIO_GAP)
             .text_size(BODY)
+            // Shaped as `measure` shapes it, or a kerned label wraps in its own width.
+            .text_shaping(text::Shaping::Advanced)
             .into()
         }
         Widget::Check { checked, caption } => {
@@ -313,6 +321,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 .size(CHECK_SIDE)
                 .spacing(CHECK_GAP)
                 .text_size(BODY)
+                .text_shaping(text::Shaping::Advanced)
                 .text_wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                 .on_toggle_maybe(
                     on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))),
@@ -498,8 +507,34 @@ pub(crate) fn element<'a>(
     dark: bool,
     drag: Option<&RowDrag>,
 ) -> Element<'a, Report> {
-    let placed = items.iter().map(|item| {
+    // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
+    let footer = items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id);
+    let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
+        .iter()
+        .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
+    let bottom = |items: &[&Item]| {
+        items
+            .iter()
+            .map(|item| item.frame.1 + item.frame.3)
+            .max()
+            .unwrap_or(0) as f32
+    };
+    let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
+    // The nodes around the footer are as tall as the window: they are no content to scroll.
+    let content: Vec<&Item> = scrolled
+        .iter()
+        .copied()
+        .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id)))
+        .collect();
+    let (height, foot_height) = (bottom(&content), bottom(&pinned) - foot_top as f32);
+    // The margin under the footer is the one at its side.
+    let margin = pinned.iter().map(|item| item.frame.0).min().unwrap_or(0) as f32;
+    let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
+        let y = y - top;
         let drawn = control(item, dark).map(Report::Control);
         let drawn = if matches!(item.widget, Widget::CycleRow(_)) {
             mouse_area(drawn)
@@ -515,7 +550,8 @@ pub(crate) fn element<'a>(
             .x(x as f32)
             .y(y as f32)
             .into()
-    });
+    };
+    let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
     let line = drag
         .and_then(|drag| drop_line(items, drag))
@@ -531,11 +567,17 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    iced::widget::scrollable(
-        stack(placed.chain(line))
+    let form =
+        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if pinned.is_empty() {
+        return form.into();
+    }
+    column![
+        form.height(Length::Fill),
+        stack(pinned.into_iter().map(|item| place(item, foot_top)))
             .width(Length::Fill)
-            .height(content_height(items) as f32),
-    )
+            .height(foot_height + margin),
+    ]
     .into()
 }
 

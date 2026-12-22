@@ -84,7 +84,7 @@ pub(crate) struct Services {
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
-    pub(crate) paint_dialog: Rc<dyn Fn(Option<Vec<Item>>, bool)>,
+    pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
     /// Runs the callback after the duration, so timers don't end in the host while it is borrowed.
     pub(crate) after: Box<dyn Fn(std::time::Duration, After)>,
 }
@@ -346,14 +346,15 @@ impl Host {
         let dark = self.dark.get();
         match tree {
             Some(tree) => {
-                let items = dialogs::paint_tree(
+                let painted = dialogs::paint_tree(
                     &mut self.sheet,
                     &self.sheet_store,
                     tree,
                     &self.drawn,
                     &self.session.spoken(),
+                    self.size.1,
                 );
-                (self.services.paint_dialog)(Some(items), dark);
+                (self.services.paint_dialog)(Some(painted), dark);
                 self.sheet_shown = true;
             }
             None if self.sheet_shown => {

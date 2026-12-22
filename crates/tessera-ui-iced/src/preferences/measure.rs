@@ -78,9 +78,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     } else {
         width as f32
     };
-    // A caption starts after its check box, and wraps in what is left of the room.
+    // A caption starts after its check box or circle, and wraps in what is left of the room.
     let box_width = if node.look == Look::CaptionedCheckbox {
         surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP
+    } else if node.kind == NodeKind::Radio {
+        surface_draw::RADIO_SIDE + surface_draw::RADIO_GAP
     } else {
         0
     };
@@ -139,7 +141,17 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     let kind_is_slider = matches!(node.state, NodeState::Number(_));
     let (least_width, least_height, padding) = match node.kind {
         _ if kind_is_slider => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
-        NodeKind::Choice | NodeKind::MenuButton => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
+        NodeKind::Choice | NodeKind::MenuButton => {
+            // iced draws an arrow as wide as the text is tall, one padding after it.
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            let arrow = surface_draw::BODY + padding.left;
+            (
+                CONTROL_WIDTH,
+                CONTROL_HEIGHT,
+                (padding.left + padding.right + arrow) as u32,
+            )
+        }
+        NodeKind::Radio => (0, 0, box_width),
         NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Number => {
             (CONTROL_WIDTH, CONTROL_HEIGHT, 0)
         }
