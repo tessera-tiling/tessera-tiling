@@ -23,7 +23,7 @@ use super::cards;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, Bindings, CycleMove, Message, Refusals, cell_change, cell_saved, detail_id, gallery_id,
+    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, gallery_id,
     main_pane_size_id, outside_cycle, page_id,
 };
 use super::rows::RowsError;
@@ -164,14 +164,8 @@ impl<P: Profile> LayoutsPageState<P> {
     /// setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
-        self.unsaved
-            .follow(SectionId::Layouts, &self.localizer, &before, &self.draft);
-        let page = page_id(&self.content);
         let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
-        self.unsaved.give_way(|node| {
-            cell_saved(&page, before, node) != cell_saved(&page, now, node)
-                || (node.is_under(&detail_id(&page)) && before.layout_output != now.layout_output)
-        });
+        self.unsaved.follow(before, now);
         self.cycle.follow(
             &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,

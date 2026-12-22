@@ -27,6 +27,8 @@ QQC2.ScrollView {
     // The window the page floats its notices through, read from the root: an attached property
     // belongs to the scope object, and a handler's scope object is not an item.
     readonly property var host: QQC2.ApplicationWindow.window
+    // The Flickable of the page, which `PanelLayout` sizes.
+    readonly property alias scroller: scroller
     readonly property var page: model.tree
     readonly property var drawn: model.drawn
     // A page whose rows carry a picture (Mouse) draws them as cards.
@@ -146,7 +148,7 @@ QQC2.ScrollView {
         // The shell draws the page head (title line and description) above this list: it is no block.
         const head = Ui.part(tree, "page-head");
         for (const node of tree.children) {
-            if (node === head)
+            if (node === head || node.name === "restore-help" || node.name === "restore-page")
                 continue;
             if (node.kind === "Preview") {
                 items.push({ type: "spacing", node: node, group: tree, owner: "" });
@@ -287,6 +289,10 @@ QQC2.ScrollView {
             scroller.contentY = Math.max(0, Math.min(row.mapToItem(body.parent, 0, 0).y - root.pageInset, scroller.contentHeight - scroller.height));
     }
 
+    function placed() {
+        root.scrollToReveal();
+    }
+
     Connections {
         target: scroller
 
@@ -417,6 +423,11 @@ QQC2.ScrollView {
                     }
                 }
             }
+        }
+
+        // The room of the restore under the blocks: the layout does not spread it between them.
+        Item {
+            Layout.fillHeight: true
         }
     }
     }

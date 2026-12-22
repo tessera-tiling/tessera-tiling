@@ -291,7 +291,7 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
-        Ui.host = QQC2.ApplicationWindow.window;
+        Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
     }
@@ -538,6 +538,7 @@ QQC2.ScrollView {
                             model: root.hintNode ? root.hintNode.children : []
                             Loader {
                                 readonly property string nodeId: modelData?.id ?? ""
+                                readonly property int wrapMode: item?.wrapMode ?? Text.NoWrap
                                 id: part
                                 required property var modelData
                                 sourceComponent: modelData.keycap ? hintKeycap : hintText

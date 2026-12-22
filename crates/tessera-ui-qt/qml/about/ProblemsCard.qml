@@ -13,6 +13,8 @@ import app.tesseratiling.tessera
 
 ColumnLayout {
     id: problems
+    readonly property string nodeId: warnings?.id ?? ""
+    readonly property bool placesItself: true
     // The warnings group node of the tree, the values of the card and the controller that
     // carries the press back.
     required property var warnings

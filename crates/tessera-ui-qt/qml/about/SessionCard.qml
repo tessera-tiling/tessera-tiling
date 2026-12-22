@@ -42,8 +42,6 @@ Item {
         id: sessionGrid
         objectName: "diag-session-grid"
         anchors.fill: parent
-        anchors.leftMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingInline : 0
-        anchors.rightMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingInline : 0
         columns: 1
         columnSpacing: Translation.values.spacingRelated
         rowSpacing: Translation.spacingNone
@@ -54,6 +52,7 @@ Item {
             // A label and its value; a rule goes between neighbours.
             ColumnLayout {
                 readonly property string nodeId: modelData?.id ?? ""
+                readonly property bool placesItself: true
                 id: fact
                 required property var modelData
                 required property int index
@@ -61,17 +60,19 @@ Item {
                 Layout.fillWidth: true
                 spacing: Translation.spacingNone
 
-                // The rule runs card edge to card edge, over the padding of the rows.
+                // The rule runs card edge to card edge; the row pads its own words.
                 Kirigami.Separator {
                     visible: fact.index > 0
                     Layout.fillWidth: true
-                    Layout.leftMargin: sessionCard.drawn ? -(sessionCard.drawn.card.paddingInline - sessionCard.drawn.card.borderWidth) : 0
+                    Layout.leftMargin: sessionCard.drawn ? sessionCard.drawn.card.borderWidth : 0
                     Layout.rightMargin: Layout.leftMargin
                 }
 
                 GridLayout {
                     objectName: "diag-row-" + fact.modelData.key
                     Layout.fillWidth: true
+                    Layout.leftMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingInline : 0
+                    Layout.rightMargin: Layout.leftMargin
                     Layout.topMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingBlock : 0
                     Layout.bottomMargin: sessionCard.drawn ? sessionCard.drawn.card.paddingBlock : 0
                     // `.row { min-height: 50px }`: a row is at least as high as the core's least row.

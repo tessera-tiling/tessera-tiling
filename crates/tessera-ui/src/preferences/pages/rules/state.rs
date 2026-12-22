@@ -160,7 +160,7 @@ impl RulesPageState {
     pub fn session_changed(&mut self) {
         let before = self.state.rows();
         let saved = (self.snapshot)();
-        self.unsaved.follow_model(&self.saved, &saved);
+        self.unsaved.follow(&self.saved, &saved);
         self.model = saved.clone();
         self.unsaved.apply(&mut self.model);
         self.saved = saved;
@@ -260,6 +260,9 @@ impl RulesPageState {
         match outcome {
             Err(failure) if !failure.is_not_saved() => self.session_changed(),
             _ => {
+                if outcome.is_ok() {
+                    capture::keep(&mut self.saved, change);
+                }
                 capture::keep(&mut self.model, change);
                 self.state.show(change);
                 self.rebuild();

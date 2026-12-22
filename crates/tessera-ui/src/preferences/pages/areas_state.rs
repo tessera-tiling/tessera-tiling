@@ -205,7 +205,7 @@ impl AreasPageState {
 
     /// The page draws `saved`, the model of the session, with the values it could not write.
     fn take(&mut self, saved: PreferencesModel) {
-        self.unsaved.follow_model(&self.saved, &saved);
+        self.unsaved.follow(&self.saved, &saved);
         self.model = saved.clone();
         self.unsaved.apply(&mut self.model);
         self.saved = saved;

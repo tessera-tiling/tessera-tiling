@@ -8,6 +8,10 @@ impl<P: Profile> PreferencesPage for SettingsState<P> {
         self.section()
     }
 
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer)).is_ok()
+    }
+
     fn follows(&self) -> Follow {
         Self::follows(self)
     }
@@ -139,6 +143,11 @@ impl PreferencesPage for AreasPageState {
         SectionId::Session
     }
 
+    /// The tree names its texts; the provider says them in the language of the window.
+    fn retext(&mut self, _localizer: &Rc<Localizer>) -> bool {
+        true
+    }
+
     fn tree(&self) -> &Tree {
         Self::tree(self)
     }
@@ -189,6 +198,11 @@ impl PreferencesPage for AreasPageState {
 impl PreferencesPage for RulesPageState {
     fn section(&self) -> SectionId {
         SectionId::Rules
+    }
+
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
     }
 
     fn announcement(&self) -> Option<TextRef> {
@@ -272,6 +286,11 @@ impl PreferencesPage for RulesPageState {
 impl PreferencesPage for ShortcutsPageState {
     fn section(&self) -> SectionId {
         SectionId::Shortcuts
+    }
+
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
     }
 
     fn announcement(&self) -> Option<TextRef> {

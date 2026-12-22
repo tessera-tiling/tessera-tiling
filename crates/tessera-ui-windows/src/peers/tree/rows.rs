@@ -179,12 +179,13 @@ impl Painter<'_, '_> {
         if let Some((target, reference)) = &self.focus_button
             && *target == node.id
         {
-            return field.element_ref(*reference).into();
+            return self.editor(field.element_ref(*reference).into()).into();
         }
-        match &self.focus {
+        let field = match &self.focus {
             Some((target, reference)) if *target == node.id => field.element_ref(*reference).into(),
             _ => field.into(),
-        }
+        };
+        self.editor(field).into()
     }
 
     /// A row of a settings page: the label at the start and the control at the end.

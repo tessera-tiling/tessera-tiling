@@ -281,6 +281,8 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pageToastHeld"]
         fn page_toast_held(self: &Bus, toast: i64, held: bool);
+        #[qinvokable]
+        fn history(self: &Bus, action: &QString, id: &QString, held: bool) -> QString;
         /// The catalog text of `id` in the window's language.
         #[qinvokable]
         fn tr(self: &TextCatalog, id: &QString) -> QString;

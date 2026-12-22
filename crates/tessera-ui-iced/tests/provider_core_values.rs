@@ -267,3 +267,8 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
     );
     assert_eq!(mirror, core);
 }
+
+#[test]
+fn undo_notice_keyboard_and_long_question() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<IcedProfile>();
+}

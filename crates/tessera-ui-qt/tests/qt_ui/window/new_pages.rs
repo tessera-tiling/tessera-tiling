@@ -434,7 +434,7 @@ crate::support::qt_tests! {
             let x = open.number(label, "x");
             columns.push(x);
         }
-        let y = |object| open.number(object, "y");
+        let y = |object| open.corner(object)[1];
         assert!(
             y("diag-refresh")
                 >= y("diag-session-heading") + open.number("diag-session-heading", "height"),

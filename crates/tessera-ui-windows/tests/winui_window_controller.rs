@@ -545,3 +545,23 @@ fn a_confirmed_cycle_move_is_handed_to_the_screen_reader() {
     assert!(said.contains("moved to position 2 of"), "{said}");
     assert_eq!(host.announce_seq(), 1, "each announcement is raised once");
 }
+
+#[test]
+fn undo_from_the_sidebar_submits_the_previous_value_once() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let before = model.main_pane_ratio_percent;
+    let rig = TestRig::new(model.clone());
+    rig.open(SectionId::Layouts);
+    let edit = PreferencesChange::SetMainPaneRatio(before + 1);
+    rig.app.post(WindowInput::Submit(edit.clone()));
+    model.main_pane_ratio_percent += 1;
+    assert_eq!(rig.answer_all(&model, Ok(())), [edit]);
+    assert_eq!(rig.app.notices().toast().unwrap().children.len(), 1);
+    rig.app.post(WindowInput::SectionPicked(SectionId::Mouse));
+    rig.app.post(WindowInput::Undo);
+    model.main_pane_ratio_percent = before;
+    assert_eq!(
+        rig.answer_all(&model, Ok(())),
+        [PreferencesChange::SetMainPaneRatio(before)]
+    );
+}

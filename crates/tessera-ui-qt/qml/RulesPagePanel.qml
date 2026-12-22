@@ -104,7 +104,7 @@ QQC2.ScrollView {
     Component.onCompleted: {
         // The scrolling view answers to a name, as the About page's does (evidence scrolls it).
         contentItem.objectName = "rules-view";
-        Ui.host = QQC2.ApplicationWindow.window;
+        Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
     }
@@ -381,6 +381,7 @@ QQC2.ScrollView {
                 // it, both aligned left, and the controls at the end.
                 GridLayout {
                     readonly property string nodeId: group?.id ?? ""
+                    readonly property bool placesItself: true
                     id: small
                     objectName: "rules-small-windows"
                     readonly property var group: Ui.part(root.othersCard, "small-windows")
@@ -494,6 +495,7 @@ QQC2.ScrollView {
                 // One row: its title, its options and what the choice does.
                 ColumnLayout {
                     readonly property string nodeId: settingsCard.mode?.id ?? ""
+                    readonly property bool placesItself: true
                     objectName: "settings-row-rules-mode"
                     Layout.fillWidth: true
                     spacing: Translation.spacingNone

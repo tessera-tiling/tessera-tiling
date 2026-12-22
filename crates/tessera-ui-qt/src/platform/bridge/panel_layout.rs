@@ -12,7 +12,8 @@ use super::{app, qobject};
 use crate::preferences::shell::panel_tree;
 
 impl qobject::ShellActions {
-    /// Each pair is a Quick item's implicit width and height in logical pixels.
+    /// Each entry is a Quick item's implicit width and height in logical pixels, and 1 when its
+    /// text wraps.
     pub fn panel_frames(
         &self,
         units: &QString,
@@ -24,12 +25,17 @@ impl qobject::ShellActions {
         let Some(app) = app() else {
             return QString::default();
         };
-        let Some(tree) = app.controller().finished_page().and_then(panel_tree) else {
+        let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
+        let sizes: HashMap<String, [u32; 3]> =
+            serde_json::from_str(&measures.to_string()).expect("Quick item sizes");
+        let whole = |id: &str| sizes.get(&format!("{id}#whole"));
+        let Some(tree) = app
+            .controller()
+            .finished_page()
+            .and_then(|page| panel_tree(page, &app.drawn(), |id| whole(id).is_some()))
+        else {
             return QString::default();
         };
-        let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
-        let sizes: HashMap<String, [u32; 2]> =
-            serde_json::from_str(&measures.to_string()).expect("Quick item sizes");
         let viewport = Viewport {
             size: Size { width, height },
             compact,
@@ -40,15 +46,18 @@ impl qobject::ShellActions {
             viewport,
             direction_of(&app.localizer()),
             &app.drawn(),
-            |node, _| {
+            |node, room| {
                 let id = node.id.to_string();
                 let title = (node.kind == NodeKind::ListRow && node.children.is_empty())
                     .then(|| sizes.get(&format!("{id}#title")))
                     .flatten();
-                let [width, height] = title
+                let [width, height, wraps] = whole(&id)
+                    .or(title)
                     .or_else(|| sizes.get(&id))
                     .copied()
                     .unwrap_or_default();
+                // A text that wraps takes the room it is given; its height follows it.
+                let width = if wraps == 1 { width.min(room) } else { width };
                 Size { width, height }
             },
         );

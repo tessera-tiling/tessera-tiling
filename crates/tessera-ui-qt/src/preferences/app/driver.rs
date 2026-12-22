@@ -43,8 +43,7 @@ impl QtApp {
     pub(super) fn render_page(&self) {
         {
             let controller = self.controller.borrow();
-            if let Some(page) = controller.page() {
-                let tree = controller.finished_page().expect("the page is open");
+            if let (Some(page), Some(tree)) = (controller.page(), controller.finished_page()) {
                 let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {
@@ -156,13 +155,18 @@ impl QtApp {
     /// Moves the keyboard focus to the sidebar row realizing `node`, if one does. A sidebar row
     /// is the window's own: the panels focus only their nodes.
     pub fn focus_sidebar_row(&self, node: &NodeId) {
-        if let Some(at) = self
+        if let Some(at) = self.sidebar_position(node) {
+            bridge::announce(Announcement::FocusSection(at));
+        }
+    }
+
+    /// The place in the sidebar of the row realizing `node`, if one does.
+    pub fn sidebar_position(&self, node: &NodeId) -> Option<i32> {
+        let at = self
             .sections()
             .iter()
-            .position(|section| nav_item_id(*section) == *node)
-        {
-            bridge::announce(Announcement::FocusSection(i32::try_from(at).unwrap_or(0)));
-        }
+            .position(|section| nav_item_id(*section) == *node)?;
+        i32::try_from(at).ok()
     }
 
     /// Opens the native directory dialog owned by the preferences window.

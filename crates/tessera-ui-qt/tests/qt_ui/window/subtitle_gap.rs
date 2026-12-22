@@ -16,11 +16,21 @@ fn under_the_subtitle(open: &OpenWindow, section: SectionId, width: u32) -> (f64
     open.show(section);
     crate::support::settle();
     let subtitle = open.item_bounds("page-description");
-    let first = open.item_bounds("settings-block-0");
-    (
-        open.number("page-description", "lineCount"),
-        first[1] - (subtitle[1] + subtitle[3]),
-    )
+    assert!(open.root.invoke("collectFrames"));
+    let frames: serde_json::Value =
+        serde_json::from_str(&open.text("preferences", "frames")).unwrap();
+    let foot = subtitle[1] + subtitle[3];
+    // The parts of the page under its own node, the first of which stands highest.
+    let first = frames
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["id"].as_str().unwrap().contains("/content/page:"))
+        .filter(|item| item["id"].as_str().unwrap().matches('/').count() == 4)
+        .map(|item| item["y"].as_f64().unwrap())
+        .filter(|top| *top >= foot)
+        .fold(f64::MAX, f64::min);
+    (open.number("page-description", "lineCount"), first - foot)
 }
 
 crate::support::qt_tests! {

@@ -505,6 +505,176 @@ mod with_pages {
         ))
     }
 
+    #[test]
+    fn undo_steps_never_claim_a_later_answer_value() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = vec![];
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        let change = PreferencesChange::SetMainPaneRatio(65);
+        w.handle(WindowInput::Submit(change.clone()), &mut h);
+        model.borrow_mut().main_pane_ratio_percent = 80;
+        w.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut h);
+        assert!(!w.can_undo());
+    }
+
+    #[test]
+    fn undo_steps_do_not_overwrite_a_later_margins_switch() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        model.borrow_mut().general.window_margins = true;
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        let n = model.borrow().general.window_margin_size + 3;
+        let edit = PreferencesChange::SetMargins(crate::preferences::uniform_margins(true, n));
+        w.handle(WindowInput::Submit(edit.clone()), &mut h);
+        model.borrow_mut().general.window_margin_size = n;
+        w.handle(WindowInput::ChangeAnswered(edit, Ok(())), &mut h);
+        model.borrow_mut().general.window_margins = false;
+        h.clear();
+        w.handle(WindowInput::Undo, &mut h);
+        assert!(!h.iter().any(|c| matches!(c, WindowCommand::Submit(_))));
+    }
+
+    #[test]
+    fn undo_steps_ignore_later_edits_and_close_with_window() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        for n in [33, 42] {
+            let edit = PreferencesChange::SetMainPaneRatio(n);
+            w.handle(WindowInput::Submit(edit.clone()), &mut h);
+            assert!(!w.can_undo());
+            model.borrow_mut().main_pane_ratio_percent = n;
+            w.handle(WindowInput::ChangeAnswered(edit, Ok(())), &mut h);
+            assert!(w.can_undo());
+        }
+        model.borrow_mut().main_pane_ratio_percent = 65;
+        h.clear();
+        w.handle(WindowInput::Undo, &mut h);
+        assert!(!h.iter().any(|c| matches!(c, WindowCommand::Submit(_))));
+        assert!(!w.can_undo());
+        w.handle(WindowInput::Closed, &mut h);
+        assert!(!w.can_undo());
+    }
+
+    #[test]
+    fn setting_notice_holds_only_its_own_step_and_undo_steps_join_a_drag() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words.clone(), Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        let old = model.borrow().general.window_margin_size;
+        model.borrow_mut().general.window_margins = true;
+        let mut buttons = vec![];
+        for n in [old + 1, old + 2] {
+            let change =
+                PreferencesChange::SetMargins(crate::preferences::uniform_margins(true, n));
+            w.handle(WindowInput::Submit(change.clone()), &mut h);
+            model.borrow_mut().general.window_margin_size = n;
+            w.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut h);
+            let toast = w.notices().toast().unwrap();
+            buttons.push(toast.children[0].id.clone());
+            let text = toast.text.unwrap().resolve(&words);
+            assert!(
+                text.contains(&old.to_string()) && text.contains(&n.to_string()),
+                "{text}"
+            );
+            let timer = w.toast.unwrap();
+            w.handle(
+                WindowInput::ToastHeld {
+                    toast: toast.id.clone(),
+                    held: true,
+                },
+                &mut h,
+            );
+            w.handle(WindowInput::Timer(timer), &mut h);
+            assert!(w.notices().toast().is_some());
+            w.handle(
+                WindowInput::ToastHeld {
+                    toast: toast.id,
+                    held: false,
+                },
+                &mut h,
+            );
+            assert_ne!(w.toast, Some(timer));
+        }
+        h.clear();
+        w.handle(WindowInput::Edit(buttons[0].clone(), Edit::Press), &mut h);
+        assert!(!h.iter().any(|c| matches!(c, WindowCommand::Submit(_))));
+        w.handle(WindowInput::Edit(buttons[1].clone(), Edit::Press), &mut h);
+        let back = PreferencesChange::SetMargins(crate::preferences::uniform_margins(true, old));
+        assert!(h.contains(&WindowCommand::Submit(back.clone())));
+        model.borrow_mut().general.window_margin_size = old;
+        w.handle(WindowInput::ChangeAnswered(back, Ok(())), &mut h);
+        assert!(!w.can_undo());
+        assert!(
+            w.notices()
+                .toast()
+                .unwrap()
+                .text
+                .unwrap()
+                .resolve(&words)
+                .contains("Undone")
+        );
+    }
+
+    #[test]
+    fn restore_page_dialog_and_undo_key_use_only_confirmed_values() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let mut base = PreferencesModel::from_config(tessera_settings::Settings::default(), &words);
+        let initial = base.main_pane_ratio_percent;
+        base.main_pane_ratio_percent = 77;
+        let model = Rc::new(RefCell::new(base));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words.clone(), Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        w.handle(WindowInput::SectionPicked(SectionId::Layouts), &mut h);
+        let button = w
+            .finished_page()
+            .unwrap()
+            .nodes()
+            .find(|n| n.id.to_string().ends_with("/restore-page"))
+            .unwrap()
+            .id
+            .clone();
+        w.handle(WindowInput::Edit(button, Edit::Press), &mut h);
+        let q = w.question().unwrap().root();
+        assert!(q.children[0].layout.scrolls);
+        assert!(
+            q.children[0]
+                .text
+                .as_ref()
+                .unwrap()
+                .resolve(&words)
+                .contains("77")
+        );
+        let confirm = crate::preferences::pages::dialogs::confirm_button_id(&q.id);
+        w.handle(WindowInput::Undo, &mut h);
+        assert!(w.question().is_some());
+        w.handle(WindowInput::Edit(confirm, Edit::Press), &mut h);
+        let change = PreferencesChange::SetMainPaneRatio(initial);
+        assert!(h.contains(&WindowCommand::Submit(change.clone())));
+        model.borrow_mut().main_pane_ratio_percent = initial;
+        w.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut h);
+        w.handle(WindowInput::Undo, &mut h);
+        assert!(
+            h.contains(&WindowCommand::Submit(PreferencesChange::SetMainPaneRatio(
+                77
+            )))
+        );
+    }
+
     fn opened_on(section: SectionId) -> (WindowController, Vec<WindowCommand>) {
         let mut window = controller();
         let mut host = Vec::new();
@@ -1831,4 +2001,25 @@ mod with_pages {
         assert!(window.shell().permission_row().is_some());
         assert_eq!(window.shown(), OPENING_PAGE);
     }
+}
+
+#[test]
+fn setting_values_round_trip_every_control() {
+    use crate::preferences::PreferencesModel;
+    let m = PreferencesModel::new(&Localizer::with_locale("en"));
+    for &control in ControlId::ALL {
+        if let Some(change) = values::control_value(control, &m) {
+            let keys = values::settings_of(&change, &m);
+            assert!(!keys.is_empty(), "{control:?}");
+            assert_eq!(keys[0].value_of(&m), Some(change));
+        }
+    }
+}
+#[test]
+fn restore_page_lists_only_changed_values() {
+    let mut m = crate::preferences::PreferencesModel::new(&Localizer::with_locale("en"));
+    let section = SectionId::Layouts;
+    assert!(restore::changes(section, &m).is_empty());
+    m.main_pane_ratio_percent = 77;
+    assert_eq!(restore::changes(section, &m).len(), 1);
 }

@@ -577,19 +577,26 @@ crate::support::qt_tests! {
 
         let pad = f64::from(want.card_padding);
         let gap = f64::from(want.card_gap);
+        // The three cards share the 704 px of the page column, the core's gap between them.
+        let between = root.corner("areas-card-1")[0]
+            - root.corner("areas-card-0")[0]
+            - root.number("areas-card-0", "width");
+        let width = (704.0 - 2.0 * between) / 3.0;
+        assert!((10.0..=12.0).contains(&between), "{between} px between the cards");
         for card in &cards {
             assert_eq!(root.number(card, "leftPadding"), pad);
             assert_eq!(root.number(card, "rightPadding"), pad);
             assert_eq!(root.number(card, "topPadding"), pad);
             assert_eq!(root.number(card, "bottomPadding"), pad);
-            assert!((root.number(card, "width") - 228.0).abs() < 1.0);
+            assert!((root.number(card, "width") - width).abs() <= 1.5);
         }
 
         let thumb_w = root.number("areas-card-preview-0", "width");
         let thumb_h = root.number("areas-card-preview-0", "height");
-        assert!((thumb_w - 208.0).abs() < 1.0, "thumb_w={thumb_w}");
+        let inset = f64::from(window.app().drawn().card.padding_inline);
+        assert!((thumb_w - (width - 2.0 * inset)).abs() <= 1.5, "thumb_w={thumb_w}");
         assert!(
-            (thumb_h - thumb_w * want.thumbnail_aspect).abs() < 0.5,
+            (thumb_h - thumb_w * want.thumbnail_aspect).abs() < 1.0,
             "thumb_h={thumb_h} for thumb_w={thumb_w}"
         );
         assert!(

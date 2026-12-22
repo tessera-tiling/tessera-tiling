@@ -17,8 +17,7 @@ use tessera_i18n::Localizer;
 use crate::NotificationAccess;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{
-    Margins, McpListenerState, PreferencesChange, PreferencesModel, RuleSource, SessionTerms,
-    SystemNotices,
+    Margins, McpListenerState, PreferencesChange, PreferencesModel, SessionTerms, SystemNotices,
 };
 
 mod states;
@@ -516,81 +515,18 @@ fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str)
     shortcuts
         .command_accelerators
         .insert(command.to_owned(), accelerator.to_owned());
-    shortcuts.collisions.retain(|row| row.command != command);
     shortcuts.collision_holders.remove(command);
+    let holds = |holder: &Option<String>| holder.as_deref() == Some(command);
+    let freed = |other: &String| shortcuts.collision_holders.get(other).is_some_and(holds);
+    shortcuts
+        .collisions
+        .retain(|row| row.command != command && !freed(&row.command));
+    shortcuts
+        .collision_holders
+        .retain(|_, holder| !holds(holder));
 }
 
 /// The place of the base combination `group` (1 to 4).
-fn group_index(group: u8) -> Option<usize> {
+pub(super) fn group_index(group: u8) -> Option<usize> {
     group.checked_sub(1).map(usize::from)
-}
-
-/// Whether the setting that `change` sets has the same value in `before` and in `now`, for the
-/// changes of the pages drawn from the model alone. A rule counts as the same setting only while
-/// the same rule stands at its place.
-pub fn same_setting(
-    change: &PreferencesChange,
-    before: &PreferencesModel,
-    now: &PreferencesModel,
-) -> bool {
-    use PreferencesChange as C;
-    fn same<T: PartialEq>(
-        before: &PreferencesModel,
-        now: &PreferencesModel,
-        read: impl Fn(&PreferencesModel) -> T,
-    ) -> bool {
-        read(before) == read(now)
-    }
-    let same_shortcut = |command: &str| {
-        let held = |model: &PreferencesModel| {
-            let accelerators = &model.shortcuts.command_accelerators;
-            accelerators.get(command).cloned()
-        };
-        same(before, now, held)
-    };
-    match change {
-        C::SetFloatingIsBlacklist(_) => same(before, now, |model| model.floating.is_blacklist),
-        C::SetRules(_) => same(before, now, |model| {
-            let floating = &model.floating;
-            (
-                floating.float_small_windows,
-                floating.small_window_threshold,
-            )
-        }),
-        C::SetRuleEnabled { source, .. } => match *source {
-            RuleSource::Floating { index } => same(before, now, |model| {
-                model.floating.applications.get(index).cloned()
-            }),
-            RuleSource::Assignment { index } => same(before, now, |model| {
-                model.workspace_assignment_rows.get(index).cloned()
-            }),
-        },
-        C::SetShortcut { shortcut, .. } => same_shortcut(shortcut.action_id()),
-        C::SetCommandShortcut { command, .. } => same_shortcut(command),
-        C::SetModifierGroup { group, .. } => same(before, now, |model| {
-            let groups = &model.shortcuts.modifier_groups;
-            group_index(*group).and_then(|index| groups.get(index).cloned())
-        }),
-        C::SetDebugLayoutInfo(_) => same(before, now, |model| model.debug.debug_layout_info),
-        C::SetFollowSpaceThrownWindows(_) => same(before, now, |model| {
-            model.general.follow_space_thrown_windows
-        }),
-        C::SetWorkspaceAutoBackAndForth(_) => same(before, now, |model| {
-            model.general.workspace_auto_back_and_forth
-        }),
-        C::SetWorkspaceLayout { workspace, .. } => same(before, now, |model| {
-            let mut rows = model.workspace_layout_rows.iter();
-            rows.find(|row| row.workspace == *workspace)
-                .map(|row| row.layout)
-        }),
-        C::SetWorkspaceOutputLayout {
-            workspace, output, ..
-        } => same(before, now, |model| {
-            let mut cells = model.workspace_output_layouts.iter();
-            cells
-                .find(|(area, name, _)| area == workspace && name == output)
-                .map(|(_, _, layout)| *layout)
-        }),
-        _ => true,
-    }
 }

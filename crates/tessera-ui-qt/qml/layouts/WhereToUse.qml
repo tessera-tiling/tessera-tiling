@@ -69,6 +69,7 @@ Item {
     // each area with a choice of layout in each cell.
     ColumnLayout {
         readonly property string nodeId: group.table?.id ?? ""
+        readonly property bool placesItself: true
         id: whereTable
         objectName: "layouts-where-table"
         Layout.fillWidth: true
@@ -126,7 +127,7 @@ Item {
                 readonly property var cells: Ui.parts(modelData, "line")
                 objectName: "layouts-where-row-" + modelData.key
                 Layout.fillWidth: true
-                columns: ShellActions.whereLineColumns(group.compact && line.modelData.stack, cells.length)
+                columns: ShellActions.whereLineColumns(group.compact, cells.length)
                 columnSpacing: Translation.values.spacingTight
                 rowSpacing: Translation.values.spacingTight
 

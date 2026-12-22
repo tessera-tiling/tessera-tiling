@@ -255,6 +255,9 @@ DelegateChooser {
         RadioRow {
             id: control
 
+            required property string rowNodeId
+            nodeId: chooser.nodes[rowNodeId]?.id ?? ""
+            readonly property bool placesItself: true
             required property int index
             required property int rowPosition
             required property string rowTitle
@@ -505,6 +508,8 @@ DelegateChooser {
         InfoRow {
             id: control
 
+            required property string rowNodeId
+            readonly property string nodeId: chooser.nodes[rowNodeId]?.id ?? ""
             required property int index
             required property int rowPosition
             required property string rowTitle

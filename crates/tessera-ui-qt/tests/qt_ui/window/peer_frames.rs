@@ -35,6 +35,8 @@ fn table_for(values: &serde_json::Value) -> QtTable {
 struct Item {
     rect: Rect,
     implicit: Size,
+    whole: bool,
+    wraps: bool,
     number_step: Option<u32>,
 }
 
@@ -83,10 +85,11 @@ impl PeerInventory for Window<'_> {
     }
 
     // The measure: what the live item asks for.
-    fn measure(&self, node: &TreeNode, _: u32) -> Size {
-        // A row's own text is its title label, not the row.
+    fn measure(&self, node: &TreeNode, room: u32) -> Size {
+        // A row's own text is its title label, not the row, unless the item places its own parts.
         if node.kind == NodeKind::ListRow
             && node.children.is_empty()
+            && !self.items.get(&node.id).is_some_and(|item| item.whole)
             && let Some(title) = self.titles.get(&node.id)
         {
             return *title;
@@ -96,7 +99,14 @@ impl PeerInventory for Window<'_> {
                 width: 0,
                 height: 0,
             },
-            |item| item.implicit,
+            |item| Size {
+                width: if item.wraps {
+                    item.implicit.width.min(room)
+                } else {
+                    item.implicit.width
+                },
+                ..item.implicit
+            },
         )
     }
 
@@ -110,9 +120,32 @@ impl PeerInventory for Window<'_> {
     }
 }
 
-/// The tree the window is drawing, nested under its `content` Page root as QML anchors it.
+/// What `collectFrames()` reads of every item that names its node.
+fn collected(open: &OpenWindow) -> Vec<serde_json::Value> {
+    assert!(
+        open.root.invoke("collectFrames"),
+        "the window collects its frames"
+    );
+    serde_json::from_str(&open.text("preferences", "frames")).unwrap()
+}
+
+/// The tree the window is drawing, nested under its `content` Page root as QML anchors it. An
+/// item that places its own parts is a leaf of it.
 fn settings_tree(open: &OpenWindow) -> Option<Tree> {
-    tessera_ui_qt::preferences::shell::panel_tree(open.app().controller().finished_page()?)
+    let frames = collected(open);
+    let whole = |id: &str| {
+        frames
+            .iter()
+            .any(|frame| frame["whole"] == true && frame["id"] == id)
+    };
+    let app = open.app();
+    let page = app.controller().finished_page()?;
+    tessera_ui_qt::preferences::shell::panel_tree(page, &app.drawn(), whole)
+}
+
+/// What an item asks for, as the page tells the resolver: rounded up, so no text is cut.
+fn whole_pixels(value: f64) -> u32 {
+    value.max(0.0).ceil() as u32
 }
 
 fn round(value: f64) -> u32 {
@@ -121,16 +154,10 @@ fn round(value: f64) -> u32 {
 
 /// The live table and the items the window drew for `tree`, read from `collectFrames()`.
 fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
-    assert!(
-        open.root.invoke("collectFrames"),
-        "the window collects its frames"
-    );
-    let frames: serde_json::Value =
-        serde_json::from_str(&open.text("preferences", "frames")).unwrap();
+    let frames = collected(open);
     let values: serde_json::Value =
         serde_json::from_str(&open.text("preferences", "translation")).unwrap();
     let live = table_for(&values);
-    let frames = frames.as_array().unwrap();
     let number = |frame: &serde_json::Value, key: &str| frame[key].as_f64().unwrap_or(0.0);
     let panel = frames
         .iter()
@@ -148,8 +175,8 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
             Some((
                 id,
                 Size {
-                    width: round(number(frame, "iw")),
-                    height: round(number(frame, "ih")),
+                    width: whole_pixels(number(frame, "iw")),
+                    height: whole_pixels(number(frame, "ih")),
                 },
             ))
         })
@@ -173,10 +200,12 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
                         width: round(number(frame, "w")),
                         height: round(number(frame, "h")),
                     },
+                    whole: frame["whole"] == true,
+                    wraps: frame["wraps"] == true,
                     number_step: frame["step"].as_u64().and_then(|n| u32::try_from(n).ok()),
                     implicit: Size {
-                        width: round(number(frame, "iw")),
-                        height: round(number(frame, "ih")),
+                        width: whole_pixels(number(frame, "iw")),
+                        height: whole_pixels(number(frame, "ih")),
                     },
                 },
             ))

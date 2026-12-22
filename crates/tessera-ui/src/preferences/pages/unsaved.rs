@@ -5,11 +5,9 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use tessera_i18n::Localizer;
-
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
-use crate::preferences::navigation::SectionId;
+use crate::preferences::window_controller::values::{asked_over, same_setting};
 use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
@@ -131,34 +129,15 @@ impl UnsavedInputs {
 
     /// The session went from `before` to `now` on its own: a value it could not write gives way
     /// when its setting is no longer the one it was asked over.
-    pub(super) fn follow(
-        &mut self,
-        section: SectionId,
-        localizer: &Localizer,
-        before: &PreferencesDraft,
-        now: &PreferencesDraft,
-    ) {
-        if self.0.values().any(Unsaved::failed) {
-            let values = |draft| values(draft, section, localizer);
-            let (before, now) = (values(before), values(now));
-            self.give_way(|node| {
-                let row = node.key("row").unwrap_or_default();
-                before.get(row) != now.get(row)
-            });
-        }
-    }
-
-    /// The same as [`follow`](Self::follow), for a page drawn from the model alone.
-    pub(super) fn follow_model(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+    pub(super) fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
         self.0.retain(|_, kept| {
-            let failed = kept.failed.as_ref();
-            failed.is_none_or(|change| capture::same_setting(change, before, now))
+            let Some(change) = kept.failed.take() else {
+                return true;
+            };
+            let same = same_setting(&change, before, now);
+            kept.failed = Some(asked_over(change, now));
+            same
         });
-    }
-
-    /// The values the session could not write are gone from the controls whose setting `changed`.
-    pub(super) fn give_way(&mut self, changed: impl Fn(&NodeId) -> bool) {
-        self.0.retain(|node, kept| !kept.failed() || !changed(node));
     }
 
     /// `saved` with the values the session could not write: what the page shows, so every control
@@ -201,19 +180,4 @@ impl UnsavedInputs {
             kept.place(node);
         }
     }
-}
-
-/// The value `draft` holds for each control of the page `section`, by row id.
-fn values(
-    draft: &PreferencesDraft,
-    section: SectionId,
-    localizer: &Localizer,
-) -> BTreeMap<String, String> {
-    draft
-        .pages(localizer)
-        .into_iter()
-        .filter(|page| page.section == section)
-        .flat_map(|page| page.controls)
-        .map(|control| (control.id, control.value))
-        .collect()
 }

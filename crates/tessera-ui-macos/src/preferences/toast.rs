@@ -367,8 +367,13 @@ pub struct Toast {
 impl Toast {
     /// The toast layer of a window whose notices are `ctx`'s, floated over `root`.
     pub fn new(mtm: MainThreadMarker, root: &Retained<NSView>, ctx: &Context) -> Rc<Self> {
-        // No toast answers an input: the sink has nothing to hear.
-        let sink: EventSink = Rc::new(|_| {});
+        let sink: EventSink = Rc::new(|event| {
+            if let tessera_ui::toolkit::event::UiEvent::Control { node, input } = event {
+                crate::preferences::window::history_input(
+                    tessera_ui::preferences::window_controller::WindowInput::Edit(node, input),
+                );
+            }
+        });
         let notices = Rc::new(Self {
             ctx: ctx.clone(),
             drawn: (ctx.snapshot_provider)().drawn,
@@ -392,6 +397,10 @@ impl Toast {
             root.addSubview(&layer);
         }
         notices
+    }
+
+    pub(crate) fn action(&self, id: &NodeId) -> Option<Retained<NSView>> {
+        view_of(&self.toast, id)
     }
 
     /// Whether a toast is on screen.

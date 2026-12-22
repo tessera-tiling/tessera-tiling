@@ -66,7 +66,7 @@ impl ShortcutsPageState {
 
     pub(super) fn reload(&mut self) {
         let saved = (self.snapshot)();
-        self.unsaved.follow_model(&self.saved, &saved);
+        self.unsaved.follow(&self.saved, &saved);
         self.model = saved.clone();
         self.unsaved.apply(&mut self.model);
         self.saved = saved;

@@ -381,7 +381,7 @@ crate::support::qt_tests! {
         assert_eq!(open.text("toast-message", "color"), palette::css(style.text, dark_window(&open)));
     }
 
-    /// An accepted edit floats "Saved." over the window for 5 s, and shows no failure band.
+    /// An accepted edit floats the confirmed notice over the window, and shows no failure band.
     fn a_saved_change_shows_the_saved_toast() {
         let open = OpenWindow::open();
         open.show(SectionId::Mouse);
@@ -403,7 +403,7 @@ crate::support::qt_tests! {
         );
         assert_eq!(
             open.text("toast-message", "text"),
-            tessera_i18n::Localizer::with_locale("en").text("ui-feedback-retry-saved")
+            open.app().controller().notices().toast().unwrap().text.unwrap().resolve(&open.app().localizer())
         );
         assert_eq!(open.text("toast", "error"), "false");
         assert_eq!(

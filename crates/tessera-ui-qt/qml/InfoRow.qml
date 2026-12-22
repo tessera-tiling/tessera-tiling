@@ -31,7 +31,7 @@ FieldRow {
     RowLayout {
         parent: root.fieldHost
         Layout.fillWidth: true
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
 
         QQC2.Label {
             objectName: root.objectName + "-text"

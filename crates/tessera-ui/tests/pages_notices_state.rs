@@ -299,7 +299,7 @@ fn the_band_sits_in_the_page_head_under_the_description() {
     assert_eq!(ids, [&title, &page_head_line(&page), &band]);
     assert_eq!(
         notices.on_event(&band.child("action"), Edit::Press),
-        Some(NoticesRequest::Resend(hud()))
+        Some(NoticesRequest::Resend(vec![hud()]))
     );
 }
 
@@ -344,7 +344,7 @@ fn a_session_only_edit_keeps_the_failure_and_its_retry_and_an_edit_of_the_same_c
     assert_eq!(band_lines(&notices).len(), 2);
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(hud()))
+        Some(NoticesRequest::Resend(vec![hud()]))
     );
 
     saved(&mut notices, &hud());
@@ -412,7 +412,7 @@ fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_
     assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(hud()))
+        Some(NoticesRequest::Resend(vec![hud()]))
     );
 
     // A window without the permissions page keeps the retry.
@@ -425,7 +425,7 @@ fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_
     assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(panes()))
+        Some(NoticesRequest::Resend(vec![panes()]))
     );
 }
 
@@ -439,7 +439,7 @@ fn a_retry_names_the_refused_change_when_no_write_failed() {
     );
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(panes()))
+        Some(NoticesRequest::Resend(vec![panes()]))
     );
 }
 

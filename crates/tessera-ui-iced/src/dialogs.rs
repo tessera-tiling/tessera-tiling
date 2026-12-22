@@ -143,6 +143,13 @@ pub(crate) fn paint_tree(
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
     let mut items = surface_draw::plan(store, Surface::Preferences);
+    for item in &mut items {
+        if let Some(node) = tree.get(&item.id)
+            && node.layout.scrolls
+        {
+            item.style.scrolls = true;
+        }
+    }
     let close = root.child(HEAD_KEY).child(CLOSE_KEY);
     if let Some(item) = items.iter_mut().find(|item| item.id == close) {
         item.id = root.child(CLOSE_KEY);

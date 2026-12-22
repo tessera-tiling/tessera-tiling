@@ -1846,3 +1846,24 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-setting-on = activé
+ui-setting-off = désactivé
+ui-setting-changed = Modification · { $label }: { $old } → { $value }
+ui-setting-undone = Annulé{ $page }: { $label } → { $value }.
+ui-setting-empty = Rien à annuler.
+ui-restore-page = Réinitialiser cette page…
+ui-restore-confirm = Réinitialiser ({ $count })
+ui-restore-standard = Tous les réglages ont leur valeur par défaut.
+ui-restore-count = Réglages modifiés: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Seuls ces réglages changent:
+ui-restore-rules = Vos règles ne sont pas réinitialisées.
+ui-restore-done = { $page } — Valeurs par défaut rétablies ({ $count }).
+ui-setting-stale = Une modification ultérieure a été conservée.
+ui-restore-unreadable = Vérifiez les raccourcis illisibles du fichier.
+ui-setting-unbound = Aucun raccourci
+ui-setting-cycle = Votre cycle
+ui-restore-safe = Aucune règle, disposition, session ou profil ne sera supprimé.
+ui-setting-cycle-removed = « { $name } » a été retiré du cycle.
+ui-setting-cycle-added = « { $name } » a été ajouté au cycle.
+ui-setting-cycle-moved = « { $name } » passe en position { $position } dans le cycle.

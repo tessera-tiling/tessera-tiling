@@ -122,7 +122,9 @@ impl RulesPageState {
                 if let Edit::Toggle(on) = input
                     && let Some(ask) = self.state.ask_set_enabled(place, on)
                 {
-                    return self.set(node.clone(), ask.change);
+                    // The rows of one rule, a row for each title, have one switch between them.
+                    let rule = self.content().keyed("rule", format!("{:?}", row.source));
+                    return self.set(rule, ask.change);
                 }
             }
             RuleAction::Edit => {

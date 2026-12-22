@@ -204,6 +204,11 @@ QQC2.ScrollView {
         }
     }
 
+    function placed() {
+        if (root.revealCard)
+            root.scrollTo(root.revealCard);
+    }
+
     // Scrolls the page so `card` (a card or a fold of the help card) starts at the top of the
     // view, or as far as the page goes; either way its top is in view.
     function scrollTo(card) {
@@ -213,7 +218,7 @@ QQC2.ScrollView {
         column.ensurePolished();
         const view = root.contentItem;
         root.following = true;
-        const top = card.mapToItem(column, 0, 0).y;
+        const top = card.mapToItem(view.contentItem, 0, 0).y;
         view.contentY = Math.max(0, Math.min(top, view.contentHeight - view.height));
         root.seenHeight = view.contentHeight;
         root.seenViewHeight = view.height;
@@ -293,7 +298,7 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
-        Ui.host = QQC2.ApplicationWindow.window;
+        Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         // The ScrollView's own Flickable, named so the tests read where the page is scrolled.
         root.contentItem.objectName = "about-view";
         Bus.attach();
@@ -393,6 +398,8 @@ QQC2.ScrollView {
 
                 GroupHeading {
                     readonly property string nodeId: spec.node?.name === "heading" ? spec.node.id : ""
+                    // The title a group carries itself has no node of its own.
+                    readonly property string titleOf: nodeId === "" ? spec.node?.id ?? "" : ""
                     required property string key
                     readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
                     objectName: spec.name
@@ -482,11 +489,9 @@ QQC2.ScrollView {
                     readonly property string nodeId: root.hidden?.id ?? ""
                     id: hiddenCard
                     objectName: "diag-hidden"
-                    readonly property real padInline: root.drawn ? root.drawn.card.paddingInline : 0
-                    readonly property real padBlock: root.drawn ? root.drawn.card.paddingBlock : 0
                     Layout.fillWidth: true
                     Layout.topMargin: column.tightTop
-                    implicitHeight: hiddenBody.implicitHeight + 2 * padBlock
+                    implicitHeight: hiddenBody.implicitHeight
 
                     CardSegment {
                         position: "only"
@@ -497,10 +502,6 @@ QQC2.ScrollView {
                         readonly property string nodeId: Ui.part(root.hidden, "none")?.id ?? ""
                         id: hiddenBody
                         anchors.fill: parent
-                        anchors.leftMargin: hiddenCard.padInline
-                        anchors.rightMargin: hiddenCard.padInline
-                        anchors.topMargin: hiddenCard.padBlock
-                        anchors.bottomMargin: hiddenCard.padBlock
                         spacing: Translation.values.spacingRelated
 
                         QQC2.Label {

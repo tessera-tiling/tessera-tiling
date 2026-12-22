@@ -62,10 +62,21 @@ use search::*;
 
 mod facts;
 mod picks;
+pub(crate) fn history_input(input: WindowInput) {
+    picks::post(input);
+}
+pub(crate) fn can_undo() -> bool {
+    APP.with_borrow(|app| {
+        app.as_ref()
+            .is_some_and(|app| app.controller.try_borrow().is_ok_and(|c| c.can_undo()))
+    })
+}
 pub use facts::*;
 pub(crate) use picks::*;
 
 mod drive;
+mod hold;
+pub(crate) use hold::follow_undo;
 mod folder;
 mod question;
 #[cfg(target_os = "macos")]

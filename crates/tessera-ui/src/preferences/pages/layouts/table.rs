@@ -193,19 +193,6 @@ pub fn cell_change(
     })
 }
 
-/// The layout the session has for the cell `node` of the table the page `page` draws for
-/// `model`; `None` when the table has no such cell.
-pub(in crate::preferences::pages) fn cell_saved(
-    page: &NodeId,
-    model: &PreferencesModel,
-    node: &NodeId,
-) -> Option<LayoutId> {
-    let (row, column) = cell_at(page, model, node)?;
-    let area = areas(model).into_iter().nth(row)?;
-    let output = *monitors(model).get(column)?;
-    Some(cell_layout(model, area.workspace, output, area.layout))
-}
-
 /// "Where to use": the switch that makes each area keep its own layout, the one that gives
 /// each monitor its own, and the table under them. A switch the session cannot back is left
 /// out; the table stays, so the page always says which layout is in use where.
@@ -261,14 +248,4 @@ pub(super) fn where_to_use(
         .with_children(switches)
         .with_child(table(bindings, &id, model, cycle))
         .with_children(refused.map(|reason| refusal(&id, reason.clone())))
-}
-fn cell_at(page: &NodeId, model: &PreferencesModel, node: &NodeId) -> Option<(usize, usize)> {
-    let table = table_id(&page.child("where"));
-    let columns = monitors(model);
-    areas(model).iter().enumerate().find_map(|(row, area)| {
-        columns
-            .iter()
-            .position(|output| cell_id(&table, &area.control, *output) == *node)
-            .map(|column| (row, column))
-    })
 }

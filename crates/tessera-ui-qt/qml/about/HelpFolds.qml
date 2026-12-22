@@ -13,6 +13,7 @@ import app.tesseratiling.tessera
 
 FormCard.FormCard {
     property string nodeId: ""
+    readonly property bool placesItself: true
     id: help
     // The nodes of the tree: the four folds.
     required property var report

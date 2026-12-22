@@ -92,9 +92,8 @@ crate::support::qt_tests! {
             assert!(open.root.set_text(scroller, "contentY", &end.to_string()));
             support::settle();
             let bottom = |name: &str| open.root.item_rect(name).map(|[_, y, _, height]| y + height);
-            let last = (0..)
-                .map_while(|block| bottom(&format!("settings-block-{block}")))
-                .fold(0.0, f64::max);
+            // The restore of the page is its last row.
+            let last = bottom("restore-page").expect("the page offers its restore");
             let space = bottom(scroller).expect("the page has its scroller") - last;
             assert!(
                 (space - core_foot(&open)).abs() <= 1.0,

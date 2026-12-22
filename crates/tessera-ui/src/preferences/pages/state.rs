@@ -258,8 +258,8 @@ impl<P: Profile> RowsState<P> {
     /// over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
-        self.unsaved
-            .follow(self.section, &self.localizer, &before, &self.draft);
+        let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
+        self.unsaved.follow(before, now);
         self.rebuild()
     }
 

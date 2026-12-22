@@ -106,7 +106,7 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
-        Ui.host = QQC2.ApplicationWindow.window;
+        Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
     }
@@ -515,6 +515,7 @@ QQC2.ScrollView {
                 title: Ui.text(onMove.group)
             }
             FormListCard {
+                readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
                 Layout.fillWidth: true
                 Repeater {
                     model: root.parts(root.part(onMove.group, "card"), "row")

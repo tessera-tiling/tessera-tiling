@@ -14,6 +14,12 @@ QtObject {
     // Whether that window draws its dark palette.
     readonly property bool dark: !!(host && host.dark)
 
+    // Whether `item` lays out the parts of its node itself: a form row (any but the `flow` row the
+    // core declares) and what says so. The resolver then places the item and none of its parts.
+    function placesItself(item) {
+        return !!item.nodeId && (item.placesItself === true || item.flow === false);
+    }
+
     // KDE palette: every colour below is the live Plasma theme's own role, read through
     // `Translation` — no pinned light/dark literal anywhere. The two names only say which
     // role a surface follows, so both resolve to the same theme value.

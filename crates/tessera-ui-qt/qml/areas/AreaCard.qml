@@ -90,7 +90,7 @@ QQC2.ItemDelegate {
             readonly property real aspect: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.pictureAspect ?? 0 : 0
             readonly property real pictureWidth: aspect > 0 ? Math.min(width, height / aspect) : width
             readonly property real pictureLeft: (width - pictureWidth) / 2
-            Layout.preferredHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
+            implicitHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
             Accessible.ignored: true
             readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
             onWidthChanged: requestPaint()

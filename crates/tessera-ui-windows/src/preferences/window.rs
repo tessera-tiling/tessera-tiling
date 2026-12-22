@@ -425,3 +425,10 @@ impl WinUiApp {
         (self.platform.on_native)(&command);
     }
 }
+
+/// Whether the permanent preview handler owns this key. Text editors and
+/// shortcut capture must receive even an otherwise unhandled Ctrl+Z.
+#[must_use]
+pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: bool) -> bool {
+    key == 0x5a && control_only && !editing && !recording
+}

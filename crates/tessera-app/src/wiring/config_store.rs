@@ -42,7 +42,7 @@ pub(super) struct ConfigStore {
     save_due: Option<Instant>,
     /// The command-line overrides. They govern the run and are applied again
     /// on reload, but never written.
-    overrides: ConfigOverrides,
+    pub(super) overrides: ConfigOverrides,
     /// The malformed layout value was already logged for this reading of the
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
@@ -104,7 +104,7 @@ impl ConfigStore {
 
     /// The active profile's overlay, read from the file as it is now; `None`
     /// when no profile is active or the file no longer declares it.
-    fn overlay(&self) -> Option<ProfileOverlay> {
+    pub(super) fn overlay(&self) -> Option<ProfileOverlay> {
         let name = self.profile.as_ref()?;
         let (profiles, _) = self.file_config.profiles();
         profiles
@@ -186,6 +186,14 @@ impl ConfigStore {
     /// The configuration file.
     pub(super) fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// A Preferences inverse must not cover an edit waiting for reload.
+    pub(super) fn changed_on_disk(&self) -> bool {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => self.file_text.as_ref() != Some(&text),
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound || self.file_text.is_some(),
+        }
     }
 
     /// How many writes succeeded so far.

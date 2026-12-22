@@ -27,7 +27,7 @@ FieldRow {
     Accessible.role: Accessible.ComboBox
     onClicked: box.popup.open()
 
-    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
+    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 
     ColumnLayout {
         parent: root.fieldHost

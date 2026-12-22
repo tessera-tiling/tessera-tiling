@@ -36,6 +36,7 @@ Item {
     readonly property string anchor: node ? (node.key ?? "") : ""
     readonly property string owner: spec.owner ?? ""
     readonly property string nodeId: kind === "row" && node ? node.id : ""
+    readonly property bool placesItself: slotLoader.item?.flow === false
     readonly property string descriptionProbeId: kind === "row" && description !== null ? description.id : ""
     readonly property bool described: kind === "row" && description !== null
     // The undo row declares its title and count in a `copy` group, and the button beside them.

@@ -14,7 +14,8 @@ use std::rc::Rc;
 
 use gtk4::glib;
 use gtk4::prelude::*;
-use tessera_ui::preferences::WindowSession;
+use tessera_ui::preferences::{WindowSession, window_controller::WindowInput};
+type Post = Rc<dyn Fn(WindowInput)>;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
@@ -26,6 +27,7 @@ use tessera_ui_tables::gtk::TOAST_CLASS;
 
 /// The toast of the window, floated over its sections.
 pub(super) struct Toasts {
+    post: Post,
     session: WindowSession,
     /// The drawn values the toast is drawn with: the window's.
     drawn: DrawnValues,
@@ -56,6 +58,7 @@ impl Toasts {
         look: &dyn GtkLook,
         sections: &gtk4::Stack,
         session: &WindowSession,
+        post: &Post,
     ) -> Option<Rc<Self>> {
         let page = sections
             .ancestor(gtk4::ScrolledWindow::static_type())?
@@ -63,9 +66,14 @@ impl Toasts {
             .ok()?;
         let parent = page.parent()?.downcast::<gtk4::Box>().ok()?;
         let layer = Self::layer();
-        // No toast answers an input: the sink has nothing to hear.
-        let toast_sink: EventSink = Rc::new(|_| {});
+        let send = post.clone();
+        let toast_sink: EventSink = Rc::new(move |event| {
+            if let tessera_ui::toolkit::event::UiEvent::Control { node, input } = event {
+                send(WindowInput::Edit(node, input));
+            }
+        });
         let toasts = Rc::new(Self {
+            post: post.clone(),
             session: session.clone(),
             drawn: (session.snapshot_provider)().drawn,
             toast: RefCell::new(look.realizer(app, session.spoken(), toast_sink)),
@@ -80,7 +88,7 @@ impl Toasts {
         // The layer only carries a toast: the sections under it keep the pointer.
         // Its place (bottom centre, edge gap) is set by the tree's Anchor::BottomCenter,
         // realised by the GTK peer; no native alignment or size is declared here.
-        holder.set_can_target(false);
+        holder.set_can_target(true);
 
         let before = page.prev_sibling();
         parent.remove(&page);
@@ -132,6 +140,23 @@ impl Toasts {
     /// declares and a new toast is heard.
     pub(super) fn show(&self, toast: Option<&TreeNode>) {
         self.realize(toast);
+        if let Some(t) = toast
+            && let Some(action) = t.children.first()
+            && let Some(button) = self.toast.borrow().native(&action.id)
+            && self.shown.borrow().as_ref() != Some(&t.id)
+        {
+            let id = t.id.clone();
+            let post = self.post.clone();
+            watch_action(
+                &button,
+                Rc::new(move |held| {
+                    post(WindowInput::ToastHeld {
+                        toast: id.clone(),
+                        held,
+                    })
+                }),
+            );
+        }
         self.reserve();
         let Some(toast) = toast else {
             self.shown.borrow_mut().take();
@@ -226,4 +251,40 @@ fn toast_room(overlay_width: i32, share: u32, narrow: bool) -> i32 {
 fn extent(toast: &gtk4::Widget, room: i32) -> (i32, i32) {
     let width = toast.measure(gtk4::Orientation::Horizontal, -1).1.min(room);
     (width, toast.measure(gtk4::Orientation::Vertical, width).1)
+}
+
+pub(super) fn watch_action(button: &gtk4::Widget, report: Rc<dyn Fn(bool)>) {
+    // Rendering the same page again must not stack observers on its action.
+    let controllers = button.observe_controllers();
+    for index in 0..controllers.n_items() {
+        if let Some(controller) = controllers
+            .item(index)
+            .and_downcast::<gtk4::EventController>()
+            && controller.name().as_deref() == Some("tessera-toast-hold")
+        {
+            return;
+        }
+    }
+    let pointer = gtk4::EventControllerMotion::new();
+    pointer.set_name(Some("tessera-toast-hold"));
+    let focus = gtk4::EventControllerFocus::new();
+    focus.set_name(Some("tessera-toast-hold"));
+    let state = Rc::new(Cell::new((false, false)));
+    let update = move |hover: Option<bool>, focused: Option<bool>| {
+        let (a, b) = state.get();
+        let next = (hover.unwrap_or(a), focused.unwrap_or(b));
+        if (a || b) != (next.0 || next.1) {
+            report(next.0 || next.1);
+        }
+        state.set(next);
+    };
+    let entered = update.clone();
+    pointer.connect_enter(move |_, _, _| entered(Some(true), None));
+    let left = update.clone();
+    pointer.connect_leave(move |_| left(Some(false), None));
+    let gained = update.clone();
+    focus.connect_enter(move |_| gained(None, Some(true)));
+    focus.connect_leave(move |_| update(None, Some(false)));
+    button.add_controller(pointer);
+    button.add_controller(focus);
 }

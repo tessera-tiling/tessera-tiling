@@ -162,7 +162,8 @@ pub fn preferences_on_change(
         let mut active_session = session.borrow_mut();
         let shortcut = matches!(
             change,
-            PreferencesChange::SetShortcut { .. }
+            PreferencesChange::SetBindings(_)
+                | PreferencesChange::SetShortcut { .. }
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );

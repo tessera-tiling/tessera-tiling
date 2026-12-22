@@ -22,6 +22,7 @@ mod peers;
 mod reorder_hint;
 mod rows;
 mod sweep;
+mod undo;
 mod window;
 pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_conforms};
 pub use announcements::RecordedAnnouncements;
@@ -51,6 +52,7 @@ pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
 };
+pub use undo::assert_undo_conforms;
 pub use window::{
     ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
 };

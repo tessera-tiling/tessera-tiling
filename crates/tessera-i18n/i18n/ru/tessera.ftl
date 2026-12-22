@@ -1912,3 +1912,24 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-setting-on = вкл.
+ui-setting-off = выкл.
+ui-setting-changed = Изменено · { $label }: { $old } → { $value }
+ui-setting-undone = Отменено{ $page }: { $label } → { $value }.
+ui-setting-empty = Нечего отменять.
+ui-restore-page = Сбросить эту страницу…
+ui-restore-confirm = Сбросить ({ $count })
+ui-restore-standard = Все параметры по умолчанию.
+ui-restore-count = Изменённые параметры: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Изменятся только эти параметры:
+ui-restore-rules = Правила не сбрасываются.
+ui-restore-done = { $page } — Восстановлены исходные значения ({ $count }).
+ui-setting-stale = Более позднее изменение сохранено.
+ui-restore-unreadable = Проверьте сочетания клавиш в файле.
+ui-setting-unbound = Не назначено
+ui-setting-cycle = Ваш цикл
+ui-restore-safe = Правила, раскладки, сеансы и профили не удаляются.
+ui-setting-cycle-removed = «{ $name }» удалено из цикла.
+ui-setting-cycle-added = «{ $name }» добавлено в цикл.
+ui-setting-cycle-moved = «{ $name }» перемещено на позицию { $position } в цикле.

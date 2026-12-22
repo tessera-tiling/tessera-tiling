@@ -12,6 +12,8 @@ import app.tesseratiling.tessera
 
 ColumnLayout {
     id: group
+    readonly property string nodeId: integration?.id ?? ""
+    readonly property bool placesItself: true
     // The node of the group, the result of the last change and the controller that carries the
     // press back.
     required property var integration

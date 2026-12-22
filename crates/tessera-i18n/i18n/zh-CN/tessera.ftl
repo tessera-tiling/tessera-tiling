@@ -1802,3 +1802,24 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+ui-setting-on = 开
+ui-setting-off = 关
+ui-setting-changed = 更改 · { $label }: { $old } → { $value }
+ui-setting-undone = 已撤销{ $page }: { $label } → { $value }.
+ui-setting-empty = 没有可撤销的更改。
+ui-restore-page = 重置此页…
+ui-restore-confirm = 重置 ({ $count })
+ui-restore-standard = 所有设置均为默认值。
+ui-restore-count = 已更改的设置: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 只更改以下设置:
+ui-restore-rules = 不会重置您的规则。
+ui-restore-done = { $page } — 已恢复默认值 ({ $count }).
+ui-setting-stale = 已保留后续更改。
+ui-restore-unreadable = 请检查文件中无法读取的快捷键。
+ui-setting-unbound = 无快捷键
+ui-setting-cycle = 您的循环
+ui-restore-safe = 不会删除规则、布局、会话或配置文件。
+ui-setting-cycle-removed = 已从循环中移除“{ $name }”。
+ui-setting-cycle-added = 已将“{ $name }”添加到循环。
+ui-setting-cycle-moved = 已将“{ $name }”移至循环中的第 { $position } 位。

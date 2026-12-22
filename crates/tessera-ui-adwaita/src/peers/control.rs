@@ -252,7 +252,7 @@ impl Peer for AdwControl {
             label.set_label(node.text.as_deref().unwrap_or_default());
         }
         if let Some((notice, adw)) = &self.notice {
-            if let Some((label, _)) = &mut notice.borrow_mut().action {
+            if let Some((label, _, _)) = &mut notice.borrow_mut().action {
                 *label = node.text.clone().unwrap_or_default();
             }
             queue(notice, adw);

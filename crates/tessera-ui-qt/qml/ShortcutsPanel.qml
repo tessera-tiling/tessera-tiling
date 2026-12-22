@@ -151,6 +151,7 @@ QQC2.ScrollView {
     // one was refused.
     component CommandRow: Item {
         readonly property string nodeId: modelData?.id ?? ""
+        readonly property bool placesItself: true
         id: row
         required property int index
         readonly property var modelData: root.commands && root.commands.children && index >= 0 && index < root.commands.children.length ? root.commands.children[index] : ({ key: "", text: "", position: 0, stack: false })
@@ -227,7 +228,7 @@ QQC2.ScrollView {
                     RowLayout {
                         width: Math.min(implicitWidth, parent.width)
                         height: Math.max(implicitHeight, swapButton.height)
-                        spacing: Translation.spacingTight
+                        spacing: Translation.values.spacingTight
                         Kirigami.Icon {
                             source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
                             isMask: true
@@ -612,6 +613,15 @@ QQC2.ScrollView {
         // wrap to another line when a translation is wider than the page.
         Rectangle {
             readonly property string nodeId: root.filters?.id ?? ""
+            readonly property bool placesItself: true
+            // The tabs ask for one line and wrap in the room they are given.
+            readonly property int wrapMode: Text.Wrap
+            implicitWidth: {
+                let line = 2 * Translation.spacingHairline;
+                for (const tab of groupFlow.children)
+                    line += tab.implicitWidth + groupFlow.spacing;
+                return line;
+            }
             objectName: "shortcuts-groups-box"
             // `.sc-filter`: the field and the tabs are one wrapping line with the gap the tree
             // names, not the page's section gap.
@@ -726,6 +736,7 @@ QQC2.ScrollView {
         // inside, and the body holds the hint and the four combinations.
         FormDelegateCollapsible {
             readonly property string nodeId: root.bases?.id ?? ""
+            readonly property bool placesItself: true
             objectName: "shortcuts-bases"
             Layout.fillWidth: true
             visible: root.bases !== null

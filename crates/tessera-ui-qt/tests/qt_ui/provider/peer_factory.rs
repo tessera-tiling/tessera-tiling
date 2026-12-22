@@ -299,7 +299,7 @@ crate::support::qt_tests! {
         }
     }
 
-    /// The Layouts split gives its two children equal width and stretches them to equal height.
+    /// The Layouts split gives its two children equal width and stretches them to one bottom.
     fn peer_factory_conforms_to_the_layouts_split() {
         use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
 
@@ -313,6 +313,7 @@ crate::support::qt_tests! {
              PanelLayout { panel: shown; compact: false }\n}\n",
         );
         let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        crate::support::settle();
         let gallery_width = open.number("layouts-gallery", "width");
         let detail_width = open.number("layouts-detail", "width");
         assert!(
@@ -325,12 +326,10 @@ crate::support::qt_tests! {
             (gallery_width + detail_width + expected_gap - split_width).abs() <= 1.0,
             "split columns must fill available width with Float gap: gallery={gallery_width}, detail={detail_width}, gap={expected_gap}, split={split_width}"
         );
-        let gallery_height = open.number("layouts-gallery", "height");
-        let detail_height = open.number("layouts-detail", "height");
-        assert!(
-            (gallery_height - detail_height).abs() <= 1.0,
-            "split columns must stretch: gallery={gallery_height}, detail={detail_height}"
-        );
+        // The list stands under the head of its column: the two end on one line.
+        let bottom = |name: &str| open.corner(name)[1] + open.number(name, "height");
+        let (list, card) = (bottom("layouts-gallery"), bottom("layouts-detail"));
+        assert!((list - card).abs() <= 1.0, "split columns must stretch: gallery ends at {list}, detail at {card}");
     }
 
 }

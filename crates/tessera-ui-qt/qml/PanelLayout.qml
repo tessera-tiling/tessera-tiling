@@ -23,8 +23,14 @@ QtObject {
         function visit(item) {
             if (!item.visible)
                 return;
+            const whole = Ui.placesItself(item);
+            if (item.titleOf)
+                entries.push({ item, title: true, id: item.titleOf });
             if (item.nodeId)
-                entries.push({ item, id: item.nodeId, size: [extent(item.implicitWidth), extent(item.implicitHeight)] });
+                entries.push({ item, whole, id: item.nodeId, size: [extent(item.implicitWidth), extent(item.implicitHeight)] });
+            // Its parts stand where the item puts them: the resolver places the item alone.
+            if (whole)
+                return;
             for (const child of item.children)
                 visit(child);
         }
@@ -33,8 +39,9 @@ QtObject {
         return entries;
     }
 
+    // Rounded up: a text given less than it asks for wraps or is cut.
     function extent(value) {
-        return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+        return Number.isFinite(value) ? Math.max(0, Math.ceil(value)) : 0;
     }
 
     property var frames: ({})
@@ -58,9 +65,11 @@ QtObject {
         const seen = new Set();
         while (seen.size <= items.length) {
             const sizes = {};
-            for (const {item, id} of items) {
-                item.ensurePolished();
-                sizes[id] = [extent(item.implicitWidth), extent(item.implicitHeight)];
+            for (const {item, title, whole, id} of items) {
+                if (title)
+                    continue;
+                settle(item, whole);
+                sizes[whole ? id + "#whole" : id] = [extent(item.implicitWidth), extent(item.implicitHeight), item.wrapMode ? 1 : 0];
             }
             const key = JSON.stringify(sizes);
             if (seen.has(key))
@@ -71,15 +80,26 @@ QtObject {
         place();
     }
 
+    // The height of an item that places its own parts is known once the layouts in it are polished.
+    function settle(item, whole) {
+        item.ensurePolished();
+        if (whole) {
+            for (const child of item.children)
+                settle(child, true);
+        }
+    }
+
     function resolve(sizes) {
         const result = ShellActions.panelFrames(JSON.stringify(units), sizes, width, height, compact);
         frames = result ? JSON.parse(result) : {};
         const content = frames[page.id];
-        if (content)
+        if (content && panel.scroller)
+            panel.scroller.contentHeight = content[1] * 2 + content[3];
+        else if (content)
             panel.contentHeight = Math.max(height, content[1] * 2 + content[3]);
-        for (const {item, id} of items) {
+        for (const {item, title, id} of items) {
             const rect = frames[id];
-            if (!rect || !item || item === panel || !item.parent)
+            if (!rect || title || !item || item === panel || !item.parent)
                 continue;
             // A native layout owns its children's sizes. Give it the solved
             // constraints before it redistributes space after a resize.
@@ -137,12 +157,14 @@ QtObject {
             item.ensurePolished();
             polished.add(item);
         }
-        for (const {item, id} of items) {
+        for (const {item, title, id} of items) {
             const rect = frames[id];
             if (!rect || !item || item === panel || !item.parent)
                 continue;
             polish(item.parent);
-            const [x, y, w, h] = rect;
+            const [x, y, w] = rect;
+            // The title of a group stands at the top of its frame, in the band the group keeps.
+            const h = title ? item.implicitHeight : rect[3];
             if (item.width !== w)
                 item.width = w;
             if (item.height !== h)
@@ -153,5 +175,8 @@ QtObject {
             if (item.y !== at.y)
                 item.y = at.y;
         }
+        // A panel that follows a revealed control hears where it stands now.
+        if (panel.placed)
+            panel.placed();
     }
 }

@@ -68,7 +68,8 @@ GridLayout {
     columnSpacing: flowing ? 0 : card ? rowGap : Translation.values.spacingRelated
     // The title and the help are one block of text, the help right under the title's line.
     rowSpacing: Translation.values.spacingRowDescription
-    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
+    // A row made before it has a place in a window knows none: the window named so far stays.
+    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 
     RowLayout {
         id: leadingSlot

@@ -523,7 +523,7 @@ crate::support::qt_tests! {
         }
         let n = |object: &str, property: &str| open.text(object, property).parse::<f64>().unwrap();
         assert!(
-            n("about-copy", "x") > n("about-brand", "x"),
+            open.corner("about-copy")[0] > open.corner("about-brand")[0],
             "the copy button is at the right of the card, not under the text"
         );
         assert_eq!(open.text("about-copy", "icon.name"), "edit-copy-symbolic");

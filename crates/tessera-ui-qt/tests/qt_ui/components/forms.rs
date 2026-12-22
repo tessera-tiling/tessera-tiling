@@ -78,7 +78,7 @@ crate::support::qt_tests! {
         ];
         let y = |name: &str| -> f64 {
             assert!(panel.visible(name), "{name} is shown");
-            panel.text(name, "y").parse().unwrap()
+            panel.root.corner(name)[1]
         };
         for pair in order.windows(2) {
             // A card that became visible when the diagnostics were read is placed by the next

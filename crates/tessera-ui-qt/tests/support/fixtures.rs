@@ -97,6 +97,15 @@ pub trait Probe {
             .parse()
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
     }
+
+    /// The corner of `object` in the window: comparable between items of different groups, whose
+    /// own `x` and `y` count from their group.
+    fn corner(&self, object: &str) -> [f64; 2] {
+        let [x, y, ..] = super::wait_for(&format!("{object} in the window"), || {
+            self.root().item_rect(object)
+        });
+        [x, y]
+    }
 }
 
 impl Probe for Root {

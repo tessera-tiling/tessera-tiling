@@ -181,8 +181,10 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, whole: Ui.placesItself(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
+            if (Ui.placesItself(item))
+                return;
             for (const child of item.children)
                 walk(child);
         };
@@ -191,6 +193,30 @@ QQC2.ApplicationWindow {
         walk(window.contentItem);
         frames = JSON.stringify(found);
         translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));
+    }
+
+    // The footer belongs to the scrolling page. PanelLayout measures and
+    // places both peers like the controls above them, including compact pages.
+    Item {
+        id: restoreFooter
+        parent: panelHost.item?.contentItem?.contentItem ?? null
+        readonly property var page: panelHost.item?.page ?? null
+        readonly property var help: Ui.part(page, "restore-help")
+        readonly property var action: Ui.part(page, "restore-page")
+        visible: !!action
+        QQC2.Label {
+            readonly property string nodeId: restoreFooter.help?.id ?? ""
+            wrapMode: Text.Wrap
+            text: Ui.text(restoreFooter.help)
+        }
+        QQC2.Button {
+            objectName: "restore-page"
+            readonly property string nodeId: restoreFooter.action?.id ?? ""
+            text: Ui.text(restoreFooter.action)
+            Accessible.name: text
+            enabled: !!restoreFooter.action?.enabled
+            onClicked: Bus.history("restore", nodeId, false)
+        }
     }
 
     PanelLayout {
@@ -434,7 +460,9 @@ QQC2.ApplicationWindow {
         target: Bus
 
         function onToast(message, error) {
-            window.say({ text: message, undo: "", failure: error, undoId: "" }, null);
+            const info = JSON.parse(Bus.history("read", "", false) || "{}");
+ window.say({ text: message, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
+                       () => Bus.history("press", info.undoId, false));
         }
 
         // The controller's timer ended: the window's own toast goes.
@@ -461,6 +489,24 @@ QQC2.ApplicationWindow {
         tilingState.text = ShellActions.tilingStateText();
     }
 
+    // A recorder can give focus to one of its internal buttons. Leave
+    // the shortcut with the editor even when its text buffer is empty.
+    function editing(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current instanceof TextInput || current instanceof TextEdit
+                    || current.recording || current.helper?.isRecording)
+                return true;
+        }
+        return false;
+    }
+
+    Shortcut {
+        id: undoShortcut
+        objectName: "undo-shortcut"
+        sequence: "Ctrl+Z"
+        enabled: !window.editing(window.activeFocusItem)
+        onActivated: Bus.history("undo", "", false)
+    }
     // Ctrl+K takes the reader to the search field, as in the other providers.
     Shortcut {
         objectName: "search-shortcut"
@@ -472,6 +518,15 @@ QQC2.ApplicationWindow {
     // field to reach there.
 
     ColumnLayout {
+        // A direct key event can reach the focus chain without passing
+        // through Qt's shortcut map. Only claim it after the child declined.
+        Keys.priority: Keys.AfterItem
+        Keys.onPressed: event => {
+            if (undoShortcut.enabled && event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier) {
+                event.accepted = true;
+                Bus.history("undo", "", false);
+            }
+        }
         anchors.fill: parent
         spacing: Translation.spacingNone
 

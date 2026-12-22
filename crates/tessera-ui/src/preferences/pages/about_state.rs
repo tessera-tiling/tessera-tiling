@@ -227,7 +227,7 @@ impl AboutPageState {
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
         let saved = (self.snapshot)();
-        self.unsaved.follow_model(&self.saved, &saved);
+        self.unsaved.follow(&self.saved, &saved);
         self.saved = saved;
         let model = self.shown();
         self.state.session_changed(model.clone());
@@ -250,6 +250,11 @@ impl AboutPageState {
 impl PreferencesPage for AboutPageState {
     fn section(&self) -> SectionId {
         SectionId::About
+    }
+
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
     }
 
     fn tree(&self) -> &Tree {
