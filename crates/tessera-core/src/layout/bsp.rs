@@ -135,9 +135,10 @@ impl BspTree {
         Ok(self.windows.iter().copied().zip(frames).collect())
     }
 
-    /// Resets all split ratios to `DEFAULT_SPLIT_RATIO`.
+    /// Resets all split ratios to `DEFAULT_SPLIT_RATIO`, those that wait for a window too.
     pub fn equalize(&mut self) {
         self.ratios.fill(DEFAULT_SPLIT_RATIO);
+        self.remembered.clear();
     }
 
     /// Flips the split orientation at `index`. Returns `false` if `index` is out of bounds.
@@ -156,6 +157,16 @@ impl BspTree {
     /// takes.
     pub fn split_ratios(&self) -> Vec<u16> {
         self.ratios.clone()
+    }
+
+    /// The positions to store: those that still wait for their windows, unless a split of
+    /// the tree was moved meanwhile.
+    pub fn stored_ratios(&self) -> &[u16] {
+        if self.remembered.is_empty() || self.ratios.iter().any(|r| *r != DEFAULT_SPLIT_RATIO) {
+            &self.ratios
+        } else {
+            &self.remembered
+        }
     }
 
     /// How many splits the tree has: one fewer than its windows.
@@ -434,6 +445,29 @@ mod tests {
         assert_eq!(tree.split_ratios(), vec![300, 700]);
         assert!(tree.remove(ids[3]));
         assert_eq!(tree.split_ratios(), vec![300]);
+    }
+
+    #[test]
+    fn positions_that_wait_for_their_windows_are_stored_until_a_split_changes() {
+        let waiting = |windows: u64| {
+            let mut tree = BspTree::new();
+            tree.remember(&[300, 620]);
+            for id in 1..=windows {
+                tree.insert(WindowId::new(id));
+            }
+            tree
+        };
+        for windows in 0..=3 {
+            assert_eq!(waiting(windows).stored_ratios(), [300, 620], "{windows}");
+        }
+        assert_eq!(waiting(4).stored_ratios(), [300, 620, 500]);
+
+        let mut moved = waiting(2);
+        moved.set_split_ratio(0, 700);
+        assert_eq!(moved.stored_ratios(), [700]);
+        let mut equal = waiting(2);
+        equal.equalize();
+        assert_eq!(equal.stored_ratios(), [500]);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! The layouts the session remembers: per output and per workspace, restored
 //! from the configuration and written back to it.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
@@ -30,11 +30,17 @@ impl App {
         if !self.per_workspace_layouts_enabled() {
             self.restore_global_layout();
         }
+        self.restore_monitor_entries(|_| true);
+    }
+
+    /// Restores the entry the file holds for each connected monitor `include` names.
+    fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
         let stored = self.store.config.output_layout_entries();
         let found: Vec<_> = self
             .translator
             .output_keys()
             .iter()
+            .filter(|(output, _)| include(**output))
             .filter_map(|(output, key)| {
                 let entry = std::iter::once(&key.key)
                     .chain(&key.legacy)
@@ -86,13 +92,36 @@ impl App {
                 tracing::warn!(%error, "remembered main pane not restored");
             }
         }
-        let mut splits: BTreeMap<u32, BTreeMap<String, Vec<u16>>> = BTreeMap::new();
-        for (workspace, key, ratios) in self.store.config.every_output_splits() {
-            splits.entry(workspace).or_default().insert(key, ratios);
+        self.seed_splits(|_| true);
+    }
+
+    /// Restores what the file holds for monitors the session sees for the first time after
+    /// its start. Their slots were just created from the shared layout, and the next save
+    /// would write that over their entries.
+    pub(super) fn restore_late_monitors(
+        &mut self,
+        late: &BTreeSet<OutputId>,
+    ) -> Result<(), AppError> {
+        if late.is_empty() {
+            return Ok(());
         }
-        for (workspace, stored) in splits {
-            self.seed_area_splits(workspace, stored);
+        let loaded = self.state.custom_layout_keys();
+        let restores = self.restore_layouts_on_launch();
+        if restores {
+            self.restore_monitor_entries(|output| late.contains(&output));
         }
+        if restores || self.per_workspace_layouts_enabled() {
+            self.seed_splits(|output| late.contains(&output));
+        }
+        self.seed_layouts_from_config(true, Some(late))?;
+        if self.state.custom_layout_keys() != loaded {
+            self.resume_custom_layouts();
+        }
+        Ok(())
+    }
+
+    fn connected_monitors(&self) -> BTreeSet<OutputId> {
+        self.translator.output_keys().keys().copied().collect()
     }
 
     /// Whether the remembered per-output layouts come back when the session
@@ -133,7 +162,7 @@ impl App {
             Err(error) => return Err(AppError::command(&error)),
         }
         if !apply_active && before != saved && saved == ArrangementMode::IndependentPerOutput {
-            self.seed_layouts_from_config(false, true)?;
+            self.seed_layouts_from_config(false, Some(&self.connected_monitors()))?;
             self.persist_workspace_layout(self.state.workspace);
             return Ok(());
         }
@@ -150,7 +179,7 @@ impl App {
             return Ok(());
         }
         self.restore_output_layouts();
-        self.seed_layouts_from_config(true, true)
+        self.seed_layouts_from_config(true, Some(&self.connected_monitors()))
     }
 
     /// Writes the arrangement in force to the configuration.
@@ -262,10 +291,10 @@ impl App {
             }
             return;
         }
-        let workspaces: std::collections::BTreeSet<CoreWorkspaceId> = match only {
+        let workspaces: BTreeSet<CoreWorkspaceId> = match only {
             Some(workspace) => [workspace].into(),
             None => {
-                let mut all: std::collections::BTreeSet<_> = self
+                let mut all: BTreeSet<_> = self
                     .state
                     .layouts()
                     .keys()
@@ -400,7 +429,7 @@ impl App {
         apply_command(&mut self.state, Command::SetLayoutMemory(memory))
             .map_err(|error| AppError::command(&error))?;
         if turned_on {
-            self.seed_layouts_from_config(false, false)?;
+            self.seed_layouts_from_config(false, None)?;
             self.resume_custom_layouts();
             // The layout kept on screen is now what this workspace remembers;
             // the file must say so too, or a restart brings back the older
@@ -415,19 +444,19 @@ impl App {
 
     /// Seeds runtime layout memory from configuration when the preference is enabled.
     pub fn seed_workspace_layouts(&mut self) -> Result<(), AppError> {
-        self.seed_layouts_from_config(true, false)
+        self.seed_layouts_from_config(true, None)
     }
 
     /// Fills the runtime layout memory from the saved entries.
     ///
     /// `apply_active` says what happens to the active workspace: at startup its
     /// saved entry fills the slot on screen; when the preference is turned on at runtime the
-    /// workspace is left out, so the layout on screen stays. `monitors_only` leaves the shared
-    /// entries and the splits as they are.
+    /// workspace is left out, so the layout on screen stays. `monitors` limits it to the entries
+    /// of those monitors, and leaves the shared entries and the splits as they are.
     fn seed_layouts_from_config(
         &mut self,
         apply_active: bool,
-        monitors_only: bool,
+        monitors: Option<&BTreeSet<OutputId>>,
     ) -> Result<(), AppError> {
         self.diagnostics.clear_workspace_layout_warnings();
         if !self.per_workspace_layouts_enabled() {
@@ -441,8 +470,8 @@ impl App {
         };
         self.workspace_layouts_unseeded = false;
         let stored = self.store.config.workspace_layout_entries();
-        if apply_active && !monitors_only {
-            self.seed_bsp_splits();
+        if apply_active && monitors.is_none() {
+            self.seed_splits(|_| true);
         }
         for (index, entry) in stored {
             if index >= workspace_count {
@@ -464,7 +493,9 @@ impl App {
                 .into_iter()
                 .filter_map(|(name, stored)| {
                     let (output, legacy) = self.output_of_key(&name)?;
-                    Some((output, legacy, stored))
+                    monitors
+                        .is_none_or(|monitors| monitors.contains(&output))
+                        .then_some((output, legacy, stored))
                 })
                 .collect();
             entries.sort_by_key(|(_, legacy, _)| !legacy);
@@ -479,7 +510,7 @@ impl App {
                     entry: SlotLayout::new(stored.layout, stored.custom, options),
                 })?;
             }
-            if monitors_only {
+            if monitors.is_some() {
                 continue;
             }
             self.apply(Command::RestoreSlot {
@@ -491,19 +522,25 @@ impl App {
         Ok(())
     }
 
-    /// Hands the stored BSP split positions to the trees of the connected
-    /// outputs; a tree takes them once it has the shape they describe.
-    fn seed_bsp_splits(&mut self) {
-        let workspace_count = self.state.workspace_count().unwrap_or(0);
-        for index in 0..workspace_count {
-            self.seed_area_splits(index, self.store.config.bsp_splits(index));
-        }
-    }
-
-    /// Hands the splits stored for one workspace to its areas.
-    fn seed_area_splits(&mut self, index: u32, stored: BTreeMap<String, Vec<u16>>) {
+    /// Hands the stored BSP split positions and line weights to the areas of the connected
+    /// monitors `include` names; a tree takes the positions once it has the shape they
+    /// describe.
+    fn seed_splits(&mut self, include: impl Fn(OutputId) -> bool) {
+        let config = &self.store.config;
+        let stored: Vec<(u32, String, Vec<u16>)> = if self.per_workspace_layouts_enabled() {
+            (0..self.state.workspace_count().unwrap_or(0))
+                .flat_map(|index| {
+                    let splits = config.bsp_splits(index);
+                    splits
+                        .into_iter()
+                        .map(move |(name, ratios)| (index, name, ratios))
+                })
+                .collect()
+        } else {
+            config.every_output_splits()
+        };
         let mut entries = Vec::new();
-        for (name, ratios) in stored {
+        for (index, name, ratios) in stored {
             // `output` holds BSP split positions, `output:layout` the line
             // weights of that layout.
             let (output_name, layout) = match name.rsplit_once(':') {
@@ -516,11 +553,13 @@ impl App {
             let Some((output, legacy)) = self.output_of_key(output_name) else {
                 continue;
             };
-            entries.push((legacy, output, layout, ratios));
+            if include(output) {
+                entries.push((legacy, index, output, layout, ratios));
+            }
         }
         // Legacy keys first: the entry under the current key wins when both exist.
         entries.sort_by_key(|(legacy, ..)| !legacy);
-        for (_, output, layout, ratios) in entries {
+        for (_, index, output, layout, ratios) in entries {
             let workspace = CoreWorkspaceId::new(index);
             match layout {
                 Some(layout) => {
@@ -580,7 +619,7 @@ fn stored_splits(key: &str, area: &tessera_core::model::Area) -> Vec<(String, Ve
     let tree = area
         .bsp
         .iter()
-        .map(|tree| (key.to_owned(), tree.split_ratios()));
+        .map(|tree| (key.to_owned(), tree.stored_ratios().to_vec()));
     let lines = area
         .weights
         .iter()
