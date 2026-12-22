@@ -22,6 +22,9 @@ mod layout_detail_controls;
 #[cfg(unix)]
 #[path = "config/main_pane_preferences_persistence.rs"]
 mod main_pane_preferences_persistence;
+#[cfg(unix)]
+#[path = "config/open_preferences_follow.rs"]
+mod open_preferences_follow;
 #[cfg(target_os = "linux")]
 #[path = "config/preferences_external_config.rs"]
 mod preferences_external_config;

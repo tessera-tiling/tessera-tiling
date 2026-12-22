@@ -74,6 +74,14 @@ struct McpFacts {
     undo_count: usize,
 }
 
+/// The session's values an open preferences window shows.
+struct PreferencesSeen {
+    workspace: CoreWorkspaceId,
+    policy: Arc<tessera_core::Policy>,
+    layouts: BTreeMap<tessera_core::model::LayoutSlot, tessera_core::model::SlotLayout>,
+    config: AppConfig,
+}
+
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
 pub struct App {
     /// The finished startup language, kept with the session so UI helpers and
@@ -115,6 +123,8 @@ pub struct App {
     /// What changed in the session since an open preferences window last asked; `tessera-ui`
     /// decides what the window does about it.
     preferences_changes: SessionChanges,
+    /// The values the preferences show, as of the last call that took the changes.
+    preferences_seen: Option<PreferencesSeen>,
     /// Kept alive for the whole run: dropping the session closes the window
     /// manager connection and the controller stops observing windows.
     backend: BackendSession,
