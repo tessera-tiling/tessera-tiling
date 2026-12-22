@@ -259,6 +259,26 @@ fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows(
     assert_eq!(state.effective(None).options.main_pane_ratio, default);
 }
 
+/// The new order counts at once, and no retile lets the overflow policy take a window out.
+#[test]
+fn a_swap_goes_through_where_its_own_output_already_refused_the_windows() {
+    let (left, right) = (WindowId::new(3), WindowId::new(4));
+    for command in [
+        Command::SwapMain,
+        Command::Swap(Direction::Clockwise),
+        Command::SwapWindows { left, right },
+    ] {
+        let (mut state, own) = state_with_an_output_that_refuses();
+        state
+            .record_focus(Some(right))
+            .expect("focus a known window");
+        assert_eq!(state.tiled_window_ids(own), [left, right], "the setup");
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert_eq!(state.tiled_window_ids(own), [right, left], "{command:?}");
+        assert!(!effects.contains(&Effect::Retile { output: own }));
+    }
+}
+
 #[test]
 fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_windows() {
     let cycle = Command::CycleLayout { forward: true };

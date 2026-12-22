@@ -97,8 +97,14 @@ impl App {
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
         let retiled = match &command {
-            Command::SetWindowFloating { window, .. } => Some(*window),
-            Command::ToggleFloat => self.state.active_window(),
+            Command::SetWindowFloating { window, .. }
+            | Command::SwapWindows { left: window, .. } => Some(*window),
+            Command::ToggleFloat
+            | Command::Swap(_)
+            | Command::SwapMain
+            | Command::SwapFocused { .. }
+            | Command::SwapCardinal(_)
+            | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
         let restoring = matches!(
