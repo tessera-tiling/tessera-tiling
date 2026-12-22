@@ -382,14 +382,16 @@ pub fn tray_icon_center(tooltip: &str) -> Option<(i32, i32)> {
 /// A left click on the on-screen desktop button whose name contains `part`, through the input queue.
 /// `false` when no such button is shown.
 pub fn click_desktop_button(part: &str) -> bool {
+    desktop_button_center(part).is_some_and(|(x, y)| click_at(x, y))
+}
+
+/// A left click at the screen point `(x, y)`, through the input queue.
+pub fn click_at(x: i32, y: i32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
         SendInput,
     };
     use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
-    let Some((x, y)) = desktop_button_center(part) else {
-        return false;
-    };
     let button = |flags| INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
