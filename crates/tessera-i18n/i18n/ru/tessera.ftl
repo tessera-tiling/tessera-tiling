@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = не удалось проверит�
 error-app-backend = не удалось инициализировать бэкенд управления окнами
 error-app-backend-runtime = бэкенд управления окнами не смог завершить операцию
 error-app-backend-unsupported = бэкенд управления окнами не поддерживает эту операцию
+error-app-output-without-window = на этом мониторе нет окна, на которое можно перевести фокус
 error-app-backend-unsupported-picker = выбор окна
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

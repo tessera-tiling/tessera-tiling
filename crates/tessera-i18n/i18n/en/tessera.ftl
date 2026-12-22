@@ -124,6 +124,7 @@ log-warning-app-config-path-check-failed = the configuration file location could
 error-app-backend = the window-management backend could not be initialized
 error-app-backend-runtime = the window-management backend could not complete the operation
 error-app-backend-unsupported = the window-management backend does not support this operation
+error-app-output-without-window = that monitor has no window to focus
 error-app-backend-unsupported-picker = window picker
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

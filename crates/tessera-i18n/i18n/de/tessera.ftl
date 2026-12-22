@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = der Ort der Konfigurationsdatei konnt
 error-app-backend = das Backend der Fensterverwaltung konnte nicht initialisiert werden
 error-app-backend-runtime = das Backend der Fensterverwaltung konnte die Operation nicht abschließen
 error-app-backend-unsupported = das Backend der Fensterverwaltung unterstützt diese Operation nicht
+error-app-output-without-window = dieser Bildschirm hat kein Fenster, das den Fokus erhalten kann
 error-app-backend-unsupported-picker = Fensterauswahl
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

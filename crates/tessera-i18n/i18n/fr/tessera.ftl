@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = l’emplacement du fichier de configu
 error-app-backend = le moteur de gestion des fenêtres n’a pas pu être initialisé
 error-app-backend-runtime = le moteur de gestion des fenêtres n’a pas pu terminer l’opération
 error-app-backend-unsupported = le moteur de gestion des fenêtres ne prend pas en charge cette opération
+error-app-output-without-window = cet écran n’a aucune fenêtre à activer
 error-app-backend-unsupported-picker = sélecteur de fenêtre
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

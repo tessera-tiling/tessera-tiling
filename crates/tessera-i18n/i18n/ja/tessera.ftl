@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 設定ファイルの場所を確認�
 error-app-backend = ウィンドウ管理のバックエンドを初期化できませんでした
 error-app-backend-runtime = ウィンドウ管理のバックエンドが操作を完了できませんでした
 error-app-backend-unsupported = ウィンドウ管理のバックエンドはこの操作をサポートしていません
+error-app-output-without-window = そのモニターにはフォーカスできるウィンドウがありません
 error-app-backend-unsupported-picker = ウィンドウ選択
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

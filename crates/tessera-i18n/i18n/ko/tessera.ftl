@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 설정 파일 위치를 확인할 수
 error-app-backend = 창 관리 백엔드를 초기화할 수 없음
 error-app-backend-runtime = 창 관리 백엔드가 작업을 완료할 수 없음
 error-app-backend-unsupported = 창 관리 백엔드가 이 작업을 지원하지 않음
+error-app-output-without-window = 그 모니터에는 포커스할 창이 없습니다
 error-app-backend-unsupported-picker = 창 선택기
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

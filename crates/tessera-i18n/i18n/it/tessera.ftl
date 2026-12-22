@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = impossibile verificare la posizione d
 error-app-backend = impossibile inizializzare il backend di gestione delle finestre
 error-app-backend-runtime = il backend di gestione delle finestre non è riuscito a completare l'operazione
 error-app-backend-unsupported = il backend di gestione delle finestre non supporta questa operazione
+error-app-output-without-window = quello schermo non ha finestre da attivare
 error-app-backend-unsupported-picker = selettore di finestre
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

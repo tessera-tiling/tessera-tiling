@@ -117,6 +117,7 @@ log-warning-app-config-path-check-failed = não foi possível verificar o caminh
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas
 error-app-backend-runtime = o backend de gerenciamento de janelas não conseguiu concluir a operação
 error-app-backend-unsupported = o backend de gerenciamento de janelas não oferece suporte a esta operação
+error-app-output-without-window = esse monitor não tem nenhuma janela para focar
 error-app-backend-unsupported-picker = seletor de janelas
 # A operação que o backend não conseguiu atender. As frases abaixo não recebem
 # argumentos de propósito: a operação é nomeada por quem chama, no detalhe.

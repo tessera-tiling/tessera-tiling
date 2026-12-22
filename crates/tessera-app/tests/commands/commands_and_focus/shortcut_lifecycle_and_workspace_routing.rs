@@ -388,17 +388,11 @@ fn layout_hud_after_a_cycle_is_localized() {
 fn throw_without_window_workspace_move_is_never_applied_and_is_localized() {
     for locale in LOCALES {
         let mut fx = open(locale, Some(BackendOperation::WindowWorkspaceMove));
-        let error = press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
-            .expect_err("an unavailable move cannot be applied");
-        assert!(
-            [
-                message_ids::BACKEND_UNSUPPORTED,
-                message_ids::BACKEND_CAPABILITY_UNAVAILABLE
-            ]
-            .contains(&error.message_id()),
-            "{locale}: {}",
-            error.message_id()
-        );
+        press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
+            .expect("a key the desktop cannot serve is not a backend failure");
+        let feedback = fx.take_feedback().join(" ");
+        let reason = Localizer::with_locale(locale).text(message_ids::BACKEND_UNSUPPORTED);
+        assert!(feedback.contains(&reason), "{locale}: {feedback}");
         assert!(
             !fx.shared
                 .take()
@@ -413,17 +407,11 @@ fn throw_without_window_workspace_move_is_never_applied_and_is_localized() {
 fn throw_without_workspace_activation_is_never_applied_and_is_localized() {
     for locale in LOCALES {
         let mut fx = open(locale, Some(BackendOperation::WorkspaceActivate));
-        let error = press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
-            .expect_err("an unavailable activation cannot be applied");
-        assert!(
-            [
-                message_ids::BACKEND_UNSUPPORTED,
-                message_ids::BACKEND_CAPABILITY_UNAVAILABLE
-            ]
-            .contains(&error.message_id()),
-            "{locale}: {}",
-            error.message_id()
-        );
+        press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
+            .expect("a key the desktop cannot serve is not a backend failure");
+        let feedback = fx.take_feedback().join(" ");
+        let reason = Localizer::with_locale(locale).text(message_ids::BACKEND_UNSUPPORTED);
+        assert!(feedback.contains(&reason), "{locale}: {feedback}");
         assert!(
             !fx.shared
                 .take()

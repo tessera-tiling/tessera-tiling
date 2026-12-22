@@ -201,6 +201,17 @@ impl App {
                                         "{}",
                                         self.localizer.text(LOG_EVENTS_SHORTCUT_NAMES_NO_COMMAND)
                                     );
+                                } else if [
+                                    message_ids::BACKEND_UNSUPPORTED,
+                                    message_ids::OUTPUT_WITHOUT_WINDOW,
+                                ]
+                                .contains(&error.message_id())
+                                {
+                                    // What this desktop cannot do for a key is an answer to the user.
+                                    // Counted as a failure, a held key would stop the session.
+                                    let notice = error.render(&self.localizer);
+                                    tracing::warn!(shortcut = %action.as_str(), "{notice}");
+                                    self.push_feedback(notice);
                                 } else {
                                     failure.get_or_insert(error);
                                 }

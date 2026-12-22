@@ -148,7 +148,9 @@ impl App {
                             .find(|window| window.output() == output)
                     })
                     .map(Window::id)
-                    .ok_or_else(|| EffectFailure::Fatal(unsupported_effect("focus-output")))?;
+                    .ok_or_else(|| {
+                        EffectFailure::Fatal(AppError::new(message_ids::OUTPUT_WITHOUT_WINDOW))
+                    })?;
                 self.focus_window_effect(target)?;
             }
             Effect::MoveWindowToOutput { window, output } => {

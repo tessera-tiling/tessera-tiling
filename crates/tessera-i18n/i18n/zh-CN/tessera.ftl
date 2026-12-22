@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 无法检查配置文件位置
 error-app-backend = 无法初始化窗口管理后端
 error-app-backend-runtime = 窗口管理后端无法完成该操作
 error-app-backend-unsupported = 窗口管理后端不支持此操作
+error-app-output-without-window = 该显示器上没有可聚焦的窗口
 error-app-backend-unsupported-picker = 窗口选择器
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.

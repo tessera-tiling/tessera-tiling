@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = no se pudo comprobar la ubicación de
 error-app-backend = no se pudo inicializar el backend de gestión de ventanas
 error-app-backend-runtime = el backend de gestión de ventanas no pudo completar la operación
 error-app-backend-unsupported = el backend de gestión de ventanas no admite esta operación
+error-app-output-without-window = esa pantalla no tiene ninguna ventana que enfocar
 error-app-backend-unsupported-picker = selector de ventanas
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
