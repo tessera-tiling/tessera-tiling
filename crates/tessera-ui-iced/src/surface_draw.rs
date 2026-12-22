@@ -24,7 +24,7 @@ use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
 mod plan;
-pub(crate) use plan::plan;
+pub(crate) use plan::{glyph, plan};
 mod row_drag;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
 

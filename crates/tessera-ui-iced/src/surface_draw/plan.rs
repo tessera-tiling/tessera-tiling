@@ -96,7 +96,7 @@ impl Style {
 }
 
 /// The text glyph of an icon button's symbol; a symbol with no glyph of its own has none.
-fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+pub(crate) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
     Some(match symbol? {
         Symbol::Section(section) => section.glyph(),
         Symbol::Plus => "+",

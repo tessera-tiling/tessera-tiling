@@ -224,6 +224,151 @@ fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
     }
 }
 
+/// `tree` painted as the dialog over a tall window.
+fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
+    let store = MirrorStore::new();
+    crate::dialogs::paint_tree(
+        &mut tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(store.clone())),
+        &store,
+        &super::Tree::new(tree).expect("the dialog builds"),
+        &DrawnValues::DEFAULT,
+        &tessera_i18n::Localizer::with_locale("de"),
+        2000,
+    )
+}
+
+/// The title leads each dialog, whole, and a close button ends the title's line.
+#[test]
+fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
+    use tessera_ui::preferences::pages::dialogs::{
+        QuestionContent, add_to_cycle, question, reset_layouts, shortcuts_cheat_sheet,
+    };
+    let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
+                unwiderruflich zurücksetzen?";
+    let window = window_id();
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    let asked = question(
+        &window,
+        "long",
+        QuestionContent {
+            title: text(long),
+            body: text("Tessera"),
+            cancel: text("Abbrechen"),
+            confirm: text("Zurücksetzen"),
+            destructive: true,
+        },
+    );
+    let mut sheet = shortcuts_cheat_sheet(&window, &[]);
+    sheet.text = Some(text(long));
+    let [editor, _] = rule_editor(2000);
+    let dialogs = [
+        ("editor", "New rule", editor),
+        ("question", long, dialog(asked)),
+        ("sheet", long, dialog(sheet)),
+        (
+            "reset",
+            "Anordnungen wiederherstellen?",
+            dialog(reset_layouts(&window)),
+        ),
+        (
+            "gallery",
+            "Zum Zyklus hinzufügen",
+            dialog(add_to_cycle(
+                &window,
+                &tessera_core::layout::LayoutId::ALL,
+                &DrawnValues::DEFAULT,
+            )),
+        ),
+    ];
+    for (name, _, (items, size)) in &dialogs {
+        for (dark, scheme) in [(false, "light"), (true, "dark")] {
+            save(
+                &format!("dialog-{name}-{scheme}"),
+                &render(items, *size, dark),
+                *size,
+            );
+        }
+    }
+    for (name, title, (items, size)) in dialogs {
+        let head = items
+            .iter()
+            .find(|item| matches!(&item.widget, Widget::Label(label) if label == title))
+            .unwrap_or_else(|| panic!("{name} shows its title"));
+        let (x, y, width, height) = head.frame;
+        assert!(head.style.bold, "{name}: {head:?}");
+        let lines =
+            super::measure::shaped(title, width as f32, crate::surface_draw::HEADING_TWO, true);
+        assert!(lines.height <= height as f32, "{name}: {head:?} is cut");
+        let close = items.iter().find(|item| item.id.name() == Some("close"));
+        assert_eq!(
+            close.is_some(),
+            matches!(name, "editor" | "sheet" | "gallery"),
+            "{name}"
+        );
+        if let Some(close) = close {
+            let (left, top, wide, tall) = close.frame;
+            assert!(left >= x + width, "{name}: {close:?} starts after {head:?}");
+            assert!(top < y + height && y < top + tall, "{name}: {close:?}");
+            assert_eq!(left + wide + x, size.0, "{name}: the line ends at the pad");
+            let Widget::Button(cross) = &close.widget else {
+                panic!("{close:?} is a button")
+            };
+            let ink =
+                super::measure::shaped(cross, f32::INFINITY, crate::surface_draw::BODY, false);
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            assert!(
+                wide as f32 >= ink.width + padding.left + padding.right,
+                "{name}: the cross is cut in {close:?}"
+            );
+        }
+        let below = items
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+            .filter(|item| !matches!(item.id.name(), Some("head" | "title" | "close")));
+        for item in below {
+            assert!(
+                item.frame.1 >= y + height,
+                "{name}: {item:?} covers the title"
+            );
+        }
+    }
+}
+
+/// The close button at the end of the title's line closes the dialog.
+#[test]
+fn the_close_button_of_the_head_closes_the_editor() {
+    let page = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&page));
+    let dialog = Rc::new(RefCell::new(None));
+    host.services.paint_dialog = Rc::new({
+        let dialog = Rc::clone(&dialog);
+        move |items, _| *dialog.borrow_mut() = items
+    });
+    host.open(SectionId::Rules);
+    let press = |host: &mut Host, id: NodeId| {
+        host.event(crate::input::to_neutral(
+            &id,
+            crate::input::IcedInput::Press,
+        ));
+    };
+    let named = |items: &[Item], end: &str| {
+        items
+            .iter()
+            .find(|item| item.id.to_string().ends_with(end))
+            .expect(end)
+            .id
+            .clone()
+    };
+    let add = named(&page.borrow(), "/page-head/line/new");
+    press(&mut host, add);
+    let close = named(
+        &dialog.borrow().as_ref().expect("the editor opens").0,
+        "/close",
+    );
+    press(&mut host, close);
+    assert!(dialog.borrow().is_none(), "the editor closes");
+}
+
 /// A text is drawn on one line in the width it is measured with, kerned pairs included.
 #[test]
 fn a_label_fits_the_width_it_is_measured_with() {

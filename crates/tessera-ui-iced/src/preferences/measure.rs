@@ -61,6 +61,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         .text
         .as_ref()
         .map(|text| text.resolve(localizer))
+        // A button with no text draws the glyph of its symbol.
+        .or_else(|| {
+            let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
+            surface_draw::glyph(symbol).map(str::to_owned)
+        })
         .unwrap_or_default();
     // iced's own font shapes the text: no per-character guess, so a wrapped line is as tall as
     // the painter draws it.
