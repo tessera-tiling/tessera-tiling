@@ -52,7 +52,13 @@ fn a_refusal_retries_only_on_press_and_clears_when_saved() {
             .any(|text| text.resolve(&locale).contains("too long"))
     );
     let mut host = Vec::new();
-    window.handle(WindowInput::Edit(band.id, Edit::Press), &mut host);
+    window.handle(
+        WindowInput::Edit(
+            NodeId::root(Surface::Preferences).child("window"),
+            Edit::Press,
+        ),
+        &mut host,
+    );
     window.handle(
         WindowInput::Edit(button.clone(), Edit::Toggle(true)),
         &mut host,

@@ -14,7 +14,6 @@ use std::rc::Rc;
 
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::WindowSession;
-use tessera_ui::preferences::change_port::ChangePort;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{
     NavigationSearch, SectionId, build_search_index, search_node,
@@ -443,16 +442,10 @@ impl WindowHost for Host {
             WindowCommand::Close => (self.close)(),
             WindowCommand::Refresh(node) => self.refresh(&node),
             WindowCommand::Submit(change) => {
-                let inbox = Rc::clone(&self.inbox);
-                let sent = change.clone();
-                self.session.submit(
-                    sent,
-                    Box::new(move |outcome| {
-                        inbox
-                            .borrow_mut()
-                            .push_back(WindowInput::ChangeAnswered(change, outcome));
-                    }),
-                );
+                let outcome = (self.session.on_change)(change.clone());
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::ChangeAnswered(change, outcome));
             }
             WindowCommand::Copy(text) => {
                 (self.services.copy)(text);

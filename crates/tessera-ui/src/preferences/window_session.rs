@@ -3,17 +3,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::extension::SectionContribution;
-use crate::preferences::change_port::{ChangePort, Reply};
 use tessera_i18n::Localizer;
 
-use crate::preferences::edit::Edit as NodeEdit;
-
-use crate::preferences::pages::notices::state::{NoticesRequest, NoticesState};
+use crate::preferences::pages::notices::state::NoticesState;
 use crate::preferences::{
     ChangeFailure, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
 };
 use crate::toolkit::component::{Level, TextRef, Tree, TreeNode};
-use crate::toolkit::id::NodeId;
 
 use crate::{Opener, UnsupportedOpener};
 
@@ -32,16 +28,9 @@ pub struct WindowSession {
     pub opener: Rc<dyn Opener>,
     /// The pages of the contributed sections; they take precedence over the core pages.
     pub sections: Rc<[std::sync::Arc<dyn SectionContribution>]>,
-    on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
+    /// The host sends controller submissions here and queues the answer.
+    pub on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
     notices: Rc<RefCell<NoticesState>>,
-}
-
-/// A session that answers at once, as the providers that do not run a window controller have
-/// it: the answer is the one [`WindowSession::emit`] gives.
-impl ChangePort for WindowSession {
-    fn submit(&self, change: PreferencesChange, reply: Reply) {
-        reply(self.emit(change));
-    }
 }
 
 impl WindowSession {
@@ -130,17 +119,6 @@ impl WindowSession {
         self.spoken().text_with(id, args)
     }
 
-    /// Sends one change to the session and keeps what it came to in the notices: the saved
-    /// notice, the refusal under the band, the write failure with its retry. Answers the
-    /// session's own answer.
-    pub fn emit(&self, change: PreferencesChange) -> Result<(), ChangeFailure> {
-        let outcome = (self.on_change)(change.clone());
-        let terms = (self.snapshot_provider)().general.terms;
-        self.notices.borrow_mut().record(&change, &outcome, terms);
-
-        outcome
-    }
-
     /// The notices this session records into, shared with a
     /// [`WindowController`](super::window_controller::WindowController) over the same window.
     pub fn shared_notices(&self) -> Rc<RefCell<NoticesState>> {
@@ -192,22 +170,6 @@ impl WindowSession {
             .borrow()
             .announcement()
             .map(|text| text.resolve(&self.spoken()))
-    }
-
-    /// The input of the reader on a node of the notices: the press of the band's button sends
-    /// the refused or unsaved change again, or opens the permissions page. Answers whether
-    /// `node` belongs to the notices.
-    pub fn on_notice_event(&self, node: &NodeId, input: NodeEdit) -> bool {
-        // Outside the borrow: sending the change again records its answer in the notices.
-        let request = self.notices.borrow_mut().on_event(node, input);
-        match request {
-            None => false,
-            Some(NoticesRequest::Resend(change)) => {
-                let _ = self.emit(change);
-                true
-            }
-            Some(NoticesRequest::OpenPermissions) => true,
-        }
     }
 
     /// Reads the pending layout suggestion the session holds into the band. A window calls this
