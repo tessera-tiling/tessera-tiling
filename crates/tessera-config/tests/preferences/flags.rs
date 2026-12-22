@@ -90,17 +90,11 @@ fn preferences_cover_all_flags_and_preserve_unknown_values() {
 fn malformed_settings_fail_instead_of_coercing_or_clamping() {
     // `None`: the YAML decoder refuses the scalar (a parse error); `Some`: the
     // value decodes but the setting refuses it, for exactly this reason.
-    let percentage = || InvalidReason::PercentageOutOfRange {
-        min: "1".to_owned(),
-        max: "100".to_owned(),
-    };
     for (text, reason) in [
         ("window-max-count: -1", None),
         ("window-max-count: 1.5", None),
         ("window-max-count: 4294967296", None),
         ("window-max-count: null", None),
-        ("window-resize-step: 0", Some(percentage())),
-        ("window-resize-step: 101", Some(percentage())),
         ("window-resize-step: .nan", None),
         ("window-resize-step: .inf", None),
         (

@@ -207,3 +207,9 @@ fn each_end_of_the_resize_step_works_now_and_after_a_restart(#[case] percent: f6
         .map(drop)
         .unwrap();
 }
+
+#[test]
+fn a_resize_step_outside_its_range_starts_with_the_default() {
+    let fx = fixture(&format!("{}window-resize-step: 150\n", common::CONFIG));
+    assert_eq!(fx.session.state().policy.resize_step, 0.05);
+}
