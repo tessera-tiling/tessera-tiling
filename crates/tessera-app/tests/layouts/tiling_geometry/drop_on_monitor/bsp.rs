@@ -39,3 +39,21 @@ fn a_window_that_left_and_returned_has_one_tile_when_bsp_is_back() {
     windows.sort_unstable();
     assert_eq!(windows, [1, 2], "one tile per window: {placed:?}");
 }
+
+#[test]
+fn a_swap_across_monitors_takes_the_exact_tile_with_and_without_an_observation() {
+    for target in [OVER_6, DropTarget::OverWindow(WindowId::new(6))] {
+        for observed in [false, true] {
+            let mut fx = desk();
+            show_on_a(&mut fx, LayoutId::Bsp);
+            swap(&mut fx, 1, 3);
+            let (slot_2, slot_3) = (frame_of(&fx, 2), frame_of(&fx, 3));
+            let slot_6 = frame_of(&fx, 6);
+            drag_to_b(&mut fx, target, observed);
+            let case = format!("{target:?}, observed: {observed}");
+            assert_eq!(frame_of(&fx, 6), slot_2, "{case}");
+            assert_eq!(frame_of(&fx, DRAGGED), slot_6, "{case}");
+            assert_eq!(frame_of(&fx, 3), slot_3, "no part of the swap, {case}");
+        }
+    }
+}
