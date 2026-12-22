@@ -112,9 +112,12 @@ jobs:
       # cadence workflow exists.
       - name: Native route (Qt offscreen custom harness; Xvfb and a private D-Bus session)
         shell: bash
+        env:
+          # Without it the programs refuse to open windows and exit 3 (UNRUN).
+          QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          xvfb-run -a dbus-run-session -- cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked 2>&1 | tee "$RUNNER_TEMP/native.log"
+          xvfb-run -a dbus-run-session -- cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/native.log"
           { grep '^ *UNRUN:' "$RUNNER_TEMP/native.log" || true; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail on a dirty checkout
@@ -161,7 +164,7 @@ jobs:
       # explicit `cargo test` step on every trigger of this job until a native cadence
       # workflow exists.
       - name: Native route (tessera-ui-macos custom harness)
-        run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --target aarch64-apple-darwin
+        run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --no-fail-fast --target aarch64-apple-darwin
 
   windows:
     name: Windows x64
