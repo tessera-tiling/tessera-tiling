@@ -388,6 +388,8 @@ impl Painter<'_, '_> {
                     None => row,
                 }
             }
+            // The row is a card already: a group of options in it brings no second frame.
+            NodeKind::ListRow => self.in_card_group(node),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
