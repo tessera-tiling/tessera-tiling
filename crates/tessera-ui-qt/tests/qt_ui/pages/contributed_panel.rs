@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A contributed page drawn by the generic tree host: a horizontal card whose copy and picture
 //! share one row while two columns fit and stack in the compact form, a status line read as a
-//! status, a brand-sized name, a muted note, and a search answer that scrolls to its control.
+//! status, a brand-sized name, a muted note, a search answer that scrolls to its control, and the
+//! controls the page holds outside any row.
 //!
 //! The section is registered for the whole process, so each test runs in a child of its own.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, keep_both_schemes};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
@@ -23,7 +25,8 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::toolkit::component::{
-    Live, Look, NodeKind, Symbol, TagTone, TextRef, Tree, TreeNode,
+    ChoiceOption, Live, Look, NodeKind, NodeState, NumberState, Symbol, TagTone, TextRef, Tree,
+    TreeNode,
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
@@ -144,8 +147,57 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         })
         .with_child(panel)
         .with_child(features)
-        .with_child(foot);
+        .with_child(foot)
+        .with_children(loose(&content.child("tree-panel")))
+        .with_child({
+            let group = content.child("tree-panel").child("group");
+            TreeNode::new(group.clone(), NodeKind::Group).with_children(loose(&group))
+        });
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the panel is a tree")
+}
+
+/// The kinds of control a page may hold outside any row, by the last segment of their ids.
+const LOOSE: [&str; 5] = ["switch", "choice", "number", "entry", "color"];
+
+/// One control of each kind of [`LOOSE`] under `parent`, with no row around it.
+fn loose(parent: &NodeId) -> Vec<TreeNode> {
+    let control = |key: &'static str, kind, state| {
+        TreeNode::new(parent.child(key), kind)
+            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+            .with_state(state)
+    };
+    let option = |key: &str| ChoiceOption {
+        key: key.to_owned(),
+        text: TextRef::verbatim(key.to_owned()),
+        accessible_name: None,
+    };
+    vec![
+        control("switch", NodeKind::Switch, NodeState::Checked(false)),
+        TreeNode::new(parent.child("choice"), NodeKind::Choice)
+            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+            .with_options([option("one"), option("two")], Some(0)),
+        control(
+            "number",
+            NodeKind::Number,
+            NodeState::Number(NumberState {
+                value: 3,
+                low: 0,
+                high: 9,
+                step: 1,
+                draft: None,
+            }),
+        ),
+        control(
+            "entry",
+            NodeKind::Entry,
+            NodeState::Text("first".to_owned()),
+        ),
+        control(
+            "color",
+            NodeKind::Color,
+            NodeState::Text("#112233".to_owned()),
+        ),
+    ]
 }
 
 /// The keys of the feature rows and the symbol each leads with.
@@ -220,6 +272,11 @@ fn glyph(key: &str) -> String {
         .to_string()
 }
 
+thread_local! {
+    /// What the reader did to the nodes of the page, as the page heard it.
+    static HEARD: RefCell<Vec<(String, Edit)>> = const { RefCell::new(Vec::new()) };
+}
+
 struct Panel {
     tree: Tree,
 }
@@ -231,7 +288,8 @@ impl PreferencesPage for Panel {
     fn tree(&self) -> &Tree {
         &self.tree
     }
-    fn handle_event(&mut self, _node: &NodeId, _input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+        HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
         Vec::new()
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -421,5 +479,49 @@ crate::support::qt_tests! {
             y >= 0.0 && y + h <= height
         });
         assert!(shown, "the control is scrolled into view: {:?} in {height}", rect(&open, &["foot", "act"]));
+    }
+
+    /// A control the page holds outside any row, on the page itself or in a group with no row, is
+    /// drawn with its name, and what the reader does to it reaches the page.
+    fn a_control_outside_any_row_is_drawn_and_answers() {
+        if !in_the_child("a_control_outside_any_row_is_drawn_and_answers") {
+            return;
+        }
+        let open = open("1120", "780");
+        let name = open.state.text(ids::UI_SECTION_ACTIONS.as_str());
+        for at in [&[][..], &["group"][..]] {
+            let id = |key: &'static str| object(&[at, &[key]].concat());
+            for key in LOOSE {
+                let control = id(key);
+                let drawn = open.root.item_rect(&control).is_some_and(|[_, _, w, h]| w > 0.0 && h > 0.0);
+                assert!(drawn, "{control} is not drawn");
+                assert_eq!(open.text(&control, "visible"), "true", "{control}");
+                assert_eq!(open.root.accessible_name(&control).as_deref(), Some(name.as_str()), "{control}");
+            }
+            HEARD.with_borrow_mut(Vec::clear);
+            assert!(open.root.set_text(&id("switch"), "checked", "true"));
+            assert!(open.root.emit(&id("switch"), "toggled"));
+            assert!(open.root.emit_int(&id("choice"), "activated", 1));
+            assert!(open.root.set_text(&id("number"), "value", "5"));
+            assert!(open.root.emit(&id("number"), "valueModified"));
+            assert!(open.root.set_text(&id("entry"), "text", "second"));
+            assert!(open.root.emit(&id("entry"), "editingFinished"));
+            assert!(open.root.set_text(&id("color"), "text", "#445566"));
+            assert!(open.root.emit(&id("color"), "editingFinished"));
+            support::settle();
+            assert_eq!(
+                HEARD.with_borrow(Vec::clone),
+                [
+                    (id("switch"), Edit::Toggle(true)),
+                    (id("choice"), Edit::Choice(1)),
+                    (id("number"), Edit::Number(5)),
+                    (id("entry"), Edit::Text("second".to_owned())),
+                    (id("color"), Edit::Text("#445566".to_owned())),
+                ]
+            );
+        }
+        assert!(open.root.scroll_to_end());
+        support::settle();
+        keep_both_schemes(open.root, "contributed-loose-controls");
     }
 }
