@@ -274,14 +274,8 @@ pub fn refusal(row: &NodeId, reason: TextRef) -> TreeNode {
 /// command name; a note's text names what happened), which is already in the session's
 /// language and is shown as it is.
 fn title(control: &SectionControlDescriptor) -> Result<TextRef, RowsError> {
-    if control.label_id == Some(tessera_i18n::ids::UI_LABEL_RUNNING_VERSION) {
-        return Ok(crate::preferences::updates::version_text(
-            tessera_i18n::ids::UI_LABEL_RUNNING_VERSION,
-            env!("CARGO_PKG_VERSION"),
-        ));
-    }
-    match control.label_id {
-        Some(id) => Ok(TextRef::new(id)),
+    match control.label_text() {
+        Some(title) => Ok(title),
         None if control.label.trim().is_empty() => Err(RowsError::Untitled {
             id: control.id.clone(),
         }),

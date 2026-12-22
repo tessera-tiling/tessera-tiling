@@ -90,10 +90,10 @@ fn realized_pages_repeat_only_the_catalog() {
         assert!(!pages.is_empty(), "{locale}: no pages for providers");
         for page in &pages {
             for control in &page.controls {
-                if let Some(label_id) = control.label_id {
+                if let Some(title) = control.label_text() {
                     assert_eq!(
                         control.label,
-                        label_id.text(&localizer),
+                        title.resolve(&localizer),
                         "{locale}: {} label drifted from the catalog",
                         control.id
                     );
