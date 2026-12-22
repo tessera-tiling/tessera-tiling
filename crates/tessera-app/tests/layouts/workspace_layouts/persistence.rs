@@ -448,6 +448,7 @@ fn a_direct_workspace_layout_change_is_not_written_while_the_preference_is_off()
 /// Key repeat on ExpandMain (or a mouse drag) writes the file once, after
 /// the changes stop for the save delay, not once per change; the session's
 /// deadline wakes the loop for it.
+#[cfg(unix)] // The inode identifies a second atomic replacement.
 #[test]
 fn rapid_layout_changes_are_written_once_after_the_save_delay() {
     use std::os::unix::fs::MetadataExt;
