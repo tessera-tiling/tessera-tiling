@@ -366,7 +366,13 @@ impl Painter<'_, '_> {
             &self.table,
             parts
                 .iter()
-                .map(|child| KeyedView::new(child.id.to_string(), self.part(child)))
+                .map(|child| {
+                    // A number box beside a switch keeps its own height (`.ctl { align-items: center }`).
+                    let part = Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .content(self.part(child));
+                    KeyedView::new(child.id.to_string(), part)
+                })
                 .collect(),
         )
         .into()
