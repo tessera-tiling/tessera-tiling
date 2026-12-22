@@ -82,6 +82,18 @@ fn set_autostart(
 }
 
 impl App {
+    pub fn wait_for_welcome_at_login(&mut self) {
+        self.login_pending = self.first_question && !self.accessibility_withheld();
+    }
+
+    pub fn take_welcome_at_login(&mut self) -> bool {
+        if !self.login_pending || !self.may_tile() || self.state.validity.resync_required() {
+            return false;
+        }
+        self.login_pending = false;
+        !self.welcome_visible
+    }
+
     pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
         self.first_question
             .then(|| tessera_ui::preferences::Welcome {

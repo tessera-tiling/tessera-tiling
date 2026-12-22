@@ -140,7 +140,10 @@ pub(crate) fn run_mode_with_ui_config(
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
-    let session = loaded.session;
+    let mut session = loaded.session;
+    if !open_preferences {
+        session.wait_for_welcome_at_login();
+    }
     let initial_style = session
         .config()
         .preferences()

@@ -159,6 +159,7 @@ pub struct App {
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
     first_question: bool,
+    login_pending: bool,
     welcome_visible: bool,
     welcome_login: bool,
     autostart_provider: LoginProvider,

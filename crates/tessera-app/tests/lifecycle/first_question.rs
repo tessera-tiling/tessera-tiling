@@ -72,3 +72,22 @@ fn first_question_save_failure_is_visible_and_keeps_the_marker() {
     assert!(!result.feedback.is_empty());
     still(&fx);
 }
+
+#[test]
+fn first_question_at_login_only_presents_once() {
+    let mut fx = waiting();
+    fx.session.wait_for_welcome_at_login();
+    assert!(fx.session.take_welcome_at_login());
+    assert!(!fx.session.take_welcome_at_login());
+}
+
+#[test]
+fn first_question_at_login_ignores_a_closed_question() {
+    let mut fx = waiting();
+    fx.session.wait_for_welcome_at_login();
+    fx.session
+        .handle(Input::Command(Command::DisableTiling))
+        .result
+        .unwrap();
+    assert!(!fx.session.take_welcome_at_login());
+}
