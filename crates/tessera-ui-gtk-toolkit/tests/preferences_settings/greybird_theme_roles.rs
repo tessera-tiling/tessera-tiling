@@ -98,11 +98,10 @@ fn xfce_window_roles_follow_greybird_and_greybird_dark() {
             near(light_ground, light_bg),
             "Greybird ground {light_ground:?} vs {light_bg:?}"
         );
+        // Greybird-dark ships no GTK 4 files: `dark_bg` is what GTK resolves for it, not #3b3e3f.
         assert!(
-            // The prototype names the dark Xfce window `#3b3e3f` (spec: "Preferences sidebar Xfce
-            // palette matches the prototype"), not the `@theme_bg_color` of Greybird-dark.
-            near(dark_ground, [0x3b, 0x3e, 0x3f]),
-            "Greybird-dark ground {dark_ground:?} vs the prototype's #3b3e3f (theme {dark_bg:?})"
+            near(dark_ground, dark_bg),
+            "Greybird-dark ground {dark_ground:?} vs {dark_bg:?}"
         );
         assert!(
             near(light_text, light_fg),

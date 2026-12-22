@@ -37,7 +37,7 @@ pub struct GnomeBridgeClient {
 impl GnomeBridgeClient {
     fn translate_events(
         &self,
-        raw_events: Vec<GnomeEvent>,
+        raw_events: Vec<tessera_backend::Slot<GnomeEvent>>,
         client: &GnomeIpcClient,
     ) -> Vec<BackendEvent> {
         let mut out = Vec::with_capacity(raw_events.len());
@@ -45,7 +45,16 @@ impl GnomeBridgeClient {
             .held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for ev in raw_events {
+        for slot in raw_events {
+            let Some(ev) = tessera_backend_bridge::bridge_event(
+                slot,
+                session_epoch(client.epoch()),
+                &mut held,
+                &mut out,
+            ) else {
+                self.outputs_fresh.store(false, Ordering::Release);
+                continue;
+            };
             match ev {
                 GnomeEvent::WindowAppeared { window_id, .. } => {
                     out.push(BackendEvent::WindowAppeared(WindowId::new(window_id)));
@@ -137,7 +146,7 @@ impl CompositorBridgeClient for GnomeBridgeClient {
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
         let mut client = lock_client(&self.client);
-        let raw_events = client.drain_events();
+        let raw_events = client.drain_slots();
         Ok(self.translate_events(raw_events, &client))
     }
 

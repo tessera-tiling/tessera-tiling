@@ -15,7 +15,6 @@ use tessera_backend::operation::{Clock, OperationResult, SystemClock};
 use tessera_backend::registry::{
     BackendError, BackendEvent, BackendTick, ObservationFailure, ObservationStage,
 };
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::{
     BridgeEventRouter, BridgeSessionCore, BridgeSessionDriver, CompositorPlatform, gate,
 };

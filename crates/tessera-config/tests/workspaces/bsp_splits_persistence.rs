@@ -307,6 +307,7 @@ fn unknown_keys_next_to_the_splits_survive_a_load_and_save() {
                     layout: LayoutId::Bsp,
                     main_pane_ratio: Some(0.7),
                     main_pane_count: None,
+                    custom: None,
                 },
             )
             .unwrap()
@@ -321,6 +322,7 @@ fn unknown_keys_next_to_the_splits_survive_a_load_and_save() {
                     layout: LayoutId::Wide,
                     main_pane_ratio: None,
                     main_pane_count: None,
+                    custom: None,
                 },
             )
             .unwrap()

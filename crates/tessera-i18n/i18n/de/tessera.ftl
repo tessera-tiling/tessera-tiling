@@ -1761,6 +1761,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Diese Funktion erfordert Tessera Pro. Aktivieren Sie einen Lizenzschlüssel, um sie zu nutzen.
 error-access-platform-unavailable = Tessera Pro ist auf dieser Plattform nicht verfügbar.
 ui-feature-gate-custom-layout-suspended = Benutzerdefinierte Anordnung ausgesetzt: Sie erfordert Tessera Pro
+ui-custom-layout-not-restored = Benutzerdefinierte Anordnung nicht wiederhergestellt, das Skript fehlt oder ist nicht lesbar: { $names }
+ui-custom-layout-not-restored-without-pro = Benutzerdefinierte Anordnung nicht wiederhergestellt, sie erfordert Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1801,6 +1803,7 @@ error-sync-folder-invalid = der Sync-Ordner muss ein vorhandener Ordner mit voll
 error-sync-folder-inside-tessera = der Sync-Ordner darf nicht im Konfigurations- oder Statusordner von Tessera liegen
 error-sync-folder-unwritable = der Sync-Ordner kann nicht gelesen oder geschrieben werden
 error-sync-symlink = der Sync-Ordner enthält einen symbolischen Link an der Stelle einer Snapshot-Datei; ihm wird nie gefolgt
+error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, daher wird dieser Computer nicht synchronisiert
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…

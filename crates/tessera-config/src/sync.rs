@@ -61,6 +61,12 @@ pub fn encode_shared(keys: &BTreeMap<String, RawValue>) -> Result<String, Config
     serde_saphyr::to_string(keys).map_err(crate::error::serialization_error)
 }
 
+/// Whether `name` is a Shared key this version knows.
+#[must_use]
+pub fn is_shared(name: &str) -> bool {
+    is_synced(sync_key(name), &[])
+}
+
 /// The Shared keys of another machine's `shared.yml`; every other key in it is
 /// dropped, so a synced file never carries a Local key here.
 ///
@@ -68,7 +74,7 @@ pub fn encode_shared(keys: &BTreeMap<String, RawValue>) -> Result<String, Config
 /// [`ConfigError::Parse`] when `text` is not a YAML mapping.
 pub fn decode_shared(text: &str, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
     let mut keys = parse_raw(text, path)?;
-    keys.retain(|name, _| is_synced(sync_key(name), &[]));
+    keys.retain(|name, _| is_shared(name));
     Ok(keys)
 }
 

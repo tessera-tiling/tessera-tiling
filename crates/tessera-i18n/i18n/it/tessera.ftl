@@ -1767,6 +1767,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Questa funzione richiede Tessera Pro. Attiva una chiave di licenza per usarla.
 error-access-platform-unavailable = Tessera Pro non è disponibile su questa piattaforma.
 ui-feature-gate-custom-layout-suspended = Layout personalizzato sospeso: richiede Tessera Pro
+ui-custom-layout-not-restored = Layout personalizzato non ripristinato, lo script manca o non è leggibile: { $names }
+ui-custom-layout-not-restored-without-pro = Layout personalizzato non ripristinato, richiede Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1807,6 +1809,7 @@ error-sync-folder-invalid = la cartella di sincronizzazione deve essere una cart
 error-sync-folder-inside-tessera = la cartella di sincronizzazione non può trovarsi nella cartella di configurazione o di stato di Tessera
 error-sync-folder-unwritable = la cartella di sincronizzazione non può essere letta o scritta
 error-sync-symlink = la cartella di sincronizzazione contiene un collegamento simbolico al posto di un file dello snapshot; non viene mai seguito
+error-sync-file-too-large = un file nella cartella di sincronizzazione è troppo grande per essere letto, quindi quel computer non viene sincronizzato
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…

@@ -2,7 +2,6 @@
 //! The `CompositorPlatform` KWin realizes for the bridge session driver, and its picker.
 
 use super::*;
-use crate::adapter::{KWIN_WAYLAND_SLUG, script_absent};
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
 
@@ -139,13 +138,7 @@ impl CompositorPlatform for KwinPlatform {
                 operation: BackendOperation::PointerRead,
                 detail: "KWin reported no cursor position".to_owned(),
             }),
-            Err(KWinIpcError::Fault(IpcFault::Disconnected)) => {
-                Err(BackendError::UnavailableBackend {
-                    id: KWIN_WAYLAND_SLUG,
-                    reason: script_absent(),
-                })
-            }
-            Err(KWinIpcError::Fault(fault)) => Err(fault.into()),
+            Err(error @ KWinIpcError::Fault(_)) => Err(error.into()),
             Err(other) => Err(protocol_error(other)),
         }
     }

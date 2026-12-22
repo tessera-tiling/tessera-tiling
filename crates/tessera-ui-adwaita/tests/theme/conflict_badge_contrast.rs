@@ -10,7 +10,7 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_adwaita::platform::color_scheme::ColorScheme;
-use tessera_ui_linux_test_support::gtk::behavior::painted_badge_contrast;
+use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
 
 use crate::support::session::{apply_and_check, style_session};
 use crate::support::{settle_for, wait_until};

@@ -233,8 +233,10 @@ impl Window {
         fx.handle(Input::Tick).expect("the tick saves");
         let (config, _) = load_config(&fx.config).expect("the file reads back");
         let entry = match fx.session.state().policy.arrangement {
-            ArrangementMode::Shared => config.workspace_layout_entries()[&0],
-            ArrangementMode::IndependentPerOutput => config.workspace_output_layout_entries(0)["A"],
+            ArrangementMode::Shared => config.workspace_layout_entries()[&0].clone(),
+            ArrangementMode::IndependentPerOutput => {
+                config.workspace_output_layout_entries(0)["A"].clone()
+            }
         };
         (
             entry.layout,

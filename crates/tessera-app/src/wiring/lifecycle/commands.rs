@@ -29,12 +29,38 @@ impl App {
     }
 
     /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
-    pub(crate) fn try_command(
+    pub(crate) fn run_command(
         &self,
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
         self.extensions.run_command(state, command)
+    }
+
+    /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
+    /// puts the session and its queued effects back.
+    pub(crate) fn apply_control_commands(
+        &mut self,
+        commands: Vec<Command>,
+        custom: Option<&str>,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        use tessera_core::mcp::RejectCode;
+        let before = self.state.clone();
+        let queued = self.effects.clone();
+        let result = commands
+            .into_iter()
+            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .and_then(|()| match custom {
+                Some(key) => self
+                    .select_custom_layout(key)
+                    .map_err(|_| RejectCode::Layout),
+                None => Ok(()),
+            });
+        if result.is_err() {
+            self.state = before;
+            self.effects = queued;
+        }
+        result
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
@@ -320,17 +346,27 @@ impl App {
                 Ok(collisions) => report_shortcut_collisions(&self.localizer, &collisions),
                 Err(error) => report(&self.localizer, &error),
             }
-            self.observe_backend()?;
+            if let Err(error) = self.observe_backend() {
+                // The configuration is in force: the next observation pays its relayout.
+                self.frames.owe(RelayoutCause::ConfigReload);
+                return Err(error);
+            }
         }
         match cause {
             // The controller tiles every output when it starts.
             ProjectionCause::Start => {}
-            ProjectionCause::Reload => self.retile_all(RelayoutCause::ConfigReload)?,
-            ProjectionCause::ProfileSwitch => self.retile_all(RelayoutCause::ProfileSwitch)?,
-            ProjectionCause::ResetLayouts => self.retile_all(RelayoutCause::ResetLayouts)?,
+            ProjectionCause::Reload => {
+                self.retile_under_window_limit(RelayoutCause::ConfigReload)?;
+            }
+            ProjectionCause::ProfileSwitch => {
+                self.retile_under_window_limit(RelayoutCause::ProfileSwitch)?;
+            }
+            ProjectionCause::ResetLayouts => {
+                self.retile_under_window_limit(RelayoutCause::ResetLayouts)?;
+            }
             ProjectionCause::PreferenceChange => {
                 if self.state.policy.window_max_count != policy_before.window_max_count {
-                    self.retile_under_window_limit()?;
+                    self.retile_under_window_limit(RelayoutCause::WindowLimit)?;
                 } else if *self.state.policy != *policy_before
                     || *self.state.layouts() != layouts_before
                 {
@@ -350,7 +386,7 @@ impl App {
         self.sync_layout_memory()?;
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, deferred) = apply_config(
+        let (selected, deferred) = apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
@@ -361,13 +397,17 @@ impl App {
             tracing::warn!("{message}");
             self.push_feedback(message);
         }
-        self.effects.extend(effects);
-        self.flush_effects()?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
-        Ok(())
+        self.resume_custom_layouts();
+        if deferred {
+            self.effects.extend(selected);
+            return self.flush_effects();
+        }
+        // The windows follow the layouts stored for the areas, not the selection before them.
+        self.retile_under_window_limit(RelayoutCause::Start)
     }
 
     /// The preference-change steps of [`App::project`]: the policy follows
@@ -447,6 +487,12 @@ impl App {
                 );
             }
         }
+        if self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok()
+        {
+            self.resume_custom_layouts();
+        }
         Ok(diagnostics)
     }
 
@@ -514,18 +560,20 @@ impl App {
     /// Below the minimum operation set the session runs in diagnostic mode:
     /// the file may ask for tiling, but the backend cannot place windows, so
     /// startup, reload and layout reset all leave it off.
+    ///
+    /// The selection may not be the layout an output keeps, so its effects are dropped: the
+    /// relayout that ends the projection plans the frames.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, _) = apply_config(
+        apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
             ProjectionCause::Reload,
-        )?;
-        self.effects.extend(effects);
-        self.flush_effects()
+        )
+        .map(drop)
     }
 
     /// Puts the active workspace back on `layout` and `options` after a
@@ -547,19 +595,16 @@ impl App {
         let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
         entry.layout = layout;
         entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })?;
-        self.flush_effects()
+        self.apply(Command::RestoreSlot { slot, entry })
     }
 }
 
 /// Whether a command changed nothing because its monitor is outside the tiling scope.
 fn only_left_alone(effects: &[Effect]) -> bool {
-    effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
+    !effects.is_empty()
         && effects
             .iter()
-            .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+            .all(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
 }
 
 /// The new state of what `command` switches, for the card of its shortcut. The tray and the

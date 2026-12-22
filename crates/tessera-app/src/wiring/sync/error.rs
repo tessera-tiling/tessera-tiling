@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tessera_config::ConfigError;
 use tessera_config::sync_state::SyncStateError;
-use tessera_core::sync::folder::SyncFolderError;
+use tessera_core::sync::folder::{SyncFolderError, file_name};
 
 use crate::{AppError, message_ids};
 
@@ -39,6 +39,16 @@ pub enum SyncError {
 }
 
 impl SyncError {
+    /// The file of the sync folder this failure refused, shown after its text.
+    pub(super) fn refused_file(&self) -> Option<String> {
+        match self {
+            Self::Folder(SyncFolderError::TooLarge { machine, path, .. }) => {
+                Some(file_name(machine, path))
+            }
+            _ => None,
+        }
+    }
+
     /// The catalog id the user reads for this failure.
     pub fn message_id(&self) -> tessera_i18n::Message {
         use tessera_i18n::ids;
@@ -48,6 +58,7 @@ impl SyncError {
             Self::Folder(SyncFolderError::InsideOwnFolder(_)) => {
                 ids::ERROR_SYNC_FOLDER_INSIDE_TESSERA
             }
+            Self::Folder(SyncFolderError::TooLarge { .. }) => ids::ERROR_SYNC_FILE_TOO_LARGE,
             Self::Folder(SyncFolderError::Io { .. }) => ids::ERROR_SYNC_FOLDER_UNWRITABLE,
             Self::Folder(
                 SyncFolderError::UnsafePath(_)

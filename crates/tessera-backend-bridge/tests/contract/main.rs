@@ -22,7 +22,6 @@ use tessera_backend_test_support::contract::conformance::{
 };
 use tessera_backend_test_support::contract::{ContractFixture, ContractSubject, chord};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::Rotation;
 use tessera_core::rules::ManageabilityFacts;
 
@@ -58,11 +57,6 @@ impl ConformanceHarness for BridgeHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    // The in-memory compositor has no link of its own to back off.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
     }
 
     // The compositor lists one titled window.

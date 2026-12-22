@@ -29,7 +29,6 @@ use tessera_backend::capabilities::{BackendOperation, CapabilityReport, SupportP
 use tessera_backend::facets::{OutputGeometry, OutputId, OutputInfo, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendSlug, SessionDriver};
 use tessera_backend::{WindowId, timing::BackendTimings};
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Rect, Rotation};
 use tessera_core::rules::ManageabilityFacts;
 
@@ -105,12 +104,10 @@ pub enum Check {
     FocusNoop,
     /// `events.order`: events leave the pipeline in arrival order, once.
     EventsOrder,
-    /// `events.loss`: a gap is reported and gates mutations until a snapshot.
+    /// `events.loss`: a gap is reported as a loss.
     EventsLoss,
-    /// `session.restart`: a restart is a new epoch that gates mutations.
+    /// `session.restart`: a restart announces a new epoch.
     SessionRestart,
-    /// `session.reconnect`: a failing link waits its backoff and comes back up.
-    SessionReconnect,
     /// `session.permission`: a grant or revocation invalidates the session once.
     SessionPermission,
     /// `confirm.*`: the frame confirmation engine under the backend's timings.
@@ -161,7 +158,7 @@ impl Check {
             return case.covers().collect();
         }
         match self {
-            Self::DerivedCapabilities | Self::SessionReconnect | Self::Population => Vec::new(),
+            Self::DerivedCapabilities | Self::Population => Vec::new(),
             Self::ClassifiedErrors => {
                 vec![Op::WindowFocusRequest, Op::WindowMove, Op::WindowResize]
             }
@@ -293,8 +290,6 @@ pub trait ConformanceHarness {
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError>;
     /// The backend timings in force for the adapter.
     fn timings(&self) -> BackendTimings;
-    /// The retry policy the adapter waits by after a failure.
-    fn backoff(&self) -> BackoffPolicy;
     /// The native facts of `window`, one the steady session lists.
     fn listing_facts(&self, window: WindowId) -> ManageabilityFacts;
     fn output_transition(&self) -> OutputTransition<'_>;

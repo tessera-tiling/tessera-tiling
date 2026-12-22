@@ -105,8 +105,6 @@ pub enum Effect {
     SaveFocusedWindowRule {
         window: WindowId,
     },
-    /// The command was accepted and nothing observable changes.
-    Noop,
 }
 
 impl Effect {
@@ -132,8 +130,7 @@ impl Effect {
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetTilingEnabled { .. }
             | Self::SetNewWindowsToMain { .. }
-            | Self::Relaunch
-            | Self::Noop => false,
+            | Self::Relaunch => false,
         }
     }
 }

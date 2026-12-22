@@ -14,7 +14,7 @@ use tessera_ui_tables::gtk::{CHIP_CLASS, DARK_CLASS};
 
 use crate::support::{
     OpenPreferences, descendants, exclusive, light_theme_named, pump_frames, section_stack,
-    settle_until,
+    settle_until, theme_color,
 };
 
 /// The sRGB bytes of `widget` as the window paints it.
@@ -196,8 +196,8 @@ fn assert_strip(open: &OpenPreferences) {
         "the strip is shown"
     );
     let (bytes, w, h) = paint(&open.window, &strip);
-    // The sidebar colour of the Xfce look (`rules.rs`).
-    let sidebar = [0xda, 0xe0, 0xe6];
+    // The sidebar colour of the Xfce look (`rules.rs`) follows the theme.
+    let sidebar = theme_color(&open.window, "shade(@theme_bg_color, 1.07)");
     let tint = rgb(&bytes, w, w - 4, 2);
     assert!(
         near(tint, sidebar, 3),
