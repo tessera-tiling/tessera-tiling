@@ -366,3 +366,70 @@ fn a_failed_first_arrangement_shows_until_one_works() {
         assert_eq!(row(&app), None, "{recovery:?}");
     }
 }
+
+/// The row says what the parser says, as a reload of the same file does, without the path.
+#[test]
+fn problem_notice_of_a_broken_hand_edit_has_the_reason_of_the_parser() {
+    let (_home, mut app) = session_with_config("");
+    fs::write(app.store.path(), "layouts: [tall").unwrap();
+    app.schedule_save();
+    app.flush_scheduled_save(true);
+    let row = app.store.last_write_failure.clone().unwrap();
+    let error = app.handle(Input::Reload).result.unwrap_err();
+    let reason = error.render_cause(app.localizer()).unwrap();
+    assert!(row.contains("line 1"), "{row}");
+    assert!(reason.ends_with(&row), "{row} | {reason}");
+}
+
+/// A valid value set in Preferences takes its line out of the list; the other line stays.
+#[test]
+fn problem_notice_list_gets_shorter_when_preferences_sets_a_valid_value() {
+    let (_home, mut app) = session_with_config("language: klingon\nnot-a-setting: 1\n");
+    let before = app.store.file_warnings.len();
+    let change = PreferencesChange::SetLanguage(Some("de"));
+    app.handle(Input::Preferences(change)).result.unwrap();
+    assert_eq!(app.store.file_warnings.len(), before - 1);
+    assert!(before > 1);
+}
+
+/// "Refresh diagnostics" on the text that Tessera holds does not read it into the session again.
+#[test]
+fn problem_notice_refresh_of_an_unchanged_file_reads_nothing() {
+    let (_home, mut app) = session_with_config("window-margin-size: 5\n");
+    app.store.config.window_margin_size = 17;
+    let change = PreferencesChange::ReloadConfiguration;
+    app.handle(Input::Preferences(change)).result.unwrap();
+    assert_eq!(app.store.config.window_margin_size, 17);
+}
+
+/// "Register again" that works takes the refusal away, at once or when the system answers one
+/// tick later.
+#[test]
+fn a_registration_that_works_clears_the_refusal() {
+    use crate::wiring::session_helpers::{IsolatedFactory, Script, scripted_session};
+    static SCRIPT: Script = Script::new();
+    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = scripted_session(dir.path().join("tessera.yml"), &FACTORY);
+    let refused = |app: &crate::wiring::App| {
+        use tessera_ui::preferences::problems::{Problem, present_problems};
+        present_problems(&crate::wiring::preferences_model(app)).contains(&Problem::Shortcuts)
+    };
+    for late in [false, true] {
+        refuse_one_shortcut(&mut app);
+        app.handle(Input::Tick).result.unwrap();
+        assert!(
+            refused(&app),
+            "the first notice is told and the refusal stays"
+        );
+        *SCRIPT.shortcut_pending.lock().unwrap() = late.then(Vec::new);
+        let change = PreferencesChange::RegisterShortcuts;
+        let answer = app.handle(Input::Preferences(change));
+        answer.result.unwrap();
+        assert!(answer.feedback.is_empty(), "{:?}", answer.feedback);
+        if late {
+            app.handle(Input::Tick).result.unwrap();
+        }
+        assert!(!refused(&app), "late: {late}");
+    }
+}
