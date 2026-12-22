@@ -22,6 +22,7 @@ impl GnomeIpcClient {
             epoch,
             page_index,
             include_titles: true,
+            include_workspace_spans: true,
         };
         match self.exchange(&cmd, "SnapshotPage", &|r| {
             matches!(r, GnomeResponse::SnapshotPage(_))
@@ -172,6 +173,7 @@ impl GnomeIpcClient {
             epoch: self.epoch,
             page_index: 0,
             include_titles: false,
+            include_workspace_spans: true,
         };
         let resp = self.exchange(&cmd, "SnapshotPage", &|r| {
             matches!(r, GnomeResponse::SnapshotPage(_))

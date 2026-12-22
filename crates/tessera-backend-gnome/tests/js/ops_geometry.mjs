@@ -124,7 +124,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     w2.get_monitor = () => 1;
 
     const h = await boot({ onlyOnPrimary: true }, () => { state.windows = [w1, w2]; });
-    h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0 } });
+    h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0, include_workspace_spans: true } });
     await tick();
     const page = h.conn.frames().find(f => f.type === 'snapshot_page').payload;
 
@@ -328,6 +328,18 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     assert.deepEqual(await ask('request_snapshot_page', { include_titles: true }), ['w7']);
     assert.deepEqual(await ask('request_inspection', {}), [null]);
     assert.deepEqual(await ask('request_inspection', { include_titles: true }), ['w7']);
+}
+// An older Tessera refuses a page with a field it does not know, so it gets `spans_workspaces` only when it asks.
+{
+    const h = await boot();
+    for (const [payload, sent] of [[{}, false], [{ include_workspace_spans: 'yes' }, false], [{ include_workspace_spans: true }, true]]) {
+        h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0, ...payload } });
+        await tick();
+        assert.ok(h.conn.frames().at(-1).payload.outputs.every(output => 'spans_workspaces' in output === sent));
+    }
+    h.conn.send({ op: 'request_inspection', payload: { epoch: h.epoch, page_index: 0 } });
+    await tick();
+    assert.ok(h.conn.frames().at(-1).payload.outputs.every(output => !('spans_workspaces' in output)));
 }
 
 gnome.done('ops_geometry');

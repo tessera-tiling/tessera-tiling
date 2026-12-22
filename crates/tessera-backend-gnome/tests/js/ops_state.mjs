@@ -176,6 +176,7 @@ const tessera = action => (win, h) => h.command('set_window_state', { window_id:
 for (const [name, start, steps, sticky] of [
     ['opened on the second monitor', { onlyOnPrimary: true, secondary: true }, [], false],
     ['pinned on the primary monitor', { onlyOnPrimary: true }, [w => w.stick()], true],
+    ['pinned, without a monitor', { onlyOnPrimary: true }, [w => w.stick(), w => { w.get_monitor = () => -1; }], true],
     ['ordinary, moved to the second monitor', { onlyOnPrimary: true }, [w => secondary(w, true)], false],
     ['pinned, moved to the second monitor', { onlyOnPrimary: true }, [w => w.stick(), w => secondary(w, true)], true],
     ['pinned before the extension saw it, then moved', { onlyOnPrimary: true, sticky: true }, [w => secondary(w, true)], true],

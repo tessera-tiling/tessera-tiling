@@ -60,8 +60,9 @@ function connectorForLogicalMonitor(logicalIdx) {
 }
 
 // Every output the Shell has now, with its geometry, work area, scale and the millimetres in `sizes` (null when
-// Mutter reported none).
-function outputs(sizes) {
+// Mutter reported none). `spans` adds whether each one shows the same windows on every workspace: only when asked,
+// because an older daemon refuses an output with a field it does not know.
+function outputs(sizes, spans) {
     const display = global.display;
     const list = [];
     const nMonitors = display.get_n_monitors();
@@ -88,7 +89,7 @@ function outputs(sizes) {
             work_area: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
             scale: display.get_monitor_scale(i),
             primary: i === primaryIdx,
-            spans_workspaces: Meta.prefs_get_workspaces_only_on_primary() && i !== primaryIdx,
+            spans_workspaces: spans ? Meta.prefs_get_workspaces_only_on_primary() && i !== primaryIdx : undefined,
             size_mm: sizes.get(connector) ?? null,
         });
     }
@@ -139,7 +140,8 @@ const pins = new WeakMap();
 
 // With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces, and
 // no getter names the reason.
-const pinIsHidden = (win) => Meta.prefs_get_workspaces_only_on_primary() && !win.is_on_primary_monitor();
+const pinIsHidden = (win) =>
+    Meta.prefs_get_workspaces_only_on_primary() && win.get_monitor() >= 0 && !win.is_on_primary_monitor();
 
 // Whether the user pinned `win` to every workspace.
 export function isPinned(win) {
@@ -278,7 +280,7 @@ export class Inspection {
                 page_index: pageIndex,
                 total_pages: totalPages,
                 windows: pageWindows,
-                outputs: outputs(this._sizes),
+                outputs: outputs(this._sizes, payload?.include_workspace_spans === true),
                 active_workspace: activeWorkspace,
                 workspaces_count: totalWorkspaces,
                 focused_window: focusWindow && isManaged(focusWindow) ? focusWindow.get_id() : null

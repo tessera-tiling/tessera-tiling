@@ -309,7 +309,11 @@ export function installShell() {
             // `sticky` is what was asked for; Mutter reports the monitor's reason in the same answer.
             is_on_all_workspaces: () => w.sticky || (state.opts.onlyOnPrimary === true && w.secondary === true),
             notify: name => w.emit(`notify::${name}`),
-            is_on_primary_monitor: () => !w.secondary,
+            get_monitor: () => (w.secondary ? 1 : 0),
+            is_on_primary_monitor: () => {
+                if (w.get_monitor() < 0) throw new Error('Mutter logs a critical warning');
+                return !w.secondary;
+            },
             // `shadow`: what the window draws around its frame on each side, below 0 for borders of the Shell.
             client_rect_to_frame_rect: ({ width, height }) => {
                 const axis = size => (size === 2147483647 ? size : size - 2 * (w.shadow ?? 0));

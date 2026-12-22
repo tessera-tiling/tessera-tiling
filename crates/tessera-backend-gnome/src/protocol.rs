@@ -146,12 +146,15 @@ pub enum HandshakeRole {
 pub enum GnomeCommand {
     Handshake(HandshakePayload),
     /// Reads one page of the managed windows. `include_titles` is the daemon asking for window
-    /// titles; without it the extension sends `null` titles.
+    /// titles; without it the extension sends `null` titles. `include_workspace_spans` asks for
+    /// `spans_workspaces` of each output; an older extension ignores it.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
         #[serde(default)]
         include_titles: bool,
+        #[serde(default)]
+        include_workspace_spans: bool,
     },
     MoveResizeWindow {
         epoch: u64,
