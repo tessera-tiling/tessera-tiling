@@ -105,7 +105,7 @@ impl PeerInventory for Window<'_> {
 
 /// The tree the window is drawing, nested under its `content` Page root as QML anchors it.
 fn settings_tree(open: &OpenWindow) -> Option<Tree> {
-    let tree = open.app().controller().page()?.tree().clone();
+    let tree = open.app().controller().finished_page()?;
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");

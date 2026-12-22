@@ -96,6 +96,51 @@ pub trait PeerInventory {
     fn localizer(&self) -> Localizer;
 }
 
+fn expected_peers(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    inventory: &impl PeerInventory,
+) -> impl Iterator<Item = (NodeId, Option<Rect>)> {
+    let frames = solve_with_last_lines(
+        tree,
+        table,
+        inventory.viewport(),
+        inventory.direction(),
+        inventory.drawn(),
+        |node, width| inventory.measure(node, width),
+        &|node, width| inventory.last_line(node, width),
+    );
+    // The parts of a node the library realizes as one control (the segments of a segmented
+    // control) have no frame: their peers are checked like any other, but not their place.
+    let parts: Vec<(NodeId, Option<Rect>)> = frames
+        .iter()
+        .filter_map(|frame| tree.get(&frame.id))
+        .filter(|node| table.one_control(node.look))
+        .flat_map(|node| node.children.iter().map(|child| (child.id.clone(), None)))
+        .collect();
+    let placed = frames.into_iter().map(|frame| (frame.id, Some(frame.rect)));
+    placed.chain(parts)
+}
+
+fn absence(id: &NodeId, drawn: bool, reason: Option<&str>) -> Option<String> {
+    match (drawn, reason.filter(|text| !text.trim().is_empty())) {
+        (true, Some(reason)) => Some(format!("{id:?}: listed gap is drawn ({reason})")),
+        (false, None) => Some(format!("{id:?}: no native peer")),
+        _ => None,
+    }
+}
+
+/// Checks coverage on a swept window whose toolkit places its own controls.
+pub fn drawn_violations(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    inventory: &impl PeerInventory,
+) -> Vec<String> {
+    expected_peers(tree, table, inventory)
+        .filter_map(|(id, _)| absence(&id, inventory.peer(&id).is_some(), inventory.known_gap(&id)))
+        .collect()
+}
+
 /// Every way `inventory` differs from what `tree` declares; empty when it conforms.
 /// A node the compact form hides has no frame and needs no peer. Every other node needs one,
 /// so a library that leaves out a row, a fold, the "Here" mark, an empty-list text or a
@@ -114,15 +159,6 @@ where
     P: Profile,
     P::Role: Debug + PartialEq,
 {
-    let frames = solve_with_last_lines(
-        tree,
-        table,
-        inventory.viewport(),
-        inventory.direction(),
-        inventory.drawn(),
-        |node, width| inventory.measure(node, width),
-        &|node, width| inventory.last_line(node, width),
-    );
     let localizer = inventory.localizer();
     let tolerance = inventory.tolerance();
     let mut violations = Vec::new();
@@ -136,29 +172,15 @@ where
                 .map(move |child| (&child.id, node.kind))
         })
         .collect();
-    // The parts of a node the library realizes as one control (the segments of a segmented
-    // control) have no frame: their peers are checked like any other, but not their place.
-    let parts: Vec<(NodeId, Option<Rect>)> = frames
-        .iter()
-        .filter_map(|frame| tree.get(&frame.id))
-        .filter(|node| table.one_control(node.look))
-        .flat_map(|node| node.children.iter().map(|child| (child.id.clone(), None)))
-        .collect();
-    let placed = frames.into_iter().map(|frame| (frame.id, Some(frame.rect)));
-    for (id, rect) in placed.chain(parts) {
+    for (id, rect) in expected_peers(tree, table, inventory) {
         let Some(node) = tree.get(&id) else {
             continue;
         };
-        let gap = inventory.known_gap(&id);
-        let Some(peer) = inventory.peer(&id) else {
-            if gap.is_none_or(|reason| reason.trim().is_empty()) {
-                violations.push(format!("{id:?}: no native peer"));
-            }
+        let peer = inventory.peer(&id);
+        violations.extend(absence(&id, peer.is_some(), inventory.known_gap(&id)));
+        let Some(peer) = peer else {
             continue;
         };
-        if let Some(reason) = gap {
-            violations.push(format!("{id:?}: listed gap is drawn ({reason})"));
-        }
         let site = RoleSite::of_tree(node, parents.get(&node.id).copied());
         let role = P::role_at(&site);
         if peer.role != role {

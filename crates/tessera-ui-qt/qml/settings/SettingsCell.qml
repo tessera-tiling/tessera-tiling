@@ -30,14 +30,10 @@ Item {
     readonly property var group: spec.group
     readonly property string kind: spec.type
     readonly property string anchor: node ? (node.key ?? "") : ""
-    // Whether the page maps this item to its node: it is where the tree puts it.
-    readonly property bool mapped: spec.mapped === true
     readonly property string owner: spec.owner ?? ""
-    readonly property string nodeId: mapped && kind === "row" && node ? node.id : ""
-    // A mapped row with a help line maps the help and the control too.
-    // The probe reads a help line whether or not the page maps it to its node.
+    readonly property string nodeId: kind === "row" && node ? node.id : ""
     readonly property string descriptionProbeId: kind === "row" && description !== null ? description.id : ""
-    readonly property bool described: mapped && kind === "row" && description !== null
+    readonly property bool described: kind === "row" && description !== null
     // The undo row declares its title and count in a `copy` group, and the button beside them.
     readonly property var heading: Ui.part(Ui.part(node, "copy"), "title")
     // A switch or a field a bare group holds is a row of its own, its control the node itself.

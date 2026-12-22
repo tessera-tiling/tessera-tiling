@@ -145,7 +145,7 @@ impl WinUiApp {
     pub fn page_tree(&self) -> Option<TreeNode> {
         let renderer = self.renderer.borrow();
         let tree = renderer.tree()?;
-        Some(with_band(tree, &self.notices.borrow()).root().clone())
+        Some(tree.root().clone())
     }
 
     /// The controller's open question or sheet tree, if any.

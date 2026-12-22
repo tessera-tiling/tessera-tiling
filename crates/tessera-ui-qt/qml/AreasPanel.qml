@@ -30,6 +30,7 @@ QQC2.ScrollView {
     property string dragRow: ""
 
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
     readonly property var scheme: drawn ? (dark ? drawn.dark : drawn.light) : null
@@ -121,6 +122,7 @@ QQC2.ScrollView {
 
     ColumnLayout {
         width: root.availableWidth
+        readonly property string nodeId: root.page ? root.page.id : ""
         spacing: Ui.space(root.page ? root.page.gap : null)
 
         // The map of monitors (`.mon-scope`): the nodes centred, each sized from its screen, and

@@ -9,7 +9,7 @@ use crate::preferences::pages::notices::state::NoticesState;
 use crate::preferences::{
     ChangeFailure, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
 };
-use crate::toolkit::component::{Level, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, TextRef, TreeNode};
 
 use crate::{Opener, UnsupportedOpener};
 
@@ -155,12 +155,6 @@ impl WindowSession {
     /// The failure band of the page; `None` while it has no line.
     pub fn band(&self) -> Option<TreeNode> {
         self.notices.borrow().band()
-    }
-
-    /// `page` with the failure band under its description: the tree of the page shown
-    /// ([`with_band`](crate::preferences::pages::notices::with_band)).
-    pub fn with_band(&self, page: &Tree) -> Tree {
-        crate::preferences::pages::notices::with_band(page, &self.notices.borrow())
     }
 
     /// What the reader hears after a retry, in the words of the catalog; `None` when the last

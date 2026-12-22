@@ -181,11 +181,10 @@ impl Host {
 
     /// Realizes the page at the frames the solver gives and paints the window.
     pub(crate) fn redraw(&mut self) {
-        let Some(page) = self.controller.page() else {
+        let Some(page) = self.controller.finished_page() else {
             return;
         };
         let localizer = self.session.spoken();
-        let page = self.session.with_band(page.tree());
         let mut root = self.shell_tree().root().clone();
         let grafted = graft(&mut root, &content_id(), page.root());
         debug_assert!(grafted, "the shell has a content column");

@@ -4,7 +4,7 @@
 //! [`WindowCommand::HideToast`]) and how long it lives; the peers of the look realize the node
 //! (the pill of the GTK look). This file holds the layer the toast floats in and where it
 //! floats. The failure band is part of the page shown
-//! ([`WindowSession::with_band`](tessera_ui::preferences::WindowSession::with_band)).
+//! ([`WindowController::finished_page`](tessera_ui::preferences::WindowController::finished_page)).
 //!
 //! [`WindowCommand::ShowToast`]: tessera_ui::preferences::window_controller::WindowCommand::ShowToast
 //! [`WindowCommand::HideToast`]: tessera_ui::preferences::window_controller::WindowCommand::HideToast

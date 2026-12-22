@@ -173,8 +173,11 @@ impl Bare {
             section,
         );
         let controller = app.controller.borrow();
-        view.render_page(controller.page().expect("the controller holds the page"))
-            .expect("the page realizes");
+        view.render_page(
+            controller.page().expect("the controller holds the page"),
+            controller.finished_page().unwrap(),
+        )
+        .expect("the page realizes");
         drop(controller);
         Self { app, view }
     }

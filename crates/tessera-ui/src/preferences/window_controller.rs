@@ -392,6 +392,15 @@ impl WindowController {
         self.page.as_deref()
     }
 
+    /// The shown page with the current window notices in its head.
+    #[must_use]
+    pub fn finished_page(&self) -> Option<Tree> {
+        Some(super::pages::notices::with_band(
+            self.page()?.tree(),
+            &self.notices.borrow(),
+        ))
+    }
+
     /// How to change the order of the area rules, as words and key caps; empty when the page
     /// shown has none.
     #[must_use]

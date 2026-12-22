@@ -36,7 +36,6 @@ QQC2.ScrollView {
     // the margin it gives a card (the drawn values': outside the card's frame) and the padding
     // inside the card.
     readonly property real pageInset: host && host.pageInset !== undefined ? host.pageInset : Translation.values.spacingPage
-    property bool conforms: false
     // The node that holds the page: the room the whole tree is solved in, read by the peer-frame test.
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
 
@@ -190,38 +189,10 @@ QQC2.ScrollView {
             || node.children.some(child => holdsForm(child));
     }
 
-    // Whether the row `item` is laid out as the tree declares it (a flow of text block, picture,
-    // control and unit): the kinds of control whose rows are, with no refusal line under them,
-    // and a picture only beside a help line the flow can measure it with.
-    function flows(item) {
-        // A page with no picture (Appearance, Application, AI agents) is Plasma form,
-        // not the card rows the tree declares: its rows are never laid out as the flow.
-        if (item.type !== "row" || !root.cards)
-            return false;
-        const control = Ui.part(item.node, "control");
-        if (!control || Ui.part(item.node, "error") !== null)
-            return false;
-        if (Ui.part(item.node, "diagram") !== null && Ui.part(item.node, "description") === null)
-            return false;
-        return ["Switch", "Number", "Choice", "Button"].includes(control.kind) || (control.kind === "Entry" && control.enabled);
-    }
-
-    // Whether the block of `items` is drawn as the tree solves it: a lone row in the flow, or a
-    // group whose card holds only such rows.
-    function blockFlows(group, items) {
-        if (group === "")
-            return items[0].type === "spacing" || flows(items[0]);
-        const node = items[0].node;
-        return items.length > 1 && node.children.every(card => card.kind === "Card" && card.children.every(row => row.kind === "ListRow")) && items.slice(1).every(item => flows(item));
-    }
-
-    // Shows `items`: the list keeps the delegates of the blocks that stay. A block is mapped to
-    // its nodes (the peer-frame test reads them) only when it and every block above it is laid
-    // out as the tree solves it, since a block's place is the sum of the ones before it.
+    // Keep the same delegates for blocks that stay on the page.
     function show(items) {
         const specs = {};
         items.forEach(item => { specs[item.key] = item; });
-        // Set first: `flows` reads `cards`, which reads the specs.
         root.specs = specs;
         const blocks = [];
         items.forEach(item => {
@@ -232,12 +203,9 @@ QQC2.ScrollView {
             else
                 blocks.push({ key: id, group: item.owner, items: [item] });
         });
-        let exact = true;
         const wanted = blocks.map(block => {
-            exact = exact && blockFlows(block.group, block.items);
-            block.items.forEach(item => { item.mapped = exact; });
             const card = block.group !== "" ? block.items[0].node.children.find(child => child.kind === "Card") : null;
-            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)), mapped: exact, card: card ? card.id : "" };
+            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)), card: card ? card.id : "" };
         });
         for (let at = blockModel.count - 1; at >= 0; at--) {
             if (!wanted.some(block => block.key === blockModel.get(at).key))
@@ -248,14 +216,13 @@ QQC2.ScrollView {
                 blockModel.insert(at, block);
                 return;
             }
-            for (const role of ["group", "members", "mapped", "card"]) {
+            for (const role of ["group", "members", "card"]) {
                 if (blockModel.get(at)[role] !== block[role])
                     blockModel.setProperty(at, role, block[role]);
             }
         });
         while (blockModel.count > wanted.length)
             blockModel.remove(blockModel.count - 1);
-        root.conforms = exact;
     }
 
     // The item whose object name is `name`, `null` when the page has none.
@@ -373,7 +340,7 @@ QQC2.ScrollView {
     ColumnLayout {
         id: body
         // The page names its node only when every block above is drawn as the tree solves it.
-        property string nodeId: root.page && root.conforms ? root.page.id : ""
+        property string nodeId: root.page ? root.page.id : ""
         x: root.pageInset
         y: root.pageInset
         width: root.availableWidth - 2 * root.pageInset
@@ -390,12 +357,11 @@ QQC2.ScrollView {
                 required property int index
                 required property string group
                 required property string members
-                required property bool mapped
                 required property string card
                 readonly property var keys: JSON.parse(members)
                 readonly property bool grouped: group !== ""
                 // The node this block draws, read by the peer-frame test.
-                readonly property string nodeId: grouped && mapped ? group : ""
+                readonly property string nodeId: grouped ? group : ""
 
                 objectName: "settings-block-" + index
                 Layout.fillWidth: true
@@ -410,7 +376,7 @@ QQC2.ScrollView {
                     id: cardFrame
 
                     // The node this card draws, read by the peer-frame test.
-                    readonly property string nodeId: block.mapped ? block.card : ""
+                    readonly property string nodeId: block.card
 
                     visible: block.grouped
                     Layout.fillWidth: true

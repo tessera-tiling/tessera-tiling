@@ -211,7 +211,8 @@ impl App {
         {
             let controller = self.controller.borrow();
             if let (Some(view), Some(page)) = (ui.shown_view(), controller.page()) {
-                let _ = view.render_page(page);
+                let _ =
+                    view.render_page(page, controller.finished_page().expect("the page is open"));
             }
             if let Some(tree) = controller.question() {
                 ui.question.follow(tree);

@@ -39,6 +39,7 @@ QQC2.ScrollView {
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
 
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     // The top of the page: the column of the cycle beside the card of the layout shown.
     readonly property var split: Ui.part(page, "split")
@@ -391,9 +392,47 @@ QQC2.ScrollView {
 
     ColumnLayout {
         id: body
+        readonly property string nodeId: root.page ? root.page.id : ""
 
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
+
+        GridLayout {
+            id: suggestion
+            readonly property var band: Ui.parts(Ui.part(root.page, "page-head"), "banner").find(item => item.key === "layout-suggestion") ?? null
+            readonly property string nodeId: band ? band.id : ""
+            visible: band !== null
+            Layout.fillWidth: true
+            columns: root.compact && band && band.stack ? 1 : 3
+            columnSpacing: Ui.space(band ? band.gap : null)
+            rowSpacing: columnSpacing
+
+            ColumnLayout {
+                readonly property var group: Ui.part(suggestion.band, "text")
+                readonly property string nodeId: group ? group.id : ""
+                Layout.fillWidth: true
+                Repeater {
+                    model: Ui.parts(parent.group, "line")
+                    QQC2.Label {
+                        required property var modelData
+                        readonly property string nodeId: modelData.id
+                        Layout.fillWidth: true
+                        text: Ui.text(modelData)
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            Repeater {
+                model: suggestion.band ? suggestion.band.children.filter(item => item.kind === "Button") : []
+                QQC2.Button {
+                    required property var modelData
+                    readonly property string nodeId: modelData.id
+                    text: Ui.text(modelData)
+                    enabled: modelData.enabled
+                    onClicked: root.press(nodeId)
+                }
+            }
+        }
 
         // What the last input said (the place a layout took, the layout added or put in use).
         QQC2.Label {

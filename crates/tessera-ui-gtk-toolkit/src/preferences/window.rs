@@ -499,7 +499,13 @@ pub fn bare_page(
         section,
     );
     if let Some(page) = app.controller.borrow().page() {
-        let _ = view.render_page(page);
+        let _ = view.render_page(
+            page,
+            app.controller
+                .borrow()
+                .finished_page()
+                .expect("the page is open"),
+        );
     }
     let widget = view.widget();
     (Box::new((app, view)), widget)

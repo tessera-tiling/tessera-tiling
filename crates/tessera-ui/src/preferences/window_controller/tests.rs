@@ -838,7 +838,13 @@ mod with_pages {
             WindowInput::ChangeAnswered(change.clone(), refused),
             &mut host,
         );
-        let band = window.notices().band().expect("the refusal band");
+        let tree = window.finished_page().expect("the shown page");
+        let band = tree
+            .nodes()
+            .find(|node| {
+                node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed")
+            })
+            .expect("the refusal band");
         let retry = band
             .children
             .iter()

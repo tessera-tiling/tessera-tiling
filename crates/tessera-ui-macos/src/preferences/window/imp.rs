@@ -395,7 +395,13 @@ impl App {
                 Some(section) => {
                     let mut page = PageView::new(&self.ctx, &post, section, prefs.compact, mtm);
                     if let Some(shown) = self.controller.borrow().page() {
-                        let _ = page.render_page(shown);
+                        let _ = page.render_page(
+                            shown,
+                            self.controller
+                                .borrow()
+                                .finished_page()
+                                .expect("the page is open"),
+                        );
                     }
                     let mounted = mount(&prefs.kit, page, section, mtm);
                     prefs.permission_scroller.setHidden(true);
@@ -431,7 +437,9 @@ impl App {
                 return;
             };
             if let Some(mounted) = prefs.mounted.borrow_mut().as_mut() {
-                let _ = mounted.view.render_page(page);
+                let _ = mounted
+                    .view
+                    .render_page(page, controller.finished_page().expect("the page is open"));
             }
             // The organization switch of the title bar follows what the session holds.
             prefs.follow_model(&self.ctx.spoken(), &(self.host.snapshot)());

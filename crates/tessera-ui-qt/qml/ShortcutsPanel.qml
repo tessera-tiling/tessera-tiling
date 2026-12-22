@@ -28,6 +28,7 @@ QQC2.ScrollView {
     readonly property bool compact: !!(host && host.compact)
 
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     readonly property var pageHead: Ui.part(page, "page-head")
     readonly property var pageHeadLine: Ui.part(pageHead, "line")
@@ -481,6 +482,7 @@ QQC2.ScrollView {
 
     ColumnLayout {
         id: body
+        readonly property string nodeId: root.page ? root.page.id : ""
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
 

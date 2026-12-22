@@ -44,7 +44,8 @@ impl QtApp {
         {
             let controller = self.controller.borrow();
             if let Some(page) = controller.page() {
-                let rendered = self.renderer.borrow_mut().render(page.tree());
+                let tree = controller.finished_page().expect("the page is open");
+                let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {
                     Some(sheet) => {
