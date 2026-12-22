@@ -15,10 +15,11 @@ use crate::{AppConfig, RawValue, WORKSPACE_LAYOUTS_KEY};
 ///
 /// Stored under [`WORKSPACE_LAYOUTS_KEY`] either as a plain layout key
 /// (`1: tall`, the original form) or as a mapping with `layout`,
-/// `main-pane-ratio` and `main-pane-count`. `None` options mean "the default".
+/// `main-pane-ratio`, `main-pane-count` and `custom-layout`. `None` options
+/// mean "the default".
 /// The mapping may also carry `outputs`, the same form per output name (see
 /// [`AppConfig::workspace_output_layout_entries`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceLayoutEntry {
     /// Layout selected on the workspace.
     pub layout: LayoutId,
@@ -26,6 +27,9 @@ pub struct WorkspaceLayoutEntry {
     pub main_pane_ratio: Option<f64>,
     /// Number of windows in the main pane, when not the default.
     pub main_pane_count: Option<u32>,
+    /// Key of the custom layout in force; `layout` is what the workspace falls
+    /// back to without it.
+    pub custom: Option<String>,
 }
 
 impl WorkspaceLayoutEntry {
@@ -36,6 +40,7 @@ impl WorkspaceLayoutEntry {
             layout,
             main_pane_ratio: None,
             main_pane_count: None,
+            custom: None,
         }
     }
 }
@@ -78,7 +83,7 @@ impl AppConfig {
         let current = self
             .workspace_layout_entries()
             .get(&workspace)
-            .copied()
+            .cloned()
             .unwrap_or(WorkspaceLayoutEntry::plain(layout));
         self.set_workspace_layout_entry(workspace, WorkspaceLayoutEntry { layout, ..current })
     }
@@ -88,8 +93,8 @@ impl AppConfig {
     /// the plain layout-key form. An unreadable entry of `workspace` is never
     /// replaced: it is kept as it is and the error is returned, until the
     /// user fixes the file. The fields of an existing readable mapping entry
-    /// other than `layout`, `main-pane-ratio` and `main-pane-count` (unknown
-    /// ones, `outputs`, `bsp-splits`) are kept. A stored
+    /// other than `layout`, `main-pane-ratio`, `main-pane-count` and
+    /// `custom-layout` (unknown ones, `outputs`, `bsp-splits`) are kept. A stored
     /// `tessera-workspace-layouts` that is not a mapping is malformed: it is
     /// kept as it is, nothing is stored and the error is returned. Otherwise
     /// returns whether the stored document changed.

@@ -11,13 +11,13 @@ use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use tessera_backend::EventGate;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, WindowMetadata};
 use tessera_backend::operation::Clock;
 #[cfg(test)]
 use tessera_backend::operation::SystemClock;
 use tessera_backend::timing::{SCRIPT_POLL_WAIT, SESSION_LIVENESS, SNAPSHOT_WALK_LIMIT};
-use tessera_backend::{EventGate, EventQueue, Eviction};
 use tessera_backend_bridge::MAX_FRAME_BYTES;
 use tessera_core::layout::WindowId;
 
@@ -250,7 +250,7 @@ impl KWinService {
         // The script may have reloaded (its window ids restarted) or lost events while it had no
         // session: nothing mutates until a snapshot of this session was read.
         state.gate.restart(true);
-        state.events.clear();
+
         state.announced = announced_operations(&request.supported_operations);
         state.last_seen = Some(self.shared.clock.now());
         drop(state);

@@ -80,8 +80,9 @@ impl App {
             .map(|(_, output)| output)
             .or_else(|| self.state.window(window).map(Window::output));
         let arranged = self.state.tiled_outputs();
-        // A window of an output out of scope was on no tile.
-        let was_tiled = origin.is_some_and(|output| arranged.contains(&output))
+        // With tiling off, or on an output out of scope, the window was on no tile.
+        let was_tiled = self.state.policy.tiling_enabled
+            && origin.is_some_and(|output| arranged.contains(&output))
             && self.state.window(window).is_some_and(|w| !w.is_floating());
         if was_tiled {
             // Dropped over another tiled window: swap slots.

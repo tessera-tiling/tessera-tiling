@@ -131,6 +131,8 @@ pub trait LicenseHost {
     fn reload_license(&mut self);
     /// Reports a failure the user does not wait for.
     fn report(&self, error: &AppError);
+    /// `error` in the language of the session, for an answer the licence keeps in its access.
+    fn text(&self, error: &AppError) -> String;
 }
 
 /// The licence port: the Pro access a build resolves, and what refuses a feature
@@ -145,7 +147,8 @@ pub trait LicensePort {
     fn gate(&self, access: &LicenseState, feature: Feature) -> FeatureGate;
     /// Refuses `feature` unless `access` allows it, with the exit status the licence chose.
     fn require(&self, access: &LicenseState, feature: Feature) -> Result<(), AppError>;
-    /// Applies `change` to the stored key on `platform`.
+    /// Applies `change` to the stored key on `platform`. It never waits for a server: a change
+    /// that asks one answers `Ok` once the request started, and [`Self::access`] tells the rest.
     fn change(&self, platform: Option<Platform>, change: LicenseChange<'_>)
     -> Result<(), AppError>;
     /// What a `ReloadAccess` control request answers about `access`; `None` without a licence.

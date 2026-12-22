@@ -161,15 +161,12 @@ fn nothing_is_read_before_the_observation_says_so_and_a_signal_reads_at_once() {
         )
         .is_empty()
     );
-    let hybrid = Hybrid {
-        interval: BackendTimings::DEFAULT.reread_interval,
-    };
     assert_eq!(
         settle(
             &mut ledger,
             &transport,
             &reader,
-            &hybrid,
+            &Signal,
             &[WINDOW],
             clock.now()
         )

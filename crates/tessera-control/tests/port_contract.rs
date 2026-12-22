@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use serde_json::json;
 use tessera_control::{StateView, WindowView};
-use tessera_core::layout::WindowId;
-use tessera_core::model::{OutputId, Session, WorkspaceId};
-use tessera_core::observed::Window;
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{ArrangementMode, LayoutChoice, OutputId, Session, WorkspaceId};
+use tessera_core::observed::{Output, Window};
+use tessera_core::{Command, OutputKey, OutputProvenance, apply_command};
 
 #[test]
 fn window_view_has_no_title_field() {
@@ -58,4 +60,61 @@ fn state_view_reports_the_session_summary() {
     let value = serde_json::to_value(view).unwrap();
     assert_eq!(value["scope"], json!("all_outputs"));
     assert_eq!(value["window_count"], json!(0));
+}
+
+fn output(id: u32) -> Output {
+    let frame = Rect::new(1000 * id as i32, 0, 1000, 800);
+    Output {
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::NotProvided,
+        ),
+        id: OutputId::new(id),
+        key: OutputKey::new(format!("DP-{id}")),
+        name: format!("DP-{id}"),
+        connector: None,
+        frame,
+        reported_work_area: frame,
+        work_area_provenance: Some(OutputProvenance::Fresh),
+        scale: None,
+        rotation: None,
+        primary: id == 0,
+        builtin: false,
+    }
+}
+
+/// The monitor a client changed is not always the one the summary describes.
+#[test]
+fn state_view_lists_the_layout_of_every_monitor() {
+    let mut session = Session::default();
+    session.outputs = vec![output(0), output(1)];
+    let on = |output, command| Command::OnOutput {
+        output: OutputId::new(output),
+        command: Box::new(command),
+    };
+    for command in [
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+        on(0, Command::SelectLayout(LayoutId::Tall)),
+        on(1, Command::SelectLayout(LayoutId::Wide)),
+        on(1, Command::SetMainPaneRatio(0.7)),
+        on(1, Command::SetMainPaneCount(2)),
+    ] {
+        apply_command(&mut session, command).unwrap();
+    }
+    let outputs = |session: &Session| {
+        serde_json::to_value(StateView::new(session)).unwrap()["outputs"].clone()
+    };
+    assert_eq!(
+        outputs(&session),
+        json!([
+            { "id": 0, "layout": "tall", "main_ratio": 0.5, "main_pane_count": 1 },
+            { "id": 1, "layout": "wide", "main_ratio": 0.7, "main_pane_count": 2 },
+        ])
+    );
+
+    session.set_layout_choice(
+        Some(OutputId::new(1)),
+        LayoutChoice::Custom("spiral".to_owned()),
+    );
+    assert_eq!(outputs(&session)[0]["layout"], json!("tall"));
+    assert_eq!(outputs(&session)[1]["layout"], json!("spiral"));
 }

@@ -204,8 +204,10 @@ mcp-allowed-tools: []
 
 # Map of output connector names to layout keys for persistent assignments.
 # The connector names are the RandR names reported by the X server (e.g. HDMI-1, DP-2).
+# An entry may also carry the main pane; the entry "*" is the one of every output.
 # tessera-output-layouts:
 #   DP-2: wide
+#   HDMI-1: { layout: tall, main-pane-ratio: 0.6, main-pane-count: 2 }
 
 # ------------------------------------------------------------------------------
 # Modifier Groups (Keyboard Shortcuts)

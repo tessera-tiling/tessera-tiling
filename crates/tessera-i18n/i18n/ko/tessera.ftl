@@ -1726,6 +1726,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = 이 기능을 사용하려면 Tessera Pro가 필요합니다. 라이선스 키를 활성화하세요.
 error-access-platform-unavailable = 이 플랫폼에서는 Tessera Pro를 사용할 수 없습니다.
 ui-feature-gate-custom-layout-suspended = 사용자 지정 레이아웃 일시 중지됨: Tessera Pro가 필요합니다
+ui-custom-layout-not-restored = 사용자 지정 레이아웃을 복원하지 못했습니다. 스크립트가 없거나 읽을 수 없습니다: { $names }
+ui-custom-layout-not-restored-without-pro = 사용자 지정 레이아웃을 복원하지 못했습니다. Tessera Pro가 필요합니다: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
