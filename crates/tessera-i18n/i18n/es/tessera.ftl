@@ -1781,6 +1781,7 @@ error-sync-folder-invalid = la carpeta de sincronización debe ser una carpeta e
 error-sync-folder-inside-tessera = la carpeta de sincronización no puede estar dentro de la carpeta de configuración o de estado de Tessera
 error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sincronización
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
+error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…

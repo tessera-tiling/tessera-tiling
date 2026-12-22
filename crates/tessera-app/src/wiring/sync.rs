@@ -7,6 +7,7 @@
 //! its files, the edits each entry includes and the generation seen of each
 //! machine. A conflict is one file under `<state>/sync/conflicts/`.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -15,10 +16,10 @@ use serde::{Deserialize, Serialize};
 use tessera_config::RawValue;
 use tessera_config::sync::{apply_shared, decode_shared, encode_shared, is_shared, shared_keys};
 use tessera_config::sync_state::{SyncSettings, SyncState};
-use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder};
+use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge};
 use tessera_core::sync::snapshot::{
-    FORMAT, FileDigest, Manifest, SHARED_FILE, cap_of, next_generation,
+    FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, cap_of, next_generation,
 };
 
 use super::App;
@@ -124,8 +125,8 @@ pub(super) struct SyncFollower {
     saves_seen: u64,
     incomplete: BTreeMap<String, u32>,
     last_error: Option<String>,
-    /// The catalog id of `last_error`, for the preferences window.
-    last_error_id: Option<tessera_i18n::Message>,
+    /// The catalog id of `last_error` and the file it refused, for the preferences window.
+    last_error_shown: Option<(tessera_i18n::Message, Option<String>)>,
     /// Unix seconds of the last snapshot this machine published and imported, for display.
     last_export: Option<u64>,
     last_import: Option<u64>,
@@ -353,7 +354,7 @@ impl App {
 
     fn sync_outcome(&mut self, result: &Result<(), SyncError>) {
         let error = result.as_ref().err();
-        self.sync.last_error_id = error.map(SyncError::message_id);
+        self.sync.last_error_shown = error.map(|error| (error.message_id(), error.refused_file()));
         self.sync.last_error = error.map(|error| {
             tracing::warn!(%error, "folder sync step failed");
             error.to_string()
@@ -423,18 +424,28 @@ impl App {
         Ok(true)
     }
 
-    /// The newest complete snapshot no import has seen; counts the
-    /// incomplete ones.
-    fn sync_candidate(&mut self, base: &Base) -> Result<Option<Candidate>, SyncError> {
+    /// The newest complete snapshot no import has seen, and a file over its limit when
+    /// one was refused; counts the incomplete snapshots.
+    fn sync_candidate(
+        &mut self,
+        base: &Base,
+    ) -> Result<(Option<Candidate>, Option<SyncFolderError>), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut best: Option<Candidate> = None;
+        let refused = Cell::new(None);
         for machine in folder.machines()? {
             if machine == link.machine {
                 continue;
             }
-            let manifest = folder
-                .read(&machine, MANIFEST_FILE)?
+            let read = |path: &str| match folder.read(&machine, path) {
+                Err(error @ SyncFolderError::TooLarge { .. }) => {
+                    refused.set(Some(error));
+                    Ok(None)
+                }
+                answer => answer,
+            };
+            let manifest = read(MANIFEST_FILE)?
                 .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
                 .filter(|manifest| manifest.machine == machine);
             if let Some(manifest) = &manifest
@@ -445,13 +456,19 @@ impl App {
             }
             let mut files = BTreeMap::new();
             let complete = manifest.filter(|manifest| {
-                manifest
-                    .verify(|path| {
-                        let bytes = folder.read(&machine, path).ok().flatten()?;
-                        files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
-                        Some(bytes)
-                    })
-                    .is_ok()
+                let verdict = manifest.verify(|path| {
+                    let bytes = read(path).ok().flatten()?;
+                    files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
+                    Some(bytes)
+                });
+                if let Err(SnapshotError::TooLarge { path, cap, .. }) = &verdict {
+                    refused.set(Some(SyncFolderError::TooLarge {
+                        machine: machine.clone(),
+                        path: path.clone(),
+                        cap: *cap,
+                    }));
+                }
+                verdict.is_ok()
             });
             let Some(manifest) = complete else {
                 *self.sync.incomplete.entry(machine).or_default() += 1;
@@ -466,17 +483,20 @@ impl App {
                 best = Some(Candidate { manifest, files });
             }
         }
-        Ok(best)
+        Ok((best, refused.into_inner()))
     }
 
     /// Imports the newest complete snapshot, merges, applies, reloads once,
-    /// then exports when the merge left state the others do not have.
+    /// then exports when the merge left state the others do not have. A refused file
+    /// stops only the snapshot that holds it.
     fn sync_poll(&mut self) -> Result<(), SyncError> {
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
-        if let Some(candidate) = self.sync_candidate(&base)? {
+        let (candidate, refused) = self.sync_candidate(&base)?;
+        if let Some(candidate) = candidate {
             self.sync_import(base, candidate)?;
         }
-        self.sync_export().map(drop)
+        self.sync_export()?;
+        refused.map_or(Ok(()), |error| Err(error.into()))
     }
 
     fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
