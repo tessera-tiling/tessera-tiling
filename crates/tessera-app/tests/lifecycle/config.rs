@@ -43,3 +43,6 @@ mod rule_enabled_switch;
 #[cfg(target_os = "linux")]
 #[path = "config/rules_cache.rs"]
 mod rules_cache;
+#[cfg(unix)]
+#[path = "config/window_limit_shortcut.rs"]
+mod window_limit_shortcut;

@@ -108,6 +108,11 @@ impl App {
                 self.store.config.set_presets(&self.state.presets);
                 self.schedule_save();
             }
+            Persists::WindowLimit => {
+                self.store.config.window_max_count =
+                    u32::try_from(self.state.policy.window_max_count).unwrap_or(u32::MAX);
+                self.schedule_save();
+            }
         }
         Ok(())
     }
