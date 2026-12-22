@@ -326,7 +326,13 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         ));
         self.add_action(tessera_ui::PREFERENCES_ACTION, {
             let controller = Rc::clone(&controller);
-            Rc::new(move || controller.open(None, Presentation::user_requested()))
+            Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                if controller.welcome(true) {
+                    return;
+                }
+                controller.open(None, Presentation::user_requested());
+            })
         });
         for section in SectionId::all().iter().copied() {
             let controller = Rc::clone(&controller);
@@ -368,6 +374,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
             let controller = Rc::clone(&controller);
             let relocalize_menu = Rc::clone(&relocalize_menu);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.reloaded();
                 relocalize_menu();
             })
@@ -386,6 +394,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         self.add_action(tessera_ui::SESSION_CHANGED_ACTION, {
             let controller = Rc::clone(&controller);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.act(
                     tessera_ui::preferences::window_chrome::WindowAction::FollowSession,
                     None,

@@ -42,6 +42,9 @@ pub struct Grant {
 }
 
 impl Grant {
+    pub(crate) fn set_waiting(&mut self, waiting: bool) {
+        self.page.set_waiting(waiting);
+    }
     /// The grant as `probe` reports it now.
     fn new(probe: Rc<dyn PermissionProbe>) -> Self {
         let mut grant = Self {

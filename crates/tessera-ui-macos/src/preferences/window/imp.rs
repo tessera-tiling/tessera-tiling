@@ -479,3 +479,10 @@ impl App {
         prefs.sidebar.select_page(prefs.shown_index());
     }
 }
+
+pub(crate) fn arrange_first() {
+    use tessera_ui::preferences::{PreferencesChange, WelcomePress};
+    if let Some(app) = APP.with_borrow(Clone::clone) {
+        let _ = (app.host.on_change)(PreferencesChange::PressWelcome(WelcomePress::Arrange));
+    }
+}

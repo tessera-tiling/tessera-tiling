@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::PrefsController;
+use crate::peers::AppKitFactory;
+use objc2::{MainThreadMarker, Message, rc::Retained};
+use objc2_app_kit::{NSScreen, NSWindow};
+use std::{rc::Rc, sync::Arc};
+use tessera_ui::preferences::{
+    PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
+};
+use tessera_ui::stacking::Presentation;
+use tessera_ui::toolkit::{
+    component::Tree,
+    event::UiEvent,
+    realize::{Placement, Realizer},
+};
+
+pub(super) struct Surface {
+    window: Retained<NSWindow>,
+    body: Realizer<AppKitFactory>,
+}
+
+impl PrefsController {
+    pub(crate) fn welcome(self: &Rc<Self>, open: bool) -> bool {
+        let model = (self.host.snapshot)();
+        self.host
+            .permission
+            .borrow_mut()
+            .set_waiting(model.welcome.is_some());
+        let Some(root) = welcome::tree(&model) else {
+            if let Some(shown) = self.welcome.borrow_mut().take() {
+                shown.window.orderOut(None);
+            }
+            return false;
+        };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let tree = Tree::new(root).expect("welcome tree");
+        let mut slot = self.welcome.borrow_mut();
+        if slot.is_none() && !open {
+            return false;
+        }
+        if slot.is_none() {
+            let weak = Rc::downgrade(self);
+            let escape = weak.clone();
+            let factory = AppKitFactory::new(
+                mtm,
+                Arc::new(tessera_ui::UnsupportedOpener),
+                Rc::new(move |event| {
+                    if let UiEvent::Control { node, input } = event
+                        && let Some(this) = weak.upgrade()
+                        && let Some(state) = (this.host.snapshot)().welcome
+                        && let Some(action) = welcome::event(state, &node, input)
+                    {
+                        match action {
+                            welcome::Action::Change(c) => {
+                                let _ = (this.host.on_change)(c);
+                            }
+                            welcome::Action::Permissions => this.open(
+                                Some(tessera_ui::PERMISSIONS_PAGE),
+                                Presentation::user_requested(),
+                            ),
+                        }
+                    }
+                }),
+            )
+            .with_localizer(model.localizer().into())
+            .with_escape(Rc::new(move || {
+                if let Some(this) = escape.upgrade() {
+                    let _ = (this.host.on_change)(Change::PressWelcome(WelcomePress::Closed));
+                }
+                Escape::Closed
+            }));
+            let mut body = Realizer::new(factory);
+            if body
+                .realize(
+                    &tree,
+                    &model.drawn,
+                    &model.localizer(),
+                    Placement::Containers,
+                )
+                .is_err()
+            {
+                return false;
+            }
+            let Some(window) = body.factory().peers().iter().find_map(|peer| {
+                peer.object
+                    .as_ref()?
+                    .downcast_ref::<NSWindow>()
+                    .map(|w| w.retain())
+            }) else {
+                return false;
+            };
+            if let Some(screen) = NSScreen::mainScreen(mtm) {
+                let mut size = screen.visibleFrame().size;
+                size.width = size.width.min(640.);
+                size.height = (size.height - 48.).min(600.);
+                window.setContentSize(size);
+            }
+            window.center();
+            *slot = Some(Surface { window, body });
+            let _ = (self.host.on_change)(Change::WelcomeShown);
+        } else if let Some(shown) = slot.as_mut() {
+            let _ = shown.body.realize(
+                &tree,
+                &model.drawn,
+                &model.localizer(),
+                Placement::Containers,
+            );
+        }
+        if open && let Some(shown) = slot.as_ref() {
+            shown.window.makeKeyAndOrderFront(None);
+            if let Some(main) = shown.body.factory().view_of(&welcome::main_button()) {
+                shown.window.makeFirstResponder(Some(&main));
+            }
+        }
+        true
+    }
+}

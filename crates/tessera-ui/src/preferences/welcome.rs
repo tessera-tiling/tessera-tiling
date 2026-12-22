@@ -109,3 +109,32 @@ pub fn tree(model: &PreferencesModel) -> Option<TreeNode> {
             .with_child(TreeNode::new(footer, Kind::Footer).with_children([later, main])),
     )
 }
+
+#[derive(Debug, PartialEq)]
+pub enum Action {
+    Change(super::PreferencesChange),
+    Permissions,
+}
+
+pub fn main_button() -> NodeId {
+    id().child("footer").child("main")
+}
+
+pub fn event(state: super::Welcome, node: &NodeId, input: super::edit::Edit) -> Option<Action> {
+    use super::{PreferencesChange as C, WelcomePress as P, edit::Edit};
+    match input {
+        Edit::Toggle(value) if *node == id().child("login") && state.start_at_login.is_some() => {
+            Some(Action::Change(C::SetWelcomeStartAtLogin(value)))
+        }
+        Edit::Press if *node == id().child("footer").child("later") => {
+            Some(Action::Change(C::PressWelcome(P::NotNow)))
+        }
+        Edit::Press if *node == main_button() && state.needs_permission => {
+            Some(Action::Permissions)
+        }
+        Edit::Press if *node == main_button() && state.can_arrange => {
+            Some(Action::Change(C::PressWelcome(P::Arrange)))
+        }
+        _ => None,
+    }
+}

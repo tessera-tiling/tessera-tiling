@@ -1317,3 +1317,25 @@ fn the_reorder_hint_draws_the_core_keycaps(mtm: MainThreadMarker) {
         None
     });
 }
+
+#[test]
+fn welcome_window_returns_the_core_button_and_checkbox_events() {
+    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
+    let state = Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    };
+    assert_eq!(
+        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        Some(welcome::Action::Change(
+            PreferencesChange::SetWelcomeStartAtLogin(false)
+        ))
+    );
+    assert_eq!(
+        welcome::event(state, &welcome::main_button(), Edit::Press),
+        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
+            WelcomePress::Arrange
+        )))
+    );
+}
