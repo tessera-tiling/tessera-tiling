@@ -150,3 +150,53 @@ fn problem_notice_merge_adopts_the_corrected_document() {
     app.save().unwrap();
     assert!(app.store.file_warnings.is_empty());
 }
+
+fn refuse_one_shortcut(app: &mut crate::wiring::App) {
+    let binding = app.configured_shortcuts().unwrap().remove(0);
+    app.shortcuts.registration = Some(vec![tessera_backend::BindingCollision {
+        binding,
+        owner: tessera_backend::BindingOwner::Occupied { owner: None },
+    }]);
+}
+
+/// One notice shows at a time on macOS and in the card: a smaller one would take away the reason
+/// why no window is arranged, and the button that opens the file.
+#[test]
+fn problem_notice_waits_until_the_broken_file_is_correct() {
+    let (_home, mut app) = session_with_config("window-max-count: ]\n");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    refuse_one_shortcut(&mut app);
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        let later = app.handle(Input::Tick).feedback;
+        assert!(later.is_empty(), "it hides the pause: {later:?}");
+    }
+
+    fs::write(app.store.path(), "layouts: [tall]\n").unwrap();
+    let back = app.handle(Input::Reload).feedback;
+    assert_eq!(back.len(), 1, "{back:?}");
+    assert_eq!(back[0].text, app.localizer().text("ui-config-back"));
+    refuse_one_shortcut(&mut app);
+    let told: Vec<_> = (0..5)
+        .flat_map(|_| {
+            clock.advance(Duration::from_secs(1));
+            app.handle(Input::Tick).feedback
+        })
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].unasked && told[0].text.contains("refused one shortcut"));
+}
+
+#[test]
+fn problem_notice_does_not_follow_the_notice_of_a_stop() {
+    let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    app.stop_arranging();
+    clock.advance(Duration::from_secs(2));
+    let later = app.handle(Input::Language("en".into())).feedback;
+    assert!(later.is_empty(), "it hides the stop: {later:?}");
+}

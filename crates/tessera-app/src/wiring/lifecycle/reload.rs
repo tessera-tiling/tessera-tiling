@@ -43,6 +43,8 @@ impl App {
             } else {
                 "ui-config-off"
             }));
+            // The other problems wait again, so none of them covers this notice.
+            self.problems.start(self.clock.now());
         }
         Ok(diagnostics)
     }

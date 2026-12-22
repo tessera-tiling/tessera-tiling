@@ -41,6 +41,10 @@ impl App {
         }
     }
     pub(super) fn tell_problems(&mut self) {
+        // The notice that says why tiling is paused stays alone: another one would cover it.
+        if self.allow_arrangement().is_err() {
+            return;
+        }
         let now = self.clock.now();
         if self
             .shortcuts
