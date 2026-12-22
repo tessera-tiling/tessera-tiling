@@ -210,6 +210,44 @@ fn review_a_layout_picked_for_one_monitor_keeps_the_main_pane(#[case] per_worksp
 }
 
 #[test]
+fn review_equal_splits_stay_equal_when_each_monitor_gets_its_own_layout() {
+    let mut fx = fixture_with(AREAS, Some(snapshot()));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    area_memory(&mut fx, false);
+    let widths = |fx: &Fixture| {
+        let a = &arranged(&fx.session)[0].0;
+        (a[0].frame.width(), a[1].frame.width())
+    };
+    let before = widths(&fx);
+    assert_ne!(before.0, before.1);
+    run(&mut fx, Command::EqualizeSplits);
+    let equal = widths(&fx);
+    assert!(equal.0.abs_diff(equal.1) <= 1, "{equal:?}");
+    run(
+        &mut fx,
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    );
+    assert_eq!(widths(&fx), equal);
+}
+
+#[test]
+fn review_a_reload_that_turns_both_memories_on_keeps_the_layout_on_screen() {
+    const FILE: &str = "layouts: [tall, wide, grid, column]\ntessera-workspace-layouts:\n  \"0\":\n    layout: grid\n    outputs: { A: column, B: wide }\n";
+    let mut fx = fixture_with(
+        &format!("per-workspace-layouts: false\n{FILE}"),
+        Some(snapshot()),
+    );
+    let shown = review_layouts(&fx.session);
+    std::fs::write(
+        &fx.config,
+        format!("per-workspace-layouts: true\nindependent-layouts-per-output: true\n{FILE}"),
+    )
+    .unwrap();
+    fx.handle(Input::Reload).expect("the file reloads");
+    assert_eq!(review_layouts(&fx.session), shown);
+}
+
+#[test]
 fn review_an_explicit_choice_replaces_the_layout_the_file_remembers() {
     let mut fx = fixture_with(
         "per-workspace-layouts: false\nindependent-layouts-per-output: true\nrestore-layouts-on-launch: false\nlayouts: [tall, wide]\ntessera-output-layouts: { A: wide }\n",

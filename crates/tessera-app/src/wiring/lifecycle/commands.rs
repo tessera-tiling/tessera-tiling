@@ -443,7 +443,7 @@ impl App {
         }
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(true)?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
         if deferred {
@@ -497,7 +497,7 @@ impl App {
         // One layout for every output is in force before the selection, so the selection
         // reaches it. A layout per output follows the seeding, which fills what an output lacks.
         if self.saved_arrangement() == ArrangementMode::Shared {
-            self.follow_saved_arrangement()?;
+            self.follow_saved_arrangement(true)?;
         }
         let projected = self.project_config();
         self.restore_output_layouts();
@@ -511,7 +511,7 @@ impl App {
             // while the memory is off.
             self.seed_workspace_layouts()?;
         }
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)

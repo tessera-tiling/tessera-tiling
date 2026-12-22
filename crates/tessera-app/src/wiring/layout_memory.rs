@@ -125,12 +125,17 @@ impl App {
 
     /// Puts the session in the saved arrangement. The frames are left to the relayout that
     /// ends the projection, which also reports a layout that does not fit.
-    pub(super) fn follow_saved_arrangement(&mut self) -> Result<(), AppError> {
+    pub(super) fn follow_saved_arrangement(&mut self, apply_active: bool) -> Result<(), AppError> {
         let before = self.state.policy.arrangement;
         let saved = self.saved_arrangement();
         match apply_command(&mut self.state, Command::SelectArrangement(saved)) {
             Ok(_) | Err(CoreError::Layout(_)) => {}
             Err(error) => return Err(AppError::command(&error)),
+        }
+        if !apply_active && before != saved && saved == ArrangementMode::IndependentPerOutput {
+            self.seed_layouts_from_config(false, true)?;
+            self.persist_workspace_layout(self.state.workspace);
+            return Ok(());
         }
         self.restore_monitors_after(before)
     }
