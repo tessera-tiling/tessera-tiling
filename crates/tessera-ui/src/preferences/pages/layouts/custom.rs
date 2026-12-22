@@ -38,7 +38,9 @@ pub(super) fn failed_scripts(model: &PreferencesModel) -> Option<Vec<TextRef>> {
         .custom_layouts
         .iter()
         .filter_map(|script| {
-            let reason = script.error.as_ref()?;
+            let CustomLayoutStatus::Fails(reason) = &script.status else {
+                return None;
+            };
             Some(TextRef::verbatim(format!("{}: {reason}", script.name)))
         })
         .collect();
