@@ -343,7 +343,7 @@ impl PendingOps {
             Mutation::Restore => (
                 self.last_arrangement_snapshot
                     .as_ref()
-                    .map(ArrangementSnapshot::commands)
+                    .map(|snapshot| snapshot.commands(session.state()))
                     .unwrap_or_default(),
                 None,
             ),
@@ -411,9 +411,10 @@ impl PendingOps {
             return send_outcome(session, reply, Outcome::NoChange);
         }
         let before = session.state().clone();
-        let applied = match &self.last_arrangement_snapshot {
-            Some(snapshot) if restoring => session.restore_arrangement(snapshot),
-            _ => session.apply_control_commands(commands, custom.as_deref()),
+        let applied = if restoring {
+            session.restore_arrangement(commands)
+        } else {
+            session.apply_control_commands(commands, custom.as_deref())
         };
         if let Err(code) = applied {
             return send_outcome(session, reply, rejected(code));

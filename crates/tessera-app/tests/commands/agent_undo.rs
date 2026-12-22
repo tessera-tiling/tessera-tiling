@@ -366,3 +366,76 @@ fn a_refused_custom_layout_changes_neither_the_session_nor_the_configuration(
     let stored = std::fs::read_to_string(&fx.config).unwrap();
     assert!(!stored.contains("spiral"), "{stored}");
 }
+
+/// The user acts on the monitor the agent changed: the undo takes back the value of the agent
+/// and keeps the step of the user.
+#[rstest::rstest]
+#[case::count_after_a_ratio(
+    Command::SetMainPaneRatio(0.7),
+    Command::SetMainPaneCount(2),
+    (LayoutId::Wide, 0.4, 2)
+)]
+#[case::layout_after_a_count(
+    Command::SetMainPaneCount(3),
+    Command::SelectLayout(LayoutId::Grid),
+    (LayoutId::Grid, 0.5, 1)
+)]
+fn the_undo_keeps_a_later_step_of_the_user_on_the_same_monitor(
+    #[case] agent: Command,
+    #[case] user: Command,
+    #[case] expected: (LayoutId, f64, usize),
+) {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, mutate(agent));
+    fx.handle(Input::Command(user)).expect("the user acts");
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
+    let after = entry(&fx, 0, "B");
+    assert_eq!(
+        (
+            after.layout,
+            after.options.main_pane_ratio,
+            after.options.main_pane_count
+        ),
+        expected
+    );
+}
+
+/// The layout the user picked has its own ratio, so nothing of the agent is left to undo.
+#[rstest::rstest]
+#[case::after_a_layout(Command::SelectLayout(LayoutId::Grid))]
+#[case::after_a_ratio(Command::SetMainPaneRatio(0.7))]
+fn the_undo_leaves_a_layout_the_user_picked_alone(#[case] agent: Command) {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, mutate(agent));
+    fx.handle(Input::Command(Command::SelectLayout(LayoutId::Tall)))
+        .expect("the user picks a layout");
+    let picked = entry(&fx, 0, "B");
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+    assert_eq!(entry(&fx, 0, "B"), picked);
+}
+
+#[test]
+fn the_undo_of_a_custom_layout_keeps_the_count_the_user_set() {
+    let (mut fx, mut ops) = pointer_on_b();
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral", "x",
+        )])));
+    let before = entry(&fx, 0, "B");
+    assert_eq!(select_spiral(&mut fx, &mut ops), None);
+    fx.handle(Input::Command(Command::SetMainPaneCount(3)))
+        .expect("the user sets the count");
+
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
+    let after = entry(&fx, 0, "B");
+    assert_eq!((after.layout, after.choice), (before.layout, before.choice));
+    assert_eq!(after.options.main_pane_count, 3);
+}
