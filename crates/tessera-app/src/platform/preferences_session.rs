@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use tessera_ui::integration::IntegrationProvider;
 use tessera_ui::preferences::remote::{
-    Link, PreferencesService, Reply, Wants, decode_server, integration_reply,
+    Link, PreferencesService, ServerMessage, Wants, decode_server, integration_reply,
     is_integration_request,
 };
 
@@ -27,15 +27,17 @@ const QUEUE_CAPACITY: usize = 32;
 
 /// What a connection asks of the main loop.
 enum Ask {
-    /// One request line.
-    Line(String),
+    /// One request line; the loop writes the answer to the connection itself, so that it keeps
+    /// its place among the updates.
+    Line(String, Connection),
     /// The controller's integration provider, for a change that runs on the connection's thread.
     Provider,
 }
 
 /// What the main loop answers.
 enum Answer {
-    Reply(Option<Reply>),
+    /// Whether the line was a request.
+    Answered(bool),
     Provider(Option<Arc<dyn IntegrationProvider>>),
 }
 
@@ -45,10 +47,20 @@ struct Job {
     reply: Sender<Answer>,
 }
 
-/// The subscribed windows, each under the id of its session so that it leaves the list when
-/// its connection ends (a window that exited is then no window, not a dead one to wake).
-type Subscribers = Arc<Mutex<Vec<(u64, Sender<String>)>>>;
+/// The lines of one connection, under the id of its session.
+type Connection = (u64, Sender<String>);
+/// The subscribed windows; each leaves the list when its connection ends (a window that exited
+/// is then no window, not a dead one to wake).
+type Subscribers = Arc<Mutex<Vec<Connection>>>;
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Takes the session `id` off the subscribed windows.
+fn forget(subscribers: &Subscribers, id: u64) {
+    if let Ok(mut subscribers) = subscribers.lock() {
+        subscribers.retain(|(subscribed, _)| *subscribed != id);
+    }
+}
+
 /// What closes one connection from outside its reading thread.
 type Closers = Arc<Mutex<Vec<Box<dyn Fn() + Send>>>>;
 
@@ -106,10 +118,23 @@ impl PreferencesHub {
         let mut answered = false;
         for job in self.jobs.try_iter() {
             match job.ask {
-                Ask::Line(line) => {
+                Ask::Line(line, connection) => {
+                    let id = connection.0;
                     let reply = service.handle(&line);
                     answered |= reply.as_ref().is_some_and(|reply| !reply.subscribes);
-                    let _ = job.reply.send(Answer::Reply(reply));
+                    let is_request = reply.is_some();
+                    if let Some(reply) = reply {
+                        let _ = connection.1.send(reply.line);
+                        if reply.subscribes
+                            && let Ok(mut subscribers) = self.subscribers.lock()
+                        {
+                            subscribers.push(connection);
+                        }
+                    }
+                    if job.reply.send(Answer::Answered(is_request)).is_err() {
+                        // The connection gave up waiting and ended before it was subscribed.
+                        forget(&self.subscribers, id);
+                    }
                 }
                 Ask::Provider => {
                     let _ = job
@@ -162,28 +187,30 @@ impl PreferencesFeed {
         reply_rx.recv_timeout(ANSWER_WAIT).ok()
     }
 
-    fn ask_line(&self, line: String) -> Option<Option<Reply>> {
-        match self.ask(Ask::Line(line))? {
-            Answer::Reply(reply) => Some(reply),
-            Answer::Provider(_) => None,
-        }
+    /// Whether the main loop answered `line` on `connection`.
+    fn answer_line(&self, line: String, connection: &Connection) -> bool {
+        matches!(
+            self.ask(Ask::Line(line, connection.clone())),
+            Some(Answer::Answered(true))
+        )
     }
 
     /// `Some(None)` when the controller offers no integration.
     fn ask_provider(&self) -> Option<Option<Arc<dyn IntegrationProvider>>> {
         match self.ask(Ask::Provider)? {
             Answer::Provider(provider) => Some(provider),
-            Answer::Reply(_) => None,
+            Answer::Answered(_) => None,
         }
     }
 
-    /// The answer to an integration request when the controller has none.
-    fn no_integration_line(&self) -> Option<String> {
-        self.ask_line(tessera_ui::preferences::remote::encode_client(
-            &tessera_ui::preferences::remote::ClientMessage::IntegrationStatus,
-        ))
-        .flatten()
-        .map(|reply| reply.line)
+    /// Answers an integration request on `connection` when the controller has none.
+    fn answer_no_integration(&self, connection: &Connection) -> bool {
+        self.answer_line(
+            tessera_ui::preferences::remote::encode_client(
+                &tessera_ui::preferences::remote::ClientMessage::IntegrationStatus,
+            ),
+            connection,
+        )
     }
 }
 
@@ -210,6 +237,7 @@ pub(crate) fn serve_session(
         }
     });
     let id = NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let connection: Connection = (id, out);
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
     loop {
@@ -226,30 +254,21 @@ pub(crate) fn serve_session(
             let reply = provider
                 .as_deref()
                 .and_then(|p| integration_reply(p, &request));
-            let Some(reply) = reply.or_else(|| feed.no_integration_line()) else {
-                break;
+            let answered = match reply {
+                Some(reply) => connection.1.send(reply).is_ok(),
+                None => feed.answer_no_integration(&connection),
             };
-            if out.send(reply).is_err() {
+            if !answered {
                 break;
             }
             continue;
         }
-        let Some(Some(reply)) = feed.ask_line(request) else {
-            break;
-        };
-        if reply.subscribes
-            && let Ok(mut subscribers) = feed.subscribers.lock()
-        {
-            subscribers.push((id, out.clone()));
-        }
-        if out.send(reply.line).is_err() {
+        if !feed.answer_line(request, &connection) {
             break;
         }
     }
-    if let Ok(mut subscribers) = feed.subscribers.lock() {
-        subscribers.retain(|(subscribed, _)| *subscribed != id);
-    }
-    drop(out);
+    forget(&feed.subscribers, id);
+    drop(connection);
     let _ = writing.join();
 }
 
@@ -306,6 +325,11 @@ impl<W: Write> Link for SocketLink<W> {
             let answers =
                 decode_server(&received).map_or(true, |message| wants.answered_by(&message));
             if answers {
+                // The answer carries the model after the request: one pushed before it is older.
+                if matches!(wants, Wants::Model | Wants::Applied) {
+                    self.pushed
+                        .retain(|line| !matches!(decode_server(line), Ok(ServerMessage::Model(_))));
+                }
                 return Ok(received);
             }
             self.pushed.push_back(received);
@@ -336,7 +360,7 @@ mod tests {
     use std::rc::Rc;
 
     use tessera_i18n::Localizer;
-    use tessera_ui::preferences::remote::{Push, RemoteSession};
+    use tessera_ui::preferences::remote::{ClientMessage, Push, RemoteSession, encode_client};
     use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 
     use super::*;
@@ -454,6 +478,72 @@ mod tests {
         controller.hub.publish(&controller.service);
         controller.hub.activate();
         serve(&controller, window);
+    }
+
+    /// The window applies what waits after it read the answer: the answer is the newer model.
+    #[test]
+    fn a_model_from_before_an_answer_is_dropped_and_an_activation_stays() {
+        let controller = controller();
+        let window = window(&controller, |mut session| {
+            session.subscribe().expect("subscribes");
+            let answer = session.apply(PreferencesChange::SetMainPaneCount(3));
+            assert_eq!(answer.expect("the link holds"), Ok(()));
+            assert_eq!(
+                session.poll().expect("the link holds"),
+                vec![Push::Activate]
+            );
+            assert_eq!(session.model().main_pane_count, 3);
+        });
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        controller.hub.publish(&controller.service);
+        controller.hub.activate();
+        serve(&controller, window);
+    }
+
+    #[test]
+    fn an_answer_reaches_the_window_before_a_model_pushed_after_it() {
+        let controller = controller();
+        let (mut near, far) = UnixStream::pair().expect("a connection");
+        let feed = controller.feed.clone();
+        let reading = far.try_clone().expect("a second handle");
+        let server = std::thread::spawn(move || serve_session(reading, far, || {}, &feed));
+        near.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("a bounded read");
+        let mut lines = BufReader::new(near.try_clone().expect("a second handle")).lines();
+        let mut read = || decode_server(&lines.next().expect("a line").expect("reads")).unwrap();
+        writeln!(near, "{}", encode_client(&ClientMessage::Subscribe)).expect("writes");
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+        }
+        assert!(matches!(read(), ServerMessage::Model(_)));
+        for count in 0..200 {
+            let change = ClientMessage::Apply(PreferencesChange::SetMainPaneCount(count));
+            writeln!(near, "{}", encode_client(&change)).expect("writes");
+            while !controller.hub.run(&controller.service) {}
+            controller.hub.publish(&controller.service);
+            assert!(
+                matches!(read(), ServerMessage::Applied { .. }),
+                "the push of round {count} came before the answer"
+            );
+            assert!(matches!(read(), ServerMessage::Model(_)));
+        }
+        near.shutdown(std::net::Shutdown::Both).expect("closes");
+        server.join().expect("the server ends");
+    }
+
+    #[test]
+    fn a_subscription_whose_connection_gave_up_leaves_no_window() {
+        let controller = controller();
+        let (out, _lines) = channel();
+        let (reply, gave_up) = channel();
+        drop(gave_up);
+        let ask = Ask::Line(encode_client(&ClientMessage::Subscribe), (1, out));
+        assert!(controller.feed.jobs.try_send(Job { ask, reply }).is_ok());
+        controller.hub.run(&controller.service);
+        assert!(!controller.hub.has_window());
     }
 
     #[test]
