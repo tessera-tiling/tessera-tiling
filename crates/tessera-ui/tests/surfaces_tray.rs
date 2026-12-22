@@ -446,4 +446,20 @@ fn integration_band_tray_reports_the_reason_and_disables_layouts() {
         Some(&reason)
     );
     assert!(!tree.get(&root.child("reevaluate")).unwrap().enabled);
+
+    for key in ["layout", "reevaluate"] {
+        let entry = tree.get(&root.child(key)).unwrap();
+        assert!(!entry.enabled);
+        assert_eq!(entry.disabled_reason.as_ref(), Some(&reason));
+    }
+    assert_eq!(
+        tree.get(&root.child("organize"))
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .id
+            .as_str(),
+        "ui-integration-tray-install"
+    );
 }

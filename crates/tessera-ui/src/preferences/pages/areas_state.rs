@@ -38,7 +38,7 @@ pub struct AreasPageState {
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
-    model: PreferencesModel,
+    pub(super) model: PreferencesModel,
     state: AreasState,
     tabs: MonitorTabs,
     /// Why the session listed no window, `None` when it listed (the list may be empty).
@@ -483,12 +483,7 @@ impl AreasPageState {
             self.unavailable.clone(),
             self.moved.as_ref(),
         );
-        super::integration::feedback_band(
-            &mut page,
-            &self.model,
-            self.change.running,
-            self.change.result.as_ref(),
-        );
+        super::integration::feedback_band(&mut page, &self.model, &self.change);
         self.tree = Tree::new(page).expect("unique area nodes");
     }
 }

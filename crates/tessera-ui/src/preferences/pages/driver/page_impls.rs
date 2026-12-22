@@ -132,7 +132,7 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
 
 impl PreferencesPage for AreasPageState {
     fn integration_started(&mut self) -> Vec<PageEffect> {
-        self.change.start();
+        self.change.start_install(&self.model);
         PreferencesPage::session_changed(self)
     }
     fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {

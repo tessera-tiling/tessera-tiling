@@ -283,10 +283,14 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let organize = if let Some(status) = &model.integration {
         acting(
             id.child("organize"),
-            TextRef::new(crate::integration::action_label_id(
-                crate::IntegrationAction::Install,
-                &status.state,
-            )),
+            TextRef::new(match status.state {
+                crate::IntegrationState::Outdated => tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
+                crate::IntegrationState::Installed => tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
+                crate::IntegrationState::Waiting | crate::IntegrationState::Connected => {
+                    status.reason()
+                }
+                _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
+            }),
             TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session),
         )
         .with_attention(TextRef::new(status.reason()))

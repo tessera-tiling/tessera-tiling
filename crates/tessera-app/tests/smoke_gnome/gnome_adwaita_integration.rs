@@ -12,7 +12,7 @@ use std::sync::Arc;
 use gtk4::prelude::*;
 use shell_control::RecordingShell;
 use support::{adwaita_look, find_named, settle, settle_until, widgets_under};
-use tessera_app::platform::gnome::GnomeIntegration;
+use tessera_app::platform::gnome::DesktopIntegration;
 use tessera_backend_gnome::extension::extension_dir;
 use tessera_backend_gnome::integrity::{SHIPPED_EXTENSION_JS, SHIPPED_METADATA};
 use tessera_config::AppConfig;
@@ -62,7 +62,7 @@ fn real_gnome_integration_in_localized_adwaita_window() {
         let home = tempfile::tempdir().unwrap();
         let dir = extension_dir(home.path());
         let shell = RecordingShell::default();
-        let provider = Arc::new(GnomeIntegration::new(
+        let provider = Arc::new(DesktopIntegration::new(
             Box::new(shell_control::extension(home.path(), &shell)),
             Box::new(|| false),
         ));

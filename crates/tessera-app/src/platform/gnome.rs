@@ -2,7 +2,7 @@
 //! GNOME Shell mechanism: the opt-in extension on disk and the Shell tools that enable it.
 //!
 //! The extension mechanism itself lives in `tessera-backend-gnome`, behind the
-//! `IntegrationInstaller` contract of `tessera-backend`; [`GnomeIntegration`] binds that
+//! `IntegrationInstaller` contract of `tessera-backend`; [`DesktopIntegration`] binds that
 //! trait to `tessera_ui::IntegrationProvider`. The extension's indicator channel is
 //! offered to the UI service that draws through it: `tessera-backend-gnome` carries the
 //! payload as bytes and `tessera-ui-platform-freedesktop` composes it; only the
@@ -58,37 +58,38 @@ impl ShellIndicatorChannel for GnomeShellIndicator {
     }
 }
 
-/// The extension as the preferences window sees it: the installed component, and whether the
-/// Shell's extension is connected to this process.
-pub struct GnomeIntegration {
-    extension: Box<dyn IntegrationInstaller + Send + Sync>,
+/// The desktop installer and its connection to this process.
+pub struct DesktopIntegration {
+    installer: Box<dyn IntegrationInstaller + Send + Sync>,
     connected: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
-impl GnomeIntegration {
+impl DesktopIntegration {
     pub fn new(
-        extension: Box<dyn IntegrationInstaller + Send + Sync>,
+        installer: Box<dyn IntegrationInstaller + Send + Sync>,
         connected: Box<dyn Fn() -> bool + Send + Sync>,
     ) -> Self {
         Self {
-            extension,
+            installer,
             connected,
         }
     }
 }
 
-impl IntegrationProvider for GnomeIntegration {
+impl IntegrationProvider for DesktopIntegration {
     fn status(&self) -> IntegrationStatus {
-        let state = match self.extension.state() {
+        let state = match self.installer.state() {
             Installed::Absent => IntegrationState::Absent,
             Installed::Current if (self.connected)() => IntegrationState::Connected,
-            Installed::Current if super::native::waiting() => IntegrationState::Waiting,
+            Installed::Current | Installed::Drifted if super::native::waiting() => {
+                IntegrationState::Waiting
+            }
             Installed::Current => IntegrationState::Installed,
             Installed::Drifted => IntegrationState::Outdated,
             Installed::Unreadable(cause) => IntegrationState::Unreadable(cause),
         };
         IntegrationStatus {
-            kind: if self.extension.kind() == tessera_backend::IntegrationKind::CompositorScript {
+            kind: if self.installer.kind() == tessera_backend::IntegrationKind::CompositorScript {
                 IntegrationKind::script()
             } else {
                 IntegrationKind::new(
@@ -98,7 +99,7 @@ impl IntegrationProvider for GnomeIntegration {
                 )
             },
             state,
-            location: self.extension.location().display().to_string(),
+            location: self.installer.location().display().to_string(),
         }
     }
 
@@ -110,11 +111,11 @@ impl IntegrationProvider for GnomeIntegration {
         match confirmed.action() {
             IntegrationAction::Install => {
                 let script =
-                    self.extension.kind() == tessera_backend::IntegrationKind::CompositorScript;
+                    self.installer.kind() == tessera_backend::IntegrationKind::CompositorScript;
                 if script {
                     super::native::reset_refusal();
                 }
-                let report = self.extension.install().map_err(files)?;
+                let report = self.installer.install().map_err(files)?;
                 use tessera_backend::integration::InstallReport;
                 Ok(match report {
                     InstallReport::Enabled => {
@@ -126,7 +127,7 @@ impl IntegrationProvider for GnomeIntegration {
                 })
             }
             IntegrationAction::Remove => {
-                let report = self.extension.remove().map_err(files)?;
+                let report = self.installer.remove().map_err(files)?;
                 Ok(IntegrationOutcome::Removed {
                     cleanup_failures: report.cleanup_failures,
                 })

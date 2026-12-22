@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use shell_control::RecordingShell;
-use tessera_app::platform::gnome::GnomeIntegration;
+use tessera_app::platform::gnome::DesktopIntegration;
 use tessera_backend_gnome::extension::{extension_dir, installed_script};
 use tessera_backend_gnome::integrity::{SHIPPED_EXTENSION_JS, SHIPPED_METADATA};
 use tessera_ui::{
@@ -24,9 +24,9 @@ fn integration(
     home: &Path,
     shell: &RecordingShell,
     connected: &Arc<AtomicBool>,
-) -> GnomeIntegration {
+) -> DesktopIntegration {
     let connected = Arc::clone(connected);
-    GnomeIntegration::new(
+    DesktopIntegration::new(
         Box::new(shell_control::extension(home, shell)),
         Box::new(move || connected.load(Ordering::SeqCst)),
     )

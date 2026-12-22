@@ -277,6 +277,29 @@ fn wait_for_hello(adapter: &KWinWaylandAdapter) {
     }
 }
 
+fn desktop_integration(
+    facts: SessionFacts<'_>,
+    sandbox: bool,
+) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
+    if sandbox {
+        return None;
+    }
+    if PROCESS.kwin.serves(&facts) {
+        return Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
+            kwin_script(data_home()?),
+            Box::new(|| PROCESS.kwin.probe().is_available()),
+        )));
+    }
+    if !PROCESS.gnome.serves(&facts) {
+        return None;
+    }
+    let dirs = super::dirs().ok()?;
+    Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
+        gnome_extension(dirs.data_home.clone(), dirs.home.clone()),
+        Box::new(|| PROCESS.gnome.probe().is_available()),
+    )))
+}
+
 /// The Linux session adapters.
 pub(super) struct Native;
 
@@ -308,27 +331,8 @@ impl NativePlatform for Native {
         connect_gnome(&facts)
     }
 
-    /// The GNOME Shell extension the preferences window can install and remove, only in a GNOME
-    /// Wayland session (the one the adapter serves) whose user data directory is known. It reads
-    /// "connected" from the adapter's probe: the files match and the handshake succeeded.
     fn integration(facts: SessionFacts<'_>) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
-        if super::in_flatpak_sandbox() {
-            return None;
-        }
-        if PROCESS.kwin.serves(&facts) {
-            return Some(Arc::new(crate::platform::gnome::GnomeIntegration::new(
-                kwin_script(data_home()?),
-                Box::new(|| PROCESS.kwin.probe().is_available()),
-            )));
-        }
-        if !PROCESS.gnome.serves(&facts) {
-            return None;
-        }
-        let dirs = super::dirs().ok()?;
-        Some(Arc::new(crate::platform::gnome::GnomeIntegration::new(
-            gnome_extension(dirs.data_home.clone(), dirs.home.clone()),
-            Box::new(|| PROCESS.gnome.probe().is_available()),
-        )))
+        desktop_integration(facts, super::in_flatpak_sandbox())
     }
 
     /// What the UI plugins provide: GTK and libadwaita from `libtessera_ui_plugin_gtk.so`, Qt from
@@ -496,5 +500,27 @@ mod integration_tests {
         assert!(!awaiting_hello(start, deadline, false, false));
         assert!(!awaiting_hello(start, before, true, false));
         assert!(!awaiting_hello(start, before, false, true));
+    }
+
+    #[test]
+    fn integration_provider_selects_the_desktop_and_excludes_flatpak() {
+        use tessera_i18n::ids as m;
+        for (desktop, protocol, expected) in [
+            ("GNOME", "wayland", Some(m::UI_INTEGRATION_GNOME_TITLE)),
+            ("KDE", "wayland", Some(m::UI_INTEGRATION_SCRIPT_TITLE)),
+            ("XFCE", "x11", None),
+            ("KDE", "x11", None),
+        ] {
+            let facts = || {
+                SessionFacts::default()
+                    .with_desktop(Some(desktop))
+                    .with_session_type(Some(protocol))
+            };
+            assert_eq!(
+                desktop_integration(facts(), false).map(|p| p.status().kind.title_id()),
+                expected
+            );
+            assert!(desktop_integration(facts(), true).is_none());
+        }
     }
 }
