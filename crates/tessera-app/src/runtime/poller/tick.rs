@@ -83,7 +83,7 @@ impl TickState {
     /// 2. the backend reconciliation, with the window count and the failure
     /// streak, 2b. the MCP mutations that reconciliation confirmed, 3. queued
     /// tray actions, 3b. queued MCP jobs, 4. the feedback of every input,
-    /// 5. the tray mirror, 6. quit, progress and relaunch. `Break` leaves the
+    /// 5. the tray mirror and an open preferences window, 6. quit, progress and relaunch. `Break` leaves the
     /// loop.
     pub(super) fn tick(&mut self) -> ControlFlow<()> {
         follow_active_locale(
@@ -120,6 +120,12 @@ impl TickState {
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
         self.mirror_tray(tray.touched);
+        // After every input of the tick, so an open preferences window follows a shortcut, the
+        // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other
+        // change only makes it read the session.
+        if follow_session_changes(&self.session, &self.application) {
+            self.control.publish_preferences(&self.prefs_service);
+        }
         self.finish_tick(quit, relaunch)
     }
 
@@ -183,11 +189,6 @@ impl TickState {
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
         let handled = self.session.borrow_mut().handle(Input::Tick);
         feedback.extend(handled.feedback);
-        // A monitor plugged in or out changes what an open preferences window offers and
-        // rebuilds it; a window that opens or closes by itself only makes it read the session.
-        if follow_session_changes(&self.session, &self.application) {
-            self.control.publish_preferences(&self.prefs_service);
-        }
         let result = handled.result.and_then(|reply| match reply {
             Reply::Ticked { inventory_failure } => poll_outcome(Ok(()), inventory_failure),
             Reply::Applied

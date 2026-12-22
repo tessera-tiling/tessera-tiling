@@ -146,25 +146,10 @@ mod tests {
             ))),
         )
         .unwrap();
-        let slot = session.state.layout_slot(None);
-        let mut options = session
-            .state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = tessera_core::geometry::Insets {
-            top: 20,
-            right: 20,
-            bottom: 20,
-            left: 20,
-        };
-        tessera_core::apply_command(
-            &mut session.state,
-            tessera_core::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
+        session.store.config.screen_padding_top = 20;
+        session.store.config.screen_padding_right = 20;
+        session.store.config.screen_padding_bottom = 20;
+        session.store.config.screen_padding_left = 20;
 
         apply_change(
             &mut session,

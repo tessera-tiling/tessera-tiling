@@ -453,6 +453,7 @@ fn preferences_model_with(
     });
     model.about = about_facts(session);
     model.custom_layouts = session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS);
+    model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
     model.pages = session.extensions.pages.pages(session);
     model.fill_desktop_copy(session_desktop(session));

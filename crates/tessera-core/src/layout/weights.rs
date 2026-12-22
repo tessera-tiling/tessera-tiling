@@ -23,18 +23,16 @@ pub const MIN_WEIGHT: u16 = 100;
 /// Largest weight a drag or a stored value may set.
 pub const MAX_WEIGHT: u16 = 10_000;
 
-/// The weights a drag tries, in ascending order: about one percent apart, so
-/// the scan costs a few hundred layout computations whatever the range.
-pub fn scan_weights() -> Vec<u16> {
-    let mut weights = vec![MIN_WEIGHT];
-    while let Some(&last) = weights.last() {
-        if last >= MAX_WEIGHT {
-            break;
-        }
-        let next = (f64::from(last) * 1.01).round() as u16;
-        weights.push(next.max(last + 1).min(MAX_WEIGHT));
-    }
-    weights
+/// Whether every line of `weights` keeps a usable share: at least the part of
+/// an equal share that [`MIN_WEIGHT`] is of [`DEFAULT_WEIGHT`] (a fifth). The
+/// limits of one weight cannot say it, as weights are relative: 125 is a
+/// quarter of a line beside 500 and a strip beside 9940.
+pub fn weights_are_usable(weights: &[u16]) -> bool {
+    let total: u64 = weights.iter().map(|weight| u64::from(*weight)).sum();
+    let lines = weights.len() as u64;
+    weights.iter().all(|weight| {
+        u64::from(*weight) * lines * u64::from(DEFAULT_WEIGHT) >= total * u64::from(MIN_WEIGHT)
+    })
 }
 
 /// Number of weight slots of `layout` over `count` windows, or `None` when

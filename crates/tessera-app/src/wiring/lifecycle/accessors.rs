@@ -93,7 +93,32 @@ impl App {
     /// What changed in the session since the last call, for an open preferences window; the
     /// call clears it.
     pub fn take_preferences_changes(&mut self) -> SessionChanges {
+        self.compare_preferences_values();
         self.preferences_changes.take()
+    }
+
+    /// Records [`SessionChange::Values`] when a value the preferences show is no longer the one
+    /// of the last call. Comparing here catches every input, so none has to announce its change.
+    pub(in crate::wiring) fn compare_preferences_values(&mut self) {
+        let state = &self.state;
+        if self.preferences_seen.as_ref().is_some_and(|seen| {
+            seen.workspace == state.workspace
+                && seen.policy == state.policy
+                && seen.layouts == *state.layouts()
+                && seen.config == self.store.config
+        }) {
+            return;
+        }
+        let seen = PreferencesSeen {
+            workspace: state.workspace,
+            policy: Arc::clone(&state.policy),
+            layouts: state.layouts().clone(),
+            config: self.store.config.clone(),
+        };
+        // The first reading is what a window opens with, not a change.
+        if self.preferences_seen.replace(seen).is_some() {
+            self.record_preferences_change(SessionChange::Values);
+        }
     }
 
     /// Records that `change` happened in the session, so the poller tells an open preferences

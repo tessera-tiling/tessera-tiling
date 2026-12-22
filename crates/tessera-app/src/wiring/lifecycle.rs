@@ -295,10 +295,12 @@ impl App {
             space_change_announcement_owed: false,
             translator: observe::ObservationTranslator::default(),
             preferences_changes: SessionChanges::default(),
+            preferences_seen: None,
             window_manager: Self::window_manager_name(&backend),
             backend,
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
+            discovered_layouts: Vec::new(),
             process_requests: BTreeSet::new(),
             autostart: {
                 let state = env.autostart;
@@ -337,6 +339,7 @@ impl App {
         diagnostics.extend(session.warn_unsupported_selectors());
 
         session.project(ProjectionCause::Start)?;
+        session.compare_preferences_values();
         Ok((session, diagnostics))
     }
 

@@ -248,6 +248,11 @@ impl<P: Profile> LayoutsPageState<P> {
             }
             return Vec::new();
         }
+        if input == Edit::Press
+            && let Some(section) = self.tree.get(node).and_then(|target| target.opens)
+        {
+            return vec![PageEffect::Navigate(section)];
+        }
         if input == Edit::Press {
             let shown = self.cycle.shown_position();
             if *node == add_id(&page) {

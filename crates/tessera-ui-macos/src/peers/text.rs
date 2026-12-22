@@ -25,7 +25,7 @@ use tessera_ui::toolkit::names::{Color, Text, Tint};
 
 use super::chip::{PillLook, pill, scheme_color};
 use super::factory::AppKitFactory;
-use super::helpers::tinted;
+use super::helpers::{declared_color, tinted};
 use super::native::{Built, Native};
 use super::peer::AppKitPeer;
 use crate::peers::helpers::{child, container};
@@ -202,6 +202,12 @@ fn system(color: Color) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
     })
 }
 
+/// The ink of a muted tag and of the key of the search (`--muted`): at their size the secondary
+/// label of the system reads too faint on a light card.
+pub(crate) fn tag_ink() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
+    declared_color(AppKitTable::muted)
+}
+
 /// The pill a fact is drawn in, as its look declares: the effect of a rule, an expression
 /// written as code, or a tag. `None` for a fact drawn as plain text.
 fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
@@ -239,7 +245,11 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: system(Color::Separator),
-            ink: system(Color::SecondaryText),
+            // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+            ink: match child(node).ink {
+                Some(Color::Text) => system(Color::Text),
+                _ => tag_ink(),
+            },
             role,
         },
         Look::Tag(TagTone::Brand) => PillLook {

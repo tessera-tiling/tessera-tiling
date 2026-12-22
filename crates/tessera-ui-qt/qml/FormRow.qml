@@ -64,8 +64,8 @@ GridLayout {
     columns: flowing ? 4 : card ? 3 : helpBeside ? 3 : (wide || compactInline) ? 2 : 1
     // The flow spaces its children by their own margins, so the filler at its end adds no gap.
     columnSpacing: flowing ? 0 : Translation.spacingRelated
-    // The flow's title and help are one block of text, the help right under the title's line.
-    rowSpacing: flowing || card ? Translation.spacingRowDescription : Translation.spacingHelp
+    // The title and the help are one block of text, the help right under the title's line.
+    rowSpacing: Translation.spacingRowDescription
     Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
 
     RowLayout {
@@ -145,6 +145,12 @@ GridLayout {
         Layout.alignment: root.card && root.description !== "" ? Qt.AlignBottom : Qt.AlignVCenter
         horizontalAlignment: root.wide ? Text.AlignRight : Text.AlignLeft
         // `Bus.revision` is read so a language switch re-evaluates the catalog text.
+        // Qt keeps the font's own height for one line whatever `lineHeight` says.
+        Layout.preferredHeight: lineCount * lineHeight
+        lineHeight: Translation.textLineHeight(font.pointSize)
+        lineHeightMode: Text.FixedHeight
+        verticalAlignment: Text.AlignVCenter
+        font.pointSize: Translation.fontPointSizeBody
         text: root.stacked || root.card ? root.label : (Bus.revision, TextCatalog.trFormLabel(root.label))
         font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
         wrapMode: Text.Wrap
@@ -159,6 +165,8 @@ GridLayout {
         spacing: root.flowing ? Translation.spacingRelated : Translation.spacingTight
         Layout.row: root.flowing || root.card || root.wide || root.compactInline || !root.hasLabel ? 0 : root.description !== "" ? 2 : 1
         Layout.column: root.flowing ? 3 : root.card ? 2 : (root.wide || root.compactInline) ? 1 : 0
+        // Under the text, the controls stand one help gap below it.
+        Layout.topMargin: Layout.row > 0 ? Translation.spacingHelp - root.rowSpacing : 0
         Layout.rowSpan: root.card || ((root.flowing || root.compactInline) && root.description !== "") ? 2 : 1
         Layout.fillWidth: !root.card && !root.flowing && !root.compactInline && !root.helpBeside
         // Whole cell: a layout takes the sum of its children's maximums, and a cell wider than that
@@ -177,7 +185,11 @@ GridLayout {
         Layout.fillWidth: true
         Layout.alignment: root.card ? Qt.AlignTop : Qt.AlignVCenter
         text: root.description
-        font: root.card || root.helpBeside ? Kirigami.Theme.defaultFont : Kirigami.Theme.smallFont
+        Layout.preferredHeight: lineCount * lineHeight
+        lineHeight: Translation.textLineHeight(font.pointSize)
+        lineHeightMode: Text.FixedHeight
+        verticalAlignment: Text.AlignVCenter
+        font.pointSize: root.card ? Kirigami.Theme.defaultFont.pointSize : Translation.fontPointSizeCaption
         wrapMode: Text.Wrap
         color: Ui.mutedText
         Accessible.ignored: true

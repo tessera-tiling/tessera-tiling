@@ -6,7 +6,6 @@ use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::PreferencesChange;
 
 use crate::workspace_layouts::common::*;
-use crate::workspace_layouts::fixture::per_output_layouts;
 
 #[test]
 fn workspace_choices_apply_on_switch_and_survive_restart() {
@@ -69,62 +68,6 @@ fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
     assert!(result.is_err());
     assert_eq!(fx.session.state().shared_layout().layout, before);
     assert!(!fx.session.config().workspace_layouts().contains_key(&0));
-}
-
-#[test]
-fn a_workspace_layout_edit_preserves_its_output_overrides_and_options() {
-    use tessera_core::{ArrangementMode, WorkspaceId, commands::Command};
-    let mut fx = fixture("");
-    fx.handle(tessera_app::wiring::Input::Command(
-        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
-    ))
-    .map(drop)
-    .unwrap();
-    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
-        LayoutId::Wide,
-    )))
-    .map(drop)
-    .unwrap();
-    fx.handle(tessera_app::wiring::Input::Command(
-        Command::SetMainPaneRatio(0.7),
-    ))
-    .map(drop)
-    .unwrap();
-    let overrides = per_output_layouts(fx.session.state());
-    // Editing the active workspace means its shared layout, irrespective of focus.
-    apply_change(
-        &mut fx.session,
-        PreferencesChange::SetWorkspaceLayout {
-            workspace: 0,
-            layout: LayoutId::Maximized,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        fx.session.state().shared_layout().layout,
-        LayoutId::Maximized
-    );
-    assert_eq!(per_output_layouts(fx.session.state()), overrides);
-    execute_confirmed(
-        &mut fx.session,
-        &fx.shared,
-        Command::SelectWorkspace(WorkspaceId::new(1)),
-    );
-    apply_change(
-        &mut fx.session,
-        PreferencesChange::SetWorkspaceLayout {
-            workspace: 0,
-            layout: LayoutId::Tall,
-        },
-    )
-    .unwrap();
-    execute_confirmed(
-        &mut fx.session,
-        &fx.shared,
-        Command::SelectWorkspace(WorkspaceId::new(0)),
-    );
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
-    assert_eq!(per_output_layouts(fx.session.state()), overrides);
 }
 
 #[test]

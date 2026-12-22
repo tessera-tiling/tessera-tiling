@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+use tessera_ui::extension::FeatureGate;
+use tessera_ui::preferences::navigation::{
+    ContributedSection, NavGroup, SectionAnchors, SectionDescriptor, SectionId,
+};
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
 use tessera_ui::toolkit::layout::{Axis, Compact};
 use tessera_ui_test_support::assert_eq;
@@ -689,6 +693,25 @@ fn the_pill_follows_the_card_shown() {
     );
 }
 
+/// The section an extension build registers for its licence, which the locked page links to.
+static PRO: SectionDescriptor = SectionDescriptor {
+    id: SectionId::Contributed(ContributedSection::of(&PRO)),
+    slug: "pro",
+    title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+    header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
+    icon_name: "pro",
+    glyph: "",
+    group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
+    anchors: SectionAnchors::Controls(&[]),
+    offered: |_| true,
+};
+
+/// Registers [`PRO`] in this process; a second call keeps the first registration.
+fn with_pro_section() {
+    static SECTIONS: [&SectionDescriptor; 1] = [&PRO];
+    let _ = tessera_ui::register_sections(&SECTIONS);
+}
+
 /// Every enabled control under `node`, in the order of the tree.
 fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
     let acts = matches!(
@@ -699,6 +722,7 @@ fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
             | NodeKind::Radio
             | NodeKind::Choice
             | NodeKind::Number
+            | NodeKind::Link
     ) || (node.kind == NodeKind::ListRow && node.id.key("card").is_some());
     if acts && node.enabled {
         out.push(node);
@@ -710,9 +734,17 @@ fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
 
 /// A control the page declares and `dispatch` does not handle is dropped in silence, so each one
 /// is used here on a fresh page: it changes the page, asks the session or opens something.
-#[test]
-fn no_enabled_control_of_the_page_is_without_an_effect() {
-    let root = Session::new().state();
+#[rstest::rstest]
+#[case::with_pro(FeatureGate::Available)]
+#[case::without_pro(FeatureGate::Locked)]
+fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: FeatureGate) {
+    with_pro_section();
+    let fresh = || {
+        let session = Session::new();
+        session.edit(|model| model.custom_layouts = custom_layouts);
+        session
+    };
+    let root = fresh().state();
     let mut declared = Vec::new();
     controls(node(&root, &page()).expect("the page"), &mut declared);
     assert!(declared.len() > 10, "{}", declared.len());
@@ -731,11 +763,15 @@ fn no_enabled_control_of_the_page_is_without_an_effect() {
             (_, NodeKind::Choice) => Edit::Choice(usize::from(control.selected == Some(0))),
             _ => Edit::Press,
         };
-        let session = Session::new();
+        let session = fresh();
         let mut state = session.state();
         let before = format!("{:?}", state.tree());
-        state.on_event(&control.id, input);
-        if session.sent().is_empty()
+        let opened = state
+            .on_event(&control.id, input)
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Navigate(_)));
+        if !opened
+            && session.sent().is_empty()
             && state.dialog_request().is_none()
             && state.copy_request().is_none()
             && format!("{:?}", state.tree()) == before
@@ -744,4 +780,26 @@ fn no_enabled_control_of_the_page_is_without_an_effect() {
         }
     }
     assert_eq!(dead, Vec::<String>::new());
+}
+
+/// Without a licence the custom layouts say what they need, and the link beside it goes there.
+#[test]
+fn the_link_of_the_locked_custom_layouts_opens_the_pro_page() {
+    with_pro_section();
+    let session = Session::new();
+    session.edit(|model| model.custom_layouts = FeatureGate::Locked);
+    let mut state = session.state();
+    let mut found = Vec::new();
+    controls(node(&state, &page()).expect("the page"), &mut found);
+    let link = found
+        .into_iter()
+        .find(|control| control.kind == NodeKind::Link)
+        .expect("the link is offered");
+    let id = link.id.clone();
+
+    assert!(
+        state
+            .on_event(&id, Edit::Press)
+            .contains(&PageEffect::Navigate(PRO.id))
+    );
 }

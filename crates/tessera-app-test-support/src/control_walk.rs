@@ -91,7 +91,9 @@ impl Desk {
     fn set_up(self) -> Running {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("tessera.yml");
-        std::fs::write(&config, self.configuration).unwrap();
+        let independent = self.arrangement == ArrangementChoice::IndependentPerOutput;
+        let arrangement = format!("independent-layouts-per-output: {independent}\n");
+        std::fs::write(&config, arrangement + self.configuration).unwrap();
         let shared = Arc::new(Shared::default());
         *shared.apply_frames.lock().unwrap() = true;
         let mut desktop = snapshot();
@@ -197,9 +199,6 @@ impl Bench {
                 Rc::new(Cell::new("en")),
                 LocaleEnv::default(),
             ));
-        // The file does not hold the arrangement, so each session is put in the one of the desk.
-        on_change(PreferencesChange::SetArrangement(running.desk.arrangement))
-            .expect("the arrangement is applied");
         let localizer = Rc::new(Localizer::with_locale("en"));
         let root = NodeId::root(Surface::Preferences).child("window");
         let content = root.child("content");
@@ -353,13 +352,14 @@ fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
                 .map(|at| (Edit::Choice(at), shows(at)))
                 .collect()
         }
-        (_, NodeState::Number(number)) => [
-            number.value.checked_add(number.step),
-            number.value.checked_sub(number.step),
-        ]
+        // The next value and both ends: a limit the engine does not share shows at an end.
+        (_, NodeState::Number(number)) => BTreeSet::from([
+            number.value.saturating_add(number.step).min(number.high),
+            number.low,
+            number.high,
+        ])
         .into_iter()
-        .flatten()
-        .filter(|value| (number.low..=number.high).contains(value))
+        .filter(|value| *value != number.value)
         .map(|value| (Edit::Number(value), Some(value.to_string())))
         .collect(),
         (NodeKind::Entry | NodeKind::TextField, _) => {

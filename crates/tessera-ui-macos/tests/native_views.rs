@@ -47,6 +47,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/chip_radius_and_tag_ink.rs"]
+mod chip_radius_and_tag_ink;
+
+#[cfg(target_os = "macos")]
 #[path = "pages/chips_wrap.rs"]
 mod chips_wrap;
 
@@ -449,6 +453,7 @@ fn main() -> std::process::ExitCode {
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
+            ("chip_radius_and_tag_ink", chip_radius_and_tag_ink::run),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),

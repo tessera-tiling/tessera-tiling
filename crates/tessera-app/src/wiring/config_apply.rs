@@ -4,6 +4,8 @@
 use std::sync::Arc;
 
 use tessera_config::{AppConfig, CoreSettings};
+use tessera_core::geometry::Insets;
+use tessera_core::layout::LayoutOptions;
 use tessera_core::{Command, Effect, Policy, Session, apply_command};
 
 use crate::AppError;
@@ -46,6 +48,7 @@ pub(super) fn settings_policy(
     policy.new_windows_to_main = settings.new_windows_to_main;
     policy.follow_space_thrown_windows = settings.follow_space_thrown_windows;
     policy.follow_monitor_thrown_windows = settings.follow_monitor_thrown_windows;
+    policy.screen_padding.insets = settings.options.margins;
     policy.screen_padding.disabled_on_builtin = settings.disable_padding_on_builtin_display;
     policy.focus_follows_mouse = settings.focus_follows_mouse;
     policy.layout_hud = settings.layout_hud;
@@ -68,16 +71,16 @@ pub(super) fn settings_policy(
 
 /// Writes the projected configuration settings into the core state.
 fn apply_settings(state: &mut Session, settings: CoreSettings) -> Result<(), AppError> {
+    let policy = settings_policy(&state.policy, &settings)?;
     let slot = state.layout_slot(None);
-    apply_command(
-        state,
-        Command::RestoreSlotOptions {
-            slot,
-            options: settings.options,
-        },
-    )
-    .map_err(|error| AppError::command(&error))?;
-    state.policy = Arc::new(settings_policy(&state.policy, &settings)?);
+    // The policy holds the screen padding: a slot stores no copy of it.
+    let options = LayoutOptions {
+        margins: Insets::default(),
+        ..settings.options
+    };
+    apply_command(state, Command::RestoreSlotOptions { slot, options })
+        .map_err(|error| AppError::command(&error))?;
+    state.policy = Arc::new(policy);
     state.presets = settings.presets;
     Ok(())
 }

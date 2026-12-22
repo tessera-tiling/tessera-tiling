@@ -114,7 +114,7 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
                 C::SelectScope(ScopeChoice::AllOutputs)
             })
         },
-        session(K::Arrangement.id(), |b| {
+        persisted(K::Arrangement.id(), |b| {
             C::SetArrangement(if b {
                 ArrangementChoice::Shared
             } else {

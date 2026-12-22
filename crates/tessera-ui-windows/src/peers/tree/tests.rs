@@ -106,6 +106,24 @@ fn a_row_description_stands_the_row_description_gap_under_its_title() {
 }
 
 #[test]
+fn the_controls_of_a_row_stand_the_related_gap_apart() {
+    let controls = || {
+        vec![
+            KeyedView::new("value", TextBlock::new().text("8")),
+            KeyedView::new("unit", TextBlock::new().text("px")),
+        ]
+    };
+    assert_eq!(
+        control_cluster(&WinUiTranslation::default(), controls()),
+        StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .keyed_children(controls()),
+        "the controls stand 8 px apart, not the 16 px of the row"
+    );
+}
+
+#[test]
 fn a_text_that_wraps_at_a_measure_shares_the_row_and_the_action_beside_it_keeps_its_width() {
     let line = NodeId::root(Surface::Preferences).child("line");
     let description = TreeNode::new(line.child("description"), NodeKind::Note)

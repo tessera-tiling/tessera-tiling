@@ -32,6 +32,48 @@ fn a_muted_tag_is_stronger_in_the_light_scheme() {
 }
 
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn only_a_tag_that_asks_for_it_takes_the_text_ink() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let root = NodeId::root(TreeSurface::Preferences);
+        let tag = |name: &'static str, ink| {
+            TreeNode::new(root.child(name), NodeKind::Info)
+                .with_text(TextRef::verbatim(name))
+                .with_look(Look::Tag(TagTone::Muted))
+                .with_layout(LayoutSpec {
+                    ink,
+                    ..LayoutSpec::of(NodeKind::Info)
+                })
+        };
+        let tree = Tree::new(
+            TreeNode::new(root.clone(), NodeKind::Group)
+                .with_child(tag("muted", None))
+                .with_child(tag("status", Some(Color::Text))),
+        )
+        .expect("unique ids");
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &test_app(),
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        for (name, asks) in [("muted", false), ("status", true)] {
+            let label = realizer.factory().native(&root.child(name)).expect("a tag");
+            assert_eq!(label.has_css_class("tessera-pill-ink"), asks, "{name}");
+        }
+    });
+}
+
+#[test]
 fn the_desktop_button_layout_loses_only_its_icon_button() {
     assert_eq!(
         without_icon_button("icon,menu:minimize,maximize,close"),

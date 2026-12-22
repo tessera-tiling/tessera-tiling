@@ -111,15 +111,8 @@ fn per_output_layout_survives_reload_and_restart() {
         LayoutId::Column
     );
 
-    // Restart: a fresh session restores A as soon as outputs choose alone.
-    let mut restarted = reopen(&fx.config, &fx.shared);
-    restarted
-        .handle(tessera_app::wiring::Input::Command(
-            Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
-        ))
-        .result
-        .map(drop)
-        .unwrap();
+    // Restart: a fresh session restores the arrangement and the layout of each output.
+    let restarted = reopen(&fx.config, &fx.shared);
     let a = output_id(&restarted, "A");
     let b = output_id(&restarted, "B");
     assert_eq!(
