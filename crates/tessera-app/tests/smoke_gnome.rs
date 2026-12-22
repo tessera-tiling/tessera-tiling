@@ -56,13 +56,15 @@ use tessera_app_test_support::harness::shell_control;
 
 #[path = "smoke_shared/restore.rs"]
 mod restore;
+#[path = "smoke_shared/restore_linux.rs"]
+mod restore_linux;
 #[test]
 #[ignore = "requires a private desktop"]
 fn put_windows_back_live() {
     if !common::test_env::require_profile("put_windows_back_live", &["gnome-wayland"]) {
         return;
     }
-    restore::linux(&std::env::var("DISPLAY").unwrap(), "GNOME", || {});
+    restore_linux::run(&std::env::var("DISPLAY").unwrap(), "GNOME", || {});
 }
 
 #[path = "smoke_shared/windows_return.rs"]

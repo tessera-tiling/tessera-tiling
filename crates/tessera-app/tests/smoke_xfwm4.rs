@@ -30,13 +30,15 @@ mod cli_debug_spawn_live;
 
 #[path = "smoke_shared/restore.rs"]
 mod restore;
+#[path = "smoke_shared/restore_linux.rs"]
+mod restore_linux;
 #[test]
 #[ignore = "requires a private desktop"]
 fn put_windows_back_live() {
     if !common::test_env::require_profile("put_windows_back_live", &["x11"]) {
         return;
     }
-    restore::linux(&std::env::var("DISPLAY").unwrap(), "XFCE", || {});
+    restore_linux::run(&std::env::var("DISPLAY").unwrap(), "XFCE", || {});
 }
 
 #[path = "smoke_shared/windows_return.rs"]

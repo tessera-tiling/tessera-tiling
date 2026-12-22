@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A main-thread display cycle using only this test's own window.
-#[cfg(not(target_os = "macos"))]
-fn main() {}
-#[cfg(target_os = "macos")]
-fn main() {
+pub fn run() {
     use std::{
         process::{Child, Command},
         rc::Rc,
@@ -91,11 +88,11 @@ fn main() {
             let extra = displays
                 .iter()
                 .find(|d| !original.iter().any(|o| o.output_id == d.output_id));
-            if let Some(session) = &mut app {
-                if session.handle(Input::Tick).result.is_err() {
-                    return true;
-                }
-            }
+            if let Some(session) = &mut app
+ && session.handle(Input::Tick).result.is_err()
+ {
+ return true;
+ }
             let recorded = || {
                 tessera_config::monitor_arrangements::load(&file)
                     .ok()
@@ -152,12 +149,10 @@ fn main() {
                         stage = 4;
                     }
                 }
-                4 => {
-                    if extra.is_some() && recorded() && Some(window.frame) == expected {
-                        done.set(true);
-                        return true;
-                    }
-                }
+                4 if extra.is_some() && recorded() && Some(window.frame) == expected => {
+ done.set(true);
+ return true;
+ }
                 _ => {}
             }
             false

@@ -37,7 +37,6 @@ mod size_limit_convergence;
 mod topology_changes;
 #[path = "tiling_geometry/unmaximize_policy.rs"]
 mod unmaximize_policy;
-#[cfg(unix)]
 #[path = "tiling_geometry/windows_return.rs"]
 mod windows_return;
 #[path = "tiling_geometry/work_area_pipeline.rs"]

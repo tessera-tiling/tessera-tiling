@@ -15,6 +15,21 @@ pub(super) struct InventoryRead {
     pub(super) windows: Result<ReadWindows, BackendError>,
 }
 
+impl InventoryRead {
+    /// The read that a session starts from.
+    pub(super) fn first(client: &impl AxClient, windows: Arc<Vec<AxWindowSnapshot>>) -> Self {
+        Self {
+            generation: 0,
+            membership: 0,
+            windows: Ok((
+                windows,
+                client.foreign_windows_unreadable(),
+                client.tracked_windows(),
+            )),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct RefreshState {
     pub(super) wanted: bool,
