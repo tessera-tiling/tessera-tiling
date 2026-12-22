@@ -368,6 +368,13 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
         open.window.add_css_class(DARK_CLASS);
         pump_frames(&open.window, 3);
         assert_eq!((share(&key), share(&tag)), (60, 66), "the dark scheme");
+        // The class of a tag whose node asks for the text ink.
+        tag.add_css_class("tessera-pill-ink");
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the dark scheme");
+        open.window.remove_css_class(DARK_CLASS);
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the light scheme");
     });
 }
 

@@ -178,6 +178,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             "transparent",
             if dark { &secondary } else { SMALL_MUTED_LIGHT },
         );
+        css += &format!(".{} {{ color: {text}; }}\n", line("tessera-pill-ink"));
         css += &ink(&line("tessera-pill-brand"), &brand, "transparent", &brand);
         css += &ink(&line("tessera-pill-here"), &brand, "transparent", &brand);
         css += &ink(&line("tessera-pill-effect"), &brand, &soft, &brand);
