@@ -156,37 +156,20 @@ impl qobject::Bus {
         let Some(app) = app() else {
             return QString::default();
         };
-        if matches!(action.to_string().as_str(), "footer" | "restore") {
-            let Some((button, help)) = (|| {
-                let controller = app.controller();
-                let tree = controller.page()?.tree();
-                let page = tree.root();
-                let button = tree.get(&page.id.child("restore-page"))?.clone();
-                let help = tree
-                    .get(&page.id.child("restore-help"))?
-                    .text
-                    .as_ref()?
-                    .resolve(&app.localizer());
-                Some((button, help))
-            })() else {
-                return QString::default();
-            };
-            if action.to_string() == "restore" {
-                if button.enabled && id.to_string() == button.id.to_string() {
-                    app.post(WindowInput::Edit(
-                        button.id,
-                        tessera_ui::preferences::edit::Edit::Press,
-                    ));
-                }
-                return QString::default();
+        if action.to_string() == "restore" {
+            let button = app.controller().page().and_then(|page| {
+                let tree = page.tree();
+                let button = tree.get(&tree.root().id.child("restore-page"))?;
+                (button.enabled && id.to_string() == button.id.to_string())
+                    .then(|| button.id.clone())
+            });
+            if let Some(node) = button {
+                app.post(WindowInput::Edit(
+                    node,
+                    tessera_ui::preferences::edit::Edit::Press,
+                ));
             }
-            return QString::from(
-                serde_json::json!({
-                    "label":button.text.map(|t|t.resolve(&app.localizer())), "help":help,
-                    "enabled":button.enabled, "node":button.id.to_string()
-                })
-                .to_string(),
-            );
+            return QString::default();
         }
         if action.to_string() == "undo" {
             app.post(WindowInput::Undo);

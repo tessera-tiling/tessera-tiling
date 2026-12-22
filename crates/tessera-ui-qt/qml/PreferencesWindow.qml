@@ -193,6 +193,29 @@ QQC2.ApplicationWindow {
         translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));
     }
 
+    // The footer belongs to the scrolling page. PanelLayout measures and
+    // places both peers like the controls above them, including compact pages.
+    Item {
+        id: restoreFooter
+        parent: panelHost.item?.contentItem?.contentItem ?? null
+        readonly property var page: panelHost.item?.page ?? null
+        readonly property var help: Ui.part(page, "restore-help")
+        readonly property var action: Ui.part(page, "restore-page")
+        visible: !!action
+        QQC2.Label {
+            readonly property string nodeId: restoreFooter.help?.id ?? ""
+            wrapMode: Text.Wrap
+            text: Ui.text(restoreFooter.help)
+        }
+        QQC2.Button {
+            objectName: "restore-page"
+            readonly property string nodeId: restoreFooter.action?.id ?? ""
+            text: Ui.text(restoreFooter.action)
+            enabled: !!restoreFooter.action?.enabled
+            onClicked: Bus.history("restore", nodeId, false)
+        }
+    }
+
     PanelLayout {
         panel: panelHost.item
         compact: window.compact
@@ -436,7 +459,7 @@ QQC2.ApplicationWindow {
         function onToast(message, error) {
             const info = JSON.parse(Bus.history("read", "", false) || "{}");
  window.say({ text: message, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
-            () => Bus.history("press", info.undoId, false));
+                       () => Bus.history("press", info.undoId, false));
         }
 
         // The controller's timer ended: the window's own toast goes.
@@ -463,10 +486,22 @@ QQC2.ApplicationWindow {
         tilingState.text = ShellActions.tilingStateText();
     }
 
+    // A recorder can give focus to one of its internal buttons. Leave
+    // the shortcut with the editor even when its text buffer is empty.
+    function editing(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current instanceof TextInput || current instanceof TextEdit
+                    || current.recording || current.helper?.isRecording)
+                return true;
+        }
+        return false;
+    }
+
     Shortcut {
+        id: undoShortcut
+        objectName: "undo-shortcut"
         sequence: "Ctrl+Z"
-        enabled: !(window.activeFocusItem instanceof TextInput) && !(window.activeFocusItem instanceof TextEdit)
-                 && !window.activeFocusItem?.recording && !window.activeFocusItem?.helper?.isRecording
+        enabled: !window.editing(window.activeFocusItem)
         onActivated: Bus.history("undo", "", false)
     }
     // Ctrl+K takes the reader to the search field, as in the other providers.
@@ -480,6 +515,15 @@ QQC2.ApplicationWindow {
     // field to reach there.
 
     ColumnLayout {
+        // A direct key event can reach the focus chain without passing
+        // through Qt's shortcut map. Only claim it after the child declined.
+        Keys.priority: Keys.AfterItem
+        Keys.onPressed: event => {
+            if (undoShortcut.enabled && event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier) {
+                event.accepted = true;
+                Bus.history("undo", "", false);
+            }
+        }
         anchors.fill: parent
         spacing: Translation.spacingNone
 
@@ -677,29 +721,6 @@ QQC2.ApplicationWindow {
                     visible: active
                     sourceComponent: window.panel === "rules" ? rulesPanel : window.panel === "layouts" ? layoutsPanel : window.panel === "about" ? aboutPanel : window.panel === "areas" ? areasPanel : window.panel === "shortcuts" ? shortcutsPanel : window.panel === "settings" ? settingsPanel : null
                     onLoaded: item.objectName = "panel"
-                }
-                RowLayout {
-                    readonly property var foot: {
-                        Bus.revision;
-                        return JSON.parse(Bus.history("footer", "", false) || "{}");
-                    }
-                    id: restoreFooter
-                    visible: panelHost.active && !window.treeDrawn && !!foot.node
-                    Layout.fillWidth: true
-                    Layout.leftMargin: window.pageInset
-                    Layout.rightMargin: window.pageInset
-                    Layout.bottomMargin: window.pageInset
-                    QQC2.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: restoreFooter.foot.help || ""
-                    }
-                    QQC2.Button {
-                        objectName: "restore-page"
-                        text: restoreFooter.foot.label || ""
-                        enabled: !!restoreFooter.foot.enabled
-                        onClicked: Bus.history("restore", restoreFooter.foot.node, false)
-                    }
                 }
                 // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom
                 // margin. A page drawn from its tree has a Flickable of its own, which keeps it.

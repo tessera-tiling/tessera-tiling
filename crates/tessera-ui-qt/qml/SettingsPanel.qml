@@ -146,7 +146,7 @@ QQC2.ScrollView {
         // The shell draws the page head (title line and description) above this list: it is no block.
         const head = Ui.part(tree, "page-head");
         for (const node of tree.children) {
-            if (node === head)
+            if (node === head || node.name === "restore-help" || node.name === "restore-page")
                 continue;
             if (node.kind === "Preview") {
                 items.push({ type: "spacing", node: node, group: tree, owner: "" });
