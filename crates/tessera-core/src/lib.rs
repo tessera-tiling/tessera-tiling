@@ -28,6 +28,7 @@ pub mod observed;
 pub mod ops;
 pub mod overflow;
 pub mod own_processes;
+pub mod process_folders;
 pub mod profiles;
 pub mod resync;
 pub mod rules;
