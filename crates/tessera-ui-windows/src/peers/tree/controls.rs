@@ -12,6 +12,9 @@ impl Painter<'_, '_> {
                     ToggleSwitch::new()
                         .is_on(matches!(node.state, NodeState::Checked(true)))
                         .is_enabled(node.enabled)
+                        // WinUI keeps 154 px for the "On"/"Off" text, which leaves the switch
+                        // away from the end of its row.
+                        .min_width(0.0)
                         // The row names the switch: no "On"/"Off" beside it.
                         .on_content(TextBlock::new().text(""))
                         .off_content(TextBlock::new().text(""))
