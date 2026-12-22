@@ -240,7 +240,7 @@ impl App {
             for ((output, ws), main) in pushed {
                 self.state
                     .areas
-                    .entry((ws, output))
+                    .entry(self.state.area_key(ws, output))
                     .or_default()
                     .previous_main = Some(main);
             }

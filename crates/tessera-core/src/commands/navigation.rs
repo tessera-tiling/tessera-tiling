@@ -149,7 +149,7 @@ fn bsp_navigation_order(state: &Session, output: OutputId) -> Vec<WindowId> {
     let eligible = state.tiled_window_ids(output);
     let mut order = state
         .areas
-        .get(&(state.workspace, output))
+        .get(&state.area_key(state.workspace, output))
         .and_then(|area| area.bsp.as_ref())
         .filter(|_| state.effective(Some(output)).layout() == LayoutId::Bsp)
         .map(|tree| {
@@ -238,7 +238,10 @@ pub(super) fn swap_windows(
     let mut effects = Vec::new();
     for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
         state.move_window_to_output(arrives, output)?;
-        let area = state.areas.entry((workspace, output)).or_default();
+        let area = state
+            .areas
+            .entry(state.area_key(workspace, output))
+            .or_default();
         area.rank = rank;
         if let Some(tree) = &mut area.bsp {
             tree.replace_window(leaves, arrives);
@@ -277,7 +280,7 @@ pub(super) fn swap_window_order(
     {
         state
             .areas
-            .entry((state.workspace, left_output))
+            .entry(state.area_key(state.workspace, left_output))
             .or_default()
             .previous_main = Some(*main);
     }
@@ -298,7 +301,7 @@ pub(super) fn swap_window_order(
             members.swap(li, ri);
             state
                 .areas
-                .entry((state.workspace, left_output))
+                .entry(state.area_key(state.workspace, left_output))
                 .or_default()
                 .rank = members;
         }
@@ -306,7 +309,7 @@ pub(super) fn swap_window_order(
     if swap_in_tree
         && let Some(tree) = state
             .areas
-            .get_mut(&(state.workspace, left_output))
+            .get_mut(&state.area_key(state.workspace, left_output))
             .and_then(|area| area.bsp.as_mut())
     {
         tree.swap_windows(left, right);
@@ -330,7 +333,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
     } else {
         match state
             .areas
-            .get(&(state.workspace, output))
+            .get(&state.area_key(state.workspace, output))
             .and_then(|area| area.previous_main)
             .filter(|id| *id != main && windows.contains(id))
         {

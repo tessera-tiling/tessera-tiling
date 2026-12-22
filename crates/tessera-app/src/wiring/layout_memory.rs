@@ -212,8 +212,9 @@ impl App {
 
     fn persist_monitor_entries(&mut self, include: impl Fn(tessera_core::OutputId) -> bool) {
         let mut changed = false;
-        let workspace = self.state.layout_slot(None).workspace;
+        let global = self.state.policy.layout_memory == LayoutMemory::Global;
         for (output, key) in self.translator.output_keys() {
+            let workspace = (!global).then(|| self.state.live_workspace(Some(*output)));
             if include(*output)
                 && let Some(entry) = self.state.stored_layout(workspace, Some(*output))
             {
@@ -301,7 +302,12 @@ impl App {
             return;
         }
         let workspaces: BTreeSet<CoreWorkspaceId> = match only {
-            Some(workspace) => [workspace].into(),
+            // A monitor may show the layout of another workspace than the active one.
+            Some(workspace) => {
+                let outputs = self.translator.output_keys().keys();
+                let live = outputs.map(|output| self.state.area_key(workspace, *output).0);
+                live.chain([workspace]).collect()
+            }
             None => {
                 let mut all: BTreeSet<_> = self
                     .state
@@ -465,12 +471,10 @@ impl App {
                 self.diagnostics.warn_workspace_out_of_range(index);
                 continue;
             }
-            if !apply_active && index == self.state.workspace.raw() {
-                continue;
-            }
             let base_options = self.state.effective(None).options;
             let options = seeded_options(base_options, &entry);
             let target_ws = CoreWorkspaceId::new(index);
+            let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
             // An entry an earlier build wrote under the legacy key goes first, so the entry
             // under the current key wins when both exist.
             let mut entries: Vec<_> = self
@@ -480,11 +484,12 @@ impl App {
                 .into_iter()
                 .filter_map(|(name, stored)| {
                     let (output, legacy) = self.output_of_key(&name)?;
-                    monitors
-                        .is_none_or(|monitors| monitors.contains(&output))
-                        .then_some((output, legacy, stored))
+                    (monitors.is_none_or(|monitors| monitors.contains(&output))
+                        && !stays(Some(output)))
+                    .then_some((output, legacy, stored))
                 })
                 .collect();
+            let shared_stays = monitors.is_some() || stays(None);
             entries.sort_by_key(|(_, legacy, _)| !legacy);
             for (output, _, stored) in entries {
                 if self.state.policy.arrangement == ArrangementMode::Shared {
@@ -497,7 +502,7 @@ impl App {
                     entry: SlotLayout::new(stored.layout, stored.custom, options),
                 })?;
             }
-            if monitors.is_some() {
+            if shared_stays {
                 continue;
             }
             self.apply(Command::RestoreSlot {

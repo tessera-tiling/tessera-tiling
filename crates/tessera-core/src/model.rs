@@ -101,6 +101,8 @@ pub struct Session {
     pub outputs: Vec<Output>,
     /// Workspaces reported by the backend.
     pub workspaces: Vec<Workspace>,
+    /// The outputs that show the same windows on every workspace.
+    pub(crate) outputs_on_every_workspace: Vec<OutputId>,
     /// Whether the workspace count is authoritatively known from the backend.
     pub count_known: bool,
     /// Pending session-level intents awaiting snapshot confirmation.
@@ -152,6 +154,7 @@ impl Default for Session {
             count_known: false,
             intent: SessionIntent::default(),
             layouts: BTreeMap::new(),
+            outputs_on_every_workspace: Vec::new(),
             areas: BTreeMap::new(),
             global_remembered_layouts: Vec::new(),
             natural_sizes: crate::natural_size::NaturalSizes::default(),

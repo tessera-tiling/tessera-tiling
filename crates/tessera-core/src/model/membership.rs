@@ -112,7 +112,7 @@ impl Session {
         }
         let mut seen = HashSet::with_capacity(members.len());
         let mut ranked = Vec::with_capacity(members.len());
-        if let Some(area) = self.areas.get(&(workspace, output)) {
+        if let Some(area) = self.areas.get(&self.area_key(workspace, output)) {
             for &id in &area.rank {
                 if members.contains(&id) && seen.insert(id) {
                     ranked.push(id);
@@ -154,19 +154,18 @@ impl Session {
                 crate::observed::WindowMembership::Unknown(_) => {}
             }
         }
+        // A window another observation moved away keeps its place in the rank of its area, so a
+        // round trip returns it where it was; only the windows that no longer exist are dropped.
+        for area in self.areas.values_mut() {
+            area.rank.retain(|id| self.windows.contains_key(id));
+        }
         let new_to_main = self.policy.new_windows_to_main;
         for (ws, out) in targets {
             let members = self.area_members(ws, out);
-            let area = if members.is_empty() {
-                self.areas.get_mut(&(ws, out))
-            } else {
-                Some(self.areas.entry((ws, out)).or_default())
-            };
-            let Some(area) = area else { continue };
-            // A window another observation moved away keeps its place in this
-            // area's rank, so a round trip returns it where it was; only the
-            // windows that no longer exist are dropped.
-            area.rank.retain(|id| self.windows.contains_key(id));
+            if members.is_empty() {
+                continue;
+            }
+            let area = self.areas.entry(self.area_key(ws, out)).or_default();
             let unranked: Vec<WindowId> = members
                 .into_iter()
                 .filter(|id| !area.rank.contains(id))
@@ -216,7 +215,7 @@ impl Session {
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
         let ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&(ws, old_output)) {
+        if let Some(area) = self.areas.get_mut(&self.area_key(ws, old_output)) {
             area.rank.retain(|id| *id != window);
         }
         let mut target_rank = self.area_members(ws, output);
@@ -228,14 +227,17 @@ impl Session {
         });
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
-        self.areas.entry((ws, output)).or_default().rank = target_rank;
+        self.areas
+            .entry(self.area_key(ws, output))
+            .or_default()
+            .rank = target_rank;
         Ok(())
     }
 
     /// The place `window` has now, for [`Self::return_to_origin`] when a pointer drag ends.
     pub fn drag_origin(&self, window: WindowId) -> Option<DragOrigin> {
         let output = self.window(window)?.output();
-        let area = self.areas.get(&(self.workspace, output));
+        let area = self.areas.get(&self.area_key(self.workspace, output));
         Some(DragOrigin {
             window,
             output,
@@ -282,7 +284,7 @@ impl Session {
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
         let old_ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&(old_ws, output)) {
+        if let Some(area) = self.areas.get_mut(&self.area_key(old_ws, output)) {
             area.rank.retain(|id| *id != window);
         }
         let mut target_rank = self.area_members(workspace, output);
@@ -295,7 +297,10 @@ impl Session {
         }
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
-        self.areas.entry((workspace, output)).or_default().rank = target_rank;
+        self.areas
+            .entry(self.area_key(workspace, output))
+            .or_default()
+            .rank = target_rank;
         Ok(())
     }
 }

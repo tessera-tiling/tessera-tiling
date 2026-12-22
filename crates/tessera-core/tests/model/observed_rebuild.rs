@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::sync::Arc;
+
 use tessera_core::observed::ParentRelation;
 use tessera_core::observed::{FloatCause, OverflowFloat};
 
@@ -601,8 +602,8 @@ fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
             },
         )
         .unwrap();
-        session.areas.get_mut(&(workspace, output)).unwrap().rank =
-            rank.map(WindowId::new).to_vec();
+        let area = session.area_key(workspace, output);
+        session.areas.get_mut(&area).unwrap().rank = rank.map(WindowId::new).to_vec();
     };
     let shown = |session: &Session| {
         let slot = session.layout_slot(Some(output));
@@ -628,4 +629,90 @@ fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
         session.tiled_window_ids(OutputId::new(1)),
         [1, 2].map(WindowId::new)
     );
+}
+
+/// Docking makes another monitor the primary one, and the preference of the desktop can change: an
+/// output starts and stops to show the same windows on every workspace. What the other workspaces
+/// had there is still there afterwards.
+#[test]
+fn an_output_that_loses_its_workspaces_for_a_while_gets_every_arrangement_back() {
+    for memory in [LayoutMemory::PerWorkspace, LayoutMemory::Global] {
+        for arrangement in [
+            ArrangementMode::IndependentPerOutput,
+            ArrangementMode::Shared,
+        ] {
+            loses_its_workspaces_for_a_while(memory, arrangement);
+        }
+    }
+}
+
+fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: ArrangementMode) {
+    let output = OutputId::new(2);
+    let seen = |ws: u32, spans: bool| {
+        let ObservedChange::Rebuild(mut snapshot) = beside_an_output_without_workspaces(ws) else {
+            unreachable!()
+        };
+        snapshot.workspaces = [0, 1, 2]
+            .map(|id| Workspace {
+                id: WorkspaceId::new(id),
+                name: String::new(),
+            })
+            .to_vec();
+        if !spans {
+            snapshot.outputs_on_every_workspace.clear();
+        }
+        ObservedChange::Rebuild(snapshot)
+    };
+    let mut session = Session::default();
+    for command in [
+        Command::SetLayoutMemory(memory),
+        Command::SelectArrangement(arrangement),
+    ] {
+        apply_command(&mut session, command).unwrap();
+    }
+    for (ws, layout) in [(0, LayoutId::Tall), (1, LayoutId::Wide), (2, LayoutId::Bsp)] {
+        session.observe(seen(ws, false));
+        for command in [
+            Command::SelectLayout(LayoutId::Column),
+            Command::SetMainPaneRatio(0.7),
+            Command::SelectLayout(layout),
+        ] {
+            let command = Command::OnOutput {
+                output,
+                command: Box::new(command),
+            };
+            apply_command(&mut session, command).unwrap();
+        }
+        let area = session
+            .areas
+            .entry((WorkspaceId::new(ws), output))
+            .or_default();
+        let weight = u16::try_from(ws + 1).unwrap() * 100;
+        area.weights.insert(LayoutId::Grid, vec![weight, 100]);
+        area.bsp.get_or_insert_default().remember(&[300 + weight]);
+    }
+    let kept = |session: &Session| {
+        let area = |area: &tessera_core::model::Area| {
+            (
+                area.weights.clone(),
+                area.bsp.clone(),
+                area.remembered_layouts.clone(),
+            )
+        };
+        let areas = session.areas.iter().map(|(key, value)| (*key, area(value)));
+        (session.layouts().clone(), areas.collect::<Vec<_>>())
+    };
+    session.observe(seen(0, false));
+    let before = kept(&session);
+    for (ws, spans) in [
+        (0, true),
+        (1, true),
+        (2, true),
+        (1, true),
+        (1, false),
+        (2, false),
+    ] {
+        session.observe(seen(ws, spans));
+    }
+    assert_eq!(kept(&session), before, "{memory:?} {arrangement:?}");
 }

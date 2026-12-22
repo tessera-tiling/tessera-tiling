@@ -87,6 +87,8 @@ pub struct Shared {
     /// Who keeps frames out of the struts (`OutputGeometry::work_area_source`);
     /// the window manager, as xfwm4 does, by default.
     pub work_area_source: Mutex<tessera_backend::WorkAreaSource>,
+    /// Outputs that show the same windows on every workspace (`OutputGeometry::spans_workspaces`).
+    pub spanning: Mutex<HashSet<OutputId>>,
     /// Per-output scale factors reported by `OutputGeometry::scale`.
     pub scales: Mutex<HashMap<OutputId, tessera_core::geometry::RationalScale>>,
     /// The session's manual clock, once a test hands it one
@@ -124,6 +126,7 @@ impl Default for Shared {
             builtin_output: Mutex::new(None),
             storage_keys: Mutex::new(HashMap::new()),
             screen_space: Mutex::new(ScreenSpace::Root),
+            spanning: Mutex::new(HashSet::new()),
             #[cfg(unix)]
             socket: std::sync::OnceLock::new(),
             buffered: Mutex::new(Vec::new()),

@@ -582,3 +582,94 @@ fn an_undo_of_a_hidden_monitor_survives_a_restart(#[values(true, false)] areas: 
     other_arrangement(&mut again);
     assert_eq!(seen(&again)[3], "B: tall 0.620 x1");
 }
+
+/// The fixture desk with three workspaces, on `active`. The windows of B are on the active
+/// workspace when it shows the same ones on each.
+fn beside_b(fx: &Fixture, active: u32, spans: bool) -> tessera_backend::Snapshot {
+    let mut desk = snapshot();
+    desk.workspaces = [0, 1, 2].map(WorkspaceId::new).to_vec();
+    desk.workspace_names = vec![String::new(); 3];
+    desk.workspace = WorkspaceId::new(active);
+    let mut spanning = fx.shared.spanning.lock().unwrap();
+    spanning.clear();
+    if spans {
+        spanning.insert(SCREEN_B);
+        for window in &mut desk.windows {
+            if window.output == Some(SCREEN_B) {
+                window.membership = desk.workspace.into();
+            }
+        }
+    }
+    desk
+}
+
+/// B shows the same windows on every workspace while it is not the primary monitor. Nothing that
+/// was chosen for it before is lost, in the session or in the file.
+#[rstest]
+fn a_monitor_that_loses_its_workspaces_for_a_while_keeps_every_choice(
+    #[values(true, false)] areas: bool,
+    #[values(true, false)] independent: bool,
+) {
+    let mut fx = fixture_with(&base(areas, independent), Some(snapshot()));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let desk = beside_b(&fx, 0, false);
+    *fx.shared.inventory.lock().unwrap() = Some(desk);
+    start(&mut fx.session);
+    let b = output_id(&fx.session, "B");
+    let on_b = |command| {
+        Input::Command(Command::OnOutput {
+            output: b,
+            command: Box::new(command),
+        })
+    };
+    let at = |fx: &mut Fixture, workspace, spans| {
+        let desk = beside_b(fx, workspace, spans);
+        plug(fx, desk);
+        seen(&fx.session)[3].clone()
+    };
+    for (workspace, layout, ratio) in [(0, Tall, 0.6), (1, Wide, 0.62), (2, Column, 0.7)] {
+        at(&mut fx, workspace, false);
+        fx.handle(on_b(Command::SelectLayout(layout))).unwrap();
+        fx.handle(on_b(Command::SetMainPaneRatio(ratio))).unwrap();
+    }
+    let all = |fx: &mut Fixture| [0, 1, 2].map(|workspace| at(fx, workspace, false));
+    let before = all(&mut fx);
+    fx.write_scheduled_save();
+    let file = std::fs::read_to_string(&fx.config).unwrap();
+
+    let docked = [0, 1, 2].map(|workspace| at(&mut fx, workspace, true));
+    if independent {
+        assert_eq!(
+            docked,
+            [0; 3].map(|_| before[0].clone()),
+            "a switch changed B"
+        );
+    }
+    fx.write_scheduled_save();
+    assert_eq!(std::fs::read_to_string(&fx.config).unwrap(), file);
+    fx.session = restart(&fx);
+    assert_eq!(seen(&fx.session)[3], docked[2], "a restart while docked");
+    assert_eq!(all(&mut fx), before);
+
+    // A choice made meanwhile survives a restart, and changes no other workspace.
+    at(&mut fx, 2, true);
+    fx.handle(on_b(Command::SetMainPaneRatio(0.45))).unwrap();
+    fx.write_scheduled_save();
+    let chosen = seen(&fx.session)[3].clone();
+    fx.session = restart(&fx);
+    assert_eq!(seen(&fx.session)[3], chosen);
+    let after = all(&mut fx);
+    if areas && independent {
+        assert_eq!(after[1..], before[1..]);
+
+        // A pick in the settings for the active workspace is for what B shows.
+        at(&mut fx, 2, true);
+        apply(&mut fx, pick(2, Wide));
+        fx.write_scheduled_save();
+        let picked = seen(&fx.session)[3].clone();
+        assert!(picked.starts_with("B: wide"), "{picked}");
+        fx.session = restart(&fx);
+        assert_eq!(seen(&fx.session)[3], picked);
+        assert_eq!(all(&mut fx)[1..], before[1..]);
+    }
+}

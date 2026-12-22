@@ -567,4 +567,8 @@ impl OutputGeometry for Driver {
     fn work_area_source(&self) -> WorkAreaSource {
         *self.0.work_area_source.lock().unwrap()
     }
+
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.0.spanning.lock().unwrap().contains(&output)
+    }
 }

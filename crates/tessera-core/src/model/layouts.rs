@@ -52,15 +52,31 @@ impl Session {
         &self.layouts
     }
 
+    /// The key in [`Session::areas`] of what `output` shows while `workspace` is active. An output
+    /// that shows the same windows on every workspace has one arrangement, the one of the first
+    /// workspace: a switch leaves it alone, and those of the other workspaces wait untouched.
+    pub fn area_key(&self, workspace: WorkspaceId, output: OutputId) -> (WorkspaceId, OutputId) {
+        let first = self.workspaces.iter().map(|workspace| workspace.id).min();
+        let shared = self.outputs_on_every_workspace.contains(&output);
+        (first.filter(|_| shared).unwrap_or(workspace), output)
+    }
+
+    /// The workspace whose layout `output` shows now.
+    pub fn live_workspace(&self, output: Option<OutputId>) -> WorkspaceId {
+        output.map_or(self.workspace, |output| {
+            self.area_key(self.workspace, output).0
+        })
+    }
+
     /// Policy-derived [`LayoutSlot`] for `output` on the active workspace.
     pub fn layout_slot(&self, output: Option<OutputId>) -> LayoutSlot {
-        let workspace = match self.policy.layout_memory {
-            LayoutMemory::Global => None,
-            LayoutMemory::PerWorkspace => Some(self.workspace),
-        };
         let output = match self.policy.arrangement {
             ArrangementMode::Shared => None,
             ArrangementMode::IndependentPerOutput => output,
+        };
+        let workspace = match self.policy.layout_memory {
+            LayoutMemory::Global => None,
+            LayoutMemory::PerWorkspace => Some(self.live_workspace(output)),
         };
         LayoutSlot { workspace, output }
     }
@@ -97,26 +113,6 @@ impl Session {
             .collect();
         for (target, layout) in to_inherit {
             self.layouts.entry(target).or_insert(layout);
-        }
-    }
-
-    /// Takes the order, sizes and layout of `output` along to workspace `to`: its windows are the
-    /// same there, so a workspace switch must not move them.
-    pub(crate) fn carry_arrangement(
-        &mut self,
-        output: OutputId,
-        from: WorkspaceId,
-        to: WorkspaceId,
-    ) {
-        if let Some(area) = self.areas.remove(&(from, output)) {
-            self.areas.insert((to, output), area);
-        }
-        let slot = |workspace| LayoutSlot {
-            workspace: Some(workspace),
-            output: Some(output),
-        };
-        if let Some(layout) = self.layouts.get(&slot(from)).cloned() {
-            self.layouts.insert(slot(to), layout);
         }
     }
 

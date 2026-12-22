@@ -19,7 +19,7 @@ pub(super) fn set_layout_memory(
         state
             .areas
             .iter()
-            .filter(|((ws, _), _)| *ws == state.workspace)
+            .filter(|((ws, output), _)| *ws == state.live_workspace(Some(*output)))
             .flat_map(|(_, area)| area.remembered_layouts.iter().cloned())
             .collect()
     } else {
@@ -32,7 +32,7 @@ pub(super) fn set_layout_memory(
                 .iter()
                 .filter(|(slot, _)| {
                     if entering_global {
-                        slot.workspace == Some(state.workspace)
+                        slot.workspace == Some(state.live_workspace(slot.output))
                     } else {
                         slot.workspace.is_none()
                     }
@@ -51,7 +51,7 @@ pub(super) fn set_layout_memory(
             workspace: if entering_global {
                 None
             } else {
-                Some(state.workspace)
+                Some(state.live_workspace(output))
             },
             output,
         };
@@ -212,7 +212,7 @@ impl Session {
     pub fn layout_preset(&self) -> crate::model::LayoutPreset {
         let output = self.command_output();
         let slot_layout = self.effective(output);
-        let area = output.and_then(|out| self.areas.get(&(self.workspace, out)));
+        let area = output.and_then(|out| self.areas.get(&self.area_key(self.workspace, out)));
         let bsp_splits = area
             .and_then(|a| a.bsp.as_ref())
             .map(crate::layout::bsp::BspTree::split_ratios)
@@ -252,7 +252,10 @@ pub(super) fn apply_preset(
         Ok(())
     })?;
     for output in &outputs {
-        let area = state.areas.entry((state.workspace, *output)).or_default();
+        let area = state
+            .areas
+            .entry(state.area_key(state.workspace, *output))
+            .or_default();
         if !preset.weights.is_empty() {
             area.weights.insert(preset.layout, preset.weights.clone());
         }

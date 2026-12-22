@@ -88,9 +88,6 @@ impl Session {
             if self.policy.layout_memory == crate::model::LayoutMemory::PerWorkspace {
                 self.inherit_missing_workspace_slots(old_workspace, snapshot.active_workspace);
             }
-            for &output in &snapshot.outputs_on_every_workspace {
-                self.carry_arrangement(output, old_workspace, snapshot.active_workspace);
-            }
         }
 
         let old_windows = std::mem::take(&mut self.windows);
@@ -127,6 +124,7 @@ impl Session {
         self.class_field = snapshot.class_field;
         self.outputs = snapshot.outputs;
         self.workspaces = snapshot.workspaces;
+        self.outputs_on_every_workspace = snapshot.outputs_on_every_workspace;
         self.count_known = snapshot.count_known;
         if snapshot.active_workspace != self.workspace {
             self.previous_workspace = Some(self.workspace);
