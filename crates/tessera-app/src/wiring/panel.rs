@@ -126,8 +126,12 @@ impl App {
                 l,
             );
         }
-        if !arranged && !key.is_empty() {
-            notice = notice.with_line(&key);
+        if !key.is_empty() {
+            if arranged {
+                notice = notice.with_line(&format!("{}   {key}", l.text(UI_WELCOME_ALL)));
+            } else {
+                notice = notice.with_line(&key);
+            }
         }
         if self.tray_availability.is_available() && !model.general.hide_menu_bar_icon {
             let place = if self.platform == Some(tessera_ui::Platform::MacOs) {
