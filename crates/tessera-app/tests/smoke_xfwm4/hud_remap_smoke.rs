@@ -55,7 +55,7 @@ fn take_keyboard(window: &gtk4::Window) {
 }
 
 /// The stacking port over the session's own backend, as the composition root wires it.
-struct Backend(Rc<tessera_backend_x11::TracedSession>);
+struct Backend(tessera_backend_x11::TracedSession);
 
 impl WindowStacking for Backend {
     fn supports_above(&self) -> bool {
@@ -203,17 +203,8 @@ fn remap_scenario() {
         Duration::from_secs(60),
         &Localizer::with_locale("en"),
     );
-    let session = Rc::new(session);
-    let backend: Rc<dyn WindowStacking> = Rc::new(Backend(Rc::clone(&session)));
-    gtk_hud.set_stacking_slot(Rc::new(RefCell::new(Some(backend))));
-    let (pressed, actions) = std::sync::mpsc::channel();
-    gtk_hud
-        .input()
-        .expect("the card hears a press")
-        .bind(Arc::new(move |action| {
-            let _ = pressed.send(action);
-        }));
     let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(gtk_hud)))));
+    let session = Rc::new(session);
     let placer_session = Rc::clone(&session);
     let strategy = HudNotificationStrategy::new(Rc::clone(&hud), || Rect::new(0, 0, 1920, 1080))
         .with_placer(move |window| {
@@ -301,6 +292,48 @@ fn remap_scenario() {
     announce("Layout: Grid");
     check("announcement after the timeout", Some(placed));
 
+    hud.borrow().as_ref().unwrap().destroy();
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_press_on_the_card_does_not_take_the_focus() {
+    if !test_env::require_profile("hud_press_live", &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(press_scenario);
+}
+
+fn press_scenario() {
+    gtk4::init().expect("GTK display is available");
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.test.hud_press_live")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+    let session = tessera_backend_x11::open_traced_session(Arc::new(FakeClock::new()))
+        .expect("a live session under the x11 profile");
+    let hud = GtkHud::with_options(
+        &app,
+        DrawnValues::DEFAULT,
+        Duration::from_secs(60),
+        &Localizer::with_locale("en"),
+    );
+    let backend: Rc<dyn WindowStacking> = Rc::new(Backend(session));
+    hud.set_stacking_slot(Rc::new(RefCell::new(Some(backend))));
+    let (pressed, actions) = std::sync::mpsc::channel();
+    hud.input()
+        .expect("the card hears a press")
+        .bind(Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+    hud.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    let server = Server::open();
+    let victim = gtk4::Window::builder().title("victim").build();
+    victim.set_default_size(200, 100);
+    victim.present();
+    support::settle_for(10, Duration::from_millis(10));
+
     // A held press on two cards in a row: the window in use keeps the keyboard.
     let problem = HudNotice::from("Problem".to_owned()).with_actions(
         NoticeAction {
@@ -314,9 +347,9 @@ fn remap_scenario() {
     for card in ["first card", "second card"] {
         take_keyboard(&victim);
         let before = server.focus();
-        let _ = strategy.try_deliver("Tessera", &problem);
+        hud.show(&Hud::tree(&problem));
         support::settle_for(60, Duration::from_millis(10));
-        let id = hud_id(&hud).unwrap();
+        let id = hud.placement().window().expect("an X11 window").id as u32;
         assert_eq!(server.focus(), before, "{card}: showing it moved the focus");
         let size = server.0.get_geometry(id).unwrap().reply().unwrap();
         let origin = server.origin(id);
@@ -342,6 +375,5 @@ fn remap_scenario() {
         );
         assert!(!server.mapped(id), "{card}: the pressed card goes away");
     }
-
-    hud.borrow().as_ref().unwrap().destroy();
+    hud.destroy();
 }
