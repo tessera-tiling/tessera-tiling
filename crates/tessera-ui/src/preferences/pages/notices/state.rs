@@ -108,11 +108,12 @@ impl NoticesState {
         outcome: &Result<(), ChangeFailure>,
         terms: SessionTerms,
     ) {
-        if matches!(
-            change,
-            PreferencesChange::OpenConfigFile | PreferencesChange::RetryConfiguration
-        ) {
-            if let Err(reason) = outcome {
+        // A button that holds no value has nothing to keep: its refusal is one sentence. The page
+        // that asked to save again says the answer itself.
+        if change.holds_no_value() {
+            if let Err(reason) = outcome
+                && *change != PreferencesChange::SaveNow
+            {
                 self.say(Level::Failure, TextRef::verbatim(reason.message()));
             }
             return;

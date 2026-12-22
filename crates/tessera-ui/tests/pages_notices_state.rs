@@ -724,3 +724,28 @@ fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
     };
     assert_eq!([on(0), on(1), on(2)], [true, true, false]);
 }
+
+/// A button holds no value: its refusal is one sentence, and no control appears as unsaved. The
+/// page itself answers "Try again".
+#[test]
+fn a_refused_button_says_the_reason_and_names_no_control() {
+    for change in [
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
+        PreferencesChange::OpenLogFolder,
+    ] {
+        let mut notices = state();
+        fail(
+            &mut notices,
+            &change,
+            ChangeFailure::Rejected("the reason".to_owned()),
+        );
+        assert!(notices.band().is_none(), "{change:?}");
+        let said = notices.toast().and_then(|toast| toast.text);
+        let said = said.map(|text| text.resolve(&Localizer::with_locale("en")));
+        let expected = (change != PreferencesChange::SaveNow).then(|| "the reason".to_owned());
+        assert_eq!(said, expected, "{change:?}");
+    }
+}

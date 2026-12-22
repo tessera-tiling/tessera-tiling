@@ -338,6 +338,21 @@ impl PreferencesChange {
         self.writes_preference() && !self.has_own_toast()
     }
 
+    /// Whether the change is the press of a button that asks for one action of the session. It
+    /// belongs to no control that could show a value as not saved.
+    pub const fn holds_no_value(&self) -> bool {
+        matches!(
+            self,
+            Self::OpenConfigFile
+                | Self::RetryConfiguration
+                | Self::SaveNow
+                | Self::ReevaluateWindows
+                | Self::ReloadConfiguration
+                | Self::RegisterShortcuts
+                | Self::OpenLogFolder
+        )
+    }
+
     /// Whether the change writes a preference, so "Saved." would be true of it.
     ///
     /// The match has no wildcard: a new variant must say which side it is on.
