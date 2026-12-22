@@ -23,6 +23,9 @@ mod config_saved_unsynced;
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
 #[cfg(unix)]
+#[path = "config/global_layout_sizes.rs"]
+mod global_layout_sizes;
+#[cfg(unix)]
 #[path = "config/layout_detail_controls.rs"]
 mod layout_detail_controls;
 #[cfg(unix)]

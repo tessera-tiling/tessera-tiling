@@ -43,27 +43,6 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         ],
     ),
     (
-        "fix-sizes-lost-at-restart-with-one-layout-for-every-area",
-        &[
-            (
-                "page:layouts/where/table/row:tiling.layout/line:all/cell",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:layouts/where/form/row:workspaces.per-workspace-layouts/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:layouts/where/table/row:tiling.layout/line:A/cell",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:layouts/where/table/row:tiling.layout/line:B/cell",
-                Fault::NotInForce,
-            ),
-        ],
-    ),
-    (
         "fix-start-moves-the-windows-of-a-floating-area",
         &[(
             "per monitor: page:session/board/card:0/layout",
