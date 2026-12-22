@@ -73,6 +73,7 @@ pub enum ConfigKey {
     OverflowPolicy,
     OverflowHudWarning,
     PerWorkspaceLayouts,
+    NotifyNewVersion,
     McpEnabled,
     McpMode,
     McpAllowedTools,
@@ -153,6 +154,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::DisablePaddingOnBuiltinDisplay
         | K::HideMenuBarIcon
         | K::IgnoreMenuBar
+        | K::NotifyNewVersion
         | K::McpEnabled
         | K::McpMode
         | K::McpAllowedTools

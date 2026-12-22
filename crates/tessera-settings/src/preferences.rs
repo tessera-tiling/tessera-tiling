@@ -68,6 +68,8 @@ pub struct Preferences {
     /// `auto` or a locale tag, stored verbatim; read it through
     /// `language()` in `tessera-config`.
     pub language: String,
+    /// Daily release checks on this machine require explicit consent.
+    pub notify_new_version: bool,
     pub notification_style: NotificationStyle,
     /// The look of the interface; applied at the next start.
     pub ui_style: UiStyle,
@@ -129,6 +131,7 @@ impl Default for Preferences {
             hide_menu_bar_icon: false,
             ignore_menu_bar: false,
             language: LANGUAGE_AUTO.to_owned(),
+            notify_new_version: false,
             notification_style: NotificationStyle::System,
             ui_style: UiStyle::AUTO,
             theme: ThemePreference::Auto,

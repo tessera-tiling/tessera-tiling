@@ -158,6 +158,7 @@ disable-padding-on-builtin-display: true
 hide-menu-bar-icon: true
 ignore-menu-bar: true
 language: pt-BR
+notify-new-version: true
 notification-style: hud
 overflow-policy: float
 overflow-hud-warning: true
@@ -384,5 +385,23 @@ fn the_removed_support_requests_key_is_unsupported_and_kept() {
         fs::read_to_string(&path)
             .unwrap()
             .contains("show-support-requests: false")
+    );
+}
+
+#[test]
+fn notify_new_version_requires_consent() {
+    assert!(
+        !load("language: en\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .notify_new_version
+    );
+    assert!(
+        load("notify-new-version: true\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .notify_new_version
     );
 }
