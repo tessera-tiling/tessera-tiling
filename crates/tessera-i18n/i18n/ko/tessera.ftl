@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 설정 파일 위치를 확인할 수
 error-app-backend = 창 관리 백엔드를 초기화할 수 없음
 error-app-backend-runtime = 창 관리 백엔드가 작업을 완료할 수 없음
 error-app-backend-unsupported = 창 관리 백엔드가 이 작업을 지원하지 않음
+error-app-output-without-window = 그 모니터에는 포커스할 창이 없습니다
 error-app-backend-unsupported-picker = 창 선택기
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -337,7 +338,7 @@ ui-action-arrangement-independent = 디스플레이별 독립 레이아웃
 error-ui-margin-invalid = 바깥 여백은 0에서 4294967295 사이의 정수만 사용할 수 있습니다.
 error-ui-padding-invalid = 화면 가장자리와의 거리는 0에서 4294967295 사이의 정수만 허용합니다.
 error-ui-main-pane-count-invalid = 주 영역에는 창을 1개에서 32개까지 둘 수 있습니다.
-error-ui-main-pane-ratio-invalid = 주 영역 크기는 1에서 99 사이의 정수만 사용할 수 있습니다.
+error-ui-main-pane-ratio-invalid = 주 영역 크기는 { $min }에서 { $max } 사이의 정수만 사용할 수 있습니다.
 error-ui-small-window-threshold-invalid = 작은 창 기준값은 { $min }에서 { $max } 사이의 정수만 사용할 수 있습니다.
 error-ui-shortcut-accelerator-invalid = 단축키에는 조합 키와 일반 키가 필요합니다. 예: <Alt>space
 error-ui-window-rule-invalid = 창 규칙은 쉼표로 구분한, 비어 있지 않은 패턴이어야 합니다.
@@ -907,7 +908,14 @@ ui-overflow-policy-help = 남는 창을 어떻게 할지.
 ui-overflow-hud-warning-help = 이 동작이 적용될 때 알림을 표시합니다.
 hud-overflow-applied = 창 개수 제한에 도달했습니다: { $window }에 { $policy } 적용됨
 hud-size-limit-floated = { $window } 창이 크기 제한에 맞지 않아 플로팅 상태가 되었습니다
+hud-windows-do-not-fit = 디스플레이 { $output }의 창이 모두 들어가지 않습니다
+hud-minimum-size-does-not-fit = 환경설정의 최소 창 크기가 디스플레이 { $output }에 맞지 않습니다
 hud-resize-clamped = { $window } 창이 크기 제한에 도달했습니다
+hud-reorganized = 창 { $count }개가 제자리에 있습니다
+hud-reorganized-nothing = 창이 이미 제자리에 있습니다
+hud-reorganized-returned = 레이아웃으로 돌아옴: { $windows }
+hud-reorganized-waiting = 레이아웃에 공간 없음: { $windows }
+hud-reorganized-blocked = 디스플레이 { $output } 정리 안 됨: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1444,6 +1452,21 @@ hud-shortcut-needs-accessibility = Tessera에 손쉬운 사용이 필요합니�
 hud-permission-granted = 창 정리 재개: 손쉬운 사용 권한이 허용되었습니다
 hud-focus-follows-mouse-on = 포인터로 포커스: 켜짐
 hud-focus-follows-mouse-off = 포인터로 포커스: 꺼짐
+hud-tiling-off = 창 정리 일시 중지
+hud-tiling-on = 창 정리 재개
+hud-new-windows-to-main-on = 새 창을 주 영역에서 열기: 켜짐
+hud-new-windows-to-main-off = 새 창을 주 영역에서 열기: 꺼짐
+hud-presentation-mode-on = 프레젠테이션 모드: 켜짐
+hud-presentation-mode-off = 프레젠테이션 모드: 꺼짐
+hud-rule-saved = { $app } 규칙을 저장했습니다
+hud-rule-not-saved = 규칙을 저장하지 않았습니다: 이 창에는 응용 프로그램 이름이 없습니다
+hud-monitor-outside-scope = 변경 없음: 디스플레이가 창 정리 범위 밖에 있습니다
+hud-scratchpad-empty = 스크래치패드에 창이 없습니다
+hud-window-maximum = { $count ->
+    [0] 최대 창 개수: 제한 없음
+   *[other] 최대 창 개수: { $count }
+}
+hud-scratchpad-assigned = 스크래치패드 창: { $app }
 error-ui-freedesktop-tray-stopped = StatusNotifierItem 서비스가 중지되었습니다
 ui-macos-translocated-title = Tessera를 응용 프로그램 폴더로 옮기세요
 ui-macos-translocated-message = Tessera가 읽기 전용이며 임시인 디스크 이미지 또는 격리된 위치에서 실행 중입니다. 종료한 뒤 Tessera.app을 응용 프로그램 폴더로 끌어다 놓고, 그곳에서 열어 개인정보 보호 및 보안 > 손쉬운 사용에서 허용하세요.
@@ -1745,6 +1768,7 @@ error-sync-folder-invalid = 동기화 폴더는 전체 경로로 지정한 기�
 error-sync-folder-inside-tessera = 동기화 폴더는 Tessera의 설정 폴더나 상태 폴더 안에 둘 수 없습니다
 error-sync-folder-unwritable = 동기화 폴더를 읽거나 쓸 수 없습니다
 error-sync-symlink = 동기화 폴더에서 스냅샷 파일 자리에 심볼릭 링크가 있습니다. 링크는 따라가지 않습니다
+error-sync-file-too-large = 동기화 폴더의 파일이 너무 커서 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
 error-sync-conflict-not-found = 해당 키에 기록된 충돌이 없습니다
 
 ui-folder-chooser-title = 폴더 선택…

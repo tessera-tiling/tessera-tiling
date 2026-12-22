@@ -178,7 +178,7 @@ fn workspace_is_global_and_filters_every_output() {
     assert_no_write(
         &mut state,
         Command::SelectWorkspace(WorkspaceId::new(1)),
-        vec![Effect::Noop],
+        Vec::<Effect>::new(),
     );
 }
 
@@ -359,7 +359,7 @@ fn focus_and_swap_handle_empty_and_degenerate_placements() {
     state
         .windows
         .values_mut()
-        .for_each(|window| window.model.floating_by_user = Some(true));
+        .for_each(|window| window.model.set_user_float(true));
     assert_eq!(
         apply_command(&mut state, Command::FocusMain).unwrap_err(),
         CoreError::NoTiledWindows
@@ -378,7 +378,7 @@ fn focus_and_swap_handle_empty_and_degenerate_placements() {
     state
         .windows
         .values_mut()
-        .for_each(|window| window.model.floating_by_user = Some(false));
+        .for_each(|window| window.model.set_user_float(false));
     state.set_output_layout(A, LayoutId::Maximized);
     assert_eq!(
         apply_command(
@@ -457,7 +457,7 @@ fn moving_a_window_retiles_both_outputs() {
             window: WindowId::new(2),
             output: B,
         },
-        vec![Effect::Noop],
+        Vec::<Effect>::new(),
     );
 }
 

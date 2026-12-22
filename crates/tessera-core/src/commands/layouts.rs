@@ -331,13 +331,13 @@ pub(super) fn flip_bsp_split(state: &mut Session) -> Result<Vec<Effect>, CoreErr
         .get_mut(&(state.workspace, output))
         .and_then(|area| area.bsp.as_mut())
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     let Some(&split_index) = tree.splits_above(window).first() else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     if !tree.flip_split(split_index) {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     frame_effects(state, &[output])
 }

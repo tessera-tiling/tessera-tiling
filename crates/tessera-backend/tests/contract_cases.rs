@@ -319,6 +319,10 @@ impl SessionDriver for ReferenceSession {
         Ok(std::mem::take(&mut *self.staged.borrow_mut()))
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
         tessera_backend::ScreenSpace::Root
     }
@@ -809,6 +813,10 @@ impl SessionDriver for SocketSession {
         let mut byte = [0_u8; 64];
         while std::io::Read::read(&mut &self.wake.0, &mut byte).is_ok_and(|read| read > 0) {}
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {

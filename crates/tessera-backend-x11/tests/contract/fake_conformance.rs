@@ -32,7 +32,6 @@ use tessera_backend_test_support::contract::{
 use tessera_backend_x11::XFWM4_SLUG;
 use tessera_backend_x11::session_internals::{ShortcutInventory, Xfwm4Session};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, Rect, Rotation};
 use tessera_core::rules::ManageabilityFacts;
 use x11rb::protocol::randr::Rotation as X11Rotation;
@@ -380,10 +379,6 @@ impl ConformanceHarness for ScriptedXfceHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
     }
 
     fn listing_facts(&self, _window: WindowId) -> ManageabilityFacts {

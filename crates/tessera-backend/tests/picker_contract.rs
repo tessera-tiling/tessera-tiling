@@ -36,6 +36,10 @@ impl SessionDriver for Driver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn picker(&self) -> Option<&dyn PickerFacet> {
         self.picker.then_some(self as &dyn PickerFacet)
     }
@@ -68,6 +72,10 @@ impl SessionDriver for DefaultDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {

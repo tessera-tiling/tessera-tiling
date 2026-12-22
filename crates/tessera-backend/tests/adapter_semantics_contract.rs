@@ -68,6 +68,10 @@ impl SessionDriver for Fixed {
         Ok(self.events.clone())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         ScreenSpace::Root
     }

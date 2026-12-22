@@ -130,7 +130,7 @@ mod native_model_hierarchy {
         selected.observed.frame = Some(frame);
         selected.observed.membership =
             tessera_core::observed::WindowMembership::One(WorkspaceId::new(2));
-        selected.model.floating_by_user = Some(true);
+        selected.model.set_user_float(true);
 
         let w1 = state.window(WindowId::new(1)).unwrap();
         assert_eq!(w1.observed.frame, Some(frame));

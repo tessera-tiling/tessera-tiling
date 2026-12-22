@@ -84,6 +84,9 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
     std::thread::Builder::new()
         .name("tessera-ax-inventory".to_owned())
         .spawn(move || {
+            // The first list of a process takes 10 to 18 ms, later ones under 1 ms: pay it here,
+            // not on the tick that first resolves a hover.
+            client.screen_windows();
             loop {
                 {
                     let mut state = refresh.lock();
@@ -197,6 +200,11 @@ pub(super) enum InventoryReuse {
 }
 
 impl<C: AxClient> MacOsAxSession<C> {
+    /// The stale windows still held at the clock's now; counts and releases as a side effect.
+    pub(super) fn held_stale(&self) -> HashSet<WindowId> {
+        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
+    }
+
     /// Blocks until a finished inventory read waits for the next tick, or `deadline` passes;
     /// whether one waits. Lets a test wait on the worker without sleeping.
     pub fn wait_inventory(&self, deadline: Instant) -> bool {

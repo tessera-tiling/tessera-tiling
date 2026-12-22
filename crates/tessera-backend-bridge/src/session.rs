@@ -20,17 +20,26 @@ use tessera_backend::{
 use tessera_core::inspection::group_apps;
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
 
-/// The error of a failed read of the peer after a wire `fault`: a lost peer is `gone`, a frame
-/// that does not parse is a malformed `read`, and any other fault is its own error.
+/// Classifies bridge faults. The adapter supplies the identity of the missing peer.
 pub fn fault_error(
-    read: &'static str,
+    context: &'static str,
     fault: IpcFault,
     gone: impl FnOnce() -> BackendError,
 ) -> BackendError {
     match fault {
         IpcFault::Disconnected => gone(),
-        IpcFault::Serialization(detail) => BackendError::malformed(read, detail),
-        other => other.into(),
+        IpcFault::StaleEpoch { .. }
+        | IpcFault::SequenceGap { .. }
+        | IpcFault::ResnapshotRequired => BackendError::fault(
+            tessera_backend::BackendOperation::WindowObserve,
+            tessera_backend::FaultKind::StaleState,
+            fault.to_string(),
+        ),
+        IpcFault::Serialization(detail) => BackendError::malformed(context, detail),
+        IpcFault::IncompatibleVersion { .. }
+        | IpcFault::FrameTooLarge { .. }
+        | IpcFault::PageTooLarge { .. }
+        | IpcFault::TooManyPages { .. } => BackendError::malformed(context, fault.to_string()),
     }
 }
 
@@ -314,5 +323,25 @@ impl<C: CompositorBridgeClient> InspectionFacet for BridgeSessionCore<C> {
 
     fn environment(&self) -> Result<EnvironmentDebugInfo, BackendError> {
         self.lock_client().inspect_environment()
+    }
+}
+
+/// Clears drag state at the exact point where the stream lost an event.
+pub fn bridge_event<E>(
+    slot: tessera_backend::Slot<E>,
+    epoch: SessionEpoch,
+    held: &mut tessera_backend::HeldDrags,
+    out: &mut Vec<BackendEvent>,
+) -> Option<E> {
+    match slot {
+        tessera_backend::Slot::Event(event) => Some(event),
+        tessera_backend::Slot::Lost { .. } => {
+            held.clear();
+            out.push(BackendEvent::SessionInvalidated {
+                epoch,
+                reason: SessionInvalidation::EventLoss,
+            });
+            None
+        }
     }
 }

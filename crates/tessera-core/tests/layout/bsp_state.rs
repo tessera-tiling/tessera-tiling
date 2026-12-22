@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::layout::commands_support::apply_and_confirm as apply_command;
-use tessera_core::commands::{Command, CoreError, Direction};
+use tessera_core::commands::{Command, CoreError, Direction, Effect};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::bsp::BspTree;
 use tessera_core::layout::{LayoutId, WindowId};
@@ -76,7 +76,7 @@ fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
     s.window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     assert_eq!(
         s.placements_for_output(OutputId::new(0))
             .unwrap()
@@ -88,21 +88,20 @@ fn bsp_limit_and_eligibility_reconcile_without_losing_retained_tree() {
     s.window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = false;
+        .set_rule_float(tessera_core::rules::FloatReason::NotFloating);
     assert_eq!(s.placements_for_output(OutputId::new(0)).unwrap().len(), 3);
 }
 
 #[test]
-fn failed_bsp_reflow_rolls_back_window_and_tree_state() {
+fn a_window_added_while_the_area_refuses_it_gets_its_leaf_when_the_area_grows() {
     let mut s = state();
-    s.set_work_area(OutputId::new(0), Rect::new(0, 0, 1, 1).unwrap());
+    let output = OutputId::new(0);
+    s.set_work_area(output, Rect::new(0, 0, 1, 1).unwrap());
     add(&mut s, 1, 0, 0);
-    let before = s.clone();
-    assert!(matches!(
-        apply_command(&mut s, Command::AddWindow(Box::new(win(2, 0, 0)))),
-        Err(CoreError::Layout(_))
-    ));
-    assert_eq!(s, before);
+    let effects = apply_command(&mut s, Command::AddWindow(Box::new(win(2, 0, 0)))).unwrap();
+    assert!(effects.contains(&Effect::Retile { output }), "{effects:?}");
+    s.set_work_area(output, Rect::new(0, 0, 1000, 800).unwrap());
+    assert_eq!(s.placements_for_output(output).unwrap().len(), 2);
 }
 
 #[test]
@@ -382,4 +381,57 @@ fn bsp_chain_with_default_ratios_equals_cascade_frames() {
             }
         }
     }
+}
+
+/// Window 2 of the tree on output 0 trades with window 5, the second of output 1: each takes
+/// the exact place of the other, so the frames of both outputs only change their owners.
+#[test]
+fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
+    let mut s = state();
+    for (id, output) in [(1, 0), (2, 0), (3, 0), (4, 1), (5, 1), (6, 1)] {
+        add(&mut s, id, output, 0);
+    }
+    s.sync_bsp_trees();
+    let tree = s
+        .areas
+        .get_mut(&(WorkspaceId::new(0), OutputId::new(0)))
+        .and_then(|area| area.bsp.as_mut())
+        .unwrap();
+    assert!(tree.set_split_ratio(0, 700));
+    let frames = |s: &Session, output| {
+        let placements = s.placements_for_output(OutputId::new(output)).unwrap();
+        placements.into_iter().map(|p| p.frame).collect::<Vec<_>>()
+    };
+    let before = [0, 1].map(|output| frames(&s, output));
+    let swap = |left, right| Command::SwapWindows {
+        left: WindowId::new(left),
+        right: WindowId::new(right),
+    };
+
+    let effects = apply_command(&mut s, swap(2, 5)).unwrap();
+    assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
+    assert_eq!(order(&s, 1), [4, 2, 6].map(WindowId::new));
+    assert_eq!([0, 1].map(|output| frames(&s, output)), before);
+    let moved = |id, output| Effect::MoveWindowToOutput {
+        window: WindowId::new(id),
+        output: OutputId::new(output),
+    };
+    assert_eq!(effects[..2], [moved(5, 0), moved(2, 1)]);
+    assert_eq!(effects.len(), 4, "and the frames of both: {effects:?}");
+    assert!(s.areas.values().all(|area| area.previous_main.is_none()));
+
+    let settled = s.clone();
+    assert_eq!(
+        apply_command(&mut s, swap(2, 99)),
+        Err(CoreError::UnknownWindow(WindowId::new(99)))
+    );
+    assert_eq!(s, settled);
+
+    s.window_mut(WindowId::new(4))
+        .unwrap()
+        .model
+        .set_user_float(true);
+    assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(Vec::new()));
+    assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
+    assert_eq!(order(&s, 1), [2, 6].map(WindowId::new));
 }

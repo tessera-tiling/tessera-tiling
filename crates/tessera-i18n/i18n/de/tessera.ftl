@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = der Ort der Konfigurationsdatei konnt
 error-app-backend = das Backend der Fensterverwaltung konnte nicht initialisiert werden
 error-app-backend-runtime = das Backend der Fensterverwaltung konnte die Operation nicht abschließen
 error-app-backend-unsupported = das Backend der Fensterverwaltung unterstützt diese Operation nicht
+error-app-output-without-window = dieser Bildschirm hat kein Fenster, das den Fokus erhalten kann
 error-app-backend-unsupported-picker = Fensterauswahl
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -338,7 +339,7 @@ ui-action-arrangement-independent = Unabhängige Anordnung pro Bildschirm
 error-ui-margin-invalid = Ränder akzeptieren ganze Zahlen von 0 bis 4294967295.
 error-ui-padding-invalid = Der Abstand zu den Bildschirmrändern akzeptiert ganze Zahlen von 0 bis 4294967295.
 error-ui-main-pane-count-invalid = Der Hauptbereich akzeptiert 1 bis 32 Fenster.
-error-ui-main-pane-ratio-invalid = Das Größenverhältnis des Hauptbereichs akzeptiert ganze Zahlen von 1 bis 99.
+error-ui-main-pane-ratio-invalid = Das Größenverhältnis des Hauptbereichs akzeptiert ganze Zahlen von { $min } bis { $max }.
 error-ui-small-window-threshold-invalid = Der Schwellenwert für kleine Fenster akzeptiert ganze Zahlen von { $min } bis { $max }.
 error-ui-shortcut-accelerator-invalid = Tastenkürzel benötigen eine Modifikatortaste und eine Taste, z. B. <Alt>space.
 error-ui-window-rule-invalid = Fensterregeln sind durch Kommas getrennte, nicht leere Muster.
@@ -917,7 +918,14 @@ ui-overflow-policy-help = Was mit überzähligen Fenstern geschieht.
 ui-overflow-hud-warning-help = Zeigt beim Anwenden einen Hinweis.
 hud-overflow-applied = Fensterlimit erreicht: { $policy } auf { $window } angewendet
 hud-size-limit-floated = Fenster { $window } passt nicht in seine Größenlimits und schwebt jetzt
+hud-windows-do-not-fit = Die Fenster auf Bildschirm { $output } passen nicht
+hud-minimum-size-does-not-fit = Die Mindestfenstergröße aus den Einstellungen passt nicht auf Bildschirm { $output }
 hud-resize-clamped = Fenster { $window } hat sein Größenlimit erreicht
+hud-reorganized = { $count } Fenster am Platz
+hud-reorganized-nothing = Die Fenster sind bereits am Platz
+hud-reorganized-returned = Zurück in der Anordnung: { $windows }
+hud-reorganized-waiting = Kein Platz in der Anordnung: { $windows }
+hud-reorganized-blocked = Bildschirm { $output } nicht angeordnet: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1465,6 +1473,21 @@ hud-shortcut-needs-accessibility = Tessera benötigt Bedienungshilfen: { $path }
 hud-permission-granted = Fensterorganisation fortgesetzt: Bedienungshilfen-Berechtigung erteilt
 hud-focus-follows-mouse-on = Fokus folgt dem Zeiger: an
 hud-focus-follows-mouse-off = Fokus folgt dem Zeiger: aus
+hud-tiling-off = Fensterorganisation pausiert
+hud-tiling-on = Fensterorganisation fortgesetzt
+hud-new-windows-to-main-on = Neue Fenster im Hauptbereich: an
+hud-new-windows-to-main-off = Neue Fenster im Hauptbereich: aus
+hud-presentation-mode-on = Präsentationsmodus: an
+hud-presentation-mode-off = Präsentationsmodus: aus
+hud-rule-saved = Regel für { $app } gespeichert
+hud-rule-not-saved = Keine Regel gespeichert: Dieses Fenster hat keinen Anwendungsnamen
+hud-monitor-outside-scope = Nichts geändert: Der Bildschirm liegt außerhalb des Geltungsbereichs der Organisation
+hud-scratchpad-empty = Kein Fenster als Notizfenster festgelegt
+hud-window-maximum = { $count ->
+    [0] Maximale Fensteranzahl: unbegrenzt
+   *[other] Maximale Fensteranzahl: { $count }
+}
+hud-scratchpad-assigned = Notizfenster: { $app }
 error-ui-freedesktop-tray-stopped = der StatusNotifierItem-Dienst wurde beendet
 ui-macos-translocated-title = Tessera in den Ordner „Programme“ verschieben
 ui-macos-translocated-message = Tessera läuft von einem Disk-Image oder einem unter Quarantäne gestellten Ort, schreibgeschützt und nur vorübergehend. Beenden Sie es, ziehen Sie Tessera.app in den Ordner „Programme“, öffnen Sie es von dort und erlauben Sie es dann unter Datenschutz & Sicherheit > Bedienungshilfen.
@@ -1780,6 +1803,7 @@ error-sync-folder-invalid = der Sync-Ordner muss ein vorhandener Ordner mit voll
 error-sync-folder-inside-tessera = der Sync-Ordner darf nicht im Konfigurations- oder Statusordner von Tessera liegen
 error-sync-folder-unwritable = der Sync-Ordner kann nicht gelesen oder geschrieben werden
 error-sync-symlink = der Sync-Ordner enthält einen symbolischen Link an der Stelle einer Snapshot-Datei; ihm wird nie gefolgt
+error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, daher wird dieser Computer nicht synchronisiert
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…

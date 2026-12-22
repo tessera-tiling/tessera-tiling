@@ -4,6 +4,7 @@
 use super::*;
 use tessera_core::footprint::{ClearsCustom, Persists, RelayoutReason};
 use tessera_core::gate::GateDecision;
+use tessera_ui::preferences::window_code;
 
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
@@ -28,7 +29,7 @@ impl App {
     }
 
     /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
-    pub(crate) fn try_command(
+    pub(crate) fn run_command(
         &self,
         state: &mut Session,
         command: Command,
@@ -36,11 +37,37 @@ impl App {
         self.extensions.run_command(state, command)
     }
 
+    /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
+    /// puts the session and its queued effects back.
+    pub(crate) fn apply_control_commands(
+        &mut self,
+        commands: Vec<Command>,
+        custom: Option<&str>,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        use tessera_core::mcp::RejectCode;
+        let before = self.state.clone();
+        let queued = self.effects.clone();
+        let result = commands
+            .into_iter()
+            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .and_then(|()| match custom {
+                Some(key) => self
+                    .select_custom_layout(key)
+                    .map_err(|_| RejectCode::Layout),
+                None => Ok(()),
+            });
+        if result.is_err() {
+            self.state = before;
+            self.effects = queued;
+        }
+        result
+    }
+
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
-            _ => None,
+            _ => self.state.command_output(),
         };
         self.admit(&command).map_err(EffectFailure::Transient)?;
         let footprint = tessera_core::footprint::footprint(&command);
@@ -71,11 +98,28 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
+        let retiled = match &command {
+            Command::SetWindowFloating { window, .. } => Some(*window),
+            Command::ToggleFloat => self.state.active_window(),
+            _ => None,
+        };
         let arrangement = self.state.policy.arrangement;
         let ran = self.extensions.run_command(&mut self.state, command);
+        if let Err(CoreError::Layout(error)) = &ran
+            && error.is_refusal()
+            && let Some(output) = retiled
+                .and_then(|window| self.state.window(window))
+                .map(Window::output)
+        {
+            self.announce_windows_do_not_fit(output);
+        }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {
+                // The windows do not fit what the user asked for: the state is unchanged.
+                CoreError::Layout(error) if error.is_refusal() => {
+                    EffectFailure::Transient(app_error)
+                }
                 // Stale or absent target: the window/output vanished or nothing is focused.
                 CoreError::UnknownWindow(_)
                 | CoreError::UnknownOutput(_)
@@ -119,6 +163,11 @@ impl App {
             Persists::WorkspaceLayout(workspace) => self.persist_workspace_layout(workspace),
             Persists::Presets => {
                 self.store.config.set_presets(&self.state.presets);
+                self.schedule_save();
+            }
+            Persists::WindowLimit => {
+                self.store.config.window_max_count =
+                    u32::try_from(self.state.policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
             }
         }
@@ -177,27 +226,57 @@ impl App {
         id: &str,
     ) -> Result<(), EffectFailure> {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
-        self.apply_classified(command)?;
-        self.flush_effects_classified()
+        let switched = command.clone();
+        let queued = self.effects.len();
+        if let Err(error) = self.apply_classified(command) {
+            if let EffectFailure::Transient(reason) = &error
+                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+            {
+                // The core has one answer for "no focus" and "no window in the scratchpad".
+                let notice = if switched == Command::ToggleScratchpad {
+                    HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                } else {
+                    reason.render(&self.localizer).into()
+                };
+                self.push_feedback(notice);
+            }
+            return Err(error);
+        }
+        if only_left_alone(&self.effects[queued..]) {
+            self.push_feedback(HudNotice::new(
+                HudMessage::MonitorOutsideScope,
+                &self.localizer,
+            ));
+        }
+        let flushed = self.flush_effects_classified();
+        let scratchpad = match switched {
+            Command::AssignScratchpad => self.state.scratchpad_window.map(|window| {
+                self.window_app_label(window)
+                    .unwrap_or_else(|| window_code(window))
+            }),
+            _ => None,
+        };
+        let card = scratchpad
+            .as_deref()
+            .map(|app| HudMessage::ScratchpadAssigned { app })
+            .or_else(|| shortcut_card(&switched, &self.state));
+        if let Some(message) = card {
+            let notice = HudNotice::new(message, &self.localizer);
+            if matches!(message, HudMessage::PresentationModeChanged(_)) {
+                // Its own card is the one that presentation mode does not silence.
+                self.feedback.push(notice);
+            } else {
+                self.push_feedback(notice);
+            }
+        }
+        flushed
     }
 
-    /// Resolves an action id to its command. A layout command acts on the
-    /// output under the pointer, the same for every input that carries one.
+    /// Resolves an action id to its command.
     fn action_command(&self, id: &str) -> Result<Command, AppError> {
         let focused_output = self.state.focused_output();
-        let command = tessera_core::actions::action_command_for(id, focused_output)
-            .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))?;
-        if matches!(
-            command,
-            Command::SelectLayout(_) | Command::ToggleLayout(_) | Command::CycleLayout { .. }
-        ) && let Some(output) = self.state.layout_command_output(self.hud_pointer())
-        {
-            return Ok(Command::OnOutput {
-                output,
-                command: Box::new(command),
-            });
-        }
-        Ok(command)
+        tessera_core::actions::action_command_for(id, focused_output)
+            .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
     }
 
     /// Re-reads the configuration without ending the session (`SIGHUP`).
@@ -266,17 +345,27 @@ impl App {
                 Ok(collisions) => report_shortcut_collisions(&self.localizer, &collisions),
                 Err(error) => report(&self.localizer, &error),
             }
-            self.observe_backend()?;
+            if let Err(error) = self.observe_backend() {
+                // The configuration is in force: the next observation pays its relayout.
+                self.frames.owe(RelayoutCause::ConfigReload);
+                return Err(error);
+            }
         }
         match cause {
             // The controller tiles every output when it starts.
             ProjectionCause::Start => {}
-            ProjectionCause::Reload => self.retile_all(RelayoutCause::ConfigReload)?,
-            ProjectionCause::ProfileSwitch => self.retile_all(RelayoutCause::ProfileSwitch)?,
-            ProjectionCause::ResetLayouts => self.retile_all(RelayoutCause::ResetLayouts)?,
+            ProjectionCause::Reload => {
+                self.retile_under_window_limit(RelayoutCause::ConfigReload)?;
+            }
+            ProjectionCause::ProfileSwitch => {
+                self.retile_under_window_limit(RelayoutCause::ProfileSwitch)?;
+            }
+            ProjectionCause::ResetLayouts => {
+                self.retile_under_window_limit(RelayoutCause::ResetLayouts)?;
+            }
             ProjectionCause::PreferenceChange => {
                 if self.state.policy.window_max_count != policy_before.window_max_count {
-                    self.retile_under_window_limit()?;
+                    self.retile_under_window_limit(RelayoutCause::WindowLimit)?;
                 } else if *self.state.policy != *policy_before
                     || *self.state.layouts() != layouts_before
                 {
@@ -296,7 +385,7 @@ impl App {
         self.sync_layout_memory()?;
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, deferred) = apply_config(
+        let (selected, deferred) = apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
@@ -307,14 +396,17 @@ impl App {
             tracing::warn!("{message}");
             self.push_feedback(message);
         }
-        self.effects.extend(effects);
-        self.flush_effects()?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
-        Ok(())
+        if deferred {
+            self.effects.extend(selected);
+            return self.flush_effects();
+        }
+        // The windows follow the layouts stored for the areas, not the selection before them.
+        self.retile_under_window_limit(RelayoutCause::Start)
     }
 
     /// The preference-change steps of [`App::project`]: the policy follows
@@ -381,7 +473,7 @@ impl App {
         {
             // The choice survives the selection above, suspended or not.
             self.state.set_layout_choice(
-                self.state.focused_output(),
+                self.state.command_output(),
                 tessera_core::model::LayoutChoice::Custom(key),
             );
             self.persist_output_layouts();
@@ -460,22 +552,20 @@ impl App {
     /// Below the minimum operation set the session runs in diagnostic mode:
     /// the file may ask for tiling, but the backend cannot place windows, so
     /// startup, reload and layout reset all leave it off.
+    ///
+    /// The selection may not be the layout an output keeps, so its effects are dropped: the
+    /// relayout that ends the projection plans the frames.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, _) = apply_config(
+        apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
             ProjectionCause::Reload,
-        )?;
-        // The caller tiles once everything is projected. The frames of the selection alone would
-        // first move the windows to a layout that another entry of the file replaces.
-        self.effects.extend(effects.into_iter().filter(|effect| {
-            !matches!(effect, Effect::ApplyFrames { .. } | Effect::Retile { .. })
-        }));
-        self.flush_effects()
+        )
+        .map(drop)
     }
 
     /// Puts the active workspace back on `layout` and `options` after a
@@ -497,8 +587,35 @@ impl App {
         let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
         entry.layout = layout;
         entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })?;
-        self.flush_effects()
+        self.apply(Command::RestoreSlot { slot, entry })
+    }
+}
+
+/// Whether a command changed nothing because its monitor is outside the tiling scope.
+fn only_left_alone(effects: &[Effect]) -> bool {
+    !effects.is_empty()
+        && effects
+            .iter()
+            .all(|effect| matches!(effect, Effect::LeaveUntouched { .. }))
+}
+
+/// The new state of what `command` switches, for the card of its shortcut. The tray and the
+/// Preferences window show that state themselves, so only a shortcut asks.
+fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'static>> {
+    match command {
+        Command::ToggleTiling | Command::EnableTiling | Command::DisableTiling => {
+            Some(HudMessage::TilingSwitched(state.policy.tiling_enabled))
+        }
+        Command::ToggleNewWindowsToMain => Some(HudMessage::NewWindowsToMainChanged(
+            state.policy.new_windows_to_main,
+        )),
+        Command::IncreaseWindowMaxCount | Command::DecreaseWindowMaxCount => Some(
+            HudMessage::WindowMaximumChanged(state.policy.window_max_count),
+        ),
+        Command::TogglePresentationMode => {
+            Some(HudMessage::PresentationModeChanged(state.presentation_mode))
+        }
+        _ => None,
     }
 }
 

@@ -253,7 +253,7 @@ fn floating_window_resize_is_ignored() {
         .window_mut(WindowId::new(1))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     assert_eq!(
         state.recommend_main_pane_ratio(WindowId::new(1), rect(1000, 0, 1000, 1000)),
         None

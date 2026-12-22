@@ -5,8 +5,8 @@ use tessera_core::commands::THROWN_WINDOW_RETURN_DELAY;
 use tessera_core::commands::{Command, Direction, Effect};
 use tessera_core::commands::{CoreError, ScreenTarget, WorkspaceTarget};
 use tessera_core::geometry::Rect;
+use tessera_core::layout::LayoutId;
 use tessera_core::layout::WindowId;
-use tessera_core::layout::{LayoutError, LayoutId};
 use tessera_core::model::{OutputId, Session, WorkspaceId};
 
 use crate::model::commands_support::{assert_atomic, assert_no_write};
@@ -129,7 +129,7 @@ fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
     assert_eq!(
         effects[0],
@@ -166,19 +166,25 @@ fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
     );
 }
 
+/// The output that refuses its windows is left to the session, which applies the overflow
+/// policy to it; the other output gets its frames from the same command.
 #[test]
-fn throw_reflows_rollback_atomically_if_destination_geometry_fails() {
+fn a_throw_to_an_output_that_refuses_its_windows_still_places_the_source() {
     let mut state = state();
     state.set_work_area(OutputId::new(1), Rect::new(1000, 0, 1, 1).unwrap());
-    assert_atomic(
-        &mut state,
-        Command::ThrowScreen(ScreenTarget::Next),
-        CoreError::Layout(LayoutError::DegenerateGeometry),
+    let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
+    let source = OutputId::new(0);
+    assert!(
+        matches!(&effects[1], Effect::ApplyFrames { output, .. } if *output == source),
+        "{effects:?}"
     );
+    let output = OutputId::new(1);
+    assert_eq!(effects.last(), Some(&Effect::Retile { output }));
+    assert!(!state.tiled_window_ids(output).is_empty());
 }
 
 #[test]
-fn minimum_size_geometry_failure_during_reflow_rolls_back_state() {
+fn a_command_goes_through_where_the_minimum_size_fits_no_output() {
     let mut state = state();
     state.update_policy(|policy| {
         policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
@@ -186,11 +192,12 @@ fn minimum_size_geometry_failure_during_reflow_rolls_back_state() {
             height: 900,
         }
     });
-    assert_atomic(
-        &mut state,
-        Command::ExpandMain,
-        CoreError::Layout(LayoutError::DegenerateGeometry),
-    );
+    let ratio = state.shared_layout().options.main_pane_ratio;
+    let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
+    for output in [0, 1].map(OutputId::new) {
+        assert!(effects.contains(&Effect::Retile { output }), "{effects:?}");
+    }
+    assert!(state.shared_layout().options.main_pane_ratio > ratio);
 }
 
 #[test]
@@ -334,7 +341,7 @@ fn workspace_throw_is_global_bounded_and_does_not_switch_workspace() {
     crate::model::commands_support::set_workspaces(&mut state, 2);
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     let effects =
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
@@ -390,7 +397,7 @@ fn swap_main_remembers_previous_main_not_previous_focus() {
         .expect("focus a known window");
     assert_eq!(
         apply_command(&mut state, Command::SwapMain).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(2)))).unwrap();
     apply_command(&mut state, Command::SwapMain).unwrap();

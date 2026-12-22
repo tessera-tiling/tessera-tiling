@@ -61,22 +61,20 @@ fn notices(session: &mut App) -> Vec<String> {
         .collect()
 }
 
-/// Without a layout per workspace or per monitor the file remembers no layout, built in or not.
 #[rstest]
-#[case::both("true", "true", Some("spiral"))]
-#[case::per_workspace("true", "false", Some("spiral"))]
-#[case::per_monitor("false", "true", Some("spiral"))]
-#[case::no_layout_memory("false", "false", None)]
+#[case::both("true", "true")]
+#[case::per_workspace("true", "false")]
+#[case::per_monitor("false", "true")]
+#[case::one_for_every_area("false", "false")]
 fn the_custom_layout_is_in_force_after_a_restart(
     #[case] per_workspace: &str,
     #[case] per_output: &str,
-    #[case] in_force: Option<&str>,
 ) {
     let fx = saved_with_spiral(&format!(
         "per-workspace-layouts: {per_workspace}\nindependent-layouts-per-output: {per_output}\n"
     ));
     let mut restarted = restart(&fx, SPIRAL, pro());
-    assert_eq!(key_in_force(&restarted), in_force);
+    assert_eq!(key_in_force(&restarted), Some("spiral"));
     assert_eq!(notices(&mut restarted), Vec::<String>::new());
 }
 

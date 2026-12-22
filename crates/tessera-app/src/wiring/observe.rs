@@ -9,15 +9,19 @@
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_backend::facets::WorkAreaSource;
+use tessera_core::rules::FloatReason;
 
 fn should_float_with_instance_identity(
     window: &Window,
     rules: &tessera_core::rules::WindowRuleSet,
     title: &str,
     size: (u32, u32),
-) -> bool {
-    should_float_with_title_and_size(window, rules, Some(title), size).floats()
-        || instance_identity_floats(window, rules, title)
+) -> FloatReason {
+    let reason = should_float_with_title_and_size(window, rules, Some(title), size);
+    if !reason.floats() && instance_identity_floats(window, rules, title) {
+        return FloatReason::ConfiguredFloating;
+    }
+    reason
 }
 
 pub(super) fn instance_identity_floats(
@@ -294,7 +298,7 @@ impl App {
                 && !silenced
             {
                 self.push_feedback(
-                    self.layout_notice(self.state.focused_layout().layout, &self.localizer),
+                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
                 );
             }
         }

@@ -88,7 +88,7 @@ fn window_max_count_while_tiling_disabled_emits_noop_but_keeps_the_value() {
     let mut state = state();
     apply_command(&mut state, Command::DisableTiling).unwrap();
     let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.policy.window_max_count, 1);
 }
 
@@ -99,7 +99,7 @@ fn window_max_count_ignores_floating_windows_when_capping() {
         .window_mut(WindowId::new(1))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     state.update_policy(|policy| policy.window_max_count = 1);
     assert_eq!(placements(&state, A), vec![WindowId::new(2)]);
 }

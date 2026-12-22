@@ -117,6 +117,7 @@ log-warning-app-config-path-check-failed = não foi possível verificar o caminh
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas
 error-app-backend-runtime = o backend de gerenciamento de janelas não conseguiu concluir a operação
 error-app-backend-unsupported = o backend de gerenciamento de janelas não oferece suporte a esta operação
+error-app-output-without-window = esse monitor não tem nenhuma janela para focar
 error-app-backend-unsupported-picker = seletor de janelas
 # A operação que o backend não conseguiu atender. As frases abaixo não recebem
 # argumentos de propósito: a operação é nomeada por quem chama, no detalhe.
@@ -334,7 +335,7 @@ ui-action-arrangement-independent = Layout independente por monitor
 error-ui-margin-invalid = As margens aceitam números inteiros de 0 a 4294967295.
 error-ui-padding-invalid = A distância das bordas da tela aceita números inteiros de 0 a 4294967295.
 error-ui-main-pane-count-invalid = A área principal aceita de 1 a 32 janelas.
-error-ui-main-pane-ratio-invalid = O tamanho da área principal aceita números inteiros de 1 a 99.
+error-ui-main-pane-ratio-invalid = O tamanho da área principal aceita números inteiros de { $min } a { $max }.
 error-ui-small-window-threshold-invalid = O limite de janelas pequenas aceita números inteiros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Atalhos precisam de um modificador e uma tecla, como <Alt>space.
 error-ui-window-rule-invalid = As regras de janelas são padrões separados por vírgula, sem itens vazios.
@@ -925,7 +926,18 @@ ui-overflow-policy-help = O que fazer com as janelas que sobram.
 ui-overflow-hud-warning-help = Mostra um aviso ao aplicar esse comportamento.
 hud-overflow-applied = Limite de janelas atingido: { $policy } aplicado a { $window }
 hud-size-limit-floated = A janela { $window } não cabe nos seus limites de tamanho e agora flutua
+hud-windows-do-not-fit = As janelas do monitor { $output } não cabem
+hud-minimum-size-does-not-fit = O tamanho mínimo de janela das preferências não cabe no monitor { $output }
 hud-resize-clamped = A janela { $window } atingiu seu limite de tamanho
+hud-reorganized = { $count ->
+    [0] { $count } janelas no lugar
+    [one] { $count } janela no lugar
+   *[other] { $count } janelas no lugar
+}
+hud-reorganized-nothing = As janelas já estão no lugar
+hud-reorganized-returned = De volta ao layout: { $windows }
+hud-reorganized-waiting = Sem espaço no layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } não organizado: { $reason }
 
 # --- Seletor de janelas: janelas abertas como alvo de regras ---
 
@@ -1482,6 +1494,21 @@ hud-shortcut-needs-accessibility = O Tessera precisa de Acessibilidade: { $path 
 hud-permission-granted = Organização retomada: permissão de Acessibilidade concedida
 hud-focus-follows-mouse-on = Foco pelo ponteiro: ligado
 hud-focus-follows-mouse-off = Foco pelo ponteiro: desligado
+hud-tiling-off = Organização pausada
+hud-tiling-on = Organização retomada
+hud-new-windows-to-main-on = Novas janelas na área principal: ligado
+hud-new-windows-to-main-off = Novas janelas na área principal: desligado
+hud-presentation-mode-on = Modo de apresentação: ligado
+hud-presentation-mode-off = Modo de apresentação: desligado
+hud-rule-saved = Regra salva para { $app }
+hud-rule-not-saved = Nenhuma regra salva: esta janela não tem nome de aplicativo
+hud-monitor-outside-scope = Nada mudou: o monitor está fora do escopo da organização
+hud-scratchpad-empty = Nenhuma janela definida como rascunho
+hud-window-maximum = { $count ->
+    [0] Quantidade máxima de janelas: sem limite
+   *[other] Quantidade máxima de janelas: { $count }
+}
+hud-scratchpad-assigned = Janela de rascunho: { $app }
 error-ui-freedesktop-tray-stopped = o serviço StatusNotifierItem foi encerrado
 ui-macos-translocated-title = Mova o Tessera para a pasta Aplicativos
 ui-macos-translocated-message = O Tessera está em execução a partir de uma imagem de disco ou de um local em quarentena, somente leitura e temporário. Feche-o, arraste o Tessera.app para a pasta Aplicativos, abra-o de lá e permita-o em Privacidade e Segurança > Acessibilidade.
@@ -1799,6 +1826,7 @@ error-sync-folder-invalid = a pasta de sincronização deve ser uma pasta existe
 error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar dentro da pasta de configuração ou de estado do Tessera
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
+error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…

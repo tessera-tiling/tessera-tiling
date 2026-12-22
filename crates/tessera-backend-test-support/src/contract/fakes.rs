@@ -274,6 +274,10 @@ impl SessionDriver for FacetDriver {
         Ok(self.pipeline.drain())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         // The session contract serves the inventory, the window geometry and the
         // window changes; it is one group, so it is exposed whole or not at all.
@@ -480,6 +484,10 @@ impl SessionDriver for RemovableDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {

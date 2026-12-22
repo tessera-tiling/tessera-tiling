@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = impossibile verificare la posizione d
 error-app-backend = impossibile inizializzare il backend di gestione delle finestre
 error-app-backend-runtime = il backend di gestione delle finestre non è riuscito a completare l'operazione
 error-app-backend-unsupported = il backend di gestione delle finestre non supporta questa operazione
+error-app-output-without-window = quello schermo non ha finestre da attivare
 error-app-backend-unsupported-picker = selettore di finestre
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -338,7 +339,7 @@ ui-action-arrangement-independent = Layout indipendente per schermo
 error-ui-margin-invalid = I margini accettano numeri interi da 0 a 4294967295.
 error-ui-padding-invalid = La distanza dai bordi dello schermo accetta numeri interi da 0 a 4294967295.
 error-ui-main-pane-count-invalid = Il riquadro principale accetta da 1 a 32 finestre.
-error-ui-main-pane-ratio-invalid = La dimensione del riquadro principale accetta numeri interi da 1 a 99.
+error-ui-main-pane-ratio-invalid = La dimensione del riquadro principale accetta numeri interi da { $min } a { $max }.
 error-ui-small-window-threshold-invalid = La soglia per le finestre piccole accetta numeri interi da { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Le scorciatoie richiedono un modificatore e un tasto, come <Alt>space.
 error-ui-window-rule-invalid = Le regole per le finestre sono pattern non vuoti separati da virgole.
@@ -920,7 +921,17 @@ ui-overflow-policy-help = Cosa fare con le finestre in eccesso.
 ui-overflow-hud-warning-help = Mostra un avviso quando viene applicato.
 hud-overflow-applied = Limite di finestre raggiunto: { $policy } applicato a { $window }
 hud-size-limit-floated = La finestra { $window } non rientra nei suoi limiti di dimensione e ora è mobile
+hud-windows-do-not-fit = Le finestre dello schermo { $output } non ci stanno
+hud-minimum-size-does-not-fit = La dimensione minima delle finestre nelle preferenze non sta nello schermo { $output }
 hud-resize-clamped = La finestra { $window } ha raggiunto il suo limite di dimensione
+hud-reorganized = { $count ->
+    [one] { $count } finestra al suo posto
+   *[other] { $count } finestre al loro posto
+}
+hud-reorganized-nothing = Le finestre sono già al loro posto
+hud-reorganized-returned = Di nuovo nel layout: { $windows }
+hud-reorganized-waiting = Nessuno spazio nel layout: { $windows }
+hud-reorganized-blocked = Schermo { $output } non organizzato: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1468,6 +1479,21 @@ hud-shortcut-needs-accessibility = Tessera ha bisogno di Accessibilità: { $path
 hud-permission-granted = Organizzazione ripresa: permesso di Accessibilità concesso
 hud-focus-follows-mouse-on = Focus con il puntatore: attivo
 hud-focus-follows-mouse-off = Focus con il puntatore: disattivo
+hud-tiling-off = Organizzazione in pausa
+hud-tiling-on = Organizzazione ripresa
+hud-new-windows-to-main-on = Nuove finestre nel riquadro principale: attivo
+hud-new-windows-to-main-off = Nuove finestre nel riquadro principale: disattivo
+hud-presentation-mode-on = Modalità presentazione: attiva
+hud-presentation-mode-off = Modalità presentazione: disattiva
+hud-rule-saved = Regola salvata per { $app }
+hud-rule-not-saved = Nessuna regola salvata: questa finestra non ha un nome di applicazione
+hud-monitor-outside-scope = Nessuna modifica: lo schermo è fuori dall'ambito dell'organizzazione
+hud-scratchpad-empty = Nessuna finestra nel blocco rapido
+hud-window-maximum = { $count ->
+    [0] Numero massimo di finestre: nessun limite
+   *[other] Numero massimo di finestre: { $count }
+}
+hud-scratchpad-assigned = Finestra del blocco rapido: { $app }
 error-ui-freedesktop-tray-stopped = il servizio StatusNotifierItem si è arrestato
 ui-macos-translocated-title = Sposta Tessera nella cartella Applicazioni
 ui-macos-translocated-message = Tessera è in esecuzione da un’immagine disco o da una posizione in quarantena, in sola lettura e temporanea. Chiudilo, trascina Tessera.app nella cartella Applicazioni, aprilo da lì e poi consentilo in Privacy e sicurezza > Accessibilità.
@@ -1783,6 +1809,7 @@ error-sync-folder-invalid = la cartella di sincronizzazione deve essere una cart
 error-sync-folder-inside-tessera = la cartella di sincronizzazione non può trovarsi nella cartella di configurazione o di stato di Tessera
 error-sync-folder-unwritable = la cartella di sincronizzazione non può essere letta o scritta
 error-sync-symlink = la cartella di sincronizzazione contiene un collegamento simbolico al posto di un file dello snapshot; non viene mai seguito
+error-sync-file-too-large = un file nella cartella di sincronizzazione è troppo grande per essere letto, quindi quel computer non viene sincronizzato
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…

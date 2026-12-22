@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutError, LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, Placement, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -176,6 +176,8 @@ pub struct App {
     resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
+    /// The window the pointer drags and the output it was on when the drag began.
+    drag_origin: Option<(WindowId, OutputId)>,
     /// Saved arrangement profiles keyed by connected monitor topology.
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.
@@ -184,6 +186,8 @@ pub struct App {
     sync: sync::SyncFollower,
     /// The layout offered for each output and what keeps new offers away.
     layout_suggestions: layout_suggestions::LayoutSuggestions,
+    /// What the parts outside the session were last given ([`apply_live_settings`]).
+    live_settings: live_settings::LiveSettings,
     /// The context-profile follower of this build.
     profiles: Box<dyn crate::ContextProfilePort>,
     /// The window session restore in progress and the report of the last one.
@@ -410,8 +414,8 @@ pub use input::{Handled, Input, Reply};
 
 mod language;
 pub use language::{
-    apply_configured_language, apply_hud_timeout, apply_language, apply_language_switch,
-    configured_hud_timeout, relocalize_tray,
+    apply_configured_language, apply_language, apply_language_switch, configured_hud_timeout,
+    relocalize_tray,
 };
 
 mod layout_memory;
@@ -427,6 +431,9 @@ mod lifecycle;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 
 mod license;
+
+mod live_settings;
+pub(crate) use live_settings::apply_live_settings;
 
 mod observe;
 

@@ -171,17 +171,17 @@ impl App {
         let key = layout.key.clone();
         self.layouts.activate(layout);
         self.state.set_layout_choice(
-            self.state.focused_output(),
+            self.state.command_output(),
             tessera_core::model::LayoutChoice::Custom(key),
         );
     }
 
-    /// Drops the custom layout of `output`, or of the focused output when `None`.
+    /// Drops the custom layout of `output`, or of the command output when `None`.
     /// An evaluation of it still running is discarded when it ends
     /// ([`Self::complete_custom_job`]), so the other outputs keep theirs.
     pub(crate) fn clear_custom_layout(&mut self, output: Option<OutputId>) {
         self.state.set_layout_choice(
-            output.or_else(|| self.state.focused_output()),
+            output.or_else(|| self.state.command_output()),
             tessera_core::model::LayoutChoice::Native,
         );
     }
@@ -191,9 +191,9 @@ impl App {
         self.layouts.pending_jobs()
     }
 
-    /// The custom layout of the focused output, if any.
+    /// The custom layout of the command output, if any.
     pub fn custom_layout(&self) -> Option<&ActiveCustomLayout> {
-        self.custom_layout_of(self.state.focused_output())
+        self.custom_layout_of(self.state.command_output())
     }
 
     /// The custom layout that arranges `output`, if any. A choice kept while the
@@ -217,9 +217,9 @@ impl App {
             .collect()
     }
 
-    /// The custom layout the focused output's slot names, suspended or not.
+    /// The custom layout named by the slot layout commands change, suspended or not.
     pub fn stored_custom_key(&self) -> Option<String> {
-        match self.state.layout_choice(self.state.focused_output()) {
+        match self.state.layout_choice(self.state.command_output()) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }
@@ -255,14 +255,25 @@ impl App {
         });
         match action {
             OutputAction::Native => match self.state.placements_for_output(output) {
-                Ok(placements) => Ok(Some(placements)),
-                // The learned minimums do not fit the area at all. The policy
+                Ok(placements) => {
+                    self.overflow.note_stuck(output, false);
+                    Ok(Some(placements))
+                }
+                // The windows do not fit the area at all. The policy
                 // decides what happens to the window that cannot be tiled;
                 // an overlap is never an option. Nothing is placed here: the
                 // output keeps its orders, so the frames stay corrected and
                 // reported instead of silently dropped, and the retile the
                 // policy queues replaces them.
-                Err(CoreError::Layout(LayoutError::FloorsExceedArea)) => {
+                Err(CoreError::Layout(error)) if error.is_refusal() => {
+                    tracing::debug!(
+                        event = "LayoutRefused",
+                        %error,
+                        ?output,
+                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        windows = self.state.tiled_window_ids(output).len(),
+                        area = ?self.state.output_work_area(output),
+                    );
                     self.apply_overflow_policy_for_output(output)?;
                     Ok(None)
                 }

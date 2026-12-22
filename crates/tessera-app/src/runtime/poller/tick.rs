@@ -19,7 +19,9 @@ use tessera_ui::{ApplicationHandle, Notifier};
 use crate::control::PendingOps;
 use crate::extensions::McpListenerPort;
 use crate::platform::SignalSource;
-use crate::wiring::{App, Input, PREFERENCES_ACTION, Reply, tray_model, tray_tree};
+use crate::wiring::{
+    App, Input, PREFERENCES_ACTION, Reply, apply_live_settings, tray_model, tray_tree,
+};
 use crate::{AppError, message_ids};
 
 use super::super::daemon::ReadinessGate;
@@ -55,7 +57,7 @@ pub(super) struct TickState {
     /// Mutations waiting for the observation that confirms them. Shared with
     /// the loop's deadline closure so a timeout wakes the loop.
     pub(super) pending_mcp: Rc<RefCell<PendingOps>>,
-    pub(super) hud: Option<Rc<RefCell<Option<tessera_ui::Hud>>>>,
+    pub(super) hud: Rc<RefCell<Option<tessera_ui::Hud>>>,
     pub(super) tray_mirror: Box<dyn FnMut(TrayIcon, Tree)>,
     pub(super) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
@@ -82,7 +84,8 @@ impl TickState {
     /// One tick, in this order (a contract): 1. pending daemon signals,
     /// 2. the backend reconciliation, with the window count and the failure
     /// streak, 2b. the MCP mutations that reconciliation confirmed, 3. queued
-    /// tray actions, 3b. queued MCP jobs, 4. the feedback of every input,
+    /// tray actions, 3b. queued MCP jobs, 4. the settings the HUD, the notifier and the look
+    /// follow, then the feedback of every input,
     /// 5. the tray mirror and an open preferences window, 6. quit, progress and relaunch. `Break` leaves the
     /// loop.
     pub(super) fn tick(&mut self) -> ControlFlow<()> {
@@ -118,6 +121,7 @@ impl TickState {
         self.mcp.notify_changes(&self.session);
         let relaunch = self.session.borrow().relaunch_requested();
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
+        apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
         self.mirror_tray(tray.touched);
         // After every input of the tick, so an open preferences window follows a shortcut, the
@@ -156,7 +160,6 @@ impl TickState {
                 SignalIntent::Reload => {
                     feedback.extend(apply_reload(
                         &self.session,
-                        self.hud.as_ref(),
                         Some(&self.application),
                         &self.notifier,
                         &self.readiness,

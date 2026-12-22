@@ -2,7 +2,10 @@
 //! Per-output layout storage: `tessera-output-layouts` round-trips and never
 //! damages entries it does not understand.
 
-use tessera_config::{AppConfig, MalformedExtension, OUTPUT_LAYOUTS_KEY, load_config, save_config};
+use tessera_config::{
+    AppConfig, MalformedExtension, OUTPUT_LAYOUTS_KEY, WorkspaceLayoutEntry, load_config,
+    save_config,
+};
 use tessera_core::layout::LayoutId;
 
 #[test]
@@ -172,6 +175,60 @@ fn dismissed_layout_suggestions_load_without_an_unsupported_key_warning() {
     save_config(&path, &loaded).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("DP-1:"), "{text}");
+}
+
+/// An output keeps its main pane, and the entry of every output the splits of each workspace.
+#[test]
+fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let sized = WorkspaceLayoutEntry {
+        layout: LayoutId::Tall,
+        main_pane_ratio: Some(0.305),
+        main_pane_count: Some(2),
+        custom: None,
+    };
+    let mut config = AppConfig::default();
+    assert!(
+        config
+            .set_output_layout_entry("DP-1", sized.clone())
+            .unwrap()
+    );
+    assert!(
+        config
+            .set_output_layout("DP-2", LayoutId::Wide, None)
+            .unwrap()
+    );
+    let untouched = WorkspaceLayoutEntry::plain(LayoutId::Column);
+    assert!(!config.set_every_output_entry(untouched.clone()).unwrap());
+    let splits = |ratios: &[u16]| (0, "DP-1:column".to_owned(), ratios.to_vec());
+    for (ratios, changed) in [
+        (&[500, 500], false),
+        (&[300, 700], true),
+        (&[300, 700], false),
+    ] {
+        let (workspace, key, ratios) = splits(ratios);
+        assert_eq!(
+            config.set_every_output_splits(LayoutId::Column, workspace, &key, &ratios),
+            Ok(changed),
+            "{ratios:?}"
+        );
+    }
+    save_config(&path, &config).unwrap();
+
+    let (loaded, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(diagnostics, Vec::new());
+    let entries = loaded.output_layout_entries();
+    assert_eq!(entries["DP-1"].main_pane_ratio, Some(0.305));
+    assert_eq!(entries["DP-1"], sized);
+    assert_eq!(entries["DP-2"], WorkspaceLayoutEntry::plain(LayoutId::Wide));
+    assert_eq!(loaded.every_output_entry(), Some(untouched));
+    assert_eq!(loaded.every_output_splits(), [splits(&[300, 700])]);
+    assert_eq!(
+        loaded.output_layouts().into_keys().collect::<Vec<_>>(),
+        ["DP-1", "DP-2"],
+        "the entry of every output names no output"
+    );
 }
 
 #[test]

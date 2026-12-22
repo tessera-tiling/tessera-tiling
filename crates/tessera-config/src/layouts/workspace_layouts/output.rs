@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Layouts remembered per output, outside any workspace.
+//! Layouts and layout options remembered per output, outside any workspace.
 
 use std::collections::BTreeMap;
 
 use tessera_core::layout::LayoutId;
+use tessera_core::layout::bsp::DEFAULT_SPLIT_RATIO;
 
+use super::bsp::{raw_split_ratios, store_splits};
 use super::decode::{layout_entry_is_readable, workspace_entry_from_raw};
 use super::encode::workspace_entry_to_raw;
-use super::{MalformedExtension, OUTPUT_LAYOUTS_MALFORMED, WorkspaceLayoutEntry};
+use super::entries::WorkspaceLayoutEntry;
+use super::{ENTRY_BSP_SPLITS_FIELD, MalformedExtension, OUTPUT_LAYOUTS_MALFORMED};
 use crate::{AppConfig, OUTPUT_LAYOUTS_KEY, RawValue};
+
+/// The entry of every output: what the shared arrangement uses, and the splits, which belong to
+/// a workspace and an output.
+const EVERY_OUTPUT: &str = "*";
 
 impl AppConfig {
     /// Layouts chosen per output for `IndependentPerOutput`, keyed by the
@@ -24,22 +31,44 @@ impl AppConfig {
             .collect()
     }
 
-    /// [`Self::output_layouts`] with the custom layout of each output. An entry is
-    /// a plain layout key, or the mapping form of a workspace entry.
+    /// Layout and options per output, in the form of a workspace entry: a plain
+    /// layout key means the default options.
     pub fn output_layout_entries(&self) -> BTreeMap<String, WorkspaceLayoutEntry> {
-        match self.extra.get(OUTPUT_LAYOUTS_KEY) {
-            Some(RawValue::Mapping(entries)) => entries
-                .iter()
-                .filter_map(|(output, value)| {
-                    Some((output.clone(), workspace_entry_from_raw(value)?))
-                })
-                .collect(),
-            _ => BTreeMap::new(),
-        }
+        self.stored_output_entries()
+            .filter(|(output, _)| *output != EVERY_OUTPUT)
+            .filter_map(|(output, value)| Some((output.clone(), workspace_entry_from_raw(value)?)))
+            .collect()
     }
 
-    /// Records the layout chosen for `output`, and the custom layout in force
-    /// over it, touching no other entry.
+    /// The layout and options of the shared arrangement, when stored.
+    pub fn every_output_entry(&self) -> Option<WorkspaceLayoutEntry> {
+        workspace_entry_from_raw(self.stored_output_entry(EVERY_OUTPUT)?)
+    }
+
+    /// The split positions and line weights stored outside the workspace entries: the workspace,
+    /// the key [`Self::bsp_splits`] uses inside a workspace, and the list.
+    pub fn every_output_splits(&self) -> Vec<(u32, String, Vec<u16>)> {
+        let Some(RawValue::Mapping(fields)) = self.stored_output_entry(EVERY_OUTPUT) else {
+            return Vec::new();
+        };
+        let Some(RawValue::Mapping(splits)) = fields.get(ENTRY_BSP_SPLITS_FIELD) else {
+            return Vec::new();
+        };
+        splits
+            .iter()
+            .filter_map(|(key, value)| {
+                let (workspace, output) = key.split_once('/')?;
+                Some((
+                    workspace.parse().ok()?,
+                    output.to_owned(),
+                    raw_split_ratios(output, value)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Records the layout chosen for `output`, touching no other entry and
+    /// keeping the valid options it stores.
     ///
     /// Returns whether the stored document changed. An unreadable entry of
     /// `output` itself is never replaced: it is kept as it is and the error
@@ -51,26 +80,113 @@ impl AppConfig {
         layout: LayoutId,
         custom: Option<String>,
     ) -> Result<bool, MalformedExtension> {
-        let slot = self
-            .extra
-            .entry(OUTPUT_LAYOUTS_KEY.to_owned())
-            .or_insert_with(|| RawValue::Mapping(BTreeMap::new()));
-        let RawValue::Mapping(entries) = slot else {
-            return Err(OUTPUT_LAYOUTS_MALFORMED);
-        };
+        let current = self
+            .stored_output_entry(output)
+            .and_then(workspace_entry_from_raw)
+            .unwrap_or(WorkspaceLayoutEntry::plain(layout));
+        self.set_output_layout_entry(
+            output,
+            WorkspaceLayoutEntry {
+                layout,
+                custom,
+                ..current
+            },
+        )
+    }
+
+    /// Records layout and options for `output`, as [`Self::set_output_layout`]
+    /// records the layout.
+    pub fn set_output_layout_entry(
+        &mut self,
+        output: &str,
+        entry: WorkspaceLayoutEntry,
+    ) -> Result<bool, MalformedExtension> {
+        let entries = self.output_entries_mut()?;
         let previous = entries.get(output);
         if previous.is_some_and(|value| !layout_entry_is_readable(value)) {
             return Err(OUTPUT_LAYOUTS_MALFORMED);
         }
-        let entry = WorkspaceLayoutEntry {
-            custom,
-            ..WorkspaceLayoutEntry::plain(layout)
-        };
         let value = workspace_entry_to_raw(entry, previous);
         if previous == Some(&value) {
             return Ok(false);
         }
         entries.insert(output.to_owned(), value);
         Ok(true)
+    }
+
+    /// Records the layout and options of the shared arrangement. Default options
+    /// add no entry, so an untouched main pane leaves the file as it was.
+    pub fn set_every_output_entry(
+        &mut self,
+        entry: WorkspaceLayoutEntry,
+    ) -> Result<bool, MalformedExtension> {
+        if self.stored_output_entry(EVERY_OUTPUT).is_none()
+            && matches!(
+                workspace_entry_to_raw(entry.clone(), None),
+                RawValue::String(_)
+            )
+        {
+            return Ok(false);
+        }
+        self.set_output_layout_entry(EVERY_OUTPUT, entry)
+    }
+
+    /// Records a list of [`Self::every_output_splits`], as [`Self::set_bsp_splits`]
+    /// does inside a workspace entry. `layout` names the shared layout, for
+    /// the entry that the first list creates.
+    pub fn set_every_output_splits(
+        &mut self,
+        layout: LayoutId,
+        workspace: u32,
+        output: &str,
+        ratios: &[u16],
+    ) -> Result<bool, MalformedExtension> {
+        if self.stored_output_entry(EVERY_OUTPUT).is_none()
+            && ratios.iter().all(|ratio| *ratio == DEFAULT_SPLIT_RATIO)
+        {
+            return Ok(false);
+        }
+        let entries = self.output_entries_mut()?;
+        let mut entry = entries
+            .get(EVERY_OUTPUT)
+            .cloned()
+            .unwrap_or_else(|| RawValue::String(layout.key().to_owned()));
+        let Some(own) = workspace_entry_from_raw(&entry) else {
+            return Err(OUTPUT_LAYOUTS_MALFORMED);
+        };
+        let key = format!("{workspace}/{output}");
+        let changed = store_splits(&mut entry, own.layout, &key, ratios)
+            .map_err(|_| OUTPUT_LAYOUTS_MALFORMED)?;
+        if changed {
+            entries.insert(EVERY_OUTPUT.to_owned(), entry);
+        }
+        Ok(changed)
+    }
+
+    fn stored_output_entries(&self) -> impl Iterator<Item = (&String, &RawValue)> {
+        match self.extra.get(OUTPUT_LAYOUTS_KEY) {
+            Some(RawValue::Mapping(entries)) => Some(entries),
+            _ => None,
+        }
+        .into_iter()
+        .flatten()
+    }
+
+    fn stored_output_entry(&self, output: &str) -> Option<&RawValue> {
+        self.stored_output_entries()
+            .find_map(|(name, value)| (name == output).then_some(value))
+    }
+
+    fn output_entries_mut(
+        &mut self,
+    ) -> Result<&mut BTreeMap<String, RawValue>, MalformedExtension> {
+        match self
+            .extra
+            .entry(OUTPUT_LAYOUTS_KEY.to_owned())
+            .or_insert_with(|| RawValue::Mapping(BTreeMap::new()))
+        {
+            RawValue::Mapping(entries) => Ok(entries),
+            _ => Err(OUTPUT_LAYOUTS_MALFORMED),
+        }
     }
 }

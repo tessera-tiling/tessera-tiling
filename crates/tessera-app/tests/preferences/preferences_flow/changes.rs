@@ -489,6 +489,7 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::new(Some("en"), &[]),

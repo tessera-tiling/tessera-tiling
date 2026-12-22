@@ -163,6 +163,20 @@ fn preset_edits_persist_the_presets_only() {
     }
 }
 
+#[test]
+fn window_limit_commands_persist_the_limit_only() {
+    for command in [
+        Command::IncreaseWindowMaxCount,
+        Command::DecreaseWindowMaxCount,
+    ] {
+        assert_eq!(
+            footprint(&command),
+            owes(ClearsCustom::Never, Persists::WindowLimit, None),
+            "{command:?}"
+        );
+    }
+}
+
 /// `SetLayoutMemory` and `SelectScope` have no saved key today, so they owe
 /// nothing; the `workspace_layouts` app tests pin that a restart keeps what they
 /// leave behind. The app saves the arrangement when a command changed it, because
@@ -215,8 +229,6 @@ fn every_other_command_owes_nothing() {
         Command::SelectArrangement(ArrangementMode::Shared),
         Command::SetLayoutMemory(LayoutMemory::Global),
         Command::DisableTiling,
-        Command::IncreaseWindowMaxCount,
-        Command::DecreaseWindowMaxCount,
         Command::ToggleZoomFocused,
         Command::AssignScratchpad,
         Command::ToggleScratchpad,

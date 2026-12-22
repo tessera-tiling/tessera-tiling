@@ -109,8 +109,10 @@ fn restart_gui() -> Result<(), AppError> {
     let failed = |error: std::io::Error| {
         AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
     };
-    let asked = super::send_control_request(tessera_control::Request::RunAction(
-        tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
+    let asked = super::send_control_request(tessera_control::Request::Local(
+        tessera_control::LocalRequest::RunAction(
+            tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
+        ),
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));

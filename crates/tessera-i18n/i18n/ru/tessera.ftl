@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = не удалось проверит�
 error-app-backend = не удалось инициализировать бэкенд управления окнами
 error-app-backend-runtime = бэкенд управления окнами не смог завершить операцию
 error-app-backend-unsupported = бэкенд управления окнами не поддерживает эту операцию
+error-app-output-without-window = на этом мониторе нет окна, на которое можно перевести фокус
 error-app-backend-unsupported-picker = выбор окна
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -340,7 +341,7 @@ ui-action-arrangement-independent = Независимая раскладка д
 error-ui-margin-invalid = Поля принимают целые числа от 0 до 4294967295.
 error-ui-padding-invalid = Отступ от краёв экрана принимает целые числа от 0 до 4294967295.
 error-ui-main-pane-count-invalid = Главная область принимает от 1 до 32 окон.
-error-ui-main-pane-ratio-invalid = Доля главной области принимает целые числа от 1 до 99.
+error-ui-main-pane-ratio-invalid = Доля главной области принимает целые числа от { $min } до { $max }.
 error-ui-small-window-threshold-invalid = Порог для маленьких окон принимает целые числа от { $min } до { $max }.
 error-ui-shortcut-accelerator-invalid = Сочетание клавиш должно содержать клавишу-модификатор и клавишу, например <Alt>space.
 error-ui-window-rule-invalid = Правила для окон — непустые шаблоны через запятую.
@@ -945,7 +946,19 @@ ui-overflow-policy-help = Что делать с лишними окнами.
 ui-overflow-hud-warning-help = Показывает уведомление при применении.
 hud-overflow-applied = Достигнут предел числа окон: { $policy } для окна { $window }
 hud-size-limit-floated = Окно { $window } не помещается в свои пределы размера и теперь плавающее
+hud-windows-do-not-fit = Окна дисплея { $output } не помещаются
+hud-minimum-size-does-not-fit = Минимальный размер окна из настроек не помещается на дисплее { $output }
 hud-resize-clamped = Окно { $window } достигло предела размера
+hud-reorganized = { $count ->
+    [one] { $count } окно на месте
+    [few] { $count } окна на месте
+    [many] { $count } окон на месте
+   *[other] { $count } окна на месте
+}
+hud-reorganized-nothing = Окна уже на своих местах
+hud-reorganized-returned = Снова в раскладке: { $windows }
+hud-reorganized-waiting = Нет места в раскладке: { $windows }
+hud-reorganized-blocked = Дисплей { $output } не упорядочен: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1523,6 +1536,21 @@ hud-shortcut-needs-accessibility = Tessera нужен «Универсальны
 hud-permission-granted = Организация окон возобновлена: разрешение «Универсальный доступ» выдано
 hud-focus-follows-mouse-on = Фокус следует за указателем: вкл.
 hud-focus-follows-mouse-off = Фокус следует за указателем: выкл.
+hud-tiling-off = Организация окон приостановлена
+hud-tiling-on = Организация окон возобновлена
+hud-new-windows-to-main-on = Новые окна в главной области: вкл.
+hud-new-windows-to-main-off = Новые окна в главной области: выкл.
+hud-presentation-mode-on = Режим презентации: вкл.
+hud-presentation-mode-off = Режим презентации: выкл.
+hud-rule-saved = Правило для { $app } сохранено
+hud-rule-not-saved = Правило не сохранено: у этого окна нет имени приложения
+hud-monitor-outside-scope = Ничего не изменено: дисплей вне области действия организации
+hud-scratchpad-empty = Быстрое окно не назначено
+hud-window-maximum = { $count ->
+    [0] Максимальное число окон: без ограничений
+   *[other] Максимальное число окон: { $count }
+}
+hud-scratchpad-assigned = Быстрое окно: { $app }
 error-ui-freedesktop-tray-stopped = служба StatusNotifierItem остановлена
 ui-macos-translocated-title = Переместите Tessera в папку «Программы»
 ui-macos-translocated-message = Tessera запущена с образа диска или из карантинного расположения, где она доступна только для чтения и временна. Закройте её, перетащите Tessera.app в папку «Программы», откройте оттуда и затем разрешите доступ в разделе «Конфиденциальность и безопасность» > «Универсальный доступ».
@@ -1850,6 +1878,7 @@ error-sync-folder-invalid = папка синхронизации должна �
 error-sync-folder-inside-tessera = папка синхронизации не может находиться в папке конфигурации или состояния Tessera
 error-sync-folder-unwritable = папку синхронизации невозможно прочитать или записать
 error-sync-symlink = в папке синхронизации вместо файла снимка находится символическая ссылка; по ней никогда не переходят
+error-sync-file-too-large = файл в папке синхронизации слишком велик для чтения, поэтому тот компьютер не синхронизируется
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…

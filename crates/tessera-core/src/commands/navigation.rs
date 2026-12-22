@@ -115,11 +115,11 @@ fn circular_step(state: &mut Session, direction: Direction) -> Result<CircularSt
         .focused_output()
         .or_else(|| state.tiled_outputs().into_iter().next())
     else {
-        return Ok(CircularStep::Done(vec![Effect::Noop]));
+        return Ok(CircularStep::Done(Vec::new()));
     };
     let windows = bsp_navigation_order(state, output);
     if windows.is_empty() {
-        return Ok(CircularStep::Done(vec![Effect::Noop]));
+        return Ok(CircularStep::Done(Vec::new()));
     }
     if !state
         .active_window
@@ -206,6 +206,49 @@ fn neighbor_in_direction(
     best.map(|(_, _, window)| window)
 }
 
+/// Swaps two windows: inside one output their places, across two outputs also the outputs.
+pub(super) fn swap_windows(
+    state: &mut Session,
+    left: WindowId,
+    right: WindowId,
+) -> Result<Vec<Effect>, CoreError> {
+    let snapshot = |id| state.window(id).ok_or(CoreError::UnknownWindow(id));
+    let (one, two) = (snapshot(left)?, snapshot(right)?);
+    let (from, to) = (one.output(), two.output());
+    if from == to {
+        swap_window_order(state, left, right)?;
+        return frame_effects(state, &state.tiled_outputs());
+    }
+    if !state.is_window_tiled(one) || !state.is_window_tiled(two) {
+        return Ok(Vec::new());
+    }
+    state.sync_bsp_trees();
+    let workspace = state.workspace;
+    let trades = [(from, left, right), (to, right, left)];
+    let ranks = trades.map(|(output, leaves, arrives)| {
+        let members = state.area_members(workspace, output).into_iter();
+        let traded = members.map(|id| if id == leaves { arrives } else { id });
+        traded.collect::<Vec<_>>()
+    });
+    let mut effects = Vec::new();
+    for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
+        state.move_window_to_output(arrives, output)?;
+        let area = state.areas.entry((workspace, output)).or_default();
+        area.rank = rank;
+        if let Some(tree) = &mut area.bsp {
+            tree.replace_window(leaves, arrives);
+        }
+        effects.push(Effect::MoveWindowToOutput {
+            window: arrives,
+            output,
+        });
+    }
+    let mut outputs = state.tiled_outputs();
+    outputs.retain(|output| [from, to].contains(output));
+    effects.extend(frame_effects(state, &outputs)?);
+    Ok(effects)
+}
+
 /// Swaps the tiling order of two windows, which is what layouts consume.
 ///
 /// A window the state does not know is an error, never a silent no-op.
@@ -287,7 +330,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
             .filter(|id| *id != main && windows.contains(id))
         {
             Some(window) => window,
-            None => return Ok(vec![Effect::Noop]),
+            None => return Ok(Vec::new()),
         }
     };
     swap_window_order(state, window, target)?;
@@ -309,7 +352,7 @@ pub(super) fn focus_cardinal(
             .focused_output()
             .or_else(|| state.tiled_outputs().into_iter().next())
         else {
-            return Ok(vec![Effect::Noop]);
+            return Ok(Vec::new());
         };
         let ref_center = state
             .output_work_area(output)
@@ -338,7 +381,7 @@ pub(super) fn focus_cardinal(
             .unwrap_or((0, 0));
         return focus_window_on_output(state, next_output, ref_center);
     }
-    Ok(vec![Effect::Noop])
+    Ok(Vec::new())
 }
 
 /// Swaps the focused window with its 2D cardinal neighbor, or moves it across monitors at edges.
@@ -376,7 +419,7 @@ pub(super) fn focus_previous_window(state: &mut Session) -> Result<Vec<Effect>, 
         .focused_output()
         .or_else(|| state.tiled_outputs().into_iter().next())
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     let Some(target) = state
         .focus_history_on(output)
@@ -388,7 +431,7 @@ pub(super) fn focus_previous_window(state: &mut Session) -> Result<Vec<Effect>, 
                     .is_some_and(|w| state.is_window_visible(w))
         })
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     state.request_focus(Some(target))?;
     Ok(vec![Effect::FocusWindow { window: target }])
@@ -406,7 +449,7 @@ pub(super) fn focus_mru_back(state: &mut Session) -> Result<Vec<Effect>, CoreErr
                 .window(*id)
                 .is_some_and(|w| state.scope_contains(w.output()))
     }) else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     state.request_focus(Some(target))?;
     Ok(vec![Effect::FocusWindow { window: target }])
@@ -427,7 +470,7 @@ pub(super) fn focus_next_same_app(
         .filter(|c| !c.is_empty())
         .map(str::to_owned)
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     let same_app: Vec<WindowId> = state
         .windows
@@ -443,7 +486,7 @@ pub(super) fn focus_next_same_app(
         .map(crate::observed::Window::id)
         .collect();
     if same_app.len() <= 1 {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let pos = same_app.iter().position(|id| *id == current).unwrap_or(0);
     let target = same_app[wrap_step(pos, same_app.len(), forward)];

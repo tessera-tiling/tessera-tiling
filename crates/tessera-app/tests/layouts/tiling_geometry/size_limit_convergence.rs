@@ -13,6 +13,17 @@ use tessera_backend::{MinimumClientSize, OutputInfo, Snapshot, WindowId};
 use tessera_core::commands::Command;
 use tessera_core::geometry::Rect;
 
+#[path = "size_limit_convergence/by_height.rs"]
+mod by_height;
+#[path = "size_limit_convergence/layout_not_kept.rs"]
+mod layout_not_kept;
+#[path = "size_limit_convergence/readmission.rs"]
+mod readmission;
+#[path = "size_limit_convergence/refusal_per_monitor.rs"]
+mod refusal_per_monitor;
+#[path = "size_limit_convergence/user_tiled.rs"]
+mod user_tiled;
+
 const AREA: u32 = 1280;
 const SETTINGS: u64 = 2;
 
@@ -160,8 +171,7 @@ fn floats(fx: &Fixture, id: u64) -> bool {
         .state()
         .window(WindowId::new(id))
         .unwrap()
-        .model
-        .floating_by_overflow
+        .waits_for_space()
 }
 
 #[test]

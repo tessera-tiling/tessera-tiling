@@ -28,8 +28,17 @@ mod custom_layout_restart;
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
 #[cfg(unix)]
+#[path = "config/floating_area_at_start.rs"]
+mod floating_area_at_start;
+#[cfg(unix)]
+#[path = "config/global_layout_sizes.rs"]
+mod global_layout_sizes;
+#[cfg(unix)]
 #[path = "config/layout_detail_controls.rs"]
 mod layout_detail_controls;
+#[cfg(unix)]
+#[path = "config/layout_under_pointer.rs"]
+mod layout_under_pointer;
 #[cfg(unix)]
 #[path = "config/main_pane_preferences_persistence.rs"]
 mod main_pane_preferences_persistence;
@@ -62,3 +71,6 @@ mod rule_enabled_switch;
 #[cfg(target_os = "linux")]
 #[path = "config/rules_cache.rs"]
 mod rules_cache;
+#[cfg(unix)]
+#[path = "config/window_limit_shortcut.rs"]
+mod window_limit_shortcut;

@@ -2,7 +2,10 @@
 //! The layouts the session remembers: per output and per workspace, restored
 //! from the configuration and written back to it.
 
+use std::collections::BTreeMap;
+
 use super::*;
+use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
 use tessera_core::apply_command;
@@ -14,9 +17,7 @@ impl App {
     /// The file keys layouts by output name because core output ids are not
     /// stable across sessions. Entries for outputs that are not connected, and
     /// entries naming a layout this build does not know, are left alone in the
-    /// configuration. Only the layout and the custom layout over it are
-    /// persisted: an output's options keep
-    /// the in-memory value, or the shared options for a first sighting.
+    /// configuration. A plain layout name means the default main pane.
     ///
     /// The `restore-layouts-on-launch` preference decides whether the
     /// remembered layouts come back at all. With it off, the restoration does
@@ -26,19 +27,22 @@ impl App {
         if !self.restore_layouts_on_launch() {
             return;
         }
+        if !self.per_workspace_layouts_enabled() {
+            self.restore_global_layout();
+        }
         let stored = self.store.config.output_layout_entries();
         let found: Vec<_> = self
             .translator
             .output_keys()
             .iter()
             .filter_map(|(output, key)| {
-                let saved = std::iter::once(&key.key)
+                let entry = std::iter::once(&key.key)
                     .chain(&key.legacy)
                     .find_map(|name| stored.get(name))?;
-                Some((*output, saved.clone()))
+                Some((*output, entry.clone()))
             })
             .collect();
-        for (output, saved) in found {
+        for (output, stored) in found {
             let slot = LayoutSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: Some(output),
@@ -50,14 +54,45 @@ impl App {
                 .get(&slot)
                 .cloned()
                 .unwrap_or(SlotLayout {
+                    layout: stored.layout,
                     options: shared_options,
                     ..SlotLayout::default()
                 });
-            entry.layout = saved.layout;
-            entry.choice = seeded_choice(saved.custom);
+            entry.layout = stored.layout;
+            entry.options = seeded_options(entry.options, &stored);
+            entry.choice = seeded_choice(stored.custom);
             if let Err(error) = self.apply(Command::RestoreSlot { slot, entry }) {
                 tracing::warn!(%error, "remembered output layout not restored");
             }
+        }
+    }
+
+    /// Restores what one layout for every area keeps outside the entries of the outputs: the
+    /// main pane and the custom layout of the shared layout, and the splits. What is stored for
+    /// another layout than the selected one stays in the file.
+    fn restore_global_layout(&mut self) {
+        let shared = self.state.shared_layout();
+        if let Some(stored) = self.store.config.every_output_entry()
+            && stored.layout == shared.layout
+        {
+            let restored = Command::RestoreSlot {
+                slot: self.state.layout_slot(None),
+                entry: SlotLayout {
+                    layout: shared.layout,
+                    options: seeded_options(shared.options, &stored),
+                    choice: seeded_choice(stored.custom),
+                },
+            };
+            if let Err(error) = self.apply(restored) {
+                tracing::warn!(%error, "remembered shared layout not restored");
+            }
+        }
+        let mut splits: BTreeMap<u32, BTreeMap<String, Vec<u16>>> = BTreeMap::new();
+        for (workspace, key, ratios) in self.store.config.every_output_splits() {
+            splits.entry(workspace).or_default().insert(key, ratios);
+        }
+        for (workspace, stored) in splits {
+            self.seed_area_splits(workspace, stored);
         }
     }
 
@@ -130,10 +165,15 @@ impl App {
                 output: Some(*output),
             };
             if let Some(entry) = self.state.layouts().get(&slot) {
-                changed |= self.store.layout_changed(
-                    |config| {
-                        config.set_output_layout(&key.key, entry.layout, custom_key(&entry.choice))
+                let entry = stored_entry(
+                    tessera_core::OutputLayout {
+                        layout: entry.layout,
+                        options: entry.options,
                     },
+                    custom_key(&entry.choice),
+                );
+                changed |= self.store.layout_changed(
+                    |config| config.set_output_layout_entry(&key.key, entry),
                     &self.localizer,
                 );
             }
@@ -141,6 +181,34 @@ impl App {
         if changed {
             self.schedule_save();
         }
+    }
+
+    /// Puts back what an agent action changed, on the workspaces and monitors where it changed
+    /// it, and saves it: unlike a projection, the undo is a choice of the user.
+    pub(crate) fn restore_arrangement(
+        &mut self,
+        snapshot: &tessera_control::ArrangementSnapshot,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        self.apply_control_commands(snapshot.commands(), None)?;
+        self.persist_output_layouts();
+        self.persist_workspace_layouts();
+        // A restored custom layout is told that it owns the arrangement again. A running
+        // evaluation of the layout it replaces is discarded when it ends.
+        if self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok()
+        {
+            for entry in snapshot.entries.values() {
+                if let LayoutChoice::Custom(key) = &entry.choice
+                    && let Some(layout) = self.layouts.layout(key).cloned()
+                {
+                    self.layouts.activate(layout);
+                }
+            }
+        }
+        // A flush the backend fails leaves the rest queued for the next tick.
+        let _ = self.retile_all(RelayoutCause::WorkspaceLayout);
+        Ok(())
     }
 
     pub(super) fn persist_workspace_layouts(&mut self) {
@@ -153,10 +221,13 @@ impl App {
     }
 
     fn persist_layouts_of(&mut self, only: Option<CoreWorkspaceId>) {
-        // With `per-workspace-layouts` off the file is left alone: nothing is
-        // written and entries already present are kept, so turning the
-        // preference on later finds them intact.
+        // With `per-workspace-layouts` off the entries of the workspaces are left
+        // alone: turning the preference on later finds them intact.
         if !self.per_workspace_layouts_enabled() {
+            // Preferences that do not decode read as off: nothing is written behind the user's back.
+            if self.store.config.preferences().is_ok() {
+                self.persist_global_layout();
+            }
             return;
         }
         let workspaces: std::collections::BTreeSet<CoreWorkspaceId> = match only {
@@ -215,16 +286,49 @@ impl App {
             let Some(key) = self.translator.output_keys().get(output) else {
                 continue;
             };
-            if let Some(tree) = &area.bsp {
+            for (split_key, ratios) in stored_splits(&key.key, area) {
                 changed |= self.store.layout_changed(
-                    |config| config.set_bsp_splits(workspace.raw(), &key.key, &tree.split_ratios()),
+                    |config| config.set_bsp_splits(workspace.raw(), &split_key, &ratios),
                     &self.localizer,
                 );
             }
-            for (layout, weights) in &area.weights {
-                let split_key = format!("{}:{}", key.key, layout.key());
+        }
+        if changed {
+            self.schedule_save();
+        }
+    }
+
+    /// Writes what one layout for every area shows: the layout and main pane of each output, or
+    /// the shared ones, and the splits.
+    fn persist_global_layout(&mut self) {
+        self.persist_output_layouts();
+        let shared = self.state.shared_layout();
+        let mut changed = false;
+        if self.state.policy.arrangement == ArrangementMode::Shared {
+            changed |= self.store.layout_changed(
+                |config| {
+                    config.set_every_output_entry(stored_entry(
+                        shared,
+                        self.state.layout_choice(None).and_then(custom_key),
+                    ))
+                },
+                &self.localizer,
+            );
+        }
+        for ((workspace, output), area) in &self.state.areas {
+            let Some(key) = self.translator.output_keys().get(output) else {
+                continue;
+            };
+            for (split_key, ratios) in stored_splits(&key.key, area) {
                 changed |= self.store.layout_changed(
-                    |config| config.set_bsp_splits(workspace.raw(), &split_key, weights),
+                    |config| {
+                        config.set_every_output_splits(
+                            shared.layout,
+                            workspace.raw(),
+                            &split_key,
+                            &ratios,
+                        )
+                    },
                     &self.localizer,
                 );
             }
@@ -359,45 +463,49 @@ impl App {
     fn seed_bsp_splits(&mut self) {
         let workspace_count = self.state.workspace_count().unwrap_or(0);
         for index in 0..workspace_count {
-            let mut entries = Vec::new();
-            for (name, ratios) in self.store.config.bsp_splits(index) {
-                // `output` holds BSP split positions, `output:layout` the line
-                // weights of that layout.
-                let (output_name, layout) = match name.rsplit_once(':') {
-                    Some((output_name, key)) => match tessera_core::layout::LayoutId::from_key(key)
-                    {
-                        Some(layout) => (output_name, Some(layout)),
-                        None => continue,
-                    },
-                    None => (name.as_str(), None),
-                };
-                let Some((output, legacy)) = self.output_of_key(output_name) else {
-                    continue;
-                };
-                entries.push((legacy, output, layout, ratios));
-            }
-            // Legacy keys first: the entry under the current key wins when both exist.
-            entries.sort_by_key(|(legacy, ..)| !legacy);
-            for (_, output, layout, ratios) in entries {
-                let workspace = CoreWorkspaceId::new(index);
-                match layout {
-                    Some(layout) => {
-                        self.state
-                            .areas
-                            .entry((workspace, output))
-                            .or_default()
-                            .weights
-                            .insert(layout, ratios);
-                    }
-                    None => self
-                        .state
+            self.seed_area_splits(index, self.store.config.bsp_splits(index));
+        }
+    }
+
+    /// Hands the splits stored for one workspace to its areas.
+    fn seed_area_splits(&mut self, index: u32, stored: BTreeMap<String, Vec<u16>>) {
+        let mut entries = Vec::new();
+        for (name, ratios) in stored {
+            // `output` holds BSP split positions, `output:layout` the line
+            // weights of that layout.
+            let (output_name, layout) = match name.rsplit_once(':') {
+                Some((output_name, key)) => match tessera_core::layout::LayoutId::from_key(key) {
+                    Some(layout) => (output_name, Some(layout)),
+                    None => continue,
+                },
+                None => (name.as_str(), None),
+            };
+            let Some((output, legacy)) = self.output_of_key(output_name) else {
+                continue;
+            };
+            entries.push((legacy, output, layout, ratios));
+        }
+        // Legacy keys first: the entry under the current key wins when both exist.
+        entries.sort_by_key(|(legacy, ..)| !legacy);
+        for (_, output, layout, ratios) in entries {
+            let workspace = CoreWorkspaceId::new(index);
+            match layout {
+                Some(layout) => {
+                    self.state
                         .areas
                         .entry((workspace, output))
                         .or_default()
-                        .bsp
-                        .get_or_insert_with(Default::default)
-                        .remember(&ratios),
+                        .weights
+                        .insert(layout, ratios);
                 }
+                None => self
+                    .state
+                    .areas
+                    .entry((workspace, output))
+                    .or_default()
+                    .bsp
+                    .get_or_insert_with(Default::default)
+                    .remember(&ratios),
             }
         }
     }
@@ -445,6 +553,19 @@ fn stored_entry(
         main_pane_count: u32::try_from(layout.options.main_pane_count).ok(),
         custom,
     }
+}
+
+/// The splits of an area of the output `key`, each under the key the configuration stores it.
+fn stored_splits(key: &str, area: &tessera_core::model::Area) -> Vec<(String, Vec<u16>)> {
+    let tree = area
+        .bsp
+        .iter()
+        .map(|tree| (key.to_owned(), tree.split_ratios()));
+    let lines = area
+        .weights
+        .iter()
+        .map(|(layout, weights)| (format!("{key}:{}", layout.key()), weights.clone()));
+    tree.chain(lines).collect()
 }
 
 /// The inverse of [`stored_entry`]: the stored form omits options equal to the

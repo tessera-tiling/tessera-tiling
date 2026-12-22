@@ -222,6 +222,20 @@ impl Session {
         Ok(())
     }
 
+    /// Counts `window` as on `output` again, where its place in the tiling order waits for it,
+    /// after an observation during a pointer drag listed it elsewhere.
+    pub fn return_to_output(&mut self, window: WindowId, output: OutputId) {
+        let issued_after = self.observed_seq;
+        if let Some(window) = self.windows.get_mut(&window)
+            && window.output() != output
+        {
+            window.intent.output = Some(Intent {
+                value: output,
+                issued_after,
+            });
+        }
+    }
+
     /// Moves a window to another workspace and leaves retiling to the caller.
     ///
     /// The window is removed from its old area's rank and appended at the end

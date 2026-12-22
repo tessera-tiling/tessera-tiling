@@ -133,10 +133,6 @@ impl ConformanceHarness for ReferenceHarness<'_> {
         tessera_backend::timing::BackendTimings::DEFAULT
     }
 
-    fn backoff(&self) -> tessera_core::backoff::BackoffPolicy {
-        tessera_core::backoff::BackoffPolicy::default()
-    }
-
     fn listing_facts(&self, _window: WindowId) -> tessera_core::rules::ManageabilityFacts {
         ordinary_window_facts()
     }
@@ -519,6 +515,10 @@ impl SessionDriver for ContractDriver {
             BackendOperation::OutputObserve,
         ])?;
         Ok(self.pending.take())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {

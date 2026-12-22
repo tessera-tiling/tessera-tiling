@@ -33,6 +33,7 @@ fn every_row_of_the_shared_table_dispatches_and_round_trips() {
         let session = Rc::new(RefCell::new(fx.session));
         let on_change = preferences_on_change(
             Rc::clone(&session),
+            Rc::default(),
             Rc::new(RefCell::new(Notifier::with_strategies(
                 NotificationStyle::Hud,
                 Rc::new(Silent),

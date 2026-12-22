@@ -12,11 +12,13 @@ use crate::model::{
     ApplicationIdentity, IdentityField, OutputId, OutputKey, WindowRole, WorkspaceId,
 };
 use crate::overflow::{LearnedMaximum, LearnedMinimum};
-use crate::rules::{PlacementVerdict, WindowRuleSet, placement_verdict};
+use crate::rules::{FloatReason, PlacementVerdict, WindowRuleSet, placement_verdict};
 use crate::workspace::WorkspaceRef;
+mod float;
 mod intent;
 mod knowledge;
 mod observe;
+pub use float::{FloatCause, OverflowFloat};
 pub use intent::{Intent, SessionIntent, WindowIntent, WindowIntentKind};
 pub use knowledge::{Observed, ParentRelation, Unobserved};
 pub use observe::{ObservedChange, ObservedDelta, ObservedSnapshot};
@@ -343,9 +345,9 @@ pub struct InitialFrame {
 /// Model-owned per-window state that survives `Rebuild` observations.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WindowModel {
-    pub floating_by_user: Option<bool>,
-    pub floating_by_rule: bool,
-    pub floating_by_overflow: bool,
+    user_float: Option<bool>,
+    rule_float: FloatReason,
+    overflow_float: Option<OverflowFloat>,
     pub deferred_rules: Option<Arc<WindowRuleSet>>,
     pub initial: Option<InitialFrame>,
     pub learned_minimum: Option<LearnedMinimum>,
@@ -392,15 +394,6 @@ impl Window {
             },
             intent: WindowIntent::default(),
             model: WindowModel::default(),
-        }
-    }
-
-    /// Whether the window is floating, preferring the user's explicit choice,
-    /// then a rule, then overflow handling.
-    pub const fn is_floating(&self) -> bool {
-        match self.model.floating_by_user {
-            Some(user) => user,
-            None => self.model.floating_by_rule || self.model.floating_by_overflow,
         }
     }
 

@@ -233,6 +233,10 @@ impl SessionDriver for Decorated {
         }
     }
 
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn window_metadata(
         &self,
         window: WindowId,
@@ -349,7 +353,7 @@ impl SessionDriver for Decorated {
 /// decorator that overrides only what it changes: name what to forward.
 ///
 /// * `snapshot`, `window_metadata`, `session_operations`: that one method;
-/// * `tick`: the wrapped driver's own `tick()`; leave it out when the wrapper
+/// * `tick`: the wrapped driver's own `tick()` and `tick_fresh()`; leave it out when the wrapper
 ///   overrides `snapshot`, so the trait default reads through that override;
 /// * `observation`: `events`, `builtin_output`, `output_storage_key`,
 ///   `screen_space`, `held_windows`, `native_drag_tiling`, `wake_fd` and `next_deadline`.
@@ -384,6 +388,12 @@ macro_rules! forward_session {
     (@part $inner:ident tick) => {
         fn tick(&self) -> Result<tessera_backend::BackendTick, tessera_backend::BackendError> {
             self.$inner.tick()
+        }
+
+        fn tick_fresh(
+            &self,
+        ) -> Result<tessera_backend::BackendTick, tessera_backend::BackendError> {
+            self.$inner.tick_fresh()
         }
     };
     (@part $inner:ident observation) => {
