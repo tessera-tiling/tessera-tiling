@@ -15,6 +15,8 @@ mod kwin_multi_output_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/kwin_script_absent_live.rs"]
 mod kwin_script_absent_live;
+#[path = "smoke_kwin/kwin_script_install_live.rs"]
+mod kwin_script_install_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/kwin_tessera_log_live.rs"]
 mod kwin_tessera_log_live;

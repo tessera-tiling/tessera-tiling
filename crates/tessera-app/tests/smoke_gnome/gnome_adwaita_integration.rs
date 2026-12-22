@@ -79,6 +79,7 @@ fn real_gnome_integration_in_localized_adwaita_window() {
                 &AppConfig::default(),
                 &Localizer::with_locale("pt-BR"),
             );
+            model.debug.backend = Some(tessera_ui::preferences::BackendFacts::default());
             model.debug.integration = Some(IntegrationHandle::new(provider.clone()));
             model
         };
@@ -103,6 +104,15 @@ fn real_gnome_integration_in_localized_adwaita_window() {
             .filter_map(|w| w.downcast::<gtk4::Stack>().ok())
             .find(|s| s.child_by_name("spacing").is_some())
             .expect("section stack");
+        stack.set_visible_child_name(SectionId::Session.id());
+        settle();
+        let first = stack.child_by_name(SectionId::Session.id()).unwrap();
+        button(&first, "debug.integration-install")
+            .expect("first-page offer")
+            .emit_clicked();
+        settle();
+        answer(&window, &localizer.text("ui-integration-cancel"));
+        assert!(!dir.exists() && shell.calls().is_empty());
         stack.set_visible_child_name(SectionId::About.id());
         settle();
         let page = stack.child_by_name(SectionId::About.id()).unwrap();

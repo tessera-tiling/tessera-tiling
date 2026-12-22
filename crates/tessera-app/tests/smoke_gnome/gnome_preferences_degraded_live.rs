@@ -38,7 +38,7 @@ fn status_text(config: &Path) -> String {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn preferences_open_without_the_extension_and_the_daemon_still_refuses() {
+fn preferences_open_without_the_extension_and_the_daemon_waits() {
     if !test_env::require_profile("gnome_preferences_degraded_live", &["gnome-wayland"]) {
         return;
     }
@@ -76,22 +76,19 @@ fn preferences_open_without_the_extension_and_the_daemon_still_refuses() {
         "the extension is still installed: {status}"
     );
 
-    // The daemon refuses to run without the extension, as before.
-    let daemon = tessera(
-        env!("CARGO_BIN_EXE_tessera"),
-        env!("CARGO_TARGET_TMPDIR"),
-        &config,
-    )
-    .args(["--autostart", "--log"])
-    .stdin(Stdio::null())
-    .output()
-    .unwrap();
-    assert!(
-        !daemon.status.success(),
-        "the daemon must refuse: {}{}",
-        String::from_utf8_lossy(&daemon.stdout),
-        String::from_utf8_lossy(&daemon.stderr)
+    let mut daemon = Controller(
+        tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &config,
+        )
+        .args(["--autostart", "--log"])
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap(),
     );
+    assert!(daemon.exited_within(Duration::from_secs(5)).is_none());
+    drop(daemon);
 
     // The preferences window opens and stays open.
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
