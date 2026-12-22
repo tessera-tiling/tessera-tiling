@@ -162,6 +162,7 @@ pub fn paused_resume_id() -> NodeId {
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    pub waiting_for_answer: bool,
     pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
@@ -190,6 +191,7 @@ pub struct ShellOptions<'a> {
 impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
+            waiting_for_answer: false,
             integration_reason: None,
             permission: None,
             search: None,
@@ -334,7 +336,13 @@ pub fn shell_with(
                     );
                     switch.accessible_name = reason.clone();
                     [
-                        if options.integration_reason.is_some() {
+                        if options.waiting_for_answer {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_WELCOME_WAIT,
+                            )
+                        } else if options.integration_reason.is_some() {
                             node(
                                 &header.child("organization"),
                                 NodeKind::Info,

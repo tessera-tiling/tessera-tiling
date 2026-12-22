@@ -119,6 +119,7 @@ fn tree(model: &PreferencesModel) -> Tree {
         SectionId::all()[0],
         Some(model.tiling_enabled),
         &ShellOptions {
+            waiting_for_answer: model.welcome.is_some(),
             integration_reason: model.debug.integration_reason(),
             ..ShellOptions::default()
         },

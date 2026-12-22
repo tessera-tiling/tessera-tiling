@@ -81,3 +81,31 @@ fn welcome_window_events_and_unavailable_login() {
         )))
     );
 }
+
+#[test]
+fn welcome_window_header_waits_without_disabling_a_ready_switch() {
+    use tessera_ui::preferences::pages::shell::{ShellOptions, shell_with};
+    use tessera_ui::toolkit::component::NodeKind;
+    let tree = shell_with(
+        |_| true,
+        tessera_ui::SectionId::Application,
+        Some(false),
+        &ShellOptions {
+            waiting_for_answer: true,
+            ..Default::default()
+        },
+    );
+    let header = tree.nodes().find(|n| n.kind == NodeKind::Header).unwrap();
+    let l = Localizer::with_locale("en");
+    assert!(header.children.iter().any(|n| {
+        n.text
+            .as_ref()
+            .is_some_and(|t| t.resolve(&l) == l.text(tessera_i18n::ids::UI_WELCOME_WAIT))
+    }));
+    assert!(
+        header
+            .children
+            .iter()
+            .any(|n| n.kind == NodeKind::Switch && n.enabled)
+    );
+}
