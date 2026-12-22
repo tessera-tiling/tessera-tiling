@@ -133,8 +133,9 @@ pub(super) fn option_effects<F>(
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
+    let crowded = crowded_output(state, on);
     let target = mutate_options(state, on, mutate)?;
-    target_effects(state, target, on, false)
+    size_effects(state, target, on, crowded)
 }
 
 pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effect>, CoreError> {
@@ -296,6 +297,7 @@ pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreEr
     if let Some(output) = excluded_focus(state)? {
         return Ok(vec![Effect::LeaveUntouched { output }]);
     }
+    let crowded = crowded_output(state, None);
     let default_ratio = LayoutOptions::default().main_pane_ratio;
     let target = mutate_options(state, None, |options| {
         options.main_pane_ratio = default_ratio;
@@ -314,7 +316,7 @@ pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreEr
             }
         }
     }
-    target_effects(state, Target::InScope(outputs), None, false)
+    size_effects(state, Target::InScope(outputs), None, crowded)
 }
 
 /// Flips the orientation of the BSP split above the focused window.
