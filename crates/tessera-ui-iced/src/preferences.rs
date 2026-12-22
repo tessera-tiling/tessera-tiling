@@ -481,12 +481,9 @@ impl WindowHost for Host {
                 (self.services.run)(tessera_core::actions::ids::RELAUNCH_CONTROLLER);
             }
             WindowCommand::About(AboutAction::Quit) => {
-                if let Err(failure) = self.session.emit(PreferencesChange::Quit) {
-                    self.session.say(
-                        Level::Failure,
-                        TextRef::verbatim(failure.message().to_owned()),
-                    );
-                }
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::Submit(PreferencesChange::Quit));
             }
             WindowCommand::About(AboutAction::ViewLicense) => {
                 if let Err(error) = self.session.opener.open(tessera_ui::OpenRequest {

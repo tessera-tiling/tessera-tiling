@@ -629,3 +629,13 @@ fn a_system_accent_change_repaints_the_open_page() {
         move || platform.change(Some([0xff, 0x80, 0x00])),
     );
 }
+
+#[test]
+fn quit_is_queued_for_the_window_controller() {
+    let mut host = host(Rc::default());
+    host.apply(WindowCommand::About(AboutAction::Quit));
+    assert!(matches!(
+        host.inbox.borrow_mut().pop_front(),
+        Some(WindowInput::Submit(PreferencesChange::Quit))
+    ));
+}
