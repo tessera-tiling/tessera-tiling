@@ -103,6 +103,14 @@ pub(super) fn row_description_gap(table: &WinUiTranslation) -> f64 {
     f64::from(table.spacing(Spacing::RowDescription))
 }
 
+/// The controls at the end of a row (`.ctl`), the related gap apart.
+pub(super) fn control_cluster(table: &WinUiTranslation, controls: Vec<KeyedView>) -> StackPanel {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(spacing(table, Some(Spacing::Related)))
+        .keyed_children(controls)
+}
+
 /// The title and the lines under it, the core's row-description gap apart.
 pub(super) fn row_description_column(children: Vec<KeyedView>, gap: f64) -> StackPanel {
     StackPanel::new()

@@ -167,7 +167,11 @@ impl Painter<'_, '_> {
                     .text(self.text(node))
                     .font_size(14.0 * f64::from(values.text_percent) / 100.0)
                     .font_weight(weight(values.text_weight))
-                    .foreground(paint.ink),
+                    // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+                    .foreground(match self.child_hint(node).ink {
+                        Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
+                        _ => paint.ink,
+                    }),
             )
             .into()
     }

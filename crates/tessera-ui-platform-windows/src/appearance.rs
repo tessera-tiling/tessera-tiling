@@ -165,8 +165,7 @@ impl WindowsEnvironmentAppearance {
 }
 
 /// The accent every Windows paint path uses: the accent in force the core resolved
-/// ([`tessera_ui::accent::accent_in_force`], kept legible in the scheme in force), a system accent
-/// in the shade Fluent fills a control with in that scheme. A thread that
+/// ([`tessera_ui::accent::accent_in_force`], kept legible in the scheme in force). A thread that
 /// does not follow the system appearance itself (the WinUI shell thread) paints the accent the
 /// following thread last published ([`publish_accent_in_force`]); before anything is known, the
 /// live system accent as painted.
@@ -174,26 +173,14 @@ impl WindowsEnvironmentAppearance {
 pub fn system_accent() -> tessera_ui::preview::PreviewColor {
     let dark = WindowsEnvironmentAppearance::default().color_scheme()
         == tessera_ui::toolkit::names::ColorScheme::Dark;
-    let [red, green, blue] = shaded_accent_in_force(dark)
+    let [red, green, blue] = tessera_ui::accent::accent_in_force(dark)
         .or_else(|| published_accent(dark))
         .unwrap_or_else(|| {
             let os = os_accent();
-            let base = live_shade(dark).unwrap_or([os.0, os.1, os.2]);
+            let base = live_shades().map_or([os.0, os.1, os.2], |shades| shades[usize::from(dark)]);
             tessera_ui::accent::painted_accent(base, dark)
         });
     tessera_ui::preview::PreviewColor(red, green, blue)
-}
-
-/// The accent in force on this thread as painted; a system accent takes the shade of the scheme.
-/// `None` before the core knows an accent.
-fn shaded_accent_in_force(dark: bool) -> Option<[u8; 3]> {
-    let painted = tessera_ui::accent::accent_in_force(dark)?;
-    if tessera_ui::accent::user_accent().is_some() {
-        return Some(painted);
-    }
-    Some(live_shade(dark).map_or(painted, |shade| {
-        tessera_ui::accent::painted_accent(shade, dark)
-    }))
 }
 
 /// The accent in force the following thread published, light then dark.
@@ -203,8 +190,8 @@ static PUBLISHED: std::sync::Mutex<Option<[[u8; 3]; 2]>> = std::sync::Mutex::new
 /// without following the system appearance themselves. Nothing is published before the core
 /// knows an accent.
 pub fn publish_accent_in_force() {
-    let painted = shaded_accent_in_force(false)
-        .zip(shaded_accent_in_force(true))
+    let painted = tessera_ui::accent::accent_in_force(false)
+        .zip(tessera_ui::accent::accent_in_force(true))
         .map(|(light, dark)| [light, dark]);
     if painted.is_some() {
         *PUBLISHED
@@ -244,20 +231,18 @@ fn live_accent() -> Option<[u8; 3]> {
     None
 }
 
-/// The shade of the system accent Fluent fills a control with (`AccentFillColorDefaultBrush`): one
-/// step darker in light, two steps lighter in dark. `None` off Windows or when it cannot be read.
-fn live_shade(dark: bool) -> Option<[u8; 3]> {
+/// The shades of the system accent Fluent fills a control with (`AccentFillColorDefaultBrush`):
+/// one step darker in light, two steps lighter in dark. `None` off Windows or when they cannot be
+/// read.
+fn live_shades() -> Option<[[u8; 3]; 2]> {
     #[cfg(windows)]
-    return ui_color(if dark {
-        windows::UI::ViewManagement::UIColorType::AccentLight2
-    } else {
-        windows::UI::ViewManagement::UIColorType::AccentDark1
-    });
+    return ui_color(windows::UI::ViewManagement::UIColorType::AccentDark1)
+        .zip(ui_color(
+            windows::UI::ViewManagement::UIColorType::AccentLight2,
+        ))
+        .map(|(light, dark)| [light, dark]);
     #[cfg(not(windows))]
-    {
-        let _ = dark;
-        None
-    }
+    None
 }
 
 #[cfg(windows)]
@@ -317,6 +302,10 @@ impl WindowsSystemAppearance {
 impl tessera_ui::system_appearance::SystemAppearanceSource for WindowsSystemAppearance {
     fn accent(&self) -> Option<[u8; 3]> {
         live_accent()
+    }
+
+    fn accent_shades(&self) -> Option<[[u8; 3]; 2]> {
+        live_shades()
     }
 
     fn watch(
@@ -403,42 +392,37 @@ mod platform_contract_tests {
         assert_eq!(missing, ColorScheme::Light);
     }
 
-    /// The fill of `AccentFillColorDefaultBrush`, not the base accent the user picked.
+    /// The shades of `AccentFillColorDefaultBrush`, not the base accent the user picked.
     #[cfg(windows)]
     #[test]
-    fn the_painted_system_accent_is_the_fluent_shade_of_the_scheme() {
+    fn the_reported_shades_are_the_fluent_fill_of_each_scheme() {
         use windows::UI::ViewManagement::{UIColorType, UISettings};
         let settings = UISettings::new().expect("UISettings exists on Windows");
-        for (dark, kind) in [
-            (false, UIColorType::AccentDark1),
-            (true, UIColorType::AccentLight2),
-        ] {
-            let shade = settings
+        let shade = |kind| {
+            let color = settings
                 .GetColorValue(kind)
                 .expect("the system publishes its accent shades");
-            tessera_ui::accent::report_system_accent([0x12, 0x34, 0x56]);
-            assert_eq!(
-                shaded_accent_in_force(dark),
-                Some(tessera_ui::accent::painted_accent(
-                    [shade.R, shade.G, shade.B],
-                    dark
-                ))
-            );
-        }
+            [color.R, color.G, color.B]
+        };
+        assert_eq!(
+            live_shades(),
+            Some([
+                shade(UIColorType::AccentDark1),
+                shade(UIColorType::AccentLight2)
+            ])
+        );
     }
 
-    /// A user accent has no Fluent shades: it stays the colour the core paints.
+    /// The paint paths and the core read one accent: the one the followed source reported.
     #[test]
-    fn a_user_accent_keeps_its_own_colour() {
-        let orange = [0xff, 0x80, 0x00];
-        tessera_ui::plugin::notify_accent(Some(orange));
-        for dark in [false, true] {
-            assert_eq!(
-                shaded_accent_in_force(dark),
-                Some(tessera_ui::accent::painted_accent(orange, dark))
-            );
-        }
-        tessera_ui::plugin::notify_accent(None);
+    fn the_painted_accent_is_the_one_in_force_in_the_core() {
+        tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
+        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let accent = system_accent();
+        assert_eq!(
+            Some([accent.0, accent.1, accent.2]),
+            tessera_ui::accent::accent_in_force(dark)
+        );
     }
 
     /// The prototype teal illustration, never a system accent the tests accept.

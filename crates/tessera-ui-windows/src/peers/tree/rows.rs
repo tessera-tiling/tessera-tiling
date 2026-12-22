@@ -317,7 +317,7 @@ impl Painter<'_, '_> {
                         "control",
                         Border::new()
                             .horizontal_alignment(cross_horizontal(Align::Start, span))
-                            .content(self.row_end(node, &parts)),
+                            .content(self.row_end(&parts)),
                     ),
                 ])
                 .into();
@@ -332,7 +332,7 @@ impl Painter<'_, '_> {
                     Border::new()
                         .horizontal_alignment(HorizontalAlignment::Right)
                         .grid_column(1)
-                        .content(self.row_end(node, &parts)),
+                        .content(self.row_end(&parts)),
                 ),
             ])
             .into()
@@ -356,19 +356,18 @@ impl Painter<'_, '_> {
         row_description_column(children, row_description_gap(&self.table)).into()
     }
 
-    pub(super) fn row_end(&self, node: &TreeNode, parts: &[&TreeNode]) -> View {
+    pub(super) fn row_end(&self, parts: &[&TreeNode]) -> View {
         if let [only] = parts {
             return self.part(only);
         }
-        StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .spacing(self.gap(node))
-            .keyed_children(
-                parts
-                    .iter()
-                    .map(|child| KeyedView::new(child.id.to_string(), self.part(child))),
-            )
-            .into()
+        control_cluster(
+            &self.table,
+            parts
+                .iter()
+                .map(|child| KeyedView::new(child.id.to_string(), self.part(child)))
+                .collect(),
+        )
+        .into()
     }
 
     /// A control at the end of a titled row: the row already shows the title, so the control

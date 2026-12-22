@@ -143,12 +143,18 @@ QtObject {
     readonly property real fontPointSizeTitle: fontPointSizeBody * 1.35
     readonly property real fontPointSizeDescription: 10.5
     readonly property real fontPointSizeCardTitle: fontPointSizeBody * 1.15 // `Text::CARD_TITLE_EM`
+    readonly property real fontPointSizeCaption: fontPointSizeBody * 0.9 // `Text::CAPTION_EM`
     readonly property real fontPointSizeKey: fontPointSizeBody * 0.85
     // The mark of a regular expression (`.tag`, 0.78em) and the effect of a rule (`.fx`, 0.88em).
     readonly property real fontPointSizeHealthTitle: fontPointSizeBody * 0.9 // `.health-card strong`
     readonly property real fontPointSizeHealthStatus: fontPointSizeBody * 0.82 // `.health-card small`
     readonly property real fontPointSizeTag: fontPointSizeBody * 0.78
     readonly property real fontPointSizeEffect: fontPointSizeBody * 0.88
+
+    // The height in pixels of a line of `pointSize` text (`Text::BODY_LINE`, 1.45).
+    function textLineHeight(pointSize) {
+        return Math.round(pointSize * 4 / 3 * 1.45);
+    }
 
     // Colour (the theme's own roles)
     readonly property color colorWindowBackground: Kirigami.Theme.backgroundColor

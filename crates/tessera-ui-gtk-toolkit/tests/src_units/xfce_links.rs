@@ -59,7 +59,10 @@ fn the_xfce_chips_are_pills_and_the_stepper_buttons_are_square() {
             "{target}: {rule}"
         );
     };
-    radius("button.tessera-drawn-chip", "99px");
+    radius(
+        "button.tessera-drawn-chip:not(.tessera-icon-button)",
+        "99px",
+    );
     radius(".tessera-mon-nodes button.tessera-drawn-chip", "3px");
     radius(".tessera-stepper", "3px");
     radius(".tessera-stepper > button.tessera-stepper-button", "0");
