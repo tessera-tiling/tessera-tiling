@@ -250,7 +250,7 @@ fn a_shared_layout_refuses_monitor_edits_without_reporting_a_connected_monitor_m
                 options: Default::default(),
             },
         ] {
-            assert_eq!(apply_command(&mut session, command), Err(expected.clone()));
+            assert_eq!(apply_command(&mut session, command).unwrap_err(), expected);
             assert_eq!(session, before);
         }
     }
