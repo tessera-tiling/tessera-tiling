@@ -726,3 +726,33 @@ fn one_layout_for_every_workspace_keeps_the_main_pane_of_a_monitor_without_them(
     assert!(before[3].starts_with("B: column 0.700"), "{before:?}");
     assert_eq!(seen(&restart(&fx)), before);
 }
+
+/// A layout for the active workspace is not for B, which shows the first one: its script stays.
+#[test]
+fn a_monitor_without_workspaces_keeps_its_script_when_another_workspace_gets_a_layout() {
+    let mut fx = fixture_with(&base(true, true), Some(snapshot()));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let mut desk = beside_b(&fx, 2, true);
+    desk.active_window = Some(tessera_backend::WindowId::new(3));
+    *fx.shared.inventory.lock().unwrap() = Some(desk);
+    fx.session.with_feature_access(pro());
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(SPIRAL)));
+    start(&mut fx.session);
+    let script = Input::Action("select-custom-spiral".into());
+    apply(&mut fx, Step::In(script));
+    let on_b = |app: &App| seen(app).into_iter().find(|line| line.starts_with("B: "));
+    let before = on_b(&fx.session);
+    assert!(
+        before.as_ref().unwrap().starts_with("B: spiral"),
+        "{before:?}"
+    );
+    let layout = P::SetWorkspaceLayout {
+        workspace: 2,
+        layout: Wide,
+    };
+    apply(&mut fx, prefs(layout));
+    assert_eq!(on_b(&fx.session), before);
+    fx.write_scheduled_save();
+    assert_eq!(on_b(&restart(&fx)), before, "after a restart");
+}

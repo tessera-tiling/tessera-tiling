@@ -923,3 +923,24 @@ fn a_layout_choice_reaches_an_output_without_workspaces() {
         "undo"
     );
 }
+
+/// The output never had a layout of its own on workspace 1, so it takes the last one chosen there.
+#[test]
+fn an_output_that_gets_workspaces_shows_the_last_layout_chosen_for_the_active_one() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    session.observe(on_three_workspaces(1, true));
+    for layout in [LayoutId::Wide, LayoutId::Column] {
+        let workspace = WorkspaceId::new(1);
+        apply_command(
+            &mut session,
+            Command::SetWorkspaceLayout { workspace, layout },
+        )
+        .unwrap();
+    }
+    session.observe(on_three_workspaces(1, false));
+    assert_eq!(session.effective(Some(output)).layout(), LayoutId::Column);
+}

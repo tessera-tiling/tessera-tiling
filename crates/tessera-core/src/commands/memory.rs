@@ -60,9 +60,13 @@ pub(super) fn set_layout_memory(
     Ok(Vec::new())
 }
 
-/// Creates the missing slot of every connected output on `workspace`, with the layout the
+/// Creates the missing slot of each of `outputs` on `workspace`, with the layout the
 /// workspace shares, so an output does not take the layout of the workspace it is left from.
-fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
+fn ensure_output_slots(
+    state: &mut Session,
+    workspace: Option<WorkspaceId>,
+    outputs: impl IntoIterator<Item = OutputId>,
+) {
     let shared = crate::model::LayoutSlot {
         workspace,
         output: None,
@@ -71,7 +75,6 @@ fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
         let shown = state.effective(None);
         crate::model::SlotLayout::new(shown.layout(), None, shown.options)
     });
-    let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
     for output in outputs {
         let slot = crate::model::LayoutSlot {
             workspace,
@@ -98,16 +101,21 @@ pub(super) fn set_workspace_layout(
     let independent = state.policy.arrangement == ArrangementMode::IndependentPerOutput;
     if independent && (remembered || workspace == state.workspace) {
         let owner = remembered.then_some(workspace);
-        let elsewhere = |output| state.area_key(workspace, output).0 != workspace;
-        let kept: Vec<crate::model::LayoutSlot> = state
-            .layouts
-            .keys()
-            .filter(|slot| slot.workspace.is_some() && slot.output.is_some_and(elsewhere))
+        let elsewhere: Vec<OutputId> = state
+            .outputs_on_every_workspace
+            .iter()
             .copied()
+            .filter(|output| remembered && state.area_key(workspace, *output).0 != workspace)
             .collect();
-        ensure_output_slots(state, owner);
+        let mut reached: Vec<OutputId> = state.work_areas().keys().copied().collect();
+        reached.retain(|output| !elsewhere.contains(output));
+        ensure_output_slots(state, owner, reached);
         for (slot, entry) in &mut state.layouts {
-            if slot.workspace == owner && slot.output.is_some() && !kept.contains(slot) {
+            if slot.workspace == owner
+                && slot
+                    .output
+                    .is_some_and(|output| !elsewhere.contains(&output))
+            {
                 entry.pick(layout);
             }
         }
@@ -164,7 +172,8 @@ pub(super) fn set_workspace_output_layout(
         state.slot_mut(Some(output)).pick(layout);
         return Ok(vec![Effect::Retile { output }]);
     }
-    ensure_output_slots(state, Some(workspace));
+    let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
+    ensure_output_slots(state, Some(workspace), outputs);
     let slot = crate::model::LayoutSlot {
         workspace: Some(workspace),
         output: Some(output),
