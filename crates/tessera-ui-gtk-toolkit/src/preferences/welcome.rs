@@ -78,8 +78,10 @@ impl Host {
                 .build();
             let close = services.on_change().clone();
             window.connect_close_request(move |win| {
-                let _ = close(C::PressWelcome(P::Closed));
-                win.set_visible(false);
+                if win.is_visible() {
+                    win.set_visible(false);
+                    let _ = close(C::PressWelcome(P::Closed));
+                }
                 glib::Propagation::Stop
             });
             let keys = gtk4::EventControllerKey::new();
@@ -147,13 +149,16 @@ impl Host {
             }
             peers.push(view);
         }
+        let restore_focus = window.is_active();
         window.set_child(Some(&column));
         if raise {
             window.present();
-            if let Some(button) = focus {
-                window.set_default_widget(Some(&button));
-                button.grab_focus();
-            }
+        }
+        if (raise || restore_focus)
+            && let Some(button) = focus
+        {
+            window.set_default_widget(Some(&button));
+            button.grab_focus();
         }
         true
     }

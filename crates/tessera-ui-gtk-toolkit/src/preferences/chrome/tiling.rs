@@ -56,6 +56,7 @@ pub type Fitter = Box<dyn Fn(bool)>;
 /// `follow` brings the answer back, so a refused toggle puts the switch where the session is.
 #[derive(Clone)]
 pub struct TilingState {
+    pub waiting_for_answer: Rc<dyn Fn() -> bool>,
     pub integration_reason: Rc<dyn Fn() -> Option<tessera_i18n::Message>>,
     /// Whether the session organizes windows when the window opens.
     pub enabled: bool,
@@ -83,12 +84,14 @@ impl ChromeParts {
     pub fn header_end(&self, app: &gtk4::Application) -> Option<HeaderEnd> {
         let tiling = self.tiling.as_ref()?;
         let reason = Rc::clone(&tiling.integration_reason);
+        let waiting = Rc::clone(&tiling.waiting_for_answer);
         let header_of = move |on: bool| {
             let tree = super::shell_with(
                 |_| false,
                 SectionId::all()[0],
                 Some(on),
                 &super::ShellOptions {
+                    waiting_for_answer: waiting(),
                     integration_reason: reason(),
                     ..super::ShellOptions::default()
                 },
