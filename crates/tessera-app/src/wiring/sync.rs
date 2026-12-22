@@ -115,6 +115,9 @@ struct ConflictRecord {
     machine: String,
     label: String,
     generation: u64,
+    /// The edits `remote` includes; `None` in a record written before this field.
+    #[serde(default)]
+    edits: Option<Clock>,
 }
 
 /// The state folder, the settings, this machine's id and, while sync is on,
@@ -638,14 +641,21 @@ impl App {
             self.put_synced_file(name, text)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        for Conflict { key, local, remote } in merged.conflicts {
+        for Conflict {
+            key,
+            local,
+            remote: theirs,
+        } in merged.conflicts
+        {
+            let edits = Some(remote.edits.get(&key).cloned().unwrap_or_default());
             link.record(&ConflictRecord {
                 key,
                 local: local.as_ref().and_then(to_json::<RawValue>),
-                remote: remote.as_ref().and_then(to_json::<RawValue>),
+                remote: theirs.as_ref().and_then(to_json::<RawValue>),
                 machine: manifest.machine.clone(),
                 label: manifest.label.clone(),
                 generation: manifest.generation,
+                edits,
             })?;
         }
         for key in &merged.settled {
@@ -738,8 +748,12 @@ impl App {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
         base.commit(&link.machine, files, self.store.path())?;
-        // The answer is an edit that includes every value seen, so all machines take it.
-        let mut answer = base.seen.clone();
+        // The answer is an edit that includes the two values listed, so a machine that holds
+        // another one keeps it and lists a conflict.
+        let mut answer = record.edits.unwrap_or_else(|| base.seen.clone());
+        if let Some(mine) = base.edits.get(&record.key) {
+            include(&mut answer, mine);
+        }
         answer.insert(
             link.machine.clone(),
             next_generation(base.seen.values().copied()),
