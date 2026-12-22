@@ -304,6 +304,9 @@ pub(in crate::wiring) fn set_workspace_output_layout(
             layout,
         },
     )?;
+    // The entry above names the layout only, and a pick of the layout in force changes no
+    // slot, so the command saves nothing: the main pane goes back into the file here.
+    session.persist_workspace_layout(area);
     if follows {
         return Ok(layout_announcement(session, layout));
     }
