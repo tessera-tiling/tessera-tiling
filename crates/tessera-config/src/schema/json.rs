@@ -337,7 +337,11 @@ fn layout_entry(description: &str) -> JsonValue {
                         "minimum": tessera_core::commands::MIN_MAIN_RATIO,
                         "maximum": tessera_core::commands::MAX_MAIN_RATIO
                     },
-                    "main-pane-count": { "type": "integer", "minimum": 1 }
+                    "main-pane-count": { "type": "integer", "minimum": 1 },
+                    "custom-layout": {
+                        "type": "string",
+                        "description": "Custom layout in force; `layout` is used without it"
+                    }
                 },
                 "required": ["layout"],
                 "additionalProperties": true

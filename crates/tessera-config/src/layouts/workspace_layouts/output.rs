@@ -78,12 +78,20 @@ impl AppConfig {
         &mut self,
         output: &str,
         layout: LayoutId,
+        custom: Option<String>,
     ) -> Result<bool, MalformedExtension> {
         let current = self
             .stored_output_entry(output)
             .and_then(workspace_entry_from_raw)
             .unwrap_or(WorkspaceLayoutEntry::plain(layout));
-        self.set_output_layout_entry(output, WorkspaceLayoutEntry { layout, ..current })
+        self.set_output_layout_entry(
+            output,
+            WorkspaceLayoutEntry {
+                layout,
+                custom,
+                ..current
+            },
+        )
     }
 
     /// Records layout and options for `output`, as [`Self::set_output_layout`]
@@ -113,7 +121,10 @@ impl AppConfig {
         entry: WorkspaceLayoutEntry,
     ) -> Result<bool, MalformedExtension> {
         if self.stored_output_entry(EVERY_OUTPUT).is_none()
-            && matches!(workspace_entry_to_raw(entry, None), RawValue::String(_))
+            && matches!(
+                workspace_entry_to_raw(entry.clone(), None),
+                RawValue::String(_)
+            )
         {
             return Ok(false);
         }

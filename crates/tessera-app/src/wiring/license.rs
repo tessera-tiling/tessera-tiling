@@ -109,8 +109,8 @@ impl App {
 
     /// Puts `access` in force. Losing custom layouts suspends a custom choice:
     /// the slot keeps it, the windows go back to the native layout and nothing
-    /// is evaluated. Regaining them resumes it, or clears it when its script
-    /// is gone. A change of context-profile access follows the profiles again:
+    /// is evaluated. Regaining them resumes it, or clears it with a notice when
+    /// its script is gone. A change of context-profile access follows the profiles again:
     /// losing it leaves the active profile, regaining it resumes the selection.
     fn apply_feature_access(&mut self, access: LicenseState) {
         let had_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
@@ -126,12 +126,12 @@ impl App {
             report(&self.localizer, &error);
         }
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
-        let Some(key) = self.stored_custom_key() else {
+        if self.state.custom_layout_keys().is_empty() {
             if had_custom_layouts && !has_custom_layouts {
                 self.layouts.clear_pending();
             }
             return;
-        };
+        }
         let retiled = match (had_custom_layouts, has_custom_layouts) {
             (true, false) => {
                 // An evaluation already sent must not land custom geometry after the lock.
@@ -142,9 +142,8 @@ impl App {
                 self.push_feedback(notice);
                 self.retile_all(RelayoutCause::CustomLayout)
             }
-            (false, true) if self.layouts.has_script(&key) => self.select_custom_layout(&key),
             (false, true) => {
-                self.clear_custom_layout(None);
+                self.resume_custom_layouts();
                 self.retile_all(RelayoutCause::CustomLayout)
             }
             _ => Ok(()),
