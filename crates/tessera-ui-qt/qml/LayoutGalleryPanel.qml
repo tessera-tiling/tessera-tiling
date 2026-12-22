@@ -1116,14 +1116,15 @@ QQC2.ScrollView {
                             QQC2.Label {
                                 objectName: "layout-no-main-pane"
                                 Layout.fillWidth: true
-                                visible: Ui.part(detail.knobs, "no-main-pane") !== null
+                                readonly property var reason: Ui.part(detail.knobs, "no-main-pane") ?? Ui.part(detail.knobs, "main-pane-not-in-use")
+                                visible: reason !== null
                                 wrapMode: Text.Wrap
-                                text: Ui.text(Ui.part(detail.knobs, "no-main-pane"))
+                                text: Ui.text(reason)
                                 font: Kirigami.Theme.smallFont
                                 color: Ui.mutedText
                             }
 
-                            // Presets of the ratio: the core's checked chip, a press sets the percent through the slider's route.
+                            // Presets of the ratio: the core's checked chip, and the core sets the size on a press.
                             Flow {
                                 objectName: "layout-ratio-presets"
                                 Layout.fillWidth: true
@@ -1145,7 +1146,8 @@ QQC2.ScrollView {
                                         checked: selected
                                         Accessible.name: modelData.text
                                         Accessible.checked: selected
-                                        onClicked: root.number(knobsColumn.ratioNode.id, parseInt(modelData.text))
+                                        enabled: modelData.enabled
+                                        onClicked: root.press(modelData.id)
                                     }
                                 }
                             }

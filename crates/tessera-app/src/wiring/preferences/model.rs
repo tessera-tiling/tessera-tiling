@@ -200,7 +200,9 @@ fn preferences_model_with(
     // The look is neither configuration nor the session's: the selected UI
     // provider draws every snapshot in its own (`tessera_ui::UiRegistry`).
     let shared = state.shared_layout();
-    model.selected_layout = shared.layout;
+    // What the controls of the Layouts page change, so the page shows the entry they write.
+    let in_use = state.command_layout();
+    model.selected_layout = in_use.layout;
     // The choice the session started with, as `--debug-info` reports it.
     model.debug.ui_provider = session.ui.choice.clone();
     model.debug.runtime = runtime_facts(session);
@@ -222,8 +224,8 @@ fn preferences_model_with(
         model.active_tab = tessera_ui::preferences::PreferenceTab::About;
     }
 
-    model.main_pane_count = u32::try_from(shared.options.main_pane_count).unwrap_or(u32::MAX);
-    model.main_pane_ratio_percent = (shared.options.main_pane_ratio * 100.0).round() as u32;
+    model.main_pane_count = u32::try_from(in_use.options.main_pane_count).unwrap_or(u32::MAX);
+    model.main_pane_ratio_percent = (in_use.options.main_pane_ratio * 100.0).round() as u32;
     model.scope = match state.policy.scope {
         TilingScope::AllOutputs => ScopeChoice::AllOutputs,
         TilingScope::Output(output) => ScopeChoice::Output(
@@ -305,10 +307,20 @@ fn preferences_model_with(
             },
         })
         .collect();
+    // On the workspace in use, the layout in force on each monitor.
+    let live = session
+        .translator
+        .output_names()
+        .iter()
+        .filter_map(|(id, label)| {
+            let entry = state.output_layout(*id)?;
+            Some((state.workspace.raw(), label.clone(), entry.layout))
+        });
     // The file keys a monitor by its storage key; the model names it by its label.
-    model.workspace_output_layouts = model
+    let saved = model
         .workspace_layout_rows
         .iter()
+        .filter(|row| row.workspace != state.workspace.raw())
         .flat_map(|row| {
             let stored = config.workspace_output_layout_entries(row.workspace);
             session
@@ -326,8 +338,8 @@ fn preferences_model_with(
                         .map(|entry| (row.workspace, label.clone(), entry.layout))
                 })
                 .collect::<Vec<_>>()
-        })
-        .collect();
+        });
+    model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
     model.workspace_assignment_rows = config
@@ -379,7 +391,7 @@ fn preferences_model_with(
         scope: model.scope.clone(),
         arrangement: model.arrangement,
         main_pane_count: model.main_pane_count,
-        main_pane_ratio: shared.options.main_pane_ratio,
+        main_pane_ratio: in_use.options.main_pane_ratio,
         outputs: model.outputs.clone(),
         window_count: state.windows.len(),
         managed_window_count: state.managed_window_count(),

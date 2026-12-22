@@ -113,7 +113,7 @@ fn select(session: &mut App, layout: LayoutId) -> Result<Option<Announcement>, A
 
 fn cycle(session: &mut App, forward: bool) -> Result<Option<Announcement>, AppError> {
     dispatch(session, Command::CycleLayout { forward })?;
-    let layout = session.state.shared_layout().layout;
+    let layout = session.state.command_layout().layout;
     persist_layout_selection(session, layout)?;
     Ok(layout_announcement(session, layout))
 }
