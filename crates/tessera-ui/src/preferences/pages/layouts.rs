@@ -211,7 +211,7 @@ fn suggestions(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
                 .with_child(
                     TreeNode::new(copy.clone(), NodeKind::Group)
                         .with_layout(LayoutSpec {
-                            gap: None,
+                            gap: Some(Spacing::RowDescription),
                             size: SizeRule::Fill,
                             ..LayoutSpec::of(NodeKind::Group)
                         })

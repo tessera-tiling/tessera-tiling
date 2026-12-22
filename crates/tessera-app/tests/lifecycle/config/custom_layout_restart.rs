@@ -97,6 +97,22 @@ fn a_script_that_is_gone_leaves_the_built_in_layout_and_is_named_once() {
     assert!(notices[0].contains("spiral"), "{notices:?}");
 }
 
+/// The core reads the choice, not the scripts: a name without a script must not stay behind.
+#[test]
+fn a_script_that_is_gone_at_a_reload_leaves_no_name_behind() {
+    let fx = saved_with_spiral("independent-layouts-per-output: true\n");
+    let mut session = restart(&fx, SPIRAL, pro());
+    assert_eq!(key_in_force(&session), Some("spiral"), "the setup");
+    session.install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[])));
+    session
+        .handle(Input::Reload)
+        .result
+        .expect("the reload runs");
+    assert!(session.state().policy.custom_layouts, "Pro is still on");
+    assert_eq!(session.stored_custom_key(), None);
+    assert!(session.state().custom_layout_keys().is_empty());
+}
+
 #[test]
 fn a_session_without_pro_says_so_once_and_resumes_the_choice_with_pro() {
     let fx = saved_with_spiral("");
@@ -114,4 +130,42 @@ fn restoring_layouts_turned_off_restores_no_custom_layout() {
         "per-workspace-layouts: false\nindependent-layouts-per-output: true\nrestore-layouts-on-launch: false\n",
     );
     assert_eq!(key_in_force(&restart(&fx, SPIRAL, pro())), None);
+}
+
+#[rstest]
+#[case::command(Input::Command(tessera_core::Command::SelectLayout(
+    tessera_core::layout::LayoutId::Tall
+)))]
+#[case::tray(Input::Tray(tessera_ui::tray::TrayAction::SelectLayout(
+    tessera_core::layout::LayoutId::Tall
+)))]
+#[case::preferences(Input::Preferences(tessera_ui::PreferencesChange::SelectLayout(
+    tessera_core::layout::LayoutId::Tall
+)))]
+fn review_the_built_in_layout_under_the_custom_one_is_restored(#[case] input: Input) {
+    let mut fx = saved_with_spiral("");
+    fx.handle(input).unwrap();
+    assert_eq!(key_in_force(&fx.session), None);
+    fx.handle(Input::Shutdown).unwrap();
+    assert_eq!(key_in_force(&restart(&fx, SPIRAL, pro())), None);
+}
+
+#[test]
+fn review_a_custom_layout_of_a_monitor_is_in_force_when_the_arrangement_returns() {
+    use tessera_core::{ArrangementMode, Command};
+    let mut fx = saved_with_spiral("independent-layouts-per-output: true\n");
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::Shared,
+    )))
+    .unwrap();
+    fx.handle(Input::Shutdown).unwrap();
+    let mut restarted = restart(&fx, SPIRAL, pro());
+    restarted
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+    assert_eq!(restarted.stored_custom_key().as_deref(), Some("spiral"));
+    assert_eq!(key_in_force(&restarted), Some("spiral"));
 }

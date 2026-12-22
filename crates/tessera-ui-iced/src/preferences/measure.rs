@@ -4,7 +4,7 @@
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::{Size, TranslationTable as _};
+use tessera_ui::toolkit::layout::{Size, TranslationTable as _, child_form};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::iced::IcedTable;
 
@@ -52,7 +52,7 @@ pub(crate) fn one_line(content: &str, width: f32, size: f32, bold: bool) -> Stri
 
 /// Whether the core keeps the text of a node with `layout` on one line.
 pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> bool {
-    layout.lines == Some(std::num::NonZeroU8::MIN)
+    child_form(layout, false).one_line
 }
 
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
@@ -61,6 +61,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         .text
         .as_ref()
         .map(|text| text.resolve(localizer))
+        // A button with no text draws the glyph of its symbol.
+        .or_else(|| {
+            let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
+            surface_draw::glyph(symbol).map(str::to_owned)
+        })
         .unwrap_or_default();
     // iced's own font shapes the text: no per-character guess, so a wrapped line is as tall as
     // the painter draws it.
@@ -78,9 +83,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     } else {
         width as f32
     };
-    // A caption starts after its check box, and wraps in what is left of the room.
+    // A caption starts after its check box or circle, and wraps in what is left of the room.
     let box_width = if node.look == Look::CaptionedCheckbox {
         surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP
+    } else if node.kind == NodeKind::Radio {
+        surface_draw::RADIO_SIDE + surface_draw::RADIO_GAP
     } else {
         0
     };
@@ -139,7 +146,17 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     let kind_is_slider = matches!(node.state, NodeState::Number(_));
     let (least_width, least_height, padding) = match node.kind {
         _ if kind_is_slider => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
-        NodeKind::Choice | NodeKind::MenuButton => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
+        NodeKind::Choice | NodeKind::MenuButton => {
+            // iced draws an arrow as wide as the text is tall, one padding after it.
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            let arrow = surface_draw::BODY + padding.left;
+            (
+                CONTROL_WIDTH,
+                CONTROL_HEIGHT,
+                (padding.left + padding.right + arrow) as u32,
+            )
+        }
+        NodeKind::Radio => (0, 0, box_width),
         NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Number => {
             (CONTROL_WIDTH, CONTROL_HEIGHT, 0)
         }

@@ -48,16 +48,6 @@ impl StartupMode {
         matches!(self, Self::Preferences | Self::PreferencesWindow(_))
     }
 
-    /// The mode the first activation follows. A launch whose backend lacks a permission it
-    /// needs opens no window, so nothing asks for the permission before the user does: the
-    /// tray's organize item leads to the Permissions page.
-    pub const fn on_start(self, permission_missing: bool) -> Self {
-        match self {
-            Self::Preferences if permission_missing => Self::Controller,
-            other => other,
-        }
-    }
-
     /// Whether the process is a controller candidate: only the daemon modes claim the
     /// single instance (the `GApplication` id, or the platform claim).
     pub const fn claims_single_instance(self) -> bool {

@@ -550,7 +550,6 @@ Item {
                         required property int index
                         entry: cell.formControls[index] ?? null
                         Layout.alignment: Ui.alignment(cell.node, line.across)
-                        sourceComponent: entry && entry.kind === "Group" ? formGroup : controlComponent
                     }
                 }
             }
@@ -564,6 +563,7 @@ Item {
             case "TextField": return formField;
             case "Switch": return formSwitch;
             case "Button": return formButton;
+            case "Group": return formGroup;
             default: return null;
             }
         }
@@ -577,7 +577,7 @@ Item {
 
         GridLayout {
             readonly property var group: parent.entry
-            readonly property bool across: group.axis === "horizontal"
+            readonly property bool across: group.axis === "horizontal" && !(Ui.compact && group.stack)
             columns: across ? Math.max(1, group.children.length) : 1
             columnSpacing: Ui.space(group.gap)
             rowSpacing: Ui.space(group.gap)

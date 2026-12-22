@@ -797,7 +797,19 @@ pub fn scroll_until<T>(
         let _ = with_uia(window, |automation, root| {
             scroll_to(automation, root, place)
         });
-        std::thread::sleep(Duration::from_millis(300));
+        // An element that is still moving has the geometry of the old place.
+        wait_until(Duration::from_secs(1), || {
+            with_uia(window, |automation, root| {
+                let mut arrived = true;
+                for view in vertical_views(automation, root)? {
+                    // SAFETY: plain read of a live pattern.
+                    let now = unsafe { view.CurrentVerticalScrollPercent()? };
+                    arrived &= (now - place).abs() < 1.0;
+                }
+                Ok(arrived)
+            })
+            .filter(|arrived| *arrived)
+        })?;
         with_uia(window, &mut probe)
     })
 }
@@ -808,9 +820,22 @@ pub fn scroll_to(
     root: &IUIAutomationElement,
     percent: f64,
 ) -> windows::core::Result<()> {
+    for view in vertical_views(automation, root)? {
+        // SAFETY: a scroll through a live pattern.
+        unsafe { view.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)? };
+    }
+    Ok(())
+}
+
+/// The scroll pattern of every vertically scrollable element under `root`.
+fn vertical_views(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+) -> windows::core::Result<Vec<IUIAutomationScrollPattern>> {
     let available = true_variant();
-    // SAFETY: plain queries and a scroll over the live UI Automation tree; `GetElement`
-    // indexes below the `Length` read from the same collection.
+    let mut views = Vec::new();
+    // SAFETY: plain queries over the live UI Automation tree; `GetElement` indexes below the
+    // `Length` read from the same collection.
     unsafe {
         let scrollable = root.FindAll(
             TreeScope_Descendants,
@@ -823,12 +848,13 @@ pub fn scroll_to(
                 .GetCurrentPattern(UIA_ScrollPatternId)?
                 .cast::<IUIAutomationScrollPattern>()?;
             if pattern.CurrentVerticallyScrollable()?.as_bool() {
-                pattern.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)?;
+                views.push(pattern);
             }
         }
     }
-    Ok(())
+    Ok(views)
 }
+
 /// The toggle pattern of the element named `name`: a label with the same name does not hide
 /// the switch, only an element that offers the pattern counts.
 pub fn named_toggle(

@@ -121,5 +121,5 @@ fn a_built_in_layout_picked_for_a_hidden_area_replaces_its_custom_layout() {
 
     select(&mut fx, 0);
     assert_eq!(fx.session.stored_custom_key(), None);
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
 }

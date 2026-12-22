@@ -2,7 +2,7 @@
 //! Commands, saves and reloads: what changes the session after it is loaded.
 
 use super::*;
-use tessera_core::footprint::{ClearsCustom, Persists, RelayoutReason};
+use tessera_core::footprint::{ClearsCustom, RelayoutReason};
 use tessera_core::gate::GateDecision;
 use tessera_ui::preferences::window_code;
 
@@ -34,7 +34,8 @@ impl App {
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
-        self.extensions.run_command(state, command)
+        let applied = self.extensions.run_command(state, command)?;
+        Ok(applied.effects)
     }
 
     /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
@@ -90,28 +91,28 @@ impl App {
             ClearsCustom::Always => true,
             ClearsCustom::WhenWorkspaceActive(workspace) => workspace == self.state.workspace,
         };
-        let mut replaced = None;
-        if clears_custom {
-            replaced = self.state.layout_choice(target).cloned();
-            self.clear_custom_layout(target);
-        }
 
         let cause = footprint.relayout.map(|reason| match reason {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
         let retiled = match &command {
-            Command::SetWindowFloating { window, .. } => Some(*window),
-            Command::ToggleFloat => self.state.active_window(),
+            Command::SetWindowFloating { window, .. }
+            | Command::SwapWindows { left: window, .. } => Some(*window),
+            Command::ToggleFloat
+            | Command::Swap(_)
+            | Command::SwapMain
+            | Command::SwapFocused { .. }
+            | Command::SwapCardinal(_)
+            | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
-        let arrangement = self.state.policy.arrangement;
+        let restoring = matches!(
+            command,
+            Command::RestoreSlot { .. } | Command::RestoreSlotOptions { .. }
+        );
+        let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if ran.is_err()
-            && let Some(choice) = replaced
-        {
-            self.state.set_layout_choice(target, choice);
-        }
         if let Err(CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
@@ -155,29 +156,72 @@ impl App {
                 CoreError::Layout(_) => EffectFailure::Fatal(app_error),
             }
         })?;
-        self.queue_command_effects(effects, cause);
-        // More than one command changes it: a layout picked for one monitor does too.
-        if self.state.policy.arrangement != arrangement {
-            self.persist_arrangement();
+        let clears_custom = clears_custom
+            && !effects
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::LeaveUntouched { .. }));
+        self.queue_command_effects(effects.effects, cause);
+        // Configuration projection must not write a partially restored workspace back.
+        if restoring {
+            return Ok(());
         }
-        match footprint.persists {
-            Persists::Nothing => {}
-            Persists::OutputAndWorkspaceLayouts => {
-                self.persist_output_layouts();
-                self.mark_layout_choice(target);
-                self.persist_workspace_layouts();
+        let changed = effects.changed;
+        if changed.policy {
+            let policy = self.state.policy.clone();
+            if before.arrangement != policy.arrangement {
+                self.restore_monitors_after(before.arrangement)
+                    .map_err(EffectFailure::Transient)?;
+                self.resume_custom_layouts();
+                self.persist_arrangement();
             }
-            Persists::WorkspaceLayouts => self.persist_workspace_layouts(),
-            Persists::WorkspaceLayout(workspace) => self.persist_workspace_layout(workspace),
-            Persists::Presets => {
-                self.store.config.set_presets(&self.state.presets);
-                self.schedule_save();
-            }
-            Persists::WindowLimit => {
+            if before.window_max_count != policy.window_max_count {
                 self.store.config.window_max_count =
-                    u32::try_from(self.state.policy.window_max_count).unwrap_or(u32::MAX);
+                    u32::try_from(policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
             }
+            if before.tiling_enabled != policy.tiling_enabled {
+                self.store.config.tiling_enabled = policy.tiling_enabled;
+                let saved = self.save();
+                self.report_failed_save(saved);
+            }
+            if (before.focus_follows_mouse != policy.focus_follows_mouse
+                || before.new_windows_to_main != policy.new_windows_to_main)
+                && self.store.config.preferences().is_ok()
+            {
+                let saved = self
+                    .store
+                    .edit_prefs(|prefs| {
+                        if before.focus_follows_mouse != policy.focus_follows_mouse {
+                            prefs.focus_follows_mouse = policy.focus_follows_mouse;
+                        }
+                        if before.new_windows_to_main != policy.new_windows_to_main {
+                            prefs.new_windows_to_main = policy.new_windows_to_main;
+                        }
+                    })
+                    .and_then(|()| self.save());
+                self.report_failed_save(saved);
+            }
+        }
+        let mut workspaces = changed.workspaces;
+        // A successful pick also replaces a different choice remembered only in the file.
+        // A refused command must leave the running script and the file alone.
+        if clears_custom {
+            self.clear_custom_layout(target);
+            workspaces.insert(self.state.workspace);
+        }
+        if clears_custom || (changed.layouts && workspaces.contains(&self.state.workspace)) {
+            self.persist_output_layouts();
+        }
+        if clears_custom && footprint.clears_custom_layout == ClearsCustom::Always {
+            self.mark_layout_choice(target);
+        }
+        for workspace in workspaces {
+            self.persist_workspace_layout(workspace);
+        }
+        if changed.presets {
+            self.store.config.set_presets(&self.state.presets);
+            self.schedule_save();
         }
         Ok(())
     }
@@ -200,8 +244,8 @@ impl App {
     /// `now` is true (shutdown, reload); see
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
-        self.store
-            .flush_scheduled_save(self.clock.now(), now, &self.localizer);
+        let saved = self.store.flush_scheduled_save(self.clock.now(), now);
+        self.report_failed_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.
@@ -396,7 +440,7 @@ impl App {
         apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(true)?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
         // The windows follow the layouts stored for the areas, not the selection before them.
@@ -435,9 +479,9 @@ impl App {
         // Turning the memory on is the same no-jump transition as in the
         // preferences window: the workspace keeps what it shows, whatever
         // older entry the file has.
-        let shared = self.state.shared_layout();
+        let shared = self.state.effective(None);
         let kept = (was_global && self.state.policy.layout_memory == LayoutMemory::PerWorkspace)
-            .then_some((shared.layout, shared.options));
+            .then_some((shared.layout(), shared.options));
         // Selecting the first configured layout rewrites the focused output's
         // entry; the persisted per-output layouts then win again — unless the
         // preference keeps them away. Restoring even when the projection
@@ -446,7 +490,7 @@ impl App {
         // One layout for every output is in force before the selection, so the selection
         // reaches it. A layout per output follows the seeding, which fills what an output lacks.
         if self.saved_arrangement() == ArrangementMode::Shared {
-            self.follow_saved_arrangement()?;
+            self.follow_saved_arrangement(true)?;
         }
         let projected = self.project_config();
         self.restore_output_layouts();
@@ -460,7 +504,7 @@ impl App {
             // while the memory is off.
             self.seed_workspace_layouts()?;
         }
-        self.follow_saved_arrangement()?;
+        self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
@@ -567,15 +611,21 @@ impl App {
         layout: tessera_core::layout::LayoutId,
         options: tessera_core::layout::LayoutOptions,
     ) -> Result<(), AppError> {
-        let current = self.state.shared_layout();
-        if current.layout == layout && current.options == options {
+        let current = self.state.effective(None);
+        if current.layout() == layout && current.options == options {
             return Ok(());
         }
         let slot = self.state.layout_slot(None);
-        let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
-        entry.layout = layout;
-        entry.options = options;
-        self.apply(Command::RestoreSlot { slot, entry })
+        let entry = tessera_core::model::SlotLayout::new(
+            layout,
+            current.custom_key().map(str::to_owned),
+            options,
+        );
+        self.apply(Command::RestoreSlot {
+            workspace: slot.workspace,
+            output: slot.output,
+            entry,
+        })
     }
 }
 

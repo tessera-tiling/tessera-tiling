@@ -17,7 +17,7 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `about.rs`, `about_state.rs` | About page and the status line after its buttons |
 | `agents.rs`, `application.rs`, `mouse.rs`, `spacing.rs` | AI agents, Application, Mouse and Spacing pages |
 | `areas.rs`, `areas_state.rs` | Areas and windows page and its state (`AreasPageState`) |
-| `layouts.rs`, `layouts_state.rs` | Layouts page and its state (`LayoutsPageState`) |
+| `layouts.rs`, `layouts_state.rs`, `layouts_state/` | Layouts page and its state (`LayoutsPageState`): the moves of a card, and what the session answers |
 | `rules.rs`, `rule_editor.rs` | Rules page and the rule editor dialog |
 | `shortcuts.rs` | Shortcuts page and `ShortcutsState` |
 | `settings_state.rs` | `SettingsState`: the driver of the settings pages; their pure state (`SettingsRequest`, `McpSectionState`, `IntegrationStrip`) is in `crate::view_model` |

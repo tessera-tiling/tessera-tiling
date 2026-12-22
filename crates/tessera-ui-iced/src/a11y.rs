@@ -96,7 +96,12 @@ pub(crate) fn tree(items: &[Item], title: &str, dialog: bool) -> TreeUpdate {
         let id = node_id(&item.id);
         let mut node = Node::new(role(core, &item.widget));
         if !item.semantics.name.is_empty() {
-            node.set_label(item.semantics.name.clone());
+            // AccessKit reads the words of a label from its value.
+            if node.role() == Role::Label {
+                node.set_value(item.semantics.name.clone());
+            } else {
+                node.set_label(item.semantics.name.clone());
+            }
         }
         node.set_author_id(item.id.to_string());
         let (x, y, width, height) = item.frame;

@@ -251,15 +251,9 @@ impl ControlPort {
     }
 
     /// Asks a connected preferences window to come forward, on `page` when it names one; `false`
-    /// when none is connected.
+    /// when none is connected, and the page then waits for the window that is starting.
     pub(crate) fn activate_preferences(&self, page: Option<SectionId>) -> bool {
-        self.hub.as_ref().is_some_and(|hub| {
-            let connected = hub.has_window();
-            if connected {
-                hub.activate(page);
-            }
-            connected
-        })
+        self.hub.as_ref().is_some_and(|hub| hub.activate(page))
     }
 
     /// Whether a second start asked this instance to open Preferences since the last call.

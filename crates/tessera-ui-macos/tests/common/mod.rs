@@ -88,6 +88,21 @@ pub fn grant(adapter: &AppKitRuntimeAdapter) {
     adapter.set_accessibility_probe_for_test(Rc::new(Granted));
 }
 
+/// A grant the test gives while the window is open. No case presses the request button.
+pub struct Given(pub Cell<bool>);
+
+impl PermissionProbe for Given {
+    fn is_trusted(&self) -> bool {
+        self.0.get()
+    }
+    fn is_trusted_prompting(&self) -> bool {
+        unreachable!("no case presses the request button")
+    }
+}
+
+/// Seconds that hold more than two reads of the grant.
+pub const TWO_READS: f64 = 2.5;
+
 /// Lets the run loop deliver what AppKit deferred (layout passes, table rows) for a moment.
 pub fn spin() {
     spin_for(0.05);

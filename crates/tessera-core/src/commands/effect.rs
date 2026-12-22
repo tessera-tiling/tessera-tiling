@@ -33,7 +33,7 @@ pub enum Effect {
     LeaveUntouched {
         output: OutputId,
     },
-    /// The size is stored, and the windows of the output keep their frames because they have no
+    /// The change is stored, and the windows of the output keep their frames because they have no
     /// room at any size: nothing moves until they fit.
     KeepCrowded {
         output: OutputId,

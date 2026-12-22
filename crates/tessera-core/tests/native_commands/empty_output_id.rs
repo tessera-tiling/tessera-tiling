@@ -49,7 +49,7 @@ fn querying_unmapped_output_layout_returns_none() {
     state.set_output_layout(OUTPUT_A, LayoutId::Wide);
     state.set_output_layout(OUTPUT_B, LayoutId::Maximized);
 
-    assert_eq!(state.output_layout(MISSING_OUTPUT), None);
+    assert_eq!(state.effective(Some(MISSING_OUTPUT)), state.effective(None));
     assert_eq!(state.layout_choice(Some(MISSING_OUTPUT)), None);
 }
 
@@ -72,11 +72,11 @@ fn unmapped_output_lookups_do_not_leak_between_outputs() {
         Err(CoreError::UnknownOutput(MISSING_OUTPUT))
     );
     assert_eq!(
-        state.output_layout(OUTPUT_A).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(OUTPUT_A))].layout(),
         LayoutId::Wide
     );
     assert_eq!(
-        state.output_layout(OUTPUT_B).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(OUTPUT_B))].layout(),
         LayoutId::Maximized
     );
     assert!(

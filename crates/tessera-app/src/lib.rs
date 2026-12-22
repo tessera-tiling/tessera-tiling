@@ -80,8 +80,8 @@ pub use extensions::{
     Extensions, Feature, FinishedLayoutJob, LayoutResult, LayoutWaker, LicenseChange, LicenseHost,
     LicensePort, LicenseState, McpListenerFactory, McpListenerPort, McpUnavailable,
     NoContextProfiles, NoCustomLayouts, NoLicense, NoMcpListener, NoPages, ObservedContext,
-    PageHost, PagePort, SessionLauncherFactory, SyncFacts, SyncFolderFactory, WindowSessionFacts,
-    source_hash, uniform_gate, uniform_state,
+    PageHost, PagePort, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts,
+    SyncFolderFactory, WindowSessionFacts, source_hash, uniform_gate, uniform_state,
 };
 pub use wiring::{OperationTraceSpec, StartupEnv, run_mode, run_mode_with_ui};
 
@@ -225,7 +225,7 @@ pub fn run_gui(
     extensions: Extensions,
 ) -> Result<(), AppError> {
     language.follow_switches();
-    start_gui(
+    let ended = start_gui(
         platform::migrate_legacy_config,
         || {
             extensions.register_ui()?;
@@ -238,7 +238,9 @@ pub fn run_gui(
         },
         |text| platform::present_fatal(text, language),
         language,
-    )
+    );
+    tessera_core::process_folders::remove_own();
+    ended
 }
 
 #[cfg(test)]
