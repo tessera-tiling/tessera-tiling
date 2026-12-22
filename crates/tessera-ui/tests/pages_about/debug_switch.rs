@@ -27,7 +27,9 @@ fn the_about_page_reports_the_change_of_its_debug_information_switch() {
         .expect("the About page declares the debug information switch");
 
     assert_eq!(
-        about.handle_event(&switch, Edit::Toggle(true)),
+        about
+            .handle_event(&switch, Edit::Toggle(true))
+            .expect("a bound control"),
         vec![PageEffect::Submit(PreferencesChange::SetDebugLayoutInfo(
             true
         ))]

@@ -100,13 +100,9 @@ pub trait PreferencesPage {
     /// The current declared node tree for this page.
     fn tree(&self) -> &Tree;
 
-    /// Handles a control edit targeting `node`.
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect>;
-
-    /// Reports an unbound input separately from an action with no effects.
-    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
-        Some(self.handle_event(node, input))
-    }
+    /// Returns the effects of a bound message, including an empty list for a quiet
+    /// edit. An input with no message returns `None`.
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>>;
 
     /// Handles the neutral Escape key.
     fn handle_escape(&mut self) -> Vec<PageEffect>;
@@ -313,7 +309,9 @@ mod tests {
         let copy_id = crate::preferences::pages::cards::card_id(&page_id, "identity")
             .child("actions")
             .child("copy");
-        let effects = about.handle_event(&copy_id, Edit::Press);
+        let effects = about
+            .handle_event(&copy_id, Edit::Press)
+            .expect("a bound control");
         assert!(matches!(effects.as_slice(), [PageEffect::Copy(_)]));
 
         about.record_copy(Action::Copy, Outcome::Done);

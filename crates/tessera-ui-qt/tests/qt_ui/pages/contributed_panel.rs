@@ -231,8 +231,8 @@ impl PreferencesPage for Panel {
     fn tree(&self) -> &Tree {
         &self.tree
     }
-    fn handle_event(&mut self, _node: &NodeId, _input: Edit) -> Vec<PageEffect> {
-        Vec::new()
+    fn handle_event(&mut self, _node: &NodeId, _input: Edit) -> Option<Vec<PageEffect>> {
+        None
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
         Vec::new()

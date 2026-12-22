@@ -224,19 +224,10 @@ impl PreferencesPage for AboutPageState {
         &self.tree
     }
 
-    fn try_handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
-        self.bindings
-            .0
-            .contains_key(node)
-            .then(|| self.handle_event(node, input))
-    }
-
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         self.said = None;
-        let Some(message) = self.bindings.0.get(node).copied() else {
-            return Vec::new();
-        };
-        match message {
+        let message = self.bindings.0.get(node).copied()?;
+        Some(match message {
             about::Message::Setting => {
                 // A setting the page shows (the debug information switch) sends its change.
                 let model = (self.snapshot)();
@@ -257,7 +248,7 @@ impl PreferencesPage for AboutPageState {
             }
             about::Message::Fold(open) => {
                 if input != Edit::Press {
-                    return Vec::new();
+                    return Some(Vec::new());
                 }
                 self.state.folds.toggle(node, open);
                 let model = (self.snapshot)();
@@ -266,15 +257,15 @@ impl PreferencesPage for AboutPageState {
             }
             about::Message::Button(action) => {
                 if input != Edit::Press {
-                    return Vec::new();
+                    return Some(Vec::new());
                 }
                 match action {
                     Action::Install | Action::Remove => {
                         if self.state.integration_running() {
-                            return Vec::new();
+                            return Some(Vec::new());
                         }
                         let Some(action) = action.integration() else {
-                            return Vec::new();
+                            return Some(Vec::new());
                         };
                         let model = (self.snapshot)();
                         let Some(status) = model
@@ -283,10 +274,10 @@ impl PreferencesPage for AboutPageState {
                             .as_ref()
                             .map(|handle| handle.status())
                         else {
-                            return Vec::new();
+                            return Some(Vec::new());
                         };
                         if !status.state.actions().contains(&action) {
-                            return Vec::new();
+                            return Some(Vec::new());
                         }
                         vec![PageEffect::Ask(DialogRequest::Consent {
                             action,
@@ -319,7 +310,7 @@ impl PreferencesPage for AboutPageState {
                     | Action::ThirdPartyLicenses => vec![PageEffect::AboutAction(action)],
                 }
             }
-        }
+        })
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {

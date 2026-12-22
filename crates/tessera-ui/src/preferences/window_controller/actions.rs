@@ -54,7 +54,7 @@ impl WindowController {
         let Some(page) = self.page.as_mut() else {
             return;
         };
-        let Some(effects) = page.try_handle_event(node, edit) else {
+        let Some(effects) = page.handle_event(node, edit) else {
             tracing::warn!(?node, "Preferences input has no bound message");
             return;
         };

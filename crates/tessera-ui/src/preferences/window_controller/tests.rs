@@ -473,9 +473,9 @@ mod with_pages {
         let (mut window, _) = opened_on(SectionId::Shortcuts);
         let page = window.page.as_mut().expect("shortcuts page");
         let id = shortcuts::page_id(&content());
-        assert!(page.try_handle_event(&id, Edit::Press).is_none());
+        assert!(page.handle_event(&id, Edit::Press).is_none());
         assert!(
-            page.try_handle_event(&shortcuts::cheat_sheet_id(&id), Edit::Press)
+            page.handle_event(&shortcuts::cheat_sheet_id(&id), Edit::Press)
                 .is_some()
         );
     }
@@ -1369,8 +1369,8 @@ mod with_pages {
         fn tree(&self) -> &crate::toolkit::component::Tree {
             &self.1
         }
-        fn handle_event(&mut self, _: &NodeId, _: Edit) -> Vec<PageEffect> {
-            Vec::new()
+        fn handle_event(&mut self, _: &NodeId, _: Edit) -> Option<Vec<PageEffect>> {
+            None
         }
         fn handle_escape(&mut self) -> Vec<PageEffect> {
             Vec::new()
