@@ -119,21 +119,19 @@ impl PreferencesHub {
         for job in self.jobs.try_iter() {
             match job.ask {
                 Ask::Line(line, connection) => {
-                    let id = connection.0;
                     let reply = service.handle(&line);
                     answered |= reply.as_ref().is_some_and(|reply| !reply.subscribes);
-                    let is_request = reply.is_some();
-                    if let Some(reply) = reply {
-                        let _ = connection.1.send(reply.line);
-                        if reply.subscribes
-                            && let Ok(mut subscribers) = self.subscribers.lock()
-                        {
-                            subscribers.push(connection);
-                        }
+                    if reply.as_ref().is_some_and(|reply| reply.subscribes)
+                        && let Ok(mut subscribers) = self.subscribers.lock()
+                    {
+                        subscribers.push(connection.clone());
                     }
-                    if job.reply.send(Answer::Answered(is_request)).is_err() {
-                        // The connection gave up waiting and ended before it was subscribed.
-                        forget(&self.subscribers, id);
+                    if job.reply.send(Answer::Answered(reply.is_some())).is_err() {
+                        // The connection gave up waiting: a late answer would pass for the
+                        // answer to the next request.
+                        forget(&self.subscribers, connection.0);
+                    } else if let Some(reply) = reply {
+                        let _ = connection.1.send(reply.line);
                     }
                 }
                 Ask::Provider => {
@@ -535,15 +533,16 @@ mod tests {
     }
 
     #[test]
-    fn a_subscription_whose_connection_gave_up_leaves_no_window() {
+    fn a_connection_that_gave_up_gets_no_late_answer_and_leaves_no_window() {
         let controller = controller();
-        let (out, _lines) = channel();
+        let (out, lines) = channel();
         let (reply, gave_up) = channel();
         drop(gave_up);
         let ask = Ask::Line(encode_client(&ClientMessage::Subscribe), (1, out));
         assert!(controller.feed.jobs.try_send(Job { ask, reply }).is_ok());
         controller.hub.run(&controller.service);
         assert!(!controller.hub.has_window());
+        assert_eq!(lines.try_iter().count(), 0);
     }
 
     #[test]
