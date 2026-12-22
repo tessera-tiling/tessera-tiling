@@ -152,7 +152,7 @@ pub fn form_row(
 ) -> TreeNode {
     let column = TreeNode::new(id.child("copy"), NodeKind::Group)
         .with_layout(LayoutSpec {
-            gap: None,
+            gap: Some(Spacing::RowDescription),
             size: SizeRule::Fill,
             ..LayoutSpec::of(NodeKind::Group)
         })

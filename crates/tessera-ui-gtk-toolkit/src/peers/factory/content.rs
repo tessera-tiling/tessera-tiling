@@ -230,8 +230,8 @@ impl GtkFactory {
             if matches!(node.look, Look::Tag(_)) && child(node).ink == Some(Color::Text) {
                 label.add_css_class("tessera-pill-ink");
             }
-            // A pill is one line, however narrow its row.
-            label.set_wrap(false);
+            // A pill is one line, however narrow its row; a command may take more.
+            label.set_wrap(node.look == Look::Command && child(node).wraps);
             // A pill is as wide as its text, never stretched across its line.
             label.set_halign(if node.look == Look::Here {
                 gtk4::Align::End

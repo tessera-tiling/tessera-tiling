@@ -141,7 +141,14 @@ impl Host {
                 // The top and the start of the node's own widget are the parent's `arrange`: a
                 // write here after it would leave the group padded as a patch left it only.
                 if !self.own_flow.get() {
-                    flow.set_margin_top(block);
+                    // The title of a group that is a row stands inside the pad, over its lines.
+                    let title = flow
+                        .prev_sibling()
+                        .filter(|title| title.has_css_class(factory::ROW_TITLE_CLASS));
+                    if let Some(title) = &title {
+                        title.set_margin_top(block);
+                    }
+                    flow.set_margin_top(if title.is_some() { 0 } else { block });
                     flow.set_margin_start(start);
                 }
                 flow.set_margin_bottom(if matches!(self.slots, Slots::Alert { .. }) {

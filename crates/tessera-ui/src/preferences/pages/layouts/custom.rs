@@ -192,7 +192,9 @@ pub(super) fn custom(
         .with_child(
             TreeNode::new(cli_row_id.child("command"), NodeKind::Info)
                 .with_layout(LayoutSpec {
-                    size: SizeRule::Fill,
+                    // `.codeline code { min-width: 160px }`: past it the command wraps.
+                    size: SizeRule::AtLeast(Measure::AgentCommandMinWidth),
+                    wrap: true,
                     ..LayoutSpec::of(NodeKind::Info)
                 })
                 .with_look(Look::Command)
