@@ -10,8 +10,8 @@ use tessera_backend::BackendOperation;
 use tessera_config::{self as session_files, SessionFileError};
 use tessera_core::observed::WindowTitle;
 use tessera_core::saved_session::{
-    Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport, RestoreRun,
-    SavedSession, SessionName, plan_entry,
+    LaunchError, Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport,
+    RestoreRun, SavedSession, SessionName, plan_entry,
 };
 
 use super::*;
@@ -71,7 +71,8 @@ impl App {
         session_files::write_session(dir, &saved).map_err(|error| session_error(error, &saved.name))
     }
 
-    /// Reads the session `name` from `dir` and starts restoring it.
+    /// Reads the session `name` from `dir` and starts restoring it. Missing applications are
+    /// started when the saved setting says so, and never without `launch`.
     pub fn restore_window_session(
         &mut self,
         dir: &Path,
@@ -82,7 +83,12 @@ impl App {
         self.require(Feature::WINDOW_SESSIONS)?;
         let saved =
             session_files::read_session(dir, name).map_err(|error| session_error(error, name))?;
-        self.start_restore(saved, launcher, launch)
+        let setting = self
+            .store
+            .config
+            .preferences()
+            .map_or(true, |preferences| preferences.window_sessions_launch);
+        self.start_restore(saved, launcher, launch && setting)
     }
 
     pub fn rename_window_session(
@@ -129,17 +135,23 @@ impl App {
         let windows = self.open_windows(&restore.run);
         restore.run.claim(&windows);
         for app in restore.run.unmatched_apps() {
-            let launched = launch
-                && match launcher.resolve(&app) {
-                    Resolution::Launchable(handle) => launcher.launch(&handle).is_ok(),
-                    Resolution::NotFound | Resolution::Unsupported => false,
-                };
-            if launched {
-                restore.run.launched(&app, Duration::ZERO);
+            let launched = if !launch {
+                Err(RestoreOutcome::NotRunning)
+            } else if let Resolution::Launchable(handle) = launcher.resolve(&app) {
+                launcher.launch(&handle).map_err(|error| match error {
+                    LaunchError::NotFound | LaunchError::Unsupported => {
+                        RestoreOutcome::NotLaunchable
+                    }
+                    LaunchError::Failed(_) => RestoreOutcome::Failed {
+                        error: error.to_string(),
+                    },
+                })
             } else {
-                restore
-                    .run
-                    .launch_failed(&app, RestoreOutcome::NotLaunchable);
+                Err(RestoreOutcome::NotLaunchable)
+            };
+            match launched {
+                Ok(()) => restore.run.launched(&app, Duration::ZERO),
+                Err(outcome) => restore.run.launch_failed(&app, outcome),
             }
         }
         self.window_sessions.active = Some(restore);

@@ -116,9 +116,10 @@ pub use schema::{
     config_key, is_known_key, is_preference_key, is_retired_key, json_schema, validate_raw_value,
 };
 pub use session_files::{
-    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, delete_session,
-    list_sessions, read_session, rename_session, session_path, write_session,
+    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, check_session,
+    delete_session, list_sessions, read_session, rename_session, session_path, write_session,
 };
+pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};
 
 use std::collections::BTreeMap;

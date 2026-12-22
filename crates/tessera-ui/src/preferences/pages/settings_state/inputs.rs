@@ -17,10 +17,12 @@ impl<P: Profile> SettingsState<P> {
         };
         if !sides {
             let top = self.draft.model.preferences.general.screen_padding.top;
-            self.keep(node, input.clone());
+            if let Some(switch) = self.tree.get(node) {
+                self.unsaved.keep(switch, input.clone());
+            }
             return Some(self.send(PreferencesChange::SetPadding(top), node));
         }
-        self.unsaved.remove(node.key("row").unwrap_or_default());
+        self.unsaved.remove(node);
         self.sides = true;
         Some(Vec::new())
     }
@@ -52,7 +54,7 @@ impl<P: Profile> SettingsState<P> {
         };
         // A refused text stays to be corrected; any other refused input goes back.
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
-            self.keep(node, input);
+            self.unsaved.keep(target, input);
         }
         let change = match answer {
             Ok(change) => change,
@@ -101,23 +103,21 @@ impl<P: Profile> SettingsState<P> {
         outcome: Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
         self.sent = Some((change.clone(), outcome.clone()));
-        let row = node.key("row").unwrap_or_default();
         let mut effects = Vec::new();
         let mut revert = None;
         match outcome {
             Err(failure) if failure.is_not_saved() => {
-                if let Some(kept) = self.unsaved.get_mut(row) {
-                    kept.failed = Some(change.clone());
-                }
+                self.unsaved.failed(node, change);
             }
             Err(failure) => {
-                self.unsaved.remove(row);
+                self.unsaved.remove(node);
+                let row = node.key("row").unwrap_or_default();
                 self.refusals
                     .insert(row.to_owned(), TextRef::verbatim(failure.message()));
                 revert = Some(node.clone());
             }
             Ok(()) => {
-                self.unsaved.remove(row);
+                self.unsaved.remove(node);
                 self.look_saved |= matches!(change, PreferencesChange::SetUiStyle(_));
                 self.draft = (self.snapshot)();
                 if *node == spacing::sides_id(&self.parent) {

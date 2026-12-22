@@ -2609,6 +2609,11 @@
       "minimum": 1.0,
       "type": "number"
     },
+    "window-sessions-launch": {
+      "default": true,
+      "description": "Whether restoring a window session starts the installed applications that are not running.",
+      "type": "boolean"
+    },
     "workspace-assignments": {
       "description": "Ordered window rules assigning newly observed windows to workspaces.",
       "items": {

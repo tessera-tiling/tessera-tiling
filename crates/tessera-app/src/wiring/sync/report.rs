@@ -17,7 +17,7 @@ impl App {
             "folder": link.and_then(|link| link.settings.folder.as_ref()),
             "label": link.map(|link| link.settings.machine_label.as_str()),
             "machine": link.map(|link| link.machine.as_str()),
-            "seen": link.map(|link| link.base().seen),
+            "seen": link.map(|link| link.recorded().seen),
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
             "conflicts": link.map(SyncLink::conflicts).unwrap_or_default().iter().filter_map(to_json).collect::<Vec<_>>(),

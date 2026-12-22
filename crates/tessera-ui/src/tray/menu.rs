@@ -45,7 +45,7 @@ pub enum TrayAction {
     /// Follow the context profile with this name by hand, or let the rules
     /// choose again with `None` (Automatic).
     UseProfile(Option<String>),
-    /// Restore the saved window session of this name, launching missing applications.
+    /// Restore the saved window session of this name.
     RestoreSession(String),
     /// Relaunch the Tessera process.
     Relaunch,

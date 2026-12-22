@@ -51,6 +51,28 @@ impl Painter<'_, '_> {
             );
             views.push(KeyedView::new("heading", title));
         }
+        // A title the core keeps on one line takes what its trailing parts leave and ends in an
+        // ellipsis there: a stack would let it run past the end of the line.
+        if !views.is_empty()
+            && axis == Axis::Horizontal
+            && hints.trail
+            && self.child_hint(node).lines.is_some()
+        {
+            let gap = self.gap(node);
+            let trail = StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(gap)
+                .keyed_children(self.aligned_children(node, axis, hints.align));
+            views.push(KeyedView::new(
+                "trail",
+                Border::new().grid_column(1).content(trail),
+            ));
+            return Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .column_spacing(gap)
+                .keyed_children(views)
+                .into();
+        }
         match self.container_hint(node).grid {
             // `repeat(auto-fit, minmax(min, 1fr))` in the compact form: the cards wrap to the
             // width the window has instead of standing in one clipped strip.

@@ -4,7 +4,7 @@ use tessera_core::commands::{Command, CoreError, Direction, Effect};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::bsp::BspTree;
 use tessera_core::layout::{LayoutId, WindowId};
-use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::model::{ArrangementMode, OutputId, Session, WorkspaceId};
 use tessera_core::observed::Window;
 
 fn win(id: u64, output: u32, workspace: u32) -> Window {
@@ -434,4 +434,77 @@ fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
     assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(Vec::new()));
     assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
     assert_eq!(order(&s, 1), [2, 6].map(WindowId::new));
+}
+
+/// The tree of an output that shows another layout still holds the windows that left since.
+#[test]
+fn a_swap_into_a_kept_bsp_tree_leaves_one_leaf_per_window() {
+    let mut s = state();
+    s.update_policy(|policy| policy.arrangement = ArrangementMode::IndependentPerOutput);
+    for id in 1..=3 {
+        add(&mut s, id, 0, 0);
+    }
+    let (here, there) = (OutputId::new(0), OutputId::new(1));
+    let show = |layout| Command::OnOutput {
+        output: here,
+        command: Box::new(Command::SelectLayout(layout)),
+    };
+    let [first, second, third] = [1, 2, 3].map(WindowId::new);
+    let swap = |left, right| Command::SwapWindows { left, right };
+    apply_command(&mut s, swap(first, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Column)).unwrap();
+    let away = Command::MoveWindowToOutput {
+        window: second,
+        output: there,
+    };
+    apply_command(&mut s, away).unwrap();
+
+    apply_command(&mut s, swap(third, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Bsp)).unwrap();
+
+    assert_eq!(order(&s, 0), [first, second]);
+    let area: u64 = s
+        .placements_for_output(here)
+        .unwrap()
+        .iter()
+        .map(|placed| u64::from(placed.frame.width()) * u64::from(placed.frame.height()))
+        .sum();
+    assert_eq!(area, 800 * 600, "the two tiles fill the output");
+}
+
+/// An observation during a drag takes the leaf of the dragged window out of the tree.
+#[test]
+fn a_dragged_window_returns_to_its_leaf_with_the_splits_around_it() {
+    let mut s = state();
+    for id in 1..=3 {
+        add(&mut s, id, 0, 0);
+    }
+    s.sync_bsp_trees();
+    let (dragged, area) = (WindowId::new(2), (WorkspaceId::new(0), OutputId::new(0)));
+    let tree = |s: &Session| s.areas[&area].bsp.clone().unwrap();
+    s.areas
+        .get_mut(&area)
+        .and_then(|area| area.bsp.as_mut())
+        .unwrap()
+        .set_split_ratio(1, 700);
+    let before = tree(&s);
+    let origin = s.drag_origin(dragged).unwrap();
+
+    s.window_mut(dragged).unwrap().observed.output = OutputId::new(1);
+    s.sync_bsp_trees();
+    assert_eq!(tree(&s).windows(), [1, 3].map(WindowId::new), "the setup");
+    let away = s.clone();
+    s.window_mut(dragged).unwrap().observed.output = OutputId::new(0);
+    s.sync_bsp_trees();
+    assert_eq!(
+        tree(&s).windows(),
+        [1, 3, 2].map(WindowId::new),
+        "the setup"
+    );
+
+    for mut s in [away, s] {
+        s.return_to_origin(origin.clone());
+        s.sync_bsp_trees();
+        assert_eq!(tree(&s), before);
+    }
 }

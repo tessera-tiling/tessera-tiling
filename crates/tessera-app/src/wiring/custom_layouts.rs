@@ -101,13 +101,21 @@ impl App {
     /// tiles every output again. An unknown key or an unreadable script is
     /// refused and leaves the current arrangement untouched.
     pub(crate) fn select_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
+        self.choose_custom_layout(key)?;
+        self.flush_effects()
+    }
+
+    /// `select_custom_layout` with its retile left in the queue: what it refuses, it refuses
+    /// before anything changes.
+    pub(super) fn choose_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
         self.store.allow_arrangement()?;
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
         self.adopt_custom_layout(layout)?;
         self.persist_output_layouts();
         self.persist_workspace_layouts();
-        self.retile_all(RelayoutCause::CustomLayout)
+        self.push_retile_all(RelayoutCause::CustomLayout);
+        Ok(())
     }
 
     /// Loads the custom layouts the slots name and the session has not loaded yet. The
@@ -170,6 +178,7 @@ impl App {
 
     fn activate_custom_layout(&mut self, layout: ActiveCustomLayout) {
         let key = layout.key.clone();
+        self.failed_layouts.clear();
         self.layouts.activate(layout);
         self.state.set_layout_choice(
             self.state.command_output(),
@@ -190,6 +199,15 @@ impl App {
     /// How many custom-layout evaluations the sidecar is still answering.
     pub fn pending_custom_layouts(&self) -> usize {
         self.layouts.pending_jobs()
+    }
+
+    /// Why the custom layout of one of `outputs` left it as it was: its latest evaluation failed.
+    pub(crate) fn custom_layout_failure(&self, outputs: &[OutputId]) -> Option<&str> {
+        let failed = outputs
+            .iter()
+            .filter(|id| self.custom_layout_of(Some(**id)).is_some())
+            .find_map(|id| self.failed_layouts.get(id))?;
+        Some(failed)
     }
 
     /// The custom layout of the command output, if any.
@@ -230,6 +248,7 @@ impl App {
         &mut self,
         output: OutputId,
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
+        self.failed_layouts.remove(&output);
         let job_in_flight = self.layouts.job_in_flight(output);
         // A job in flight needs no window set: the retile waits for it.
         let layout = self.custom_layout_of(Some(output)).cloned();
@@ -347,6 +366,7 @@ impl App {
             window_ids,
             carries_state,
             retile_again,
+            last_try,
             deferred_commands,
             result,
         } = job;
@@ -367,10 +387,17 @@ impl App {
         let ok = matches!(result, LayoutResult::Done(_));
         let mut outcome = None;
         match result {
-            // A failure never falls back to a native layout.
-            LayoutResult::Failed { feedback } if still_chosen => self.push_feedback(feedback),
+            // A failure never falls back to a native layout. The user hears of one that no
+            // second try can heal.
+            LayoutResult::Failed { feedback } if still_chosen && last_try => {
+                self.failed_layouts.insert(output, feedback.clone());
+                self.push_feedback(feedback);
+            }
             LayoutResult::Failed { .. } => {}
-            LayoutResult::Done(done) => outcome = Some(done),
+            LayoutResult::Done(done) => {
+                self.failed_layouts.remove(&output);
+                outcome = Some(done);
+            }
         }
         // Windows that changed while the sidecar answered make its
         // placements describe a window set that no longer exists.
@@ -383,6 +410,7 @@ impl App {
             CompletionPrev {
                 carries_state,
                 retile_again,
+                last_try,
             },
             CompletionNow {
                 ok,

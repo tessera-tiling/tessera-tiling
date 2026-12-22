@@ -1315,7 +1315,6 @@ fn window_dropped_drag_swap_respects_learned_minimums_without_overlap() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn failed_save_keeps_value_and_reports_error() {
     let mut fx = fixture("layouts:\n  - tall\nfocus-follows-mouse: false\n");

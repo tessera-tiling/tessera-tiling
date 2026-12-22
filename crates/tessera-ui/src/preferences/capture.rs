@@ -398,6 +398,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         C::SetMcpEnabled(on) => {
             model.general.mcp_enabled = *on;
+            model.general.mcp_listener_failure = None;
             model.general.mcp_listener = if *on {
                 McpListenerState::Running
             } else {

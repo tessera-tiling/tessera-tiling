@@ -18,6 +18,8 @@ pub mod service_cli;
 
 pub use args::*;
 
+use tessera_ui::preferences::navigation::SectionId;
+
 use crate::{AppError, cli, message_ids, resolve_locale_from_env};
 
 /// How the process was asked to start.
@@ -35,14 +37,15 @@ pub enum StartupMode {
     Controller,
     /// Present only the preferences window, as a client of the running controller:
     /// the process spawned by a daemon whose UI cannot host the window itself. It
-    /// never takes the single-instance claim, so a second launch never redirects it.
-    PreferencesWindow,
+    /// never takes the single-instance claim, so a second launch never redirects it. It opens on
+    /// the page named, or on the default one.
+    PreferencesWindow(Option<SectionId>),
 }
 
 impl StartupMode {
     /// Whether the very first activation of the process shows a window.
     pub const fn presents_preferences_on_start(self) -> bool {
-        matches!(self, Self::Preferences | Self::PreferencesWindow)
+        matches!(self, Self::Preferences | Self::PreferencesWindow(_))
     }
 
     /// The mode the first activation follows. A launch whose backend lacks a permission it
@@ -58,7 +61,7 @@ impl StartupMode {
     /// Whether the process is a controller candidate: only the daemon modes claim the
     /// single instance (the `GApplication` id, or the platform claim).
     pub const fn claims_single_instance(self) -> bool {
-        !matches!(self, Self::PreferencesWindow)
+        !matches!(self, Self::PreferencesWindow(_))
     }
 }
 
@@ -398,7 +401,13 @@ fn gui_mode(parsed: &cli::CliArgs) -> Result<CliMode, AppError> {
     Ok(CliMode::Gui(if parsed.autostart {
         StartupMode::Controller
     } else if parsed.preferences_window {
-        StartupMode::PreferencesWindow
+        StartupMode::PreferencesWindow(match &parsed.page {
+            Some(slug) => Some(
+                SectionId::from_id(slug)
+                    .ok_or_else(|| AppError::with_detail(message_ids::USAGE, "--page"))?,
+            ),
+            None => None,
+        })
     } else {
         StartupMode::Preferences
     }))

@@ -137,12 +137,18 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
         .unwrap()
         .level;
     let values = DrawnValues::for_design(Design::Windows).nav_badge;
-    let shot = Printed::of(window);
+    let mut shot = Printed::of(window);
     let scale = f64::from(shot.dpi) / 96.0;
     let pad_x = (f64::from(values.pill.padding_inline) * scale).round() as i32;
     let pad_y = (f64::from(values.pill.padding_block) * scale).round() as i32;
     let mid = (badge.rect.top + badge.rect.bottom) / 2;
-    let background = shot.at(badge.rect.left - pad_x - (4.0 * scale) as i32, mid);
+    let beside = badge.rect.left - pad_x - (4.0 * scale) as i32;
+    // UI Automation reports the badge before the window paints it: wait for the first paint.
+    let _ = wait_until(APPEAR, || {
+        shot = Printed::of(window);
+        (shot.at(badge.rect.left - pad_x / 2 - 1, mid) != shot.at(beside, mid)).then_some(())
+    });
+    let background = shot.at(beside, mid);
     let dark = background.iter().sum::<i32>() < 3 * 128;
     let ink = Win32Translation::role(NavBadgeValues::ink(level), dark);
     let ink = [ink & 0xff, (ink >> 8) & 0xff, (ink >> 16) & 0xff].map(|c| c as i32);

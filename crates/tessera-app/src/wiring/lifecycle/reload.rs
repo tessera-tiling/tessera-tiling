@@ -35,6 +35,7 @@ impl App {
             component.on_config_changed(&mut ctx);
         }
         diagnostics.extend(self.project(ProjectionCause::Reload)?);
+        self.process_requests.insert(ProcessRequest::FollowLanguage);
         self.tile_as_the_backend_allows();
         if recovering {
             self.push_feedback(self.localizer.text(if self.state.policy.tiling_enabled {

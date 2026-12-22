@@ -205,12 +205,22 @@ impl App {
         }
     }
 
-    /// Puts back what an agent action changed, on the workspaces and monitors where it changed
-    /// it, and saves it: unlike a projection, the undo is a choice of the user.
+    /// Undoes an agent action, on the workspaces and monitors where it changed something, and
+    /// saves the result: unlike a projection, the undo is a choice of the user.
     pub(crate) fn restore_arrangement(
         &mut self,
         snapshot: &tessera_control::ArrangementSnapshot,
     ) -> Result<(), tessera_core::mcp::RejectCode> {
+        let restored: Vec<String> = snapshot
+            .undone(&self.state)
+            .filter_map(|(slot, entry)| {
+                let shown = self.state.layouts().get(&slot)?.custom_key();
+                entry
+                    .custom_key()
+                    .filter(|key| shown != Some(*key))
+                    .map(str::to_owned)
+            })
+            .collect();
         self.apply_control_commands(snapshot.commands(&self.state), None)?;
         snapshot.restore_hidden(&mut self.state);
         if self.state.policy.arrangement == ArrangementMode::Shared {
@@ -230,10 +240,8 @@ impl App {
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
             .is_ok()
         {
-            for entry in snapshot.entries.values() {
-                if let Some(key) = entry.custom_key()
-                    && let Some(layout) = self.layouts.layout(key).cloned()
-                {
+            for key in restored {
+                if let Some(layout) = self.layouts.layout(&key).cloned() {
                     self.layouts.activate(layout);
                 }
             }

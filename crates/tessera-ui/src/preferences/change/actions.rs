@@ -141,6 +141,9 @@ pub fn preference_control_id(
         PreferencesChange::SetOverflowHudWarning(_) => {
             tessera_i18n::ids::UI_OVERFLOW_HUD_WARNING_LABEL
         }
+        PreferencesChange::SetWindowSessionsLaunch(_) => {
+            tessera_i18n::ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING
+        }
         PreferencesChange::SetLayoutSuggestions(_) => {
             tessera_i18n::ids::UI_LAYOUTS_SUGGESTIONS_SWITCH
         }

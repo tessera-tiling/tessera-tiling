@@ -314,9 +314,9 @@ impl App {
                 self.choose_profile(name.as_deref())
                     .map(|()| Reply::Applied)
             }
-            TrayAction::RestoreSession(name) => self
-                .restore_session_named(&name, true)
-                .map(|()| Reply::Applied),
+            TrayAction::RestoreSession(name) => {
+                self.restore_session_named(&name).map(|()| Reply::Applied)
+            }
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
             TrayAction::Quit => Ok(Reply::Quit),
         }
@@ -395,6 +395,17 @@ impl App {
     pub fn take_undo_agent_request(&mut self) -> bool {
         self.process_requests
             .remove(&ProcessRequest::UndoAgentAction)
+    }
+
+    /// Whether the configuration was reloaded since the last call; reading it resets it.
+    pub(crate) fn take_language_request(&mut self) -> bool {
+        self.process_requests
+            .remove(&ProcessRequest::FollowLanguage)
+    }
+
+    /// Whether the MCP switch was turned on after a start that failed; reading it resets it.
+    pub fn take_mcp_retry_request(&mut self) -> bool {
+        self.process_requests.remove(&ProcessRequest::RetryMcp)
     }
 
     /// Whether the About page asked to quit. The controller stops when it sees

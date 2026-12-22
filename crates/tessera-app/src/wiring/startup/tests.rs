@@ -543,3 +543,48 @@ fn restart_after_loss_reports_the_actual_policy() {
         assert_eq!(feedback[0].text, session.localizer().text(key));
     }
 }
+
+/// The control port and an adopted synchronized file reload inside the session, which cannot call
+/// the language listeners: the tick after them does.
+#[test]
+fn a_tick_switches_to_the_language_a_reload_inside_the_session_read() {
+    let (dir, session) = session_with_config("language: en\n");
+    let session = Rc::new(RefCell::new(session));
+    let spoken = Rc::new(RefCell::new(Vec::new()));
+    crate::connect_language_changed({
+        let spoken = Rc::clone(&spoken);
+        move |localizer| spoken.borrow_mut().push(localizer.locale())
+    });
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::new(RefCell::new(None)),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    let reload = |language: &str| {
+        std::fs::write(
+            dir.path().join("tessera.yml"),
+            format!("layouts: [tall]\nlanguage: {language}\n"),
+        )
+        .unwrap();
+        session.borrow_mut().reload_config().expect("the reload");
+        assert!(runtime.tick());
+    };
+
+    reload("en");
+    assert!(spoken.borrow().is_empty(), "the language did not change");
+
+    reload("de");
+    assert_eq!(*spoken.borrow(), ["de"]);
+    assert_eq!(session.borrow().localizer().locale(), "de");
+
+    reload("de");
+    assert_eq!(
+        *spoken.borrow(),
+        ["de"],
+        "the same language rebuilds nothing"
+    );
+}
