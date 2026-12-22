@@ -384,6 +384,14 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             }));
         Ok(tick)
     }
+
+    /// Asks the inventory worker for a read; its wake brings the tick that publishes it.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        if let Some(inventory) = &self.inventory {
+            inventory.0.request_if_idle();
+        }
+        self.tick()
+    }
     fn window_metadata(
         &self,
         window: WindowId,

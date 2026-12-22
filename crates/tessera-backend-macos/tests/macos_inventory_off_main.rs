@@ -189,6 +189,34 @@ fn a_started_app_is_listed_without_a_window_notification_or_the_idle_interval() 
 }
 
 #[test]
+fn a_fresh_tick_asks_for_a_read_that_a_plain_tick_does_not() {
+    let probe = Probe::new();
+    // The clock never moves and nothing is announced: neither owes a read.
+    let session =
+        MacOsAxSession::with_clock(Arc::new(probe.inner.clone()), Arc::new(FakeClock::new()));
+    let caller = thread::current().id();
+    session.tick().expect("seed");
+    let seeded = probe.started();
+    let settle = || {
+        assert!(session.wait_inventory_idle(Instant::now() + Duration::from_secs(5)));
+    };
+
+    session.tick().expect("plain tick");
+    settle();
+    assert_eq!(probe.started(), seeded, "a plain idle tick reads nothing");
+
+    session.tick_fresh().expect("fresh tick");
+    settle();
+    assert_eq!(probe.started(), seeded + 1, "a fresh tick reads once");
+    assert_ne!(
+        probe.counts.lock().expect("counts").threads.last(),
+        Some(&caller),
+        "the read stays on the worker"
+    );
+    assert!(common::tick_until_snapshot(&session).snapshot.is_some());
+}
+
+#[test]
 fn an_inactive_session_reads_no_inventory_until_it_is_active_again() {
     let probe = Probe::new();
     let session =

@@ -221,6 +221,10 @@ impl SessionDriver for StaticDriver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         READ_ONLY_OPERATIONS
     }
