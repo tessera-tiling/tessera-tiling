@@ -3,6 +3,9 @@
 use tessera_app_test_support::harness as common;
 
 #[cfg(unix)]
+#[path = "config/area_layout_per_monitor.rs"]
+mod area_layout_per_monitor;
+#[cfg(unix)]
 #[path = "config/arrangement_saved.rs"]
 mod arrangement_saved;
 #[cfg(target_os = "linux")]
@@ -28,6 +31,9 @@ mod main_pane_preferences_persistence;
 #[cfg(unix)]
 #[path = "config/open_preferences_follow.rs"]
 mod open_preferences_follow;
+#[cfg(unix)]
+#[path = "config/padding_per_monitor.rs"]
+mod padding_per_monitor;
 #[cfg(target_os = "linux")]
 #[path = "config/preferences_external_config.rs"]
 mod preferences_external_config;

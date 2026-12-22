@@ -214,39 +214,6 @@ fn a_screen_padding_edit_from_preferences_retiles() {
     }
 }
 
-/// With a layout for each monitor the padding still belongs to every monitor: the edit
-/// reaches both at once, and turning it off gives the space back on both.
-#[test]
-fn a_screen_padding_edit_reaches_every_monitor_with_a_layout_of_its_own() {
-    let mut fx = fixture("independent-layouts-per-output: true\nlayouts: [tall]\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
-    fx.session.handle(Input::Tick).result.unwrap();
-    for (padding, a, b) in [
-        (
-            20,
-            [rect(20, 20, 480, 760), rect(500, 20, 480, 760)],
-            rect(1020, 20, 960, 760),
-        ),
-        (
-            0,
-            [rect(0, 0, 500, 800), rect(500, 0, 500, 800)],
-            rect(1000, 0, 1000, 800),
-        ),
-    ] {
-        apply_change(&mut fx.session, PreferencesChange::SetPadding(padding)).unwrap();
-        fx.session.handle(Input::Tick).result.unwrap();
-        assert_eq!([1, 2].map(|window| held_frame(&fx, window)), a);
-        assert_eq!(held_frame(&fx, 3), b);
-    }
-    apply_change(&mut fx.session, PreferencesChange::SetPadding(20)).unwrap();
-    fx.session.handle(Input::Reload).result.unwrap();
-    let mut slots = fx.session.state().layouts().values();
-    assert!(
-        slots.all(|slot| slot.options.margins == Insets::default()),
-        "a stored layout has no copy of the padding"
-    );
-}
-
 /// project_options replaces the whole
 /// LayoutOptions with config.layout_options(), so a padding or margin edit resets the main pane
 /// ratio and count the user set.
