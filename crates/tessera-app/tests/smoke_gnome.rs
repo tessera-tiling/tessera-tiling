@@ -11,14 +11,14 @@ use tessera_app_test_support::harness::gnome_live as live_harness;
 #[cfg(target_os = "linux")]
 use tessera_backend_gnome::doubles::gnome_live;
 
-#[cfg(target_os = "linux")]
-#[path = "smoke_gnome/gnome_autostart_default_live.rs"]
-mod gnome_autostart_default_live;
 #[path = "smoke_gnome/gnome_drag_retile_live.rs"]
 mod gnome_drag_retile_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_extension_live.rs"]
 mod gnome_extension_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_first_start_live.rs"]
+mod gnome_first_start_live;
 #[path = "smoke_gnome/gnome_multi_output_live.rs"]
 mod gnome_multi_output_live;
 #[cfg(target_os = "linux")]

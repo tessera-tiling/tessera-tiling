@@ -16,7 +16,7 @@ fn put_windows_back_live() {
     run("put_windows_back_live", "restore");
 }
 
-fn run(test: &'static str, mode: &str) {
+pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
     }
@@ -44,7 +44,7 @@ const SCRIPT: &str = r#"
 param($App, $Dir, $Fixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if ($Fixture -notin @("drag","restore")) {
+if ($Fixture -notin @("drag","restore","welcome")) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
@@ -112,6 +112,26 @@ try {
     } while ($true)
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
+    if ($Fixture -eq 'welcome') {
+        $env:XDG_CONFIG_HOME = $env:APPDATA
+        $marker = Join-Path $env:APPDATA 'tessera\welcome-pending'
+        Start-Sleep -Seconds 1
+        $firstA = (Frame $a) -join ','
+        $firstB = (Frame $b) -join ','
+        $daemon = Start-Process $App -PassThru
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while (!(Test-Path $marker)) {
+            if ($daemon.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'No welcome marker' }
+            Start-Sleep -Milliseconds 100
+        }
+        foreach ($sample in 1..50) {
+            if ($daemon.HasExited -or ((Frame $a) -join ',') -ne $firstA -or ((Frame $b) -join ',') -ne $firstB) { throw 'Moved before answer' }
+            Start-Sleep -Milliseconds 100
+        }
+        & $App do disable-tiling
+        if ($LASTEXITCODE -ne 0 -or (Test-Path $marker)) { throw 'Decision did not persist' }
+        return
+    }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
     if ($Fixture -eq 'restore') {
         $env:XDG_CONFIG_HOME = $env:APPDATA

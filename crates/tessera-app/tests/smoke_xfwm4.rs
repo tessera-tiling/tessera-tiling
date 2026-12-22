@@ -38,3 +38,6 @@ fn put_windows_back_live() {
     }
     restore::linux(&std::env::var("DISPLAY").unwrap(), "XFCE", || {});
 }
+
+#[path = "smoke_xfwm4/xfwm4_first_start_live.rs"]
+mod xfwm4_first_start_live;

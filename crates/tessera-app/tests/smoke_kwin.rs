@@ -50,3 +50,6 @@ fn put_windows_back_live() {
         kwin_drag_retile_live::reload_kwin_script,
     );
 }
+
+#[path = "smoke_kwin/kwin_first_start_live.rs"]
+mod kwin_first_start_live;
