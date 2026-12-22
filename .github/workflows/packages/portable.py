@@ -31,7 +31,7 @@ def stage(flavor, destination, binaries):
         package.build_license("official"),
         systemd=False,
         worker=True,
-        notices=package.build_notices("official"),
+        notices=package.build_notices(),
     )
     package.stage_providers(destination, binaries)
     if flavor == "flatpak":

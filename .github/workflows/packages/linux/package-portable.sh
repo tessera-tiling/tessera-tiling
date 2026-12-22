@@ -80,12 +80,12 @@ else
     bin_dir=${CARGO_TARGET_DIR:-$root/target}/release
     cd "$root"
     # shellcheck source=/dev/null
-    . "$root/pro/packaging.env"
+    . "$root/crates/tessera-pro/packaging.env"
     # The base links no UI toolkit; the worker is built on its own because its `sidecar`
     # default feature is what builds the binary; the providers are the plugin libraries.
-    cargo build --release --locked --bins --manifest-path pro/Cargo.toml -p "$TESSERA_OFFICIAL_PACKAGE" \
+    cargo build --release --locked --bins -p "$TESSERA_OFFICIAL_PACKAGE" \
         --target-dir "${CARGO_TARGET_DIR:-$root/target}" --no-default-features --features ui-plugins
-    cargo build --release --locked --bins --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE" \
+    cargo build --release --locked --bins -p "$TESSERA_WORKER_PACKAGE" \
         --target-dir "${CARGO_TARGET_DIR:-$root/target}"
     cargo build --release --locked -p tessera-ui-plugin-gtk -p tessera-ui-plugin-qt
 fi
@@ -99,10 +99,12 @@ for format in ${formats//,/ }; do
     case $format in
     tarball)
         portable stage tarball --binaries "$bin_dir" --destination "$work/tarball" >/dev/null
+        bash "$script_dir/../check-edition.sh" official "$work/tarball/usr/bin/tessera"
         portable tarball --source "$work/tarball" --name "$stem" --output "$out_dir/$stem.tar.gz"
         ;;
     appimage)
         portable stage appimage --binaries "$bin_dir" --destination "$work/AppDir" >/dev/null
+        bash "$script_dir/../check-edition.sh" official "$work/AppDir/usr/bin/tessera"
         # --no-appstream: the metainfo is validated by the packaging CI job, not here.
         ARCH=$arch appimagetool --no-appstream "$work/AppDir" "$out_dir/$stem.AppImage"
         ;;
@@ -111,6 +113,7 @@ for format in ${formats//,/ }; do
         cp "$root/packages/flatpak/$app_id.yml" "$work/flatpak/"
         portable stage flatpak --binaries "$bin_dir" --destination "$work/flatpak/payload" \
             >/dev/null
+        bash "$script_dir/../check-edition.sh" official "$work/flatpak/payload/usr/bin/tessera"
         # State dir beside the build dir: flatpak-builder hardlinks between them, which fails
         # across filesystems (the default `$PWD/.flatpak-builder` sits on the CI bind mount).
         flatpak-builder --force-clean --user --arch="$arch" --repo="$work/repo" \
