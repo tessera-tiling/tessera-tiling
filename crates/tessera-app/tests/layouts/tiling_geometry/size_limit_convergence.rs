@@ -17,6 +17,8 @@ use tessera_core::geometry::Rect;
 mod by_height;
 #[path = "size_limit_convergence/readmission.rs"]
 mod readmission;
+#[path = "size_limit_convergence/refusal_per_monitor.rs"]
+mod refusal_per_monitor;
 #[path = "size_limit_convergence/user_tiled.rs"]
 mod user_tiled;
 
