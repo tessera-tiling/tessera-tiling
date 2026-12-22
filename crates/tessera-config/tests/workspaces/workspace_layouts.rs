@@ -728,3 +728,67 @@ fn a_custom_layout_is_stored_beside_the_layout_and_a_file_without_it_reads_as_be
         WorkspaceLayoutEntry::plain(LayoutId::Wide)
     );
 }
+
+#[test]
+fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": wide\n  \"2\": column\n  \"9\": grid\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      1/A: [700]\n      2/A: [800]\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)])));
+    let layouts: Vec<_> = config
+        .workspace_layouts()
+        .into_iter()
+        .map(|(workspace, layout)| (workspace, layout.key()))
+        .collect();
+    assert_eq!(layouts, [(0, "tall"), (1, "column"), (9, "grid")]);
+    assert_eq!(
+        config.every_output_splits(),
+        [
+            (0, "A".to_owned(), vec![600]),
+            (1, "A".to_owned(), vec![800])
+        ]
+    );
+    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new()));
+}
+
+#[test]
+fn the_oldest_absent_desktop_goes_over_the_limit_and_takes_its_layouts_along() {
+    let mut config = AppConfig::default();
+    let limit = u32::try_from(tessera_config::MAX_DESKTOPS).unwrap();
+    let desktop = |number: u32| (format!("desktop-{number}"), number);
+    for number in 1..=limit {
+        config.set_workspace_layout(number, LayoutId::Wide).unwrap();
+        assert!(config.remember_desktops(&[desktop(number)].into()));
+    }
+    // Desktop 1 is in use, so desktop 2 is the oldest that can go.
+    assert!(config.remember_desktops(&[desktop(1), desktop(limit + 1)].into()));
+    let known: Vec<u32> = config.desktop_numbers().into_values().collect();
+    assert_eq!(known.len(), tessera_config::MAX_DESKTOPS);
+    assert!(known.contains(&1) && !known.contains(&2) && known.contains(&(limit + 1)));
+    let layouts = config.workspace_layouts();
+    assert!(layouts.contains_key(&1) && !layouts.contains_key(&2) && layouts.contains_key(&3));
+    assert!(
+        !config.remember_desktops(&[desktop(1)].into()),
+        "nothing new"
+    );
+}
+
+/// The identifiers name desktops of this computer only.
+#[test]
+fn the_desktops_of_a_computer_never_reach_the_shared_folder() {
+    let path = std::path::Path::new("tessera.yml");
+    let mut config = AppConfig::default();
+    config.remember_desktops(&[("desktop-a".to_owned(), 1)].into());
+    config.set_workspace_layout(1, LayoutId::Wide).unwrap();
+    let shared = tessera_config::sync::shared_keys(path, &config).unwrap();
+    for key in [tessera_config::DESKTOPS_KEY, WORKSPACE_LAYOUTS_KEY] {
+        assert!(!shared.contains_key(key), "{key}");
+    }
+    let sent = "tessera-desktops: {desktop-b: 1}\ntessera-workspace-layouts: {\"1\": tall}\n";
+    let read = tessera_config::sync::decode_shared(sent, path).unwrap();
+    assert!(read.is_empty(), "{read:?}");
+    let changes = [(tessera_config::DESKTOPS_KEY.to_owned(), None)].into();
+    let applied = tessera_config::sync::apply_shared(path, &config, &changes).unwrap();
+    assert_eq!(applied.desktop_numbers(), config.desktop_numbers());
+}

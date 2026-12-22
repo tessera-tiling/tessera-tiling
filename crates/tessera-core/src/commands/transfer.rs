@@ -10,12 +10,14 @@ pub(super) fn workspace_count(state: &Session) -> Result<u32, CoreError> {
         .ok_or(CoreError::WorkspaceTopologyUnavailable)
 }
 
-/// Rejects a workspace index outside `0..count` (an empty topology rejects all).
-pub(super) fn check_workspace(count: u32, raw: u32) -> Result<(), CoreError> {
-    if crate::geometry::workspace_index_exists(raw, count) {
+/// Rejects a workspace the backend did not list. The ids need not run from 0 without a gap: a
+/// Windows desktop keeps its id when another one closes.
+pub(super) fn check_workspace(state: &Session, workspace: WorkspaceId) -> Result<(), CoreError> {
+    workspace_count(state)?;
+    if state.workspaces.iter().any(|known| known.id == workspace) {
         Ok(())
     } else {
-        Err(CoreError::InvalidWorkspace(raw))
+        Err(CoreError::InvalidWorkspace(workspace.raw()))
     }
 }
 
@@ -103,7 +105,7 @@ pub(super) fn throw_workspace(
         .workspace_or(state.workspace)
         .raw();
     let count = workspace_count(state)?;
-    check_workspace(count, source)?;
+    check_workspace(state, WorkspaceId::new(source))?;
     let index = match target {
         WorkspaceTarget::Index(index) => index,
         WorkspaceTarget::Left => match source.checked_sub(1) {
@@ -135,12 +137,10 @@ pub(super) fn move_window_to_workspace(
         .ok_or(CoreError::UnknownWindow(window))?;
     let source = state
         .effective_membership(snapshot)
-        .workspace_or(state.workspace)
-        .raw();
-    let count = workspace_count(state)?;
-    check_workspace(count, source)?;
-    check_workspace(count, workspace.raw())?;
-    if workspace.raw() == source {
+        .workspace_or(state.workspace);
+    check_workspace(state, source)?;
+    check_workspace(state, workspace)?;
+    if workspace == source {
         return Ok(Vec::new());
     }
     relocate_to_workspace(state, window, workspace)

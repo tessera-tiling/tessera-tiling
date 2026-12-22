@@ -68,6 +68,7 @@ impl App {
             Ok(backend) => {
                 self.window_manager = Self::window_manager_name(&backend);
                 self.backend = backend;
+                self.restore_workspace_numbers();
                 self.state.validity.validate();
                 self.backend_reopened = true;
                 self.shortcuts.registration = None;

@@ -63,6 +63,7 @@ pub fn snapshot_with(
         workspace_names: (1..=workspaces.len())
             .map(|name| name.to_string())
             .collect(),
+        workspace_keys: Vec::new(),
         workspaces,
         outputs,
     }

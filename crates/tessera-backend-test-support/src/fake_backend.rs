@@ -252,6 +252,7 @@ impl SessionDriver for IsolatedDriver {
             workspace: BackendWorkspaceId::new(0),
             workspaces: vec![BackendWorkspaceId::new(0)],
             workspace_names: vec!["1".into()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }

@@ -393,7 +393,7 @@ impl PendingOps {
         // The stored choice can name a layout that is not loaded: selecting it loads it.
         let in_force = custom.as_deref().is_none_or(|key| {
             session
-                .custom_layout()
+                .custom_layout_of(scratch.command_output())
                 .is_some_and(|layout| layout.key == key)
         });
         if let Some(key) = &custom {
