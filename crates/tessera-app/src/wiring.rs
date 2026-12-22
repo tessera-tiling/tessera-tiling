@@ -158,6 +158,7 @@ pub struct App {
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
     first_question: bool,
+    autostart_provider: LoginProvider,
     autostart: tessera_ui::autostart::AutostartState,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,
@@ -391,6 +392,9 @@ pub enum Announcement {
     TestNotice,
 }
 
+pub type LoginProvider = std::rc::Rc<
+    dyn Fn(&'static str) -> Result<Box<dyn tessera_ui::autostart::AutostartProvider>, AppError>,
+>;
 mod config_apply;
 pub use config_apply::ProjectionCause;
 

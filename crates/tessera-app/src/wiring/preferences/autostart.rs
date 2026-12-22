@@ -11,10 +11,11 @@ pub(super) fn apply(
     let locale = session.localizer().locale();
     match change {
         PreferencesChange::SetAutostart(val) => {
-            set_autostart(session, val, crate::platform::autostart_provider(locale)?)
+            let provider = (session.autostart_provider)(locale)?;
+            set_autostart(session, val, provider)
         }
         PreferencesChange::OpenAutostartSettings => {
-            crate::platform::autostart_provider(locale)?.open_settings()?;
+            (session.autostart_provider)(locale)?.open_settings()?;
             Ok(None)
         }
         _ => Err(misrouted()),

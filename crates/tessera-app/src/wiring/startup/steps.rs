@@ -43,6 +43,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
     );
     Ok(StartupEnv {
         first_question: false,
+        autostart_provider: std::rc::Rc::new(crate::platform::autostart_provider),
         autostart,
         operation_trace,
         platform: Some(platform),

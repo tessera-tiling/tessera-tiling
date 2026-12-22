@@ -26,6 +26,7 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub autostart_provider: super::LoginProvider,
     pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
@@ -54,6 +55,11 @@ impl StartupEnv {
     pub fn hermetic() -> Self {
         Self {
             first_question: false,
+            autostart_provider: std::rc::Rc::new(|_| {
+                Ok(Box::new(
+                    tessera_ui::autostart::UnsupportedAutostartProvider::new("hermetic"),
+                ))
+            }),
             autostart: AutostartState::Disabled,
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
@@ -217,6 +223,7 @@ impl App {
             failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
             first_question: env.first_question,
+            autostart_provider: env.autostart_provider,
             autostart: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {

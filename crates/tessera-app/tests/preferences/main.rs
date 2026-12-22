@@ -11,4 +11,5 @@ mod preferences_model_about;
 mod preferences_model_collision;
 mod startup_claim_application;
 mod ui_and_parity;
+mod welcome;
 mod wiring_language;
