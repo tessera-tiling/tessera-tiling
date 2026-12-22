@@ -68,7 +68,7 @@
   - `model`: `Session`, `Policy`, `LayoutSlot`, `SlotLayout`, `Area`, `ApplicationIdentity`, `IdentityField`, `RuleSelector`, `OutputId`, `WorkspaceId`, `OutputLayout`, `ArrangementMode`, `TilingScope`, and `WindowRole`.
   - `observed`: `ObservedChange`, `ObservedDelta`, `ObservedSnapshot`, `ObservedWindow`, `Window`, `WindowIntent`, `SessionIntent`, `Intent`, `ObsSeq`, `WindowModel`, `WindowMembership`, `Output`, and `Workspace`.
   - `natural_size`: `NaturalSizeMemory` and the 500 px small-window threshold.
-  - `overflow`: `OverflowPolicy`, `LearnedMinimum`, `floors_fit`, and `overflow_candidates`.
+  - `overflow`: `OverflowPolicy`, `LearnedMinimum`, `floors_fit`, and `holds_another`.
   - `resync`: `SessionValidity`.
   - `rules`: `WindowRule`, `WindowRuleSet`, `WorkspaceRule`, `FloatReason`, `should_float`, `unmanaged_reason`, `WindowKind`, `WindowVerdict`, `window_verdict`, `workspace_ref_for`, `placement_verdict`, `PlacementVerdict`, `UntiledReason`, `ManageabilityFacts`, `TitleKnowledge`, `Eligibility`, and `IneligibleReason`.
   - `timing`: shared runtime durations (wake-loop `HEARTBEAT`, `POLL_INTERVAL`, decoration and relaunch settle) and pure decoration retry backoff; backend-semantic durations live in `tessera_backend::timing`.

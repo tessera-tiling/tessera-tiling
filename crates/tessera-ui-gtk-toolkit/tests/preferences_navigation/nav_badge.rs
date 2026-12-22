@@ -13,8 +13,10 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::pages::shell::section_badges;
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_gtk_toolkit::preferences::{NavigationShell, PlainLook};
+use tessera_ui_linux_test_support::gtk::behavior::painted_badge_contrast;
 
 use crate::support::{self, OpenPreferences, sidebar, sidebar_rows};
 
@@ -139,7 +141,7 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             "the pill ends the row"
         );
 
-        // The ink is the theme's warning colour, read from a probe styled by that name alone.
+        // The fill is the theme's warning colour, read from a probe styled by that name alone.
         let provider = gtk4::CssProvider::new();
         provider.load_from_string("label.nav-badge-probe { color: @warning_color; }");
         let display = gtk4::gdk::Display::default().expect("GTK display is available");
@@ -150,19 +152,13 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
         );
         let probe = gtk4::Label::new(None);
         probe.add_css_class("nav-badge-probe");
-        let ink = probe.color();
+        let warning = probe.color();
         gtk4::style_context_remove_provider_for_display(&display, &provider);
         let rgb = |color: gtk4::gdk::RGBA| {
             [color.red(), color.green(), color.blue()].map(|v| (v * 255.0).round() as i32)
         };
-        assert_eq!(
-            rgb(pill.color()),
-            rgb(ink),
-            "the text is in the warning colour"
-        );
-
         // The pill alone, padding and fill included, at one device pixel per logical pixel.
-        // The texture is premultiplied (B, G, R, A): the fill reads as the ink at its share.
+        // The texture is premultiplied (B, G, R, A): the fill reads as the colour at its share.
         let paintable = gtk4::WidgetPaintable::new(Some(&pill));
         let (width, height) = (paintable.intrinsic_width(), paintable.intrinsic_height());
         let snapshot = gtk4::Snapshot::new();
@@ -190,7 +186,7 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             [pixels[i + 2], pixels[i + 1], pixels[i], pixels[i + 3]].map(i32::from)
         };
         let share = f32::from(values.fill_alpha_percent) / 100.0;
-        let expected = rgb(ink).map(|v| (v as f32 * share).round() as i32);
+        let expected = rgb(warning).map(|v| (v as f32 * share).round() as i32);
         // Inside the padding, at mid height: no glyph and no antialiased edge.
         let fill = at(
             usize::try_from(values.pill.padding_inline / 2).expect("small padding"),
@@ -206,5 +202,52 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             values.fill_alpha_percent
         );
         assert_eq!(at(0, 0)[3], 0, "the corner of the pill is round");
+    });
+}
+
+/// The count is small text, so it holds 4.5:1 on the fill painted under it, on a row that is
+/// selected and on one that is not, and after the theme changes while the window is open.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_conflict_badge_text_holds_aa_contrast_on_its_painted_fill() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        support::light_theme_named("Greybird");
+        let open = OpenPreferences::builder(Rc::new(PlainLook::xfce()))
+            .id("nav_badge_contrast")
+            .model(|model| {
+                model.shortcuts.collisions.push(ShortcutCollisionRow {
+                    command: ShortcutAction::CycleLayoutForward.action_id().into(),
+                    accelerator: "<Super>space".to_owned(),
+                    owner: "org.example.Owner".to_owned(),
+                });
+            })
+            .open();
+        let list = sidebar(open.window.upcast_ref());
+        let row = sidebar_rows(&list)
+            .into_iter()
+            .find(|row| row.widget_name() == SectionId::Shortcuts.id())
+            .expect("the sidebar lists the Shortcuts section");
+        let pill = row
+            .child()
+            .and_then(|content| content.last_child())
+            .and_downcast::<gtk4::Label>()
+            .expect("the row ends in its badge pill");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let first = list.row_at_index(0).expect("the sidebar has rows");
+        let mut low = Vec::new();
+        for theme in ["Greybird", "Greybird-dark", "Greybird"] {
+            settings.set_gtk_theme_name(Some(theme));
+            for (state, selected) in [("plain", &first), ("selected", &row)] {
+                list.select_row(Some(selected));
+                support::settle_layout();
+                let ratio = painted_badge_contrast(open.window.upcast_ref(), &pill);
+                eprintln!("{theme}, {state} row: {ratio:.2}:1");
+                if ratio < AA_NORMAL_TEXT_RATIO {
+                    low.push(format!("{theme}, {state} row: {ratio:.2}:1"));
+                }
+            }
+        }
+        assert!(low.is_empty(), "the count is under 4.5:1: {low:?}");
     });
 }

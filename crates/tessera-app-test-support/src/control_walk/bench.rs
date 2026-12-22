@@ -94,6 +94,7 @@ impl Bench {
         let on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>> =
             Rc::new(preferences_on_change(
                 Rc::clone(&app),
+                Rc::default(),
                 Rc::new(RefCell::new(notifier)),
                 Rc::new(Cell::new("en")),
                 LocaleEnv::default(),

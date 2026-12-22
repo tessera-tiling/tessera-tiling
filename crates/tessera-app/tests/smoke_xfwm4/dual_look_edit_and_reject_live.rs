@@ -142,6 +142,7 @@ fn drive(style: &str, look: Rc<dyn GtkLook>, locale: &'static str) -> Outcome {
     let (notifier, _sink) = make_notifier();
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new(locale)),
         tessera_i18n::LocaleEnv::new(Some(locale), &[]),

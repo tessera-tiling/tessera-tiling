@@ -620,6 +620,10 @@ impl SessionDriver for RelativeDriver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
         tessera_backend::ScreenSpace::OutputRelative
     }
@@ -860,6 +864,10 @@ impl SessionDriver for HoldingDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn held_windows(&self) -> std::collections::HashSet<WindowId> {

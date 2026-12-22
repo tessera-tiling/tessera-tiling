@@ -256,7 +256,7 @@ fn layout_hud_silenced_over_a_floating_fullscreen_or_maximized_window() {
     for mark in marks {
         let mut state = state();
         focused_window_in(&mut state, |window| {
-            window.model.floating_by_user = Some(true);
+            window.model.set_user_float(true);
             mark(window);
         });
         assert!(state.layout_hud_silenced());

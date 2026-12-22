@@ -52,10 +52,13 @@ impl AxClient for SystemAxClient {
             return None;
         }
         observer::start(
-            self.registry.clone(),
+            observer::Shared {
+                registry: self.registry.clone(),
+                heard: self.heard.clone(),
+                sink,
+            },
             self.inventory_ready.clone(),
             self.clock.0.clone(),
-            sink,
         )
     }
 
@@ -308,8 +311,7 @@ impl AxClient for SystemAxClient {
                 windows.push(replayed(state, !list_failed));
             }
         }
-        for entry in &scanned {
-            let read = self.read_application(entry.pid, || snapshot(entry));
+        for (entry, read) in self.read_scanned(scanned) {
             match last.settle(
                 entry.id,
                 read,
