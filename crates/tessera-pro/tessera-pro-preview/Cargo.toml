@@ -1,0 +1,75 @@
+[package]
+name = "tessera-pro-preview"
+description = "The provider preferences previews with the Pro pages, for the prototype parity gate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# The test driver the Qt preview drives its pages with, as in `tessera-ui-qt`.
+probe = ["tessera-ui-qt/probe"]
+
+[dependencies]
+tessera-pro.workspace = true
+tessera-ui.workspace = true
+tessera-ui-test-support.workspace = true
+# Each example compiles the public preview of its provider (`#[path]`) and needs what it uses.
+# Normal dependencies: the build script reads the `links` metadata of `tessera-ui-qt`.
+tessera-core.workspace = true
+tessera-i18n.workspace = true
+tessera-settings.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tessera-ui-gtk-toolkit.workspace = true
+tessera-ui-adwaita.workspace = true
+tessera-ui-qt.workspace = true
+gtk4 = { version = "0.11.5", default-features = false, features = ["v4_18"] }
+gdk4-x11 = { version = "0.11.5", default-features = false }
+x11rb = { version = "0.14.0", default-features = false }
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
+# The GTK previews compile a test of the public repository that writes a dump file.
+tempfile.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+tessera-ui-windows.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Accessibility",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tessera-ui-macos.workspace = true
+tessera-ui-tables.workspace = true
+objc2 = { version = "0.6.5", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false }
+objc2-core-foundation = { version = "0.3.2", default-features = false }
+objc2-foundation = { version = "0.3.2", default-features = false }
+
+[[example]]
+name = "gtk_preferences_preview"
+
+[[example]]
+name = "adwaita_preferences_preview"
+
+[[example]]
+name = "qt_preferences_preview"
+required-features = ["probe"]
+
+[[example]]
+name = "winui_preferences_preview"
+
+[[example]]
+name = "macos_preferences_preview"
