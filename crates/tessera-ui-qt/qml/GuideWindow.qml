@@ -28,7 +28,11 @@ Window {
     height: home ? scene.frame.h : Math.min(scene.h || 1, screen.height - 64)
     x: home ? scene.frame.x : screen.virtualX + (screen.width - width) / 2
     y: home ? scene.frame.y : screen.virtualY + (screen.height - height) / 2
-    function present() { show(); requestActivate(); canvas.forceActiveFocus() }
+    // Every new scene presents the guide; only the first one may move the focus.
+    function present() {
+        if (visible) return;
+        show(); requestActivate(); canvas.forceActiveFocus();
+    }
     function dismiss() { hide() }
     function finish(result) { answer = result; hide() }
     onActiveChanged: if (!active && visible && answer === "") finish("close")

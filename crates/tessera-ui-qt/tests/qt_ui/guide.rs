@@ -8,7 +8,7 @@ use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim::{self, Root};
 
-/// A scene of one text and the control, taller than its frame.
+/// Shows, as the session does for each scene, one text and the control, taller than the frame.
 fn show(root: Root, ink: &str) {
     let payload = serde_json::json!({
         "title": "Shortcuts", "w": 400, "h": 900, "line": 40,
@@ -19,6 +19,7 @@ fn show(root: Root, ink: &str) {
         ],
     });
     assert!(root.set_text("guide", "payload", &payload.to_string()));
+    assert!(root.invoke("present"));
 }
 
 crate::support::qt_tests! {
@@ -30,7 +31,6 @@ crate::support::qt_tests! {
         let root = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/GuideWindow.qml")
             .expect("the guide loads");
         show(root, "#ffffff");
-        assert!(root.invoke("present"));
         support::settle();
         let read = |object: &str, property: &str| root.text_of(object, property).unwrap();
         assert_eq!((read("guide", "width"), read("guide", "height")), ("300".into(), "200".into()));
