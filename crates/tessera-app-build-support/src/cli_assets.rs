@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The shell completions and man page of the CLI, shared by `build.rs` (which
-//! checks them against `data/`) and `examples/generate_cli_assets.rs` (which
-//! rewrites them). The test target `cli` reads this file too: it checks that every
-//! command and option has a description, and makes the wiki page of the commands from them.
+//! The shell completions and man page of the CLI, shared by the `build.rs` of `tessera-app`
+//! (which checks them against `data/`) and its example `generate_cli_assets` (which rewrites
+//! them). The test target `cli` checks that every command and option has a description, and
+//! makes the wiki page of the commands from them.
 
 use clap_complete::{
     generate,

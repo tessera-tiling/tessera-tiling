@@ -6,6 +6,9 @@ use clap::CommandFactory;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use tessera_app::cli::CliArgs;
+use tessera_app_build_support::cli_assets::{
+    COMMAND_HELP, OPTION_HELP, argument_usage, command_usages,
+};
 use tessera_app_test_support::assert_eq;
 use tessera_config::persistence::decode_config;
 use tessera_config::{CONFIG_KEYS, KeyKind, ValueType};
@@ -14,12 +17,7 @@ use tessera_i18n::Localizer;
 use tessera_settings::shortcuts::{Bindings, CommandBinding};
 use tessera_ui::preferences::{command_label, sections::ShortcutSubject};
 
-#[allow(dead_code)]
-#[path = "../../build/cli_assets.rs"]
-mod cli_assets;
-
 use crate::cli::cli_parity::is_refused_by_the_core_build;
-use cli_assets::{COMMAND_HELP, OPTION_HELP, argument_usage, command_usages};
 
 const NO_VALUE: &str = "none";
 
