@@ -150,6 +150,10 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
         skip_unrun("this process has no Accessibility trust");
         return;
     }
+    if let Some(reason) = tessera_backend_test_support::own_apps::refusal(&["TextEdit"]) {
+        skip_unrun(&reason);
+        return;
+    }
     let known: Vec<_> = client
         .displays()
         .expect("displays")
@@ -157,9 +161,19 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
         .map(|d| d.output_id)
         .collect();
     let mut helper = virtual_display(1920, 1080, 40);
-    let _ = std::process::Command::new("open")
-        .args(["-n", "-a", "TextEdit"])
-        .status();
+    let mut apps = tessera_backend_test_support::own_apps::OwnApps::default();
+    let dir = tempfile::tempdir().expect("document dir");
+    let document = dir.path().join("move.txt");
+    std::fs::write(&document, "move").expect("document");
+    let textedit = apps.start(
+        "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+        // No restored windows: they would be documents of the user.
+        &[
+            "-ApplePersistenceIgnoreState".as_ref(),
+            "YES".as_ref(),
+            document.as_os_str(),
+        ],
+    );
     std::thread::sleep(Duration::from_secs(6));
     let area = client
         .displays()
@@ -172,8 +186,8 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
         .windows()
         .expect("windows")
         .into_iter()
-        .find(|w| w.app_name == "TextEdit")
-        .expect("a TextEdit window is open");
+        .find(|w| w.pid == Some(textedit))
+        .expect("the TextEdit window of this test is open");
     println!(
         "live: window before {:?}, target display {:?}",
         window.frame, area
@@ -182,9 +196,7 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
     std::thread::sleep(Duration::from_secs(1));
     let after = client.window(window.window_id).expect("window after");
     println!("live: window after {:?}", after.frame);
-    let _ = std::process::Command::new("osascript")
-        .args(["-e", "tell application \"TextEdit\" to quit saving no"])
-        .status();
+    drop(apps);
     helper.kill().ok();
     helper.wait().ok();
     assert!(result.is_ok(), "{result:?}");

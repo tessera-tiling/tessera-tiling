@@ -33,6 +33,14 @@ fn main() {
         );
         return;
     }
+    if let Some(reason) = tessera_backend_test_support::own_apps::refusal(&["TextEdit"]) {
+        tessera_ui_test_support::test_support::test_env::unrun(
+            "smoke_macos_live_move",
+            "TextEdit closed",
+            &reason,
+        );
+        return;
+    }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
     std::fs::write(&path, "layouts:\n  - tall\n").expect("config");
@@ -51,9 +59,18 @@ fn main() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("the display helper starts");
-    let _ = std::process::Command::new("open")
-        .args(["-n", "-a", "TextEdit"])
-        .status();
+    let mut apps = tessera_backend_test_support::own_apps::OwnApps::default();
+    let document = dir.path().join("move.txt");
+    std::fs::write(&document, "move").expect("document");
+    let textedit = apps.start(
+        "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+        // No restored windows: they would be documents of the user.
+        &[
+            "-ApplePersistenceIgnoreState".as_ref(),
+            "YES".as_ref(),
+            document.as_os_str(),
+        ],
+    );
     // AppKit refreshes its screen list only on a running loop: the checks run inside it, a few
     // seconds after the display and the window appear.
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
@@ -81,8 +98,8 @@ fn main() {
                     .windows()
                     .expect("windows")
                     .into_iter()
-                    .find(|w| w.app_name == "TextEdit")
-                    .expect("a TextEdit window is open");
+                    .find(|w| w.pid == Some(textedit))
+                    .expect("the TextEdit window of this test is open");
                 // Start on the built-in display, so landing on the other one proves the move.
                 client
                     .set_position(window.window_id, 60, 60)
@@ -149,9 +166,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
-    let _ = std::process::Command::new("osascript")
-        .args(["-e", "tell application \"TextEdit\" to quit saving no"])
-        .status();
+    drop(apps);
     display.kill().ok();
     display.wait().ok();
     match result.borrow_mut().take() {
