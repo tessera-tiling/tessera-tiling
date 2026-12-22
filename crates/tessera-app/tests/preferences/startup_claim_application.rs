@@ -104,13 +104,13 @@ fn a_start_with_the_backend_permission_keeps_its_mode() {
     for mode in [
         StartupMode::Preferences,
         StartupMode::Controller,
-        StartupMode::PreferencesWindow,
+        StartupMode::PreferencesWindow(None),
     ] {
         assert_eq!(mode.on_start(false), mode);
     }
     assert_eq!(
-        StartupMode::PreferencesWindow.on_start(true),
-        StartupMode::PreferencesWindow,
+        StartupMode::PreferencesWindow(None).on_start(true),
+        StartupMode::PreferencesWindow(None),
         "the window a running controller asked for still opens"
     );
 }

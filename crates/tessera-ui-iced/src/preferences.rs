@@ -160,9 +160,12 @@ impl Host {
         }
     }
 
-    /// Shows `section`: the controller builds the page and the window draws it.
+    /// Opens the window on `section`, or shows that page in the open window: the controller builds
+    /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
-        self.handle_input(WindowInput::SectionPicked(section));
+        self.handle_input(WindowInput::Open {
+            page: Some(section.id().to_owned()),
+        });
     }
 
     /// Whether the core put the window in its narrow form: the section list folds into a
