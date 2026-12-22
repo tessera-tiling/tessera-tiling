@@ -211,7 +211,7 @@ pub(super) fn apply_preset(
     };
     let ratio = clamp_main_ratio(preset.main_pane_ratio);
     let count = preset.main_pane_count.max(1);
-    let _ = mutate_options(state, |options| {
+    let _ = mutate_options(state, None, |options| {
         options.main_pane_ratio = ratio;
         options.main_pane_count = count;
         Ok(())
