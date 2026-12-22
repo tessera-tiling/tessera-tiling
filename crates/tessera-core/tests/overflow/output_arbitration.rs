@@ -113,7 +113,7 @@ fn a_deferred_effect_for_a_vanished_output_is_dropped() {
         assert_eq!(keep_deferred(&forward(gone), gone, present), present);
         assert!(keep_deferred(&retile(other), gone, present));
         assert!(keep_deferred(&forward(other), gone, present));
-        assert!(keep_deferred(&Effect::Noop, gone, present));
+        assert!(keep_deferred(&Effect::ShowLayoutHud, gone, present));
     }
 }
 

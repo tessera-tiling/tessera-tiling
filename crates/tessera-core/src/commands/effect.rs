@@ -105,6 +105,4 @@ pub enum Effect {
     SaveFocusedWindowRule {
         window: WindowId,
     },
-    /// The command was accepted and nothing observable changes.
-    Noop,
 }

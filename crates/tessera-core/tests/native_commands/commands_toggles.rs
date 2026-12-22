@@ -155,7 +155,7 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     // Off: nothing is placed and nothing is retiled.
     assert_eq!(
         apply_command(&mut state, Command::ToggleTiling).unwrap(),
-        vec![Effect::SetTilingEnabled { enabled: false }, Effect::Noop]
+        vec![Effect::SetTilingEnabled { enabled: false }]
     );
     assert!(!state.policy.tiling_enabled);
     assert!(placements(&state, A).is_empty());

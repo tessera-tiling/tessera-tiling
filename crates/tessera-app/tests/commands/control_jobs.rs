@@ -181,3 +181,67 @@ fn a_command_this_build_does_not_run_is_unavailable_with_the_reason() {
         "{response:?}"
     );
 }
+
+#[test]
+fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
+    let mut fx = fixture_with(
+        &format!("tiling-enabled: false\n{CONFIG}"),
+        Some(snapshot()),
+    );
+    let mut ops = PendingOps::default();
+    let mut send = |session: &mut tessera_app::wiring::App, request| {
+        let (reply, receiver) = oneshot::channel();
+        ops.submit(
+            session,
+            &|_| true,
+            ControlJob {
+                request,
+                grant: Some("layout"),
+                deadline: CONFIRM_DEADLINE,
+                reply,
+            },
+            Instant::now(),
+        );
+        receiver
+    };
+    for command in [
+        Command::SetMainPaneRatio(0.71),
+        Command::SelectLayout(LayoutId::Wide),
+        Command::SetLayoutMemory(tessera_core::LayoutMemory::Global),
+    ] {
+        let before = fx.session.state().clone();
+        assert!(
+            send(&mut fx.session, Request::Mutate(command))
+                .try_recv()
+                .is_err()
+        );
+        assert!(&before != fx.session.state());
+    }
+    let before = fx.session.state().clone();
+    let mut failed = send(
+        &mut fx.session,
+        Request::MutateBatch(vec![
+            ("ratio", Command::SetMainPaneRatio(0.62)),
+            ("count", Command::SetMainPaneCount(4)),
+            ("count", Command::SetMainPaneCount(0)),
+        ]),
+    );
+    assert!(matches!(
+        failed.try_recv(),
+        Ok(Response::Mutation(Outcome::Rejected { .. }, _))
+    ));
+    assert_eq!(&before, fx.session.state());
+    let _pending = send(
+        &mut fx.session,
+        Request::Mutate(Command::SetMainPaneCount(3)),
+    );
+    let mut restored = send(&mut fx.session, Request::RestoreLastArrangement);
+    assert_eq!(
+        fx.session.state().focused_layout().options.main_pane_count,
+        before.focused_layout().options.main_pane_count
+    );
+    assert!(matches!(
+        restored.try_recv(),
+        Err(oneshot::error::TryRecvError::Empty)
+    ));
+}

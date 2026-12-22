@@ -28,12 +28,36 @@ impl App {
     }
 
     /// What `command` would do to `state`, a copy of the session, by the route [`Self::apply`] takes.
-    pub(crate) fn try_command(
+    pub(crate) fn run_command(
         &self,
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
         self.extensions.run_command(state, command)
+    }
+
+    pub(crate) fn apply_control_commands(
+        &mut self,
+        commands: Vec<Command>,
+        custom: Option<&str>,
+    ) -> Result<(), tessera_core::mcp::RejectCode> {
+        use tessera_core::mcp::RejectCode;
+        let before = self.state.clone();
+        let queued = self.effects.clone();
+        let result = commands
+            .into_iter()
+            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .and_then(|()| match custom {
+                Some(key) => self
+                    .select_custom_layout(key)
+                    .map_err(|_| RejectCode::Layout),
+                None => Ok(()),
+            });
+        if result.is_err() {
+            self.state = before;
+            self.effects = queued;
+        }
+        result
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {

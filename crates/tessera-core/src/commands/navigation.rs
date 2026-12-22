@@ -115,11 +115,11 @@ fn circular_step(state: &mut Session, direction: Direction) -> Result<CircularSt
         .focused_output()
         .or_else(|| state.tiled_outputs().into_iter().next())
     else {
-        return Ok(CircularStep::Done(vec![Effect::Noop]));
+        return Ok(CircularStep::Done(Vec::new()));
     };
     let windows = bsp_navigation_order(state, output);
     if windows.is_empty() {
-        return Ok(CircularStep::Done(vec![Effect::Noop]));
+        return Ok(CircularStep::Done(Vec::new()));
     }
     if !state
         .active_window
@@ -287,7 +287,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
             .filter(|id| *id != main && windows.contains(id))
         {
             Some(window) => window,
-            None => return Ok(vec![Effect::Noop]),
+            None => return Ok(Vec::new()),
         }
     };
     swap_window_order(state, window, target)?;
@@ -309,7 +309,7 @@ pub(super) fn focus_cardinal(
             .focused_output()
             .or_else(|| state.tiled_outputs().into_iter().next())
         else {
-            return Ok(vec![Effect::Noop]);
+            return Ok(Vec::new());
         };
         let ref_center = state
             .output_work_area(output)
@@ -338,7 +338,7 @@ pub(super) fn focus_cardinal(
             .unwrap_or((0, 0));
         return focus_window_on_output(state, next_output, ref_center);
     }
-    Ok(vec![Effect::Noop])
+    Ok(Vec::new())
 }
 
 /// Swaps the focused window with its 2D cardinal neighbor, or moves it across monitors at edges.
@@ -376,7 +376,7 @@ pub(super) fn focus_previous_window(state: &mut Session) -> Result<Vec<Effect>, 
         .focused_output()
         .or_else(|| state.tiled_outputs().into_iter().next())
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     let Some(target) = state
         .focus_history_on(output)
@@ -388,7 +388,7 @@ pub(super) fn focus_previous_window(state: &mut Session) -> Result<Vec<Effect>, 
                     .is_some_and(|w| state.is_window_visible(w))
         })
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     state.request_focus(Some(target))?;
     Ok(vec![Effect::FocusWindow { window: target }])
@@ -406,7 +406,7 @@ pub(super) fn focus_mru_back(state: &mut Session) -> Result<Vec<Effect>, CoreErr
                 .window(*id)
                 .is_some_and(|w| state.scope_contains(w.output()))
     }) else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     state.request_focus(Some(target))?;
     Ok(vec![Effect::FocusWindow { window: target }])
@@ -427,7 +427,7 @@ pub(super) fn focus_next_same_app(
         .filter(|c| !c.is_empty())
         .map(str::to_owned)
     else {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     };
     let same_app: Vec<WindowId> = state
         .windows
@@ -443,7 +443,7 @@ pub(super) fn focus_next_same_app(
         .map(crate::observed::Window::id)
         .collect();
     if same_app.len() <= 1 {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let pos = same_app.iter().position(|id| *id == current).unwrap_or(0);
     let target = same_app[wrap_step(pos, same_app.len(), forward)];

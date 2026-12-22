@@ -62,6 +62,12 @@ impl Pending {
     }
 }
 
+enum Mutation {
+    Commands(Vec<Command>),
+    Custom(String),
+    Restore,
+}
+
 /// The mutations waiting for an observation.
 #[derive(Default)]
 pub struct PendingOps {
@@ -99,7 +105,13 @@ impl PendingOps {
             Request::Mutate(_) if grant.is_none_or(|grant| !permits(grant)) => {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
-            Request::Mutate(command) => self.mutate(session, command, deadline, now, reply),
+            Request::Mutate(command) => self.commit(
+                session,
+                Mutation::Commands(vec![command]),
+                deadline,
+                now,
+                reply,
+            ),
             // The grant of the batch does not grant the tools in it.
             Request::MutateBatch(steps)
                 if grant.is_none_or(|grant| !permits(grant))
@@ -109,7 +121,7 @@ impl PendingOps {
             }
             Request::MutateBatch(steps) => {
                 let commands = steps.into_iter().map(|(_, command)| command).collect();
-                self.mutate_batch(session, commands, deadline, now, reply)
+                self.commit(session, Mutation::Commands(commands), deadline, now, reply)
             }
             Request::Reload => {
                 let json = match session.reload_config() {
@@ -214,18 +226,14 @@ impl PendingOps {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
             Request::SelectCustomLayout(key) => {
-                let snapshot = ArrangementSnapshot::capture(
-                    session.state(),
-                    session.custom_layout().map(|active| active.key.clone()),
-                );
-                if select_custom_layout(session, &key, reply) {
-                    self.remember(session, Some(snapshot));
-                }
+                self.commit(session, Mutation::Custom(key), deadline, now, reply)
             }
             Request::RestoreLastArrangement if grant.is_none_or(|grant| !permits(grant)) => {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
-            Request::RestoreLastArrangement => self.restore_last_arrangement(session, reply),
+            Request::RestoreLastArrangement => {
+                self.commit(session, Mutation::Restore, deadline, now, reply)
+            }
             Request::ReadProfiles => {
                 let _ = reply.send(Response::Json(session.profiles_report()));
             }
@@ -285,10 +293,10 @@ impl PendingOps {
         }
     }
 
-    fn mutate(
+    fn commit(
         &mut self,
         session: &mut App,
-        command: Command,
+        mutation: Mutation,
         deadline: Duration,
         now: Instant,
         reply: oneshot::Sender<Response>,
@@ -296,91 +304,36 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
-        // A dry run on a copy: the core is pure, so it names the typed error
-        // and the effects before anything reaches the backend.
-        if let Err(error) = session.admit(&command) {
-            let detail = Some(error.render(session.localizer()));
-            return send_outcome(
-                session,
-                reply,
-                Outcome::Rejected {
-                    code: RejectCode::Unavailable,
-                    detail,
-                },
-            );
-        }
-        let mut scratch: Session = session.state().clone();
-        let effects = match session.try_command(&mut scratch, command.clone()) {
-            Ok(effects) => effects,
-            Err(error) => {
-                return send_outcome(session, reply, rejected(reject_code(&error)));
+        let restoring = matches!(mutation, Mutation::Restore);
+        let (commands, custom) = match mutation {
+            Mutation::Commands(commands) => (commands, None),
+            Mutation::Custom(key) => (vec![], Some(key)),
+            Mutation::Restore => {
+                let Some(old) = &self.last_arrangement_snapshot else {
+                    return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
+                };
+                let mut commands = vec![];
+                if old.custom_layout_key.is_none() {
+                    commands.push(Command::SelectLayout(old.layout));
+                }
+                commands.extend([
+                    Command::SetMainPaneRatio(old.main_pane_ratio),
+                    Command::SetMainPaneCount(old.main_pane_count),
+                    if old.tiling_enabled {
+                        Command::EnableTiling
+                    } else {
+                        Command::DisableTiling
+                    },
+                ]);
+                (commands, old.custom_layout_key.clone())
             }
         };
-        // Turning tiling on where windows cannot be placed is refused by the
-        // session (`apply_classified`): name the missing operation instead.
-        let missing_tiling = session
-            .state()
-            .turns_tiling_on(&command)
-            .then(|| session.missing_tiling_operations().first().copied())
-            .flatten();
-        if let Some(operation) = missing_operation(session, &effects).or(missing_tiling) {
-            let facet = operation.as_str().to_owned();
-            return send_outcome(session, reply, Outcome::Unsupported { facet });
-        }
-        // A saved preset or a layout chosen with tiling off moves no window but changes the session.
-        if scratch == *session.state()
-            && effects
-                .iter()
-                .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+        if commands.len() > MAX_MUTATE_BATCH
+            || custom
+                .as_ref()
+                .is_some_and(|key| !session.available_custom_layouts().contains(key))
         {
-            return send_outcome(session, reply, Outcome::NoChange);
-        }
-        let snapshot = ArrangementSnapshot::capture(
-            session.state(),
-            session.custom_layout().map(|active| active.key.clone()),
-        );
-        if session.apply(command).is_err() {
-            return send_outcome(session, reply, rejected(RejectCode::BackendFailed));
-        }
-        self.remember(session, Some(snapshot));
-        // From here the command is committed: a flush the backend fails leaves
-        // the rest queued for the next tick, so the op still waits for its
-        // observation. `rejected` would invite a resend, and a relative command
-        // (ExpandMain, CycleLayout) would then apply twice.
-        let _ = session.flush_effects();
-        // A throw that returns the user later only visits the destination: its
-        // activation is no steady state to wait for.
-        let returns = effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }));
-        self.pending.push(Pending {
-            expectations: effects
-                .iter()
-                .filter_map(Expectation::from_effect)
-                .filter(|e| !(returns && matches!(e, Expectation::ActiveWorkspace { .. })))
-                .collect(),
-            due: now + deadline,
-            observed_after: session.observation_count(),
-            reply,
-        });
-    }
-
-    fn mutate_batch(
-        &mut self,
-        session: &mut App,
-        commands: Vec<Command>,
-        deadline: Duration,
-        now: Instant,
-        reply: oneshot::Sender<Response>,
-    ) {
-        if commands.len() > MAX_MUTATE_BATCH {
             return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        }
-        if commands.is_empty() {
-            return send_outcome(session, reply, Outcome::NoChange);
-        }
-        if session.resync_required() {
-            return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
@@ -397,7 +350,7 @@ impl PendingOps {
                     },
                 );
             }
-            let effects = match session.try_command(&mut scratch, command.clone()) {
+            let effects = match session.run_command(&mut scratch, command.clone()) {
                 Ok(effects) => effects,
                 Err(error) => {
                     return send_outcome(session, reply, rejected(reject_code(&error)));
@@ -413,23 +366,30 @@ impl PendingOps {
             }
             all_effects.extend(effects);
         }
+        if let Some(key) = &custom {
+            scratch.set_layout_choice(
+                scratch.focused_output(),
+                tessera_core::model::LayoutChoice::Custom(key.clone()),
+            );
+        }
         if scratch == *session.state()
             && all_effects
                 .iter()
-                .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+                .all(|e| matches!(e, Effect::LeaveUntouched { .. }))
         {
+            if restoring {
+                self.remember(session, None);
+            }
             return send_outcome(session, reply, Outcome::NoChange);
         }
         let snapshot = ArrangementSnapshot::capture(
             session.state(),
             session.custom_layout().map(|active| active.key.clone()),
         );
-        for command in commands {
-            if session.apply(command).is_err() {
-                return send_outcome(session, reply, rejected(RejectCode::BackendFailed));
-            }
+        if let Err(code) = session.apply_control_commands(commands, custom.as_deref()) {
+            return send_outcome(session, reply, rejected(code));
         }
-        self.remember(session, Some(snapshot));
+        self.remember(session, (!restoring).then_some(snapshot));
         let _ = session.flush_effects();
         let returns = all_effects
             .iter()
@@ -483,7 +443,13 @@ impl PendingOps {
     /// The agents page's undo button: the same restore as the MCP tool, with no one to answer.
     pub fn undo_last_arrangement(&mut self, session: &mut App) {
         let (reply, _) = oneshot::channel();
-        self.restore_last_arrangement(session, reply);
+        self.commit(
+            session,
+            Mutation::Restore,
+            Duration::ZERO,
+            Instant::now(),
+            reply,
+        );
     }
 
     /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
@@ -491,41 +457,6 @@ impl PendingOps {
     fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
         session.set_agent_undo_count(usize::from(snapshot.is_some()));
         self.last_arrangement_snapshot = snapshot;
-    }
-
-    fn restore_last_arrangement(&mut self, session: &mut App, reply: oneshot::Sender<Response>) {
-        if session.resync_required() {
-            return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
-        }
-        let Some(snapshot) = self.last_arrangement_snapshot.take() else {
-            return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        };
-        self.remember(session, None);
-        let restore_tiling = if snapshot.tiling_enabled {
-            Command::EnableTiling
-        } else {
-            Command::DisableTiling
-        };
-        let layout_ok = if let Some(key) = snapshot.custom_layout_key {
-            session.select_custom_layout(&key).is_ok()
-        } else {
-            session
-                .apply(Command::SelectLayout(snapshot.layout))
-                .is_ok()
-        };
-        let ratio_ok = session
-            .apply(Command::SetMainPaneRatio(snapshot.main_pane_ratio))
-            .is_ok();
-        let tiling_ok = session.apply(restore_tiling).is_ok();
-        let outcome = if layout_ok && ratio_ok && tiling_ok {
-            let _ = session.flush_effects();
-            Outcome::Confirmed {
-                basis: Basis::Backend,
-            }
-        } else {
-            rejected(RejectCode::BackendFailed)
-        };
-        send_outcome(session, reply, outcome);
     }
 
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
@@ -550,34 +481,6 @@ impl PendingOps {
 /// Activates a discovered custom layout. The script is read and the arrangement
 /// is handed to it at once; the sidecar's geometry lands on a later tick, so the
 /// answer is `confirmed`: Tessera owns which layout is active.
-fn select_custom_layout(session: &mut App, key: &str, reply: oneshot::Sender<Response>) -> bool {
-    if session.resync_required() {
-        send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
-        return false;
-    }
-    if !session.available_custom_layouts().iter().any(|k| k == key) {
-        send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        return false;
-    }
-    if session
-        .custom_layout()
-        .is_some_and(|active| active.key == key)
-    {
-        send_outcome(session, reply, Outcome::NoChange);
-        return false;
-    }
-    let applied = session.select_custom_layout(key).is_ok();
-    let outcome = if applied {
-        Outcome::Confirmed {
-            basis: Basis::Backend,
-        }
-    } else {
-        rejected(RejectCode::Layout)
-    };
-    send_outcome(session, reply, outcome);
-    applied
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

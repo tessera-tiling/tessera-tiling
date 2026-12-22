@@ -8,7 +8,7 @@ pub(super) fn add_window(
     window: crate::observed::Window,
 ) -> Result<Vec<Effect>, CoreError> {
     if state.window(window.id()).is_some() {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let output = window.output();
     let window_id = window.id();
@@ -53,7 +53,7 @@ pub(super) fn add_window(
     if eligible && state.scope_contains(output) {
         frame_effects(state, &[output])
     } else {
-        Ok(vec![Effect::Noop])
+        Ok(Vec::new())
     }
 }
 
@@ -97,7 +97,7 @@ pub(super) fn remove_window(
         crate::overflow::reclaim_overflow_windows(state, output);
         frame_effects(state, &[output])
     } else {
-        Ok(vec![Effect::Noop])
+        Ok(Vec::new())
     }
 }
 
@@ -111,7 +111,7 @@ pub(super) fn set_active_window(
         return Err(CoreError::UnknownWindow(window));
     }
     if state.active_window == window && (window.is_some() || state.focus_choice.is_none()) {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let unzoomed_output = if state.zoomed_window.is_some() && state.zoomed_window != window {
         let out = state
@@ -135,8 +135,6 @@ pub(super) fn set_active_window(
     }
     if let Some(window) = window {
         effects.push(Effect::FocusWindow { window });
-    } else if effects.is_empty() {
-        effects.push(Effect::Noop);
     }
     Ok(effects)
 }
@@ -183,7 +181,7 @@ pub(super) fn set_window_floating(
             model.floating_by_user = Some(true);
             model.floating_by_overflow = false;
         }
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let model = &mut state
         .window_mut(window)
@@ -227,7 +225,7 @@ pub(super) fn set_window_sticky(
         return Ok(effects);
     }
     if current == target {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let snapshot = state
         .window_mut(window)
