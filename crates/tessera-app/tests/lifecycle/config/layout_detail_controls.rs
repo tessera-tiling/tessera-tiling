@@ -218,7 +218,7 @@ impl Window {
             .state()
             .effective(Some(output_id(&fx.session, "A")));
         (
-            own.layout,
+            own.layout(),
             (own.options.main_pane_ratio * 100.0).round() as u32,
             own.options.main_pane_count,
         )

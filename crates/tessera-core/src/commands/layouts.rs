@@ -10,7 +10,7 @@ pub(super) fn current_layout(
     target: Option<OutputId>,
 ) -> Result<LayoutId, CoreError> {
     let scope = state.resolve_scope(target)?;
-    Ok(state.effective(scope.slot.output).layout)
+    Ok(state.effective(scope.slot.output).layout())
 }
 
 /// `select-<layout>-layout` shortcut: selects `requested`, or toggles back
@@ -26,7 +26,7 @@ pub(super) fn toggle_layout(
 ) -> Result<Target, CoreError> {
     let scope = state.resolve_scope(target)?;
     let slot = scope.slot.output;
-    let current = state.effective(scope.slot.output).layout;
+    let current = state.effective(scope.slot.output).layout();
     let layout = if current == requested {
         match state.previous_layouts.get(slot) {
             Some(previous) => previous,
@@ -67,7 +67,7 @@ pub(super) fn switch_layout(
     state.remember_layout(RememberedLayout {
         workspace: state.workspace,
         output,
-        layout: previous.layout,
+        layout: previous.layout(),
         options: previous.options,
     });
     let restored = state.remembered_options(state.workspace, output, layout);

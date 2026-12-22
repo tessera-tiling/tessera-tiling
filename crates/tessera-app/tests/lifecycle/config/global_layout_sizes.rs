@@ -37,7 +37,7 @@ fn arranged(session: &App) -> Vec<(Vec<Placement>, LayoutId, f64, usize)> {
                 state
                     .placements_for_output(output)
                     .expect("the layout fits"),
-                in_force.layout,
+                in_force.layout(),
                 in_force.options.main_pane_ratio,
                 in_force.options.main_pane_count,
             )
@@ -132,7 +132,7 @@ fn the_sizes_of_the_areas_stay_while_the_option_is_off() {
     );
     let shown = fx.session.state().effective(None);
     assert_eq!(
-        (shown.layout, shown.options.main_pane_ratio),
+        (shown.layout(), shown.options.main_pane_ratio),
         (LayoutId::Tall, 0.6)
     );
 }

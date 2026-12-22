@@ -164,7 +164,7 @@ fn displayed_layout(session: &App) -> LayoutId {
     session
         .state()
         .effective(session.state().command_output())
-        .layout
+        .layout()
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";

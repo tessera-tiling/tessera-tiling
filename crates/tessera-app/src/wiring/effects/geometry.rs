@@ -38,8 +38,8 @@ impl App {
                     layout: self
                         .state
                         .window(outcome.window)
-                        .map_or(self.state.effective(None).layout, |window| {
-                            self.state.effective(Some(window.output())).layout
+                        .map_or(self.state.effective(None).layout(), |window| {
+                            self.state.effective(Some(window.output())).layout()
                         }),
                 },
                 &self.localizer,

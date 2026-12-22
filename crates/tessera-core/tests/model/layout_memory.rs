@@ -47,34 +47,34 @@ fn selected(state: &Session) -> (LayoutId, LayoutOptions, BTreeMap<OutputId, Slo
         .into_iter()
         .map(|output| (output, state.effective(Some(output))))
         .collect();
-    (shared.layout, shared.options, per_output)
+    (shared.layout(), shared.options, per_output)
 }
 
 #[test]
 fn global_memory_keeps_the_layout_across_workspace_switches() {
     let mut state = state();
     run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     select_workspace(&mut state, 1);
     run(&mut state, Command::SelectLayout(LayoutId::Wide));
     select_workspace(&mut state, 0);
 
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 #[test]
 fn per_workspace_memory_restores_each_workspace_layout() {
     let mut state = state();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     select_workspace(&mut state, 1);
     run(&mut state, Command::SelectLayout(LayoutId::Wide));
     select_workspace(&mut state, 0);
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     select_workspace(&mut state, 1);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 /// The memory leaves `per_output_layouts` and the options (ratio, count) inside the
@@ -99,7 +99,7 @@ fn global_memory_keeps_the_options_and_output_layouts_across_switches() {
     let current = selected(&state);
     assert!((current.1.main_pane_ratio - 0.7).abs() < 1e-9);
     assert_eq!(current.1.main_pane_count, 2);
-    assert_eq!(current.2[&B].layout, LayoutId::Column);
+    assert_eq!(current.2[&B].layout(), LayoutId::Column);
     assert_eq!(current.2[&B].options.main_pane_count, 3);
 
     for workspace in [1, 2, 0] {
@@ -116,7 +116,7 @@ fn turning_per_workspace_on_keeps_the_current_layout() {
     run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
     run(&mut state, Command::SelectLayout(LayoutId::Wide));
     select_workspace(&mut state, 0);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 
     let effects = run(
         &mut state,
@@ -125,14 +125,14 @@ fn turning_per_workspace_on_keeps_the_current_layout() {
 
     assert_eq!(effects, vec![Effect::Noop]);
     assert_eq!(state.policy.layout_memory, LayoutMemory::PerWorkspace);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     // The kept layout is what workspace 0 remembers from now on.
     select_workspace(&mut state, 1);
     run(&mut state, Command::SelectLayout(LayoutId::Column));
     select_workspace(&mut state, 0);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     select_workspace(&mut state, 1);
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 }
 
 #[test]
@@ -141,19 +141,19 @@ fn turning_per_workspace_off_promotes_the_current_layout_to_global() {
     select_workspace(&mut state, 1);
     run(&mut state, Command::SelectLayout(LayoutId::Wide));
     select_workspace(&mut state, 0);
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     select_workspace(&mut state, 1);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 
     let effects = run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
 
     assert_eq!(effects, vec![Effect::Noop]);
     assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     for workspace in [0, 2, 1] {
         select_workspace(&mut state, workspace);
         assert_eq!(
-            state.effective(None).layout,
+            state.effective(None).layout(),
             LayoutId::Wide,
             "workspace {workspace}"
         );
@@ -203,7 +203,7 @@ fn entering_global_carries_the_per_layout_options_of_the_current_workspace() {
     run(&mut state, Command::SetMainPaneRatio(0.6));
     run(&mut state, Command::SelectLayout(LayoutId::Wide));
     select_workspace(&mut state, 0);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 
     run(&mut state, Command::SetLayoutMemory(LayoutMemory::Global));
     run(&mut state, Command::SelectLayout(LayoutId::Tall));
@@ -301,7 +301,7 @@ fn under_global_a_choice_for_another_workspace_is_not_remembered() {
         Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
     );
     select_workspace(&mut state, 1);
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 }
 
 /// Under `Global` a choice for the current workspace sets the one layout on
@@ -320,10 +320,10 @@ fn under_global_a_choice_for_the_current_workspace_sets_the_global_layout() {
     );
 
     assert!(!effects.is_empty());
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     assert_eq!(state.workspace_layout(WorkspaceId::new(0)), None);
     select_workspace(&mut state, 2);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 /// Under `PerWorkspace` the choice is what the workspace remembers.
@@ -346,7 +346,7 @@ fn per_workspace_memory_remembers_a_workspace_layout_choice() {
         Some(LayoutId::Wide)
     );
     select_workspace(&mut state, 1);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 /// An independent monitor layout retiles only that output.
@@ -373,14 +373,14 @@ fn a_monitor_layout_on_the_active_workspace_is_independent_and_retiles_it() {
         ArrangementMode::IndependentPerOutput
     );
     assert_eq!(
-        state.layouts()[&state.layout_slot(Some(B))].layout,
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
         LayoutId::Wide
     );
     assert_ne!(
         state
             .layouts()
             .get(&state.layout_slot(Some(A)))
-            .map(|s| s.layout),
+            .map(|s| s.layout()),
         Some(LayoutId::Wide)
     );
 }
@@ -414,9 +414,13 @@ fn a_built_in_layout_picked_for_a_monitor_ends_its_custom_layout() {
             assert_eq!(effects, vec![Effect::Retile { output: B }]);
         }
         let [a, b] = slots.map(|slot| state.layouts()[&slot].clone());
-        assert_eq!((b.layout, b.choice), (LayoutId::Grid, LayoutChoice::Native));
         assert_eq!(
-            a.choice, custom,
+            (b.layout(), b.choice()),
+            (LayoutId::Grid, LayoutChoice::Native)
+        );
+        assert_eq!(
+            a.choice(),
+            custom,
             "the other monitor keeps its custom layout"
         );
     }
@@ -441,7 +445,7 @@ fn a_built_in_layout_picked_for_a_workspace_ends_its_custom_layout() {
 
         let entry = &state.layouts()[&slot];
         assert_eq!(
-            (entry.layout, &entry.choice),
+            (entry.layout(), &entry.choice()),
             (LayoutId::Grid, &LayoutChoice::Native)
         );
     }
@@ -452,10 +456,7 @@ fn a_built_in_layout_picked_for_a_workspace_ends_its_custom_layout() {
 fn restoring_a_slot_writes_the_entry_and_retiles_only_on_change() {
     let mut state = state();
     let slot = state.layout_slot(None);
-    let entry = tessera_core::model::SlotLayout {
-        layout: LayoutId::Grid,
-        ..Default::default()
-    };
+    let entry = tessera_core::model::SlotLayout::new(LayoutId::Grid, None, Default::default());
 
     let effects = run(
         &mut state,
@@ -491,5 +492,5 @@ fn restoring_a_slot_writes_the_entry_and_retiles_only_on_change() {
     );
     assert!(effects.is_empty());
     assert_eq!(state.layouts()[&slot].options, options);
-    assert_eq!(state.layouts()[&slot].layout, LayoutId::Grid);
+    assert_eq!(state.layouts()[&slot].layout(), LayoutId::Grid);
 }

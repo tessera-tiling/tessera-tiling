@@ -334,11 +334,11 @@ fn cycle_layout_shortcut_changes_the_layout_and_records_a_trace() {
     let mut fx = fixture(CONFIG);
     let clock = FakeClock::new();
     fx.session.set_operation_clock(Arc::new(clock));
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
 
     press(&mut fx, ShortcutAction::CycleLayoutForward).unwrap();
 
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     let records = fx.session.operation_trace().records();
     assert!(
         records

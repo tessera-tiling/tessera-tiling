@@ -116,7 +116,7 @@ impl Session {
         let Some((_, output)) = self.resizable_window(window) else {
             return false;
         };
-        if self.effective(Some(output)).layout != LayoutId::Bsp {
+        if self.effective(Some(output)).layout() != LayoutId::Bsp {
             return false;
         }
         let Some(work_area) = self.output_work_area(output) else {
@@ -184,7 +184,7 @@ impl Session {
         let Some((_, output)) = self.resizable_window(window) else {
             return false;
         };
-        let layout = self.effective(Some(output)).layout;
+        let layout = self.effective(Some(output)).layout();
         let tiles = self.tiles_for_output(output);
         let Some(slots) = weight_slot_count(layout, tiles.len()) else {
             return false;
@@ -279,7 +279,7 @@ impl Session {
         let work_area = self.output_work_area(output)?;
         let tiles = self.tiles_for_output(output);
         let index = tiles.iter().position(|tile| tile.window == window)?;
-        let layout = self.effective(Some(output)).layout;
+        let layout = self.effective(Some(output)).layout();
         let options = self.effective(Some(output)).options;
         let visible = self.tiled_window_count();
         // The ratio is recovered from the same computation that places the

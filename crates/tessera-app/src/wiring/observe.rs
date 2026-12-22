@@ -298,7 +298,7 @@ impl App {
                 && !silenced
             {
                 self.push_feedback(self.layout_notice(
-                    self.state.effective(self.state.command_output()).layout,
+                    self.state.effective(self.state.command_output()).layout(),
                     &self.localizer,
                 ));
             }

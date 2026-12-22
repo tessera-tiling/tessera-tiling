@@ -69,11 +69,7 @@ fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
     };
     let base = state.layouts.get(&shared).cloned().unwrap_or_else(|| {
         let shown = state.effective(None);
-        crate::model::SlotLayout {
-            layout: shown.layout,
-            choice: crate::model::LayoutChoice::Native,
-            options: shown.options,
-        }
+        crate::model::SlotLayout::new(shown.layout(), None, shown.options)
     });
     let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
     for output in outputs {
@@ -218,10 +214,10 @@ impl Session {
             .map(crate::layout::bsp::BspTree::split_ratios)
             .unwrap_or_default();
         let weights = area
-            .and_then(|a| a.weights.get(&slot_layout.layout).cloned())
+            .and_then(|a| a.weights.get(&slot_layout.layout()).cloned())
             .unwrap_or_default();
         crate::model::LayoutPreset {
-            layout: slot_layout.layout,
+            layout: slot_layout.layout(),
             main_pane_ratio: slot_layout.options.main_pane_ratio,
             main_pane_count: slot_layout.options.main_pane_count,
             bsp_splits,

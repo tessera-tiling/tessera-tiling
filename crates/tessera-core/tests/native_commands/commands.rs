@@ -47,13 +47,13 @@ fn cycling_layout_advances_and_wraps_configured_workspace_layout() {
         .unwrap();
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 }
 
 #[test]

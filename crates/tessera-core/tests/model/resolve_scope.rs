@@ -81,7 +81,9 @@ fn resolve_scope_global_independent_reaches_every_workspace_of_the_output() {
 fn resolve_scope_ensure_slot_keeps_the_slot_it_finds() {
     let mut session = independent();
     let scope = session.resolve_scope(Some(B)).expect("hint");
-    session.slot_mut(scope.slot.output).layout = tessera_core::layout::LayoutId::Wide;
+    session
+        .slot_mut(scope.slot.output)
+        .pick(tessera_core::layout::LayoutId::Wide);
     session.slot_mut(scope.slot.output);
     let layouts = session
         .workspace_layout(WorkspaceId::new(0))
@@ -144,7 +146,9 @@ fn a_connected_output_has_its_slot_seeded_from_the_shared_layout() {
 #[test]
 fn a_missing_slot_inherits_the_shared_choice_without_creating_an_entry() {
     let mut session = independent();
-    session.slot_mut(None).layout = tessera_core::layout::LayoutId::Grid;
+    session
+        .slot_mut(None)
+        .pick(tessera_core::layout::LayoutId::Grid);
     let absent = OutputId::new(9);
     assert_eq!(session.effective(Some(absent)), session.effective(None));
     assert_eq!(session.layout_choice(Some(absent)), None);
@@ -164,7 +168,7 @@ fn layout_reader_matrix() {
                     p.layout_memory = memory;
                     p.arrangement = arrangement;
                 });
-                session.slot_mut(Some(A)).layout = LayoutId::Wide;
+                session.slot_mut(Some(A)).pick(LayoutId::Wide);
                 if present {
                     session.set_output_layout(B, LayoutId::Grid);
                 }
@@ -177,10 +181,10 @@ fn layout_reader_matrix() {
                 } else {
                     LayoutId::Tall
                 };
-                assert_eq!(session.effective(scope.slot.output).layout, expected);
-                assert_eq!(session.effective(Some(B)).layout, expected);
+                assert_eq!(session.effective(scope.slot.output).layout(), expected);
+                assert_eq!(session.effective(Some(B)).layout(), expected);
                 assert_eq!(
-                    session.effective(None).layout,
+                    session.effective(None).layout(),
                     if shared { expected } else { LayoutId::Tall }
                 );
                 assert_eq!(
@@ -206,15 +210,12 @@ fn restore_one_monitor_never_writes_an_invisible_choice() {
         Command::RestoreSlot {
             workspace: Some(WorkspaceId::new(0)),
             output: Some(B),
-            entry: SlotLayout {
-                layout: LayoutId::Wide,
-                ..Default::default()
-            },
+            entry: SlotLayout::new(LayoutId::Wide, None, Default::default()),
         },
     );
     if result.is_err() {
         assert_eq!(session, before);
     } else {
-        assert_eq!(session.effective(Some(B)).layout, LayoutId::Wide);
+        assert_eq!(session.effective(Some(B)).layout(), LayoutId::Wide);
     }
 }

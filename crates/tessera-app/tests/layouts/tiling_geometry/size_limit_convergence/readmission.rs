@@ -71,7 +71,7 @@ fn crowded_with(config: &str, inventory: Snapshot, minimums: &[(u64, u32)]) -> F
     let state = fx.session.state();
     for (name, layout) in [("A", LayoutId::Column), ("B", LayoutId::Grid)] {
         let output = output_id(&fx.session, name);
-        assert_eq!(state.effective(Some(output)).layout, layout);
+        assert_eq!(state.effective(Some(output)).layout(), layout);
     }
     assert!(floats(&fx, WAITING), "the desk has no room for window 3");
     for id in (1..=7).filter(|id| *id != WAITING && listed(&fx, *id)) {

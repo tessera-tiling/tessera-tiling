@@ -9,7 +9,7 @@ use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
 use tessera_core::apply_command;
-use tessera_core::model::{LayoutChoice, SlotLayout};
+use tessera_core::model::SlotLayout;
 
 impl App {
     /// Restores the persisted per-output layouts into the core state.
@@ -48,19 +48,13 @@ impl App {
             }
             let slot = self.state.layout_slot(Some(output));
             let shared_options = self.state.effective(None).options;
-            let mut entry = self
+            let options = self
                 .state
                 .layouts()
                 .get(&slot)
-                .cloned()
-                .unwrap_or(SlotLayout {
-                    layout: stored.layout,
-                    options: shared_options,
-                    ..SlotLayout::default()
-                });
-            entry.layout = stored.layout;
-            entry.options = seeded_options(entry.options, &stored);
-            entry.choice = seeded_choice(stored.custom);
+                .map_or(shared_options, |entry| entry.options);
+            let options = seeded_options(options, &stored);
+            let entry = SlotLayout::new(stored.layout, stored.custom, options);
             if let Err(error) = self.apply(Command::RestoreSlot {
                 workspace: slot.workspace,
                 output: slot.output,
@@ -77,7 +71,7 @@ impl App {
     fn restore_global_layout(&mut self) {
         let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout
+            && stored.layout == shared.layout()
         {
             let restored = Command::RestoreSlotOptions {
                 workspace: self.state.layout_slot(None).workspace,
@@ -180,10 +174,10 @@ impl App {
             if let Some(entry) = self.state.layouts().get(&slot) {
                 let entry = stored_entry(
                     tessera_core::OutputLayout {
-                        layout: entry.layout,
+                        layout: entry.layout(),
                         options: entry.options,
                     },
-                    custom_key(&entry.choice),
+                    entry.custom_key().map(str::to_owned),
                 );
                 changed |= self.store.layout_changed(
                     |config| config.set_output_layout_entry(&key.key, entry),
@@ -204,7 +198,7 @@ impl App {
     ) -> Result<(), AppError> {
         let mut custom = None;
         for (slot, entry) in snapshot.entries {
-            if let LayoutChoice::Custom(key) = &entry.choice
+            if let Some(key) = entry.custom_key()
                 && self
                     .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
                     .is_ok()
@@ -272,8 +266,12 @@ impl App {
             let Some(saved) = self.state.workspace_layout(workspace) else {
                 continue;
             };
-            let custom =
-                |output| custom_key(&self.state.stored_layout(Some(workspace), output)?.choice);
+            let custom = |output| {
+                self.state
+                    .stored_layout(Some(workspace), output)?
+                    .custom_key()
+                    .map(str::to_owned)
+            };
             changed |= self.store.layout_changed(
                 |config| {
                     config.set_workspace_layout_entry(
@@ -328,10 +326,10 @@ impl App {
                 |config| {
                     config.set_every_output_entry(stored_entry(
                         tessera_core::OutputLayout {
-                            layout: shared.layout,
+                            layout: shared.layout(),
                             options: shared.options,
                         },
-                        self.state.layout_choice(None).and_then(custom_key),
+                        self.state.custom_layout_key(None).map(str::to_owned),
                     ))
                 },
                 &self.localizer,
@@ -345,7 +343,7 @@ impl App {
                 changed |= self.store.layout_changed(
                     |config| {
                         config.set_every_output_splits(
-                            shared.layout,
+                            shared.layout(),
                             workspace.raw(),
                             &split_key,
                             &ratios,
@@ -464,11 +462,7 @@ impl App {
                 self.apply(Command::RestoreSlot {
                     workspace: Some(target_ws),
                     output: Some(output),
-                    entry: SlotLayout {
-                        layout: stored.layout,
-                        choice: seeded_choice(stored.custom),
-                        options,
-                    },
+                    entry: SlotLayout::new(stored.layout, stored.custom, options),
                 })?;
             }
             if monitors_only {
@@ -477,11 +471,7 @@ impl App {
             self.apply(Command::RestoreSlot {
                 workspace: Some(target_ws),
                 output: None,
-                entry: SlotLayout {
-                    layout: entry.layout,
-                    choice: seeded_choice(entry.custom),
-                    options,
-                },
+                entry: SlotLayout::new(entry.layout, entry.custom, options),
             })?;
         }
         Ok(())
@@ -556,19 +546,6 @@ impl App {
                 }
             })
     }
-}
-
-/// The key of the custom layout `choice` names, as the configuration stores it.
-fn custom_key(choice: &LayoutChoice) -> Option<String> {
-    match choice {
-        LayoutChoice::Custom(key) => Some(key.clone()),
-        LayoutChoice::Native => None,
-    }
-}
-
-/// The inverse of [`custom_key`].
-fn seeded_choice(custom: Option<String>) -> LayoutChoice {
-    custom.map_or(LayoutChoice::Native, LayoutChoice::Custom)
 }
 
 /// The configuration form of a layout, its options and the custom layout over it.

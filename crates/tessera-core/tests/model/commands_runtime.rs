@@ -219,7 +219,7 @@ fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
         .collect();
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Floating)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Floating);
+    assert_eq!(state.effective(None).layout(), LayoutId::Floating);
     for (window, frame) in state.windows.values().zip(frames) {
         assert_eq!(window.observed.frame, frame);
     }
@@ -498,7 +498,7 @@ fn workspace_layout_and_options_survive_round_trip() {
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     assert!((state.effective(None).options.main_pane_ratio - 0.55).abs() < 1e-9);
 }
 

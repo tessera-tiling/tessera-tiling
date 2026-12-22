@@ -35,7 +35,7 @@ fn the_preference_defaults_to_per_workspace_layouts() {
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
 }
 
 #[test]
@@ -55,14 +55,14 @@ fn turning_the_preference_off_keeps_one_layout_across_switches() {
             .keys()
             .all(|slot| slot.workspace.is_none())
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
 
     execute_confirmed(
         &mut fx.session,
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         LayoutId::Wide,
     )))
@@ -74,7 +74,7 @@ fn turning_the_preference_off_keeps_one_layout_across_switches() {
         Command::SelectWorkspace(WorkspaceId::new(0)),
     );
     // One layout for every workspace: the choice made on workspace 1 stays.
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
 }
 
 #[test]
@@ -99,14 +99,14 @@ fn toggling_the_preference_at_runtime_follows_the_core_policy() {
         fx.session.state().policy.layout_memory,
         LayoutMemory::Global
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
     execute_confirmed(
         &mut fx.session,
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Tall,
         "the entry saved for workspace 1 is not restored while the memory is off"
     );
@@ -135,7 +135,7 @@ fn toggling_the_preference_at_runtime_follows_the_core_policy() {
     );
     assert_eq!(fx.session.state().workspace, WorkspaceId::new(1));
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Column,
         "no jump"
     );
@@ -153,7 +153,7 @@ fn toggling_the_preference_at_runtime_follows_the_core_policy() {
         Command::SelectWorkspace(WorkspaceId::new(2)),
     );
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Maximized
     );
     execute_confirmed(
@@ -161,7 +161,10 @@ fn toggling_the_preference_at_runtime_follows_the_core_policy() {
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Column);
+    assert_eq!(
+        fx.session.state().effective(None).layout(),
+        LayoutId::Column
+    );
     assert_eq!(
         stored_layouts(&fx).get(&1),
         Some(&LayoutId::Column),
@@ -220,7 +223,7 @@ fn reloading_the_configuration_keeps_the_active_workspace_layout() {
 
     fx.session.handle(Input::Reload).result.unwrap();
 
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(fx.session.state().effective(None).options, options);
 }
 
@@ -247,7 +250,7 @@ fn an_off_to_on_reload_keeps_the_layout_on_screen() {
         LayoutMemory::PerWorkspace
     );
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Wide,
         "no jump"
     );
@@ -257,7 +260,7 @@ fn an_off_to_on_reload_keeps_the_layout_on_screen() {
         "the file records the layout on screen, not the older entry"
     );
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
 }
 
 /// Turning the preference on keeps the layout on screen, so that layout is also
@@ -281,13 +284,13 @@ fn turning_the_preference_on_persists_the_layout_on_screen() {
     .unwrap();
 
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Wide,
         "no jump"
     );
     assert_eq!(stored_layouts(&fx).get(&0), Some(&LayoutId::Wide));
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
 }
 
 #[test]
@@ -324,7 +327,7 @@ fn startup_on_another_workspace_does_not_overwrite_its_saved_layout() {
         "per-workspace-layouts: true\ntessera-workspace-layouts:\n  \"1\": wide\n",
         Some(inventory),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         fx.session.config().workspace_layouts().get(&1),
         Some(&LayoutId::Wide)

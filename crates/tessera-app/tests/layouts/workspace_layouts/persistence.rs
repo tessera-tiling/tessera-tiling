@@ -119,7 +119,7 @@ fn ratio_and_count_of_a_non_active_workspace_survive_a_restart() {
         &fx.shared,
         Command::SelectWorkspace(CoreWorkspaceId::new(1)),
     );
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         restarted.state().effective(None).options.main_pane_ratio,
         0.7
@@ -346,7 +346,7 @@ fn an_entry_without_options_seeds_the_defaults_not_the_current_options() {
         &fx.shared,
         Command::SelectWorkspace(CoreWorkspaceId::new(1)),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         fx.session.state().effective(None).options.main_pane_ratio,
         0.5
@@ -563,7 +563,7 @@ fn the_layout_in_use_is_restored_on_launch() {
     .unwrap();
 
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         restarted.config().layouts,
         [LayoutId::Tall, LayoutId::Wide, LayoutId::Grid]
@@ -583,7 +583,7 @@ fn a_layout_in_use_outside_the_cycle_is_restored_and_leaves_the_cycle_alone() {
 
     let restarted = reopen(&fx.config, &fx.shared);
     assert_eq!(
-        restarted.state().effective(None).layout,
+        restarted.state().effective(None).layout(),
         LayoutId::Maximized
     );
     assert_eq!(
@@ -597,7 +597,7 @@ fn a_layout_in_use_outside_the_cycle_is_restored_and_leaves_the_cycle_alone() {
 fn an_unknown_layout_key_starts_on_the_first_of_the_cycle() {
     let fx = fixture(&format!("{SHARED_CYCLE}active-layout: from-the-future\n"));
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Tall);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Tall);
 }
 
 #[test]

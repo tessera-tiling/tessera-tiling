@@ -326,7 +326,7 @@ impl App {
                     key: key.key.clone(),
                     frame: output.frame?,
                     physical: output.physical_size,
-                    current: self.state.effective(Some(*id)).layout,
+                    current: self.state.effective(Some(*id)).layout(),
                     remembered: self.remembers_layout(key),
                 })
             })

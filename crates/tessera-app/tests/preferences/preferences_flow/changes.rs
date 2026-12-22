@@ -34,7 +34,7 @@ fn test_session_preferences_change_handling_and_refusals() {
         PreferencesChange::SelectLayout(LayoutId::Wide),
     );
     assert_eq!(res, Ok(Some(Announcement::Layout(LayoutId::Wide))));
-    assert_eq!(session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(session.state().effective(None).layout(), LayoutId::Wide);
 
     // 2. CycleLayout forward
     let res = apply_change(
@@ -1201,7 +1201,7 @@ fn editing_the_layout_cycle_changes_what_the_cycle_shortcut_walks() {
     .unwrap();
 
     assert_eq!(
-        session.state().effective(None).layout,
+        session.state().effective(None).layout(),
         LayoutId::Column,
         "the cycle shortcut must walk the cycle the user just saved"
     );

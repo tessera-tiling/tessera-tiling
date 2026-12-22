@@ -64,7 +64,7 @@ fn assert_output_invariants(state: &Session, output: OutputId, placements: &[Pla
     let area = state
         .output_work_area(output)
         .expect("output must have registered work area");
-    let layout = state.effective(Some(output)).layout;
+    let layout = state.effective(Some(output)).layout();
 
     let expected_windows: Vec<WindowId> = state
         .area_members(state.workspace, output)
@@ -172,7 +172,7 @@ fn cycle_every_layout_forward_and_backward_with_wrapping() {
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(1))))
         .expect("set active window");
     apply_command(&mut state, Command::SelectLayout(LAYOUTS[0])).expect("select initial layout");
-    assert_eq!(state.effective(None).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(None).layout(), LAYOUTS[0]);
     assert_all_invariants(&state);
 
     // Forward cycling across three full cycles of every layout.
@@ -187,7 +187,7 @@ fn cycle_every_layout_forward_and_backward_with_wrapping() {
             "CycleLayout forward must emit ShowLayoutHud at step {step}"
         );
         assert_eq!(
-            state.effective(None).layout,
+            state.effective(None).layout(),
             expected_layout,
             "layout after forward step {step} must match expected"
         );
@@ -195,7 +195,7 @@ fn cycle_every_layout_forward_and_backward_with_wrapping() {
     }
 
     // After three full cycles forward, we are back at index 0.
-    assert_eq!(state.effective(None).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(None).layout(), LAYOUTS[0]);
 
     // Backward cycling across three full cycles with wrapping.
     for step in 0..(count * 3) {
@@ -209,7 +209,7 @@ fn cycle_every_layout_forward_and_backward_with_wrapping() {
             "CycleLayout backward must emit ShowLayoutHud at step {step}"
         );
         assert_eq!(
-            state.effective(None).layout,
+            state.effective(None).layout(),
             expected_layout,
             "layout after backward step {step} must match expected"
         );
@@ -218,29 +218,29 @@ fn cycle_every_layout_forward_and_backward_with_wrapping() {
 
     // Explicit test of wrapping boundaries:
     // From index 0 (Tall), cycle backward wraps directly to the last layout.
-    assert_eq!(state.effective(None).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(None).layout(), LAYOUTS[0]);
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.effective(None).layout, LAYOUTS[count - 1]);
+    assert_eq!(state.effective(None).layout(), LAYOUTS[count - 1]);
 
     // From the last layout, cycle forward wraps directly to index 0 (Tall).
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(None).layout(), LAYOUTS[0]);
 
     // Cycling starting from an unconfigured layout resets to configured boundary.
     state
         .set_configured_layouts(vec![LayoutId::Tall, LayoutId::Wide, LayoutId::Column])
         .unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Bsp);
+    assert_eq!(state.effective(None).layout(), LayoutId::Bsp);
 
     // Forward cycle from unconfigured layout lands on the first configured layout.
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     // Backward cycle from unconfigured layout lands on the last configured layout.
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 }
 
 #[test]
@@ -293,10 +293,10 @@ fn cycle_layouts_independent_per_output() {
                 .any(|e| matches!(e, Effect::ApplyFrames { output, .. } if *output != OUTPUT_0))
         );
     }
-    assert_eq!(state.effective(Some(OUTPUT_0)).layout, LAYOUTS[3]);
-    assert_eq!(state.effective(Some(OUTPUT_1)).layout, LAYOUTS[0]);
-    assert_eq!(state.effective(Some(OUTPUT_2)).layout, LAYOUTS[0]);
-    assert_eq!(state.effective(Some(OUTPUT_3)).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_0)).layout(), LAYOUTS[3]);
+    assert_eq!(state.effective(Some(OUTPUT_1)).layout(), LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_2)).layout(), LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_3)).layout(), LAYOUTS[0]);
     assert_all_invariants(&state);
 
     // Focus window on Output 1 and cycle backward 2 times (wraps to the last layout, then the one before it).
@@ -308,13 +308,13 @@ fn cycle_layouts_independent_per_output() {
     for _ in 0..2 {
         apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
     }
-    assert_eq!(state.effective(Some(OUTPUT_0)).layout, LAYOUTS[3]);
+    assert_eq!(state.effective(Some(OUTPUT_0)).layout(), LAYOUTS[3]);
     assert_eq!(
-        state.effective(Some(OUTPUT_1)).layout,
+        state.effective(Some(OUTPUT_1)).layout(),
         LAYOUTS[LAYOUTS.len() - 2]
     );
-    assert_eq!(state.effective(Some(OUTPUT_2)).layout, LAYOUTS[0]);
-    assert_eq!(state.effective(Some(OUTPUT_3)).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_2)).layout(), LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_3)).layout(), LAYOUTS[0]);
     assert_all_invariants(&state);
 
     // Focus window on Output 2 and cycle forward through every layout to complete a full wrap.
@@ -326,7 +326,7 @@ fn cycle_layouts_independent_per_output() {
     for _ in 0..LAYOUTS.len() {
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
     }
-    assert_eq!(state.effective(Some(OUTPUT_2)).layout, LAYOUTS[0]);
+    assert_eq!(state.effective(Some(OUTPUT_2)).layout(), LAYOUTS[0]);
     assert_all_invariants(&state);
 }
 
@@ -351,7 +351,7 @@ fn switching_between_shared_and_independent_arrangements_across_five_outputs() {
     assert_eq!(state.policy.arrangement, ArrangementMode::Shared);
     apply_command(&mut state, Command::SelectLayout(LayoutId::TwoPane)).unwrap();
     for &(output, _) in &OUTPUT_AREAS {
-        assert_eq!(state.effective(Some(output)).layout, LayoutId::TwoPane);
+        assert_eq!(state.effective(Some(output)).layout(), LayoutId::TwoPane);
     }
     assert_all_invariants(&state);
 
@@ -385,11 +385,11 @@ fn switching_between_shared_and_independent_arrangements_across_five_outputs() {
     for (output, focus_win, target_layout) in distinct_layouts {
         apply_command(&mut state, Command::SetActiveWindow(Some(focus_win))).unwrap();
         apply_command(&mut state, Command::SelectLayout(target_layout)).unwrap();
-        assert_eq!(state.effective(Some(output)).layout, target_layout);
+        assert_eq!(state.effective(Some(output)).layout(), target_layout);
     }
 
     for (output, _, target_layout) in distinct_layouts {
-        assert_eq!(state.effective(Some(output)).layout, target_layout);
+        assert_eq!(state.effective(Some(output)).layout(), target_layout);
     }
     assert_all_invariants(&state);
 
@@ -403,7 +403,7 @@ fn switching_between_shared_and_independent_arrangements_across_five_outputs() {
     apply_command(&mut state, Command::SelectLayout(LayoutId::Maximized)).unwrap();
 
     for &(output, _) in &OUTPUT_AREAS {
-        assert_eq!(state.effective(Some(output)).layout, LayoutId::Maximized);
+        assert_eq!(state.effective(Some(output)).layout(), LayoutId::Maximized);
     }
     assert_all_invariants(&state);
 
@@ -420,7 +420,7 @@ fn switching_between_shared_and_independent_arrangements_across_five_outputs() {
 
     for (output, _, target_layout) in distinct_layouts {
         assert_eq!(
-            state.effective(Some(output)).layout,
+            state.effective(Some(output)).layout(),
             target_layout,
             "output {output:?} must preserve independent layout across Shared round-trip"
         );

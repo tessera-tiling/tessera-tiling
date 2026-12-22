@@ -219,7 +219,7 @@ impl App {
             } => self.forward_to_custom_layout(command, output, workspace)?,
             Effect::ShowLayoutHud => {
                 self.push_feedback(self.layout_notice(
-                    self.state.effective(self.state.command_output()).layout,
+                    self.state.effective(self.state.command_output()).layout(),
                     &self.localizer,
                 ));
             }

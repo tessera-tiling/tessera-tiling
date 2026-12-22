@@ -134,7 +134,7 @@ impl Session {
             .layouts
             .get(&shared_slot)
             .map_or_else(OutputLayout::default, |s| OutputLayout {
-                layout: s.layout,
+                layout: s.layout(),
                 options: s.options,
             });
         let per_output = self
@@ -146,7 +146,7 @@ impl Session {
                         (
                             out,
                             OutputLayout {
-                                layout: s.layout,
+                                layout: s.layout(),
                                 options: s.options,
                             },
                         )
@@ -161,34 +161,37 @@ impl Session {
 
     /// The active layout choice (`Native` or `Custom(key)`) of the slot that
     /// applies to `output`, or `None` when that slot does not exist.
-    pub fn layout_choice(&self, output: Option<OutputId>) -> Option<&LayoutChoice> {
+    pub fn layout_choice(&self, output: Option<OutputId>) -> Option<LayoutChoice> {
         self.layouts
             .get(&self.layout_slot(output))
-            .map(|entry| &entry.choice)
+            .map(SlotLayout::choice)
+    }
+
+    /// Script named by this exact slot, including when suspended.
+    pub fn custom_layout_key(&self, output: Option<OutputId>) -> Option<&str> {
+        self.layouts.get(&self.layout_slot(output))?.custom_key()
     }
 
     /// Sets the active layout choice (`Native` or `Custom(key)`) for `output`.
     pub fn set_layout_choice(&mut self, output: Option<OutputId>, choice: LayoutChoice) {
         let scope = self.slot_scope(output);
-        self.slot_mut(scope.slot.output).choice = choice;
+        self.slot_mut(scope.slot.output).choose(choice);
     }
 
     /// Keys of the custom layouts the slots name, in force or not.
     pub fn custom_layout_keys(&self) -> std::collections::BTreeSet<String> {
         self.layouts
             .values()
-            .filter_map(|entry| match &entry.choice {
-                LayoutChoice::Custom(key) => Some(key.clone()),
-                LayoutChoice::Native => None,
-            })
+            .filter_map(SlotLayout::custom_key)
+            .map(str::to_owned)
             .collect()
     }
 
     /// Leaves every slot that names the custom layout `key` to its built-in layout.
     pub fn forget_custom_layout(&mut self, key: &str) {
         for entry in self.layouts.values_mut() {
-            if matches!(&entry.choice, LayoutChoice::Custom(named) if named == key) {
-                entry.choice = LayoutChoice::Native;
+            if entry.custom_key() == Some(key) {
+                entry.pick(entry.layout());
             }
         }
     }

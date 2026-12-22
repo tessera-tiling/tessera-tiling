@@ -24,7 +24,7 @@ fn workspace_choices_apply_on_switch_and_survive_restart() {
     ] {
         apply_change(&mut fx.session, change).unwrap();
     }
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         tessera_app::wiring::preferences_model(&fx.session).workspace_layout_rows[0].layout,
         LayoutId::Wide
@@ -35,7 +35,7 @@ fn workspace_choices_apply_on_switch_and_survive_restart() {
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
     assert_eq!(
-        fx.session.state().effective(None).layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Maximized
     );
     execute_confirmed(
@@ -43,9 +43,9 @@ fn workspace_choices_apply_on_switch_and_survive_restart() {
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(0)),
     );
-    assert_eq!(fx.session.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         tessera_app::wiring::preferences_model(&restarted).workspace_layout_rows[1].layout,
         LayoutId::Maximized
@@ -55,7 +55,7 @@ fn workspace_choices_apply_on_switch_and_survive_restart() {
 #[test]
 fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
     let mut fx = fixture("");
-    let before = fx.session.state().effective(None).layout;
+    let before = fx.session.state().effective(None).layout();
     std::fs::remove_file(&fx.config).unwrap();
     std::fs::create_dir(&fx.config).unwrap();
     let result = apply_change(
@@ -66,7 +66,7 @@ fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
         },
     );
     assert!(result.is_err());
-    assert_eq!(fx.session.state().effective(None).layout, before);
+    assert_eq!(fx.session.state().effective(None).layout(), before);
     assert!(!fx.session.config().workspace_layouts().contains_key(&0));
 }
 

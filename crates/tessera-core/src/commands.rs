@@ -378,7 +378,7 @@ impl Applied {
                 && !before.layouts.contains_key(slot)
                 && after.layouts.get(slot).is_some_and(|entry| {
                     let shared = before.effective(None);
-                    entry.layout == shared.layout && entry.options == shared.options
+                    entry.layout() == shared.layout() && entry.options == shared.options
                 })
             {
                 continue;

@@ -17,25 +17,25 @@ fn toggle_layout_of_the_current_layout_toggles_back_to_the_previous_one() {
     // `currentLayoutKey == layoutString ? previousLayoutKey: layoutString`.
     let mut state = state();
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
     assert_eq!(
-        state.effective(None).layout,
+        state.effective(None).layout(),
         LayoutId::Tall,
         "second select toggles back"
     );
 
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Tall)).unwrap();
     assert_eq!(
-        state.effective(None).layout,
+        state.effective(None).layout(),
         LayoutId::Wide,
         "toggling again returns"
     );
 
     // A toggle that lands on a layout still emits its frames and the HUD.
     let effects = apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     assert!(effects.contains(&Effect::ShowLayoutHud));
     assert!(
         effects
@@ -62,10 +62,10 @@ fn cycling_does_not_record_a_previous_layout() {
     // Upstream only assigns `previousLayoutKey` inside `selectLayout`.
     let mut state = state();
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     let effects = apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
     assert_eq!(effects, vec![Effect::Noop]);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn cycling_in_a_single_layout_list_does_not_toggle() {
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Tall)).unwrap();
     // Cycle resolves to the current layout and must keep it, not toggle.
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 }
 
 #[test]
@@ -96,13 +96,13 @@ fn toggle_back_memory_is_per_output_when_arrangement_is_independent() {
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Column)).unwrap();
 
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Column)).unwrap();
-    assert_eq!(state.effective(Some(B)).layout, LayoutId::Wide);
-    assert_eq!(state.effective(Some(A)).layout, LayoutId::Wide);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Wide);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Wide);
 
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(Some(A)).layout, LayoutId::Tall);
-    assert_eq!(state.effective(Some(B)).layout, LayoutId::Wide);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Wide);
 }
 
 #[test]
@@ -135,10 +135,10 @@ fn toggle_back_restores_the_ratio_of_the_previous_layout() {
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     assert!((ratio(&state) - 0.55).abs() < 1e-9);
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Tall)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     assert!((ratio(&state) - 0.45).abs() < 1e-9);
 }
 
@@ -179,12 +179,12 @@ fn select_layout_of_the_current_layout_sets_it_without_toggling() {
     // set a layout: re-selecting the current one must not toggle back.
     let mut state = state();
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     assert!(!state.previous_layouts.is_empty());
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     assert_eq!(
-        state.effective(None).layout,
+        state.effective(None).layout(),
         LayoutId::Wide,
         "set, not toggled back"
     );
@@ -196,7 +196,7 @@ fn select_layout_of_the_current_layout_sets_it_without_toggling() {
 fn select_layout_without_a_previous_layout_is_not_a_noop() {
     let mut state = state();
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     assert_ne!(effects, vec![Effect::Noop]);
 }
 
@@ -208,7 +208,7 @@ fn select_layout_does_not_record_a_previous_layout() {
     // With nothing recorded, the shortcut for the current layout does nothing.
     let effects = apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
     assert_eq!(effects, vec![Effect::Noop]);
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
 }
 
 /// Gives the focused window (1) an OS-level state the user chose.
@@ -226,7 +226,7 @@ fn the_layout_hud_stays_silent_over_a_window_the_user_maximized() {
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     assert_eq!(
-        state.effective(None).layout,
+        state.effective(None).layout(),
         LayoutId::Wide,
         "layout still changes"
     );
@@ -363,9 +363,9 @@ fn a_layout_command_with_a_target_output_changes_only_that_output_while_focus_is
     )
     .unwrap();
 
-    assert_eq!(state.effective(Some(C)).layout, LayoutId::Wide);
-    assert_eq!(state.effective(Some(A)).layout, LayoutId::Tall);
-    assert_eq!(state.effective(Some(B)).layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(C)).layout(), LayoutId::Wide);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
 
     apply_command(
         &mut state,
@@ -375,6 +375,6 @@ fn a_layout_command_with_a_target_output_changes_only_that_output_while_focus_is
         },
     )
     .unwrap();
-    assert_eq!(state.effective(Some(C)).layout, LayoutId::Column);
-    assert_eq!(state.effective(Some(A)).layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(C)).layout(), LayoutId::Column);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
 }

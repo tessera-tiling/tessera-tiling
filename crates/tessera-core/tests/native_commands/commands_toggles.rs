@@ -163,7 +163,7 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     let tiled_a = placements(&state, A);
     let tiled_b = placements(&state, B);
     assert_eq!(tiled_a.len(), 3);
-    let layout = state.effective(None).layout;
+    let layout = state.effective(None).layout();
     let options = state.effective(None).options;
 
     // Off: nothing is placed and nothing is retiled.
@@ -201,7 +201,7 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     }
     assert_eq!(placements(&state, A), tiled_a);
     assert_eq!(placements(&state, B), tiled_b);
-    assert_eq!(state.effective(None).layout, layout);
+    assert_eq!(state.effective(None).layout(), layout);
     assert_eq!(state.effective(None).options, options);
 }
 

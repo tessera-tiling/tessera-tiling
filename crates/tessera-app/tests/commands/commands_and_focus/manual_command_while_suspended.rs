@@ -182,7 +182,7 @@ fn a_layout_chosen_while_suspended_names_the_layout_and_then_the_reason() {
         .session
         .state()
         .effective(fx.session.state().command_output())
-        .layout;
+        .layout();
 
     let cycled = fx.session.handle(Input::Action("cycle-layout".into()));
 
@@ -190,7 +190,7 @@ fn a_layout_chosen_while_suspended_names_the_layout_and_then_the_reason() {
         fx.session
             .state()
             .effective(fx.session.state().command_output())
-            .layout,
+            .layout(),
         before
     );
     let shown = texts(&cycled);

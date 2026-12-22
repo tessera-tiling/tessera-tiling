@@ -214,7 +214,7 @@ fn per_workspace_layouts_and_assignments_update_the_model_and_persist() {
         .handle(tessera_app::wiring::Input::Tick)
         .result
         .unwrap();
-    assert_eq!(restarted.state().effective(None).layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
 
     // The margins were not touched by the workspace edits.
     assert!(fx.session.config().window_margins);

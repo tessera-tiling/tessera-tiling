@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use tessera_core::layout::{LayoutId, SmartGapsMode, WindowId};
-use tessera_core::model::{LayoutChoice, OutputId, Session, TilingScope, WorkspaceId};
+use tessera_core::model::{OutputId, Session, TilingScope, WorkspaceId};
 use tessera_core::observed::Window;
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
@@ -42,7 +42,7 @@ impl OutputLayoutView {
         let in_force = state.effective(Some(output));
         Self {
             id: output.raw(),
-            layout: layout_key(state, Some(output), in_force.layout).to_owned(),
+            layout: layout_key(state, Some(output), in_force.layout()).to_owned(),
             main_ratio: in_force.options.main_pane_ratio,
             main_pane_count: in_force.options.main_pane_count,
         }
@@ -51,10 +51,9 @@ impl OutputLayoutView {
 
 /// The key of the custom layout `output` has, else the one of `native`.
 fn layout_key(state: &Session, output: Option<OutputId>, native: LayoutId) -> &str {
-    match state.layout_choice(output) {
-        Some(LayoutChoice::Custom(key)) => key.as_str(),
-        Some(LayoutChoice::Native) | None => native.key(),
-    }
+    state
+        .custom_layout_key(output)
+        .unwrap_or_else(|| native.key())
 }
 
 impl StateView {
@@ -68,7 +67,7 @@ impl StateView {
                 TilingScope::AllOutputs => "all_outputs".into(),
                 TilingScope::Output(output) => format!("output:{}", output.raw()),
             },
-            layout: layout_key(state, state.command_output(), in_force.layout).to_owned(),
+            layout: layout_key(state, state.command_output(), in_force.layout()).to_owned(),
             main_ratio: in_force.options.main_pane_ratio,
             tiling_enabled: state.policy.tiling_enabled,
             window_count: state.windows.len(),

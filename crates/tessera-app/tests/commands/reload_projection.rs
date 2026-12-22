@@ -22,7 +22,7 @@ fn a_reload_projects_the_new_layouts_and_margins() {
         session
             .state()
             .effective(session.state().command_output())
-            .layout
+            .layout()
             .key(),
         "wide"
     );
@@ -40,7 +40,7 @@ fn an_unreadable_file_leaves_the_running_configuration() {
         session
             .state()
             .effective(session.state().command_output())
-            .layout
+            .layout()
             .key(),
         "tall"
     );

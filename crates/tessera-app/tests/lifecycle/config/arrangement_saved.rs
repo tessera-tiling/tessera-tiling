@@ -41,7 +41,7 @@ fn frames(fx: &Fixture) -> Vec<Rect> {
 fn layouts(session: &App) -> [LayoutId; 2] {
     ["A", "B"].map(|name| {
         let output = output_id(session, name);
-        session.state().effective(Some(output)).layout
+        session.state().effective(Some(output)).layout()
     })
 }
 

@@ -155,7 +155,7 @@ fn cycle(session: &mut App, forward: bool) -> Result<Option<Announcement>, AppEr
     let layout = session
         .state
         .effective(session.state.command_output())
-        .layout;
+        .layout();
     persist_layout_selection(session, layout)?;
     Ok(layout_announcement(session, layout))
 }
@@ -264,7 +264,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .get(&workspace)
                     .copied()
             })
-            .unwrap_or_else(|| session.state.effective(None).layout);
+            .unwrap_or_else(|| session.state.effective(None).layout());
         session
             .store
             .config
@@ -314,7 +314,7 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
     session.store.config.layouts = cycle;
     // A new order does not change the layout in use: it is stored as such, or
     // the next start would select the cycle's new first entry instead.
-    let shown = session.state.effective(None).layout;
+    let shown = session.state.effective(None).layout();
     persist_layout_selection(session, shown)?;
     // The cycle shortcut walks the core's copy, so it follows the save at once.
     session.project(ProjectionCause::PreferenceChange)?;

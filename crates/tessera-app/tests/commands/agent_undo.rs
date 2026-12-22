@@ -146,7 +146,7 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
         fx.handle(Input::Command(command)).expect("the user acts");
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
-    assert_eq!(entry(&fx, 0, "A").layout, LayoutId::Tall);
+    assert_eq!(entry(&fx, 0, "A").layout(), LayoutId::Tall);
     assert_eq!(entry(&fx, 0, "B"), b);
     assert!(!fx.session.state().policy.tiling_enabled);
 
@@ -155,7 +155,7 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
     let kept = restarted
         .state()
         .effective(Some(output_id(&restarted, "B")));
-    assert_eq!((kept.layout, kept.options), (b.layout, b.options));
+    assert_eq!((kept.layout(), kept.options), (b.layout(), b.options));
 }
 
 #[test]
@@ -181,18 +181,18 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
         &mut ops,
         Request::SelectCustomLayout("spiral".to_owned()),
     );
-    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    assert_eq!(entry(&fx, 0, "B").choice(), spiral);
     submit(
         &mut fx,
         &mut ops,
         Request::Mutate(Command::SelectLayout(LayoutId::Grid)),
     );
-    assert_eq!(entry(&fx, 0, "B").choice, LayoutChoice::Native);
+    assert_eq!(entry(&fx, 0, "B").choice(), LayoutChoice::Native);
 
     point_at(&mut fx, "A");
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
-    assert_eq!(entry(&fx, 0, "A").choice, LayoutChoice::Native);
-    assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    assert_eq!(entry(&fx, 0, "A").choice(), LayoutChoice::Native);
+    assert_eq!(entry(&fx, 0, "B").choice(), spiral);
 }
 
 /// A step the undo cannot restore leaves the last layout change of the agent to be undone.
@@ -241,5 +241,5 @@ fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
         );
     }
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
-    assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);
+    assert_eq!(entry(&fx, 0, "B").layout(), LayoutId::Grid);
 }

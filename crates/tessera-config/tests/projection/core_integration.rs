@@ -33,11 +33,7 @@ fn state(config: &AppConfig, layout: LayoutId, windows: Vec<Window>) -> Session 
         tessera_core::commands::Command::RestoreSlot {
             workspace: slot.workspace,
             output: slot.output,
-            entry: tessera_core::model::SlotLayout {
-                layout,
-                choice: tessera_core::model::LayoutChoice::Native,
-                options: config.layout_options(),
-            },
+            entry: tessera_core::model::SlotLayout::new(layout, None, config.layout_options()),
         },
     )
     .unwrap();

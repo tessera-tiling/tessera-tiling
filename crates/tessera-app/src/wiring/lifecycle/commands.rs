@@ -442,7 +442,7 @@ impl App {
         // older entry the file has.
         let shared = self.state.effective(None);
         let kept = (was_global && self.state.policy.layout_memory == LayoutMemory::PerWorkspace)
-            .then_some((shared.layout, shared.options));
+            .then_some((shared.layout(), shared.options));
         // Selecting the first configured layout rewrites the focused output's
         // entry; the persisted per-output layouts then win again — unless the
         // preference keeps them away. Restoring even when the projection
@@ -584,13 +584,15 @@ impl App {
         options: tessera_core::layout::LayoutOptions,
     ) -> Result<(), AppError> {
         let current = self.state.effective(None);
-        if current.layout == layout && current.options == options {
+        if current.layout() == layout && current.options == options {
             return Ok(());
         }
         let slot = self.state.layout_slot(None);
-        let mut entry = self.state.layouts().get(&slot).cloned().unwrap_or_default();
-        entry.layout = layout;
-        entry.options = options;
+        let entry = tessera_core::model::SlotLayout::new(
+            layout,
+            current.custom_key().map(str::to_owned),
+            options,
+        );
         self.apply(Command::RestoreSlot {
             workspace: slot.workspace,
             output: slot.output,

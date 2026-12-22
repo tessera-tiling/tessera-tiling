@@ -110,7 +110,7 @@ fn defaults_are_all_outputs_shared_tall() {
 
     assert_eq!(state.policy.scope, TilingScope::AllOutputs);
     assert_eq!(state.policy.arrangement, ArrangementMode::Shared);
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
     assert_eq!(state.effective(None).options, LayoutOptions::default());
     assert_eq!(state.workspace, WorkspaceId::new(0));
     assert_eq!(state.active_window(), None);
@@ -261,8 +261,8 @@ fn independent_arrangement_keeps_per_output_layouts_separate() {
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Maximized)).unwrap();
 
-    assert_eq!(state.effective(Some(A)).layout, LayoutId::Maximized);
-    assert_eq!(state.effective(Some(B)).layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Maximized);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
     assert_eq!(state.placements_for_output(B).unwrap(), b_before);
     assert_eq!(applied_outputs(&effects), vec![A]);
 
@@ -294,7 +294,7 @@ fn independent_layout_selection_does_not_write_outside_scope() {
 
     apply_command(&mut state, Command::SelectScope(TilingScope::AllOutputs)).unwrap();
     assert_eq!(state.effective(Some(B)), b_before);
-    assert_eq!(state.effective(Some(B)).layout, LayoutId::Tall);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
 }
 
 #[test]
@@ -470,26 +470,26 @@ fn cycle_layout_uses_the_configured_list_and_wraps() {
         .unwrap();
 
     let effects = apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Wide);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     assert!(effects.contains(&Effect::ShowLayoutHud));
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 
     // A layout outside the configured list restarts at either end.
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Tall);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Bsp)).unwrap();
     apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-    assert_eq!(state.effective(None).layout, LayoutId::Column);
+    assert_eq!(state.effective(None).layout(), LayoutId::Column);
 
     // An empty configured list is rejected by construction.
     assert_session_error(

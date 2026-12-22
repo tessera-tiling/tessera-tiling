@@ -78,7 +78,7 @@ fn a_captured_layout_preset_applies_again_and_names_belong_to_an_extension() {
 
     apply_layout_preset(&mut s, &preset).unwrap();
     let active = s.effective(None);
-    assert_eq!(active.layout, LayoutId::Wide);
+    assert_eq!(active.layout(), LayoutId::Wide);
     assert!((active.options.main_pane_ratio - 0.65).abs() < 1e-6);
     assert_eq!(active.options.main_pane_count, 2);
 

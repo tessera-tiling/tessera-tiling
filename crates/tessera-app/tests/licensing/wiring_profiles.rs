@@ -72,7 +72,7 @@ fn a_switch_tiles_once_and_announces_once() {
             session
                 .state()
                 .effective(session.state().command_output())
-                .layout
+                .layout()
                 .key(),
             "wide"
         );
@@ -119,7 +119,7 @@ fn leaving_the_profile_restores_the_file_values_and_names_the_default() {
         session
             .state()
             .effective(session.state().command_output())
-            .layout
+            .layout()
             .key(),
         "tall"
     );
