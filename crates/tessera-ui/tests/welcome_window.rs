@@ -40,3 +40,40 @@ fn welcome_window_tray_explains_the_hold_in_every_locale() {
         );
     }
 }
+
+#[test]
+fn welcome_window_events_and_unavailable_login() {
+    use tessera_ui::preferences::{PreferencesChange as C, WelcomePress, edit::Edit};
+    let mut model =
+        PreferencesModel::from_config(&Default::default(), &Localizer::with_locale("en"));
+    let mut state = Welcome {
+        start_at_login: None,
+        needs_permission: false,
+        can_arrange: false,
+    };
+    model.welcome = Some(state);
+    let install = welcome::Install::default();
+    let tree = install.tree(&model).unwrap();
+    let login = tree
+        .children
+        .iter()
+        .find(|n| n.id == welcome::id().child("login"))
+        .unwrap();
+    assert!(!login.enabled && login.disabled_reason.is_some());
+    assert!(welcome::event(state, &login.id, Edit::Toggle(true)).is_none());
+    let main = welcome::main_button();
+    assert!(welcome::event(state, &main, Edit::Press).is_none());
+    state.needs_permission = true;
+    assert_eq!(
+        welcome::event(state, &main, Edit::Press),
+        Some(welcome::Action::Permissions)
+    );
+    state.needs_permission = false;
+    state.can_arrange = true;
+    assert_eq!(
+        welcome::event(state, &main, Edit::Press),
+        Some(welcome::Action::Change(C::PressWelcome(
+            WelcomePress::Arrange
+        )))
+    );
+}

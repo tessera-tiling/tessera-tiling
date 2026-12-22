@@ -1943,3 +1943,5 @@ ui-welcome-arranged = Le finestre sono disposte
 ui-welcome-tray = Menu di Tessera nell’area di notifica
 ui-welcome-menu = Menu di Tessera nella barra dei menu
 ui-welcome-tooltip = Tessera attende la tua risposta per disporre le finestre
+ui-welcome-unavailable = L’avvio automatico non è disponibile.
+ui-welcome-relogin = Esci e accedi di nuovo per attivare l’integrazione. Poi apri Tessera per disporre le finestre.

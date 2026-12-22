@@ -1943,3 +1943,5 @@ ui-welcome-arranged = Tus ventanas están organizadas
 ui-welcome-tray = Menú de Tessera en la bandeja
 ui-welcome-menu = Menú de Tessera en la barra de menús
 ui-welcome-tooltip = Tessera espera tu respuesta para organizar las ventanas
+ui-welcome-unavailable = El inicio automático no está disponible.
+ui-welcome-relogin = Cierra la sesión y vuelve a entrar para activarlo. Luego abre Tessera para organizar las ventanas.

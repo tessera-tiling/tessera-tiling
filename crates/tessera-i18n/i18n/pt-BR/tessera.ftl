@@ -1960,3 +1960,5 @@ ui-welcome-arranged = Suas janelas estão organizadas
 ui-welcome-tray = Menu do Tessera na bandeja
 ui-welcome-menu = Menu do Tessera na barra de menus
 ui-welcome-tooltip = Tessera: à espera da sua resposta para organizar as janelas
+ui-welcome-unavailable = O início automático não está disponível.
+ui-welcome-relogin = Saia da sessão e entre de novo para ativar. Depois, abra o Tessera para organizar as janelas.

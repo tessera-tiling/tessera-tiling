@@ -33,6 +33,10 @@ pub fn id() -> NodeId {
 }
 
 pub fn tree(model: &PreferencesModel) -> Option<TreeNode> {
+    Install::default().tree(model)
+}
+
+fn build(model: &PreferencesModel) -> Option<TreeNode> {
     let welcome = model.welcome?;
     let root = id();
     let l = model.localizer();
@@ -92,6 +96,12 @@ pub fn tree(model: &PreferencesModel) -> Option<TreeNode> {
         .with_look(Look::CaptionedCheckbox)
         .with_state(NodeState::Checked(welcome.start_at_login.unwrap_or(false)))
         .with_enabled(welcome.start_at_login.is_some())
+        .with_disabled_reason(
+            welcome
+                .start_at_login
+                .is_none()
+                .then(|| TextRef::new(UI_WELCOME_UNAVAILABLE)),
+        )
         .with_text(TextRef::new(UI_WELCOME_LOGIN));
     let footer = root.child("footer");
     let later = TreeNode::new(footer.child("later"), Kind::Button)
@@ -136,5 +146,113 @@ pub fn event(state: super::Welcome, node: &NodeId, input: super::edit::Edit) -> 
             Some(Action::Change(C::PressWelcome(P::Arrange)))
         }
         _ => None,
+    }
+}
+
+use crate::{
+    IntegrationAction, IntegrationFlow, IntegrationJob, IntegrationOutcome, IntegrationResult,
+};
+
+/// Consent belongs to this window, never to the login choice.
+#[derive(Default)]
+pub struct Install {
+    flow: IntegrationFlow,
+    job: Option<IntegrationJob>,
+    result: Option<IntegrationResult>,
+}
+
+impl Install {
+    pub fn tree(&self, model: &PreferencesModel) -> Option<TreeNode> {
+        let mut root = build(model)?;
+        let Some(handle) = model
+            .debug
+            .integration
+            .as_ref()
+            .filter(|_| !model.debug.window_manager_reachable())
+        else {
+            return Some(root);
+        };
+        let status = handle.status();
+        let button = root.children.last_mut()?.children.last_mut()?;
+        let mut text = TextRef::new(status.reason());
+        let install = IntegrationAction::Install;
+        let available = status.state.actions().contains(&install);
+        button.enabled = available && self.job.is_none();
+        if self.job.is_some() {
+            text = TextRef::new(UI_INTEGRATION_WORKING);
+        } else if matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin))) {
+            button.enabled = false;
+            text = TextRef::new(UI_WELCOME_RELOGIN);
+        } else if let Some(result) = &self.result {
+            let (_, reason) =
+                crate::view_model::integration_outcome(status.kind, result, &model.localizer());
+            text = TextRef::verbatim(reason);
+            if result.is_err() || matches!(result, Ok(IntegrationOutcome::NotEnabled(_))) {
+                button.text = Some(TextRef::new(UI_INTEGRATION_RETRY));
+            } else {
+                button.enabled = false;
+            }
+        } else if available {
+            button.text = Some(TextRef::new(crate::integration::action_label_id(
+                install,
+                &status.state,
+            )));
+        }
+        button.disabled_reason = (!button.enabled).then(|| text.clone());
+        root.children.insert(
+            root.children.len() - 2,
+            TreeNode::new(id().child("integration"), Kind::Note)
+                .with_text(text)
+                .with_live(crate::toolkit::component::Live::Polite),
+        );
+        Some(root)
+    }
+
+    pub fn ask(&mut self, model: &PreferencesModel) -> Option<TreeNode> {
+        if model.debug.window_manager_reachable()
+            || model.welcome.is_none()
+            || matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin)))
+        {
+            return None;
+        }
+        let status = model.debug.integration.as_ref()?.status();
+        self.flow
+            .request(IntegrationAction::Install, &status.state)
+            .ok()?;
+        Some(super::pages::dialogs::consent(
+            &id(),
+            IntegrationAction::Install,
+            status,
+        ))
+    }
+
+    pub fn answer(&mut self, model: &PreferencesModel, yes: bool) -> bool {
+        let Some(handle) = model.debug.integration.as_ref().filter(|h| {
+            yes && model.welcome.is_some()
+                && !model.debug.window_manager_reachable()
+                && h.status()
+                    .state
+                    .actions()
+                    .contains(&IntegrationAction::Install)
+        }) else {
+            self.flow.cancel();
+            return false;
+        };
+        let Some(consent) = self.flow.confirm() else {
+            return false;
+        };
+        self.result = None;
+        self.job = Some(handle.spawn(consent));
+        true
+    }
+
+    pub fn poll(&mut self) -> bool {
+        let Some(result) = self.job.as_ref().and_then(IntegrationJob::poll) else {
+            return false;
+        };
+        self.result = Some(result);
+        self.flow.finish();
+        self.job = None;
+        true
     }
 }
