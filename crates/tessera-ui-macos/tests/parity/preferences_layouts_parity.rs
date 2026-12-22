@@ -15,20 +15,20 @@ mod native {
 
     use objc2::MainThreadMarker;
     use objc2::rc::{Retained, autoreleasepool};
-    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSTextField};
+    use objc2_app_kit::{
+        NSApplication, NSApplicationActivationPolicy, NSButton, NSSegmentedControl, NSTextField,
+    };
     use objc2_foundation::NSSize;
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
     use tessera_ui::preferences::{OpenWindows, PreferencesChange};
     use tessera_ui::toolkit::layout::TranslationTable;
-    use tessera_ui::toolkit::names::Measure;
+    use tessera_ui::toolkit::names::{Measure, Spacing};
     use tessera_ui::{ActionBus, PreferencesHost};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_tables::macos::AppKitTable;
-    fn the_knob_rows_sit_close_and_keep_one_line(mtm: MainThreadMarker) {
-        // pt-BR: its "Tamanho da área principal" is the label that wrapped in the capture.
-
-        let model = || crate::common::mac_model(&Localizer::with_locale("pt-BR"));
+    fn the_knob_rows_sit_close_and_keep_one_line(mtm: MainThreadMarker, locale: &'static str) {
+        let model = move || crate::common::mac_model(&Localizer::with_locale(locale));
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
         adapter.configure_preferences(
@@ -63,7 +63,7 @@ mod native {
                 .layoutSubtreeIfNeeded();
             spin_pooled();
         }
-        let text = |id: &str| Localizer::with_locale("pt-BR").text(id);
+        let text = |id: &str| Localizer::with_locale(locale).text(id);
         let mut fields: Vec<Retained<NSTextField>> = Vec::new();
         crate::common::collect(&window.contentView().expect("content"), &mut fields);
         let frame = |id: &str| {
@@ -95,6 +95,50 @@ mod native {
             ratio.size.height,
             sample.size.height
         );
+        // The width of the parity captures: the heading of the cycle stands beside its hint.
+        window.setContentSize(NSSize::new(1120.0, available.max(minimum.height)));
+        for _ in 0..12 {
+            window
+                .contentView()
+                .expect("content")
+                .layoutSubtreeIfNeeded();
+            spin_pooled();
+        }
+        let (heading, sample) = (
+            frame("ui-section-layouts-cycle"),
+            frame("ui-layouts-sample-windows"),
+        );
+        assert!(
+            heading.size.height < 1.5 * sample.size.height,
+            "the heading of the cycle wraps: {} pt tall",
+            heading.size.height
+        );
+        let mut segments: Vec<Retained<NSSegmentedControl>> = Vec::new();
+        crate::common::collect(&window.contentView().expect("content"), &mut segments);
+        let tabs = segments
+            .iter()
+            .map(|tabs| tabs.convertRect_toView(tabs.bounds(), None))
+            .min_by(|one, other| one.origin.y.total_cmp(&other.origin.y))
+            .expect("the commands of the script row");
+        let help = frame("ui-layouts-cli-description");
+        assert_eq!(
+            help.origin.y - (tabs.origin.y + tabs.size.height),
+            f64::from(AppKitTable.spacing(Spacing::Stacked)),
+            "the commands stand one stacked gap under the help text"
+        );
+        let mut buttons: Vec<Retained<NSButton>> = Vec::new();
+        crate::common::collect(&window.contentView().expect("content"), &mut buttons);
+        let add = buttons
+            .iter()
+            .find(|button| button.class().name().to_bytes() == b"TesseraAddRowButton")
+            .expect("the cycle has a row that adds a layout");
+        // SAFETY: `superview` only reads the parent, on the main thread.
+        let list = unsafe { add.superview() }.expect("the row stands in its list");
+        assert_eq!(
+            add.frame().size.width,
+            list.frame().size.width,
+            "the line over the last row spans the list as the lines between the others do"
+        );
         for window in NSApplication::sharedApplication(mtm).windows() {
             window.close();
         }
@@ -106,9 +150,13 @@ mod native {
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         let name = "the_knob_rows_sit_close_and_keep_one_line";
-        assert!(run_case(mtm, name, || {
-            the_knob_rows_sit_close_and_keep_one_line(mtm)
-        }));
+        // pt-BR: its "Tamanho da área principal" is the label that wrapped in the capture; in
+        // English the heading of the cycle did.
+        for locale in ["pt-BR", "en"] {
+            assert!(run_case(mtm, name, || {
+                the_knob_rows_sit_close_and_keep_one_line(mtm, locale)
+            }));
+        }
     }
 }
 

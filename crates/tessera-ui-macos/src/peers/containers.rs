@@ -209,7 +209,10 @@ impl AppKitFactory {
                 NSLayoutPriorityRequired
             // An info beside a note that takes the room (the verdict's `what`) keeps its width
             // past the 251 at which that note grows (`place`), or the note squeezes it.
-            } else if kind == NodeKind::Info && !titled_row && heading_level(node).is_none() {
+            // So does the heading of a list beside a hint that takes the room.
+            } else if (kind == NodeKind::Info && !titled_row && heading_level(node).is_none())
+                || node.look == Look::Headed
+            {
                 252.0
             } else {
                 priority(&self.table, Measure::RowTextCompressionResistance)
