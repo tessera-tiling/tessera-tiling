@@ -26,3 +26,27 @@ fn first_start_keeps_both_frames_until_answered() {
 
 #[path = "../smoke_shared/first_start.rs"]
 mod first_start;
+
+#[test]
+#[ignore = "dedicated VM prepared without the integration"]
+fn first_start_consent_keeps_the_question_open() {
+    if !crate::common::test_env::require_profile("gnome_first_start_live", &["gnome-wayland"]) {
+        return;
+    }
+    if std::env::var("TESSERA_FIRST_START_MISSING").as_deref() != Ok("gnome") {
+        return;
+    }
+    use crate::common::x11_session;
+    use x11rb::connection::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let display = std::env::var("DISPLAY").expect("Xwayland display");
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let windows = ["welcome-install-a", "welcome-install-b"]
+        .map(|title| x11_session::map_titled_window(&display, title).unwrap());
+    first_start::check(dir.path(), "gnome", || {
+        windows
+            .each_ref()
+            .map(|window| x11_session::read_visible_frame(&conn, root, window.id()).unwrap())
+    });
+}

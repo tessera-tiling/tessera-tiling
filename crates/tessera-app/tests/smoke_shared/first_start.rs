@@ -119,13 +119,22 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         };
         until(|| marker.is_file());
         if scenario == "override" {
-            until(|| frames() != before);
+            until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
             controller.ui("absent");
             drop(controller);
             let tiled = frames();
             let mut again = start(&[]);
             again.ui("show");
             assert_eq!(frames(), tiled);
+            return;
+        }
+        if matches!(scenario, "gnome" | "kwin") {
+            for step in ["Install…", "Cancel", "Install…", "Install", scenario] {
+                controller.ui(step);
+                assert_eq!(frames(), before);
+                assert!(marker.is_file());
+                assert_eq!(login(), was_on);
+            }
             return;
         }
         controller.ui("show");
@@ -180,7 +189,7 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         );
         assert_eq!(login(), scenario == "arrange");
         if enabled {
-            until(|| frames() != before);
+            until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
             let [a, b] = frames();
             assert_ne!(a, b);
         } else {

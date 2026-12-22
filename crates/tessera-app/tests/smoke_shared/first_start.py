@@ -6,7 +6,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 pid, step = sys.argv[1:]
 Atspi.init()
@@ -47,6 +47,21 @@ def check():
         return False
     assert not any("Preferences" in w.get_name() for w in windows)
     controls = {node.get_name(): node for node in descendants(welcome[0]) if node.get_name()}
+    if step in ("Install…", "Install", "Cancel"):
+        candidates = {node.get_name(): node for win in windows for node in descendants(win)
+                      if node.get_state_set().contains(Atspi.StateType.SHOWING)}
+        if step not in candidates:
+            return False
+        click(candidates[step])
+        return True
+    if step in ("gnome", "kwin"):
+        button = controls.get("Arrange my windows")
+        if not button:
+            return False
+        enabled = button.get_state_set().contains(Atspi.StateType.ENABLED)
+        if step == "gnome":
+            return not enabled and any("Log out and in again" in label for label in controls)
+        return enabled
     if not all(name in controls for name in ("Open Tessera when I log in", "Not now", "Arrange my windows")):
         return False
     if step == "show":
@@ -67,6 +82,12 @@ def check():
 
 
 deadline = time.monotonic() + 20
-while not check():
+while True:
+    try:
+        if check():
+            break
+    except GLib.Error:
+        # A child may disappear while the window refreshes.
+        pass
     assert time.monotonic() < deadline, step
     time.sleep(0.1)
