@@ -69,6 +69,31 @@ fn a_layout_that_does_not_fit_its_monitor_is_refused_with_a_notice() {
 }
 
 #[test]
+fn the_layout_cycle_goes_on_past_a_layout_that_does_not_fit() {
+    let minimums = [(1, 500), (2, 480), (3, 700), (4, 400)];
+    let next = || Input::Command(Command::CycleLayout { forward: true });
+    let shown = |fx: &Fixture| {
+        let output = output_id(&fx.session, "A");
+        fx.session.state().output_layout(output).unwrap().layout
+    };
+    let mut fx = start(CONFIG, &[], &minimums);
+    fx.handle(next()).unwrap();
+    settle(&mut fx);
+    assert_eq!(shown(&fx), LayoutId::Grid, "past column");
+    assert_eq!(tiled(&fx, "A"), [1, 2, 3]);
+    assert_eq!(fx.take_feedback(), ["Layout: Grid (1)"]);
+
+    let config = CONFIG.replace("[tall, column, grid, wide]", "[tall, column]");
+    let mut fx = start(&config, &[], &minimums);
+    let before = frames(&fx);
+    assert!(fx.handle(next()).is_err());
+    settle(&mut fx);
+    assert_eq!(shown(&fx), LayoutId::Tall);
+    assert_eq!(frames(&fx), before);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
+}
+
+#[test]
 fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     let config = CONFIG.replace("A: tall", "A: column");
     let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
@@ -89,6 +114,36 @@ fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     }
     assert_eq!(tiled(&fx, "B"), [4]);
     assert_eq!(frames(&fx), before);
+}
+
+/// Without Pro the native layout arranges a monitor that names a custom one.
+#[test]
+fn a_suspended_custom_layout_does_not_switch_the_refusal_off() {
+    let config = CONFIG.replace("A: tall", "A: column");
+    let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
+    let mut fx = start(&config, &[5, 6, 7, 8, 9], &[(1, 200)]);
+    let layouts = tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")]);
+    fx.session.install_custom_layouts(Box::new(layouts));
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.session.with_feature_access(free());
+    settle(&mut fx);
+    assert!(fx.session.custom_layout().is_none(), "the setup");
+    assert!(fx.session.stored_custom_key().is_some(), "the setup");
+    fx.take_feedback();
+    let everyone = tiled(&fx, "A");
+
+    let mut steps = 0;
+    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+        settle(&mut fx);
+        assert_eq!(tiled(&fx, "A"), everyone);
+        steps += 1;
+        assert!(steps < 20, "the last steps leave no room for eight windows");
+    }
+    assert!(steps > 0);
+    settle(&mut fx);
+    assert_eq!(tiled(&fx, "A"), everyone);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
 }
 
 /// Windows that open can leave the monitor no room for the main pane the user made before.

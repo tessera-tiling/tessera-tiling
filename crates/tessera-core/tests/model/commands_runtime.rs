@@ -204,7 +204,6 @@ fn layout_commands() -> Vec<Command> {
     vec![
         Command::SelectLayout(LayoutId::Column),
         Command::ToggleLayout(LayoutId::Column),
-        Command::CycleLayout { forward: true },
     ]
 }
 
@@ -262,12 +261,59 @@ fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows(
 
 #[test]
 fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_windows() {
-    for command in size_commands().into_iter().chain(layout_commands()) {
+    let cycle = Command::CycleLayout { forward: true };
+    let layouts = layout_commands().into_iter().chain([cycle]);
+    for command in size_commands().into_iter().chain(layouts) {
         let (mut state, output) = state_with_an_output_that_refuses();
         let before = state.shared_layout();
         let effects = apply_command(&mut state, command.clone()).unwrap();
         assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
         assert_ne!(state.shared_layout(), before, "{command:?}");
+    }
+}
+
+/// The focused output shows `wide` and has room for its two windows only one above the other.
+fn state_with_room_for_rows_only(configured: &[LayoutId]) -> Session {
+    let mut state = state();
+    let minimum = tessera_core::overflow::LearnedMinimum {
+        width: 600,
+        height: 100,
+    };
+    for id in [1, 2] {
+        state.record_learned_minimum(WindowId::new(id), minimum);
+    }
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    state.set_configured_layouts(configured.to_vec()).unwrap();
+    state
+}
+
+#[test]
+fn the_layout_cycle_skips_the_layouts_without_room_and_remembers_nothing_of_them() {
+    use LayoutId::{Column, Row, Tall, Wide};
+    for forward in [true, false] {
+        let cycle = Command::CycleLayout { forward };
+        let mut skips = state_with_room_for_rows_only(&[Wide, Column, Row, Tall]);
+        let mut plain = state_with_room_for_rows_only(&[Wide, Row]);
+        for shown in [Row, Wide, Row] {
+            let effects = apply_command(&mut skips, cycle.clone()).unwrap();
+            assert_eq!(effects, apply_command(&mut plain, cycle.clone()).unwrap());
+            assert_eq!(skips.shared_layout().layout, shown, "forward: {forward}");
+        }
+        skips.set_configured_layouts(vec![Wide, Row]).unwrap();
+        assert_eq!(skips, plain);
+    }
+}
+
+#[test]
+fn the_layout_cycle_is_refused_where_no_other_layout_has_room() {
+    use LayoutId::{Column, Tall, Wide};
+    let mut state = state_with_room_for_rows_only(&[Wide, Column, Tall]);
+    for forward in [true, false] {
+        assert_atomic(
+            &mut state,
+            Command::CycleLayout { forward },
+            CoreError::Layout(LayoutError::FloorsExceedArea),
+        );
     }
 }
 
@@ -293,6 +339,20 @@ fn a_size_command_reaches_a_custom_layout_where_the_native_one_has_no_room() {
     let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
     let forwarded = |effect: &Effect| matches!(effect, Effect::ForwardToCustomLayout { .. });
     assert!(effects.iter().any(forwarded), "{effects:?}");
+}
+
+/// A suspended custom layout arranges nothing: the native layout decides.
+#[test]
+fn only_a_custom_layout_in_force_is_free_of_the_refusal() {
+    let mut state = state_with_room_for_rows_only(&[LayoutId::Wide]);
+    state.set_layout_choice(None, LayoutChoice::Custom("spiral".to_owned()));
+    // Two main panes of `wide` stand side by side.
+    let command = Command::IncreaseMainPaneCount;
+    apply_command(&mut state.clone(), command.clone()).unwrap();
+
+    state.update_policy(|policy| policy.custom_layouts = false);
+    let refusal = CoreError::Layout(LayoutError::FloorsExceedArea);
+    assert_atomic(&mut state, command, refusal);
 }
 
 #[test]
