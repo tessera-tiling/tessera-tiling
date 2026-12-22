@@ -60,7 +60,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-off> layout=<ui-lay
   tray/menu/layout MenuItem MenuItem ui-tray-layout layout=<ui-layout-grid>
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
-  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/reevaluate MenuItem MenuItem disabled ui-command-reevaluate-windows
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help

@@ -402,6 +402,10 @@ impl SessionDriver for UnreachableDriver {
         })
     }
 
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         Err(BackendError::NoInventory)
     }

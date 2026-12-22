@@ -36,19 +36,17 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
     );
     let mut pixels = vec![0; pixel_width * pixel_height * 4];
     texture.download(&mut pixels, pixel_width * 4);
-    let rendered = Rendered {
-        pixels: &pixels,
-        width: pixel_width,
-        height: pixel_height,
-        scale_x,
-        scale_y,
-    };
 
     let dpi = gtk4::Settings::default()
         .map(|settings| f64::from(settings.gtk_xft_dpi()) / 1024.0)
         .filter(|dpi| *dpi > 0.0)
         .unwrap_or(96.0);
+    let settings = gtk4::Settings::default().expect("the preview has a display");
+    let animated = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
     let mut entries = Vec::new();
+    // The box and the own paint of each entry; a parent always stands before its children.
+    let mut faces: Vec<Face> = Vec::new();
     for (widget, parent) in descendants(root) {
         let description = widget.pango_context().font_description();
         let font_px = description.map(|description| {
@@ -99,11 +97,19 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             (None, None)
         };
         let painted = painted || fill.is_some_and(|[.., alpha]| alpha > 0);
-        let (button_fill, button_radius) = if painted {
+        let bounds = [x, y, x + box_width, y + box_height];
+        let (own_fill, radius) = if painted {
             (fill, corner)
+        } else if widget.is_mapped() && widget.has_css_class("tessera-drawn-card") {
+            group_paint(&faces, parent, bounds)
         } else {
             (None, None)
         };
+        faces.push(Face {
+            parent,
+            bounds,
+            paint: painted.then_some((fill, corner)),
+        });
         let surface = if css_name == "window" {
             // Client-side decorations may leave a translucent shadow at the outer corner.
             [
@@ -128,7 +134,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 (y + box_height / 2.0) * scale_y,
             )
         } else {
-            button_fill
+            own_fill
         };
         let foreground = widget
             .is::<gtk4::Label>()
@@ -141,12 +147,10 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let scroll = widget
             .downcast_ref::<gtk4::ScrolledWindow>()
             .map(|scrolled| scrolled.vadjustment().value());
-        let radius = if matches!(css_name.as_str(), "button" | "spinbutton") {
-            button_radius.or_else(|| rendered.border_radius_px(x, y, box_width))
-        } else if painted && widget.is_mapped() {
-            Some(button_radius.unwrap_or(0.0))
-        } else {
-            None
+        let radius = match css_name.as_str() {
+            "button" | "spinbutton" => radius,
+            _ if painted && widget.is_mapped() => Some(radius.unwrap_or(0.0)),
+            _ => radius,
         };
         let state = widget.state_flags();
         entries.push(format!(
@@ -170,6 +174,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
         ));
     }
+    settings.set_gtk_enable_animations(animated);
     std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
         .expect("the measure file is written");
 }
@@ -215,11 +220,48 @@ fn control_paint(
         }
         None => Some([0, 0, 0, 0]),
     };
+    let mut radius = corner([background, frame.to_node()]);
+    if radius.is_none() && fill.is_some_and(|[.., alpha]| alpha > 0) {
+        // A face with neither a rounded clip nor a border is a plain rectangle.
+        radius = Some(0.0);
+    }
+    if radius.is_none() && widget.is::<gtk4::Button>() {
+        radius = [gtk4::StateFlags::PRELIGHT, gtk4::StateFlags::CHECKED]
+            .into_iter()
+            .find_map(|state| lit_corner(widget, state, width, height));
+    }
+    (fill, radius)
+}
+
+/// The corner of the face that a flat button draws only in `state`: under the pointer, or when a
+/// toggle is on. The widget itself takes the state, because a saved style context is a child node
+/// of the button, which the rules of its parent do not match. It takes that state alone: a disabled
+/// button lights no face, and its corner is the one it has when enabled. [`dump`] holds the
+/// animations, so the state shows at once.
+#[allow(deprecated)] // The same live style context as `control_paint`.
+fn lit_corner(
+    widget: &gtk4::Widget,
+    state: gtk4::StateFlags,
+    width: f64,
+    height: f64,
+) -> Option<f64> {
+    let rest = widget.state_flags();
+    widget.set_state_flags(state, true);
+    let style = widget.style_context();
+    let face = gtk4::Snapshot::new();
+    face.render_background(&style, 0.0, 0.0, width, height);
+    let edge = gtk4::Snapshot::new();
+    edge.render_frame(&style, 0.0, 0.0, width, height);
+    widget.set_state_flags(rest, true);
+    let face = face.to_node();
+    let square = face.is_some().then_some(0.0);
+    corner([face, edge.to_node()]).or(square)
+}
+
+/// The corner radius of the first rounded clip or border that the render nodes hold.
+fn corner(layers: [Option<gtk4::gsk::RenderNode>; 2]) -> Option<f64> {
     let mut radius = None;
-    let mut nodes: Vec<_> = [background, frame.to_node()]
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut nodes: Vec<_> = layers.into_iter().flatten().collect();
     while let Some(node) = nodes.pop() {
         use gtk4::gsk::{BorderNode, ContainerNode, RenderNodeType, RoundedClipNode};
         match node.node_type() {
@@ -245,7 +287,36 @@ fn control_paint(
             _ => {}
         }
     }
-    (fill, radius)
+    radius
+}
+
+/// The box of an entry and the ground and corner its own style paints.
+struct Face {
+    parent: Option<usize>,
+    /// Left, top, right and bottom edge in the window.
+    bounds: [f64; 4],
+    paint: Option<(Option<[u8; 4]>, Option<f64>)>,
+}
+
+/// The ground and the corner that show in a card that paints none: a list draws them once, around
+/// the card that holds its rows. The nearest painted box counts only when the card fills its width
+/// and reaches its top or its bottom, give or take the border of the box; any other surface behind
+/// the card is not its face.
+fn group_paint(
+    faces: &[Face],
+    mut parent: Option<usize>,
+    card: [f64; 4],
+) -> (Option<[u8; 4]>, Option<f64>) {
+    while let Some(face) = parent.map(|index| &faces[index]) {
+        if let Some(paint) = face.paint {
+            let [left, top, right, bottom] =
+                std::array::from_fn(|edge| (face.bounds[edge] - card[edge]).abs() <= 1.0);
+            let fills = left && right && (top || bottom);
+            return if fills { paint } else { (None, None) };
+        }
+        parent = face.parent;
+    }
+    (None, None)
 }
 
 /// Every widget under `root`, with the index of its parent in the returned list.
@@ -277,57 +348,6 @@ fn pixel_rgba(pixels: &[u8], width: usize, x: f64, y: f64) -> Option<[u8; 4]> {
         pixels[index],
         pixels[index + 3],
     ])
-}
-
-/// The rendered surface a radius probe reads: its pixels with their size and scale.
-struct Rendered<'a> {
-    pixels: &'a [u8],
-    width: usize,
-    height: usize,
-    scale_x: f64,
-    scale_y: f64,
-}
-
-impl Rendered<'_> {
-    /// The corner radius at (`x`, `y`) for a widget `widget_width` wide, if the pixels show one.
-    fn border_radius_px(&self, x: f64, y: f64, widget_width: f64) -> Option<f64> {
-        let left = (x * self.scale_x).round() as usize;
-        let top = (y * self.scale_y).round() as usize;
-        let row = (y * self.scale_y).round() as usize;
-        let span = (widget_width * self.scale_x).round() as usize;
-        if left >= self.width || row >= self.height || span < 2 {
-            return None;
-        }
-        let corner = pixel_rgb(self.pixels, self.width, left, top)?;
-        let middle = pixel_rgb(self.pixels, self.width, left + span / 2, row)?;
-        let contrast = color_distance(corner, middle);
-        if contrast < 8 {
-            return None;
-        }
-        let threshold = contrast / 2;
-        (1..span / 2)
-            .find(|offset| {
-                pixel_rgb(self.pixels, self.width, left + offset, row)
-                    .is_some_and(|pixel| color_distance(corner, pixel) >= threshold)
-            })
-            .map(|offset| ((offset as f64 / self.scale_x) * 100.0).round() / 100.0)
-    }
-}
-
-fn pixel_rgb(pixels: &[u8], width: usize, x: usize, y: usize) -> Option<[u8; 3]> {
-    if x >= width || (y * width + x) * 4 + 3 >= pixels.len() {
-        return None;
-    }
-    let index = (y * width + x) * 4;
-    Some([pixels[index + 2], pixels[index + 1], pixels[index]])
-}
-
-fn color_distance(left: [u8; 3], right: [u8; 3]) -> u8 {
-    left.into_iter()
-        .zip(right)
-        .map(|(left, right)| left.abs_diff(right))
-        .max()
-        .unwrap_or(0)
 }
 
 fn rgba_json(color: gtk4::gdk::RGBA) -> String {
@@ -419,48 +439,114 @@ mod tests {
         assert_eq!(icon_loaded_json(icon_loaded(&image)), "false");
     }
 
+    /// Shows `child` in a window styled by `css` and returns the line of `class` in its dump.
+    fn entry_of(css: &str, child: &impl IsA<gtk4::Widget>, class: &str) -> String {
+        let provider = gtk4::CssProvider::new();
+        provider.load_from_string(css);
+        let window = gtk4::Window::new();
+        let display = gtk4::prelude::WidgetExt::display(&window);
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        window.set_child(Some(child));
+        window.present();
+        while !child.is_mapped() || child.width() == 0 {
+            gtk4::glib::MainContext::default().iteration(true);
+        }
+        let file = tempfile::NamedTempFile::new().expect("a dump file");
+        dump(window.upcast_ref(), file.path());
+        gtk4::style_context_remove_provider_for_display(&display, &provider);
+        window.destroy();
+        let written = std::fs::read_to_string(file.path()).expect("the dump is written");
+        written
+            .lines()
+            .find(|line| line.contains(&format!("\"{class}\"")))
+            .unwrap_or_else(|| panic!("no {class} in {written}"))
+            .to_owned()
+    }
+
+    fn assert_paint(entry: &str, ground: &str, corner: &str) {
+        for field in [
+            format!("\"surface_rgba\":{ground},"),
+            format!("\"border_radius_px\":{corner},"),
+        ] {
+            assert!(entry.contains(&field), "no {field} in {entry}");
+        }
+    }
+
     /// The box around a key cap paints nothing, so it reports nothing: the ground behind the key is
     /// read from the card, with the corner of the card, and not from a pixel of the key.
     #[test]
     fn only_a_widget_that_paints_a_ground_reports_it() {
         gtk4::init().expect("GTK display is available");
-        let css = gtk4::CssProvider::new();
-        css.load_from_string(".test-card { background-color: #343437; border-radius: 6px; }");
-        let window = gtk4::Window::new();
-        gtk4::style_context_add_provider_for_display(
-            &gtk4::prelude::WidgetExt::display(&window),
-            &css,
-            gtk4::STYLE_PROVIDER_PRIORITY_USER,
-        );
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        card.add_css_class("test-card");
-        let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        around_the_key.add_css_class("test-around");
-        around_the_key.append(&gtk4::Label::new(Some("Shift")));
-        card.append(&around_the_key);
-        window.set_child(Some(&card));
-        window.present();
-        while !around_the_key.is_mapped() || around_the_key.width() == 0 {
-            gtk4::glib::MainContext::default().iteration(true);
+        let css = ".test-card { background-color: #343437; border-radius: 6px; }";
+        for (class, ground, corner) in [
+            ("test-card", "[52, 52, 55, 255]", "6.00"),
+            ("test-around", "null", "null"),
+        ] {
+            let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            card.add_css_class("test-card");
+            let around_the_key = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            around_the_key.add_css_class("test-around");
+            around_the_key.append(&gtk4::Label::new(Some("Shift")));
+            card.append(&around_the_key);
+            assert_paint(&entry_of(css, &card, class), ground, corner);
         }
-        let path = std::env::temp_dir().join(format!("tessera-ground-{}.json", std::process::id()));
-        dump(window.upcast_ref(), &path);
-        let written = std::fs::read_to_string(&path).expect("the dump is written");
-        std::fs::remove_file(&path).expect("the dump is removed");
-        let entry = |class: &str| {
-            written
-                .lines()
-                .find(|line| line.contains(class))
-                .unwrap_or_else(|| panic!("no {class} in {written}"))
-        };
-        let card = entry("test-card");
-        assert!(
-            card.contains("\"surface_rgba\":[52, 52, 55, 255]"),
-            "{card}"
-        );
-        assert!(card.contains("\"border_radius_px\":6.00"), "{card}");
-        let around = entry("test-around");
-        assert!(around.contains("\"surface_rgba\":null"), "{around}");
+    }
+
+    /// The list draws the ground and the corner once, around the card that holds the rows. A card
+    /// on a larger surface shows no face of its own and stays unmeasured.
+    #[test]
+    fn a_bare_card_reports_the_group_drawn_around_it_and_no_other_surface() {
+        gtk4::init().expect("GTK display is available");
+        let css =
+            ".test-group { background: #343437; border: 1px solid #111; border-radius: 6px; }";
+        for (inset, ground, corner) in [(0, "[52, 52, 55, 255]", "6.00"), (20, "null", "null")] {
+            let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            card.add_css_class("tessera-drawn-card");
+            card.set_margin_start(inset);
+            card.append(&gtk4::Label::new(Some("Row")));
+            let group = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            group.add_css_class("test-group");
+            group.append(&card);
+            // One more row below the card, as the preset list has: the card is a slice of the group.
+            group.append(&gtk4::Label::new(Some("Add")));
+            assert_paint(&entry_of(css, &group, "tessera-drawn-card"), ground, corner);
+        }
+    }
+
+    /// A flat button shows its corner when the pointer lights its face, and a toggle when it is on;
+    /// a rule of its parent holds in that state too; a plain fill is square; a button whose style
+    /// draws no face in any state has no corner to report. The state of the button stays.
+    #[test]
+    fn a_button_reports_the_corner_of_the_face_that_its_style_draws() {
+        gtk4::init().expect("GTK display is available");
+        let css = "button.test-key { all: unset; }
+            button.test-flat:hover, button.test-toggle:checked { background: #343437; border-radius: 6px; }
+            button.test-child { border-radius: 9px; }
+            box > button.test-child { border-radius: 0; }
+            button.test-child:hover:not(:disabled) { background: #343437; }
+            button.test-square { background: #343437; }";
+        for (class, ground, corner) in [
+            ("test-flat", "[0, 0, 0, 0]", "6.00"),
+            ("test-toggle", "[0, 0, 0, 0]", "6.00"),
+            ("test-child", "[0, 0, 0, 0]", "0.00"),
+            ("test-square", "[52, 52, 55, 255]", "0.00"),
+            ("test-none", "[0, 0, 0, 0]", "null"),
+        ] {
+            let button = gtk4::ToggleButton::with_label("Remove");
+            button.set_css_classes(&["test-key", class]);
+            button.set_sensitive(class != "test-child");
+            let parent = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            parent.append(&button);
+            let entry = entry_of(css, &parent, class);
+            assert_paint(&entry, ground, corner);
+            let lit = gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::CHECKED;
+            assert!(!button.state_flags().intersects(lit), "{class} stays lit");
+            assert_eq!(button.is_sensitive(), class != "test-child", "{class}");
+        }
     }
 
     #[test]

@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = no se pudo comprobar la ubicación de
 error-app-backend = no se pudo inicializar el backend de gestión de ventanas
 error-app-backend-runtime = el backend de gestión de ventanas no pudo completar la operación
 error-app-backend-unsupported = el backend de gestión de ventanas no admite esta operación
+error-app-output-without-window = esa pantalla no tiene ninguna ventana que enfocar
 error-app-backend-unsupported-picker = selector de ventanas
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -338,7 +339,7 @@ ui-action-arrangement-independent = Disposición independiente por pantalla
 error-ui-margin-invalid = Los márgenes aceptan números enteros de 0 a 4294967295.
 error-ui-padding-invalid = La distancia a los bordes de la pantalla acepta números enteros de 0 a 4294967295.
 error-ui-main-pane-count-invalid = El panel principal acepta de 1 a 32 ventanas.
-error-ui-main-pane-ratio-invalid = El tamaño del panel principal acepta números enteros de 1 a 99.
+error-ui-main-pane-ratio-invalid = El tamaño del panel principal acepta números enteros de { $min } a { $max }.
 error-ui-small-window-threshold-invalid = El umbral de ventanas pequeñas acepta números enteros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Los atajos necesitan un modificador y una tecla, como <Alt>space.
 error-ui-window-rule-invalid = Las reglas de ventanas son patrones no vacíos separados por comas.
@@ -920,7 +921,17 @@ ui-overflow-policy-help = Qué hacer con las ventanas sobrantes.
 ui-overflow-hud-warning-help = Muestra un aviso al aplicar este comportamiento.
 hud-overflow-applied = Límite de ventanas alcanzado: { $policy } aplicado a { $window }
 hud-size-limit-floated = La ventana { $window } no cabe en sus límites de tamaño y ahora flota
+hud-windows-do-not-fit = Las ventanas de la pantalla { $output } no caben
+hud-minimum-size-does-not-fit = El tamaño mínimo de ventana de las preferencias no cabe en la pantalla { $output }
 hud-resize-clamped = La ventana { $window } alcanzó su límite de tamaño
+hud-reorganized = { $count ->
+    [one] { $count } ventana en su lugar
+   *[other] { $count } ventanas en su lugar
+}
+hud-reorganized-nothing = Las ventanas ya están en su lugar
+hud-reorganized-returned = De vuelta en la disposición: { $windows }
+hud-reorganized-waiting = Sin espacio en la disposición: { $windows }
+hud-reorganized-blocked = Pantalla { $output } sin organizar: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1468,6 +1479,21 @@ hud-shortcut-needs-accessibility = Tessera necesita Accesibilidad: { $path }
 hud-permission-granted = Organización reanudada: permiso de Accesibilidad concedido
 hud-focus-follows-mouse-on = Foco con el puntero: activado
 hud-focus-follows-mouse-off = Foco con el puntero: desactivado
+hud-tiling-off = Organización en pausa
+hud-tiling-on = Organización reanudada
+hud-new-windows-to-main-on = Ventanas nuevas en el panel principal: activado
+hud-new-windows-to-main-off = Ventanas nuevas en el panel principal: desactivado
+hud-presentation-mode-on = Modo de presentación: activado
+hud-presentation-mode-off = Modo de presentación: desactivado
+hud-rule-saved = Regla guardada para { $app }
+hud-rule-not-saved = No se guardó ninguna regla: esta ventana no tiene nombre de aplicación
+hud-monitor-outside-scope = Sin cambios: la pantalla está fuera del ámbito de la organización
+hud-scratchpad-empty = No hay ninguna ventana en el bloc rápido
+hud-window-maximum = { $count ->
+    [0] Número máximo de ventanas: sin límite
+   *[other] Número máximo de ventanas: { $count }
+}
+hud-scratchpad-assigned = Ventana del bloc rápido: { $app }
 error-ui-freedesktop-tray-stopped = el servicio StatusNotifierItem se detuvo
 ui-macos-translocated-title = Mueve Tessera a la carpeta Aplicaciones
 ui-macos-translocated-message = Tessera se está ejecutando desde una imagen de disco o una ubicación en cuarentena, de solo lectura y temporal. Ciérralo, arrastra Tessera.app a la carpeta Aplicaciones, ábrelo desde allí y permítelo en Privacidad y seguridad > Accesibilidad.

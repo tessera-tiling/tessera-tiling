@@ -13,7 +13,7 @@ use crate::hud::HudColor;
 use crate::toolkit::component::{Look, NodeKind, TagTone};
 use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
 use crate::toolkit::profile::Profile;
-use crate::wcag::contrast_ratio;
+use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
 /// Minimum contrast of the accent against the surfaces it is drawn on (WCAG 2 non-text, 3:1).
 const ACCENT_MIN_CONTRAST: f64 = 3.0;
@@ -165,15 +165,27 @@ pub fn on_accent(accent: [u8; 3]) -> [u8; 3] {
     if white >= black { [255; 3] } else { [0; 3] }
 }
 
-/// `accent` moved toward the text extreme of `scheme` (black on light, white on dark), in the
-/// fewest 5% steps that give it [`ACCENT_MIN_CONTRAST`] against every surface; unchanged when
-/// it already has it.
+/// `accent` moved toward the text extreme of `scheme` until it holds [`ACCENT_MIN_CONTRAST`]
+/// against every surface; unchanged when it already does ([`legible`]).
 #[must_use]
 pub fn legible_accent(accent: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme) -> [u8; 3] {
+    legible(accent, surfaces, scheme, ACCENT_MIN_CONTRAST)
+}
+
+/// `ink`, the colour of small text, moved toward the text extreme of `scheme` until it holds
+/// [`AA_NORMAL_TEXT_RATIO`] against every fill it is read on; unchanged when it already does.
+#[must_use]
+pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8; 3] {
+    legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
+}
+
+/// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
+/// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
+fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
     let target: u32 = if scheme.is_dark() { 255 } else { 0 };
     (0..=20u32)
         .map(|step| {
-            accent.map(|c| {
+            color.map(|c| {
                 let (c, share) = (u32::from(c), step * 5);
                 ((c * (100 - share) + target * share + 50) / 100) as u8
             })
@@ -181,9 +193,9 @@ pub fn legible_accent(accent: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme
         .find(|candidate| {
             surfaces
                 .iter()
-                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ACCENT_MIN_CONTRAST)
+                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ratio)
         })
-        // At 100% the accent is the text extreme, which contrasts with any surface the scheme
+        // At 100% the colour is the text extreme, which contrasts with any surface the scheme
         // draws; a surface that does not is the palette's own fault, so the extreme still stands.
         .unwrap_or([target as u8; 3])
 }
@@ -468,6 +480,29 @@ mod tests {
                 "{scheme:?} ring on the selected row {ratio:.2}:1"
             );
         }
+    }
+
+    /// The Greybird warning orange on the badge fills GTK paints with that theme, the 18% tint
+    /// included: on a row that is not selected, then on the selected one.
+    #[rstest::rstest]
+    #[case::light(ColorScheme::Light, [[225, 202, 181], [202, 187, 175]])]
+    #[case::dark(ColorScheme::Dark, [[96, 75, 55], [89, 75, 62]])]
+    fn small_text_is_moved_until_it_reads_on_every_fill(
+        #[case] scheme: ColorScheme,
+        #[case] fills: [[u8; 3]; 2],
+    ) {
+        let orange = [245, 121, 0];
+        let text = legible_text(orange, &fills, scheme);
+        assert_ne!(text, orange);
+        for fill in fills {
+            let ratio = contrast_ratio(f(text), f(fill));
+            assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{ratio:.2}:1 on {fill:?}");
+        }
+        assert_eq!(
+            legible_text(text, &fills, scheme),
+            text,
+            "legible: unchanged"
+        );
     }
 
     /// The stock GNOME blue as the system accent paints the legible values the Adwaita

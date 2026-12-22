@@ -182,11 +182,3 @@ pub(super) fn install_language_listener(
 pub fn configured_hud_timeout(session: &Rc<RefCell<App>>) -> std::time::Duration {
     session.borrow().config().hud_duration()
 }
-
-/// Puts the configured display duration on the live HUD, if one exists. The
-/// reload and the preferences window's "time on screen" edit both end here.
-pub fn apply_hud_timeout(session: &Rc<RefCell<App>>, hud: &Rc<RefCell<Option<Hud>>>) {
-    if let Some(hud) = hud.borrow().as_ref() {
-        hud.set_timeout(configured_hud_timeout(session));
-    }
-}

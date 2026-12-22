@@ -35,7 +35,7 @@ fn a_reload_puts_a_changed_language_in_force() {
     let environment = env(&[("LANG", "en_US.UTF-8")]);
 
     running.write("language: pt-BR\n");
-    let handled = reload_configuration(&running.session, None, &environment);
+    let handled = reload_configuration(&running.session, &environment);
 
     assert!(
         matches!(handled.result, Ok(Reply::Reloaded(_))),
@@ -55,7 +55,7 @@ fn a_reload_puts_a_changed_language_in_force() {
 
     // `auto` hands the language back to the environment.
     running.write("language: auto\n");
-    reload_configuration(&running.session, None, &environment)
+    reload_configuration(&running.session, &environment)
         .result
         .unwrap();
     assert_eq!(running.locale(), "en");
@@ -71,7 +71,7 @@ fn tessera_lang_keeps_its_language_across_a_reload() {
     let environment = env(&[("TESSERA_LANG", "en"), ("LANG", "pt_BR.UTF-8")]);
 
     running.write("language: pt-BR\n");
-    reload_configuration(&running.session, None, &environment)
+    reload_configuration(&running.session, &environment)
         .result
         .unwrap();
 
@@ -89,7 +89,7 @@ fn a_refused_reload_keeps_the_language() {
     let environment = env(&[("LANG", "en_US.UTF-8")]);
 
     running.write("language: en\nlayouts: [\n");
-    let handled = reload_configuration(&running.session, None, &environment);
+    let handled = reload_configuration(&running.session, &environment);
 
     assert!(handled.result.is_err(), "{handled:?}");
     assert_eq!(running.locale(), "pt-BR");
@@ -123,7 +123,7 @@ fn a_shortcut_that_cannot_register_does_not_stop_the_reload() {
 
     running
         .write("language: pt-BR\nlayouts:\n  - wide\n  - tall\nfocus-main: {mod: mod3, key: a}\n");
-    let (handled, printed) = logged(|| reload_configuration(&running.session, None, &environment));
+    let (handled, printed) = logged(|| reload_configuration(&running.session, &environment));
     let requests = running.shared.take();
 
     let diagnostics = match handled.result {
