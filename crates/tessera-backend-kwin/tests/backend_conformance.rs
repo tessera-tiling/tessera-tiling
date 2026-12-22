@@ -500,3 +500,26 @@ fn the_kwin_backend_passes_the_backend_contract() {
     drop(bus);
     assert!(found.is_empty(), "{found:#?}");
 }
+
+/// `callDBus` tells the script nothing about a call that failed, so a script whose `Poll` is open
+/// at the quit, or comes during it, gets its refusal before the connection closes.
+#[test]
+fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
+    let _bus = PrivateBus::start();
+    let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
+        Timeouts::default(),
+        Arc::new(AdmitOwnerOrigin),
+    )));
+    let service = adapter
+        .serve(zbus::connection::Builder::session())
+        .expect("the name is free on a private bus");
+    let script = Script::connect();
+    let epoch = script.open();
+    let open = std::thread::spawn(move || poll(&script, epoch));
+    adapter.leave(service);
+    let answer = open.join().expect("the script thread ends");
+    assert!(
+        matches!(answer, Some(KWinReply::Refused { .. })),
+        "{answer:?}"
+    );
+}
