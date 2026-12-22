@@ -31,6 +31,8 @@ pub struct FakeCustomLayouts {
     waking: bool,
     /// Scripts that are discovered and cannot be read.
     unreadable: Vec<String>,
+    /// Scripts whose load was asked for and not taken yet; every one of them loads.
+    unchecked: Vec<ActiveCustomLayout>,
 }
 
 impl FakeCustomLayouts {
@@ -201,4 +203,16 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
+
+    fn check_scripts(&mut self, scripts: Vec<ActiveCustomLayout>) {
+        self.unchecked = scripts;
+    }
+
+    fn checking_scripts(&self) -> bool {
+        !self.unchecked.is_empty()
+    }
+
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)> {
+        self.unchecked.pop().map(|script| (script.key, Ok(())))
+    }
 }

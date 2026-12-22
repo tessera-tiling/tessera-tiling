@@ -105,6 +105,8 @@ pub struct CompletionPrev {
     pub carries_state: bool,
     /// The output was asked to retile while the job ran.
     pub retile_again: bool,
+    /// A failure is final: the job was a second try, or ran a command.
+    pub last_try: bool,
 }
 
 /// What is true when a job finishes.
@@ -131,7 +133,7 @@ pub enum Next {
 }
 
 /// Orders the steps after a job finished: state, then plan or retile, then
-/// the retile that was asked for while it ran.
+/// the retile that was asked for while it ran. A first failure is followed by one more try.
 #[must_use]
 pub fn completion(prev: CompletionPrev, now: CompletionNow) -> Vec<Next> {
     let mut steps = Vec::new();
@@ -147,7 +149,8 @@ pub fn completion(prev: CompletionPrev, now: CompletionNow) -> Vec<Next> {
             });
         }
     }
-    if prev.retile_again && now.output_present {
+    let try_again = !now.ok && !prev.last_try;
+    if (prev.retile_again || try_again) && now.output_present {
         steps.push(Next::PushRetile);
     }
     steps
