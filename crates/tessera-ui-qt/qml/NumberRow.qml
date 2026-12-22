@@ -16,6 +16,8 @@ FieldRow {
     property alias to: spinbox.to
     // A row inside a fold draws the short field and its unit alone, no slider.
     property bool plain: false
+    // The text box has no arrows. Only a visible slider offers steps.
+    numberStep: slider.visible ? slider.stepSize : 0
 
     // The controls start at the column's start and stop at the width of the slider and the field,
     // so the unit stays right after them.

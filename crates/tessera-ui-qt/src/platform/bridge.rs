@@ -29,6 +29,7 @@ pub(crate) use shell_controller::ShellActionsRust;
 pub(crate) use style_controller::StyleCatalogRust;
 pub(crate) use text_controller::TextCatalogRust;
 
+mod panel_layout;
 mod roles;
 mod rows;
 mod sections;
@@ -307,6 +308,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
+        /// Resolve the visible page in the room left by the window chrome.
+        #[qinvokable]
+        #[cxx_name = "panelFrames"]
+        fn panel_frames(
+            self: &ShellActions,
+            units: &QString,
+            measures: &QString,
+            width: u32,
+            height: u32,
+            compact: bool,
+        ) -> QString;
+
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
         #[cxx_name = "diagnosticReport"]

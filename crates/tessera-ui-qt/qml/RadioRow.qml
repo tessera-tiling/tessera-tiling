@@ -156,7 +156,7 @@ Item {
                             id: line
 
                             width: parent.width
-                            height: Math.max(button.implicitHeight, textLabel.implicitHeight)
+                            implicitHeight: Math.max(Translation.values.measureMinTarget, button.implicitHeight, textLabel.implicitHeight)
 
                             QQC2.RadioButton {
                                 id: button

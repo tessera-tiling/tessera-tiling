@@ -413,6 +413,10 @@ QQC2.ScrollView {
                         QQC2.SpinBox {
                             readonly property string nodeId: small.thresholdNode?.id ?? ""
                             id: threshold
+                            // A box-only number has no visible step controls.
+                            up.indicator: null
+                            down.indicator: null
+                            readonly property int numberStep: up.indicator || down.indicator ? stepSize : 0
                             objectName: "rules-small-windows-threshold"
                             readonly property var number: small.thresholdNode ? small.thresholdNode.number : null
                             enabled: small.thresholdNode ? small.thresholdNode.enabled : false

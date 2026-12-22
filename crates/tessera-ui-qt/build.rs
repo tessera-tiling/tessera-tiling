@@ -262,6 +262,7 @@ fn main() {
         .qml_file(QmlFile::from("qml/Translation.qml").singleton(true))
         .qml_files([
             "qml/PreferencesWindow.qml",
+            "qml/PanelLayout.qml",
             "qml/Sidebar.qml",
             "qml/RowDelegate.qml",
             "qml/FieldRow.qml",

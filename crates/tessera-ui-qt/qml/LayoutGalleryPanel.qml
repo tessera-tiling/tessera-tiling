@@ -21,18 +21,18 @@ import app.tesseratiling.tessera
 QQC2.ScrollView {
     id: root
 
-    component LayoutRows: Column {
+    component LayoutRows: Item {
         required property var modelData
         readonly property string nodeId: modelData.id
         Layout.fillWidth: true
         function hostFor(id) {
             return card.nodeId && id.startsWith(card.nodeId + "/") ? card : heading;
         }
-        Column {
+        Item {
             id: heading
             width: parent.width
         }
-        Column {
+        Item {
             id: card
             readonly property string nodeId: Ui.part(parent.modelData, "card")?.id ?? ""
             width: parent.width
@@ -413,12 +413,12 @@ QQC2.ScrollView {
         }
     }
 
-    ColumnLayout {
+    Item {
         id: body
         readonly property string nodeId: root.page ? root.page.id : ""
 
         width: root.availableWidth
-        spacing: Ui.space(root.page ? root.page.gap : null)
+
 
         GridLayout {
             id: suggestion
@@ -469,46 +469,20 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        // The cycle: a title, the list of the cycle in one column and the card of the layout
-        // shown in the other; in the compact window the card stacks under the list.
-        ColumnLayout {
+        // The solver places the cycle and the detail as siblings. Neither
+        // column can redistribute the other column's room during polish.
+        Item {
             readonly property string nodeId: root.split?.id ?? ""
-            objectName: "layouts-cycle"
+            objectName: "layouts-split"
             Layout.fillWidth: true
             visible: root.cycle !== null
-            spacing: Ui.space(root.cycle ? root.cycle.gap : null)
 
-            GridLayout {
+            Item {
                 readonly property string nodeId: root.cycle?.id ?? ""
-                id: splitGrid
-                objectName: "layouts-split"
-                Layout.fillWidth: true
-                readonly property bool stacked: root.compact && root.split && root.split.stack
-                // The core's split stretches its children across its axis: beside each
-                // other the cycle and the card take the height of the taller.
-                readonly property bool stretch: root.split && root.split.align === "stretch"
-                // Where the parts stand, and how wide a column may grow, is the core's to say.
-                readonly property var cells: JSON.parse(ShellActions.splitCells(stacked))
-                readonly property real columnMaxWidth: cells.maxWidth === null
-                    ? Number.POSITIVE_INFINITY : cells.maxWidth
-                columns: cells.columns
-                columnSpacing: Ui.space(root.split ? root.split.gap : null)
-                rowSpacing: columnSpacing
-
-                GridLayout {
+                objectName: "layouts-cycle"
+                Item {
                     readonly property string nodeId: root.headRow?.id ?? ""
                     id: cycleHeader
-                    Layout.row: splitGrid.cells.title.row
-                    Layout.column: splitGrid.cells.title.column
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: splitGrid.stacked ? -1 : 1
-                    Layout.maximumWidth: splitGrid.columnMaxWidth
-                    Layout.alignment: Qt.AlignTop
-                    columns: root.compact && root.headRow && root.headRow.stack ? 1 : 2
-                    columnSpacing: Ui.space(root.headRow ? root.headRow.gap : null)
-                    rowSpacing: columnSpacing
-
                     QQC2.Label {
                         readonly property string nodeId: root.cycleHeading?.id ?? ""
                         objectName: "layouts-cycle-title"
@@ -573,13 +547,6 @@ QQC2.ScrollView {
                     readonly property string nodeId: root.gallery?.id ?? ""
                     id: galleryFrame
                     objectName: "layouts-gallery"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: parent.stacked ? -1 : 1
-                    Layout.maximumWidth: parent.columnMaxWidth
-                    Layout.fillHeight: !parent.stacked && parent.stretch
-                    Layout.row: parent.cells.gallery.row
-                    Layout.column: parent.cells.gallery.column
                     padding: 0
                     clip: true
                     // The rows live in a Flickable, which has no height of its own: without
@@ -603,10 +570,10 @@ QQC2.ScrollView {
                     contentWidth: width
                     contentHeight: galleryColumn.implicitHeight
                     clip: true
-                    ColumnLayout {
+                    Item {
                         id: galleryColumn
                         width: parent.width
-                        spacing: Translation.spacingNone
+                        implicitHeight: childrenRect.height
 
                         Repeater {
                             model: root.cards
@@ -712,17 +679,18 @@ QQC2.ScrollView {
                                     }
                                 }
 
-                                contentItem: RowLayout {
-                                    spacing: Translation.values.spacingControlPadV
+                                contentItem: Item {
 
                                     // The handle that drags the row.
                                     Item {
+                                        readonly property string nodeId: row.gripNode?.id ?? ""
                                         visible: row.gripNode !== null
+                                        implicitWidth: Translation.iconSmall
+                                        implicitHeight: Translation.iconSmall
                                         Layout.preferredWidth: Translation.iconSmall
                                         Layout.preferredHeight: Translation.iconSmall
                                         Layout.alignment: Qt.AlignVCenter
                                         Kirigami.Icon {
-                                            readonly property string nodeId: row.gripNode?.id ?? ""
                                             id: grip
 
                                             objectName: "layout-grip-" + row.modelData.key
@@ -762,50 +730,50 @@ QQC2.ScrollView {
                                     }
 
                                     // The layout's own drawing: a slot, the picture is not the page's.
-                                    Image {
+                                    Item {
                                         readonly property string nodeId: row.picture?.id ?? ""
-                                        id: thumb
-
-                                        objectName: "layout-preview-" + row.modelData.key
-                                        // The thumbnail keeps the room the name beside it needs: one fixed column of the row, as
-                                        // wide as the core caps it.
-                                        readonly property real reserve: row.picture && row.picture.preview && row.picture.preview.capWidth ? row.picture.preview.capWidth : Translation.measureThumbWidth
-                                        // The "+N" badge of the windows that lie under another one,
-                                        // placed from the plan the core settled.
-                                        readonly property var plan: row.picture && row.picture.preview ? row.picture.preview.picturePlanSettled : null
-                                        readonly property var badge: plan ? plan.badge : null
-                                        readonly property real ratio: width / reserve
-                                        readonly property real unit: plan ? plan.fit.scale * ratio : 0
-                                        Layout.preferredWidth: reserve
-                                        Layout.minimumWidth: reserve
-                                        Layout.maximumWidth: reserve
-                                        Layout.alignment: Qt.AlignTop
-                                        Layout.preferredHeight: width * (row.picture && row.picture.preview ? row.picture.preview.aspect : 0)
-                                        fillMode: Image.PreserveAspectFit
-                                        // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                         visible: row.picture !== null
-                                        source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
-                                        Accessible.ignored: true
+                                        implicitWidth: thumb.reserve
+                                        implicitHeight: implicitWidth * (row.picture?.preview?.aspect ?? 0)
+                                        Image {
+                                            anchors.fill: parent
+                                            id: thumb
 
-                                        Rectangle {
-                                            readonly property var palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
-                                            visible: thumb.badge !== null && palette !== null
-                                            width: thumb.badge ? badgeText.implicitWidth + 2 * thumb.badge.padding * thumb.unit : 0
-                                            height: thumb.badge ? thumb.badge.height * thumb.unit : 0
-                                            x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
-                                            y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
-                                            radius: thumb.badge ? thumb.badge.radius * thumb.unit : 0
-                                            color: palette ? palette.canvas : "transparent"
+                                            objectName: "layout-preview-" + row.modelData.key
+                                            // The thumbnail keeps the room the name beside it needs: one fixed column of the row, as
+                                            // wide as the core caps it.
+                                            readonly property real reserve: row.picture && row.picture.preview && row.picture.preview.capWidth ? row.picture.preview.capWidth : Translation.measureThumbWidth
+                                            // The "+N" badge of the windows that lie under another one,
+                                            // placed from the plan the core settled.
+                                            readonly property var plan: row.picture && row.picture.preview ? row.picture.preview.picturePlanSettled : null
+                                            readonly property var badge: plan ? plan.badge : null
+                                            readonly property real ratio: width / reserve
+                                            readonly property real unit: plan ? plan.fit.scale * ratio : 0
+                                            fillMode: Image.PreserveAspectFit
+                                            // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
+                                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                                            source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
+                                            Accessible.ignored: true
 
-                                            Text {
-                                                id: badgeText
+                                            Rectangle {
+                                                readonly property var palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                                visible: thumb.badge !== null && palette !== null
+                                                width: thumb.badge ? badgeText.implicitWidth + 2 * thumb.badge.padding * thumb.unit : 0
+                                                height: thumb.badge ? thumb.badge.height * thumb.unit : 0
+                                                x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
+                                                y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
+                                                radius: thumb.badge ? thumb.badge.radius * thumb.unit : 0
+                                                color: palette ? palette.canvas : "transparent"
 
-                                                anchors.centerIn: parent
-                                                text: thumb.badge ? thumb.badge.label : ""
-                                                font.pixelSize: thumb.badge ? Math.max(1, thumb.badge.textSize * thumb.unit) : 1
-                                                font.weight: Font.DemiBold
-                                                color: parent.palette ? parent.palette.windowStroke : "transparent"
+                                                Text {
+                                                    id: badgeText
+
+                                                    anchors.centerIn: parent
+                                                    text: thumb.badge ? thumb.badge.label : ""
+                                                    font.pixelSize: thumb.badge ? Math.max(1, thumb.badge.textSize * thumb.unit) : 1
+                                                    font.weight: Font.DemiBold
+                                                    color: parent.palette ? parent.palette.windowStroke : "transparent"
+                                                }
                                             }
                                         }
                                     }
@@ -904,6 +872,8 @@ QQC2.ScrollView {
                     }
                 }
 
+            }
+
                 // The card of the layout shown: its picture with the stepper of the sample
                 // windows, its name with the tag of where it is in use, what it does, the button
                 // that puts it in use, the main pane, and the buttons that move it or take it out.
@@ -912,14 +882,6 @@ QQC2.ScrollView {
                     id: detail
 
                     objectName: "layouts-detail"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: parent.stacked ? -1 : 1
-                    Layout.maximumWidth: parent.columnMaxWidth
-                    // The card spans the height of the cycle box beside it.
-                    Layout.fillHeight: !parent.stacked && parent.stretch
-                    Layout.column: parent.cells.detail.column
-                    Layout.row: parent.cells.detail.row
                     visible: root.detail !== null
                     padding: root.drawn ? root.drawn.detail.padding : Ui.space(root.detail ? root.detail.pad : null)
 
@@ -938,61 +900,63 @@ QQC2.ScrollView {
                     readonly property var knobs: Ui.part(root.detail, "main-area")
                     readonly property var actions: Ui.part(root.detail, "actions")
 
-                    ColumnLayout {
+                    Item {
                         anchors.fill: parent
-                        spacing: root.drawn ? root.drawn.detail.gap : Ui.space(root.detail ? root.detail.gap : null)
 
                         // The layout's own drawing, as big preview.
-                        Image {
+                        Item {
                             readonly property string nodeId: detail.picture?.id ?? ""
-                            objectName: "layout-detail-preview"
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: detail.picture && detail.picture.preview && detail.picture.preview.capWidth ? detail.picture.preview.capWidth : Number.POSITIVE_INFINITY
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredHeight: width * (detail.picture && detail.picture.preview ? detail.picture.preview.aspect : 0)
-                            fillMode: Image.PreserveAspectFit
-                            // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                             visible: detail.picture !== null
-                            source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
-                            Accessible.ignored: true
+                            implicitWidth: detail.picture?.preview?.capWidth || detail.availableWidth
+                            implicitHeight: implicitWidth * (detail.picture?.preview?.aspect ?? 0)
+                            Image {
+                                anchors.fill: parent
+                                objectName: "layout-detail-preview"
+                                fillMode: Image.PreserveAspectFit
+                                // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
+                                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                                source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
+                                Accessible.ignored: true
+                            }
                         }
 
                         // How many sample windows the picture opens, as a stepper of its own.
-                        RowLayout {
+                        Item {
                             readonly property string nodeId: detail.prevBar?.id ?? ""
                             objectName: "layouts-sample-row"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             visible: detail.sample !== null
-                            spacing: detail.prevBar && detail.prevBar.gap ? Ui.space(detail.prevBar.gap) : Translation.values.spacingRelated
+                            RowLayout {
+                                readonly property string nodeId: detail.sample?.id ?? ""
+                                spacing: detail.prevBar && detail.prevBar.gap ? Ui.space(detail.prevBar.gap) : Translation.values.spacingRelated
 
-                            QQC2.Label {
-                                objectName: "layouts-sample-label"
-                                Layout.fillWidth: true
-                                // Shrinks below its text so the row wraps and fits a narrow card.
-                                Layout.minimumWidth: 0
-                                text: detail.sample ? detail.sample.text : ""
-                                wrapMode: Text.Wrap
-                                Accessible.ignored: true
-                            }
+                                QQC2.Label {
+                                    objectName: "layouts-sample-label"
+                                    Layout.fillWidth: true
+                                    // Shrinks below its text so the row wraps and fits a narrow card.
+                                    Layout.minimumWidth: 0
+                                    text: detail.sample ? detail.sample.text : ""
+                                    wrapMode: Text.Wrap
+                                    Accessible.ignored: true
+                                }
 
-                            Stepper {
-                                id: sampleSpin
+                                Stepper {
+                                    id: sampleSpin
 
-                                objectName: "layout-sample-value"
-                                readonly property string nodeId: detail.sample ? detail.sample.id : ""
-                                enabled: detail.sample ? detail.sample.enabled : false
-                                editable: true
-                                from: detail.sample && detail.sample.number ? detail.sample.number.low : 0
-                                to: detail.sample && detail.sample.number ? detail.sample.number.high : 0
-                                stepSize: detail.sample && detail.sample.number ? detail.sample.number.step : 1
-                                Accessible.name: detail.sample ? detail.sample.text : ""
-                                onValueModified: root.number(sampleSpin.nodeId, value)
-                                Binding on value {
-                                    value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
-                                    when: detail.sample !== null && detail.sample.number !== null
-                                    restoreMode: Binding.RestoreNone
+                                    objectName: "layout-sample-value"
+                                    enabled: detail.sample ? detail.sample.enabled : false
+                                    editable: true
+                                    from: detail.sample && detail.sample.number ? detail.sample.number.low : 0
+                                    to: detail.sample && detail.sample.number ? detail.sample.number.high : 0
+                                    stepSize: detail.sample && detail.sample.number ? detail.sample.number.step : 1
+                                    Accessible.name: detail.sample ? detail.sample.text : ""
+                                    onValueModified: root.number(sampleSpin.nodeId, value)
+                                    Binding on value {
+                                        value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
+                                        when: detail.sample !== null && detail.sample.number !== null
+                                        restoreMode: Binding.RestoreNone
+                                    }
                                 }
                             }
                         }
@@ -1071,7 +1035,9 @@ QQC2.ScrollView {
                         }
 
                         Kirigami.Separator {
-                            Layout.fillWidth: true
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: knobsColumn.top
                             visible: detail.knobs !== null
                         }
 
@@ -1079,7 +1045,7 @@ QQC2.ScrollView {
                         // the size as a slider with its value and unit apart. The controls are
                         // direct children of this column so their y is in the same space as the
                         // heading's, which the tests read.
-                        ColumnLayout {
+                        Item {
                             readonly property string nodeId: detail.knobs?.id ?? ""
                             id: knobsColumn
                             objectName: "layout-detail-knobs"
@@ -1087,7 +1053,6 @@ QQC2.ScrollView {
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: detail.width - detail.leftPadding - detail.rightPadding
                             visible: detail.knobs !== null
-                            spacing: Translation.values.spacingTight
 
                             readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-count") ?? null
                             readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
@@ -1212,7 +1177,7 @@ QQC2.ScrollView {
                                 color: Ui.mutedText
                             }
 
-                            Column {
+                            Item {
                                 id: stepRows
                                 readonly property string nodeId: Ui.part(detail.knobs, "step")?.id ?? ""
                                 Layout.fillWidth: true
@@ -1252,18 +1217,20 @@ QQC2.ScrollView {
                         }
 
                         Kirigami.Separator {
-                            Layout.fillWidth: true
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: detailActions.top
                             visible: detail.actions !== null
                         }
 
                         // The menu that moves the layout shown in the cycle, then the button that
                         // takes it out.
-                        RowLayout {
+                        Item {
+                            id: detailActions
                             readonly property string nodeId: detail.actions?.id ?? ""
                             objectName: "layout-detail-actions"
                             Layout.fillWidth: true
                             visible: detail.actions !== null
-                            spacing: Translation.values.spacingTight
 
                             Component {
                                 id: toolDelegate
@@ -1337,7 +1304,6 @@ QQC2.ScrollView {
                         }
                     }
                 }
-            }
         }
 
         // Why a change of the cycle or of the main pane was refused.
@@ -1412,7 +1378,7 @@ QQC2.ScrollView {
             visible: children.length > 0
         }
 
-        ColumnLayout {
+        Item {
             readonly property string nodeId: root.behavior?.id ?? ""
             Layout.fillWidth: true
             visible: root.behavior !== null
@@ -1425,7 +1391,7 @@ QQC2.ScrollView {
                 title: Ui.text(Ui.part(root.behavior, "heading"))
             }
 
-            ColumnLayout {
+            Item {
                 readonly property string nodeId: root.behaviorCard?.id ?? ""
                 Layout.fillWidth: true
                 Repeater {
@@ -1433,7 +1399,7 @@ QQC2.ScrollView {
                     model: Ui.parts(root.behaviorCard, "group")
                     LayoutRows {}
                 }
-                ColumnLayout {
+                Item {
                     readonly property string nodeId: root.customFold?.id ?? ""
                     Layout.fillWidth: true
                     visible: root.customFold !== null

@@ -9,7 +9,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
-ColumnLayout {
+Item {
     readonly property string nodeId: where?.id ?? ""
     id: group
     // The node of the group, the table it declares, the compact form of the window and the
@@ -24,7 +24,6 @@ ColumnLayout {
     objectName: "layouts-where"
     Layout.fillWidth: true
     visible: group.where !== null
-    spacing: Ui.space(group.where ? group.where.gap : null)
 
     // The title with its rule, as the other groups of the page draw theirs.
     GroupHeading {

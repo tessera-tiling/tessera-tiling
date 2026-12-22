@@ -42,6 +42,7 @@ FormCard.AbstractFormDelegate {
     property string descriptionNodeId: ""
     property string descriptionProbeNodeId: ""
     property string controlNodeId: ""
+    property var numberStep: null
     property string titleNodeId: ""
     property string unitNodeId: ""
     // Where the row's controls go: each declares itself with `parent: root.fieldHost`, so the
@@ -102,6 +103,7 @@ FormCard.AbstractFormDelegate {
 
             // The node the controls stand for, read by the peer-frame test.
             readonly property string nodeId: root.controlNodeId
+            readonly property var numberStep: root.numberStep
             Layout.maximumWidth: root.fieldMaximumWidth
         }
 

@@ -241,8 +241,9 @@ QQC2.ScrollView {
                     Layout.alignment: grid.columns === 1 ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
                     spacing: Translation.values.spacingTight
 
-                    Item {
+                    FocusScope {
                         id: recorderWrap
+                        readonly property string nodeId: row.recorder?.id ?? ""
                         objectName: "shortcuts-keycaps-" + row.modelData.key
                         // The box of a recording is its prompt: the recorder's own width is the
                         // combination the row shows at rest, and it can be shorter than the prompt.
@@ -264,9 +265,9 @@ QQC2.ScrollView {
                         // KDE's recorder: stays enabled so focus and keyboard grab keep working; it is drawn invisible.
                         KQuickControls.KeySequenceItem {
                             id: recorder
+                            focus: true
                             objectName: "shortcuts-recorder-" + row.modelData.key
                             readonly property var node: row.recorder
-                            readonly property string nodeId: node ? node.id : ""
                             readonly property bool recording: !!(helper && helper.isRecording)
                             anchors.left: parent.left
                             anchors.top: parent.top
@@ -305,7 +306,7 @@ QQC2.ScrollView {
                             function captureKey(key, modifiers, pressed) {
                                 if (!recording)
                                     return false;
-                                const next = shortcuts.capture(nodeId, key, modifiers, pressed);
+                                const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
                                 let button = null;
@@ -327,7 +328,7 @@ QQC2.ScrollView {
                             Connections {
                                 target: recorder.helper
                                 function onRecordingChanged() {
-                                    shortcuts.toggle(recorder.nodeId, recorder.helper.isRecording);
+                                    shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
                                 }
                             }
                             onKeySequenceModified: {

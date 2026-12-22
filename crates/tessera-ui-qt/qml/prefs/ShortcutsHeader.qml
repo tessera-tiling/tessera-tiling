@@ -23,13 +23,14 @@ RowLayout {
 
     // The field and the example the tree gives it: one box, the example inside it, gone while
     // the reader types. The tree's name is what a reader hears (`Accessible.name`).
-    Item {
+    FocusScope {
+        readonly property string nodeId: header.search?.id ?? ""
         Layout.fillWidth: true
         implicitHeight: filter.implicitHeight
 
         QQC2.TextField {
-            readonly property string nodeId: node?.id ?? ""
             id: filter
+            focus: true
             objectName: "shortcuts-filter"
             readonly property var node: header.search
             anchors.fill: parent

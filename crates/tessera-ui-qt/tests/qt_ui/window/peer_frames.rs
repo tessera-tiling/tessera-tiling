@@ -12,10 +12,10 @@ use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
 use std::collections::HashMap;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::settings_state::sections;
-use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
@@ -35,6 +35,7 @@ fn table_for(values: &serde_json::Value) -> QtTable {
 struct Item {
     rect: Rect,
     implicit: Size,
+    number_step: Option<u32>,
 }
 
 struct Window<'a> {
@@ -43,6 +44,7 @@ struct Window<'a> {
     // The title each row draws, by the row: what the label asks for.
     titles: HashMap<NodeId, Size>,
     viewport: Viewport,
+    drawn: DrawnValues,
 }
 
 impl PeerInventory for Window<'_> {
@@ -51,7 +53,12 @@ impl PeerInventory for Window<'_> {
     fn peer(&self, id: &NodeId) -> Option<PeerFacts<QtRole>> {
         let node = self.tree.get(id)?;
         let item = self.items.get(id)?;
-        // Only the place is read here; the rest is `peer_factory.rs`'s.
+        // A box without a slider exposes no step, even if the underlying
+        // setting has one. Read that distinction from the realized row.
+        let mut state = node.state.clone();
+        if let (NodeState::Number(number), Some(step)) = (&mut state, item.number_step) {
+            number.step = step;
+        }
         Some(PeerFacts {
             role: <QtProfile as tessera_ui::toolkit::profile::Profile>::role(node.kind),
             accessible_name: node
@@ -61,7 +68,7 @@ impl PeerInventory for Window<'_> {
                 .map(|name| name.resolve(&Localizer::with_locale("en")))
                 .unwrap_or_default(),
             rect: item.rect,
-            state: node.state.clone(),
+            state,
             selected: node.selected,
             enabled: node.enabled,
         })
@@ -72,7 +79,7 @@ impl PeerInventory for Window<'_> {
     }
 
     fn drawn(&self) -> &DrawnValues {
-        &DrawnValues::DEFAULT
+        &self.drawn
     }
 
     // The measure: what the live item asks for.
@@ -105,12 +112,7 @@ impl PeerInventory for Window<'_> {
 
 /// The tree the window is drawing, nested under its `content` Page root as QML anchors it.
 fn settings_tree(open: &OpenWindow) -> Option<Tree> {
-    let tree = open.app().controller().finished_page()?;
-    let content = NodeId::root(Surface::Preferences)
-        .child("window")
-        .child("content");
-    let page = TreeNode::new(content, NodeKind::Page).with_child(tree.root().clone());
-    Tree::new(page).ok()
+    tessera_ui_qt::preferences::shell::panel_tree(open.app().controller().finished_page()?)
 }
 
 fn round(value: f64) -> u32 {
@@ -171,6 +173,7 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
                         width: round(number(frame, "w")),
                         height: round(number(frame, "h")),
                     },
+                    number_step: frame["step"].as_u64().and_then(|n| u32::try_from(n).ok()),
                     implicit: Size {
                         width: round(number(frame, "iw")),
                         height: round(number(frame, "ih")),
@@ -183,6 +186,7 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
         tree,
         items,
         titles,
+        drawn: open.app().drawn(),
         viewport: Viewport {
             size: Size {
                 width: round(number(panel, "w")),

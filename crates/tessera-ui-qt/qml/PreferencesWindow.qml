@@ -181,7 +181,7 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
             for (const child of item.children)
                 walk(child);
@@ -191,6 +191,11 @@ QQC2.ApplicationWindow {
         walk(window.contentItem);
         frames = JSON.stringify(found);
         translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));
+    }
+
+    PanelLayout {
+        panel: panelHost.item
+        compact: window.compact
     }
 
     objectName: "preferences"
@@ -648,8 +653,9 @@ QQC2.ApplicationWindow {
                     id: panelHost
 
                     objectName: "panel-host"
-                    Layout.leftMargin: window.treeDrawn ? 0 : window.pageInset
-                    Layout.rightMargin: window.treeDrawn ? 0 : window.pageInset
+                    // The solver includes the page inset in the panel viewport.
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
                     // The panel pads itself by its inset, so the margin is the lead's gap less the column's own gap and that inset.
                     Layout.topMargin: item && item.lead !== undefined ? item.lead + Ui.space("section") - window.pageGap - item.pageInset : 0
                     Layout.fillWidth: true

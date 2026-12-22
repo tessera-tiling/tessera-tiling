@@ -316,6 +316,7 @@ QQC2.ScrollView {
     // delegate its type names, with the gap the page node declares between them.
     ColumnLayout {
         id: column
+        objectName: "about-body"
         readonly property string nodeId: root.page ? root.page.id : ""
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
@@ -589,18 +590,18 @@ QQC2.ScrollView {
     }
 
     // The question before the integration changes; the change runs only on a yes.
-    QuestionPrompt {
-            id: consentPrompt
-            objectName: "about-consent"
-            question: root.consentQuestion
-            actionPrefix: "about-consent"
-            onAnswered: name => root.answer(name)
-        }
+QuestionPrompt {
+        id: consentPrompt
+        objectName: "about-consent"
+        question: root.consentQuestion
+        actionPrefix: "about-consent"
+        onAnswered: name => root.answer(name)
+    }
 
-        // The question before the layouts are restored; closing it any other way is a no.
-        ResetPrompt {
-            id: resetPrompt
-            question: root.resetQuestion
-            onAnswered: name => root.answer(name)
+    // The question before the layouts are restored; closing it any other way is a no.
+    ResetPrompt {
+        id: resetPrompt
+        question: root.resetQuestion
+        onAnswered: name => root.answer(name)
     }
 }

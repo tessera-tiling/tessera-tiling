@@ -5,20 +5,6 @@
 use crate::support::fixtures::{OpenWindow, Probe};
 use tessera_ui::SectionId;
 
-/// The window-coordinate bounds `[x, y, width, height]` of the item named `object`.
-fn bounds(open: &OpenWindow, object: &str) -> [f64; 4] {
-    assert!(open.root.invoke_text("measureItem", object, 0));
-    let text = open.text("preferences", "itemBounds");
-    let parts: Vec<f64> = text
-        .split(',')
-        .map(|part| {
-            part.parse()
-                .unwrap_or_else(|_| panic!("no item `{object}` ({text:?})"))
-        })
-        .collect();
-    [parts[0], parts[1], parts[2], parts[3]]
-}
-
 /// What the subtitle of `section` takes at `width`: its line count, and the gap from its foot to
 /// the first block of the page.
 fn under_the_subtitle(open: &OpenWindow, section: SectionId, width: u32) -> (f64, f64) {
@@ -29,8 +15,8 @@ fn under_the_subtitle(open: &OpenWindow, section: SectionId, width: u32) -> (f64
     crate::support::settle();
     open.show(section);
     crate::support::settle();
-    let subtitle = bounds(open, "page-description");
-    let first = bounds(open, "settings-block-0");
+    let subtitle = open.item_bounds("page-description");
+    let first = open.item_bounds("settings-block-0");
     (
         open.number("page-description", "lineCount"),
         first[1] - (subtitle[1] + subtitle[3]),

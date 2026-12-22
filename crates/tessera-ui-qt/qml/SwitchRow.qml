@@ -62,7 +62,7 @@ FieldRow {
             Layout.preferredWidth: Translation.measureSwitchWidth
             Layout.preferredHeight: root.compact ? root.compactHeight : Translation.values.controlRegular
             // In a form row the press target overlaps the padding: only the track gives the height.
-            Layout.topMargin: root.compact && root.formRow ? (Translation.measureSwitchHeight - root.compactHeight) / 2 : 0
+            Layout.topMargin: root.compact && root.formRow && root.controlNodeId === "" ? (Translation.measureSwitchHeight - root.compactHeight) / 2 : 0
             Layout.bottomMargin: Layout.topMargin
             focusPolicy: Qt.NoFocus
             checked: root.checked
