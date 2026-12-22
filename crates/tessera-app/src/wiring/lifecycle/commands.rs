@@ -269,7 +269,7 @@ impl App {
             ProjectionCause::ResetLayouts => self.retile_all(RelayoutCause::ResetLayouts)?,
             ProjectionCause::PreferenceChange => {
                 if self.state.policy.window_max_count != policy_before.window_max_count {
-                    self.retile_under_window_limit()?;
+                    self.retile_under_window_limit(RelayoutCause::WindowLimit)?;
                 } else if *self.state.policy != *policy_before
                     || *self.state.layouts() != layouts_before
                 {
@@ -289,7 +289,7 @@ impl App {
         self.sync_layout_memory()?;
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (effects, deferred) = apply_config(
+        let (selected, deferred) = apply_config(
             &mut self.state,
             &self.store.config,
             can_tile,
@@ -300,13 +300,16 @@ impl App {
             tracing::warn!("{message}");
             self.push_feedback(message);
         }
-        self.effects.extend(effects);
-        self.flush_effects()?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
-        Ok(())
+        if deferred {
+            self.effects.extend(selected);
+            return self.flush_effects();
+        }
+        // The windows follow the layouts stored for the areas, not the selection before them.
+        self.retile_under_window_limit(RelayoutCause::Start)
     }
 
     /// The preference-change steps of [`App::project`]: the policy follows
