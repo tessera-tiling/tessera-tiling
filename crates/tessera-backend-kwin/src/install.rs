@@ -62,7 +62,10 @@ impl IntegrationProbe for KwinScript {
 
 trait Control {
     fn unload(&self) -> Result<(), String>;
+    /// Writes the setting that turns the script on.
     fn enable(&self) -> Result<(), String>;
+    /// Makes KWin read its settings and start the scripts they turn on.
+    fn reload(&self) -> Result<(), String>;
     fn disable(&self) -> Result<(), String>;
 }
 
@@ -114,7 +117,9 @@ impl Control for Plasma {
         )
     }
     fn enable(&self) -> Result<(), String> {
-        config("true")?;
+        config("true")
+    }
+    fn reload(&self) -> Result<(), String> {
         command(
             "dbus-send",
             &[
@@ -165,10 +170,13 @@ impl KwinScript {
             // Preserve the previous metadata until the second rename commits the pair.
             let result = (|| {
                 let backup = meta.with_extension(format!("backup-{}", std::process::id()));
-                let saved = match std::fs::hard_link(&metadata, &backup) {
-                    Ok(()) => true,
+                let saved = match std::fs::copy(&metadata, &backup) {
+                    Ok(_) => true,
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-                    Err(error) => return Err(error),
+                    Err(error) => {
+                        let _ = std::fs::remove_file(backup);
+                        return Err(error);
+                    }
                 };
                 if let Err(error) = std::fs::rename(&meta, &metadata) {
                     if saved {
@@ -201,7 +209,13 @@ impl KwinScript {
         if self.state() != IntegrationState::Current {
             return Err(std::io::Error::other(self.dir().display().to_string()));
         }
-        Ok(match control.unload().and_then(|()| control.enable()) {
+        let enabled = control.unload().and_then(|()| {
+            let written = control.enable();
+            // Also after a failed write: a script that was on before runs again.
+            let running = control.reload();
+            written.and(running)
+        });
+        Ok(match enabled {
             Ok(()) => InstallReport::Enabled,
             Err(detail) => InstallReport::NotEnabled(detail),
         })
@@ -279,6 +293,10 @@ mod control_tests {
             self.0.lock().unwrap().push("enable");
             Err("enable failed".into())
         }
+        fn reload(&self) -> Result<(), String> {
+            self.0.lock().unwrap().push("reload");
+            Ok(())
+        }
         fn disable(&self) -> Result<(), String> {
             self.0.lock().unwrap().push("disable");
             Err("cleanup failed".into())
@@ -306,7 +324,9 @@ mod control_tests {
         );
         assert_eq!(
             *fake.0.lock().unwrap(),
-            ["unload", "enable", "unload", "enable", "unload", "disable"]
+            [
+                "unload", "enable", "reload", "unload", "enable", "reload", "unload", "disable"
+            ]
         );
     }
     #[test]
