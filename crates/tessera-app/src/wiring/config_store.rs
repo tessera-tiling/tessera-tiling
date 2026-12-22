@@ -72,15 +72,16 @@ pub(super) struct ConfigStore {
 
 pub(super) mod fault;
 impl ConfigStore {
+    /// The line of the top-level setting `key`: it starts at the first column, unlike a namesake
+    /// in a profile. `None` when no line, or more than one, can be it.
     pub(super) fn line_number(&self, key: &str) -> Option<usize> {
-        self.file_text
-            .as_deref()?
-            .lines()
-            .position(|line| {
-                line.split_once(':')
-                    .is_some_and(|(name, _)| name.trim() == key)
-            })
-            .map(|n| n + 1)
+        let mut lines = self.file_text.as_deref()?.lines().enumerate();
+        let mut own = lines.by_ref().filter(|(_, line)| {
+            line.split_once(':')
+                .is_some_and(|(name, _)| name.trim_end() == key)
+        });
+        let (at, _) = own.next()?;
+        own.next().is_none().then_some(at + 1)
     }
     pub(super) fn disk_changed(&self) -> Result<bool, AppError> {
         read_file_text(&self.path)

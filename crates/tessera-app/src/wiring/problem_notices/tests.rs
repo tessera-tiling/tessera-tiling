@@ -200,3 +200,31 @@ fn problem_notice_does_not_follow_the_notice_of_a_stop() {
     let later = app.handle(Input::Language("en".into())).feedback;
     assert!(later.is_empty(), "it hides the stop: {later:?}");
 }
+
+/// The row of the ignored setting `gap` in `text`, which stands under two lines of the helper.
+fn row_of_gap(text: &str) -> String {
+    let (_home, app) = session_with_config(text);
+    let rows = crate::wiring::preferences_model(&app).debug.file_warnings;
+    let row = rows.iter().find(|row| row.contains("gap"));
+    row.unwrap_or_else(|| panic!("no row: {rows:?}")).clone()
+}
+
+#[test]
+fn an_ignored_setting_shows_its_own_line_or_none() {
+    let rows = [
+        ("gap: 3\n", "3  gap"),
+        (
+            "topology-profiles:\n  first:\n    gap: 9\ngap: 3\n",
+            "6  gap",
+        ),
+        // In quotes the line is not certain: the namesake in the profile is not it.
+        (
+            "topology-profiles:\n  first:\n    gap: 9\n\"gap\": 3\n",
+            "gap",
+        ),
+    ];
+    for (text, start) in rows {
+        let row = row_of_gap(text);
+        assert!(row.starts_with(start), "{text}: {row}");
+    }
+}
