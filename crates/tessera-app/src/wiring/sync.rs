@@ -283,8 +283,27 @@ impl SyncLink {
         };
     }
 
-    fn base(&self) -> Base {
+    /// What this machine recorded.
+    fn recorded(&self) -> Base {
         read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default()
+    }
+
+    /// What this machine recorded and the generation it published. A publish whose record
+    /// was lost used its generation already.
+    fn base(&self) -> Base {
+        let mut base = self.recorded();
+        let published = self
+            .folder
+            .as_ref()
+            .and_then(|folder| folder.read(&self.machine, MANIFEST_FILE).ok()?)
+            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
+        if let Some(own) = published {
+            include(
+                &mut base.seen,
+                &Clock::from([(self.machine.clone(), own.generation)]),
+            );
+        }
+        base
     }
 
     fn save_base(&self, base: &Base) -> Result<(), SyncError> {
@@ -832,7 +851,7 @@ impl App {
             "folder": link.and_then(|link| link.settings.folder.as_ref()),
             "label": link.map(|link| link.settings.machine_label.as_str()),
             "machine": link.map(|link| link.machine.as_str()),
-            "seen": link.map(|link| link.base().seen),
+            "seen": link.map(|link| link.recorded().seen),
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
             "conflicts": link.map(SyncLink::conflicts).unwrap_or_default().iter().filter_map(to_json).collect::<Vec<_>>(),
