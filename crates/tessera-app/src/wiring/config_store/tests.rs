@@ -313,3 +313,32 @@ fn broken_configuration_requires_two_equal_reads_and_keeps_last_good_session() {
     assert!(store.fault.is_none() && store.config.tiling_enabled);
     assert_eq!(store.config.window_max_count, 3);
 }
+
+#[cfg(unix)]
+#[test]
+fn broken_configuration_permission_denied_on_a_regular_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    let bytes = b"tiling-enabled: true\n";
+    std::fs::write(&path, bytes).unwrap();
+    let original = std::fs::metadata(&path).unwrap().permissions();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(
+        std::fs::read(&path).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let (mut store, _) = ConfigStore::load(
+        path.clone(),
+        &ConfigOverrides {
+            tiling_enabled: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(store.fault.is_some());
+    assert!(!store.config.tiling_enabled);
+    std::fs::set_permissions(&path, original).unwrap();
+    assert!(store.save().is_err());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}

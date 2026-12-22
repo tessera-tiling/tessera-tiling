@@ -23,7 +23,8 @@ use tessera_ui::{ArrangementChoice, PreferencesChange};
 
 use bench::{Bench, leaves_the_process};
 pub use desk::Desk;
-use inputs::{Step, inputs, shown};
+pub use inputs::inputs;
+use inputs::{Step, shown};
 
 /// How a control fails the reader.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

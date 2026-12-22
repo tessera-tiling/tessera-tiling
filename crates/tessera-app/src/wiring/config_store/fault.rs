@@ -132,6 +132,7 @@ impl App {
             | Command::ReevaluateWindows
             | Command::EnableTiling
             | Command::DisableTiling
+            | Command::SaveFocusedWindowRule
             | Command::ToggleTiling => return self.store.refuse_while_broken(),
             _ => {}
         }
@@ -215,6 +216,10 @@ impl Fault {
 }
 
 impl App {
+    pub(crate) fn allow_arrangement(&self) -> Result<(), AppError> {
+        self.store.allow_arrangement()
+    }
+
     pub(crate) fn stopped(&self) -> bool {
         self.store.stopped
     }

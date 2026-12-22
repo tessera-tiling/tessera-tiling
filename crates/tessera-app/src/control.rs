@@ -330,6 +330,11 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
+        if matches!(mutation, Mutation::Custom(_) | Mutation::Restore)
+            && let Err(error) = session.allow_arrangement()
+        {
+            return send_outcome(session, reply, refused(session, &error));
+        }
         let restoring = matches!(mutation, Mutation::Restore);
         let (commands, custom) = match mutation {
             Mutation::Commands(commands) if commands.len() > MAX_MUTATE_BATCH => {
@@ -406,8 +411,8 @@ impl PendingOps {
             return send_outcome(session, reply, Outcome::NoChange);
         }
         let before = session.state().clone();
-        let applied = if restoring {
-            session.restore_arrangement(commands)
+        let applied = if restoring && let Some(snapshot) = &self.last_arrangement_snapshot {
+            session.restore_arrangement(snapshot)
         } else {
             session.apply_control_commands(commands, custom.as_deref())
         };

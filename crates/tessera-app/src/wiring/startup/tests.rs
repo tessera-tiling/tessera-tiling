@@ -474,45 +474,7 @@ fn notice_buttons_live() {
     );
 }
 
-#[test]
-fn ten_failed_ticks_leave_a_stopped_session_until_restart() {
-    use crate::runtime::daemon::DaemonNotifier;
-    use std::sync::atomic::Ordering::SeqCst;
-    static SCRIPT: Script = Script::new();
-    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("tessera.yml");
-    let session = Rc::new(RefCell::new(scripted_session(path.clone(), &FACTORY)));
-    let runtime = ManualLoop::default();
-    install_loop(
-        &runtime,
-        Rc::clone(&session),
-        Rc::new(RefCell::new(silent_notifier())),
-        Rc::default(),
-        DaemonNotifier::with_notify(|_| Ok(())),
-        Rc::new(poller::ReadinessGate::new()),
-    );
-    SCRIPT.events_fail.store(true, SeqCst);
-    for _ in 0..11 {
-        assert!(runtime.tick());
-    }
-    let mut session = session.borrow_mut();
-    assert!(!session.state().policy.tiling_enabled);
-    assert!(
-        session
-            .handle(Input::Tray(tessera_ui::tray::TrayAction::ToggleTiling))
-            .result
-            .is_err()
-    );
-    session
-        .handle(Input::Preferences(
-            tessera_ui::preferences::PreferencesChange::SetWindowMargins(true),
-        ))
-        .result
-        .unwrap();
-    assert!(path.exists());
-    session.handle(Input::Shutdown).result.unwrap();
-}
+mod stopped;
 
 #[test]
 fn broken_configuration_startup_notice_has_both_recovery_actions() {

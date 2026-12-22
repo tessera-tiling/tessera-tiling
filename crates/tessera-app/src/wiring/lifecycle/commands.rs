@@ -101,12 +101,6 @@ impl App {
             ClearsCustom::Always => true,
             ClearsCustom::WhenWorkspaceActive(workspace) => workspace == self.state.workspace,
         };
-        let mut replaced = None;
-        if clears_custom {
-            replaced = self.state.layout_choice(target).cloned();
-            self.clear_custom_layout(target);
-        }
-
         let cause = footprint.relayout.map(|reason| match reason {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
@@ -122,11 +116,6 @@ impl App {
         );
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if ran.is_err()
-            && let Some(choice) = replaced
-        {
-            self.state.set_layout_choice(target, choice);
-        }
         if let Err(CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled

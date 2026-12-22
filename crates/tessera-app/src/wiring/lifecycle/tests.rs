@@ -479,3 +479,5 @@ fn broken_configuration_correction_matches_clean_start_and_preserves_offline_pro
     let (saved, _) = App::load_with_registry(path, "en", &registry).unwrap();
     assert_eq!(saved.topology_profiles, clean.topology_profiles);
 }
+
+mod paused;

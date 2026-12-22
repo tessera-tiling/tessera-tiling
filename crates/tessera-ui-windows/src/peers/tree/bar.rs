@@ -87,6 +87,9 @@ impl Painter<'_, '_> {
                     let mut text = TextBlock::new()
                         .text(self.text(line))
                         .text_wrapping(TextWrapping::Wrap);
+                    if let Some(family) = crate::peers::banner_font(line.look) {
+                        text = text.font_family(family);
+                    }
                     if line.heading.is_some() {
                         text = text
                             .font_weight(FontWeight::SEMI_BOLD)

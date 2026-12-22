@@ -701,3 +701,49 @@ fn broken_configuration_tray_exposes_the_file_and_keeps_restore_available() {
         "line 14"
     );
 }
+
+#[test]
+fn broken_configuration_tray_and_stopped_with_or_without_permission() {
+    let l = Localizer::with_locale("en");
+    for stopped in [false, true] {
+        for permission in [false, true] {
+            for broken in [false, true] {
+                let mut model =
+                    TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
+                model.stopped = stopped;
+                model.permission_missing = permission;
+                model.configuration_broken = broken.then(|| "line 14".into());
+                let tree = tray_menu(&model);
+                let items = tray_items(&tree, &l);
+                assert_eq!(
+                    items
+                        .iter()
+                        .any(|i| i.action == Some(TrayAction::OpenConfigFile) && i.enabled),
+                    broken
+                );
+                assert_eq!(
+                    tree.root().attention.is_some(),
+                    stopped || permission || broken
+                );
+                if stopped {
+                    assert_eq!(items[0].label, l.text("error-window-stopped"));
+                    assert!(
+                        tree.nodes()
+                            .any(|n| n.action == Some(TrayAction::Relaunch) && n.enabled)
+                    );
+                    assert!(
+                        !tree
+                            .nodes()
+                            .any(|n| n.action == Some(TrayAction::RestoreWindowPositions)
+                                && n.enabled)
+                    );
+                } else if permission {
+                    assert_eq!(
+                        items[0].label,
+                        l.text(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
+                    );
+                }
+            }
+        }
+    }
+}
