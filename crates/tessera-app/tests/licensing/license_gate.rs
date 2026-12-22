@@ -168,15 +168,16 @@ fn the_exported_files_come_only_from_the_classification() {
     // `shared_keys` keeps the Shared keys; `cap_of` admits only classified paths.
     assert_eq!(
         sites("shared_keys("),
-        set(&[
-            "wiring/sync.rs::local_sync_files",
-            "wiring/sync.rs::sync_import",
-        ])
+        set(&["wiring/sync.rs::local_sync_files"])
     );
     assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
     assert_eq!(
         sites("local_sync_files("),
-        set(&["wiring/sync.rs::sync_export", "wiring/sync.rs::sync_import"])
+        set(&[
+            "wiring/sync.rs::resolve_sync_conflict",
+            "wiring/sync.rs::sync_export",
+            "wiring/sync.rs::sync_import",
+        ])
     );
 }
 

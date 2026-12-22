@@ -245,3 +245,20 @@ fn an_observation_is_not_queued_for_the_app() {
     }
     assert!(client.drain_events().is_empty());
 }
+
+#[test]
+fn sequence_gap_invalidates_the_script_session() {
+    use tessera_backend_bridge::CompositorBridgeClient;
+    let (client, _session) = connected(rect(0, 100));
+    client
+        .shared
+        .accept_event(&mut client.shared.state(), frame_changed(2, rect(5, 100)));
+    let events = transport(&client).drain_events().unwrap();
+    assert!(matches!(
+        events.as_slice(),
+        [tessera_backend::BackendEvent::SessionInvalidated {
+            reason: tessera_backend::SessionInvalidation::EventLoss,
+            ..
+        }]
+    ));
+}

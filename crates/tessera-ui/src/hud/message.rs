@@ -47,8 +47,22 @@ pub enum HudMessage<'a> {
     /// A window's size limits cannot fit the area, so it left the tiling and floats;
     /// `window` is already localized (its title, or its id when it has none).
     SizeLimitFloated { window: &'a str },
+    /// The windows of the monitor `output` do not fit, and none of them can leave the layout.
+    WindowsDoNotFit { output: &'a str },
+    /// The minimum window size of the preferences does not fit the monitor `output`.
+    MinimumSizeDoesNotFit { output: &'a str },
     /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
     ResizeClamped { window: &'a str },
+    /// "Reorganize windows now" arranged this many windows.
+    Reorganized(usize),
+    /// "Reorganize windows now" found every window on its tile.
+    ReorganizedNothing,
+    /// The windows it brought back from a float for lack of space (localized, listed).
+    ReorganizedReturned { windows: &'a str },
+    /// The windows that still float because no layout has room for them (localized, listed).
+    ReorganizedWaiting { windows: &'a str },
+    /// The monitor `output` whose layout cannot run, and the localized reason.
+    ReorganizedBlocked { output: &'a str, reason: &'a str },
     /// The Accessibility permission was withdrawn; tiling stops until it returns.
     PermissionRevoked,
     /// The Accessibility permission was granted again; tiling resumes.
@@ -59,6 +73,24 @@ pub enum HudMessage<'a> {
     ShortcutNeedsAccessibility { path: &'a str },
     /// The shortcut toggled "activate the window under the pointer"; `true` is the new state.
     FocusFollowsMouseChanged(bool),
+    /// A shortcut switched tiling; `true` is the new state.
+    TilingSwitched(bool),
+    /// The shortcut toggled "open new windows in the main pane"; `true` is the new state.
+    NewWindowsToMainChanged(bool),
+    /// The shortcut toggled presentation mode; `true` is the new state.
+    PresentationModeChanged(bool),
+    /// The shortcut saved a rule for the focused window; `app` names its application.
+    RuleSaved { app: &'a str },
+    /// The focused window publishes no application name, so no rule can match it.
+    RuleNotSaved,
+    /// The shortcut changed nothing: its monitor is outside the tiling scope.
+    MonitorOutsideScope,
+    /// The shortcut toggled the scratchpad and no window is assigned to it.
+    ScratchpadEmpty,
+    /// A shortcut changed the maximum number of arranged windows; zero is no limit.
+    WindowMaximumChanged(usize),
+    /// The shortcut assigned a window to the scratchpad; `app` names its application.
+    ScratchpadAssigned { app: &'a str },
     /// The shortcut toggled temporary focus zoom; `true` when zoomed.
     ZoomToggled(bool),
     /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
@@ -85,7 +117,14 @@ impl HudMessage<'_> {
             Self::McpAgentsChanged(_) => tessera_i18n::ids::HUD_MCP_AGENT_CHANGED,
             Self::OverflowApplied { .. } => tessera_i18n::ids::HUD_OVERFLOW_APPLIED,
             Self::SizeLimitFloated { .. } => tessera_i18n::ids::HUD_SIZE_LIMIT_FLOATED,
+            Self::WindowsDoNotFit { .. } => tessera_i18n::ids::HUD_WINDOWS_DO_NOT_FIT,
+            Self::MinimumSizeDoesNotFit { .. } => tessera_i18n::ids::HUD_MINIMUM_SIZE_DOES_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
+            Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
+            Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
+            Self::ReorganizedReturned { .. } => tessera_i18n::ids::HUD_REORGANIZED_RETURNED,
+            Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
+            Self::ReorganizedBlocked { .. } => tessera_i18n::ids::HUD_REORGANIZED_BLOCKED,
             Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
             Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
             Self::ShortcutNeedsAccessibility { .. } => {
@@ -93,6 +132,18 @@ impl HudMessage<'_> {
             }
             Self::FocusFollowsMouseChanged(true) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_ON,
             Self::FocusFollowsMouseChanged(false) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_OFF,
+            Self::TilingSwitched(true) => tessera_i18n::ids::HUD_TILING_ON,
+            Self::TilingSwitched(false) => tessera_i18n::ids::HUD_TILING_OFF,
+            Self::NewWindowsToMainChanged(true) => tessera_i18n::ids::HUD_NEW_WINDOWS_TO_MAIN_ON,
+            Self::NewWindowsToMainChanged(false) => tessera_i18n::ids::HUD_NEW_WINDOWS_TO_MAIN_OFF,
+            Self::PresentationModeChanged(true) => tessera_i18n::ids::HUD_PRESENTATION_MODE_ON,
+            Self::PresentationModeChanged(false) => tessera_i18n::ids::HUD_PRESENTATION_MODE_OFF,
+            Self::RuleSaved { .. } => tessera_i18n::ids::HUD_RULE_SAVED,
+            Self::RuleNotSaved => tessera_i18n::ids::HUD_RULE_NOT_SAVED,
+            Self::MonitorOutsideScope => tessera_i18n::ids::HUD_MONITOR_OUTSIDE_SCOPE,
+            Self::ScratchpadEmpty => tessera_i18n::ids::HUD_SCRATCHPAD_EMPTY,
+            Self::WindowMaximumChanged(_) => tessera_i18n::ids::HUD_WINDOW_MAXIMUM,
+            Self::ScratchpadAssigned { .. } => tessera_i18n::ids::HUD_SCRATCHPAD_ASSIGNED,
             Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
             Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
@@ -118,11 +169,27 @@ impl HudMessage<'_> {
             | Self::McpAgentsChanged(_)
             | Self::OverflowApplied { .. }
             | Self::SizeLimitFloated { .. }
+            | Self::WindowsDoNotFit { .. }
+            | Self::MinimumSizeDoesNotFit { .. }
             | Self::ResizeClamped { .. }
+            | Self::Reorganized(_)
+            | Self::ReorganizedNothing
+            | Self::ReorganizedReturned { .. }
+            | Self::ReorganizedWaiting { .. }
+            | Self::ReorganizedBlocked { .. }
             | Self::PermissionRevoked
             | Self::PermissionGranted
             | Self::ShortcutNeedsAccessibility { .. }
             | Self::FocusFollowsMouseChanged(_)
+            | Self::TilingSwitched(_)
+            | Self::NewWindowsToMainChanged(_)
+            | Self::PresentationModeChanged(_)
+            | Self::RuleSaved { .. }
+            | Self::RuleNotSaved
+            | Self::MonitorOutsideScope
+            | Self::ScratchpadEmpty
+            | Self::WindowMaximumChanged(_)
+            | Self::ScratchpadAssigned { .. }
             | Self::ZoomToggled(_)
             | Self::ProfileSwitched(_) => None,
         }

@@ -59,6 +59,11 @@ impl<T: PartialEq> HoverTracker<T> {
         true
     }
 
+    /// Whether the pointer at `point` still rests where the last rest was resolved.
+    pub fn still_rests(&self, point: (i32, i32)) -> bool {
+        self.resolved && self.point == Some(point)
+    }
+
     /// Records the window on top at the pointer; whether it is another than the last one.
     pub fn top_changed(&mut self, top: Option<T>) -> bool {
         if top == self.top {

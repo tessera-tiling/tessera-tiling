@@ -15,7 +15,6 @@ use super::*;
 /// refused reload keeps the running configuration and its language.
 pub fn reload_configuration(
     session: &Rc<RefCell<App>>,
-    hud: Option<&Rc<RefCell<Option<Hud>>>>,
     links: &tessera_i18n::LocaleEnv,
 ) -> Handled {
     let (mut handled, switched) = {
@@ -32,11 +31,6 @@ pub fn reload_configuration(
         });
         (handled, switched)
     };
-    if handled.result.is_ok()
-        && let Some(hud_cell) = hud
-    {
-        super::language::apply_hud_timeout(session, hud_cell);
-    }
     if let Some((locale, feedback)) = switched {
         handled.feedback.extend(feedback);
         let _ = super::language::switch_language(locale);
@@ -173,6 +167,7 @@ fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) 
 /// Errors render in `active_locale`, the language in force.
 pub fn preferences_on_change(
     session: Rc<RefCell<App>>,
+    hud: Rc<RefCell<Option<Hud>>>,
     notifier: Rc<RefCell<Notifier>>,
     active_locale: Rc<std::cell::Cell<&'static str>>,
     links: tessera_i18n::LocaleEnv,
@@ -206,18 +201,6 @@ pub fn preferences_on_change(
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );
-        let style = match &change {
-            PreferencesChange::SetNotificationStyle(style) => Some(*style),
-            _ => None,
-        };
-        let accent_changed = matches!(
-            change,
-            PreferencesChange::SetAccentFollow(_) | PreferencesChange::SetAccentColor(_)
-        );
-        let theme = match &change {
-            PreferencesChange::SetTheme(theme) => Some(*theme),
-            _ => None,
-        };
         let Handled { result, feedback } = active_session.handle(Input::Preferences(change));
         drop(active_session);
 
@@ -228,39 +211,19 @@ pub fn preferences_on_change(
                 &session.borrow(),
                 announcement,
             ),
-            // A new notification style already shows the queued messages.
-            Ok(_) => {
-                if let Some(style) = style {
-                    notifier.borrow_mut().set_style(style);
-                }
-            }
+            Ok(_) => {}
             Err(error) => {
                 report(&localizer, &error);
                 show_feedback(&notifier.borrow(), &localizer, feedback);
                 return Err(change_failure(&session, &localizer, &error, shortcut));
             }
         }
-        // A saved theme is the scheme in force now: plugins and in-process listeners follow it.
-        if let Some(theme) = theme {
-            publish_scheme(tessera_ui::color_scheme::SchemeChoice::from(theme));
-        }
-        // A saved accent is the accent in force now: providers and plugins repaint with it.
-        if accent_changed {
-            crate::platform::publish_accent(crate::platform::configured_accent(
-                &session.borrow().store.config,
-            ));
-        }
+        // A new notification style already shows the queued messages.
+        apply_live_settings(&session, &hud, &notifier);
         forget_write_failure_if_saved(&session, saves_before);
         show_feedback(&notifier.borrow(), &localizer, feedback);
         Ok(())
     }
-}
-
-/// Puts the colour scheme in force in this binary's in-process listeners and in every UI plugin it loaded.
-fn publish_scheme(choice: tessera_ui::color_scheme::SchemeChoice) {
-    tessera_ui::plugin::notify_scheme(choice);
-    #[cfg(all(target_os = "linux", feature = "ui-plugins"))]
-    crate::platform::ui_plugin::broadcast_scheme(choice);
 }
 
 /// The startup log about the UI provider: the provider in use (`info`), and,

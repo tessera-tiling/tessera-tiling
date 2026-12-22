@@ -128,7 +128,6 @@ impl PendingOps {
     ) {
         let ControlJob {
             request,
-
             deadline,
             reply,
         } = job;
@@ -317,6 +316,9 @@ impl PendingOps {
             },
         }
     }
+
+    /// Decides and applies every mutation: a dry run on a copy names the refusal or
+    /// `no_change` before anything reaches the backend, and what applies waits for an observation.
     fn commit(
         &mut self,
         session: &mut App,
@@ -330,35 +332,22 @@ impl PendingOps {
         }
         let restoring = matches!(mutation, Mutation::Restore);
         let (commands, custom) = match mutation {
-            Mutation::Commands(commands) => (commands, None),
-            Mutation::Custom(key) => (vec![], Some(key)),
-            Mutation::Restore => {
-                let Some(old) = &self.last_arrangement_snapshot else {
-                    return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-                };
-                let mut commands = vec![];
-                if old.custom_layout_key.is_none() {
-                    commands.push(Command::SelectLayout(old.layout));
-                }
-                commands.extend([
-                    Command::SetMainPaneRatio(old.main_pane_ratio),
-                    Command::SetMainPaneCount(old.main_pane_count),
-                    if old.tiling_enabled {
-                        Command::EnableTiling
-                    } else {
-                        Command::DisableTiling
-                    },
-                ]);
-                (commands, old.custom_layout_key.clone())
+            Mutation::Commands(commands) if commands.len() > MAX_MUTATE_BATCH => {
+                return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
             }
+            Mutation::Commands(commands) => (commands, None),
+            Mutation::Custom(key) if !session.available_custom_layouts().contains(&key) => {
+                return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
+            }
+            Mutation::Custom(key) => (vec![], Some(key)),
+            Mutation::Restore => (
+                self.last_arrangement_snapshot
+                    .as_ref()
+                    .map(ArrangementSnapshot::commands)
+                    .unwrap_or_default(),
+                None,
+            ),
         };
-        if commands.len() > MAX_MUTATE_BATCH
-            || custom
-                .as_ref()
-                .is_some_and(|key| !session.available_custom_layouts().contains(key))
-        {
-            return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
-        }
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
         for command in &commands {
@@ -399,31 +388,42 @@ impl PendingOps {
         }
         if let Some(key) = &custom {
             scratch.set_layout_choice(
-                scratch.focused_output(),
+                scratch.command_output(),
                 tessera_core::model::LayoutChoice::Custom(key.clone()),
             );
         }
         if scratch == *session.state()
-            && all_effects
-                .iter()
-                .all(|e| matches!(e, Effect::LeaveUntouched { .. }))
+            && (restoring
+                || all_effects
+                    .iter()
+                    .all(|e| matches!(e, Effect::LeaveUntouched { .. })))
         {
             if restoring {
                 self.remember(session, None);
             }
             return send_outcome(session, reply, Outcome::NoChange);
         }
-        let snapshot = ArrangementSnapshot::capture(
-            session.state(),
-            session.custom_layout().map(|active| active.key.clone()),
-        );
-        if let Err(code) = session.apply_control_commands(commands, custom.as_deref()) {
+        let before = session.state().clone();
+        let applied = match &self.last_arrangement_snapshot {
+            Some(snapshot) if restoring => session.restore_arrangement(snapshot),
+            _ => session.apply_control_commands(commands, custom.as_deref()),
+        };
+        if let Err(code) = applied {
             return send_outcome(session, reply, rejected(code));
         }
-        self.remember(session, (!restoring).then_some(snapshot));
+        if restoring {
+            self.remember(session, None);
+        } else {
+            self.remember_change(session, before);
+        }
+        // From here the command is committed: a flush the backend fails leaves
+        // the rest queued for the next tick, so the op still waits for its
+        // observation. `rejected` would invite a resend, and a relative command
+        // (ExpandMain, CycleLayout) would then apply twice.
         let _ = session.flush_effects();
-        // A custom layout and a new evaluation of the windows arrange every output.
-        let everywhere = custom.is_some() || all_effects.contains(&Effect::ReevaluateWindows);
+        // A custom layout, an undo and a new evaluation of the windows arrange every output.
+        let everywhere =
+            restoring || custom.is_some() || all_effects.contains(&Effect::ReevaluateWindows);
         let arranged = if everywhere {
             session.state().tiled_outputs()
         } else {
@@ -437,6 +437,8 @@ impl PendingOps {
                 })
                 .collect()
         };
+        // A throw that returns the user later only visits the destination: its
+        // activation is no steady state to wait for.
         let returns = all_effects
             .iter()
             .any(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }));
@@ -512,6 +514,15 @@ impl PendingOps {
         );
     }
 
+    /// Keeps what an agent action changed since `before` for the undo. An action that changed
+    /// nothing the undo restores leaves the kept state as it is.
+    fn remember_change(&mut self, session: &mut App, before: Session) {
+        let snapshot = ArrangementSnapshot::of_change(before, session.state());
+        if snapshot != ArrangementSnapshot::default() {
+            self.remember(session, Some(snapshot));
+        }
+    }
+
     /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
     /// the agents page can undo.
     fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
@@ -535,22 +546,5 @@ impl PendingOps {
         for job in jobs {
             send_outcome(session, job.reply, unconfirmed(reason));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arrangement_snapshot_captures_layout_and_tiling_state() {
-        let session = Session::default();
-        let snap = ArrangementSnapshot::capture(&session, None);
-        assert_eq!(snap.layout, session.focused_layout().layout);
-        assert_eq!(snap.custom_layout_key, None);
-        assert_eq!(snap.tiling_enabled, session.policy.tiling_enabled);
-
-        let ops = PendingOps::default();
-        assert!(ops.last_arrangement_snapshot().is_none());
     }
 }

@@ -251,12 +251,15 @@ fn floating_rules_filter_windows_before_tiling_and_honor_polarity() {
         let reason = should_float(candidate, &config.rule_set());
         assert_eq!(reason, expected, "blacklist={blacklist}, class={class}");
         if class == "DialogApp" {
-            matched.model.floating_by_rule = reason.floats();
-            unmatched.model.floating_by_rule =
-                should_float(&unmatched, &config.rule_set()).floats();
+            matched.model.set_rule_float(reason);
+            unmatched
+                .model
+                .set_rule_float(should_float(&unmatched, &config.rule_set()));
         } else {
-            unmatched.model.floating_by_rule = reason.floats();
-            matched.model.floating_by_rule = should_float(&matched, &config.rule_set()).floats();
+            unmatched.model.set_rule_float(reason);
+            matched
+                .model
+                .set_rule_float(should_float(&matched, &config.rule_set()));
         }
         let app = state(
             &config,
@@ -276,8 +279,12 @@ fn floating_rules_filter_windows_before_tiling_and_honor_polarity() {
             actual, expected_ids,
             "caller filter: blacklist={blacklist}, class={class}"
         );
-        matched.model.floating_by_rule = false;
-        unmatched.model.floating_by_rule = false;
+        matched
+            .model
+            .set_rule_float(tessera_core::rules::FloatReason::NotFloating);
+        unmatched
+            .model
+            .set_rule_float(tessera_core::rules::FloatReason::NotFloating);
     }
 }
 
@@ -429,17 +436,28 @@ floating:
     let rules = config.rule_set();
 
     let mut win1 = window(1, OutputId::new(1), "com.example.app");
-    win1.model.floating_by_rule =
-        tessera_core::rules::should_float_with_title(&win1, &rules, Some("Preferences")).floats();
+    win1.model
+        .set_rule_float(tessera_core::rules::should_float_with_title(
+            &win1,
+            &rules,
+            Some("Preferences"),
+        ));
 
     let mut win2 = window(2, OutputId::new(1), "com.example.app");
-    win2.model.floating_by_rule =
-        tessera_core::rules::should_float_with_title(&win2, &rules, Some("Inspector - Elements"))
-            .floats();
+    win2.model
+        .set_rule_float(tessera_core::rules::should_float_with_title(
+            &win2,
+            &rules,
+            Some("Inspector - Elements"),
+        ));
 
     let mut win3 = window(3, OutputId::new(1), "com.example.app");
-    win3.model.floating_by_rule =
-        tessera_core::rules::should_float_with_title(&win3, &rules, Some("Main Window")).floats();
+    win3.model
+        .set_rule_float(tessera_core::rules::should_float_with_title(
+            &win3,
+            &rules,
+            Some("Main Window"),
+        ));
 
     assert!(win1.is_floating(), "Preferences title must float");
     assert!(

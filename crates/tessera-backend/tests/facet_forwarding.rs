@@ -66,6 +66,10 @@ impl SessionDriver for Seamed<'_> {
         self.inner.events()
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn wrapped(&self) -> Option<&dyn SessionDriver> {
         Some(self.inner)
     }
@@ -91,6 +95,10 @@ impl SessionDriver for Dropping<'_> {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         self.inner.events()
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn picker(&self) -> Option<&dyn PickerFacet> {

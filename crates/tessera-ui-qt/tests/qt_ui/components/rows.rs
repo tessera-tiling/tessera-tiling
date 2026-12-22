@@ -19,6 +19,7 @@ crate::support::qt_tests! {
 
     /// A switch row of a KDE form has no least height (`.list.form>.row { min-height: 0 }`):
     /// one line of text and its padding, 39.5625 px in the design, within the 15% of the gate.
+    /// The row has a short help: a long one takes a second line in a font wider than Plasma's.
     fn a_switch_row_of_one_line_is_as_high_as_its_line() {
         let open = OpenWindow::builder()
             .edit(|model| {
@@ -28,13 +29,11 @@ crate::support::qt_tests! {
         let _ = open.root.set_text("preferences", "width", "1120");
         open.show(SectionId::Application);
         support::settle();
-        for anchor in ["application.autostart", "application.window-count-hud"] {
-            let height = open.number(&open.row(anchor), "height");
-            assert!(
-                (height - 39.5625).abs() <= 39.5625 * 0.15,
-                "{anchor} is {height} px high"
-            );
-        }
+        let height = open.number(&open.row("application.window-count-hud"), "height");
+        assert!(
+            (height - 39.5625).abs() <= 39.5625 * 0.15,
+            "the row is {height} px high"
+        );
     }
 
     fn every_mouse_switch_draws_its_diagram_with_the_catalog_sentence() {

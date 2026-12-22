@@ -122,6 +122,7 @@ log-warning-app-config-path-check-failed = 无法检查配置文件位置
 error-app-backend = 无法初始化窗口管理后端
 error-app-backend-runtime = 窗口管理后端无法完成该操作
 error-app-backend-unsupported = 窗口管理后端不支持此操作
+error-app-output-without-window = 该显示器上没有可聚焦的窗口
 error-app-backend-unsupported-picker = 窗口选择器
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -337,7 +338,7 @@ ui-action-arrangement-independent = 每个显示器独立布局
 error-ui-margin-invalid = 边距只接受 0 到 4294967295 之间的整数。
 error-ui-padding-invalid = 与屏幕边缘的距离只接受 0 到 4294967295 的整数。
 error-ui-main-pane-count-invalid = 主窗格只接受 1 到 32 个窗口。
-error-ui-main-pane-ratio-invalid = 主窗格比例只接受 1 到 99 之间的整数。
+error-ui-main-pane-ratio-invalid = 主窗格比例只接受 { $min } 到 { $max } 之间的整数。
 error-ui-small-window-threshold-invalid = 小窗口阈值只接受 { $min } 到 { $max } 之间的整数。
 error-ui-shortcut-accelerator-invalid = 快捷键需要一个修饰键和一个按键，例如 <Alt>space。
 error-ui-window-rule-invalid = 窗口规则是以逗号分隔的非空模式。
@@ -907,7 +908,14 @@ ui-overflow-policy-help = 多出的窗口如何处理。
 ui-overflow-hud-warning-help = 应用此行为时显示提示。
 hud-overflow-applied = 已达到窗口数上限：对 { $window } 应用了{ $policy }
 hud-size-limit-floated = 窗口 { $window } 无法满足其尺寸限制，现已浮动
+hud-windows-do-not-fit = 显示器 { $output } 上的窗口放不下
+hud-minimum-size-does-not-fit = 偏好设置中的最小窗口尺寸在显示器 { $output } 上放不下
 hud-resize-clamped = 窗口 { $window } 已达到其尺寸限制
+hud-reorganized = { $count } 个窗口已就位
+hud-reorganized-nothing = 窗口已经就位
+hud-reorganized-returned = 已回到布局：{ $windows }
+hud-reorganized-waiting = 布局中没有空间：{ $windows }
+hud-reorganized-blocked = 显示器 { $output } 未整理：{ $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1444,6 +1452,21 @@ hud-shortcut-needs-accessibility = Tessera 需要辅助功能：{ $path }
 hud-permission-granted = 窗口整理已恢复：已授予辅助功能权限
 hud-focus-follows-mouse-on = 焦点跟随指针：开
 hud-focus-follows-mouse-off = 焦点跟随指针：关
+hud-tiling-off = 窗口整理已暂停
+hud-tiling-on = 窗口整理已恢复
+hud-new-windows-to-main-on = 在主窗格中打开新窗口：开
+hud-new-windows-to-main-off = 在主窗格中打开新窗口：关
+hud-presentation-mode-on = 演示模式：开
+hud-presentation-mode-off = 演示模式：关
+hud-rule-saved = 已为 { $app } 保存规则
+hud-rule-not-saved = 未保存规则：此窗口没有应用程序名称
+hud-monitor-outside-scope = 未做更改：显示器不在窗口整理范围内
+hud-scratchpad-empty = 未设置便笺窗口
+hud-window-maximum = { $count ->
+    [0] 最大窗口数：无限制
+   *[other] 最大窗口数：{ $count }
+}
+hud-scratchpad-assigned = 便笺窗口：{ $app }
 error-ui-freedesktop-tray-stopped = StatusNotifierItem 服务已停止
 ui-macos-translocated-title = 请将 Tessera 移到“应用程序”文件夹
 ui-macos-translocated-message = Tessera 正从磁盘映像或被隔离的位置运行，此处为只读且是临时的。请退出，将 Tessera.app 拖到“应用程序”文件夹，从那里打开，然后在“隐私与安全性”>“辅助功能”中允许它。
@@ -1703,6 +1726,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = 此功能需要 Tessera Pro。请激活许可证密钥后使用。
 error-access-platform-unavailable = 此平台不提供 Tessera Pro。
 ui-feature-gate-custom-layout-suspended = 自定义布局已暂停：需要 Tessera Pro
+ui-custom-layout-not-restored = 未恢复自定义布局，脚本不存在或无法读取：{ $names }
+ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Tessera Pro：{ $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 

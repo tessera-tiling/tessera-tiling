@@ -20,7 +20,6 @@ fn actions_run_by_a_reload_of(file: &str, offers: bool) -> Vec<String> {
 
     apply_reload(
         &session,
-        None,
         Some(&application),
         &DaemonNotifier::with_notify(|_| Ok(())),
         &ReadinessGate::new(),

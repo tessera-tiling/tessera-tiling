@@ -192,9 +192,9 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The small-window line stacks its label over its controls in the compact window because the
-    /// node says `Compact::Stack` (the `ListRow` default), not because the QML decides it.
-    fn the_small_window_line_stacks_in_the_compact_window() {
+    /// The compact window keeps the small-window line a line: the label with its help under it,
+    /// both from the left, and the controls beside them. A row with a pop-up does stack there.
+    fn the_small_window_line_keeps_its_controls_beside_the_text_when_compact() {
         let open = OpenWindow::open();
         open.show(SectionId::Rules);
         let label = "rules-small-windows-label";
@@ -203,6 +203,18 @@ crate::support::qt_tests! {
         support::settle();
         assert_eq!(open.text("preferences", "compact"), "true");
         assert_eq!(open.text(label, "horizontalAlignment"), "AlignLeft");
+        let help = "rules-small-windows-help";
+        assert_eq!(open.number(help, "x"), open.number(label, "x"));
+        assert!(open.number(help, "y") >= open.number(label, "y") + open.number(label, "height"));
+        assert_eq!(open.text("rules-small-windows", "columns"), "2");
+
+        open.show(SectionId::Application);
+        let row = open.row("application.language");
+        let (label, controls) = (format!("{row}-label"), format!("{row}-controls"));
+        assert!(
+            open.number(&controls, "y") >= open.number(&label, "y") + open.number(&label, "height"),
+            "the pop-up does not stand under its label"
+        );
     }
 
     /// Scrolling the About page without a flick (its scroll bar, Page Up) lets go of the card

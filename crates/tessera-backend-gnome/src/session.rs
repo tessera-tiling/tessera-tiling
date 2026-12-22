@@ -11,7 +11,7 @@ use crate::connector::{Redial, Redialer};
 
 use crate::client::bridge::GnomeBridgeClient;
 use crate::client::{GnomeIpcClient, GnomeWakePipe};
-use crate::error::protocol_error;
+use crate::error::read_error;
 use crate::hotkeys::HotkeyBook;
 use tessera_backend::facets::{
     ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputId,
@@ -113,7 +113,9 @@ impl GnomePlatform {
     fn fresh_outputs(&self) -> Result<MutexGuard<'_, GnomeIpcClient>, BackendError> {
         let mut client = lock_client(&self.client);
         if !self.outputs_fresh.load(Ordering::Acquire) {
-            client.fetch_outputs().map_err(protocol_error)?;
+            client
+                .fetch_outputs()
+                .map_err(|error| read_error("outputs", error))?;
         }
         Ok(client)
     }

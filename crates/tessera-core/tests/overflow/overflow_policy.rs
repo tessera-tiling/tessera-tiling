@@ -13,7 +13,7 @@ use tessera_core::layout::{
 };
 use tessera_core::model::Session;
 use tessera_core::model::{OutputId, WorkspaceId};
-use tessera_core::overflow::{LearnedMinimum, floors_fit, overflow_candidates};
+use tessera_core::overflow::{LearnedMinimum, floors_fit, holds_another};
 
 use crate::overflow::geometry::tiles_of;
 use crate::overflow::rects::rect;
@@ -353,7 +353,7 @@ fn windows_that_do_not_tile_do_not_count_toward_the_fit() {
         .window_mut(WindowId::new(2))
         .expect("window 2 exists")
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
 
     assert!(floors_fit(&state, output));
 }
@@ -365,8 +365,12 @@ fn an_output_without_a_work_area_always_fits() {
     assert!(floors_fit(&state, OutputId::new(9)));
 }
 
+fn width(width: u32) -> LearnedMinimum {
+    LearnedMinimum { width, height: 0 }
+}
+
 #[test]
-fn other_outputs_are_offered_minus_their_learned_widths() {
+fn another_output_holds_a_window_next_to_its_learned_widths() {
     let source = OutputId::new(0);
     let other = OutputId::new(1);
     let mut state = Session::default();
@@ -374,11 +378,12 @@ fn other_outputs_are_offered_minus_their_learned_widths() {
     state.set_work_area(other, rect(1280, 0, 1920, 1080));
     learn_width(&mut state, 1, other, 500);
 
-    assert_eq!(overflow_candidates(&state, source), vec![(other, 1420)]);
+    assert!(holds_another(&state, other, width(1420)));
+    assert!(!holds_another(&state, other, width(1421)));
 }
 
 #[test]
-fn a_full_output_is_offered_with_no_width() {
+fn a_full_output_holds_no_other_window() {
     let source = OutputId::new(0);
     let other = OutputId::new(1);
     let mut state = Session::default();
@@ -386,14 +391,14 @@ fn a_full_output_is_offered_with_no_width() {
     state.set_work_area(other, rect(1280, 0, 800, 600));
     learn_width(&mut state, 1, other, 1000);
 
-    assert_eq!(overflow_candidates(&state, source), vec![(other, 0)]);
+    assert!(!holds_another(&state, other, width(1)));
 }
 
 /// An output whose layout cannot run at all offers no room: its placements keep
 /// failing, so a window moved there would never be tiled. Here the padding is
 /// wider than the work area (`EmptyArea`), which is no fit, not a free pass.
 #[test]
-fn an_output_whose_layout_cannot_run_is_offered_with_no_width() {
+fn an_output_whose_layout_cannot_run_holds_no_window() {
     let source = OutputId::new(0);
     let other = OutputId::new(1);
     let mut state = Session::default();
@@ -408,16 +413,14 @@ fn an_output_whose_layout_cannot_run_is_offered_with_no_width() {
         };
     });
 
-    let candidates = overflow_candidates(&state, source);
-
-    assert_eq!(candidates, vec![(other, 0)]);
+    assert!(!holds_another(&state, other, width(1)));
 }
 
 mod drain {
     use tessera_core::layout::WindowId;
     use tessera_core::model::OutputId;
     use tessera_core::overflow::{
-        OverflowAction, OverflowDrain, OverflowPolicy, resolve_for_window, resolve_overflow,
+        OverflowAction, OverflowDrain, OverflowPolicy, resolve_for_window,
     };
 
     fn id(raw: u64) -> WindowId {
@@ -466,44 +469,69 @@ mod drain {
         assert_eq!(drain.retiles(), 2);
     }
 
-    #[test]
-    fn move_to_output_picks_the_first_wide_enough_output() {
-        let candidates = [
-            (OutputId::new(1), 800),
-            (OutputId::new(2), 1280),
-            (OutputId::new(3), 1920),
-        ];
-        assert_eq!(
-            resolve_overflow(OverflowPolicy::MoveToOutput, 1280, &candidates),
-            OverflowAction::MoveToOutput(OutputId::new(2))
-        );
-        assert_eq!(
-            resolve_overflow(OverflowPolicy::MoveToOutput, 4000, &candidates),
-            OverflowAction::Float
-        );
+    /// Window 1 (`width` x `height`) shares output 0 with window 2, which leaves no room.
+    fn crowded(width: u32, height: u32) -> tessera_core::Session {
+        use crate::overflow::rects::rect;
+        let mut state = tessera_core::Session::default();
+        for (output, area) in [
+            (0, rect(0, 0, 1000, 800)),
+            (1, rect(1000, 0, 800, 1080)),
+            (2, rect(1800, 0, 1280, 600)),
+            (3, rect(3080, 0, 1920, 1080)),
+        ] {
+            let output = OutputId::new(output);
+            state.set_work_area(output, area);
+            state.set_output_layout(output, tessera_core::layout::LayoutId::Tall);
+        }
+        for (id, minimum) in [(1, (width, height)), (2, (900, 0))] {
+            let (output, workspace) = (OutputId::new(0), tessera_core::WorkspaceId::new(0));
+            let window =
+                tessera_core::observed::Window::new(super::WindowId::new(id), output, workspace);
+            state.windows.insert(window.id(), window);
+            state.record_learned_minimum(
+                super::WindowId::new(id),
+                tessera_core::overflow::LearnedMinimum {
+                    width: minimum.0,
+                    height: minimum.1,
+                },
+            );
+        }
+        state
     }
 
     #[test]
-    fn float_minimize_and_shrink_policies_resolve_without_candidates() {
-        assert_eq!(
-            resolve_overflow(OverflowPolicy::Float, 1000, &[]),
-            OverflowAction::Float
-        );
-        assert_eq!(
-            resolve_overflow(OverflowPolicy::Minimize, 1000, &[]),
-            OverflowAction::Minimize
-        );
-        assert_eq!(
-            resolve_overflow(OverflowPolicy::ShrinkNeighbors, 4000, &[]),
-            OverflowAction::Float
-        );
+    fn move_to_output_picks_the_first_output_that_holds_the_window_in_both_dimensions() {
+        let to = |raw| OverflowAction::MoveToOutput(OutputId::new(raw));
+        for (width, height, action) in [
+            (700, 0, to(1)),
+            (1280, 0, to(2)),
+            (1280, 700, to(3)),
+            (700, 1100, OverflowAction::Float),
+            (4000, 0, OverflowAction::Float),
+        ] {
+            let state = crowded(width, height);
+            let resolved = resolve_for_window(&state, id(1), OverflowPolicy::MoveToOutput);
+            assert_eq!(resolved, action, "{width}x{height}");
+        }
+    }
+
+    #[test]
+    fn the_other_policies_resolve_without_another_output() {
+        let state = crowded(700, 0);
+        for (policy, action) in [
+            (OverflowPolicy::Float, OverflowAction::Float),
+            (OverflowPolicy::Minimize, OverflowAction::Minimize),
+            (OverflowPolicy::ShrinkNeighbors, OverflowAction::Float),
+        ] {
+            assert_eq!(resolve_for_window(&state, id(1), policy), action);
+        }
     }
 
     #[test]
     fn an_unknown_window_is_retiled() {
         let state = tessera_core::Session::default();
         assert_eq!(
-            resolve_for_window(&state, id(1), OverflowPolicy::Float, 100),
+            resolve_for_window(&state, id(1), OverflowPolicy::Float),
             OverflowAction::Retile
         );
     }
@@ -546,26 +574,33 @@ mod budget_refill {
 
 #[test]
 fn an_overflow_window_is_readmitted_when_area_grows_enough_for_its_floor() {
-    use tessera_core::overflow::reclaim_overflow_windows;
+    use tessera_core::overflow::{OverflowPolicy, readmit};
 
     let output = OutputId::new(0);
     let window = WindowId::new(1);
     let mut state = Session::default();
     state.set_work_area(output, rect(0, 0, 800, 800));
     learn_width(&mut state, 1, output, 900);
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
-    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
 
     state.set_work_area(output, rect(0, 0, 1000, 800));
-    assert_eq!(reclaim_overflow_windows(&mut state, output), vec![window]);
+    assert_eq!(
+        readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors),
+        vec![window]
+    );
     assert!(!state.window(window).unwrap().is_floating());
 }
 
 #[test]
-fn a_manually_floated_window_is_not_reclaimed_from_overflow() {
-    use tessera_core::overflow::reclaim_overflow_windows;
+fn a_manually_floated_window_is_not_readmitted_from_overflow() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
 
     let output = OutputId::new(0);
     let window = WindowId::new(1);
@@ -573,38 +608,144 @@ fn a_manually_floated_window_is_not_reclaimed_from_overflow() {
     state.set_work_area(output, rect(0, 0, 1000, 800));
     learn_width(&mut state, 1, output, 900);
     let model = &mut state.window_mut(window).unwrap().model;
-    model.floating_by_overflow = true;
-    model.floating_by_user = Some(true);
+    model.set_overflow_float(Some(Default::default()));
+    model.set_user_float(true);
 
-    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
 }
 
+/// Windows 1.. on `output`, each `width` wide at least, all waiting for space, in the tiling
+/// order of `ids`.
+fn waiting(state: &mut Session, output: OutputId, ids: &[u64], width: u32) {
+    for id in ids {
+        learn_width(state, *id, output, width);
+        let window = state.window_mut(WindowId::new(*id)).unwrap();
+        window.model.set_overflow_float(Some(Default::default()));
+    }
+    let area = state
+        .areas
+        .entry((WorkspaceId::new(0), output))
+        .or_default();
+    area.rank = ids.iter().copied().map(WindowId::new).collect();
+}
+
 #[test]
-fn overflowing_windows_are_reclaimed_in_window_id_order() {
-    use tessera_core::overflow::reclaim_overflow_windows;
+fn waiting_windows_are_readmitted_in_tiling_order_each_alone() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
 
     let output = OutputId::new(0);
     let mut state = Session::default();
     state.set_work_area(output, rect(0, 0, 1000, 800));
-    for id in [2_u64, 1] {
-        learn_width(&mut state, id, output, 600);
-        state
-            .window_mut(WindowId::new(id))
-            .unwrap()
-            .model
-            .floating_by_overflow = true;
-    }
+    waiting(&mut state, output, &[3, 2, 1], 600);
+    state.record_learned_minimum(
+        WindowId::new(3),
+        LearnedMinimum {
+            width: 1100,
+            height: 0,
+        },
+    );
 
     assert_eq!(
-        reclaim_overflow_windows(&mut state, output),
-        vec![WindowId::new(1)]
+        readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors),
+        vec![WindowId::new(2)],
+        "3 never fits and stops nobody, 2 takes the place, 1 finds none"
     );
-    assert!(state.window(WindowId::new(2)).unwrap().is_floating());
 }
+
+#[test]
+fn a_window_that_a_rule_floats_is_not_readmitted() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    waiting(&mut state, output, &[1], 600);
+    let window = state.window_mut(WindowId::new(1)).unwrap();
+    window
+        .model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
+
+    assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
+}
+
+#[test]
+fn a_refused_slot_is_offered_again_only_when_it_is_larger() {
+    use tessera_core::observed::{FloatCause, OverflowFloat};
+    use tessera_core::overflow::{OverflowPolicy, readmit};
+
+    let output = OutputId::new(0);
+    let window = WindowId::new(1);
+    let refused = LearnedMinimum {
+        width: 1000,
+        height: 800,
+    };
+    for (area, returns) in [
+        (rect(0, 0, 1000, 800), false),
+        (rect(0, 0, 900, 700), false),
+        (rect(0, 0, 1001, 700), true),
+        (rect(0, 0, 900, 801), true),
+    ] {
+        let mut state = Session::default();
+        state.set_work_area(output, area);
+        state
+            .windows
+            .insert(window, window_on(1, output, WorkspaceId::new(0)));
+        let model = &mut state.window_mut(window).unwrap().model;
+        model.set_overflow_float(Some(OverflowFloat { refused }));
+
+        let readmitted = readmit(&mut state, output, OverflowPolicy::Float);
+        assert_eq!(!readmitted.is_empty(), returns, "{area:?}");
+        let left = (!returns).then_some(FloatCause::Overflow(OverflowFloat { refused }));
+        let cause = state.window(window).unwrap().float_cause();
+        assert_eq!(cause, left, "{area:?}");
+    }
+}
+
+#[test]
+fn only_the_policy_move_to_output_offers_a_place_on_another_output() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
+
+    let (full, free) = (OutputId::new(0), OutputId::new(1));
+    let window = WindowId::new(1);
+    let mut state = Session::default();
+    state.set_work_area(full, rect(0, 0, 500, 800));
+    state.set_work_area(free, rect(500, 0, 1000, 800));
+    waiting(&mut state, full, &[1], 600);
+
+    assert!(readmit(&mut state, free, OverflowPolicy::ShrinkNeighbors).is_empty());
+    assert_eq!(
+        readmit(&mut state, free, OverflowPolicy::MoveToOutput),
+        vec![window]
+    );
+    let snapshot = state.window(window).unwrap();
+    assert_eq!((snapshot.output(), snapshot.is_floating()), (free, false));
+}
+
+/// The window limit minimizes what goes over it, so a full output has no place to offer.
+#[test]
+fn a_window_does_not_return_over_the_window_limit() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 2000, 800));
+    learn_width(&mut state, 1, output, 100);
+    learn_width(&mut state, 2, output, 100);
+    waiting(&mut state, output, &[3], 100);
+    std::sync::Arc::make_mut(&mut state.policy).window_max_count = 2;
+    assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
+
+    std::sync::Arc::make_mut(&mut state.policy).window_max_count = 3;
+    assert_eq!(
+        readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors),
+        vec![WindowId::new(3)]
+    );
+}
+
 #[test]
 fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
-    use tessera_core::overflow::reclaim_overflow_windows;
+    use tessera_core::overflow::{OverflowPolicy, readmit};
     use tessera_core::{Command, apply_command};
 
     let output = OutputId::new(0);
@@ -612,7 +753,11 @@ fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
     let mut state = Session::default();
     state.set_work_area(output, rect(0, 0, 1000, 800));
     learn_width(&mut state, 1, output, 900);
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
     apply_command(
         &mut state,
@@ -623,16 +768,15 @@ fn set_window_floating_true_promotes_overflow_float_to_manual_float() {
     )
     .unwrap();
 
-    let model = &state.window(window).unwrap().model;
-    assert_eq!(model.floating_by_user, Some(true));
-    assert!(!model.floating_by_overflow);
-    assert!(reclaim_overflow_windows(&mut state, output).is_empty());
+    let cause = state.window(window).unwrap().float_cause();
+    assert_eq!(cause, Some(tessera_core::observed::FloatCause::User));
+    assert!(readmit(&mut state, output, OverflowPolicy::ShrinkNeighbors).is_empty());
     assert!(state.window(window).unwrap().is_floating());
 }
 
 #[test]
-fn float_policy_reclaim_requires_natural_slot_without_shrinking_neighbors() {
-    use tessera_core::overflow::{OverflowPolicy, reclaim_overflow_windows_for_policy};
+fn float_policy_readmission_requires_natural_slot_without_shrinking_neighbors() {
+    use tessera_core::overflow::{OverflowPolicy, readmit};
 
     let output = OutputId::new(0);
     let window = WindowId::new(1);
@@ -642,10 +786,85 @@ fn float_policy_reclaim_requires_natural_slot_without_shrinking_neighbors() {
     state
         .windows
         .insert(WindowId::new(2), window_on(2, output, WorkspaceId::new(0)));
-    state.window_mut(window).unwrap().model.floating_by_overflow = true;
+    state
+        .window_mut(window)
+        .unwrap()
+        .model
+        .set_overflow_float(Some(Default::default()));
 
-    assert!(
-        reclaim_overflow_windows_for_policy(&mut state, output, OverflowPolicy::Float).is_empty()
-    );
+    assert!(readmit(&mut state, output, OverflowPolicy::Float).is_empty());
     assert!(state.window(window).unwrap().is_floating());
+}
+
+#[test]
+fn the_window_taken_out_is_the_largest_one_without_a_choice_of_the_user() {
+    use tessera_core::overflow::window_to_take_out;
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    for (id, width) in [(1, 500), (2, 500), (3, 700), (4, 900)] {
+        learn_width(&mut state, id, output, width);
+    }
+    let mut choose = |id, floating| {
+        let window = state.window_mut(WindowId::new(id)).unwrap();
+        window.model.set_user_float(floating);
+        window_to_take_out(&state, output).map(WindowId::raw)
+    };
+    assert_eq!(choose(4, true), Some(3), "4 floats already");
+    assert_eq!(choose(3, false), Some(1), "3 stays; the lowest id wins");
+    assert_eq!(choose(1, false), Some(2));
+    assert_eq!(choose(2, false), None);
+}
+
+/// Where nothing fits, the user can still float a window although the rest stays too large.
+#[test]
+fn a_window_can_be_floated_while_the_others_do_not_fit() {
+    use tessera_core::commands::{Command, Effect, apply_command};
+
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    for id in 1..=3 {
+        learn_width(&mut state, id, output, 700);
+    }
+    let window = WindowId::new(1);
+    let float = |floating| Command::SetWindowFloating { window, floating };
+    let effects = apply_command(&mut state, float(true)).unwrap();
+    assert_eq!(effects, [Effect::Retile { output }]);
+    assert!(state.window(window).unwrap().is_floating());
+    assert!(apply_command(&mut state, float(false)).is_err());
+    assert!(state.window(window).unwrap().is_floating());
+}
+
+/// The dimension that fails decides: 1 is the widest, 2 the tallest, 3 the runner-up in both.
+#[test]
+fn the_window_taken_out_is_the_largest_in_the_dimension_that_fails() {
+    use tessera_core::overflow::window_to_take_out;
+
+    let output = OutputId::new(0);
+    let chosen = |area, layout, sizes: [(u32, u32); 3]| {
+        let mut state = Session::default();
+        state.set_work_area(output, area);
+        state.set_output_layout(output, layout);
+        for (id, (width, height)) in (1..).zip(sizes) {
+            let window = window_on(id, output, WorkspaceId::new(0));
+            state.windows.insert(window.id(), window);
+            let minimum = LearnedMinimum { width, height };
+            state.record_learned_minimum(WindowId::new(id), minimum);
+        }
+        window_to_take_out(&state, output).map(WindowId::raw)
+    };
+    let sizes = [(700, 100), (100, 700), (600, 600)];
+    let landscape = rect(0, 0, 2000, 750);
+    let low = rect(0, 0, 1000, 5000);
+    assert_eq!(chosen(landscape, LayoutId::Wide, sizes), Some(2), "rows");
+    assert_eq!(chosen(low, LayoutId::Column, sizes), Some(1), "columns");
+    let narrow = rect(0, 0, 1000, 800);
+    let heights = [(0, 700), (0, 700), (0, 600)];
+    assert_eq!(chosen(narrow, LayoutId::Wide, heights), Some(1), "a tie");
+    assert_eq!(chosen(narrow, LayoutId::Column, heights), None, "it fits");
+    let tiny = rect(0, 0, 2, 1);
+    assert_eq!(chosen(tiny, LayoutId::Column, sizes), Some(1), "no axis");
+    assert_eq!(chosen(tiny, LayoutId::Column, [(0, 0); 3]), None);
 }

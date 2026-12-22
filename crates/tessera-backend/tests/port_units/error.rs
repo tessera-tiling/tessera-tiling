@@ -10,6 +10,7 @@ fn a_fault_kind_decides_the_class_of_a_protocol_error() {
     for (kind, class) in [
         (FaultKind::Refused, ErrorClass::Refused),
         (FaultKind::Timeout, ErrorClass::Transient),
+        (FaultKind::StaleState, ErrorClass::Transient),
         (FaultKind::Disconnected, ErrorClass::Fatal),
         (FaultKind::Malformed, ErrorClass::Permanent),
         (FaultKind::Unavailable, ErrorClass::Permanent),

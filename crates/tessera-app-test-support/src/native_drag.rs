@@ -112,6 +112,10 @@ impl SessionDriver for RigDriver {
         })
     }
 
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         self.inner.screen_space()
     }

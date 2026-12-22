@@ -106,3 +106,31 @@ pub enum Effect {
         window: WindowId,
     },
 }
+
+impl Effect {
+    /// Whether carrying it out reads or moves a window, so it waits for a session that can.
+    /// Every other effect runs without the desktop.
+    pub fn needs_windows(&self) -> bool {
+        match self {
+            Self::ApplyFrames { .. }
+            | Self::Retile { .. }
+            | Self::MinimizeWindow { .. }
+            | Self::FocusWindow { .. }
+            | Self::FocusOutput { .. }
+            | Self::MoveWindowToOutput { .. }
+            | Self::SetWindowWorkspace { .. }
+            | Self::SetWindowSticky { .. }
+            | Self::ActivateWorkspace { .. }
+            | Self::ActivateWorkspaceAfter { .. }
+            | Self::ReevaluateWindows
+            | Self::ForwardToCustomLayout { .. }
+            | Self::SaveFocusedWindowRule { .. } => true,
+            Self::LeaveUntouched { .. }
+            | Self::ShowLayoutHud
+            | Self::SetFocusFollowsMouse { .. }
+            | Self::SetTilingEnabled { .. }
+            | Self::SetNewWindowsToMain { .. }
+            | Self::Relaunch => false,
+        }
+    }
+}

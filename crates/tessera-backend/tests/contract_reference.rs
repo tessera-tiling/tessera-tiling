@@ -517,6 +517,10 @@ impl SessionDriver for ContractDriver {
         Ok(self.pending.take())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
         tessera_backend::ScreenSpace::Root
     }

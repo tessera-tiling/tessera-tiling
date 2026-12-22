@@ -170,6 +170,26 @@ impl Session {
         self.ensure_slot(&scope).choice = choice;
     }
 
+    /// Keys of the custom layouts the slots name, in force or not.
+    pub fn custom_layout_keys(&self) -> std::collections::BTreeSet<String> {
+        self.layouts
+            .values()
+            .filter_map(|entry| match &entry.choice {
+                LayoutChoice::Custom(key) => Some(key.clone()),
+                LayoutChoice::Native => None,
+            })
+            .collect()
+    }
+
+    /// Leaves every slot that names the custom layout `key` to its built-in layout.
+    pub fn forget_custom_layout(&mut self, key: &str) {
+        for entry in self.layouts.values_mut() {
+            if matches!(&entry.choice, LayoutChoice::Custom(named) if named == key) {
+                entry.choice = LayoutChoice::Native;
+            }
+        }
+    }
+
     /// The output the session considers focused: the active window's output
     /// first, then `focus_choice` when there is no active window.
     pub fn focused_output(&self) -> Option<OutputId> {
@@ -185,15 +205,6 @@ impl Session {
             .filter(|output| areas.contains_key(output))
     }
 
-    /// The output a layout command acts on: the one holding the pointer while
-    /// focus follows the mouse and the pointer is known, else the focused one.
-    pub fn layout_command_output(&self, pointer: Option<Point>) -> Option<OutputId> {
-        let under_pointer = pointer
-            .filter(|_| self.policy.focus_follows_mouse)
-            .and_then(|point| self.output_at(point));
-        under_pointer.or_else(|| self.focused_output())
-    }
-
     /// The connected output whose frame holds `point`.
     pub fn output_at(&self, point: Point) -> Option<OutputId> {
         self.outputs
@@ -204,15 +215,6 @@ impl Session {
                     .is_some_and(|frame| frame.contains_point(point))
             })
             .map(|output| output.id)
-    }
-
-    /// The layout and options in force where the user is: the focused
-    /// output's, or the shared ones when no output is focused.
-    pub fn focused_layout(&self) -> OutputLayout {
-        self.focused_output().map_or_else(
-            || self.shared_layout(),
-            |output| self.output_layout(output).unwrap_or_default(),
-        )
     }
 
     /// The options that apply to `output`, with the screen padding resolved.

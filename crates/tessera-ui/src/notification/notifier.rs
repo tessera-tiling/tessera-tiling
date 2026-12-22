@@ -81,7 +81,7 @@ impl Notifier {
         localizer: &Localizer,
     ) -> Result<Option<NotificationError>, NotificationError> {
         self.route(localizer, |strategy, refusal| match refusal {
-            Some(refusal) => strategy.try_deliver(title, &content.refused(refusal)),
+            Some(refusal) => strategy.try_deliver(title, &content.with_line(refusal)),
             None => strategy.try_deliver(title, content),
         })
     }

@@ -206,6 +206,49 @@ fn neighbor_in_direction(
     best.map(|(_, _, window)| window)
 }
 
+/// Swaps two windows: inside one output their places, across two outputs also the outputs.
+pub(super) fn swap_windows(
+    state: &mut Session,
+    left: WindowId,
+    right: WindowId,
+) -> Result<Vec<Effect>, CoreError> {
+    let snapshot = |id| state.window(id).ok_or(CoreError::UnknownWindow(id));
+    let (one, two) = (snapshot(left)?, snapshot(right)?);
+    let (from, to) = (one.output(), two.output());
+    if from == to {
+        swap_window_order(state, left, right)?;
+        return frame_effects(state, &state.tiled_outputs());
+    }
+    if !state.is_window_tiled(one) || !state.is_window_tiled(two) {
+        return Ok(Vec::new());
+    }
+    state.sync_bsp_trees();
+    let workspace = state.workspace;
+    let trades = [(from, left, right), (to, right, left)];
+    let ranks = trades.map(|(output, leaves, arrives)| {
+        let members = state.area_members(workspace, output).into_iter();
+        let traded = members.map(|id| if id == leaves { arrives } else { id });
+        traded.collect::<Vec<_>>()
+    });
+    let mut effects = Vec::new();
+    for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
+        state.move_window_to_output(arrives, output)?;
+        let area = state.areas.entry((workspace, output)).or_default();
+        area.rank = rank;
+        if let Some(tree) = &mut area.bsp {
+            tree.replace_window(leaves, arrives);
+        }
+        effects.push(Effect::MoveWindowToOutput {
+            window: arrives,
+            output,
+        });
+    }
+    let mut outputs = state.tiled_outputs();
+    outputs.retain(|output| [from, to].contains(output));
+    effects.extend(frame_effects(state, &outputs)?);
+    Ok(effects)
+}
+
 /// Swaps the tiling order of two windows, which is what layouts consume.
 ///
 /// A window the state does not know is an error, never a silent no-op.

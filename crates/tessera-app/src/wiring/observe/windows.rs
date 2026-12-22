@@ -98,31 +98,28 @@ impl App {
                 };
                 let observed_size = state.client_size();
                 let natural_size = self.state.natural_size(state.id(), observed_size);
-                let rule_float = if let Some(deferred) = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.deferred_rules.as_ref())
-                {
-                    should_float_with_instance_identity(&state, deferred, &title, natural_size)
-                        || should_float_with_title_and_size(
-                            &state,
-                            &structural_rules,
-                            Some(&title),
-                            natural_size,
-                        )
-                        .floats()
+                let previous = self.state.window(state.id());
+                let deferred = previous.and_then(|w| w.model.deferred_rules.as_ref());
+                let reason = should_float_with_instance_identity(
+                    &state,
+                    deferred.map_or(&rules, |deferred| deferred),
+                    &title,
+                    natural_size,
+                );
+                let reason = if deferred.is_some() && !reason.floats() {
+                    should_float_with_title_and_size(
+                        &state,
+                        &structural_rules,
+                        Some(&title),
+                        natural_size,
+                    )
                 } else {
-                    should_float_with_instance_identity(&state, &rules, &title, natural_size)
+                    reason
                 };
-                state.model.floating_by_rule = rule_float;
-                state.model.floating_by_user = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.floating_by_user);
-                state.model.floating_by_overflow = self
-                    .state
-                    .window(state.id())
-                    .is_some_and(|w| w.model.floating_by_overflow);
+                state.model.set_rule_float(reason);
+                if let Some(previous) = previous {
+                    state.model.carry_over(&previous.model);
+                }
                 if self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
@@ -212,14 +209,6 @@ impl App {
             self.state.set_declared_minimum(window, minimum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-                let shrank = match (before, after) {
-                    (Some(_), None) => true,
-                    (Some(b), Some(a)) => a.width < b.width || a.height < b.height,
-                    _ => false,
-                };
-                if shrank {
-                    self.overflow.arm_reclaim();
-                }
             }
         }
         for (window, maximum) in declared_maximums {
@@ -234,18 +223,6 @@ impl App {
             self.state.set_declared_maximum(window, maximum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-            }
-        }
-        if self.observed_once {
-            let freed_by_change = self.state.windows.values().any(|prev| {
-                self.state.window_placement(prev).is_tiled()
-                    && refreshed
-                        .iter()
-                        .find(|w| w.id() == prev.id())
-                        .is_none_or(|w| !self.state.window_placement(w).is_tiled())
-            });
-            if freed_by_change {
-                self.overflow.arm_reclaim();
             }
         }
         if !snapshot.windows.is_empty() && without_metadata == snapshot.windows.len() {

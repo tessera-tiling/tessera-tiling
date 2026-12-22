@@ -45,6 +45,7 @@ fn flip_margins_switch(config_text: &str) -> (bool, [String; 2]) {
     );
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         Rc::new(RefCell::new(notifier)),
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::default(),

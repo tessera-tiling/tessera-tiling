@@ -311,8 +311,8 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
         Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
     );
     assert_eq!(
-        fx.session.state().focused_layout().options.main_pane_count,
-        before.focused_layout().options.main_pane_count
+        fx.session.state().command_layout().options.main_pane_count,
+        before.command_layout().options.main_pane_count
     );
     assert!(matches!(
         restored.try_recv(),
@@ -480,23 +480,36 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
     assert_eq!(outcome, expected);
 }
 
+/// The undo puts back the monitor the agent named, not the one with the focus.
 #[test]
-fn an_undo_with_nothing_to_put_back_is_rejected_at_once() {
-    let response = run_request(
-        Request::Agent(tessera_control::AgentRequest::RestoreLastArrangement),
+fn an_undo_puts_back_the_monitor_the_agent_named() {
+    let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+    let before = layouts(&fx);
+    let mut ops = PendingOps::default();
+    let (reply, _receiver) = oneshot::channel();
+    ops.submit(
+        &mut fx.session,
         &|_| true,
-    );
-    assert!(
-        matches!(
-            response,
-            Response::Mutation(
-                Outcome::Rejected {
-                    code: RejectCode::InvalidArgument,
-                    ..
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "select_layout",
+                command: Command::OnOutput {
+                    output: B,
+                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
                 },
-                _
-            )
-        ),
-        "{response:?}"
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
     );
+    assert_eq!(layouts(&fx), [before[0], Some(LayoutId::Wide)]);
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(layouts(&fx), before);
 }

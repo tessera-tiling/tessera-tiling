@@ -151,7 +151,7 @@ fn move_window_command_carries_its_own_transfer_effect() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     let effects = apply_command(&mut floating, command.clone()).unwrap();
     assert_eq!(effects[0], transfer, "{effects:?}");
     assert_eq!(count(&effects), 1, "{effects:?}");

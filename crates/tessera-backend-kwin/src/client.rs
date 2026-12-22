@@ -213,7 +213,7 @@ impl KWinIpcClient {
     /// Takes the slots (including `Slot::Lost`) the script pushed since the last call, in order, draining the wake pipe.
     pub fn drain_slots(&self) -> Vec<Slot<KWinEvent>> {
         self.shared.drain_wake();
-        self.shared.state().events.drain().collect()
+        self.shared.state().gate.drain()
     }
 
     /// Takes the events the script pushed since the last call, in order, draining the wake pipe.

@@ -99,7 +99,7 @@ fn ratio_and_count_of_a_non_active_workspace_survive_a_restart() {
 
     let (saved, diagnostics) = load_config(&fx.config).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    let entry = saved.workspace_layout_entries()[&1];
+    let entry = &saved.workspace_layout_entries()[&1];
     assert_eq!(entry.layout, LayoutId::Wide);
     assert_eq!(entry.main_pane_ratio, Some(0.7));
     assert_eq!(entry.main_pane_count, Some(2));

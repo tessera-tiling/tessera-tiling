@@ -359,7 +359,7 @@ fn focus_and_swap_handle_empty_and_degenerate_placements() {
     state
         .windows
         .values_mut()
-        .for_each(|window| window.model.floating_by_user = Some(true));
+        .for_each(|window| window.model.set_user_float(true));
     assert_eq!(
         apply_command(&mut state, Command::FocusMain).unwrap_err(),
         CoreError::NoTiledWindows
@@ -378,7 +378,7 @@ fn focus_and_swap_handle_empty_and_degenerate_placements() {
     state
         .windows
         .values_mut()
-        .for_each(|window| window.model.floating_by_user = Some(false));
+        .for_each(|window| window.model.set_user_float(false));
     state.set_output_layout(A, LayoutId::Maximized);
     assert_eq!(
         apply_command(

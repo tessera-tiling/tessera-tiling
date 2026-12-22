@@ -259,6 +259,10 @@ impl SessionDriver for IsolatedDriver {
         }))
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn geometry_request(&self) -> Option<&dyn GeometryRequest> {
         self.serves(Facet::GeometryRequest).map(|d| d as _)
     }

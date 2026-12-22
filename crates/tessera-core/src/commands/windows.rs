@@ -94,7 +94,6 @@ pub(super) fn remove_window(
         state.clear_active_window();
     }
     if removed.observed.membership.contains(state.workspace) && state.scope_contains(output) {
-        crate::overflow::reclaim_overflow_windows(state, output);
         frame_effects(state, &[output])
     } else {
         Ok(Vec::new())
@@ -173,24 +172,22 @@ pub(super) fn set_window_floating(
         return Ok(effects);
     }
     if current == floating {
-        if floating && snapshot.model.floating_by_overflow {
-            let model = &mut state
+        if floating && snapshot.model.overflow_float().is_some() {
+            let window = state
                 .window_mut(window)
-                .ok_or(CoreError::UnknownWindow(window))?
-                .model;
-            model.floating_by_user = Some(true);
-            model.floating_by_overflow = false;
+                .ok_or(CoreError::UnknownWindow(window))?;
+            window.model.set_user_float(true);
         }
         return Ok(Vec::new());
     }
-    let model = &mut state
+    state
         .window_mut(window)
         .ok_or(CoreError::UnknownWindow(window))?
-        .model;
-    model.floating_by_user = Some(floating);
-    model.floating_by_overflow = false;
-    if floating {
-        crate::overflow::reclaim_overflow_windows(state, output);
+        .model
+        .set_user_float(floating);
+    if !floating && state.policy.tiling_enabled {
+        // The user asks for a tile there is no room for: the window keeps floating.
+        state.placements_for_output(output)?;
     }
     frame_effects(state, &[output])
 }

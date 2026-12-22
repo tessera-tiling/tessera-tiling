@@ -115,7 +115,12 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     inventory
         .windows
         .push(window(4, SCREEN_A, rect(750, 0, 250, 800)));
-    let mut fx = fixture_with(CONFIG, Some(inventory.clone()));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    // The windows take their frames: one that kept its height would not fit the stack.
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let edit = |shared: &Shared, change: fn(&mut Vec<tessera_backend::WindowInfo>)| {
+        change(&mut shared.inventory.lock().unwrap().as_mut().unwrap().windows);
+    };
     let order = |session: &App| {
         let state = session.state();
         state
@@ -141,8 +146,7 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(order(&fx.session), vec![3, 2, 1, 4]);
 
-    inventory.windows.reverse();
-    *fx.shared.inventory.lock().unwrap() = Some(inventory.clone());
+    edit(&fx.shared, |windows| windows.reverse());
     fx.shared
         .events
         .lock()
@@ -151,8 +155,9 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(order(&fx.session), vec![3, 2, 1, 4]);
 
-    inventory.windows.retain(|w| w.window != WindowId::new(2));
-    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    edit(&fx.shared, |windows| {
+        windows.retain(|w| w.window != WindowId::new(2));
+    });
     fx.shared
         .events
         .lock()
@@ -970,11 +975,21 @@ fn unknown_actions_are_refused_as_usage_errors() {
 /// the new chord included.
 #[test]
 fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_back() {
+    reconnect_edit(true);
+}
+
+#[test]
+fn reconnect_edit_survives_a_visible_but_unsupported_facet() {
+    reconnect_edit(false);
+}
+
+fn reconnect_edit(hidden: bool) {
     use tessera_ui::preferences::ShortcutRegistration;
 
     let mut fx = fixture(CONFIG);
     start_shortcuts(&mut fx.session).unwrap();
-    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = hidden;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1009,6 +1024,8 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
     );
 
     *fx.shared.faults.hide_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.shortcut_collision.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1019,6 +1036,9 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
         });
     fx.session.handle(Input::Tick).result.unwrap();
 
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    assert_eq!(model.shortcuts.collisions.len(), 1);
+    fx.session.handle(Input::Tick).result.unwrap();
     let registered = fx.shared.shortcut_registrations.lock().unwrap();
     assert_eq!(registered.len(), registrations + 1, "registered again once");
     assert!(registered.last().unwrap().iter().any(|binding| {

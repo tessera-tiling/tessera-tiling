@@ -185,17 +185,6 @@ impl Session {
         true
     }
 
-    /// Drops everything learned from clamps for every window (floors, ceilings
-    /// and pending confirmations); what backends declared stays.
-    pub fn forget_learned_limits(&mut self) {
-        for win in self.windows.values_mut() {
-            win.model.learned_minimum = None;
-            win.model.learned_maximum = None;
-            win.model.ceiling_witness = crate::conciliation::CeilingWitness::default();
-            win.model.floor_witness = crate::conciliation::FloorWitness::default();
-        }
-    }
-
     /// Records the maximum size learned for `window`.
     ///
     /// The dimensions are merged by the tighter bound: a window that first

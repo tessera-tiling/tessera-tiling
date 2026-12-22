@@ -99,7 +99,7 @@ fn window_max_count_ignores_floating_windows_when_capping() {
         .window_mut(WindowId::new(1))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     state.update_policy(|policy| policy.window_max_count = 1);
     assert_eq!(placements(&state, A), vec![WindowId::new(2)]);
 }
