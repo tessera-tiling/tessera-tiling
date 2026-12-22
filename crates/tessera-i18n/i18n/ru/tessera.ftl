@@ -1078,7 +1078,6 @@ log-warning-decorations-restore-failed = не удалось восстанов�
 log-warning-decorations-restore-no-frame = рамка окна не появилась вовремя. Сохранённые подсказки остаются для последующего восстановления
 log-warning-preferences-create-dir-failed = не удалось создать папку раскладок
 log-warning-preferences-open-folder-failed = не удалось открыть папку в файловом менеджере
-log-warning-config-store-persist-layouts-failed = не удалось сохранить запомненные раскладки
 log-warning-diagnostics-observation-failed = не удалось получить наблюдаемое состояние
 log-warning-effects-transient-tiling-failed = не удался временный эффект организации
 log-warning-events-shortcut-names-no-command = сочетание клавиш не указывает команду

@@ -131,3 +131,37 @@ fn a_reload_follows_the_key_in_both_directions() {
         assert_eq!(layouts(&fx.session), expected);
     }
 }
+
+#[test]
+fn command_changes_survive_restart_together() {
+    let mut fx = two_monitors(&TWO_MONITORS.replace("column, main", "tall, main"));
+    start(&mut fx.session);
+    let values = |app: &App| {
+        let state = app.state();
+        (
+            state.policy.arrangement,
+            state.policy.window_max_count,
+            state
+                .output_layout(output_id(app, "A"))
+                .unwrap()
+                .options
+                .main_pane_ratio,
+        )
+    };
+    let before = values(&fx.session);
+    for command in [
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+        Command::IncreaseWindowMaxCount,
+        Command::ExpandMain,
+    ] {
+        fx.handle(Input::Command(command)).unwrap();
+    }
+    let after = values(&fx.session);
+    assert_ne!(before.0, after.0);
+    assert_ne!(before.1, after.1);
+    assert_ne!(before.2, after.2);
+    fx.session.save().unwrap();
+    let mut restarted = reopen(&fx.config, &fx.shared);
+    start(&mut restarted);
+    assert_eq!(values(&restarted), after);
+}

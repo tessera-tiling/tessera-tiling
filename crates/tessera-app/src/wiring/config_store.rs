@@ -18,9 +18,6 @@ use tessera_settings::{ProfileOverlay, RemovedFloatingRule};
 
 use crate::{AppError, message_ids};
 
-const LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED: &str =
-    "log-warning-config-store-persist-layouts-failed";
-
 /// The configuration file and the configuration in effect.
 ///
 /// It holds the file's
@@ -47,6 +44,7 @@ pub(super) struct ConfigStore {
     /// The malformed layout value was already logged for this reading of the
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
+    pub(super) last_write_failure: Option<String>,
     successful_saves: Cell<u64>,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
@@ -79,6 +77,7 @@ impl ConfigStore {
             save_due: None,
             overrides: overrides.clone(),
             malformed_reported: false,
+            last_write_failure: None,
             successful_saves: Cell::new(0),
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -227,6 +226,7 @@ impl ConfigStore {
 
     /// Records that the file now holds the text `saved` wrote.
     fn adopt_saved(&mut self, saved: SavedSession) {
+        self.last_write_failure = None;
         self.file_config = saved.document;
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an
@@ -307,26 +307,17 @@ impl ConfigStore {
             .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
     }
 
-    /// Writes a scheduled save whose time came by `now`, or any scheduled
-    /// save when `force` is set (shutdown, reload). Persistence is best effort
-    /// here: a failed write must not undo a layout the user already sees, so
-    /// it is logged and dropped.
+    /// The session reports a failed save without rolling back the visible layout.
     pub(super) fn flush_scheduled_save(
         &mut self,
         now: Instant,
         force: bool,
-        localizer: &Localizer,
-    ) {
-        let Some(due) = self.save_due else {
-            return;
-        };
-        if !force && due > now {
-            return;
+    ) -> Result<(), AppError> {
+        if self.save_due.is_none_or(|due| !force && due > now) {
+            return Ok(());
         }
         self.save_due = None;
-        if let Err(error) = self.save() {
-            tracing::warn!(%error, "{}", localizer.text(LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED));
-        }
+        self.save()
     }
 
     /// Applies a layout setter to the configuration in effect and reports

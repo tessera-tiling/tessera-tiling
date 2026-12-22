@@ -190,34 +190,12 @@ impl App {
             // the shortcut also persists it, as the Mouse page does, so a restart and the
             // page read the same value. A failed write keeps the toggle and is reported.
             Effect::SetFocusFollowsMouse { enabled } => {
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.focus_follows_mouse = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
                 self.push_feedback(HudNotice::new(
                     HudMessage::FocusFollowsMouseChanged(enabled),
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { enabled } => {
-                self.store.config.tiling_enabled = enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
-            Effect::SetNewWindowsToMain { enabled } => {
-                // The toggle already applies, so a failed write keeps it in
-                // the configuration in effect and is only reported.
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.new_windows_to_main = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
-            }
+            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {
@@ -428,9 +406,27 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            report(&self.localizer, &error);
-            self.push_feedback(error.render(&self.localizer));
+            self.report_write_failure(&error);
         }
+    }
+
+    /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
+        report(&self.localizer, error);
+        let detail = if error.message_id() == message_ids::CONFIG_SAVE {
+            error.detail().unwrap_or_default().to_owned()
+        } else {
+            error.render(&self.localizer)
+        };
+        if self
+            .store
+            .last_write_failure
+            .replace(detail.clone())
+            .is_none()
+        {
+            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
+        }
+        detail
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {

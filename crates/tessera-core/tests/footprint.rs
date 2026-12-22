@@ -4,7 +4,7 @@
 
 use tessera_core::commands::{ScreenTarget, WorkspaceTarget};
 use tessera_core::footprint::{
-    ClearsCustom, CommandFootprint, Persists, RelayoutReason, TilingChange, footprint,
+    ClearsCustom, CommandFootprint, RelayoutReason, TilingChange, footprint,
 };
 use tessera_core::geometry::Direction;
 use tessera_core::layout::{LayoutId, LayoutOptions, WindowId};
@@ -17,34 +17,22 @@ use tessera_core::{
 
 const WORKSPACE: WorkspaceId = WorkspaceId::new(3);
 
-fn owes(
-    clears: ClearsCustom,
-    persists: Persists,
-    relayout: Option<RelayoutReason>,
-) -> CommandFootprint {
+fn owes(clears: ClearsCustom, relayout: Option<RelayoutReason>) -> CommandFootprint {
     CommandFootprint {
         clears_custom_layout: clears,
-        persists,
+
         relayout,
         tiling: TilingChange::Unchanged,
     }
 }
 
 fn nothing() -> CommandFootprint {
-    owes(ClearsCustom::Never, Persists::Nothing, None)
-}
-
-fn workspace_layouts() -> CommandFootprint {
-    owes(ClearsCustom::Never, Persists::WorkspaceLayouts, None)
+    owes(ClearsCustom::Never, None)
 }
 
 #[test]
-fn layout_choices_clear_the_custom_layout_and_persist_both_slots() {
-    let both = owes(
-        ClearsCustom::Always,
-        Persists::OutputAndWorkspaceLayouts,
-        None,
-    );
+fn layout_choices_clear_the_custom_layout() {
+    let both = owes(ClearsCustom::Always, None);
     for command in [
         Command::SelectLayout(LayoutId::Tall),
         Command::ToggleLayout(LayoutId::Tall),
@@ -56,7 +44,7 @@ fn layout_choices_clear_the_custom_layout_and_persist_both_slots() {
 }
 
 #[test]
-fn a_monitor_layout_leaves_the_custom_layout_of_the_focused_monitor_and_persists() {
+fn a_monitor_layout_keeps_the_custom_layout() {
     let command = Command::SetWorkspaceOutputLayout {
         workspace: WORKSPACE,
         output: OutputId::new(1),
@@ -64,11 +52,7 @@ fn a_monitor_layout_leaves_the_custom_layout_of_the_focused_monitor_and_persists
     };
     assert_eq!(
         footprint(&command),
-        owes(
-            ClearsCustom::Never,
-            Persists::WorkspaceLayout(WORKSPACE),
-            Some(RelayoutReason::WorkspaceLayout),
-        )
+        owes(ClearsCustom::Never, Some(RelayoutReason::WorkspaceLayout),)
     );
 }
 
@@ -81,10 +65,7 @@ fn restoring_slot_options_owes_nothing() {
         },
         options: LayoutOptions::default(),
     };
-    assert_eq!(
-        footprint(&command),
-        owes(ClearsCustom::Never, Persists::Nothing, None)
-    );
+    assert_eq!(footprint(&command), owes(ClearsCustom::Never, None));
 }
 
 #[test]
@@ -98,11 +79,7 @@ fn restoring_a_slot_retiles_but_chooses_and_saves_nothing() {
     };
     assert_eq!(
         footprint(&command),
-        owes(
-            ClearsCustom::Never,
-            Persists::Nothing,
-            Some(RelayoutReason::WorkspaceLayout)
-        )
+        owes(ClearsCustom::Never, Some(RelayoutReason::WorkspaceLayout))
     );
 }
 
@@ -116,71 +93,19 @@ fn a_workspace_layout_clears_only_while_its_workspace_is_active() {
         footprint(&command),
         owes(
             ClearsCustom::WhenWorkspaceActive(WORKSPACE),
-            Persists::WorkspaceLayout(WORKSPACE),
             Some(RelayoutReason::WorkspaceLayout),
         )
     );
 }
 
 #[test]
-fn switching_workspace_persists_the_layouts_and_names_its_cause() {
+fn switching_workspace_names_its_cause() {
     assert_eq!(
         footprint(&Command::SelectWorkspace(WORKSPACE)),
-        owes(
-            ClearsCustom::Never,
-            Persists::WorkspaceLayouts,
-            Some(RelayoutReason::WorkspaceChanged),
-        )
+        owes(ClearsCustom::Never, Some(RelayoutReason::WorkspaceChanged),)
     );
 }
 
-#[test]
-fn main_pane_and_split_edits_persist_the_workspace_layouts() {
-    for command in [
-        Command::SetMainPaneRatio(0.5),
-        Command::SetMainPaneCount(2),
-        Command::EqualizeSplits,
-        Command::ExpandMain,
-        Command::ShrinkMain,
-        Command::IncreaseMainPaneCount,
-        Command::DecreaseMainPaneCount,
-    ] {
-        assert_eq!(footprint(&command), workspace_layouts(), "{command:?}");
-    }
-}
-
-#[test]
-fn preset_edits_persist_the_presets_only() {
-    for command in [
-        Command::SavePreset("p".into()),
-        Command::DeletePreset("p".into()),
-    ] {
-        assert_eq!(
-            footprint(&command),
-            owes(ClearsCustom::Never, Persists::Presets, None),
-            "{command:?}"
-        );
-    }
-}
-
-#[test]
-fn window_limit_commands_persist_the_limit_only() {
-    for command in [
-        Command::IncreaseWindowMaxCount,
-        Command::DecreaseWindowMaxCount,
-    ] {
-        assert_eq!(
-            footprint(&command),
-            owes(ClearsCustom::Never, Persists::WindowLimit, None),
-            "{command:?}"
-        );
-    }
-}
-
-/// `SetLayoutMemory` and `SelectScope` have no saved key today, so they owe
-/// nothing; the `workspace_layouts` app tests pin that a restart keeps what they
-/// leave behind. The app saves the arrangement when a command changed it, because
-/// `SetWorkspaceOutputLayout` changes it only at times.
 #[test]
 fn every_other_command_owes_nothing() {
     let window = WindowId::new(1);

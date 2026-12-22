@@ -2,7 +2,7 @@
 //! Commands, saves and reloads: what changes the session after it is loaded.
 
 use super::*;
-use tessera_core::footprint::{ClearsCustom, Persists, RelayoutReason};
+use tessera_core::footprint::{ClearsCustom, RelayoutReason};
 use tessera_core::gate::GateDecision;
 use tessera_ui::preferences::window_code;
 
@@ -34,7 +34,8 @@ impl App {
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
-        self.extensions.run_command(state, command)
+        let applied = self.extensions.run_command(state, command)?;
+        Ok(applied.effects)
     }
 
     /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
@@ -105,7 +106,11 @@ impl App {
             Command::ToggleFloat => self.state.active_window(),
             _ => None,
         };
-        let arrangement = self.state.policy.arrangement;
+        let restoring = matches!(
+            command,
+            Command::RestoreSlot { .. } | Command::RestoreSlotOptions { .. }
+        );
+        let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if ran.is_err()
             && let Some(choice) = replaced
@@ -155,29 +160,57 @@ impl App {
                 CoreError::Layout(_) => EffectFailure::Fatal(app_error),
             }
         })?;
-        self.queue_command_effects(effects, cause);
-        // More than one command changes it: a layout picked for one monitor does too.
-        if self.state.policy.arrangement != arrangement {
-            self.persist_arrangement();
+        self.queue_command_effects(effects.effects, cause);
+        // Configuration projection must not write a partially restored workspace back.
+        if restoring {
+            return Ok(());
         }
-        match footprint.persists {
-            Persists::Nothing => {}
-            Persists::OutputAndWorkspaceLayouts => {
-                self.persist_output_layouts();
-                self.mark_layout_choice(target);
-                self.persist_workspace_layouts();
+        let changed = effects.changed;
+        if changed.policy {
+            let policy = self.state.policy.clone();
+            if before.arrangement != policy.arrangement {
+                self.persist_arrangement();
             }
-            Persists::WorkspaceLayouts => self.persist_workspace_layouts(),
-            Persists::WorkspaceLayout(workspace) => self.persist_workspace_layout(workspace),
-            Persists::Presets => {
-                self.store.config.set_presets(&self.state.presets);
-                self.schedule_save();
-            }
-            Persists::WindowLimit => {
+            if before.window_max_count != policy.window_max_count {
                 self.store.config.window_max_count =
-                    u32::try_from(self.state.policy.window_max_count).unwrap_or(u32::MAX);
+                    u32::try_from(policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
             }
+            if before.tiling_enabled != policy.tiling_enabled {
+                self.store.config.tiling_enabled = policy.tiling_enabled;
+                let saved = self.save();
+                self.report_failed_save(saved);
+            }
+            if (before.focus_follows_mouse != policy.focus_follows_mouse
+                || before.new_windows_to_main != policy.new_windows_to_main)
+                && self.store.config.preferences().is_ok()
+            {
+                let saved = self
+                    .store
+                    .edit_prefs(|prefs| {
+                        if before.focus_follows_mouse != policy.focus_follows_mouse {
+                            prefs.focus_follows_mouse = policy.focus_follows_mouse;
+                        }
+                        if before.new_windows_to_main != policy.new_windows_to_main {
+                            prefs.new_windows_to_main = policy.new_windows_to_main;
+                        }
+                    })
+                    .and_then(|()| self.save());
+                self.report_failed_save(saved);
+            }
+        }
+        if changed.layouts && changed.workspaces.contains(&self.state.workspace) {
+            self.persist_output_layouts();
+        }
+        if footprint.clears_custom_layout == ClearsCustom::Always {
+            self.mark_layout_choice(target);
+        }
+        for workspace in changed.workspaces {
+            self.persist_workspace_layout(workspace);
+        }
+        if changed.presets {
+            self.store.config.set_presets(&self.state.presets);
+            self.schedule_save();
         }
         Ok(())
     }
@@ -200,8 +233,8 @@ impl App {
     /// `now` is true (shutdown, reload); see
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
-        self.store
-            .flush_scheduled_save(self.clock.now(), now, &self.localizer);
+        let saved = self.store.flush_scheduled_save(self.clock.now(), now);
+        self.report_failed_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.
