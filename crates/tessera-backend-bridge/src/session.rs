@@ -316,3 +316,23 @@ impl<C: CompositorBridgeClient> InspectionFacet for BridgeSessionCore<C> {
         self.lock_client().inspect_environment()
     }
 }
+
+/// Clears drag state at the exact point where the stream lost an event.
+pub fn bridge_event<E>(
+    slot: tessera_backend::Slot<E>,
+    epoch: SessionEpoch,
+    held: &mut tessera_backend::HeldDrags,
+    out: &mut Vec<BackendEvent>,
+) -> Option<E> {
+    match slot {
+        tessera_backend::Slot::Event(event) => Some(event),
+        tessera_backend::Slot::Lost { .. } => {
+            held.clear();
+            out.push(BackendEvent::SessionInvalidated {
+                epoch,
+                reason: SessionInvalidation::EventLoss,
+            });
+            None
+        }
+    }
+}
