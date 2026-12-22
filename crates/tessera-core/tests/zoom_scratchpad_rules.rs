@@ -297,26 +297,14 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
         primary: true,
         builtin: false,
     });
-    let slot = session.layout_slot(None);
-    {
-        let mut options = session
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = tessera_core::geometry::Insets {
+    session.update_policy(|policy| {
+        policy.screen_padding.insets = tessera_core::geometry::Insets {
             top: 20,
             right: 20,
             bottom: 20,
             left: 20,
         };
-        tessera_core::commands::apply_command(
-            &mut session,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
 
     let w1 = WindowId::new(10);
     apply_command(
@@ -330,11 +318,11 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
     let placements_off = session.placements_for_output(output).unwrap();
     assert_eq!(placements_off[0].frame, rect(20, 20, 960, 960));
 
-    // SingleTiled: single tiled window collapses outer gaps without mutating options.margins.
+    // SingleTiled: single tiled window collapses outer gaps and keeps the configured value.
     session.update_policy(|p| p.smart_gaps = tessera_core::SmartGapsMode::SingleTiled);
     let placements_smart = session.placements_for_output(output).unwrap();
     assert_eq!(placements_smart[0].frame, work_area);
-    assert_eq!(session.layouts()[&slot].options.margins.top, 20);
+    assert_eq!(session.policy.screen_padding.insets.top, 20);
 
     // Presentation mode: silences HUD, hides scratchpad, applies SmartGaps.
     session.update_policy(|p| p.smart_gaps = tessera_core::SmartGapsMode::Off);
@@ -393,26 +381,14 @@ fn smart_gaps_single_or_zoomed_scopes_zoom_per_output_and_respects_margins() {
         primary: false,
         builtin: false,
     });
-    let slot = session.layout_slot(None);
-    {
-        let mut options = session
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = tessera_core::geometry::Insets {
+    session.update_policy(|policy| {
+        policy.screen_padding.insets = tessera_core::geometry::Insets {
             top: 20,
             right: 20,
             bottom: 20,
             left: 20,
         };
-        tessera_core::commands::apply_command(
-            &mut session,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
 
     let w1 = WindowId::new(1);
     let w2 = WindowId::new(2);

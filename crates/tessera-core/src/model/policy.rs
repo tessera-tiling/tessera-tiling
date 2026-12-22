@@ -39,7 +39,7 @@ const MAIN_PANE_RATIO_STEP: f64 = 0.05;
 pub struct Policy {
     /// Per-window margins, shared across outputs and distinct from screen padding.
     pub window_frame_margins: WindowFrameMargins,
-    /// Which outputs keep the configured screen padding.
+    /// The configured screen padding and which outputs keep it.
     ///
     /// The `disable-padding-on-builtin-display` preference lives here: the
     /// built-in output drops the padding, every other output keeps it.

@@ -35,13 +35,6 @@ fn selecting_the_layout_memory_writes_nothing() {
 }
 
 #[test]
-fn selecting_the_arrangement_writes_nothing() {
-    assert_nothing_is_saved(Command::SelectArrangement(
-        ArrangementMode::IndependentPerOutput,
-    ));
-}
-
-#[test]
 fn selecting_the_scope_writes_nothing() {
     assert_nothing_is_saved(Command::SelectScope(TilingScope::AllOutputs));
 }

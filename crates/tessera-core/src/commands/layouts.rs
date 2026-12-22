@@ -79,17 +79,10 @@ pub(super) fn switch_layout(
         options: previous.options,
     });
     let restored = state.remembered_options(state.workspace, output, layout);
-    // Screen padding is live state, not part of what a layout remembers.
-    let options = match restored {
-        Some(remembered) => LayoutOptions {
-            margins: previous.options.margins,
-            ..remembered
-        },
-        None => LayoutOptions {
-            main_pane_ratio: LayoutOptions::default().main_pane_ratio,
-            ..previous.options
-        },
-    };
+    let options = restored.unwrap_or(LayoutOptions {
+        main_pane_ratio: LayoutOptions::default().main_pane_ratio,
+        ..previous.options
+    });
     let entry = state.ensure_slot(&scope);
     entry.options = options;
     entry.layout = layout;

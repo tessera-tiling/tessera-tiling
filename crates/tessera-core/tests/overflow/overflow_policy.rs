@@ -399,18 +399,14 @@ fn an_output_whose_layout_cannot_run_is_offered_with_no_width() {
     let mut state = Session::default();
     state.set_work_area(source, rect(0, 0, 1280, 800));
     state.set_work_area(other, rect(1280, 0, 300, 600));
-    state.set_output_options(
-        other,
-        LayoutOptions {
-            margins: Insets {
-                top: 0,
-                right: 400,
-                bottom: 0,
-                left: 400,
-            },
-            ..options(1, 0.5)
-        },
-    );
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
+            top: 0,
+            right: 400,
+            bottom: 0,
+            left: 400,
+        };
+    });
 
     let candidates = overflow_candidates(&state, source);
 

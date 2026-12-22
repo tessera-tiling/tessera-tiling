@@ -132,6 +132,7 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
             "control.rs::mutate_batch",
             "wiring/config_apply.rs::apply_config",
             "wiring/config_apply.rs::apply_settings",
+            "wiring/layout_memory.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
             "wiring/lifecycle/commands.rs::apply_classified",
         ])

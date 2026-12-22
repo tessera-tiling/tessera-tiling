@@ -14,30 +14,6 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// lines from here; a fault that is not here fails the walk.
 const KNOWN: &[(&str, &[(&str, Fault)])] = &[
     (
-        "fix-about-debug-info-switch-shows-old-value",
-        &[(
-            "page:about/help/card/advanced/body/row:debug.show-info/control:debug.show-info",
-            Fault::NotShown,
-        )],
-    ),
-    (
-        "fix-areas-card-layout-ignored-per-output",
-        &[("page:session/board/card:0/layout", Fault::IdlePerMonitor)],
-    ),
-    (
-        "fix-independent-per-output-switch-not-saved",
-        &[
-            (
-                "page:layouts/where/form/row:session.arrangement/control",
-                Fault::NotInForce,
-            ),
-            (
-                "page:layouts/where/form/row:session.arrangement/control",
-                Fault::NotSaved,
-            ),
-        ],
-    ),
-    (
         "fix-rule-editor-open-fullscreen-has-no-effect",
         &[(
             "preferences/window/dialog:rule-editor/then/open-fullscreen",
@@ -70,49 +46,11 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         ],
     ),
     (
-        "fix-spacing-screen-padding-ignored-per-output",
-        &[
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-bottom/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-left/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-right/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-top/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:tiling.padding/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-bottom/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-left/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-right/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-top/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:tiling.padding/control",
-                Fault::NotInForce,
-            ),
-        ],
+        "fix-start-moves-the-windows-of-a-floating-area",
+        &[(
+            "per monitor: page:session/board/card:0/layout",
+            Fault::NotInForce,
+        )],
     ),
 ];
 

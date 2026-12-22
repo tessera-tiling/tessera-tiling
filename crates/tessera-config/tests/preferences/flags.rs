@@ -154,6 +154,7 @@ enables-layout-hud-on-space-change: false
 enables-window-count-hud: true
 debug-layout-info: true
 restore-layouts-on-launch: false
+independent-layouts-per-output: true
 layout-suggestions: false
 active-layout: wide
 new-windows-to-main: true
@@ -260,6 +261,7 @@ fn preference_keys_live_in_extra_and_are_read_through_typed_views() {
     assert!(preferences.mouse_resizes_windows);
     assert!(preferences.overflow_hud_warning);
     assert!(!preferences.per_workspace_layouts);
+    assert!(preferences.independent_layouts_per_output);
     assert_eq!(preferences.window_decorations, WindowDecorations::HideTiled);
     assert_eq!(preferences.language, "pt-BR");
     assert_eq!(preferences.active_layout, "wide");
