@@ -168,6 +168,7 @@ pub fn page(
         .with_children((conflicts > 0).then(|| {
             TreeNode::new(id.child("register-again"), NodeKind::Button)
                 .with_text(crate::preferences::problems::label("ui-problem-register"))
+                .with_read_only()
         }))
         .with_child(filter_row(
             &id,
@@ -202,6 +203,7 @@ pub fn page(
             )
         }));
     let cheat_sheet = TreeNode::new(cheat_sheet_id(&id), NodeKind::Button)
-        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
+        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET))
+        .with_read_only();
     super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
 }

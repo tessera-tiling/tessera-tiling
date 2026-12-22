@@ -303,25 +303,11 @@ fn configuration_band(parent: &NodeId, fault: &crate::preferences::Configuration
     band
 }
 
-/// Prevent editing the temporary defaults. Navigation, search and diagnostics stay available.
+/// Prevent editing the temporary defaults. Navigation and every control marked as
+/// [read-only](TreeNode::read_only) stay available.
 pub fn lock_while_broken(node: &mut TreeNode) {
     use NodeKind::*;
-    let read_only = node.id.name().is_some_and(|name| {
-        matches!(
-            name,
-            "copy"
-                | "report"
-                | "copy-report"
-                | "refresh"
-                | "relaunch"
-                | "open-folder"
-                | "test"
-                | "search"
-                | "filter"
-                | "disable-sync"
-        )
-    });
-    if !read_only
+    if !node.read_only
         && matches!(
             node.kind,
             Switch

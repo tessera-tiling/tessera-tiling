@@ -450,3 +450,51 @@ fn broken_configuration_and_stopped_on_every_page() {
         }
     }
 }
+
+/// A button that writes nothing helps the reader out of the state: it stays on.
+#[test]
+fn broken_configuration_leaves_the_buttons_that_write_nothing_on() {
+    let l = localizer();
+    let mut model = PreferencesModel::new(&l);
+    tessera_ui::preferences::capture::reference(&mut model);
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Line 14".into(),
+        code: None,
+        reason: "Invalid input".into(),
+    });
+    model.debug.log_folder = Some("/tmp/logs".into());
+    model.debug.last_write_failure = Some("full".into());
+    model.debug.file_warnings = vec!["3  a - b".into()];
+    model.debug.first_arrangement_failure = Some("x".into());
+    let mut on = std::collections::BTreeSet::new();
+    let mut off = std::collections::BTreeSet::new();
+    for &section in SectionId::all() {
+        for node in page_tree(section, &model).nodes() {
+            if node.kind == NodeKind::Button
+                && let Some(text) = &node.text
+            {
+                let set = if node.enabled { &mut on } else { &mut off };
+                set.insert(text.resolve(&l));
+            }
+        }
+    }
+    for text in [
+        "Open the log folder",
+        "View in Shortcuts",
+        "View in the file",
+        "View license",
+        "Third-party licenses",
+        "Quit Tessera",
+        "Restart Tessera",
+        "Refresh diagnostics",
+        "Test notice",
+        "Open folder",
+        "Shortcut guide",
+        "Register again",
+    ] {
+        assert!(on.contains(text), "{text} is off; on: {on:?}");
+    }
+    for text in ["Restore layouts…", "Try again", "Arrange again", "New rule"] {
+        assert!(off.contains(text), "{text} is on; off: {off:?}");
+    }
+}
