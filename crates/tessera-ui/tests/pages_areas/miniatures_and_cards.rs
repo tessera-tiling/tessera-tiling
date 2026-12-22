@@ -289,7 +289,7 @@ fn the_follow_switch_closes_the_page_with_the_model_value() {
         text_of(group.text.as_ref().unwrap()),
         "ui-section-areas-on-move"
     );
-    let rows: Vec<_> = group
+    let rows: Vec<_> = group.children[0]
         .children
         .iter()
         .map(|row| {
@@ -333,7 +333,7 @@ fn the_caption_of_the_follow_switch_stays_when_it_is_off() {
     let mut areas = model();
     areas.general.follow_space_thrown_windows = false;
     let (group, _) = follow_group(&areas);
-    let space = &group.expect("the group is declared").children[0];
+    let space = &group.expect("the group is declared").children[0].children[0];
 
     assert_eq!(
         space.children[0].text.as_ref().unwrap().id,
@@ -353,6 +353,7 @@ fn the_follow_group_exists_only_while_areas_move_windows_and_can_be_followed() {
     assert_eq!(
         group
             .expect("areas move windows: the group is there")
+            .children[0]
             .children
             .iter()
             .map(|row| row.id.key("row"))
