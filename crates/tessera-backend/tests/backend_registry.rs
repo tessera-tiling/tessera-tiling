@@ -164,23 +164,27 @@ fn a_script_that_never_connected_leaves_a_session_that_waits_and_reselects_when_
 #[test]
 fn both_integrations_keep_the_daemon_waiting() {
     use tessera_backend::IntegrationKind::{CompositorScript, ShellExtension};
-    for reason in [
-        UnavailableReason::IntegrationAbsent {
-            kind: ShellExtension,
-        },
-        UnavailableReason::IntegrationIncompatible {
-            kind: CompositorScript,
-            detail: "old".into(),
-        },
-        UnavailableReason::PeerUnverified {
-            kind: CompositorScript,
-            detail: "who".into(),
-        },
-    ] {
-        assert!(
-            script_registry(reason.clone()).select_unreachable().is_ok(),
-            "{reason:?}"
-        );
+    for kind in [CompositorScript, ShellExtension] {
+        for reason in [
+            UnavailableReason::IntegrationAbsent { kind },
+            UnavailableReason::IntegrationIncompatible {
+                kind,
+                detail: "old".into(),
+            },
+            UnavailableReason::PeerUnverified {
+                kind,
+                detail: "who".into(),
+            },
+            UnavailableReason::PeerRefused {
+                kind,
+                detail: "no".into(),
+            },
+        ] {
+            assert!(
+                script_registry(reason.clone()).select_unreachable().is_ok(),
+                "{reason:?}"
+            );
+        }
     }
     assert!(
         script_registry(UnavailableReason::WindowManagerCheckAbsent)

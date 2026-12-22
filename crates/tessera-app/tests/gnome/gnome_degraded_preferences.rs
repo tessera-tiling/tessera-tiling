@@ -160,6 +160,7 @@ fn only_kde_wayland_waits_while_xfce_requires_a_window_manager() {
 /// inspection session reads what the shared fake reports (a failing inventory is the dial
 /// that does not connect yet).
 struct Appearing {
+    opens: std::sync::atomic::AtomicUsize,
     shared: std::sync::Arc<common::Shared>,
     present: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// How many times the session asked this factory whether its component is usable.
@@ -197,6 +198,7 @@ impl tessera_backend::BackendFactory for Appearing {
     fn open_inspection(
         &self,
     ) -> Result<Box<dyn tessera_backend::SessionDriver>, tessera_backend::BackendError> {
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.open(&self.probe())
     }
 }
@@ -209,6 +211,7 @@ fn a_degraded_session_stays_inert_until_the_normal_selection_accepts_the_extensi
     static FACTORY: std::sync::OnceLock<Appearing> = std::sync::OnceLock::new();
     let registry =
         tessera_backend::BackendRegistry::new().register(FACTORY.get_or_init(|| Appearing {
+            opens: Default::default(),
             shared: std::sync::Arc::clone(&shared),
             present: std::sync::Arc::clone(&present),
             probes: Default::default(),
@@ -263,11 +266,31 @@ fn a_refused_selection_is_asked_once_not_on_every_tick() {
     static FACTORY: std::sync::OnceLock<Appearing> = std::sync::OnceLock::new();
     let registry =
         tessera_backend::BackendRegistry::new().register(FACTORY.get_or_init(|| Appearing {
+            opens: Default::default(),
             shared,
             present: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             probes: std::sync::Arc::clone(&probes),
         }));
     let (_dir, path) = config();
+    use tracing_subscriber::prelude::*;
+    struct Warnings(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+    impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Warnings {
+        fn on_event(
+            &self,
+            event: &tracing::Event<'_>,
+            _: tracing_subscriber::layer::Context<'_, S>,
+        ) {
+            if *event.metadata().level() == tracing::Level::WARN
+                && event.metadata().target().ends_with("lifecycle::backend")
+            {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }
+    let warnings = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::registry().with(Warnings(warnings.clone())),
+    );
     let (mut session, _) = App::load_with_registry(path, "en", &registry).expect("opens degraded");
 
     // The observer is connected from the first tick and the selection keeps refusing.
@@ -276,6 +299,8 @@ fn a_refused_selection_is_asked_once_not_on_every_tick() {
     for _ in 0..50 {
         session.handle(common::Input::Tick).result.unwrap();
     }
+    assert_eq!(FACTORY.get().unwrap().opens.load(Ordering::SeqCst), 1);
+    assert_eq!(warnings.load(Ordering::SeqCst), 1);
     assert_eq!(
         probes.load(Ordering::SeqCst),
         after_first,

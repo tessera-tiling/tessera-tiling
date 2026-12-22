@@ -29,7 +29,7 @@ use super::NativePlatform;
 use crate::cli::service_cli;
 use crate::{AppError, ServiceCommand};
 
-/// How long `serve_integrations_for` waits for the script's `Hello` before selection proceeds.
+/// How long a background start waits for the script's `Hello` before selection proceeds.
 const HELLO_GRACE: Duration = Duration::from_secs(10);
 
 /// `$XDG_DATA_HOME`, where KWin keeps the installed script; `None` (no HOME) skips the check.
@@ -222,12 +222,20 @@ pub(super) fn begin_wait(script: bool) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), script));
 }
+fn awaiting_hello(start: Instant, now: Instant, connected: bool, refused: bool) -> bool {
+    now.duration_since(start) < HELLO_GRACE && !connected && !refused
+}
 pub(super) fn waiting() -> bool {
     let start = *HELLO_START
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     start.is_some_and(|(when, script)| {
-        when.elapsed() < HELLO_GRACE && (!script || !PROCESS.kwin.hello_refused())
+        awaiting_hello(
+            when,
+            Instant::now(),
+            false,
+            script && PROCESS.kwin.hello_refused(),
+        )
     })
 }
 pub(super) fn reset_refusal() {
@@ -235,21 +243,24 @@ pub(super) fn reset_refusal() {
 }
 pub(crate) fn wait_for_integrations() {
     if PROCESS.served_kwin.get().is_some() {
-        wait_for_hello(&PROCESS.kwin, HELLO_GRACE);
+        wait_for_hello(&PROCESS.kwin);
     }
 }
-fn wait_for_hello(adapter: &KWinWaylandAdapter, grace: Duration) {
+fn wait_for_hello(adapter: &KWinWaylandAdapter) {
     let Some(home) = data_home() else {
         return;
     };
     if kwin_script(home).state() == IntegrationState::Absent {
         return;
     }
-    let deadline = Instant::now() + grace;
-    while Instant::now() < deadline {
-        if adapter.probe().is_available() || adapter.hello_refused() {
-            return;
-        }
+    let start = Instant::now();
+    let deadline = start + HELLO_GRACE;
+    while awaiting_hello(
+        start,
+        Instant::now(),
+        adapter.probe().is_available(),
+        adapter.hello_refused(),
+    ) {
         let Some(wake_fd) = adapter.wake_fd() else {
             return;
         };
@@ -469,5 +480,21 @@ mod tests {
             &notice(HelloRefusal::Unverified("sem prova".to_owned())),
         );
         assert!(text.contains("recusado"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+
+    #[test]
+    fn integration_wait_ends_on_either_hello_or_at_ten_seconds() {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(10);
+        let before = deadline - Duration::from_nanos(1);
+        assert!(awaiting_hello(start, before, false, false));
+        assert!(!awaiting_hello(start, deadline, false, false));
+        assert!(!awaiting_hello(start, before, true, false));
+        assert!(!awaiting_hello(start, before, false, true));
     }
 }

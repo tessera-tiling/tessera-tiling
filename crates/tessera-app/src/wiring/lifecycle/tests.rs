@@ -325,3 +325,31 @@ fn the_debug_tab_lists_the_unsupported_selector_in_every_locale() {
         );
     }
 }
+
+#[test]
+fn integration_changes_refresh_values_once_even_with_tiling_off() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (mut app, _) = App::load_with_registry(path, "en", &registry).unwrap();
+    app.take_preferences_changes();
+    for (reached, waiting) in [
+        (false, false),
+        (true, false),
+        (false, false),
+        (false, true),
+        (false, false),
+    ] {
+        for changed in [true, false] {
+            app.compare_integration_values(reached, waiting);
+            assert_eq!(
+                app.preferences_changes
+                    .take()
+                    .contains(SessionChange::Values),
+                changed
+            );
+            assert!(!app.state.policy.tiling_enabled);
+        }
+    }
+}

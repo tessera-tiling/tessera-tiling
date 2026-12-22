@@ -741,6 +741,16 @@ mod hello_sink_refusal_tests {
         let reply =
             service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
         assert!(matches!(reply, KWinReply::Refused { .. }));
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let fd = shared.wake_fd().unwrap();
+        assert_eq!(
+            poll(
+                &mut [PollFd::new(&fd, PollFlags::IN)],
+                Some(&Timespec::default())
+            )
+            .unwrap(),
+            1
+        );
         let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(
             matches!(

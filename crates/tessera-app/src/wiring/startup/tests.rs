@@ -326,3 +326,14 @@ fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
     assert!(runtime.tick());
     assert_eq!(now(), expected, "the theme and the accent are told once");
 }
+
+#[test]
+fn only_controller_start_waits_for_integration() {
+    use crate::StartupMode::{Controller, Preferences, PreferencesWindow};
+    for mode in [Preferences, PreferencesWindow] {
+        wait_without_window(mode, || panic!("interactive start blocked"));
+    }
+    let mut waited = false;
+    wait_without_window(Controller, || waited = true);
+    assert!(waited);
+}
