@@ -34,9 +34,8 @@ impl App {
         state: &mut Session,
         command: Command,
     ) -> Result<Vec<Effect>, CoreError> {
-        self.extensions
-            .run_command(state, command)
-            .map(|a| a.effects)
+        let applied = self.extensions.run_command(state, command)?;
+        Ok(applied.effects)
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {

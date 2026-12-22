@@ -372,6 +372,18 @@ impl Applied {
             ..Changed::default()
         };
         for slot in before.layouts.keys().chain(after.layouts.keys()) {
+            // Switching to independent mode seeds missing monitors from the shared
+            // slot. These are defaults, not choices to restore at the next start.
+            if before.policy.arrangement != after.policy.arrangement
+                && slot.output.is_some()
+                && !before.layouts.contains_key(slot)
+                && after.layouts.get(slot).is_some_and(|entry| {
+                    let shared = before.shared_layout();
+                    entry.layout == shared.layout && entry.options == shared.options
+                })
+            {
+                continue;
+            }
             if before.layouts.get(slot) != after.layouts.get(slot) {
                 changed.layouts = true;
                 changed
