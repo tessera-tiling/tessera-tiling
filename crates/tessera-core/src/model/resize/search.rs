@@ -150,7 +150,7 @@ pub(super) fn landing_slack(work_area: Rect) -> i64 {
 /// Whether every edge that differs between `current` and `reached` ends within
 /// `slack` of `target`. An edge the change leaves alone says nothing: a client
 /// that rounds its size never fills its tile.
-fn moved_edges_land(current: Rect, reached: Rect, target: Rect, slack: i64) -> bool {
+pub(super) fn moved_edges_land(current: Rect, reached: Rect, target: Rect, slack: i64) -> bool {
     [(false, false), (true, false), (false, true), (true, true)]
         .into_iter()
         .all(|(far, vertical)| {
