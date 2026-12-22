@@ -169,14 +169,15 @@ fn the_exported_files_come_only_from_the_classification() {
     assert_eq!(
         sites("shared_keys("),
         set(&[
-            "wiring/sync.rs::commit",
+            "wiring/sync/base.rs::commit",
             "wiring/sync/import.rs::sync_import",
-            "wiring/sync/export.rs::local_sync_files"
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_text",
         ])
     );
     assert_eq!(
         sites("cap_of("),
-        set(&["wiring/sync/export.rs::local_sync_files"])
+        set(&["wiring/sync/local.rs::local_sync_files"])
     );
     assert_eq!(
         sites("local_sync_files("),
@@ -184,6 +185,8 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync.rs::resolve_sync_conflict",
             "wiring/sync/export.rs::sync_export",
             "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/pane.rs::sync_conflicts",
         ])
     );
 }

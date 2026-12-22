@@ -1805,6 +1805,9 @@ error-sync-folder-unwritable = der Sync-Ordner kann nicht gelesen oder geschrieb
 error-sync-symlink = der Sync-Ordner enthält einen symbolischen Link an der Stelle einer Snapshot-Datei; ihm wird nie gefolgt
 error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, daher wird dieser Computer nicht synchronisiert
 error-sync-session-invalid = eine Sitzungsdatei im Sync-Ordner ist keine gültige gespeicherte Sitzung und wurde daher nicht übernommen
+error-sync-snapshot-invalid = ein Computer im Sync-Ordner hat Einstellungen, die nicht gelesen werden können, daher wird er nicht synchronisiert
+error-sync-file-unread = diese Datei oder dieser Ordner ist nicht lesbar, zu groß oder kein Text, daher wird nicht synchronisiert und die anderen Computer behalten ihre Version
+error-sync-file-restored = diese Datei oder dieser Ordner fehlte, daher hat Tessera den zuletzt synchronisierten Stand zurückgeholt
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…

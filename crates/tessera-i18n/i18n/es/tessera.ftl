@@ -1811,6 +1811,9 @@ error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sin
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
 error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
 error-sync-session-invalid = un archivo de sesión de la carpeta de sincronización no es una sesión guardada válida, así que no se usó
+error-sync-snapshot-invalid = un equipo de la carpeta de sincronización tiene ajustes que no se pueden leer, así que no se sincroniza
+error-sync-file-unread = este archivo o esta carpeta no se puede leer, es demasiado grande o no es texto, así que no se sincroniza y los otros equipos conservan su versión
+error-sync-file-restored = este archivo o esta carpeta ya no existía, así que Tessera recuperó lo último que sincronizó
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…

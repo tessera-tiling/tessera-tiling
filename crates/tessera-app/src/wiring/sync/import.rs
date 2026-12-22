@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Snapshot selection, validation and application.
+use super::super::config_store::ConfigStore;
 use super::*;
+use std::collections::BTreeSet;
+use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 /// The complete snapshot to import: the newest unseen one, by generation then
 /// machine id.
@@ -10,12 +13,12 @@ struct Candidate {
 }
 
 impl App {
-    /// The newest complete snapshot this machine did not import, and a file over its limit when
-    /// one was refused; counts the incomplete snapshots.
+    /// The newest complete snapshot this machine did not import, and why another one was
+    /// refused; counts the incomplete snapshots.
     fn sync_candidate(
         &mut self,
         base: &Base,
-    ) -> Result<(Option<Candidate>, Option<SyncFolderError>), SyncError> {
+    ) -> Result<(Option<Candidate>, Option<SyncError>), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut best: Option<Candidate> = None;
@@ -28,16 +31,27 @@ impl App {
             if machine == link.machine {
                 continue;
             }
-            let read = |path: &str| match folder.read(&machine, path) {
-                Err(error @ SyncFolderError::TooLarge { .. }) => {
-                    refused.set(Some(error));
-                    Ok(None)
-                }
-                answer => answer,
+            let invalid = |path: &str| SyncError::InvalidSnapshot {
+                machine: machine.clone(),
+                path: path.to_owned(),
             };
-            let manifest = read(MANIFEST_FILE)?
+            // What cannot be read stops only the snapshot that holds it.
+            let read = |path: &str| {
+                folder.read(&machine, path).unwrap_or_else(|error| {
+                    refused.set(Some(match error {
+                        SyncFolderError::Io { .. } => invalid(path),
+                        error => error.into(),
+                    }));
+                    None
+                })
+            };
+            let manifest = read(MANIFEST_FILE)
                 .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
-                .filter(|manifest| manifest.machine == machine);
+                .filter(|manifest| manifest.machine == machine)
+                .map(|manifest| Manifest {
+                    label: shown_label(&manifest),
+                    ..manifest
+                });
             if let Some(meta) = &manifest {
                 let computer = SyncComputer {
                     machine: machine.clone(),
@@ -65,16 +79,23 @@ impl App {
             let mut files = BTreeMap::new();
             let complete = manifest.filter(|manifest| {
                 let verdict = manifest.verify(|path| {
-                    let bytes = read(path).ok().flatten()?;
+                    let bytes = read(path)?;
                     files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
                     Some(bytes)
                 });
-                if let Err(SnapshotError::TooLarge { path, cap, .. }) = &verdict {
-                    refused.set(Some(SyncFolderError::TooLarge {
-                        machine: machine.clone(),
-                        path: path.clone(),
-                        cap: *cap,
-                    }));
+                match &verdict {
+                    Err(SnapshotError::TooLarge { path, cap, .. }) => {
+                        let error = SyncFolderError::TooLarge {
+                            machine: machine.clone(),
+                            path: path.clone(),
+                            cap: *cap,
+                        };
+                        refused.set(Some(error.into()));
+                    }
+                    Err(SnapshotError::GenerationOutOfRange) => {
+                        refused.set(Some(invalid(MANIFEST_FILE)));
+                    }
+                    _ => {}
                 }
                 verdict.is_ok()
             });
@@ -83,6 +104,10 @@ impl App {
                 continue;
             };
             self.sync.incomplete.remove(&machine);
+            if !is_applicable(&files, &self.store) {
+                refused.set(Some(invalid(SHARED_FILE)));
+                continue;
+            }
             let newer = best.as_ref().is_none_or(|best| {
                 (manifest.generation, &manifest.machine)
                     > (best.manifest.generation, &best.manifest.machine)
@@ -94,18 +119,25 @@ impl App {
         Ok((best, refused.into_inner()))
     }
 
-    /// Imports the newest complete snapshot, merges, applies, reloads once,
-    /// then exports when the merge left state the others do not have. A refused file
-    /// stops only the snapshot that holds it.
+    /// Brings back what was lost here, imports the newest complete snapshot, merges, applies,
+    /// reloads once, then exports when the merge left state the others do not have. A refused
+    /// file stops only the snapshot that holds it, and a file unread here only itself.
     pub(super) fn sync_poll(&mut self) -> Result<(), SyncError> {
+        let restored = self.restore_lost()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {
             self.sync_import(base, candidate)?;
         }
-        self.sync_export()?;
+        let unread = self.sync_export()?;
         if let Some(error) = refused {
-            return Err(error.into());
+            return Err(error);
+        }
+        if let Some(path) = unread {
+            return Err(SyncError::Unread(path));
+        }
+        if let Some(path) = restored {
+            return Err(SyncError::Restored(path));
         }
         match self.sync.invalid.first_key_value() {
             Some((machine, path)) => Err(SyncError::InvalidSession {
@@ -116,18 +148,27 @@ impl App {
         }
     }
 
+    /// Reads the configuration file again when an editor changed it, so the merge sees that
+    /// edit as one of this machine. Returns whether it did.
+    pub(super) fn take_outside_edit(&mut self) -> Result<bool, SyncError> {
+        self.flush_scheduled_save(true);
+        let path = self.store.path().to_path_buf();
+        let edited = self.store.edited_outside().map_err(file_error(&path))?;
+        if edited {
+            self.reload_config()?;
+        }
+        Ok(edited)
+    }
+
     fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
+        self.take_outside_edit()?;
         let path = self.store.path().to_path_buf();
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let manifest = &candidate.manifest;
         let mut clock = manifest.base.clone();
         clock.insert(manifest.machine.clone(), manifest.generation);
-        let edited = base.commit(
-            &link.machine,
-            self.local_sync_files()?,
-            &path,
-            &self.store.config,
-        )?;
+        let here = self.local_sync_files()?;
+        let edited = base.commit(&link.machine, &here, &path, self.store.saved())?;
         let mut local = Entries {
             values: entries(&base.files, &path)?,
             edits: std::mem::take(&mut base.edits),
@@ -138,10 +179,10 @@ impl App {
         };
         remote
             .values
-            .retain(|name, _| is_followed(name, &self.store.config));
+            .retain(|name, _| is_followed(name, self.store.saved()));
         remote
             .edits
-            .retain(|name, _| is_followed(name, &self.store.config));
+            .retain(|name, _| is_followed(name, self.store.saved()));
         let invalid: Vec<&String> = candidate
             .files
             .iter()
@@ -170,48 +211,76 @@ impl App {
         let defaults = (!common)
             .then(|| shared_keys(&path, &AppConfig::default()))
             .transpose()?;
-        if let Some(updated) = base.updated
-            && clock.get(&link.machine) < Some(&updated)
-        {
-            // The other machine did not read what this one published before its update, so
-            // nobody knows which value is newer.
-            for (key, value) in &local.values {
-                if remote.values.get(key) != Some(value)
-                    && (common
-                        || (remote.edits.get(key).is_some_and(|edits| !edits.is_empty())
-                            && defaults.as_ref().and_then(|d| d.get(key)) != Some(value)))
-                {
-                    local
-                        .edits
-                        .entry(key.clone())
-                        .or_insert_with(|| Clock::from([(link.machine.clone(), updated)]));
-                }
+        // A machine that did not read what the other one held at its update cannot know which
+        // of two values is newer.
+        let met =
+            manifest.base.contains_key(&link.machine) || base.seen.contains_key(&manifest.machine);
+        let now = next_generation(base.seen.values().copied());
+        let here_then = Side {
+            machine: (&link.machine, now),
+            before_update: &base.before_update,
+            seen: &base.seen,
+        };
+        let there_then = Side {
+            machine: (&manifest.machine, manifest.generation),
+            before_update: &manifest.before_update,
+            seen: &clock,
+        };
+        let (mine, for_remote) = edits_before_update(
+            (&local, &here_then),
+            (&remote, &there_then),
+            met,
+            defaults.as_ref(),
+        );
+        let (theirs, for_local) = edits_before_update(
+            (&remote, &there_then),
+            (&local, &here_then),
+            met,
+            defaults.as_ref(),
+        );
+        for (side, edits) in [
+            (&mut local, mine.into_iter().chain(for_local)),
+            (&mut remote, theirs.into_iter().chain(for_remote)),
+        ] {
+            for (name, clock) in edits {
+                side.edits.entry(name).or_insert(clock);
             }
         }
         // An edit to the newer value the other machine already has is no edit.
         for (key, before) in edited {
             let theirs = remote.edits.entry(key.clone()).or_default();
-            if local.values.get(&key) == remote.values.get(&key) && includes(theirs, &before) {
+            if local.values.get(&key) == remote.values.get(&key)
+                && !theirs.is_empty()
+                && includes(theirs, &before)
+            {
                 local.edits.insert(key, before);
             }
         }
-        let merged = merge_with_defaults(&local, &remote, defaults.as_ref());
+        let merged = merge_with_defaults(&local, &remote, defaults.as_ref(), |name| {
+            here.unread(name).is_some()
+        });
         let changed = !merged.apply.is_empty();
         let (files, keys): (BTreeMap<_, _>, BTreeMap<_, _>) = merged
             .apply
             .into_iter()
             .partition(|(name, _)| is_synced_file(name));
         if !keys.is_empty() {
-            let previous = self.store.config.clone();
-            self.store.config = apply_shared(&path, &previous, &keys)?;
-            self.store.save_or_restore(previous)?;
+            self.store.import_shared(&keys)?;
+            // As this machine writes them, so its form of a value is not an edit.
+            base.files
+                .insert(SHARED_FILE.to_owned(), self.shared_text()?);
         }
-        for (name, text) in &files {
-            let text = match text {
-                Some(RawValue::String(text)) => Some(text.as_str()),
-                _ => None,
-            };
-            self.put_synced_file(name, text)?;
+        for (name, text) in files {
+            match text {
+                Some(RawValue::String(text)) => {
+                    self.put_synced_file(&name, Some(&text))?;
+                    base.files.insert(name, text);
+                }
+                _ => {
+                    self.put_synced_file(&name, None)?;
+                    base.files.remove(&name);
+                }
+            }
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         for Conflict {
@@ -243,8 +312,7 @@ impl App {
             .get_or_insert_with(|| base.seen.clone())
             .insert(manifest.machine.clone(), manifest.generation);
         include(&mut base.seen, &clock);
-        // As this machine writes them, so its form of a value is not an edit.
-        base.files = self.local_sync_files()?;
+        include(&mut base.before_update, &manifest.before_update);
         base.edits = merged.edits;
         base.imported = remote.edits;
         for edits in [&mut base.edits, &mut base.imported] {
@@ -257,4 +325,77 @@ impl App {
         }
         Ok(())
     }
+}
+
+/// What one of the two machines of an import had read.
+struct Side<'a> {
+    /// Its id and the generation of an edit it makes now.
+    machine: (&'a str, u64),
+    before_update: &'a Clock,
+    seen: &'a Clock,
+}
+
+/// The entries of the first machine without edits that hold something else than the second
+/// one: each counts as an edit of what the first machine held at its update and the second one
+/// did not read. `met` is whether one of them had read the other.
+///
+/// An entry the first machine lacks was removed there or never read: when it had read what the
+/// second one holds, that value counts as an edit too (the second result), so the user decides.
+fn edits_before_update(
+    (side, own): (&Entries<RawValue>, &Side),
+    (other, theirs): (&Entries<RawValue>, &Side),
+    met: bool,
+    defaults: Option<&BTreeMap<String, RawValue>>,
+) -> (Edits, Edits) {
+    let (mut edits, mut kept) = (Edits::new(), Edits::new());
+    let mut unread = own.before_update.clone();
+    unread.retain(|machine, generation| theirs.seen.get(machine) < Some(generation));
+    if unread.is_empty() {
+        return (edits, kept);
+    }
+    let none = Clock::new();
+    let names: BTreeSet<&String> = side.values.keys().chain(other.values.keys()).collect();
+    for name in names {
+        let value = side.values.get(name);
+        let held = other.edits.get(name).unwrap_or(&none);
+        if side.edits.contains_key(name) || value == other.values.get(name) {
+            continue;
+        }
+        if value.is_some() {
+            if met || !held.is_empty() && defaults.and_then(|d| d.get(name)) != value {
+                edits.insert(name.clone(), unread.clone());
+            }
+        } else if met
+            && (includes(own.seen, held) || held.contains_key(own.machine.0))
+            && (is_synced_file(name) || includes(own.seen, theirs.before_update))
+        {
+            let (machine, generation) = theirs.machine;
+            edits.insert(name.clone(), unread.clone());
+            kept.insert(
+                name.clone(),
+                Clock::from([(machine.to_owned(), generation)]),
+            );
+        }
+    }
+    (edits, kept)
+}
+
+/// The name of the computer of `manifest`, safe to show; the start of its id without one.
+fn shown_label(manifest: &Manifest) -> String {
+    let label = sanitize_text(&manifest.label, WINDOW_LABEL_MAX_CHARS);
+    if label.trim().is_empty() {
+        return manifest.machine.chars().take(8).collect();
+    }
+    label
+}
+
+/// Whether every setting of a snapshot is one this version can read and hold.
+fn is_applicable(files: &Files, store: &ConfigStore) -> bool {
+    entries(files, Path::new(SHARED_FILE)).is_ok_and(|values| {
+        let all = values
+            .into_iter()
+            .map(|(name, value)| (name, Some(value)))
+            .collect();
+        apply_shared(store.path(), store.saved(), &all).is_ok()
+    })
 }
