@@ -64,7 +64,7 @@ objc2::define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name="TesseraNoticeTarget"]
-    #[ivars=RefCell<tessera_ui::hud::HudPress>]
+    #[ivars=RefCell<Option<Box<dyn Fn()>>>]
     struct NoticeTarget;
     impl NoticeTarget {
         // SAFETY: signatures match NSView and NSResponder.
@@ -72,7 +72,7 @@ objc2::define_class!(
         fn first_mouse(&self,_event:Option<&objc2_app_kit::NSEvent>)->bool{true}
         #[unsafe(method(mouseDown:))]
         fn press(&self,_event:&objc2_app_kit::NSEvent){
-            if self.ivars().borrow().activate() && let Some(window)=self.window(){window.orderOut(None);}
+            if let Some(press)=self.ivars().borrow().as_ref(){press();}
         }
     }
 );
@@ -464,7 +464,10 @@ impl Realized {
         self.driver.with_layer(|native| {
             native.panel.setIgnoresMouseEvents(!press.enabled());
             native.target.setHidden(!press.enabled());
-            native.target.ivars().replace(press);
+            native
+                .target
+                .ivars()
+                .replace(Some(self.driver.on_press(press)));
         });
         realize(
             &mut self.realizer.borrow_mut(),
