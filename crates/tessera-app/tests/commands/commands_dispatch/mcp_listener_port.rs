@@ -114,7 +114,8 @@ fn turning_the_switch_on_after_a_failed_start_asks_for_a_retry_once(
     #[case] on: bool,
     #[case] retries: bool,
 ) {
-    let mut session = fixture(&format!("{CONFIG}mcp-enabled: true\n")).session;
+    let mut fx = fixture(&format!("{CONFIG}mcp-enabled: true\n"));
+    let session = &mut fx.session;
     session.set_mcp_listener(observed, None);
 
     session
