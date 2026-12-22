@@ -210,7 +210,8 @@ impl App {
             self.clear_custom_layout(target);
             workspaces.insert(self.state.workspace);
         }
-        if clears_custom || (changed.layouts && workspaces.contains(&self.state.workspace)) {
+        // A monitor may show the layout of another workspace than the active one.
+        if clears_custom || changed.layouts {
             self.persist_output_layouts();
         }
         if clears_custom && footprint.clears_custom_layout == ClearsCustom::Always {

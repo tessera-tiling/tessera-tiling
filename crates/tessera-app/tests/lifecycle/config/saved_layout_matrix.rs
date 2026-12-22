@@ -702,3 +702,27 @@ fn a_monitor_without_workspaces_starts_its_own_layout_from_the_first_one(
     let shown = seen(&fx.session)[3].clone();
     assert!(shown.starts_with("B: wide"), "{shown}");
 }
+
+#[rstest]
+fn one_layout_for_every_workspace_keeps_the_main_pane_of_a_monitor_without_them(
+    #[values(true, false)] spans: bool,
+) {
+    let mut fx = started(&base(true, true), 2, spans);
+    let b = output_id(&fx.session, "B");
+    for command in [
+        Command::SelectLayout(Column),
+        Command::SetMainPaneRatio(0.7),
+    ] {
+        fx.handle(Input::Command(Command::OnOutput {
+            output: b,
+            command: Box::new(command),
+        }))
+        .unwrap();
+    }
+    fx.write_scheduled_save();
+    apply(&mut fx, prefs(P::SetPerWorkspaceLayouts(false)));
+    fx.write_scheduled_save();
+    let before = seen(&fx.session);
+    assert!(before[3].starts_with("B: column 0.700"), "{before:?}");
+    assert_eq!(seen(&restart(&fx)), before);
+}
