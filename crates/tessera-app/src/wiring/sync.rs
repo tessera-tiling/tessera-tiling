@@ -341,19 +341,20 @@ impl App {
         if self.sync.next_poll.is_none_or(|poll| poll <= now) {
             let result = self.sync_poll();
             self.sync.next_poll = Some(self.clock.now() + POLL_INTERVAL);
-            self.sync_outcome(result);
+            self.sync_outcome(&result);
         }
         if self.sync.export_due.is_some_and(|due| due <= now) {
             self.sync.export_due = None;
             let result = self.sync_export().map(drop);
-            self.sync_outcome(result);
+            self.sync_outcome(&result);
         }
         Ok(())
     }
 
-    fn sync_outcome(&mut self, result: Result<(), SyncError>) {
-        self.sync.last_error_id = result.as_ref().err().map(SyncError::message_id);
-        self.sync.last_error = result.err().map(|error| {
+    fn sync_outcome(&mut self, result: &Result<(), SyncError>) {
+        let error = result.as_ref().err();
+        self.sync.last_error_id = error.map(SyncError::message_id);
+        self.sync.last_error = error.map(|error| {
             tracing::warn!(%error, "folder sync step failed");
             error.to_string()
         });
@@ -563,7 +564,8 @@ impl App {
         Ok(())
     }
 
-    /// Syncs through `folder` from now on: checked, saved, then synced at once.
+    /// Syncs through `folder` from now on: checked, saved, then synced at once. The answer
+    /// says what was saved; a failed first sync is the last sync error, like a failed poll.
     pub(crate) fn set_sync_folder(&mut self, folder: &Path) -> Result<(), SyncError> {
         let config_dir = self.store.path().parent().map(Path::to_path_buf);
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
@@ -580,7 +582,10 @@ impl App {
         link.state.save_settings(&link.settings)?;
         link.connect();
         self.sync.incomplete.clear();
-        self.sync_now()
+        match self.sync_now() {
+            Err(SyncError::Off) => Err(SyncError::Off),
+            _ => Ok(()),
+        }
     }
 
     /// Turns sync off; the folder and the local base stay for a later turn on.
@@ -603,8 +608,7 @@ impl App {
         self.sync.export_due = None;
         let result = self.sync_poll();
         self.sync.next_poll = Some(self.clock.now() + POLL_INTERVAL);
-        self.sync.last_error = result.as_ref().err().map(ToString::to_string);
-        self.sync.last_error_id = result.as_ref().err().map(SyncError::message_id);
+        self.sync_outcome(&result);
         result
     }
 
