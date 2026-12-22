@@ -312,6 +312,7 @@ struct LoadedSession {
 }
 
 mod first_run_autostart;
+mod first_start;
 mod preferences_window;
 mod ui_bridge;
 use ui_bridge::ui_provider_messages;
