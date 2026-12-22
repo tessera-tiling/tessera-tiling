@@ -67,7 +67,7 @@ fn generation_is_one_past_every_generation_seen() {
 #[test]
 fn a_snapshot_whose_files_match_is_complete() {
     let files: &[(&str, &[u8])] = &[("shared.yml", b"theme: dark\n"), ("layouts/a.js", LAYOUT)];
-    assert_eq!(manifest(files).verify(reader(files)), Ok(()));
+    assert_eq!(manifest(files).verify(reader(files)), Ok(Vec::new()));
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn only_snapshot_paths_are_accepted() {
         );
     }
     let ok: &[(&str, &[u8])] = &[("sessions/work.json", b"{}")];
-    assert_eq!(manifest(ok).verify(reader(ok)), Ok(()));
+    assert_eq!(manifest(ok).verify(reader(ok)), Ok(Vec::new()));
 }
 
 #[test]
@@ -206,5 +206,41 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
         generation: MAX_GENERATION,
         ..manifest(&[])
     };
-    assert_eq!(highest.verify(reader(&[])), Ok(()));
+    assert_eq!(highest.verify(reader(&[])), Ok(Vec::new()));
+}
+
+/// On a disk that takes `Grid.js` and `grid.js` for one name, both give the text of the one that
+/// is there. A text that is of neither one is still on its way.
+#[test]
+fn a_file_whose_place_its_case_twin_has_is_named_and_the_rest_is_complete() {
+    let listed: &[(&str, &[u8])] = &[
+        ("layouts/Grid.js", b"upper"),
+        ("layouts/grid.js", b"lower"),
+        ("layouts/other.js", b"other"),
+        ("shared.yml", b"{}\n"),
+    ];
+    let on_disk = |text: &'static [u8]| {
+        move |path: &str| match path {
+            "shared.yml" => Some(b"{}\n".to_vec()),
+            "layouts/other.js" => Some(b"other".to_vec()),
+            _ => Some(text.to_vec()),
+        }
+    };
+    let snapshot = manifest(listed);
+    assert_eq!(
+        snapshot.verify(on_disk(b"lower")),
+        Ok(vec!["layouts/Grid.js".to_owned()])
+    );
+    assert_eq!(
+        snapshot.verify(on_disk(b"upper")),
+        Ok(vec!["layouts/grid.js".to_owned()])
+    );
+    assert_eq!(
+        snapshot.verify(on_disk(b"half")),
+        Err(SnapshotError::Mismatch("layouts/Grid.js".to_owned()))
+    );
+    assert_eq!(
+        snapshot.verify(|path| (path != "layouts/grid.js").then(|| on_disk(b"upper")(path))?),
+        Err(SnapshotError::Missing("layouts/grid.js".to_owned()))
+    );
 }

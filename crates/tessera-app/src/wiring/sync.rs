@@ -116,7 +116,8 @@ pub(super) struct SyncFollower {
     incomplete: BTreeMap<String, u32>,
     computers: BTreeMap<String, SyncComputer>,
     unreachable: bool,
-    /// The file that is not a session in the last snapshot imported of each machine.
+    /// The file that this machine left out of the last snapshot imported of each machine: it is
+    /// not a session, or the folder has no place for it.
     invalid: BTreeMap<String, String>,
     /// The value here of each conflict, as the page or the command listed it last.
     listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,

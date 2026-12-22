@@ -71,19 +71,16 @@ impl SyncLink {
             .filter(Manifest::generations_in_range)
     }
 
-    /// Whether the files of `manifest` are in the folder. One file system gives two names that
-    /// differ only in case one place, so such a snapshot is never complete there.
+    /// Whether the files of `manifest` are in the folder, as far as it has a place for them.
     fn is_complete(&self, manifest: &Manifest) -> bool {
         let Some(folder) = &self.folder else {
             return false;
         };
-        let places: BTreeSet<String> = manifest.files.keys().map(|n| n.to_lowercase()).collect();
         let read = |path: &str| folder.read(&self.machine, path).ok()?;
-        places.len() < manifest.files.len()
-            || !matches!(
-                manifest.verify(read),
-                Err(SnapshotError::Missing(_) | SnapshotError::Mismatch(_))
-            )
+        !matches!(
+            manifest.verify(read),
+            Err(SnapshotError::Missing(_) | SnapshotError::Mismatch(_))
+        )
     }
 
     /// Whether another machine publishes under the id of this one.

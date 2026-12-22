@@ -161,12 +161,15 @@ impl Manifest {
     /// within the caps, and every file `read` returns matching its digest.
     /// `read` gets the relative path and returns `None` for an absent file.
     ///
+    /// Returns the files that the folder has no place for: on a disk that takes two names for one
+    /// when they differ only in upper and lower case, `read` gives the text of the other one.
+    ///
     /// # Errors
     /// The first [`SnapshotError`] found; nothing of the snapshot may be applied.
     pub fn verify(
         &self,
         mut read: impl FnMut(&str) -> Option<Vec<u8>>,
-    ) -> Result<(), SnapshotError> {
+    ) -> Result<Vec<String>, SnapshotError> {
         if self.format != FORMAT {
             return Err(SnapshotError::UnsupportedFormat(self.format));
         }
@@ -186,13 +189,22 @@ impl Manifest {
                 });
             }
         }
+        let mut absent = Vec::new();
         for (path, digest) in &self.files {
             let bytes = read(path).ok_or_else(|| SnapshotError::Missing(path.clone()))?;
-            if FileDigest::of(&bytes) != *digest {
+            let found = FileDigest::of(&bytes);
+            if found == *digest {
+                continue;
+            }
+            let is_twin = |(other, digest): (&String, &FileDigest)| {
+                *digest == found && other.to_lowercase() == path.to_lowercase()
+            };
+            if !self.files.iter().any(is_twin) {
                 return Err(SnapshotError::Mismatch(path.clone()));
             }
+            absent.push(path.clone());
         }
-        Ok(())
+        Ok(absent)
     }
 }
 

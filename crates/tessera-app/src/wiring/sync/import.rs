@@ -2,6 +2,7 @@
 //! Snapshot selection, validation and application.
 use super::super::config_store::ConfigStore;
 use super::*;
+use tessera_core::sync::folder::file_name;
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 /// The complete snapshot to import: the newest unseen one, by generation then
@@ -9,6 +10,8 @@ use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 struct Candidate {
     manifest: Manifest,
     files: Files,
+    /// The files of the manifest that the folder has no place for.
+    absent: Vec<String>,
 }
 
 impl App {
@@ -76,6 +79,7 @@ impl App {
                 }
             }
             let mut files = BTreeMap::new();
+            let mut absent = Vec::new();
             let complete = manifest.filter(|manifest| {
                 let verdict = manifest.verify(|path| {
                     let bytes = read(path)?;
@@ -96,12 +100,15 @@ impl App {
                     }
                     _ => {}
                 }
-                verdict.is_ok()
+                verdict.map(|names| absent = names).is_ok()
             });
             let Some(manifest) = complete else {
                 *self.sync.incomplete.entry(machine).or_default() += 1;
                 continue;
             };
+            for name in &absent {
+                files.remove(name);
+            }
             self.sync.incomplete.remove(&machine);
             if !is_applicable(&files, &self.store) {
                 refused.set(Some(invalid(SHARED_FILE)));
@@ -112,7 +119,11 @@ impl App {
                     > (best.manifest.generation, &best.manifest.machine)
             });
             if newer {
-                best = Some(Candidate { manifest, files });
+                best = Some(Candidate {
+                    manifest,
+                    files,
+                    absent,
+                });
             }
         }
         Ok((best, refused.into_inner()))
@@ -135,6 +146,9 @@ impl App {
             return Err(error);
         }
         match self.sync.invalid.first_key_value() {
+            Some((machine, path)) if !path.starts_with(SESSIONS) => {
+                Err(SyncError::NameTaken(file_name(machine, path).into()))
+            }
             Some((machine, path)) => Err(SyncError::InvalidSession {
                 machine: machine.clone(),
                 path: path.clone(),
@@ -187,11 +201,13 @@ impl App {
             })
             .map(|(name, _)| name)
             .collect();
-        for name in &invalid {
+        // Neither is removed there: this machine did not read it.
+        let not_read: Vec<&String> = invalid.into_iter().chain(&candidate.absent).collect();
+        for name in &not_read {
             remote.values.remove(*name);
             remote.edits.remove(*name);
         }
-        match invalid.first() {
+        match not_read.first() {
             Some(name) => self
                 .sync
                 .invalid
