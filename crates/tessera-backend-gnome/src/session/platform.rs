@@ -142,6 +142,15 @@ impl CompositorPlatform for GnomePlatform {
             .ok_or_else(|| unknown_output(output))
     }
 
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.fresh_outputs().is_ok_and(|client| {
+            client
+                .cached_outputs()
+                .get(&output)
+                .is_some_and(|record| record.spans_workspaces)
+        })
+    }
+
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError> {
         let client = self.fresh_outputs()?;
         if !client.cached_outputs().contains_key(&output) {

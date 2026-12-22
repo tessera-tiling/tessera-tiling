@@ -52,15 +52,31 @@ impl Session {
         &self.layouts
     }
 
+    /// The key in [`Session::areas`] of what `output` shows while `workspace` is active. An output
+    /// that shows the same windows on every workspace has one arrangement, the one of the first
+    /// workspace: a switch leaves it alone, and those of the other workspaces wait untouched.
+    pub fn area_key(&self, workspace: WorkspaceId, output: OutputId) -> (WorkspaceId, OutputId) {
+        let first = self.workspaces.iter().map(|workspace| workspace.id).min();
+        let shared = self.outputs_on_every_workspace.contains(&output);
+        (first.filter(|_| shared).unwrap_or(workspace), output)
+    }
+
+    /// The workspace whose layout `output` shows now.
+    pub fn live_workspace(&self, output: Option<OutputId>) -> WorkspaceId {
+        output.map_or(self.workspace, |output| {
+            self.area_key(self.workspace, output).0
+        })
+    }
+
     /// Policy-derived [`LayoutSlot`] for `output` on the active workspace.
     pub fn layout_slot(&self, output: Option<OutputId>) -> LayoutSlot {
-        let workspace = match self.policy.layout_memory {
-            LayoutMemory::Global => None,
-            LayoutMemory::PerWorkspace => Some(self.workspace),
-        };
         let output = match self.policy.arrangement {
             ArrangementMode::Shared => None,
             ArrangementMode::IndependentPerOutput => output,
+        };
+        let workspace = match self.policy.layout_memory {
+            LayoutMemory::Global => None,
+            LayoutMemory::PerWorkspace => Some(self.live_workspace(output)),
         };
         LayoutSlot { workspace, output }
     }
@@ -100,14 +116,23 @@ impl Session {
         }
     }
 
+    /// The entry of `output`, else the one its workspace shares, without screen padding.
+    fn entry_in_force(&self, output: Option<OutputId>) -> SlotLayout {
+        let own = self.layout_slot(output);
+        let shared = LayoutSlot {
+            output: None,
+            ..own
+        };
+        [own, shared, self.layout_slot(None)]
+            .iter()
+            .find_map(|slot| self.layouts.get(slot))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The layout in force, including screen padding for a concrete monitor.
     pub fn effective(&self, output: Option<OutputId>) -> SlotLayout {
-        let mut entry = self
-            .layouts
-            .get(&self.layout_slot(output))
-            .or_else(|| self.layouts.get(&self.layout_slot(None)))
-            .cloned()
-            .unwrap_or_default();
+        let mut entry = self.entry_in_force(output);
         if let Some(id) = output {
             let builtin = self.output(id).is_some_and(|o| o.builtin);
             entry.options.margins = self.policy.screen_padding.on_output(builtin);
@@ -119,7 +144,7 @@ impl Session {
     pub fn slot_mut(&mut self, output: Option<OutputId>) -> &mut SlotLayout {
         let slot = self.layout_slot(output);
         // Padding is resolved at display time and must not enter stored options.
-        let fallback = self.effective(None);
+        let fallback = self.entry_in_force(output);
         self.layouts.entry(slot).or_insert(fallback)
     }
 

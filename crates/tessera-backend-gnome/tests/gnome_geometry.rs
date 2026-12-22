@@ -42,6 +42,7 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             work_area: WireRect::new(0, 32, 1920, 1048),
             scale: WireScale(1.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: Some([597, 336]),
         },
         GnomeOutputDto {
@@ -51,6 +52,7 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             work_area: WireRect::new(1920, 0, 1280, 720),
             scale: WireScale(1.5),
             primary: false,
+            spans_workspaces: false,
             size_mm: None,
         },
     ]
@@ -304,6 +306,7 @@ fn snapshot_with_only_invalid_monitor_frames_is_refused() {
         scale: WireScale(1.0),
         size_mm: None,
         primary: true,
+        spans_workspaces: false,
     }];
     let (adapter, server) = peer(vec![], invalid, 1);
     let driver = open(&adapter);

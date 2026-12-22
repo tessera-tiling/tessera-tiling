@@ -77,6 +77,7 @@ fn inventory_pagination_enforces_256_window_limit_and_reassembles_pages() {
                         work_area: WireRect::new(0, 0, 1920, 1080),
                         scale: WireScale(1.0),
                         primary: true,
+                        spans_workspaces: false,
                         size_mm: None,
                     }],
                     active_workspace: 1,

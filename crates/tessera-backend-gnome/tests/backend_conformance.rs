@@ -211,6 +211,7 @@ fn output(connector: &str, x: i32) -> GnomeOutputDto {
         geometry: WireRect::new(x, 0, 1920, 1080),
         work_area: WireRect::new(x, 0, 1920, 1080),
         primary: x == 0,
+        spans_workspaces: false,
         ..dto::output_dto(connector)
     }
 }

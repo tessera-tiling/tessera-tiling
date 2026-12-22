@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::sync::Arc;
+
 use tessera_core::observed::ParentRelation;
 use tessera_core::observed::{FloatCause, OverflowFloat};
 
+use tessera_core::commands::{Command, apply_command};
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
 use tessera_core::handle::SessionEpoch;
-use tessera_core::layout::WindowId;
-use tessera_core::model::{IdentityField, OutputId, OutputKey, Session, WorkspaceId};
+use tessera_core::layout::{LayoutId, WindowId};
+use tessera_core::model::{
+    ArrangementMode, IdentityField, LayoutMemory, OutputId, OutputKey, Session, WorkspaceId,
+};
 use tessera_core::observed::{
     ObsSeq, Observed, ObservedChange, ObservedSnapshot, ObservedWindow, Output, Unobserved, Window,
     WindowIdentity, WindowMembership, Workspace,
@@ -94,6 +98,7 @@ fn base_snapshot(outputs: Vec<Output>, windows: Vec<Window>, ws: u32) -> Observe
         ],
         count_known: true,
         active_workspace: WorkspaceId::new(ws),
+        outputs_on_every_workspace: Vec::new(),
         windows,
         active_window: None,
     }
@@ -552,4 +557,415 @@ fn an_update_that_does_not_read_membership_keeps_the_known_one() {
             .membership,
         workspace
     );
+}
+
+/// Two windows on each of two outputs, seen on workspace `ws`; output 2 shows the same windows on
+/// every workspace.
+fn beside_an_output_without_workspaces(ws: u32) -> ObservedChange {
+    let output = |id, x| {
+        let frame = rect(x, 0, 1920, 1080);
+        sample_output(id, frame, Some(frame))
+    };
+    let on =
+        |id, output, ws| sample_window(id, output, WindowMembership::One(WorkspaceId::new(ws)));
+    ObservedChange::Rebuild(ObservedSnapshot {
+        outputs_on_every_workspace: vec![OutputId::new(2)],
+        ..base_snapshot(
+            vec![output(1, 0), output(2, 1920)],
+            vec![on(1, 1, 0), on(2, 1, 0), on(3, 2, ws), on(4, 2, ws)],
+            ws,
+        )
+    })
+}
+
+#[test]
+fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
+    let mut session = Session::default();
+    for command in [
+        Command::SetLayoutMemory(LayoutMemory::PerWorkspace),
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    ] {
+        apply_command(&mut session, command).unwrap();
+    }
+    session.observe(beside_an_output_without_workspaces(0));
+    session.observe(beside_an_output_without_workspaces(1));
+    session.observe(beside_an_output_without_workspaces(0));
+    let output = OutputId::new(2);
+    let choose = |session: &mut Session, workspace, layout, rank: [u64; 2]| {
+        let workspace = WorkspaceId::new(workspace);
+        apply_command(
+            session,
+            Command::SetWorkspaceOutputLayout {
+                workspace,
+                output,
+                layout,
+            },
+        )
+        .unwrap();
+        let area = session.area_key(workspace, output);
+        session.areas.get_mut(&area).unwrap().rank = rank.map(WindowId::new).to_vec();
+    };
+    let shown = |session: &Session| {
+        let slot = session.layout_slot(Some(output));
+        (
+            session.tiled_window_ids(output),
+            session.layouts()[&slot].layout(),
+        )
+    };
+
+    choose(&mut session, 0, LayoutId::Wide, [4, 3]);
+    let before = shown(&session);
+    assert_eq!(before.0, [4, 3].map(WindowId::new));
+    session.observe(beside_an_output_without_workspaces(1));
+    assert_eq!(shown(&session), before, "the switch moved windows");
+    assert!(session.tiled_window_ids(OutputId::new(1)).is_empty());
+
+    choose(&mut session, 1, LayoutId::Tall, [3, 4]);
+    let after = shown(&session);
+    assert_ne!(after, before);
+    session.observe(beside_an_output_without_workspaces(0));
+    assert_eq!(shown(&session), after, "the way back moved windows");
+    assert_eq!(
+        session.tiled_window_ids(OutputId::new(1)),
+        [1, 2].map(WindowId::new)
+    );
+}
+
+/// Docking makes another monitor the primary one, and the preference of the desktop can change: an
+/// output starts and stops to show the same windows on every workspace. What the other workspaces
+/// had there is still there afterwards.
+#[test]
+fn an_output_that_loses_its_workspaces_for_a_while_gets_every_arrangement_back() {
+    for memory in [LayoutMemory::PerWorkspace, LayoutMemory::Global] {
+        for arrangement in [
+            ArrangementMode::IndependentPerOutput,
+            ArrangementMode::Shared,
+        ] {
+            loses_its_workspaces_for_a_while(memory, arrangement);
+        }
+    }
+}
+
+/// The same windows with three workspaces, `ws` active; output 2 has workspaces unless it `spans`.
+fn on_three_workspaces(ws: u32, spans: bool) -> ObservedChange {
+    let ObservedChange::Rebuild(mut snapshot) = beside_an_output_without_workspaces(ws) else {
+        unreachable!()
+    };
+    snapshot.workspaces = [0, 1, 2]
+        .map(|id| Workspace {
+            id: WorkspaceId::new(id),
+            name: String::new(),
+        })
+        .to_vec();
+    if !spans {
+        snapshot.outputs_on_every_workspace.clear();
+    }
+    ObservedChange::Rebuild(snapshot)
+}
+
+fn session_with(memory: LayoutMemory, arrangement: ArrangementMode) -> Session {
+    let mut session = Session::default();
+    for command in [
+        Command::SetLayoutMemory(memory),
+        Command::SelectArrangement(arrangement),
+    ] {
+        apply_command(&mut session, command).unwrap();
+    }
+    session
+}
+
+fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: ArrangementMode) {
+    let output = OutputId::new(2);
+    let mut session = session_with(memory, arrangement);
+    for (ws, layout) in [(0, LayoutId::Tall), (1, LayoutId::Wide), (2, LayoutId::Bsp)] {
+        session.observe(on_three_workspaces(ws, false));
+        for command in [
+            Command::SelectLayout(LayoutId::Column),
+            Command::SetMainPaneRatio(0.7),
+            Command::SelectLayout(layout),
+        ] {
+            let command = Command::OnOutput {
+                output,
+                command: Box::new(command),
+            };
+            apply_command(&mut session, command).unwrap();
+        }
+        let area = session
+            .areas
+            .entry((WorkspaceId::new(ws), output))
+            .or_default();
+        let weight = u16::try_from(ws + 1).unwrap() * 100;
+        area.weights.insert(LayoutId::Grid, vec![weight, 100]);
+        area.bsp.get_or_insert_default().remember(&[300 + weight]);
+    }
+    let kept = |session: &Session| {
+        let area = |area: &tessera_core::model::Area| {
+            (
+                area.weights.clone(),
+                area.bsp.clone(),
+                area.remembered_layouts.clone(),
+            )
+        };
+        let areas = session.areas.iter().map(|(key, value)| (*key, area(value)));
+        (session.layouts().clone(), areas.collect::<Vec<_>>())
+    };
+    session.observe(on_three_workspaces(0, false));
+    let before = kept(&session);
+    for (ws, spans) in [
+        (0, true),
+        (1, true),
+        (2, true),
+        (1, true),
+        (1, false),
+        (2, false),
+    ] {
+        session.observe(on_three_workspaces(ws, spans));
+    }
+    assert_eq!(kept(&session), before, "{memory:?} {arrangement:?}");
+}
+
+/// The desktop does not move a window of such an output to a workspace, so its tile stays.
+#[test]
+fn a_window_without_workspaces_sent_to_one_keeps_its_place() {
+    let mut session = Session::default();
+    session.observe(beside_an_output_without_workspaces(0));
+    let output = OutputId::new(2);
+    let before = session.tiled_window_ids(output);
+    session
+        .move_window_to_workspace(before[1], WorkspaceId::new(1))
+        .unwrap();
+    assert_eq!(
+        session.tiled_window_ids(output),
+        before,
+        "while it is pending"
+    );
+    session.drop_intent(before[1], tessera_core::WindowIntentKind::Workspace);
+    session.observe(beside_an_output_without_workspaces(0));
+    assert_eq!(session.tiled_window_ids(output), before);
+}
+
+#[test]
+fn a_window_sent_away_just_before_its_output_gets_or_loses_workspaces_stays() {
+    for spans in [true, false] {
+        let mut session = Session::default();
+        session.observe(on_three_workspaces(0, spans));
+        session
+            .move_window_to_workspace(WindowId::new(3), WorkspaceId::new(1))
+            .unwrap();
+        session.observe(on_three_workspaces(0, !spans));
+        let tiled = session.tiled_window_ids(OutputId::new(2));
+        assert_eq!(tiled.len(), 2, "without workspaces before: {spans}");
+    }
+}
+
+/// A window that arrives on the active workspace goes last, as on another output.
+#[test]
+fn a_window_sent_to_the_active_workspace_goes_last() {
+    let mut session = Session::default();
+    session.update_policy(|policy| policy.new_windows_to_main = true);
+    session.observe(on_three_workspaces(0, false));
+    let ObservedChange::Rebuild(mut snapshot) = on_three_workspaces(0, false) else {
+        unreachable!()
+    };
+    let elsewhere = WindowMembership::One(WorkspaceId::new(1));
+    snapshot.windows.push(sample_window(9, 1, elsewhere));
+    session.observe(ObservedChange::Rebuild(snapshot));
+    session
+        .move_window_to_workspace(WindowId::new(9), WorkspaceId::new(0))
+        .unwrap();
+    assert_eq!(
+        session.tiled_window_ids(OutputId::new(1)),
+        [1, 2, 9].map(WindowId::new)
+    );
+}
+
+#[test]
+fn a_drag_on_an_output_without_workspaces_keeps_the_splits_of_the_active_workspace() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    for ws in [0, 1] {
+        session.observe(on_three_workspaces(ws, false));
+        session.set_output_layout(output, LayoutId::Bsp);
+        session.sync_bsp_trees();
+    }
+    let hidden = (WorkspaceId::new(1), output);
+    let tree = session.areas.get_mut(&hidden).unwrap().bsp.as_mut();
+    tree.unwrap().remove(WindowId::new(4));
+    let before = session.areas[&hidden].bsp.clone();
+    session.observe(on_three_workspaces(1, true));
+    session.sync_bsp_trees();
+    let origin = session.drag_origin(WindowId::new(3)).unwrap();
+    session.return_to_origin(origin);
+    assert_eq!(session.areas[&hidden].bsp, before);
+}
+
+/// Output 2 without a layout of its own takes the shared one of the first workspace, which it
+/// shows, and not the one of the active workspace.
+#[test]
+fn an_output_without_workspaces_takes_the_layout_of_the_first_one() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    for (ws, layout) in [(0, LayoutId::Wide), (2, LayoutId::Column)] {
+        let mut entry = tessera_core::model::SlotLayout::default();
+        entry.pick(layout);
+        session.store_layout(Some(WorkspaceId::new(ws)), None, entry);
+    }
+    session.observe(on_three_workspaces(2, true));
+    assert_eq!(
+        session.effective(Some(output)).layout(),
+        LayoutId::Wide,
+        "shown"
+    );
+    let ratio = Command::OnOutput {
+        output,
+        command: Box::new(Command::SetMainPaneRatio(0.7)),
+    };
+    apply_command(&mut session, ratio).unwrap();
+    let stored = session.stored_layout(Some(WorkspaceId::new(0)), Some(output));
+    assert_eq!(stored.unwrap().layout(), LayoutId::Wide, "stored");
+}
+
+#[test]
+fn one_layout_for_every_workspace_keeps_the_main_pane_of_an_output_without_workspaces() {
+    let ratio = |spans: bool| {
+        let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
+        let ObservedChange::Rebuild(mut snapshot) = on_three_workspaces(1, spans) else {
+            unreachable!()
+        };
+        // The options that all outputs share are remembered under output 0.
+        let first = OutputId::new(0);
+        for output in &mut snapshot.outputs {
+            if output.id == OutputId::new(2) {
+                output.id = first;
+            }
+        }
+        snapshot.outputs_on_every_workspace.fill(first);
+        snapshot.windows.truncate(2);
+        session.observe(ObservedChange::Rebuild(snapshot));
+        for command in [
+            Command::SelectLayout(LayoutId::Column),
+            Command::SetMainPaneRatio(0.7),
+            Command::SelectLayout(LayoutId::Wide),
+            Command::SetLayoutMemory(LayoutMemory::Global),
+            Command::SelectLayout(LayoutId::Column),
+        ] {
+            apply_command(&mut session, command).unwrap();
+        }
+        session.effective(None).options.main_pane_ratio
+    };
+    assert_eq!(ratio(true), ratio(false));
+}
+
+/// Output 2 shows the first workspace while workspace 1 is active. A choice for the first
+/// workspace is on screen at once, and a choice for the active one is not for output 2.
+#[test]
+fn a_layout_choice_reaches_an_output_without_workspaces() {
+    let output = OutputId::new(2);
+    let on = |ws, layout| Command::SetWorkspaceOutputLayout {
+        workspace: WorkspaceId::new(ws),
+        output,
+        layout,
+    };
+    let area = |ws, layout| Command::SetWorkspaceLayout {
+        workspace: WorkspaceId::new(ws),
+        layout,
+    };
+    let retiles = |commands: &[Command]| {
+        let mut session = session_with(
+            LayoutMemory::PerWorkspace,
+            ArrangementMode::IndependentPerOutput,
+        );
+        for (ws, layout) in [(0, LayoutId::Tall), (1, LayoutId::Column)] {
+            session.observe(on_three_workspaces(ws, false));
+            apply_command(&mut session, on(ws, layout)).unwrap();
+        }
+        session.observe(on_three_workspaces(1, true));
+        assert_eq!(session.effective(Some(output)).layout(), LayoutId::Tall);
+        let mut effects = Vec::new();
+        for command in commands {
+            effects = apply_command(&mut session, command.clone())
+                .unwrap()
+                .effects;
+        }
+        let hidden = session.stored_layout(Some(WorkspaceId::new(1)), Some(output));
+        assert_eq!(hidden.unwrap().layout(), LayoutId::Column, "{commands:?}");
+        let retiled = effects.contains(&tessera_core::commands::Effect::Retile { output });
+        (session.effective(Some(output)).layout(), retiled)
+    };
+    let mut tall = tessera_core::model::SlotLayout::default();
+    tall.pick(LayoutId::Tall);
+    let undo = Command::RestoreSlot {
+        workspace: Some(WorkspaceId::new(0)),
+        output: Some(output),
+        entry: tall,
+    };
+    let wide = LayoutId::Wide;
+    assert_eq!(retiles(&[on(0, wide)]), (wide, true), "the monitor");
+    assert_eq!(
+        retiles(&[area(0, wide)]),
+        (wide, true),
+        "the first workspace"
+    );
+    assert_eq!(
+        retiles(&[area(1, wide)]).0,
+        LayoutId::Tall,
+        "the active workspace"
+    );
+    assert_eq!(
+        retiles(&[on(0, wide), undo]),
+        (LayoutId::Tall, true),
+        "undo"
+    );
+}
+
+/// The output never had a layout of its own on workspace 1, so it takes the last one chosen there.
+#[test]
+fn an_output_that_gets_workspaces_shows_the_last_layout_chosen_for_the_active_one() {
+    let output = OutputId::new(2);
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    session.observe(on_three_workspaces(1, true));
+    for layout in [LayoutId::Wide, LayoutId::Column] {
+        let workspace = WorkspaceId::new(1);
+        apply_command(
+            &mut session,
+            Command::SetWorkspaceLayout { workspace, layout },
+        )
+        .unwrap();
+    }
+    session.observe(on_three_workspaces(1, false));
+    assert_eq!(session.effective(Some(output)).layout(), LayoutId::Column);
+}
+
+/// The first workspace goes and each other one takes the number before its own.
+#[test]
+fn an_output_without_workspaces_keeps_its_lines_when_the_first_workspace_goes() {
+    let (own, spanning) = (OutputId::new(1), OutputId::new(2));
+    let id = WorkspaceId::new;
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    session.observe(on_three_workspaces(1, true));
+    for (workspace, weight) in [(0, 300), (1, 400), (2, 500)] {
+        for output in [own, spanning] {
+            let area = session.areas.entry((id(workspace), output)).or_default();
+            area.weights.insert(LayoutId::Column, vec![weight]);
+        }
+    }
+    session.renumber_workspaces(&[(id(1), id(0)), (id(2), id(1))].into());
+    let lines = |workspace, output| session.areas[&(id(workspace), output)].weights.clone();
+    let of = |weight: u16| [(LayoutId::Column, vec![weight])].into();
+    assert_eq!(lines(0, own), of(400));
+    assert_eq!(lines(1, own), of(500));
+    assert_eq!(lines(0, spanning), of(300), "it shows the same windows");
+    assert_eq!(lines(1, spanning), of(500));
 }

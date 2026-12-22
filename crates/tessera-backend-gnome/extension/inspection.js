@@ -61,8 +61,9 @@ function connectorForLogicalMonitor(logicalIdx) {
 }
 
 // Every output the Shell has now, with its geometry, work area, scale and the millimetres in `sizes` (null when
-// Mutter reported none).
-function outputs(sizes) {
+// Mutter reported none). `spans` adds whether each one shows the same windows on every workspace: only when asked,
+// because an older daemon refuses an output with a field it does not know.
+function outputs(sizes, spans) {
     const display = global.display;
     const list = [];
     const nMonitors = display.get_n_monitors();
@@ -89,6 +90,7 @@ function outputs(sizes) {
             work_area: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
             scale: display.get_monitor_scale(i),
             primary: i === primaryIdx,
+            spans_workspaces: spans ? Meta.prefs_get_workspaces_only_on_primary() && i !== primaryIdx : undefined,
             size_mm: sizes.get(connector)?.size ?? null,
             identity: sizes.get(connector)?.identity ?? null,
         });
@@ -123,21 +125,20 @@ function workspaces() {
     return list;
 }
 
-// `[width, height]` the Shell reports for a window's minimum or maximum size, or null when it
-// reports none. Mutter answers through out parameters, which GJS returns as `[ok, w, h]` (or
-// `[w, h]`).
+// `[width, height]` of the smallest or largest frame of a window, or null when the Shell reports none.
+// Mutter answers through out parameters, which GJS returns as `[ok, w, h]` (or `[w, h]`), and counts a
+// shadow the window draws itself but not the borders the Shell draws.
 export function sizeLimit(win, method, isMax) {
     if (typeof win[method] !== 'function') return null;
-    let r;
     try {
-        r = win[method]();
+        const r = win[method]();
+        if (!Array.isArray(r) || (r.length >= 3 && r[0] === false)) return null;
+        const [width, height] = r.length >= 3 ? r.slice(1) : r;
+        const frame = win.client_rect_to_frame_rect(Object.assign(win.get_frame_rect(), { width, height }));
+        return wireSizeLimit(width > 0 ? frame.width : 0, height > 0 ? frame.height : 0, isMax);
     } catch (e) {
         return null;
     }
-    if (!Array.isArray(r)) return null;
-    const dims = r.length >= 3 ? r.slice(1) : r;
-    if (r.length >= 3 && r[0] === false) return null;
-    return wireSizeLimit(dims[0], dims[1], isMax);
 }
 
 // A fact the Shell answered with a boolean; null when it could not be read (never false).
@@ -149,6 +150,27 @@ function fact(read) {
     }
 }
 
+// The pin of each window when Mutter last told it.
+const pins = new WeakMap();
+
+// With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces, and
+// no getter names the reason.
+const pinIsHidden = (win) =>
+    Meta.prefs_get_workspaces_only_on_primary() && win.get_monitor() >= 0 && !win.is_on_primary_monitor();
+
+// Whether the user pinned `win` to every workspace.
+export function isPinned(win) {
+    if (!pinIsHidden(win)) pins.set(win, win.is_on_all_workspaces());
+    return pins.get(win) ?? false;
+}
+
+// Remembers a pin Tessera changed where Mutter tells neither the pin nor its change.
+export function notePin(win, pinned) {
+    if (!pinIsHidden(win) || isPinned(win) === pinned) return;
+    pins.set(win, pinned);
+    win.notify('on-all-workspaces');
+}
+
 // One window's state facts, the same for the snapshot and the inspection.
 export function windowState(win) {
     const horizontal = fact(() => win.maximized_horizontally);
@@ -158,7 +180,7 @@ export function windowState(win) {
         iconic: fact(() => win.minimized),
         fullscreen,
         modal: fact(() => win.get_window_type() === Meta.WindowType.MODAL_DIALOG),
-        sticky: fact(() => win.is_on_all_workspaces()),
+        sticky: fact(() => isPinned(win)),
         // Mutter forbids resizing every full-screen window, so allows_resize() says nothing then.
         resizable: fullscreen === false ? fact(() => win.allows_resize()) : null,
         maximized: horizontal === null || vertical === null ? null : horizontal && vertical
@@ -275,7 +297,7 @@ export class Inspection {
                 page_index: pageIndex,
                 total_pages: totalPages,
                 windows: pageWindows,
-                outputs: outputs(this._sizes),
+                outputs: outputs(this._sizes, payload?.include_workspace_spans === true),
                 active_workspace: activeWorkspace,
                 workspaces_count: totalWorkspaces,
                 // Only when asked: an older daemon refuses a page with a field it does not know.

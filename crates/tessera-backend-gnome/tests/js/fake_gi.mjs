@@ -272,6 +272,7 @@ export function installShell() {
             MAJOR_VERSION: SHELL_MAJOR,
             MINOR_VERSION: 1,
             // The Shell's own name for each workspace; an unnamed one reads as an empty string.
+            prefs_get_workspaces_only_on_primary: () => state.opts.onlyOnPrimary ?? false,
             prefs_get_workspace_name: index => ['Work', ''][index] ?? `Workspace ${index + 1}`,
         },
     };
@@ -306,11 +307,29 @@ export function installShell() {
             get_client_content_rect: () => w.clientRect,
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],
-            is_on_all_workspaces: () => w.sticky,
+            // `sticky` is what was asked for; Mutter reports the monitor's reason in the same answer.
+            is_on_all_workspaces: () => w.sticky || (state.opts.onlyOnPrimary === true && w.secondary === true),
+            notify: name => w.emit(`notify::${name}`),
+            get_monitor: () => (w.secondary ? 1 : 0),
+            is_on_primary_monitor: () => {
+                if (w.get_monitor() < 0) throw new Error('Mutter logs a critical warning');
+                return !w.secondary;
+            },
+            // `shadow`: what the window draws around its frame on each side, below 0 for borders of the Shell.
+            client_rect_to_frame_rect: ({ width, height }) => {
+                const axis = size => (size === 2147483647 ? size : size - 2 * (w.shadow ?? 0));
+                return { x: 0, y: 0, width: axis(width), height: axis(height) };
+            },
             activate: () => { if (!state.opts.refuseFocus) { state.focus = w; display.emit('notify::focus-window'); } },
             change_workspace_by_index: i => { if (!state.opts.refuseMove) { w.ws = i; w.emit('workspace-changed'); } },
-            stick: () => { if (!state.opts.refuseSticky) { w.sticky = true; w.emit('notify::on-all-workspaces'); } },
-            unstick: () => { if (!state.opts.refuseSticky) { w.sticky = false; w.emit('notify::on-all-workspaces'); } },
+            stick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = true; }); },
+            unstick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = false; }); },
+            // Mutter signals only a change of the answer.
+            changeAllWorkspaces: change => {
+                const before = w.is_on_all_workspaces();
+                change();
+                if (w.is_on_all_workspaces() !== before) w.emit('notify::on-all-workspaces');
+            },
             maximize: () => { if (!state.opts.refuseState) { w.hMax = true; w.vMax = true; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             unmaximize: () => { if (!state.opts.refuseState) { w.hMax = false; w.vMax = false; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             minimize: () => { if (!state.opts.refuseState) { w.minimized = true; w.emit('notify::minimized'); } },

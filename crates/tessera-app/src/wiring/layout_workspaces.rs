@@ -51,6 +51,8 @@ impl App {
         self.monitors.renumber_workspaces(moved);
         let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
         if self.store.config.renumber_workspaces(&numbers.collect()) {
+            // The file does not know which monitors have no workspaces; the session does.
+            self.persist_workspace_layouts();
             self.schedule_save();
         }
     }

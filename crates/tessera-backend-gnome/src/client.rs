@@ -150,6 +150,7 @@ pub(crate) struct OutputGeometryRecord {
     pub info: OutputInfo,
     pub work_area: Rect,
     pub scale: RationalScale,
+    pub spans_workspaces: bool,
 }
 
 /// The identity and frame of one wire output; `None` (logged) when its geometry is invalid.
@@ -213,6 +214,7 @@ pub(crate) fn output_record(o: GnomeOutputDto) -> Option<OutputGeometryRecord> {
         info,
         work_area,
         scale,
+        spans_workspaces: o.spans_workspaces,
     })
 }
 
