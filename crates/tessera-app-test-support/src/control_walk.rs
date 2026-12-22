@@ -19,7 +19,7 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::{ArrangementChoice, PreferencesChange};
+use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
 use bench::{Bench, leaves_the_process};
 pub use desk::Desk;
@@ -43,6 +43,9 @@ pub enum Fault {
     IdlePerMonitor,
     /// The session refused the change and the window does not say so.
     RefusedInSilence,
+    /// The file cannot be written, and the page offers other controls than the value it then
+    /// shows calls for.
+    DependentsBehind,
 }
 
 /// What the walk of the pages came to.
@@ -210,6 +213,9 @@ fn try_control(
     if !sent {
         return led_on;
     }
+    if checks && !rearranged && !dependents_follow(desk, section, place, step, &wanted, &bench) {
+        fault(Fault::DependentsBehind);
+    }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
     bench.settle();
@@ -239,4 +245,35 @@ fn try_control(
     }
     *found.moved.entry(control).or_default() |= changed.0 != before.2;
     led_on
+}
+
+/// Whether the page offers the controls that go with the value it shows after `step` when the file
+/// cannot be written: those of `saved` when it keeps the value, those from before when it does not.
+fn dependents_follow(
+    desk: Desk,
+    section: SectionId,
+    place: &[Step],
+    step: &Step,
+    wanted: &Option<String>,
+    saved: &Bench,
+) -> bool {
+    let running = desk.set_up();
+    let mut bench = Bench::open(&running, section);
+    place.iter().for_each(|step| bench.edit(step));
+    bench.settle();
+    let before = bench.enabled();
+    bench.sent.clear();
+    crate::harness::block_saves(&running.config);
+    bench.edit(step);
+    let not_saved = |(_, answer): &(_, Result<(), ChangeFailure>)| {
+        answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
+    };
+    if !bench.sent.iter().any(not_saved) {
+        return true;
+    }
+    let kept = bench.shown(&step.0) == *wanted;
+    // The warnings of the About page gain the row of the failed save.
+    let mut offered = bench.enabled();
+    offered.retain(|node| node.key("row") != Some("save-failed"));
+    offered == if kept { saved.enabled() } else { before }
 }
