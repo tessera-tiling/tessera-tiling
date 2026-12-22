@@ -46,7 +46,7 @@ fn main() {
     )
     .with_layout_place(Some(TrayLayoutPlace::Workspace {
         index: 0,
-        name: Some("Trabalho".into()),
+        name: Some(if lang == "en" { "Work" } else { "Trabalho" }.into()),
     }))
     .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
     .with_window_sessions(
