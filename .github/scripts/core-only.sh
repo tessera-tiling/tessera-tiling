@@ -4,7 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 dest=${1:?new output directory required}
 mkdir "$dest"
-git archive HEAD -- . ':(exclude)crates/tessera-pro' | tar xf - -C "$dest"
+if [[ -e .git ]]; then
+    git archive HEAD -- . ':(exclude)crates/tessera-pro' | tar xf - -C "$dest"
+else
+    # Batch submissions are source snapshots without repository metadata.
+    tar --exclude='./crates/tessera-pro' --exclude='./target' --exclude='./.vmsnap' -cf - . | tar xf - -C "$dest"
+fi
 test ! -e "$dest/crates/tessera-pro"
 python3 - "$dest" <<'PY'
 import pathlib, sys
