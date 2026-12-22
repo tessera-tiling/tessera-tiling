@@ -570,7 +570,9 @@ crate::support::qt_tests! {
             assert!((y + h - next).abs() < 1.0, "{pair:?} share one card");
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
-        assert!(open.root.scroll_to_end());
+        let scroller = "settings-scroller";
+        let end = open.number(scroller, "contentHeight") - open.number(scroller, "height");
+        assert!(open.root.set_text(scroller, "contentY", &end.to_string()));
         support::settle();
         keep_both_schemes(open.root, "contributed-lists");
     }

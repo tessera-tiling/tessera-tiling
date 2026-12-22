@@ -21,11 +21,15 @@ Item {
     required property var specs
     required property var drawn
     required property var model
-    required property bool cards
+    required property bool pageCards
     required property bool dark
     required property var controller
 
     readonly property var spec: cell.specs[key] ?? ({ type: "", node: null, group: null, position: 0, count: 1 })
+    // A card row in place of a Plasma form row: on a page of cards, or in a list drawn as a card.
+    readonly property bool cards: pageCards || spec.listed === true
+    // Whether the row paints its part of the card; the block of a page of cards paints its own.
+    readonly property bool ownCard: spec.listed === true || (pageCards && owner === "")
     readonly property var node: spec.node
     readonly property var group: spec.group
     readonly property string kind: spec.type
@@ -273,7 +277,19 @@ Item {
             width: cell.width
             label: Ui.text(cell.spec.title)
             description: (cell.spec.notes ?? []).map(note => Ui.text(note)).join("\n")
+            card: cell.cards
+            flow: cell.cards
+            padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+            padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
             Accessible.name: label
+
+            CardSegment {
+                parent: lineRow
+                Component.onCompleted: parent = lineRow
+                position: cell.slot
+                card: cell.drawn ? cell.drawn.card : null
+                visible: cell.ownCard
+            }
 
             RowLayout {
                 parent: lineRow.fieldHost
@@ -398,7 +414,7 @@ Item {
                 parent: row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             RowLayout {
@@ -496,7 +512,7 @@ Item {
                 parent: row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             GridLayout {
@@ -705,7 +721,7 @@ Item {
                 Component.onCompleted: parent = row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             // The picture of a Mouse option, before its title.
@@ -1064,7 +1080,7 @@ Item {
             flow: cell.cards
             formRow: !cell.cards
             sideHelp: cell.heading === null
-            ownCard: cell.cards && cell.owner === ""
+            ownCard: cell.ownCard
             leftPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             rightPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             topPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : formRow ? Ui.formRowPadding : 0
@@ -1081,7 +1097,7 @@ Item {
                 Component.onCompleted: parent = row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             onClicked: cell.controller.press(cell.control.id)

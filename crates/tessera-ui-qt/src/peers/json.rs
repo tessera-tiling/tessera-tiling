@@ -101,6 +101,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "key": key,
         // A row the core draws as one card of its own (`Look::Boxed`).
         "boxed": node.look == Look::Boxed,
+        // A list the core draws as one card (`Look::RowList`).
+        "rowList": node.look == Look::RowList,
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
         // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
