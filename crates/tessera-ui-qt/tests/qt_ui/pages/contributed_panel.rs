@@ -22,11 +22,11 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, NavGroup, SearchAnchor, SectionAnchors, SectionDescriptor,
 };
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
-use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
+use tessera_ui::preferences::pages::rows::{RowsError, card_at, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::toolkit::component::{
-    ChoiceOption, Live, Look, NodeKind, NodeState, NumberState, Symbol, TagTone, TextRef, Tree,
-    TreeNode,
+    ChoiceOption, HeadingLevel, Live, Look, NodeKind, NodeState, NumberState, Symbol, TagTone,
+    TextRef, Tree, TreeNode,
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
@@ -148,12 +148,53 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child(panel)
         .with_child(features)
         .with_child(foot)
+        .with_children(lists(&content.child("tree-panel")))
         .with_children(loose(&content.child("tree-panel")))
         .with_child({
             let group = content.child("tree-panel").child("group");
             TreeNode::new(group.clone(), NodeKind::Group).with_children(loose(&group))
         });
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the panel is a tree")
+}
+
+/// The names of the lines of [`lists`].
+const LINES: [&str; 3] = ["docked", "meeting", "travel"];
+
+/// Lists of rows the core draws as cards (`Look::RowList`), as the Profiles page declares them: a
+/// card with the row of a switch, and a titled list of names with a note and a button each.
+fn lists(page: &NodeId) -> [TreeNode; 2] {
+    let card = page.child("automatic");
+    let row = card.keyed("row", "automatic");
+    let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
+        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+        .with_state(NodeState::Checked(true));
+    let automatic = TreeNode::new(row, NodeKind::ListRow)
+        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+        .with_child(switch);
+    let list = page.child("list");
+    let lines = LINES.map(|key| {
+        let line = list.child("card").keyed("line", key);
+        TreeNode::new(line.clone(), NodeKind::ListRow)
+            .with_text(TextRef::verbatim(key.to_owned()))
+            .with_child(
+                TreeNode::new(line.child("meta"), NodeKind::Note)
+                    .with_text(TextRef::new(ids::UI_HEADER_DESC_APPLICATION)),
+            )
+            .with_child(
+                TreeNode::new(line.child("use"), NodeKind::Button)
+                    .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
+            )
+    });
+    [
+        card_at(card, vec![automatic]).with_look(Look::RowList),
+        TreeNode::new(list.clone(), NodeKind::Group)
+            .with_child(
+                TreeNode::new(list.child("heading"), NodeKind::Info)
+                    .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                    .with_heading(HeadingLevel::Two),
+            )
+            .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
+    ]
 }
 
 /// The kinds of control a page may hold outside any row, by the last segment of their ids.
@@ -505,6 +546,33 @@ crate::support::qt_tests! {
             assert!((choose_x - x).abs() <= 1.0 && (disable_x - x).abs() <= 1.0,
                 "{width} px: copy and controls do not share their leading edge");
         }
+    }
+
+    /// The rows of a list the core draws as one card stand on its fill, edge to edge, with the
+    /// label at their start; the rows of a form have no card.
+    fn the_rows_of_a_declared_list_stand_on_one_card() {
+        if !in_the_child("the_rows_of_a_declared_list_stand_on_one_card") {
+            return;
+        }
+        let open = open("1120", "780");
+        let rect = |name: &str| open.root.item_rect(name).unwrap_or_else(|| panic!("{name} is not drawn"));
+        let lines = LINES.map(|key| format!("settings-line-{key}"));
+        let rows = [&["settings-row-automatic".to_owned()][..], &lines[..]].concat();
+        for row in &rows {
+            let card = format!("{row}-card");
+            assert_eq!(open.root.text_of(&card, "visible").as_deref(), Some("true"), "{card}");
+            assert_eq!(rect(&card)[2], rect(row)[2], "{row} spans the card");
+            let inset = rect(&format!("{row}-label"))[0] - rect(row)[0];
+            assert!(inset <= 24.0, "the label of {row} starts at its edge, not at {inset}");
+        }
+        for pair in lines.windows(2) {
+            let ([_, y, _, h], [_, next, ..]) = (rect(&pair[0]), rect(&pair[1]));
+            assert!((y + h - next).abs() < 1.0, "{pair:?} share one card");
+        }
+        assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
+        assert!(open.root.scroll_to_end());
+        support::settle();
+        keep_both_schemes(open.root, "contributed-lists");
     }
 
     /// Buttons a group below the controls of a row are drawn on the axis the core declares, and
