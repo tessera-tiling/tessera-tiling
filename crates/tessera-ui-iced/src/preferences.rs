@@ -53,9 +53,15 @@ pub(crate) fn window_id() -> NodeId {
     NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
 }
 
+/// The window node of the shell, the parent of [`content_id`]: a page that names its own window
+/// reaches the content column from it.
+fn shell_window_id() -> NodeId {
+    window_id().child("window")
+}
+
 /// The content column of the shell: the page hangs here and the notices sit on it.
 pub(crate) fn content_id() -> NodeId {
-    window_id().child("window").child("content")
+    shell_window_id().child("content")
 }
 
 /// Hangs `page` as the only child of the node `content` names; `false` when there is none.
@@ -127,8 +133,11 @@ impl Host {
             let inbox = Rc::clone(&inbox);
             Rc::new(move |input| inbox.borrow_mut().push_back(input))
         };
-        let pages =
-            PageSet::<crate::profile::IcedProfile>::new(session.clone(), window_id(), content_id());
+        let pages = PageSet::<crate::profile::IcedProfile>::new(
+            session.clone(),
+            shell_window_id(),
+            content_id(),
+        );
         let controller = WindowController::sharing(
             session.shared_notices(),
             (session.snapshot_provider)().general.terms,

@@ -686,3 +686,18 @@ fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
     );
     assert_eq!(name.semantics.name, LONG);
 }
+
+/// Each section draws its own page: the ids of a page hang under the content column of the shell.
+#[test]
+fn every_section_draws_its_page() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    for section in host.sections() {
+        host.open(section);
+        let page = content_id().keyed("page", section.id());
+        assert!(
+            sink.borrow().iter().any(|item| item.id == page),
+            "{section:?} is not drawn"
+        );
+    }
+}
