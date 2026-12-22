@@ -60,6 +60,7 @@ impl FakeDaemon {
             }],
             active_workspace: 1,
             workspaces_count: 3,
+            workspace_keys: Vec::new(),
             focused_window: Some(7),
             pointer: None,
         };

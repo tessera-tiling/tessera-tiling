@@ -98,6 +98,7 @@ impl CompositorBridgeClient for FakeBridgeClient {
             workspaces: vec![WorkspaceId::new(0)],
             elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec!["1".to_owned()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }

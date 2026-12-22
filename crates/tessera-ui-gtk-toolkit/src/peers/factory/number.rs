@@ -313,7 +313,10 @@ impl GtkFactory {
             root.append(&knob);
             Built::new(&root, TextSink::Row(title, field.clone().upcast())).controlled_by(&field)
         } else {
-            let pair = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+            let pair = gtk4::Box::new(
+                gtk4::Orientation::Horizontal,
+                px(self.table.spacing(Spacing::OptionColumn)),
+            );
             pair.append(&knob);
             pair.append(&field);
             if let Some(unit_label) = &unit_label {

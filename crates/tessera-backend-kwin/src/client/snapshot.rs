@@ -28,7 +28,11 @@ impl KWinIpcClient {
     ) -> Result<Page<KWinSnapshotPage>, KWinIpcError> {
         let response = self.exchange(
             epoch,
-            KWinCommand::RequestSnapshotPage { epoch, page_index },
+            KWinCommand::RequestSnapshotPage {
+                epoch,
+                page_index,
+                include_workspace_keys: true,
+            },
         )?;
         match response {
             KWinResponse::SnapshotPage(page) => Ok(Page {
@@ -94,6 +98,7 @@ impl KWinIpcClient {
             KWinCommand::RequestSnapshotPage {
                 epoch,
                 page_index: 0,
+                include_workspace_keys: true,
             },
         )? {
             KWinResponse::SnapshotPage(page) if page.epoch == epoch => {
@@ -328,6 +333,7 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
             workspaces: (0..workspaces_count).map(WorkspaceId::new).collect(),
             elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Vec::new(),
+            workspace_keys: first_page.workspace_keys.clone(),
             outputs,
         },
         frames,
@@ -483,5 +489,20 @@ mod tests {
         );
         // The focused window is a dialog: unmanaged, so it is not the active window.
         assert_eq!(assembled.snapshot.active_window, None);
+    }
+
+    /// The keys of the desktops reach the inventory; a script that sends none leaves it empty.
+    #[test]
+    fn the_desktop_keys_of_the_first_page_are_in_the_inventory() {
+        for (sent, want) in [(r#""workspace_keys":["d1"],"#, vec!["d1"]), ("", vec![])] {
+            let page: KWinSnapshotPage = serde_json::from_str(&format!(
+                r#"{{"epoch":1,"page_index":0,"total_pages":1,"windows":[],{sent}
+                "outputs":[{{"id":1,"name":"test","geometry":{{"x":0,"y":0,"width":800,"height":600}},
+                    "work_area":null,"scale":1,"primary":true}}],
+                "active_workspace":1,"workspaces_count":1,"focused_window":null}}"#
+            ))
+            .unwrap();
+            assert_eq!(assemble(&[page]).unwrap().snapshot.workspace_keys, want);
+        }
     }
 }

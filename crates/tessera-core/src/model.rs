@@ -43,6 +43,7 @@ mod membership;
 mod placement;
 mod policy;
 mod presets;
+mod renumber;
 mod resize;
 mod scope;
 mod slots;

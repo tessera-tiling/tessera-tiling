@@ -505,6 +505,7 @@ impl SessionDriver for ContractDriver {
             workspaces: WORKSPACES.to_vec(),
             elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec![String::new(); WORKSPACES.len()],
+            workspace_keys: Vec::new(),
             ..populated
         })
     }

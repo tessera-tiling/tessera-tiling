@@ -103,7 +103,8 @@ impl fmt::Display for Hwnd {
     }
 }
 
-/// 128-bit GUID for Windows 10/11 Virtual Desktops (`IVirtualDesktopManager`).
+/// 128-bit GUID for Windows 10/11 Virtual Desktops (`IVirtualDesktopManager`), its bytes in the
+/// order of the text that Windows shows.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DesktopGuid(pub [u8; 16]);
 
@@ -112,31 +113,24 @@ impl DesktopGuid {
     pub const fn new(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
+
+    /// Reads the text that [`Display`](fmt::Display) writes.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let hex = text.replace('-', "");
+        if text.len() != 36 || hex.len() != 32 || !hex.is_ascii() {
+            return None;
+        }
+        let bytes = u128::from_str_radix(&hex, 16).ok()?.to_be_bytes();
+        Some(Self(bytes))
+    }
 }
 
 impl fmt::Display for DesktopGuid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let b = &self.0;
-        write!(
-            f,
-            "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-            b[3],
-            b[2],
-            b[1],
-            b[0],
-            b[5],
-            b[4],
-            b[7],
-            b[6],
-            b[8],
-            b[9],
-            b[10],
-            b[11],
-            b[12],
-            b[13],
-            b[14],
-            b[15]
-        )
+        let hex = format!("{:032x}", u128::from_be_bytes(self.0));
+        let (a, b, c) = (&hex[..8], &hex[8..12], &hex[12..16]);
+        write!(f, "{a}-{b}-{c}-{}-{}", &hex[16..20], &hex[20..])
     }
 }
 

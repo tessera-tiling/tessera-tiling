@@ -107,7 +107,7 @@ pub use bindings::{Bindings, ShortcutError, parse_chord};
 pub use error::{ConfigDiagnostic, ConfigError, InvalidReason, RowProblem, ValueError};
 pub use layouts::discover_custom_layouts;
 pub use layouts::workspace_layouts::{
-    LayoutProblem, LayoutReason, MalformedExtension, WorkspaceLayoutEntry,
+    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, WorkspaceLayoutEntry,
 };
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};
@@ -136,6 +136,9 @@ use tessera_settings::FloatingBundle;
 pub const OUTPUT_LAYOUTS_KEY: &str = "tessera-output-layouts";
 /// Tessera-owned extension storing the selected layout by workspace index.
 pub const WORKSPACE_LAYOUTS_KEY: &str = "tessera-workspace-layouts";
+/// Tessera-owned extension holding the workspace number of each desktop of this computer, by the
+/// identifier the system gives the desktop. It means nothing on another computer.
+pub const DESKTOPS_KEY: &str = "tessera-desktops";
 /// Tessera-owned extension recording, per output storage key, the output
 /// classes whose layout suggestion the user dismissed.
 pub const LAYOUT_SUGGESTIONS_KEY: &str = "tessera-layout-suggestions";

@@ -225,7 +225,7 @@ pub fn run_gui(
     extensions: Extensions,
 ) -> Result<(), AppError> {
     language.follow_switches();
-    start_gui(
+    let ended = start_gui(
         platform::migrate_legacy_config,
         || {
             extensions.register_ui()?;
@@ -238,7 +238,9 @@ pub fn run_gui(
         },
         |text| platform::present_fatal(text, language),
         language,
-    )
+    );
+    tessera_core::process_folders::remove_own();
+    ended
 }
 
 #[cfg(test)]

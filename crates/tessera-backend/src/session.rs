@@ -13,11 +13,12 @@ pub use lifecycle::{BackendSession, BackendTick, ObservationFailure, Observation
 
 #[cfg(windows)]
 pub use crate::wake::descriptor::WakeDescriptor;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
+use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
 
 use crate::capabilities::{BackendOperation, OperationSet, WindowFactSet};
@@ -123,6 +124,20 @@ pub trait SessionDriver {
     /// `None` keeps the output's name as the key (a connector name is usually stable).
     fn output_storage_key(&self, _output: OutputId) -> Option<OutputStorageKey> {
         None
+    }
+
+    /// Gives the workspaces of `known`, by the key of [`Snapshot::workspace_keys`], the ids an
+    /// earlier session gave them; a new workspace gets `next` or a later id. The caller does it
+    /// before the first inventory.
+    ///
+    /// `false` means that the system numbers its workspaces and nothing was restored.
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.wrapped()
+            .is_some_and(|wrapped| wrapped.restore_workspace_ids(known, next))
     }
 
     /// The coordinate space of every frame this session reports and accepts:

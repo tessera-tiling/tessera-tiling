@@ -3,7 +3,7 @@
 //! and the driver of an unreachable backend.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use crate::operation::Clock;
 
+use tessera_core::WorkspaceId;
 use tessera_core::backoff::{Backoff, BackoffPolicy};
 use tessera_core::layout::WindowId;
 
@@ -334,6 +335,15 @@ impl BackendSession {
     /// See [`SessionDriver::output_storage_key`].
     pub fn output_storage_key(&self, output: OutputId) -> Option<OutputStorageKey> {
         self.driver.output_storage_key(output)
+    }
+
+    /// See [`SessionDriver::restore_workspace_ids`].
+    pub fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.driver.restore_workspace_ids(known, next)
     }
 
     /// The coordinate space this session's adapter declared.

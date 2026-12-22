@@ -43,7 +43,9 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
     .with_permission_missing(crate::platform::permission_missing(session.backend.id()))
     .with_custom_layouts(
         session.available_custom_layouts(),
-        session.custom_layout().map(|active| active.key.clone()),
+        session
+            .custom_layout_of(state.command_output())
+            .map(|active| active.key.clone()),
         session.feature_gate(Feature::CUSTOM_LAYOUTS),
     )
     .with_layout_place(layout_place(session))

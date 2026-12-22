@@ -26,6 +26,7 @@ fn dummy_snapshot(workspace_names: Option<Vec<String>>, disconnected_output: boo
         workspaces: vec![WorkspaceId::new(0)],
         elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: workspace_names.unwrap_or_default(),
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
             identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(

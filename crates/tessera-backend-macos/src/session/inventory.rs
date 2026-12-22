@@ -425,6 +425,7 @@ impl<C: AxClient> MacOsAxSession<C> {
                 tessera_core::observed::Unobserved::Unread,
             ),
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs,
         };
         snapshot.set_elsewhere(tracked);

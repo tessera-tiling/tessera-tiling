@@ -46,6 +46,7 @@ fn make_test_snapshot() -> Snapshot {
         workspaces: vec![TEST_WS],
         elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
             identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(

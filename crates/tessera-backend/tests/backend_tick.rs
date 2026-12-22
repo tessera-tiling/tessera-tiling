@@ -21,6 +21,7 @@ impl SessionDriver for Driver {
             workspaces: vec![WorkspaceId::new(0)],
             elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec!["1".into()],
+            workspace_keys: Vec::new(),
             outputs: vec![],
         })
     }

@@ -366,6 +366,7 @@ impl App {
 
 mod accessors;
 mod commands;
+mod project;
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {

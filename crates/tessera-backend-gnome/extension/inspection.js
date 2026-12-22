@@ -13,6 +13,7 @@
  */
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import { POLICY } from './policy.js';
@@ -93,6 +94,19 @@ function outputs(sizes) {
         });
     }
     return list;
+}
+
+// What tells each workspace from the others: a removed one gives its index to the next. Mutter has no
+// id for a workspace, so its object carries one, as the Shell's own workspace tracker does.
+function workspaceKeys() {
+    const manager = global.workspace_manager;
+    const keys = [];
+    for (let index = 0; index < manager.get_n_workspaces(); index++) {
+        const workspace = manager.get_workspace_by_index(index);
+        workspace._tesseraKey ??= GLib.uuid_string_random();
+        keys.push(workspace._tesseraKey);
+    }
+    return keys;
 }
 
 // Every workspace the Shell has now, with the name it shows for it.
@@ -264,6 +278,8 @@ export class Inspection {
                 outputs: outputs(this._sizes),
                 active_workspace: activeWorkspace,
                 workspaces_count: totalWorkspaces,
+                // Only when asked: an older daemon refuses a page with a field it does not know.
+                workspace_keys: payload?.include_workspace_keys === true ? workspaceKeys() : undefined,
                 focused_window: focusWindow && isManaged(focusWindow) ? focusWindow.get_id() : null
             }
         });

@@ -169,6 +169,7 @@ fn scripted_shell(
                         outputs: outputs.clone(),
                         active_workspace: 0,
                         workspaces_count: 2,
+                        workspace_keys: Vec::new(),
                         focused_window: None,
                     })
                 }

@@ -89,6 +89,7 @@ fn peer(
                 outputs: outputs.clone(),
                 active_workspace: 0,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -347,6 +348,7 @@ fn mutation_after_failed_snapshot_is_refused_because_resnapshot_is_required() {
             outputs: vec![],
             active_workspace: 0,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();

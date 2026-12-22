@@ -27,6 +27,7 @@ fn snapshot_command() -> KWinCommand {
     KWinCommand::RequestSnapshotPage {
         epoch: 7,
         page_index: 0,
+        include_workspace_keys: true,
     }
 }
 
@@ -119,6 +120,7 @@ fn commands() -> Vec<KWinCommand> {
         KWinCommand::RequestSnapshotPage {
             epoch: 1,
             page_index: 0,
+            include_workspace_keys: true,
         },
         KWinCommand::MoveResizeWindow {
             epoch: 1,
@@ -492,6 +494,7 @@ fn main_js_sends_the_raw_scale_and_no_scale_for_a_missing_ratio() {
         .map(|output| output.scale.and_then(WireScale::to_scale))
         .collect();
     assert_eq!(scales, [Some(RationalScale::new(5, 4).unwrap()), None]);
+    assert_eq!(page.workspace_keys, ["d1", "d2"]);
 }
 
 /// The first page carries `workspace.cursorPos` as the whole-pixel point the daemon decodes,

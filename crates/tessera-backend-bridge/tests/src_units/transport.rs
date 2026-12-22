@@ -71,6 +71,7 @@ fn snapshot_with(frame: Rect, fullscreen: bool, fixed_size: bool) -> Snapshot {
         workspaces: vec![WorkspaceId::new(0)],
         elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec![String::new()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }

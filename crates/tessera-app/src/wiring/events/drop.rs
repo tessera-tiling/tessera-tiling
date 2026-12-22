@@ -148,6 +148,8 @@ impl App {
                         "{}",
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
+                    // The window goes back at once: the user moved it, so that spends no attempt.
+                    self.frames.conciliator.renew_frame(window);
                 }
             } else if let Some((_, output)) = target {
                 self.drop_on_output(window, output);

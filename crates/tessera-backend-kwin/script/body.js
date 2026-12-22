@@ -160,7 +160,7 @@ function sizeLimit(size, isMax) {
     return wireSizeLimit(size.width, size.height, isMax);
 }
 
-function snapshotPage(pageIndex) {
+function snapshotPage(pageIndex, withKeys) {
     const all = workspace.windowList();
     const total = Math.max(1, Math.ceil(all.length / MAX_WINDOWS_PER_PAGE));
     const slice = all.slice(pageIndex * MAX_WINDOWS_PER_PAGE, (pageIndex + 1) * MAX_WINDOWS_PER_PAGE);
@@ -193,6 +193,8 @@ function snapshotPage(pageIndex) {
         }),
         active_workspace: currentWorkspace(),
         workspaces_count: workspace.desktops.length,
+        // Only when asked: an older daemon refuses a page with a field it does not know.
+        workspace_keys: withKeys ? workspace.desktops.map(function (d) { return String(d.id); }) : undefined,
         focused_window: active ? wireId(active) : null,
         pointer: pageIndex === 0 ? point(workspace.cursorPos) : null
     };
@@ -528,7 +530,7 @@ function executeNow(command) {
     const op = command.op;
     const p = command.payload;
     if (op === 'request_snapshot_page') {
-        return { type: 'snapshot_page', payload: snapshotPage(p.page_index) };
+        return { type: 'snapshot_page', payload: snapshotPage(p.page_index, p.include_workspace_keys === true) };
     }
     if (op === 'set_window_state') {
         // Every known action took the reporting path in `execute`.
@@ -730,6 +732,11 @@ workspace.windowActivated.connect(function (w) {
 workspace.currentDesktopChanged.connect(function () {
     emit('workspace_changed', { workspace_id: currentWorkspace() });
 });
+// A desktop added, removed or moved: the inventory is read again. The current desktop can stay the
+// same while its number changes, so currentDesktopChanged does not tell.
+if (workspace.desktopsChanged) {
+    workspace.desktopsChanged.connect(function () { emit('outputs_changed', {}); });
+}
 // Reports the managed window the pointer moved onto, once per entry (the signal itself fires on
 // every motion): a panel, a dock or the desktop under the pointer count as no window. The event
 // changes nothing in the inventory, so the daemon keeps its snapshot across it.

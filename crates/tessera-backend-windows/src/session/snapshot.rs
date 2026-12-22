@@ -143,6 +143,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             workspace: active,
             elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Self::workspace_names(&workspaces),
+            workspace_keys: self.workspace_keys(),
             workspaces,
             outputs,
         };

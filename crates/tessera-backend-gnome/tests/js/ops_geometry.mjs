@@ -86,6 +86,22 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     assert.deepEqual(page.windows.map(w => w.state.modal), [false]);
     assert.equal(page.focused_window, null, 'a focused DESKTOP window is not a managed one');
 }
+
+// snapshot_page names each workspace by a key that stays with it when its index moves.
+{
+    const h = await boot();
+    const ask = async (include_workspace_keys = true) => {
+        h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0, include_workspace_keys } });
+        await tick();
+        return h.conn.frames().filter(f => f.type === 'snapshot_page').at(-1).payload.workspace_keys;
+    };
+    assert.equal(await ask(null), undefined, 'an older daemon does not ask');
+    const before = await ask();
+    assert.equal(new Set(before).size, 3, 'each workspace has its own key');
+    const [removed] = workspaces.splice(1, 1);
+    assert.deepEqual(await ask(), [before[0], before[2]]);
+    workspaces.splice(1, 0, removed);
+}
 // snapshot_page reports connector, primary, work area, exact rational scale,
 // and each window's output connector.
 {

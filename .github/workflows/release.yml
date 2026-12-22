@@ -169,10 +169,15 @@ jobs:
         shell: bash
         env:
           CORE_SHA: ${{ steps.head.outputs.sha }}
+          PRO_TAG: ${{ steps.pro.outputs.tag }}
         run: |
           set -euo pipefail
-          bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}"
-          bash .github/scripts/third-party-licenses.sh --check pro
+          date=$(git -C pro for-each-ref --format='%(creatordate:short)' "refs/tags/${PRO_TAG}")
+          if ! { bash .github/workflows/packages/release/prepare-official-tree.sh "${CORE_SHA}" &&
+            bash .github/scripts/third-party-licenses.sh --check pro; }; then
+            echo "::error title=Pro is not ready::Pro tag ${PRO_TAG} (${date}) fails the lock and notices check against core ${CORE_SHA}. Tag a Pro commit that passes it with this core, push the tag, then run this workflow again."
+            exit 1
+          fi
   images:
     name: Base images
     needs: version
