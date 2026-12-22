@@ -4,7 +4,7 @@ description = "Tessera Pro: the closed extension of the Tessera core."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license = "Elastic-2.0"
 publish = false
 
 [lints]

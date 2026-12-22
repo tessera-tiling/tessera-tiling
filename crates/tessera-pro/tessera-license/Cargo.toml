@@ -4,7 +4,7 @@ description = "Offline licence verification: Ed25519-signed keys, trusted key id
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license = "Elastic-2.0"
 publish = false
 
 [lints]

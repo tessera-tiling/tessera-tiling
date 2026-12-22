@@ -581,6 +581,21 @@ static METADATA: LazyLock<serde_json::Value> = LazyLock::new(|| {
     let root =
         std::path::PathBuf::from(metadata["workspace_root"].as_str().expect("workspace root"));
     let packages = metadata["packages"].as_array_mut().expect("packages");
+    let wrong_licence: Vec<_> = packages
+        .iter()
+        .filter(|package| {
+            let manifest = package["manifest_path"].as_str().expect("manifest");
+            // Exactly the Pro folder is Elastic-2.0; `license.workspace` would make it GPL.
+            crate_roles::in_pro(std::path::Path::new(manifest), &root)
+                != (package["license"] == "Elastic-2.0")
+        })
+        .map(|package| format!("{} has {}", package["name"], package["license"]))
+        .collect();
+    assert!(
+        wrong_licence.is_empty(),
+        "Elastic-2.0 is the licence of crates/tessera-pro/ and of nothing else:\n{}",
+        wrong_licence.join("\n")
+    );
     packages.retain(|package| {
         !crate_roles::in_pro(
             std::path::Path::new(package["manifest_path"].as_str().expect("manifest")),
