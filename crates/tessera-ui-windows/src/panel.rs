@@ -152,7 +152,7 @@ impl Component for Window {
         {
             visuals
                 .client_size(frame.width().into(), frame.height().into())
-                .initial_position(ScreenPoint::new(corner.x(), corner.y()))
+                .initial_position(ScreenPoint::new(corner.x, corner.y))
         } else {
             visuals.client_size(scene.width.into(), scene.height.into())
         };
