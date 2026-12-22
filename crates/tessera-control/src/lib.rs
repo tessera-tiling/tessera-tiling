@@ -254,6 +254,8 @@ pub enum Response {
     /// config): their schema belongs to the daemon, not to this crate.
     Json(serde_json::Value),
     Mutation(Outcome, StateView),
+    /// The daemon refused the request, a read or a change, and does not answer it later.
+    Refused(Outcome),
     /// The daemon could not answer: shut down, dropped the request, or the
     /// read is not served yet.
     Unavailable,

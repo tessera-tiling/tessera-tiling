@@ -67,6 +67,14 @@ pub(super) fn rejected(code: RejectCode) -> Outcome {
     Outcome::Rejected { code, detail: None }
 }
 
+/// The refusal of a request the licence does not allow, worded for the session's language.
+pub(super) fn refused(session: &App, error: &crate::AppError) -> Outcome {
+    Outcome::Rejected {
+        code: RejectCode::Unavailable,
+        detail: Some(error.render(session.localizer())),
+    }
+}
+
 fn state_view(session: &App) -> StateView {
     StateView::new(session.state())
 }

@@ -26,7 +26,7 @@ mod facts;
 mod replies;
 use facts::missing_operation;
 use replies::{
-    failure, rejected, send_outcome, session_answer, session_name, sync_reply, sync_result,
+    failure, refused, rejected, send_outcome, session_answer, session_name, sync_reply, sync_result,
 };
 
 /// One request crossing from a listener thread to the GLib thread.
@@ -299,15 +299,7 @@ impl PendingOps {
         // A dry run on a copy: the core is pure, so it names the typed error
         // and the effects before anything reaches the backend.
         if let Err(error) = session.admit(&command) {
-            let detail = Some(error.render(session.localizer()));
-            return send_outcome(
-                session,
-                reply,
-                Outcome::Rejected {
-                    code: RejectCode::Unavailable,
-                    detail,
-                },
-            );
+            return send_outcome(session, reply, refused(session, &error));
         }
         let mut scratch: Session = session.state().clone();
         let effects = match session.try_command(&mut scratch, command.clone()) {
@@ -535,14 +527,20 @@ impl PendingOps {
         }
     }
 
-    /// Answers queued jobs as unconfirmed without running them.
-    pub fn fail_queued(
+    /// Answers every pending op, and `queued` without running them, with the refusal `error`.
+    pub fn refuse_all(
+        &mut self,
         session: &App,
-        jobs: impl IntoIterator<Item = ControlJob>,
-        reason: UnconfirmedReason,
+        queued: impl IntoIterator<Item = ControlJob>,
+        error: &crate::AppError,
     ) {
-        for job in jobs {
-            send_outcome(session, job.reply, Outcome::Unconfirmed { reason });
+        let refusal = refused(session, error);
+        let pending = std::mem::take(&mut self.pending).into_iter();
+        for reply in pending
+            .map(|pending| pending.reply)
+            .chain(queued.into_iter().map(|job| job.reply))
+        {
+            let _ = reply.send(Response::Refused(refusal.clone()));
         }
     }
 }

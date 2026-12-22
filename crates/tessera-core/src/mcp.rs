@@ -207,8 +207,6 @@ pub enum UnconfirmedReason {
     Timeout,
     Divergence,
     ConnectionClosed,
-    /// The command gate refused the mutation while it waited; the listener stopped.
-    GateRefused,
 }
 
 impl UnconfirmedReason {
