@@ -211,6 +211,7 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 /// The layout suggestion notice and rows reach the mirror with the kind and the words the core
 /// resolves for each node.
 #[rstest::rstest]
+#[case::integration(tessera_ui_test_support::conformance::integration_page_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
 #[case::contributed_page(contributed_page_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
