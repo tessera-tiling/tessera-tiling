@@ -116,6 +116,36 @@ fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     assert_eq!(frames(&fx), before);
 }
 
+/// Without Pro the native layout arranges a monitor that names a custom one.
+#[test]
+fn a_suspended_custom_layout_does_not_switch_the_refusal_off() {
+    let config = CONFIG.replace("A: tall", "A: column");
+    let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
+    let mut fx = start(&config, &[5, 6, 7, 8, 9], &[(1, 200)]);
+    let layouts = tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")]);
+    fx.session.install_custom_layouts(Box::new(layouts));
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.session.with_feature_access(free());
+    settle(&mut fx);
+    assert!(fx.session.custom_layout().is_none(), "the setup");
+    assert!(fx.session.stored_custom_key().is_some(), "the setup");
+    fx.take_feedback();
+    let everyone = tiled(&fx, "A");
+
+    let mut steps = 0;
+    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+        settle(&mut fx);
+        assert_eq!(tiled(&fx, "A"), everyone);
+        steps += 1;
+        assert!(steps < 20, "the last steps leave no room for eight windows");
+    }
+    assert!(steps > 0);
+    settle(&mut fx);
+    assert_eq!(tiled(&fx, "A"), everyone);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
+}
+
 /// Windows that open can leave the monitor no room for the main pane the user made before.
 #[test]
 fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {

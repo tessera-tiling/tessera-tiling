@@ -341,6 +341,20 @@ fn a_size_command_reaches_a_custom_layout_where_the_native_one_has_no_room() {
     assert!(effects.iter().any(forwarded), "{effects:?}");
 }
 
+/// A suspended custom layout arranges nothing: the native layout decides.
+#[test]
+fn only_a_custom_layout_in_force_is_free_of_the_refusal() {
+    let mut state = state_with_room_for_rows_only(&[LayoutId::Wide]);
+    state.set_layout_choice(None, LayoutChoice::Custom("spiral".to_owned()));
+    // Two main panes of `wide` stand side by side.
+    let command = Command::IncreaseMainPaneCount;
+    apply_command(&mut state.clone(), command.clone()).unwrap();
+
+    state.update_policy(|policy| policy.custom_layouts = false);
+    let refusal = CoreError::Layout(LayoutError::FloorsExceedArea);
+    assert_atomic(&mut state, command, refusal);
+}
+
 #[test]
 fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
     let mut state = state();
