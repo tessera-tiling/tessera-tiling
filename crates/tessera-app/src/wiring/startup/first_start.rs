@@ -36,10 +36,10 @@ fn decide(file: &Path, flag: Option<bool>, create: impl Fn(&Path) -> std::io::Re
 }
 
 pub(crate) fn answered(file: &Path) {
-    if let Err(error) = std::fs::remove_file(file.with_file_name(PENDING)) {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!(%error,"cannot clear the first start marker");
-        }
+    if let Err(error) = std::fs::remove_file(file.with_file_name(PENDING))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error,"cannot clear the first start marker");
     }
 }
 
