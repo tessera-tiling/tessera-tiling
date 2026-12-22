@@ -331,6 +331,8 @@ impl Painter<'_, '_> {
                     "control",
                     Border::new()
                         .horizontal_alignment(HorizontalAlignment::Right)
+                        // Without this a number box or a tag grows to the height of the row.
+                        .vertical_alignment(cross_vertical(hints.align, Span::Content))
                         .grid_column(1)
                         .content(self.row_end(&parts)),
                 ),
