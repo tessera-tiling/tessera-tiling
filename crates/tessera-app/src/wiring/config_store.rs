@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use tessera_config::persistence::{SaveRequest, SavedSession, SessionSave, save_with};
+use tessera_config::persistence::{SaveRequest, SavedSession, SessionSave, is_lost, save_with};
 use tessera_config::sync::apply_shared;
 use tessera_config::{
     AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, RawValue,
@@ -141,17 +141,17 @@ impl ConfigStore {
         &self.file_config
     }
 
-    /// Whether there was no file when the session last read it.
+    /// Whether the file was gone or blank when the session last read it.
     pub(super) fn file_is_missing(&self) -> bool {
-        self.file_text.is_none()
+        is_lost(self.file_text.as_deref())
     }
 
     /// Whether somebody edited the file since the session read or wrote it. A file that is
-    /// gone is no edit: the next write brings it back whole.
+    /// gone or blank is no edit: the next write brings it back whole.
     pub(super) fn edited_outside(&mut self) -> std::io::Result<bool> {
         let text = read_file_text(&self.path)?;
-        if text.is_none() {
-            self.file_text = None;
+        if is_lost(text.as_deref()) {
+            self.file_text.clone_from(&text);
         }
         Ok(text != self.file_text)
     }
