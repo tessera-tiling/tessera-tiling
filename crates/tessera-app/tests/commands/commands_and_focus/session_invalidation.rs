@@ -5,7 +5,7 @@ use common::*;
 
 use tessera_app::message_ids;
 use tessera_backend::{
-    BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation, WindowId,
+    BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation, ShortcutAction, WindowId,
 };
 use tessera_core::SessionEpoch;
 
@@ -246,4 +246,66 @@ fn recovery_reconciles_changed_inventory_gracefully() {
         !has(&log, "geometry:2:"),
         "stale window 2 was tiled unexpectedly: {log:?}"
     );
+}
+
+fn hide_geometry(fx: &Fixture, hidden: bool) {
+    *fx.shared.faults.hide_geometry_request.lock().unwrap() = hidden;
+    *fx.shared.faults.hide_geometry_submit.lock().unwrap() = hidden;
+}
+
+/// Loses the integration with the operations it served, reads the configuration again while it
+/// is gone, and brings it back with one more window.
+fn return_after_a_reload_in_the_gap(fx: &mut Fixture) -> Vec<String> {
+    hide_geometry(fx, true);
+    invalidate(fx, SessionInvalidation::IntegrationLost);
+    assert_suspended(&tick(fx), "the integration is gone");
+    fx.session.handle(Input::Reload).result.unwrap();
+    assert_suspended(&fx.shared.take(), "reload in the gap");
+
+    hide_geometry(fx, false);
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .push(window(4, SCREEN_A, off_plan_frame()));
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    push(fx, [BackendEvent::WindowAppeared(WindowId::new(4))]);
+    resume(fx)
+}
+
+#[test]
+fn a_reload_while_the_integration_is_gone_does_not_stop_tiling_after_its_return() {
+    let mut fx = fixture_off_plan(CONFIG);
+    let log = return_after_a_reload_in_the_gap(&mut fx);
+    assert!(
+        has(&log, "geometry:4:"),
+        "the new window was not tiled: {log:?}"
+    );
+
+    push(
+        &fx,
+        [BackendEvent::ShortcutTriggered(
+            ShortcutAction::CycleLayoutForward,
+        )],
+    );
+    assert_resumed(&tick(&mut fx), "a layout shortcut after the return");
+}
+
+#[test]
+fn tiling_the_user_turned_off_stays_off_when_the_integration_returns() {
+    for off_in_the_gap in [false, true] {
+        let mut fx = fixture_off_plan(CONFIG);
+        if off_in_the_gap {
+            invalidate(&fx, SessionInvalidation::IntegrationLost);
+            tick(&mut fx);
+        }
+        fx.session
+            .handle(Input::Command(tessera_core::Command::DisableTiling))
+            .result
+            .unwrap();
+        fx.shared.take();
+
+        let log = return_after_a_reload_in_the_gap(&mut fx);
+        assert_suspended(&log, "tiling is off by the user's choice");
+        assert!(!fx.session.state().policy.tiling_enabled);
+    }
 }

@@ -71,10 +71,7 @@ impl App {
                 // A new session never announces the snapshot that ends a disconnection, so its
                 // hotkey facet answers instead.
                 self.shortcuts.disconnected &= self.backend.hotkey_register().is_err();
-                let tiling_enabled =
-                    self.store.config.tiling_enabled && self.missing_tiling_operations().is_empty();
-                self.state
-                    .update_policy(|policy| policy.tiling_enabled = tiling_enabled);
+                self.tile_as_the_backend_allows();
                 self.frames.owe(RelayoutCause::BackendReopened);
                 if self.shortcuts.wanted {
                     match self.register_shortcuts() {
@@ -87,6 +84,16 @@ impl App {
                 tracing::warn!(%error, "{}", self.localizer.text(LOG_BACKEND_REOPEN_FAILED));
             }
         }
+    }
+
+    /// Tiling follows the configured value where the backend can place windows, and is off
+    /// where it cannot. The configured value holds the user's last choice: every switch of
+    /// tiling writes it.
+    pub(in crate::wiring) fn tile_as_the_backend_allows(&mut self) {
+        let tiling_enabled =
+            self.store.config.tiling_enabled && self.missing_tiling_operations().is_empty();
+        self.state
+            .update_policy(|policy| policy.tiling_enabled = tiling_enabled);
     }
 
     /// Re-runs backend selection for a remote autostart, only when the live
