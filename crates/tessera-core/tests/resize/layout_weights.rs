@@ -302,21 +302,30 @@ fn no_sequence_of_resizes_leaves_a_strip() {
 }
 
 /// A list an earlier version saved can hold more than an equal share per line;
-/// a drag on it must not store a list the next load drops as a strip.
+/// a drag on it must follow the pointer and must not store a list the next
+/// load drops or refuses.
 #[test]
-fn a_drag_on_a_heavier_stored_list_leaves_no_strip() {
-    let mut state = state(LayoutId::Column, 3);
-    let area = state
-        .areas
-        .entry((WorkspaceId::new(0), OUTPUT))
-        .or_default();
-    area.weights.insert(LayoutId::Column, vec![500, 1166, 500]);
-    for width in (700..1000).step_by(20) {
-        state.resize_line_weights(WindowId::new(1), rect(1000, 0, width, 1000));
-        let weights = weights(&state, LayoutId::Column).unwrap();
-        assert!(weights_are_usable(weights), "{width}: {weights:?}");
+fn a_drag_on_a_heavier_stored_list_follows_the_pointer() {
+    for list in [vec![500, 1166, 500], vec![10_000; 3]] {
+        let mut state = state(LayoutId::Column, 3);
+        let area = state
+            .areas
+            .entry((WorkspaceId::new(0), OUTPUT))
+            .or_default();
+        area.weights.insert(LayoutId::Column, list);
+        for width in (200..=800).step_by(40) {
+            let target = rect(1000, 0, width, 1000);
+            assert!(state.resize_line_weights(WindowId::new(1), target));
+            let frame = frames(&state)[1];
+            assert!(close_enough(frame, target), "{frame:?}, not {target:?}");
+            let weights = weights(&state, LayoutId::Column).unwrap();
+            assert!(weights_are_usable(weights), "{width}: {weights:?}");
+            assert!(
+                weights.iter().all(|weight| (100..=10_000).contains(weight)),
+                "{width}: {weights:?}"
+            );
+        }
     }
-    assert!(frames(&state)[1].width() > 850, "{:?}", frames(&state));
 }
 
 /// A corner drag asks for two edges: the one the layout can move follows, the
