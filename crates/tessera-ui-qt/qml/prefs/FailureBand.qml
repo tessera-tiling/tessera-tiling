@@ -44,6 +44,7 @@ Kirigami.InlineMessage {
     ]
 
     QQC2.Label {
+        objectName: message.name + "-code"
         visible: text !== ""
         text: message.band?.code ?? ""
         textFormat: Text.PlainText

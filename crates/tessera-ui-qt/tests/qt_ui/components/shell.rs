@@ -383,6 +383,42 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The band of a broken file quotes the line in a font of fixed width and has the button that
+    /// opens the file and the one that reads it again.
+    fn the_band_of_a_broken_file_quotes_the_line_and_has_two_buttons() {
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let code = "14  window-margin-size: 8px";
+        let open = OpenWindow::builder()
+            .edit(move |model| {
+                model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                    title: "Line 14".to_owned(),
+                    code: Some(code.to_owned()),
+                    reason: "Use a whole number.".to_owned(),
+                });
+            })
+            .open();
+        open.show(SectionId::Mouse);
+        assert!(open.text("feedback", "text").starts_with("Line 14"));
+        assert!(!open.text("feedback", "text").contains(code));
+        assert_eq!(open.text("feedback-code", "text"), code);
+        assert_eq!(open.text("feedback-code", "visible"), "true");
+        let buttons = [
+            ("feedback-retry", "ui-config-open", PreferencesChange::OpenConfigFile),
+            (
+                "feedback-second",
+                "ui-feedback-retry",
+                PreferencesChange::RetryConfiguration,
+            ),
+        ];
+        for (name, label, change) in buttons {
+            assert_eq!(open.text(name, "text"), localizer.text(label));
+            open.sent.borrow_mut().clear();
+            assert!(open.root.emit(name, "triggered"));
+            support::settle();
+            assert_eq!(open.sent(), [change]);
+        }
+    }
+
     /// The toast draws the colours the core's style gives, in the scheme the window draws: the
     /// window is built with the probe's values, which differ from the default in both schemes,
     /// so a colour fixed in `Toast.qml` cannot equal them.
