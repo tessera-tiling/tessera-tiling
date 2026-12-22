@@ -17,7 +17,7 @@ impl<P: Profile> SettingsState<P> {
         };
         if !sides {
             let top = self.draft.model.preferences.general.screen_padding.top;
-            self.keep(node, input.clone());
+            self.unsaved.keep(node, input.clone());
             return Some(self.send(PreferencesChange::SetPadding(top), node));
         }
         self.unsaved.remove(node.key("row").unwrap_or_default());
@@ -52,7 +52,7 @@ impl<P: Profile> SettingsState<P> {
         };
         // A refused text stays to be corrected; any other refused input goes back.
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
-            self.keep(node, input);
+            self.unsaved.keep(node, input);
         }
         let change = match answer {
             Ok(change) => change,
@@ -106,9 +106,7 @@ impl<P: Profile> SettingsState<P> {
         let mut revert = None;
         match outcome {
             Err(failure) if failure.is_not_saved() => {
-                if let Some(kept) = self.unsaved.get_mut(row) {
-                    kept.failed = Some(change.clone());
-                }
+                self.unsaved.failed(row, change);
             }
             Err(failure) => {
                 self.unsaved.remove(row);

@@ -25,6 +25,7 @@ use super::previews;
 use super::rows::RowsError;
 use super::spacing;
 use super::state::{Drafts, Escape, EscapeError, Snapshot};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::{self, Edit, action_of};
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{ChangeFailure, PreferencesChange};
@@ -37,9 +38,6 @@ use crate::view_model::{PreferencesDraft, PreferencesPage, notification_overlay_
 
 mod inputs;
 mod status;
-mod unsaved;
-
-use unsaved::{Unsaved, place_unsaved};
 
 /// The sections whose page is a [`SettingsState`] page, in the order the window lists them: the
 /// one place that says which pages the generic settings path realizes. The lib
@@ -72,7 +70,7 @@ pub struct SettingsState<P: Profile> {
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
     /// The input the user gave each row and the session has not taken yet, by row id.
-    unsaved: BTreeMap<String, Unsaved>,
+    unsaved: UnsavedInputs,
     /// The controls that hold a draft, for Escape.
     drafts: Drafts,
     /// The change the state sent to the session and the answer of the session, for the window
@@ -122,7 +120,7 @@ impl<P: Profile> SettingsState<P> {
             folds: FoldState::default(),
             look_saved: false,
             refusals: BTreeMap::new(),
-            unsaved: BTreeMap::new(),
+            unsaved: UnsavedInputs::default(),
             drafts: Drafts::default(),
             sent: None,
             profile: PhantomData,
@@ -167,7 +165,7 @@ impl<P: Profile> SettingsState<P> {
     ) -> Vec<PageEffect> {
         match self.awaiting.answered(change) {
             Some(then) => then(self, outcome.clone()),
-            None => match self.retried(change) {
+            None => match self.unsaved.retried(change) {
                 Some(node) => self.settle(change, &node, outcome.clone()),
                 None => Vec::new(),
             },
@@ -178,11 +176,8 @@ impl<P: Profile> SettingsState<P> {
     /// could not write gives way when its setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
-        if self.unsaved.values().any(Unsaved::failed) {
-            let (before, now) = (self.values(&before), self.values(&self.draft));
-            self.unsaved
-                .retain(|row, kept| !kept.failed() || before.get(row) == now.get(row));
-        }
+        self.unsaved
+            .follow(self.section, &self.localizer, &before, &self.draft);
         self.rebuild()
     }
 
@@ -224,7 +219,7 @@ impl<P: Profile> SettingsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(id).is_some() | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.remove(id) | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
@@ -259,7 +254,7 @@ impl<P: Profile> SettingsState<P> {
         };
         let mut node =
             super::shell::headed(node, self.section, &self.draft.model.preferences, None);
-        place_unsaved(&mut node, &self.unsaved);
+        self.unsaved.place(&mut node);
         super::state::place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
         self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
         Ok(())

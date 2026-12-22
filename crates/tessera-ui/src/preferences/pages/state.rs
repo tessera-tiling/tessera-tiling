@@ -14,6 +14,7 @@ use tessera_i18n::Localizer;
 use super::awaiting::Awaiting;
 use super::driver::PageEffect;
 use super::rows::{RowsError, refusal, rows};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{ChangeFailure, PreferencesChange};
@@ -74,9 +75,8 @@ pub struct RowsState<P: Profile> {
     draft: PreferencesDraft,
     /// The catalog id of the refusal under the row of each control id.
     refusals: BTreeMap<String, tessera_i18n::Message>,
-    /// The text typed into each text row (by row id) that is not confirmed yet: a refused input
-    /// or a save the session did not take. The row shows this text, not the confirmed value.
-    typed: BTreeMap<String, String>,
+    /// The input the user gave each row and the session has not taken yet, by row id.
+    unsaved: UnsavedInputs,
     drafts: Drafts,
     tree: Tree,
     profile: PhantomData<P>,
@@ -97,7 +97,7 @@ impl<P: Profile> RowsState<P> {
             &draft,
             &localizer,
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            &UnsavedInputs::default(),
         )?;
         Ok(Self {
             parent,
@@ -107,7 +107,7 @@ impl<P: Profile> RowsState<P> {
             snapshot,
             draft,
             refusals: BTreeMap::new(),
-            typed: BTreeMap::new(),
+            unsaved: UnsavedInputs::default(),
             drafts: Drafts::default(),
             tree,
             profile: PhantomData,
@@ -124,69 +124,44 @@ impl<P: Profile> RowsState<P> {
     /// the control, and asks the session nothing. A valid input clears that reason and goes
     /// to the session as a [`PageEffect::Submit`]: the row keeps the text typed until the
     /// answer comes back through [`change_answered`](Self::change_answered), and the tree
-    /// then shows the session's confirmed model. A save the session did not take keeps the
-    /// text typed.
+    /// then shows the session's confirmed model. A value the session could not write stays in
+    /// its control, for the retry the window's band offers.
     pub fn on_control(&mut self, node: &NodeId, input: Edit) -> Result<Vec<PageEffect>, RowsError> {
         let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
             return Ok(Vec::new());
         };
         let id = id.to_owned();
-        let typed = match &input {
-            Edit::Text(text) if matches!(target.kind, NodeKind::Entry | NodeKind::Number) => {
-                Some(text.clone())
-            }
-            _ => None,
-        };
         let Some(answer) = control_change(
             target,
-            input,
+            input.clone(),
             &self.draft.model.preferences,
             &self.localizer,
         ) else {
             return Ok(Vec::new());
         };
+        // A refused text stays to be corrected; any other refused input goes back.
+        if answer.is_ok() || matches!(input, Edit::Text(_)) {
+            self.unsaved.keep(node, input);
+        }
         let change = match answer {
             Ok(change) => change,
             Err(error) => {
-                self.refusals.insert(id.clone(), error.message);
-                self.drafts.track(node, true);
-                if let Some(text) = typed {
-                    self.typed.insert(id, text);
-                }
-                self.rebuild()?;
+                self.refusals.insert(id, error.message);
+                self.settled(node)?;
                 return Ok(vec![PageEffect::Realize]);
             }
         };
         self.refusals.remove(&id);
-        if let Some(text) = &typed {
-            self.typed.insert(id.clone(), text.clone());
-        }
-        self.drafts.track(node, self.typed.contains_key(&id));
-        self.rebuild()?;
-        let node = node.clone();
+        self.settled(node)?;
+        let (asked, node) = (change.clone(), node.clone());
         let ask = self.awaiting.ask(change, move |rows, outcome| {
-            let refused = match &outcome {
-                Err(failure) if failure.is_not_saved() => false,
-                _ => {
-                    rows.typed.remove(&id);
-                    rows.draft = (rows.snapshot)();
-                    outcome.is_err()
-                }
-            };
-            rows.drafts.track(&node, rows.typed.contains_key(&id));
-            let mut effects = vec![match rows.rebuild() {
-                Ok(()) => PageEffect::Realize,
-                Err(error) => PageEffect::ShowError(error.to_string()),
-            }];
-            if refused {
-                effects.push(PageEffect::RefreshControl(node));
-            }
-            effects
+            rows.settle(&asked, &node, outcome)
         });
         Ok(vec![PageEffect::Realize, ask])
     }
 
-    /// The session answered a change this page asked for: the rows show what it came to.
+    /// The session answered a change: one this page asked for, or the retry of one it could not
+    /// write. The rows show what it came to.
     pub fn change_answered(
         &mut self,
         change: &PreferencesChange,
@@ -194,8 +169,48 @@ impl<P: Profile> RowsState<P> {
     ) -> Vec<PageEffect> {
         match self.awaiting.answered(change) {
             Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+            None => match self.unsaved.retried(change) {
+                Some(node) => self.settle(change, &node, outcome.clone()),
+                None => Vec::new(),
+            },
         }
+    }
+
+    /// What an answer of the session does to the row that asked: a value it could not write
+    /// stays in the control, any other answer brings the control to the confirmed model.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        node: &NodeId,
+        outcome: Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        let row = node.key("row").unwrap_or_default();
+        let mut refused = false;
+        match outcome {
+            Err(failure) if failure.is_not_saved() => self.unsaved.failed(row, change),
+            answer => {
+                self.unsaved.remove(row);
+                self.draft = (self.snapshot)();
+                refused = answer.is_err();
+            }
+        }
+        let mut effects = vec![match self.settled(node) {
+            Ok(()) => PageEffect::Realize,
+            Err(error) => PageEffect::ShowError(error.to_string()),
+        }];
+        if refused {
+            effects.push(PageEffect::RefreshControl(node.clone()));
+        }
+        effects
+    }
+
+    /// Tracks the draft of the row of `node` and builds the tree again.
+    fn settled(&mut self, node: &NodeId) -> Result<(), RowsError> {
+        if let Some(row) = node.key("row") {
+            let held = self.unsaved.shown(row) || self.refusals.contains_key(row);
+            self.drafts.track(node, held);
+        }
+        self.rebuild()
     }
 
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
@@ -207,7 +222,7 @@ impl<P: Profile> RowsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.typed.remove(id).is_some() | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.remove(id) | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
@@ -228,9 +243,13 @@ impl<P: Profile> RowsState<P> {
     }
 
     /// The session changed on its own: the tree follows its confirmed model. A draft and the
-    /// reason under its row stay, so a page the reader left and came back to shows them.
+    /// reason under its row stay, so a page the reader left and came back to shows them. A value
+    /// the session could not write gives way when its setting is no longer the one it was asked
+    /// over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
-        self.draft = (self.snapshot)();
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        self.unsaved
+            .follow(self.section, &self.localizer, &before, &self.draft);
         self.rebuild()
     }
 
@@ -241,7 +260,7 @@ impl<P: Profile> RowsState<P> {
             &self.draft,
             &self.localizer,
             &self.refusals,
-            &self.typed,
+            &self.unsaved,
         )?;
         Ok(())
     }
@@ -253,7 +272,7 @@ fn build<P: Profile>(
     draft: &PreferencesDraft,
     localizer: &Localizer,
     refusals: &BTreeMap<String, tessera_i18n::Message>,
-    typed: &BTreeMap<String, String>,
+    unsaved: &UnsavedInputs,
 ) -> Result<Tree, RowsError> {
     let mut nodes = match draft
         .pages(localizer)
@@ -264,7 +283,7 @@ fn build<P: Profile>(
         None => Vec::new(),
     };
     for node in &mut nodes {
-        place_typed(node, typed);
+        unsaved.place(node);
         place_refusals(node, refusals, &|reason| TextRef::new(*reason));
     }
     Ok(

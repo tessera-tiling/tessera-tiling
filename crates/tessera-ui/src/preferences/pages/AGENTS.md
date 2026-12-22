@@ -12,6 +12,7 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `../pages.rs` | Module list |
 | `shell.rs`, `shell_state.rs`, `nav.rs` | Window shell (header, sidebar, search), its state (`ShellState`, `WindowPhase`, `OPENING_PAGE`), navigation ids |
 | `rows.rs`, `state.rs`, `cards.rs` | Generic rows (`rows`, `RowsError`, `row_look`), the state of one page's rows (`OnChange`, `Snapshot`, `Escape`), the card builder |
+| `unsaved.rs` | `UnsavedInputs`: the input a row shows until the session takes it, for the settings pages and the rows of the Layouts page |
 | `driver.rs`, `page_set.rs` | `PreferencesPage` contract and `PageDriver<F: ToolkitFactory>`; `PageSet` opens the page state of each section from one `WindowSession` |
 | `about.rs`, `about_state.rs` | About page and the status line after its buttons |
 | `agents.rs`, `application.rs`, `mouse.rs`, `spacing.rs` | AI agents, Application, Mouse and Spacing pages |
@@ -35,7 +36,7 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `layouts/` | Parts of the Layouts page: `custom.rs`, `ids.rs`, `gallery.rs`, `detail.rs`, `table.rs`, `behavior.rs` |
 | `rule_editor/` | Parts of the rule editor dialog: `matching.rs`, `reach.rs` |
 | `rules/` | State of the Rules page and its editor (see `rules/AGENTS.md`); page parts `ids.rs`, `rows.rs`, `listing.rs`, `tester.rs`, `sections.rs` |
-| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs`; `unsaved.rs`: the input a row shows until the session takes it |
+| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs` |
 | `shortcuts/` | Anchors, key caps and state of the Shortcuts page (see `shortcuts/AGENTS.md`); page parts `rows.rs`, `bases.rs` |
 
 ## For AI Agents
