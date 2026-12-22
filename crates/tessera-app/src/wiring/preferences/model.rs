@@ -214,16 +214,6 @@ fn preferences_model_with(
         .as_ref()
         .map(|provider| tessera_ui::IntegrationHandle::new(std::sync::Arc::clone(provider)));
     model.debug.backend = Some(backend_facts(session));
-    // A session that reaches no window manager has nothing to configure yet; the page that
-    // can fix it (the integration's install action) is the one the window opens on.
-    if model.debug.integration.is_some()
-        && tessera_backend::BackendOperation::ALL
-            .into_iter()
-            .all(|operation| !session.backend.capabilities().is_available(operation))
-    {
-        model.active_tab = tessera_ui::preferences::PreferenceTab::About;
-    }
-
     model.main_pane_count = u32::try_from(in_use.options.main_pane_count).unwrap_or(u32::MAX);
     model.main_pane_ratio_percent = (in_use.options.main_pane_ratio * 100.0).round() as u32;
     model.scope = match state.policy.scope {

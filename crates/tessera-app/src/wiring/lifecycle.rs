@@ -158,37 +158,10 @@ impl App {
         }
     }
 
-    /// Like [`App::load`] for the preferences window: a backend whose installable
-    /// component (the GNOME Shell extension) is missing opens as an unreachable session, with
-    /// no operation and no tiling, instead of refusing, so the reader can install it. The
-    /// daemon keeps [`App::load`]'s refusal.
-    pub fn load_for_preferences(
-        config_path: PathBuf,
-        locale: &str,
-        overrides: &ConfigOverrides,
-        env: StartupEnv,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let trace = env.operation_trace.clone();
-        let (mut session, diagnostics) = Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides,
-            },
-            locale,
-            &crate::platform::backend_registry()?,
-            Box::new(SystemClock),
-            true,
-            env,
-        )?;
-        session.start_operation_trace(trace);
-        Ok((session, diagnostics))
-    }
-
     pub(super) fn load_from_startup_config(
         startup: super::StartupConfig,
         locale: &str,
         registry: &BackendRegistry,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let trace = env.operation_trace.clone();
@@ -197,30 +170,10 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            preferences_only,
             env,
         )?;
         session.start_operation_trace(trace);
         Ok((session, diagnostics))
-    }
-
-    /// Like [`App::load_for_preferences`] with an explicit backend registry, for tests.
-    pub fn load_for_preferences_with_registry(
-        config_path: PathBuf,
-        locale: &str,
-        registry: &BackendRegistry,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides: &ConfigOverrides::default(),
-            },
-            locale,
-            registry,
-            Box::new(SystemClock),
-            true,
-            StartupEnv::hermetic(),
-        )
     }
 
     /// Like [`App::load`], with an explicit backend registry and
@@ -245,7 +198,6 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            false,
             env,
         )
     }
@@ -255,7 +207,6 @@ impl App {
         locale: &str,
         registry: &BackendRegistry,
         clock: Box<dyn Clock>,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let (store, mut diagnostics) = match source {
@@ -265,8 +216,7 @@ impl App {
         // A provider may open below the tiling minimum: selection
         // then degrades to diagnostic mode instead of failing, and tiling stays
         // off. The operations it lacks are reported by the Debug tab.
-        let backend =
-            Self::select_backend(registry, preferences_only, &Localizer::with_locale(locale))?;
+        let backend = Self::select_backend(registry, &Localizer::with_locale(locale))?;
         if backend.support_tier().is_experimental() {
             tracing::info!(
                 "{}",
@@ -376,7 +326,6 @@ impl App {
             locale,
             registry,
             clock,
-            false,
             env,
         )
     }

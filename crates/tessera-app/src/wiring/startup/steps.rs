@@ -71,19 +71,16 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
 pub(super) fn load_session(
     choice: &tessera_i18n::LocaleChoice,
     startup_localizer: &Localizer,
-    mode: crate::StartupMode,
+    _mode: crate::StartupMode,
     ui: UiChoice,
     startup_config: StartupConfig,
     extensions: crate::Extensions,
 ) -> Result<LoadedSession, AppError> {
-    // Only the window that was asked for may open without a reachable window manager (so
-    // the reader can install the GNOME Shell extension); the controller still refuses.
     let env = startup_env(ui, extensions)?;
     let (mut session, diagnostics) = App::load_from_startup_config(
         startup_config,
         choice.locale,
         &crate::platform::backend_registry()?,
-        mode.presents_preferences_on_start(),
         env,
     )?;
     let (localizer, Handled { result, feedback }) =

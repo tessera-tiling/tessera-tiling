@@ -16,8 +16,7 @@ fn session_uses_the_config_read_for_provider_selection() {
     std::fs::write(&path, "window-margins: false\n").unwrap();
     let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
     let (session, _) =
-        App::load_from_startup_config(startup, "en", &registry, false, StartupEnv::hermetic())
-            .unwrap();
+        App::load_from_startup_config(startup, "en", &registry, StartupEnv::hermetic()).unwrap();
 
     assert!(session.config().window_margins);
 }

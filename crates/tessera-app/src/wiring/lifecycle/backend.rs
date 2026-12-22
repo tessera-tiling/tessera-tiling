@@ -12,7 +12,6 @@ impl App {
     /// selected provider opens below the tiling minimum.
     pub(super) fn select_backend(
         registry: &BackendRegistry,
-        preferences_only: bool,
         localizer: &Localizer,
     ) -> Result<BackendSession, AppError> {
         match registry.select(None) {
@@ -20,14 +19,8 @@ impl App {
             Err(error) => registry
                 .select_diagnostic()
                 .or_else(|diagnostic| {
-                    if preferences_only {
-                        return registry.select_unreachable();
-                    }
-                    // A compositor script that has not connected leaves the daemon up, degraded
-                    // and retrying; the reason is logged because nothing else tells the reader
-                    // why tiling is off.
                     registry
-                        .select_awaiting_connection()
+                        .select_unreachable()
                         .inspect(|_| {
                             let text = AppError::backend_start_error(&error).render(localizer);
                             tracing::warn!("{text}");
@@ -61,7 +54,20 @@ impl App {
     /// session that cannot be re-opened keeps the old one, still invalidated,
     /// and reports it.
     pub(in crate::wiring) fn reopen_backend(&mut self) {
-        match Self::select_backend(&self.backends, false, &self.localizer) {
+        let selection = if self.backend.capabilities().operations().is_empty() {
+            // Retain the observer and its retry interval while the peer is still refused.
+            let Ok(backend) = self
+                .backends
+                .select(None)
+                .or_else(|_| self.backends.select_diagnostic())
+            else {
+                return;
+            };
+            Ok(backend)
+        } else {
+            Self::select_backend(&self.backends, &self.localizer)
+        };
+        match selection {
             Ok(backend) => {
                 self.window_manager = Self::window_manager_name(&backend);
                 self.backend = backend;
