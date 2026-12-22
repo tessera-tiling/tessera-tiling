@@ -130,6 +130,8 @@ impl App {
         let had_custom_layouts = had(Feature::CUSTOM_LAYOUTS);
         let had_window_sessions = had(Feature::WINDOW_SESSIONS);
         let had_profiles = self.feature_gate(Feature::CONTEXT_PROFILES);
+        // An ended lease refuses until it is read again: a layout in between was native.
+        let paused = had_custom_layouts && self.require(Feature::CUSTOM_LAYOUTS).is_err();
         if self.access != access {
             self.record_preferences_change(SessionChange::Values);
         }
@@ -168,6 +170,7 @@ impl App {
                 self.resume_custom_layouts();
                 self.retile_all(RelayoutCause::CustomLayout)
             }
+            (true, true) if paused => self.retile_all(RelayoutCause::CustomLayout),
             _ => Ok(()),
         };
         if let Err(error) = retiled {
