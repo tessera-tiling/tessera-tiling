@@ -464,11 +464,11 @@ mod tests {
         }
     }
 
-    /// The Greybird warning orange on its 18% fill, over the sidebar and over a selected row
-    /// (it reads 1.75:1 in light and 2.98:1 in dark as it is).
+    /// The Greybird warning orange on the badge fills GTK paints with that theme, the 18% tint
+    /// included: on a row that is not selected, then on the selected one.
     #[rstest::rstest]
-    #[case::light(ColorScheme::Light, [[226, 203, 181], [207, 187, 167]])]
-    #[case::dark(ColorScheme::Dark, [[96, 76, 55], [113, 93, 74]])]
+    #[case::light(ColorScheme::Light, [[225, 202, 181], [202, 187, 175]])]
+    #[case::dark(ColorScheme::Dark, [[96, 75, 55], [89, 75, 62]])]
     fn small_text_is_moved_until_it_reads_on_every_fill(
         #[case] scheme: ColorScheme,
         #[case] fills: [[u8; 3]; 2],
