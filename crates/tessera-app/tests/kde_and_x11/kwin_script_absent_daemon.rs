@@ -177,12 +177,7 @@ fn integration_reconnect_restores_output_layouts_before_the_first_save() {
     for (name, layout) in [("A", LayoutId::Grid), ("B", LayoutId::Wide)] {
         let output = common::output_id(&fixture.session, name);
         assert_eq!(
-            fixture
-                .session
-                .state()
-                .output_layout(output)
-                .unwrap()
-                .layout,
+            fixture.session.state().effective(Some(output)).layout(),
             layout
         );
     }
