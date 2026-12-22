@@ -94,6 +94,14 @@ impl App {
         let followers: Rc<RefCell<Vec<Observer>>> = Rc::default();
         let fitters: Rc<RefCell<Vec<Fitter>>> = Rc::default();
         let tiling = TilingState {
+            integration_reason: {
+                let me = self.me.clone();
+                Rc::new(move || {
+                    me.upgrade().and_then(|app| {
+                        (app.session.snapshot_provider)().debug.integration_reason()
+                    })
+                })
+            },
             enabled: model.tiling_enabled,
             // The way the tray and the shortcut run it: the command, no preference written.
             toggle: {
