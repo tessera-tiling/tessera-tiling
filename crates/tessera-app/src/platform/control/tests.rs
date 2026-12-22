@@ -80,6 +80,121 @@ fn the_socket_and_its_folder_are_closed_to_other_users() {
     );
 }
 
+/// A connection to the port in `dir` that has sent `line`, and reads for ten seconds at most.
+fn client(dir: &std::path::Path, line: &str) -> super::transport::ControlStream {
+    use std::io::Write;
+    let (mut stream, _) = super::transport::connect(dir).expect("the port listens");
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .expect("a bounded read");
+    stream.write_all(line.as_bytes()).expect("writes");
+    stream
+}
+
+/// Clients that say nothing, or stop in the middle of a request, take no turn from the others.
+#[rstest::rstest]
+#[case::one_that_says_nothing(1, "")]
+#[case::one_that_sends_half_a_request(1, "{\"op\":\"open_pre")]
+#[case::more_than_the_port_lets_wait(40, "{")]
+fn a_client_that_never_finishes_its_request_blocks_nobody(
+    #[case] clients: usize,
+    #[case] sent: &str,
+) {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::start_in(dir.path(), waker);
+    let _held: Vec<_> = (0..clients).map(|_| client(dir.path(), sent)).collect();
+    let asked = std::time::Instant::now();
+
+    let reply = send_wire_command(dir.path(), WireCommand::OpenPreferences)
+        .expect("the control port answers");
+
+    assert!(reply.ok, "{reply:?}");
+    assert!(port.take_open_preferences());
+    assert!(
+        asked.elapsed() < super::CONTROL_TIMEOUT / 2,
+        "the command waited for a client that says nothing: {:?}",
+        asked.elapsed()
+    );
+}
+
+/// The port keeps few connections that never said what they want: the oldest one goes.
+#[test]
+fn the_oldest_silent_client_makes_room_for_a_new_one() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let _port = ControlPort::start_in(dir.path(), waker);
+    let mut oldest = client(dir.path(), "");
+    let asked = std::time::Instant::now();
+    let _held: Vec<_> = (0..40).map(|_| client(dir.path(), "")).collect();
+
+    let _ = oldest.read(&mut [0]);
+
+    assert!(
+        asked.elapsed() < super::CONTROL_TIMEOUT / 2,
+        "the oldest connection stayed open"
+    );
+}
+
+/// A client that never reads its answer holds its own connection, not the port.
+#[test]
+fn a_client_that_never_reads_its_answer_blocks_nobody() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::start_in(dir.path(), waker);
+    let (_, token) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(token.as_deref());
+    let _deaf = client(dir.path(), &format!("{line}\n"));
+    let job = port
+        .receiver
+        .as_ref()
+        .expect("the port listens")
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the request reaches the session");
+    let more_than_a_socket_holds = "x".repeat(16 * 1024 * 1024);
+    job.reply
+        .send(Response::Json(serde_json::json!({
+            "ok": true,
+            "profiles": more_than_a_socket_holds,
+        })))
+        .expect("the connection waits");
+    let asked = std::time::Instant::now();
+
+    let reply = send_wire_command(dir.path(), WireCommand::OpenPreferences)
+        .expect("the control port answers");
+
+    assert!(reply.ok, "{reply:?}");
+    assert!(
+        asked.elapsed() < super::CONTROL_TIMEOUT / 2,
+        "the command waited for a client that never reads: {:?}",
+        asked.elapsed()
+    );
+}
+
+/// A request without an end is dropped at the size limit, not kept in memory.
+#[test]
+fn a_request_without_an_end_is_dropped_at_the_limit() {
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let _port = ControlPort::start_in(dir.path(), waker);
+    let mut endless = client(dir.path(), "");
+    endless
+        .set_write_timeout(Some(std::time::Duration::from_secs(10)))
+        .expect("a bounded write");
+    let chunk = [b'x'; 64 * 1024];
+
+    let sent = (0..64)
+        .take_while(|_| endless.write_all(&chunk).is_ok())
+        .count();
+
+    let mut answer = Vec::new();
+    let _ = endless.read_to_end(&mut answer);
+    assert!(sent < 64, "the port took a request of four megabytes");
+    assert!(answer.is_empty(), "a request without an end has no answer");
+}
+
 #[test]
 fn a_reply_keeps_the_answer_beyond_its_known_fields() {
     let reply =

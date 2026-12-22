@@ -25,6 +25,20 @@ use crate::platform::LoopWaker;
 /// How long a connection waits for the main loop to answer one request.
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const QUEUE_CAPACITY: usize = 32;
+/// The lines a window may leave unread before the controller ends its session. The window's own
+/// thread reads them as they come, so only one that hangs gets this far behind.
+const UNREAD_LINES: usize = 64;
+/// The most bytes of one request line.
+const REQUEST_LIMIT: u64 = 1024 * 1024;
+
+/// Reads one request line into `line`; an error when it has no end within the limit.
+pub(crate) fn read_request(reader: &mut impl BufRead, line: &mut String) -> std::io::Result<usize> {
+    let count = reader.by_ref().take(REQUEST_LIMIT).read_line(line)?;
+    if count as u64 == REQUEST_LIMIT && !line.ends_with('\n') {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(count)
+}
 
 /// What a connection asks of the main loop.
 enum Ask {
@@ -49,7 +63,7 @@ struct Job {
 }
 
 /// The lines of one connection, under the id of its session.
-type Connection = (u64, Sender<String>);
+type Connection = (u64, SyncSender<String>);
 /// The subscribed windows; each leaves the list when its connection ends (a window that exited
 /// is then no window, not a dead one to wake).
 type Subscribers = Arc<Mutex<Vec<Connection>>>;
@@ -65,6 +79,15 @@ fn forget<T>(sessions: &Mutex<Vec<(u64, T)>>, id: u64) {
 /// What closes each running connection from outside its reading thread. A closer holds the
 /// socket open, so it leaves the list when its session ends.
 type Closers = Arc<Mutex<Vec<(u64, Box<dyn Fn() + Send>)>>>;
+
+/// Closes the connection of session `id`, so that its thread and its window learn of the end.
+fn end(closers: &Closers, id: u64) {
+    if let Ok(closers) = closers.lock() {
+        for (_, close) in closers.iter().filter(|(session, _)| *session == id) {
+            close();
+        }
+    }
+}
 
 /// The side the connection threads share with the main loop.
 #[derive(Clone)]
@@ -132,8 +155,10 @@ impl PreferencesHub {
                         // The connection gave up waiting: a late answer would pass for the
                         // answer to the next request.
                         forget(&self.subscribers, connection.0);
-                    } else if let Some(reply) = reply {
-                        let _ = connection.1.send(reply.line);
+                    } else if let Some(reply) = reply
+                        && connection.1.try_send(reply.line).is_err()
+                    {
+                        end(&self.closers, connection.0);
                     }
                 }
                 Ask::Provider => {
@@ -169,7 +194,13 @@ impl PreferencesHub {
 
     fn push(&self, line: &str) {
         if let Ok(mut subscribers) = self.subscribers.lock() {
-            subscribers.retain(|(_, subscriber)| subscriber.send(line.to_owned()).is_ok());
+            subscribers.retain(|(id, subscriber)| {
+                let heard = subscriber.try_send(line.to_owned()).is_ok();
+                if !heard {
+                    end(&self.closers, *id);
+                }
+                heard
+            });
         }
     }
 }
@@ -225,7 +256,8 @@ pub(crate) fn serve_session(
     if let Ok(mut closers) = feed.closers.lock() {
         closers.push((id, Box::new(close)));
     }
-    let (out, lines) = channel::<String>();
+    let (out, lines) = sync_channel::<String>(UNREAD_LINES);
+    let closers = Arc::clone(&feed.closers);
     let writing = std::thread::spawn(move || {
         let mut writer = writer;
         for line in lines {
@@ -233,6 +265,8 @@ pub(crate) fn serve_session(
                 .and_then(|()| writer.flush())
                 .is_err()
             {
+                // A window that misses a line would hear nothing more and not know it.
+                end(&closers, id);
                 break;
             }
         }
@@ -242,7 +276,7 @@ pub(crate) fn serve_session(
     let mut line = String::new();
     loop {
         line.clear();
-        if !matches!(reader.read_line(&mut line), Ok(count) if count > 0) {
+        if !matches!(read_request(&mut reader, &mut line), Ok(count) if count > 0) {
             break;
         }
         let request = line.trim().to_owned();
@@ -255,7 +289,7 @@ pub(crate) fn serve_session(
                 .as_deref()
                 .and_then(|p| integration_reply(p, &request));
             let answered = match reply {
-                Some(reply) => connection.1.send(reply).is_ok(),
+                Some(reply) => connection.1.try_send(reply).is_ok(),
                 None => feed.answer_no_integration(&connection),
             };
             if !answered {
@@ -268,6 +302,7 @@ pub(crate) fn serve_session(
         }
     }
     forget(&feed.subscribers, id);
+    end(&feed.closers, id);
     drop(connection);
     let _ = writing.join();
     forget(&feed.closers, id);
@@ -541,7 +576,7 @@ mod tests {
     #[test]
     fn a_connection_that_gave_up_gets_no_late_answer_and_leaves_no_window() {
         let controller = controller();
-        let (out, lines) = channel();
+        let (out, lines) = sync_channel(UNREAD_LINES);
         let (reply, gave_up) = channel();
         drop(gave_up);
         let ask = Ask::Line(encode_client(&ClientMessage::Subscribe), (1, out));
@@ -549,6 +584,34 @@ mod tests {
         controller.hub.run(&controller.service);
         assert!(!controller.hub.has_window());
         assert_eq!(lines.try_iter().count(), 0);
+    }
+
+    /// A window that hangs costs a bounded number of lines, and then it is no window.
+    #[test]
+    fn a_window_that_never_reads_is_dropped() {
+        let controller = controller();
+        let (mut near, far) = UnixStream::pair().expect("a connection");
+        let feed = controller.feed.clone();
+        let reading = far.try_clone().expect("a second handle");
+        let closing = far.try_clone().expect("a third handle");
+        let close = move || {
+            let _ = closing.shutdown(std::net::Shutdown::Both);
+        };
+        let server = std::thread::spawn(move || serve_session(reading, far, close, &feed));
+        writeln!(near, "{}", encode_client(&ClientMessage::Subscribe)).expect("writes");
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+        }
+
+        let pushed = (0..10_000)
+            .take_while(|_| {
+                controller.hub.publish(&controller.service);
+                controller.hub.has_window()
+            })
+            .count();
+
+        assert!(pushed < 10_000, "the controller keeps every line in memory");
+        server.join().expect("the session ends with it");
     }
 
     #[test]

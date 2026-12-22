@@ -79,6 +79,14 @@ pub struct ControlReply {
 }
 
 impl ControlReply {
+    /// The answer to a request the port has no place for.
+    fn busy() -> Self {
+        Self {
+            error: Some("daemon busy".to_owned()),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn to_json_value(&self) -> Value {
         let mut map = match &self.body {
             Some(Value::Object(body)) => body.clone(),
@@ -408,11 +416,7 @@ fn handle_client_line(
         })
         .is_err()
     {
-        return ControlReply {
-            ok: false,
-            error: Some("daemon busy".to_owned()),
-            ..ControlReply::default()
-        };
+        return ControlReply::busy();
     }
     waker.wake();
     match reply_rx.blocking_recv() {
