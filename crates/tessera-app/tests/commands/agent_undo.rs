@@ -52,8 +52,16 @@ fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> oneshot::
     answer
 }
 
-/// The outcome of an undo: at once when it restores nothing, else after the next observation.
+/// The outcome of an undo that takes back all of the last agent step.
 fn undo(fx: &mut Fixture, ops: &mut PendingOps) -> Outcome {
+    let (outcome, in_part) = undo_answer(fx, ops);
+    assert!(!in_part, "nothing was changed after the agent");
+    outcome
+}
+
+/// How an undo ended, at once when it restores nothing, else after an observation, and
+/// whether it left something that was changed after the agent.
+fn undo_answer(fx: &mut Fixture, ops: &mut PendingOps) -> (Outcome, bool) {
     let mut answer = submit(
         fx,
         ops,
@@ -62,10 +70,15 @@ fn undo(fx: &mut Fixture, ops: &mut PendingOps) -> Outcome {
     let response = answer.try_recv().unwrap_or_else(|_| {
         fx.handle(Input::Tick).expect("the tick observes");
         ops.evaluate(&fx.session, Instant::now());
-        answer.try_recv().expect("the observation settles the undo")
+        answer.try_recv().unwrap_or_else(|_| {
+            // The fake can leave a window where it is: then the limit of the answer settles it.
+            ops.evaluate(&fx.session, Instant::now() + CONFIRM_DEADLINE);
+            answer.try_recv().expect("the limit settles the undo")
+        })
     });
     match response {
-        Response::Mutation(outcome, _) => outcome,
+        Response::Mutation(outcome, _) => (outcome, false),
+        Response::UndoneInPart(outcome, _) => (outcome, true),
         other => panic!("an undo answers with an outcome: {other:?}"),
     }
 }
@@ -290,31 +303,6 @@ fn review_the_undo_after_the_user_shared_the_layout_restores_tiling() {
     assert_eq!(entry(&fx, 0, "B").options.main_pane_ratio, 0.4);
 }
 
-/// The user shares one layout after the agent changed a monitor: the entry of the monitor, which
-/// the shared layout hides, follows the same rule.
-#[test]
-fn the_undo_keeps_a_later_step_on_a_monitor_that_one_shared_layout_hides() {
-    let (mut fx, mut ops) = pointer_on_b();
-    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
-    for command in [
-        Command::SetMainPaneCount(2),
-        Command::SelectArrangement(ArrangementMode::Shared),
-    ] {
-        fx.handle(Input::Command(command)).expect("the user acts");
-    }
-    submit(
-        &mut fx,
-        &mut ops,
-        Request::Agent(AgentRequest::RestoreLastArrangement),
-    );
-    fx.handle(Input::Command(Command::SelectArrangement(
-        ArrangementMode::IndependentPerOutput,
-    )))
-    .expect("each monitor has its own layout again");
-    let options = entry(&fx, 0, "B").options;
-    assert_eq!((options.main_pane_ratio, options.main_pane_count), (0.4, 2));
-}
-
 /// What selecting the custom layout `spiral` answers at once; `None` while it waits.
 fn select_spiral(fx: &mut Fixture, ops: &mut PendingOps) -> Option<Outcome> {
     let request = Request::Agent(AgentRequest::SelectCustomLayout("spiral".to_owned()));
@@ -422,55 +410,105 @@ fn a_refused_custom_layout_changes_neither_the_session_nor_the_configuration(
     assert!(!stored.contains("spiral"), "{stored}");
 }
 
-/// The user acts on the monitor the agent changed: the undo takes back the value of the agent
-/// and keeps the step of the user.
+const TWO_LAYOUTS: ArrangementMode = ArrangementMode::IndependentPerOutput;
+const ONE_LAYOUT: ArrangementMode = ArrangementMode::Shared;
+
+/// The layout, the ratio and the count that arrange B.
+fn on_b(fx: &Fixture) -> (LayoutId, f64, usize) {
+    let shown = fx
+        .session
+        .state()
+        .effective(Some(output_id(&fx.session, "B")));
+    let options = shown.options;
+    (
+        shown.layout(),
+        options.main_pane_ratio,
+        options.main_pane_count,
+    )
+}
+
+/// The user acts where the agent did: the undo takes back the value of the agent, keeps the step
+/// of the user and says so.
 #[rstest::rstest]
-#[case::count_after_a_ratio(
-    Command::SetMainPaneRatio(0.7),
-    Command::SetMainPaneCount(2),
-    (LayoutId::Wide, 0.4, 2)
-)]
-#[case::layout_after_a_count(
-    Command::SetMainPaneCount(3),
-    Command::SelectLayout(LayoutId::Grid),
-    (LayoutId::Grid, 0.5, 1)
-)]
-fn the_undo_keeps_a_later_step_of_the_user_on_the_same_monitor(
-    #[case] agent: Command,
-    #[case] user: Command,
-    #[case] expected: (LayoutId, f64, usize),
+fn the_undo_keeps_a_later_step_of_the_user(
+    #[values(TWO_LAYOUTS, ONE_LAYOUT)] arrangement: ArrangementMode,
+    #[values(true, false)] layout: bool,
 ) {
     let (mut fx, mut ops) = pointer_on_b();
+    fx.handle(Input::Command(Command::SelectArrangement(arrangement)))
+        .expect("the arrangement applies");
+    let before = on_b(&fx);
+    let (agent, user) = if layout {
+        (
+            Command::SetMainPaneCount(3),
+            Command::SelectLayout(LayoutId::Grid),
+        )
+    } else {
+        (Command::SetMainPaneRatio(0.7), Command::SetMainPaneCount(2))
+    };
     submit(&mut fx, &mut ops, mutate(agent));
     fx.handle(Input::Command(user)).expect("the user acts");
-    submit(
-        &mut fx,
-        &mut ops,
-        Request::Agent(AgentRequest::RestoreLastArrangement),
-    );
-    let after = entry(&fx, 0, "B");
-    assert_eq!(
-        (
-            after.layout(),
-            after.options.main_pane_ratio,
-            after.options.main_pane_count
-        ),
-        expected
-    );
+    let expected = if layout {
+        (LayoutId::Grid, 0.5, before.2)
+    } else {
+        (before.0, before.1, 2)
+    };
+
+    assert!(undo_answer(&mut fx, &mut ops).1, "the answer says it");
+    assert_eq!(on_b(&fx), expected);
 }
 
 /// The layout the user picked has its own ratio, so nothing of the agent is left to undo.
 #[rstest::rstest]
-#[case::after_a_layout(Command::SelectLayout(LayoutId::Grid))]
-#[case::after_a_ratio(Command::SetMainPaneRatio(0.7))]
-fn the_undo_leaves_a_layout_the_user_picked_alone(#[case] agent: Command) {
+fn the_undo_leaves_a_layout_the_user_picked_alone(
+    #[values(TWO_LAYOUTS, ONE_LAYOUT)] arrangement: ArrangementMode,
+    #[values(Command::SelectLayout(LayoutId::Grid), Command::SetMainPaneRatio(0.7))] agent: Command,
+) {
     let (mut fx, mut ops) = pointer_on_b();
+    fx.handle(Input::Command(Command::SelectArrangement(arrangement)))
+        .expect("the arrangement applies");
     submit(&mut fx, &mut ops, mutate(agent));
-    fx.handle(Input::Command(Command::SelectLayout(LayoutId::Tall)))
+    fx.handle(Input::Command(Command::SelectLayout(LayoutId::Column)))
         .expect("the user picks a layout");
-    let picked = entry(&fx, 0, "B");
-    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
-    assert_eq!(entry(&fx, 0, "B"), picked);
+    let picked = on_b(&fx);
+    assert_eq!(undo_answer(&mut fx, &mut ops), (Outcome::NoChange, true));
+    assert_eq!(on_b(&fx), picked);
+}
+
+/// A step of the user that sets the value of the agent again leaves no trace, so the undo takes
+/// the value back.
+#[rstest::rstest]
+fn the_undo_takes_back_a_value_the_user_picked_too(
+    #[values(TWO_LAYOUTS, ONE_LAYOUT)] arrangement: ArrangementMode,
+) {
+    let (mut fx, mut ops) = pointer_on_b();
+    fx.handle(Input::Command(Command::SelectArrangement(arrangement)))
+        .expect("the arrangement applies");
+    let before = on_b(&fx);
+    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.7)))
+        .expect("the user sets the same ratio");
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(on_b(&fx), before);
+}
+
+/// The user shares one layout after the agent changed a monitor: the entry of the monitor, which
+/// the shared layout hides, follows the same rule.
+#[test]
+fn the_undo_keeps_a_later_step_on_a_monitor_that_one_shared_layout_hides() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, mutate(Command::SetMainPaneRatio(0.7)));
+    for command in [
+        Command::SetMainPaneCount(2),
+        Command::SelectArrangement(ONE_LAYOUT),
+    ] {
+        fx.handle(Input::Command(command)).expect("the user acts");
+    }
+    assert!(undo_answer(&mut fx, &mut ops).1, "the answer says it");
+    fx.handle(Input::Command(Command::SelectArrangement(TWO_LAYOUTS)))
+        .expect("each monitor has its own layout again");
+    let options = entry(&fx, 0, "B").options;
+    assert_eq!((options.main_pane_ratio, options.main_pane_count), (0.4, 2));
 }
 
 #[test]

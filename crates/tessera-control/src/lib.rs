@@ -237,6 +237,8 @@ pub enum Response {
     Mutation(Outcome, StateView),
     /// The daemon refused the request, a read or a change, and does not answer it later.
     Refused(Outcome),
+    /// An undo that left what was changed after the agent, and how it ended.
+    UndoneInPart(Outcome, StateView),
     /// The daemon could not answer: shut down, dropped the request, or the
     /// read is not served yet.
     Unavailable,
