@@ -170,13 +170,6 @@ pub struct MacOsAxSession<C: AxClient> {
     pub(crate) wake_pipe: Option<tessera_backend::WakePipe>,
 }
 
-impl<C: AxClient> MacOsAxSession<C> {
-    /// The stale windows still held at the clock's now; counts and releases as a side effect.
-    fn held_stale(&self) -> HashSet<WindowId> {
-        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
-    }
-}
-
 impl<C: AxClient + 'static> MacOsAxSession<C> {
     /// Creates a new macOS Accessibility session driver with the default system clock.
     pub fn new(client: Arc<C>) -> Self {
@@ -202,6 +195,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
             arrived: HashMap::new(),
             drag: DragTracker::default(),
             hover: hover::HoverTracker::default(),
+            hover_unlisted: None,
             inactive: false,
         }));
         let displays_cache = Arc::new(RwLock::new(None));
@@ -340,8 +334,8 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
     /// With live notifications an idle tick reads no inventory: a full AX enumeration is an
     /// IPC round per app. The inventory worker reads it, one read for a burst of
     /// notifications, and the tick only publishes what the worker finished; the tick itself
-    /// never enumerates windows. Other paths still touch AX on the calling thread: the hover
-    /// tracking the tick runs (`track_hover`), focused-window reads, the
+    /// never enumerates windows. Other paths still touch AX on the calling thread: focused-window
+    /// reads, the
     /// environment report and an explicit `snapshot()`. Inspection and
     /// `snapshot_reusing_inventory` only serve the worker's last inventory. The heartbeat that heals a missed
     /// notification asks the worker too.
@@ -383,6 +377,14 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
                 detail: window.raw().to_string(),
             }));
         Ok(tick)
+    }
+
+    /// Asks the inventory worker for a read; its wake brings the tick that publishes it.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        if let Some(inventory) = &self.inventory {
+            inventory.0.request_if_idle();
+        }
+        self.tick()
     }
     fn window_metadata(
         &self,

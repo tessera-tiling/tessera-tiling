@@ -47,6 +47,10 @@ impl tessera_backend::SessionDriver for MovingDriver {
         self.inner.events()
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn window_metadata(
         &self,
         window: WindowId,
