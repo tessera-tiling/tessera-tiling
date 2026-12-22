@@ -2,7 +2,8 @@
 //! The decoded setting keys.
 
 use tessera_core::window_limit::{
-    SMALL_WINDOW_SIZE_DEFAULT, SMALL_WINDOW_SIZE_MAX, WINDOW_MAX_COUNT_DEFAULT,
+    SMALL_WINDOW_SIZE_DEFAULT, SMALL_WINDOW_SIZE_MAX, SMALL_WINDOW_SIZE_MIN,
+    WINDOW_MAX_COUNT_DEFAULT,
 };
 
 use super::decimal;
@@ -103,7 +104,7 @@ pub(super) const SETTINGS: &[ConfigKey] = &[
         key: "small-window-size",
         kind: KeyKind::Setting,
         value: ValueType::UnsignedInt {
-            min: Some(0),
+            min: Some(SMALL_WINDOW_SIZE_MIN as u64),
             max: Some(SMALL_WINDOW_SIZE_MAX as u64),
         },
         default: Some(decimal_text!(SMALL_WINDOW_SIZE_DEFAULT)),

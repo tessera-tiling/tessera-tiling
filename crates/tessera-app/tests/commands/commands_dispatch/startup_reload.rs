@@ -260,6 +260,7 @@ fn turning_tiling_on_in_a_session_that_cannot_place_windows_is_refused() {
     let session = std::rc::Rc::new(std::cell::RefCell::new(fx.session));
     let on_change = tessera_app::wiring::preferences_on_change(
         session,
+        std::rc::Rc::default(),
         std::rc::Rc::new(std::cell::RefCell::new(
             tessera_ui::notification::Notifier::with_strategies(
                 tessera_settings::NotificationStyle::Hud,

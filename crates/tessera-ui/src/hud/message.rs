@@ -73,6 +73,20 @@ pub enum HudMessage<'a> {
     ShortcutNeedsAccessibility { path: &'a str },
     /// The shortcut toggled "activate the window under the pointer"; `true` is the new state.
     FocusFollowsMouseChanged(bool),
+    /// A shortcut switched tiling; `true` is the new state.
+    TilingSwitched(bool),
+    /// The shortcut toggled "open new windows in the main pane"; `true` is the new state.
+    NewWindowsToMainChanged(bool),
+    /// The shortcut toggled presentation mode; `true` is the new state.
+    PresentationModeChanged(bool),
+    /// The shortcut saved a rule for the focused window; `app` names its application.
+    RuleSaved { app: &'a str },
+    /// The focused window publishes no application name, so no rule can match it.
+    RuleNotSaved,
+    /// The shortcut changed nothing: its monitor is outside the tiling scope.
+    MonitorOutsideScope,
+    /// The shortcut toggled the scratchpad and no window is assigned to it.
+    ScratchpadEmpty,
     /// The shortcut toggled temporary focus zoom; `true` when zoomed.
     ZoomToggled(bool),
     /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
@@ -114,6 +128,16 @@ impl HudMessage<'_> {
             }
             Self::FocusFollowsMouseChanged(true) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_ON,
             Self::FocusFollowsMouseChanged(false) => tessera_i18n::ids::HUD_FOCUS_FOLLOWS_MOUSE_OFF,
+            Self::TilingSwitched(true) => tessera_i18n::ids::HUD_TILING_ON,
+            Self::TilingSwitched(false) => tessera_i18n::ids::HUD_TILING_OFF,
+            Self::NewWindowsToMainChanged(true) => tessera_i18n::ids::HUD_NEW_WINDOWS_TO_MAIN_ON,
+            Self::NewWindowsToMainChanged(false) => tessera_i18n::ids::HUD_NEW_WINDOWS_TO_MAIN_OFF,
+            Self::PresentationModeChanged(true) => tessera_i18n::ids::HUD_PRESENTATION_MODE_ON,
+            Self::PresentationModeChanged(false) => tessera_i18n::ids::HUD_PRESENTATION_MODE_OFF,
+            Self::RuleSaved { .. } => tessera_i18n::ids::HUD_RULE_SAVED,
+            Self::RuleNotSaved => tessera_i18n::ids::HUD_RULE_NOT_SAVED,
+            Self::MonitorOutsideScope => tessera_i18n::ids::HUD_MONITOR_OUTSIDE_SCOPE,
+            Self::ScratchpadEmpty => tessera_i18n::ids::HUD_SCRATCHPAD_EMPTY,
             Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
             Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
@@ -151,6 +175,13 @@ impl HudMessage<'_> {
             | Self::PermissionGranted
             | Self::ShortcutNeedsAccessibility { .. }
             | Self::FocusFollowsMouseChanged(_)
+            | Self::TilingSwitched(_)
+            | Self::NewWindowsToMainChanged(_)
+            | Self::PresentationModeChanged(_)
+            | Self::RuleSaved { .. }
+            | Self::RuleNotSaved
+            | Self::MonitorOutsideScope
+            | Self::ScratchpadEmpty
             | Self::ZoomToggled(_)
             | Self::ProfileSwitched(_) => None,
         }

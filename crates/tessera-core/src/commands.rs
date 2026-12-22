@@ -73,10 +73,13 @@ use windows::*;
 /// `layout::compute_layout` only accepts a ratio strictly inside `(0, 1)`, so
 /// the reducer clamps well before the open bound and a clamped value always
 /// stays a valid layout request.
-pub const MIN_MAIN_RATIO: f64 = 0.05;
+pub const MIN_MAIN_RATIO: f64 = MAIN_RATIO_PERCENT_BOUNDS.0 as f64 / 100.0;
 
 /// Upper bound for the main pane ratio; see [`MIN_MAIN_RATIO`].
-pub const MAX_MAIN_RATIO: f64 = 0.95;
+pub const MAX_MAIN_RATIO: f64 = MAIN_RATIO_PERCENT_BOUNDS.1 as f64 / 100.0;
+
+/// The whole percentages a main pane ratio accepts, as the Preferences window offers them.
+pub const MAIN_RATIO_PERCENT_BOUNDS: (u32, u32) = (5, 95);
 
 /// Clamps a requested main pane ratio into [`MIN_MAIN_RATIO`], [`MAX_MAIN_RATIO`].
 ///

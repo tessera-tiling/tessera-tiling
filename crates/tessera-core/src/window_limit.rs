@@ -15,6 +15,8 @@ use crate::rules::WindowPlacementClass;
 
 /// The `small-window-size` default, also what a non-positive value reads as.
 pub const SMALL_WINDOW_SIZE_DEFAULT: u32 = 500;
+/// Smallest `small-window-size` threshold in pixels; 0 reads as the default.
+pub const SMALL_WINDOW_SIZE_MIN: u32 = 1;
 /// Largest accepted `small-window-size` threshold in pixels.
 pub const SMALL_WINDOW_SIZE_MAX: u32 = 4096;
 

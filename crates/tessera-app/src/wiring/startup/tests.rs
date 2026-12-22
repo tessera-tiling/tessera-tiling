@@ -174,6 +174,40 @@ impl tessera_ui::NotificationStrategy for Silent {
     }
 }
 
+fn silent_notifier() -> Notifier {
+    Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent))
+}
+
+/// Installs the poll loop over `session` on `runtime`, whose `tick` runs it by hand.
+fn install_loop(
+    runtime: &ManualLoop,
+    session: Rc<RefCell<App>>,
+    app_notifier: Rc<RefCell<Notifier>>,
+    hud: Rc<RefCell<Option<Hud>>>,
+    notifier: DaemonNotifier,
+    readiness: Rc<poller::ReadinessGate>,
+) {
+    let (_requests, tray_requests) = std::sync::mpsc::channel();
+    poller::install(poller::PollContext {
+        session,
+        app_notifier,
+        hud,
+        application: ApplicationHandle::from_runtime(runtime.clone()),
+        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
+        terminal_backend_error: Rc::new(RefCell::new(None)),
+        active_locale: Rc::new(std::cell::Cell::new("en")),
+        signals: SignalSource::install().expect("signal source"),
+        notifier,
+        readiness,
+        tray_requests,
+        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
+        wakes: None,
+        mirror_tray: Box::new(|_, _| {}),
+        reconcile_tray: Box::new(|| {}),
+        startup_feedback: Vec::new(),
+    });
+}
+
 /// The poll loop tells the service manager the controller is ready only
 /// after a tick whose reconciliation succeeded. Failing ticks leave the
 /// service unready: systemd is never told that a controller which never
@@ -181,9 +215,8 @@ impl tessera_ui::NotificationStrategy for Silent {
 /// that owns the declaration.
 #[test]
 fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
-    use crate::platform::SignalSource;
     use crate::runtime::daemon::{DaemonNotifier, Notification};
-    use crate::runtime::poller::{PollContext, ReadinessGate};
+    use crate::runtime::poller::ReadinessGate;
     use std::sync::atomic::Ordering::SeqCst;
 
     static SCRIPT: Script = Script::new();
@@ -202,29 +235,14 @@ fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
     });
     let readiness = Rc::new(ReadinessGate::new());
     let runtime = ManualLoop::default();
-    let (_requests, tray_requests) = std::sync::mpsc::channel();
-    crate::runtime::poller::install(PollContext {
+    install_loop(
+        &runtime,
         session,
-        app_notifier: Rc::new(RefCell::new(tessera_ui::Notifier::with_strategies(
-            tessera_settings::NotificationStyle::Hud,
-            Rc::new(Silent),
-            Rc::new(Silent),
-        ))),
-        hud: None,
-        application: tessera_ui::ApplicationHandle::from_runtime(runtime.clone()),
-        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
-        terminal_backend_error: Rc::new(RefCell::new(None)),
-        active_locale: Rc::new(std::cell::Cell::new("en")),
-        signals: SignalSource::install().expect("signal source"),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::default(),
         notifier,
-        readiness: Rc::clone(&readiness),
-        tray_requests,
-        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
-        wakes: None,
-        mirror_tray: Box::new(|_, _| {}),
-        reconcile_tray: Box::new(|| {}),
-        startup_feedback: Vec::new(),
-    });
+        Rc::clone(&readiness),
+    );
     let ready = || {
         sent.borrow()
             .iter()
@@ -245,4 +263,66 @@ fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
     assert_eq!(ready(), 1);
     assert!(runtime.tick());
     assert_eq!(ready(), 1, "a later tick declares nothing more");
+}
+
+/// A folder sync and the reload of the control port change the configuration inside the session
+/// and tell nobody: the tick is what gives the running parts the new values.
+#[test]
+fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
+    use std::time::Duration;
+    use tessera_ui::color_scheme::SchemeChoice;
+
+    let (dir, session) = session_with_config("hud-duration-ms: 900\nnotification-style: system\n");
+    let session = Rc::new(RefCell::new(session));
+    let shown_for = Rc::new(std::cell::Cell::new(Duration::ZERO));
+    let hud = Hud::from_surface(Box::new(tessera_app_test_support::SpyHudSurface(
+        Rc::clone(&shown_for),
+    )));
+    let notifier = Rc::new(RefCell::new(silent_notifier()));
+    notifier.borrow_mut().set_style(NotificationStyle::System);
+    let published = Rc::new(RefCell::new(Vec::new()));
+    tessera_ui::plugin::connect_scheme_changed({
+        let published = Rc::clone(&published);
+        move |scheme| published.borrow_mut().push(format!("{scheme:?}"))
+    });
+    tessera_ui::plugin::connect_accent_changed({
+        let published = Rc::clone(&published);
+        move |accent| published.borrow_mut().push(format!("{accent:?}"))
+    });
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::clone(&notifier),
+        Rc::new(RefCell::new(Some(hud))),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    assert!(runtime.tick());
+    assert!(published.borrow().is_empty(), "nothing changed yet");
+
+    std::fs::write(
+        dir.path().join("tessera.yml"),
+        "layouts: [tall]\nhud-duration-ms: 1800\nnotification-style: hud\ntheme: dark\n\
+         accent-follow: false\naccent-color: \"#336699\"\n",
+    )
+    .unwrap();
+    session.borrow_mut().reload_config().expect("the reload");
+    assert!(runtime.tick());
+
+    let now = || {
+        (
+            shown_for.get(),
+            notifier.borrow().style(),
+            published.borrow().join(" "),
+        )
+    };
+    let expected = (
+        Duration::from_millis(1800),
+        NotificationStyle::Hud,
+        format!("{:?} {:?}", SchemeChoice::Dark, Some([0x33, 0x66, 0x99])),
+    );
+    assert_eq!(now(), expected);
+    assert!(runtime.tick());
+    assert_eq!(now(), expected, "the theme and the accent are told once");
 }
