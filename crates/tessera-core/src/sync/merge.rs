@@ -64,6 +64,17 @@ pub struct Merged<V> {
 /// the other one wins; two values that do not are a conflict.
 #[must_use]
 pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> Merged<V> {
+    merge_with_defaults(local, remote, None)
+}
+
+/// Without a common history, compare unedited entries against the built-in
+/// values. Files have no built-in value. An explicit deletion still has edits.
+#[must_use]
+pub fn merge_with_defaults<V: Clone + PartialEq>(
+    local: &Entries<V>,
+    remote: &Entries<V>,
+    defaults: Option<&BTreeMap<String, V>>,
+) -> Merged<V> {
     let mut merged = Merged {
         apply: BTreeMap::new(),
         conflicts: Vec::new(),
@@ -83,6 +94,20 @@ pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> M
         let (mine, theirs) = (local.values.get(key), remote.values.get(key));
         let my_edits = local.edits.get(key).unwrap_or(&none);
         let their_edits = remote.edits.get(key).unwrap_or(&none);
+        if let Some(defaults) = defaults
+            && my_edits.is_empty()
+            && their_edits.is_empty()
+            && mine != theirs
+        {
+            let default = defaults.get(key);
+            if theirs.is_none() || theirs == default {
+                continue;
+            }
+            if mine.is_none() || mine == default {
+                merged.apply.insert(key.clone(), theirs.cloned());
+                continue;
+            }
+        }
         let newer = !includes(my_edits, their_edits);
         if mine == theirs || (newer && includes(their_edits, my_edits)) {
             if newer {

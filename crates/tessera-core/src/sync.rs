@@ -83,6 +83,7 @@ pub enum ConfigKey {
     TesseraWorkspaceLayouts,
     WorkspaceAssignments,
     Presets,
+    Profiles,
     /// The machine's list of Shared keys pinned as Local.
     SyncLocalKeys,
     /// Any shortcut binding or modifier-group key.
@@ -106,7 +107,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
     use ConfigKey as K;
     match key {
         K::WindowMaxCount
-        | K::TilingEnabled
         | K::Layouts
         | K::WindowMargins
         | K::SmartWindowMargins
@@ -117,10 +117,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::FloatingIsBlacklist
         | K::FloatSmallWindows
         | K::SmallWindowSize
-        | K::ScreenPaddingTop
-        | K::ScreenPaddingRight
-        | K::ScreenPaddingBottom
-        | K::ScreenPaddingLeft
         | K::HudDurationMs
         | K::WindowResizeStep
         | K::MouseFollowsFocus
@@ -137,7 +133,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::FollowSpaceThrownWindows
         | K::FollowMonitorThrownWindows
         | K::Language
-        | K::UiStyle
         | K::Theme
         | K::AccentFollow
         | K::AccentColor
@@ -148,6 +143,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::PerWorkspaceLayouts
         | K::SmartGaps
         | K::WorkspaceAutoBackAndForth
+        | K::Profiles
         | K::Presets
         | K::Binding => SyncClass::Shared,
         K::DebugLayoutInfo
@@ -164,6 +160,12 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::WindowSessionsLaunch
         | K::TesseraWorkspaceLayouts
         | K::WorkspaceAssignments
+        | K::ScreenPaddingTop
+        | K::ScreenPaddingBottom
+        | K::ScreenPaddingLeft
+        | K::ScreenPaddingRight
+        | K::TilingEnabled
+        | K::UiStyle
         | K::SyncLocalKeys => SyncClass::Local,
     }
 }

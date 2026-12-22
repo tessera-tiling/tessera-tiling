@@ -9,7 +9,8 @@ const LAYOUT: &[u8] = b"export default () => [];";
 
 fn manifest(files: &[(&str, &[u8])]) -> Manifest {
     Manifest {
-        format: 1,
+        format: 2,
+        system: None,
         machine: "a1".to_owned(),
         label: "desk".to_owned(),
         generation: 3,
@@ -91,10 +92,10 @@ fn a_file_with_another_digest_or_size_is_incomplete() {
 #[test]
 fn an_unknown_format_is_refused() {
     let mut snapshot = manifest(&[]);
-    snapshot.format = 2;
+    snapshot.format = 3;
     assert_eq!(
         snapshot.verify(reader(&[])),
-        Err(SnapshotError::UnsupportedFormat(2))
+        Err(SnapshotError::UnsupportedFormat(3))
     );
 }
 

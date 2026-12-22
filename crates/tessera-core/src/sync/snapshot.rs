@@ -11,7 +11,7 @@ use super::merge::Clock;
 use crate::saved_session::SessionName;
 
 /// The only manifest format this build reads.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The Shared keys of `tessera.yml`.
 pub const SHARED_FILE: &str = "shared.yml";
 /// Largest `shared.yml`, in bytes.
@@ -56,6 +56,9 @@ pub struct Manifest {
     pub machine: String,
     /// The writer's user-editable label.
     pub label: String,
+    /// Operating system of the writer, for display only.
+    #[serde(default)]
+    pub system: Option<String>,
     /// Lamport generation of this snapshot; see [`next_generation`].
     pub generation: u64,
     /// Generation of each machine's snapshot this one was merged from.

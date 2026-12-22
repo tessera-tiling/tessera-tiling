@@ -16,18 +16,17 @@ impl App {
             folder: link
                 .and_then(|link| link.settings.folder.as_ref())
                 .map(|folder| folder.display().to_string()),
-            machine: link.map(|link| link.settings.machine_label.clone()),
+            machine: link.map(|link| {
+                format!(
+                    "{} · {}",
+                    link.settings.machine_label,
+                    crate::platform::sync_system()
+                )
+            }),
             last_export_minutes: minutes(self.sync.last_export),
             last_import_minutes: minutes(self.sync.last_import),
-            machines: link
-                .map(|link| {
-                    link.recorded()
-                        .seen
-                        .into_keys()
-                        .filter(|machine| *machine != link.machine)
-                        .collect()
-                })
-                .unwrap_or_default(),
+            machines: self.sync.computers.values().cloned().collect(),
+            unreachable: self.sync.unreachable,
             waiting: self
                 .sync
                 .incomplete
@@ -39,7 +38,16 @@ impl App {
                 .map(|link| {
                     link.conflicts()
                         .into_iter()
-                        .map(|record| record.key)
+                        .map(|record| crate::SyncConflict {
+                            key: record.key,
+                            local: record.local,
+                            remote: record.remote,
+                            label: if record.label.is_empty() {
+                                record.machine.chars().take(8).collect()
+                            } else {
+                                record.label
+                            },
+                        })
                         .collect()
                 })
                 .unwrap_or_default(),

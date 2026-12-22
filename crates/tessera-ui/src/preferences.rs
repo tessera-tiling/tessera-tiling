@@ -180,7 +180,7 @@ pub use shortcuts::chord;
 pub use shortcuts::{
     BASE_GROUP_COUNT, KEY_JOIN, ModifierGroupDescription, ModifierGroupError, ShortcutRow,
     bases_hint, combination_keys, combination_label, default_shortcuts, describe_modifier_groups,
-    modifier_group_error, modifier_group_error_text,
+    modifier_group_error, modifier_group_error_text, modifier_label,
 };
 pub use window_session::{DialogOpener, WindowSession};
 #[cfg(test)]
