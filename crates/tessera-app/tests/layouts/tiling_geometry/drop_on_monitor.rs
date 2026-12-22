@@ -122,3 +122,19 @@ fn a_drop_the_backend_cannot_place_keeps_the_tile() {
     assert_eq!(user_float(&fx), None);
     assert_eq!(tiled(&fx, "A"), [1, 2, 3]);
 }
+
+#[test]
+fn a_window_the_user_floated_stays_floating_when_it_is_dropped_on_another_monitor() {
+    for target in [FREE_ON_B, DropTarget::Position { x: 1200, y: 300 }] {
+        let mut fx = desk();
+        fx.handle(Input::Command(Command::SetWindowFloating {
+            window: WindowId::new(DRAGGED),
+            floating: true,
+        }))
+        .unwrap();
+        drop_at(&mut fx, target, true);
+        assert_eq!(user_float(&fx), Some(true), "{target:?}");
+        assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7], "{target:?}");
+        assert_eq!(frame_of(&fx, DRAGGED), rect(1300, 10, 333, 700));
+    }
+}

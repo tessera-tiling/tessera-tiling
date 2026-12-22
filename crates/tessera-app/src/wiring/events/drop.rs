@@ -115,22 +115,35 @@ impl App {
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
                 }
-            } else if target.is_none() {
-                // Only float when truly dropped outside the tiling
-                // grid. A drop the backend cannot position is no
-                // evidence of that, so the window keeps its slot.
-                let outside_grid = match drop_target {
-                    DropTarget::Position { x, y } => !self
-                        .state
-                        .window(window)
-                        .and_then(|w| self.state.output_work_area(w.output()))
-                        .is_some_and(|area| area.contains_point(Point::new(x, y))),
-                    DropTarget::OverWindow(_) | DropTarget::Unknown => false,
-                };
-                if outside_grid && let Some(snapshot) = self.state.window_mut(window) {
-                    snapshot.model.floating_by_user = Some(true);
-                }
+            } else if target.is_none()
+                && let DropTarget::Position { x, y } = drop_target
+            {
+                // A drop the backend cannot position names no monitor, so the
+                // window keeps its slot.
+                self.drop_on_free_place(window, Point::new(x, y));
             }
+        }
+    }
+
+    /// A tiled window dropped at `point`, over no other tiled window: it belongs to the monitor
+    /// in scope under the pointer, which the last observation of the window may not know yet.
+    /// Outside every one of them it floats where the user put it.
+    fn drop_on_free_place(&mut self, window: WindowId, point: Point) {
+        let areas = self.state.work_areas();
+        let under_pointer = self
+            .state
+            .tiled_outputs()
+            .into_iter()
+            .find(|output| areas[output].contains_point(point));
+        let Some(output) = under_pointer else {
+            if let Some(snapshot) = self.state.window_mut(window) {
+                snapshot.model.floating_by_user = Some(true);
+            }
+            return;
+        };
+        // A window already on that monitor makes this a no-op.
+        if let Err(error) = self.execute(Command::MoveWindowToOutput { window, output }) {
+            tracing::warn!(event = "DropMoveFailed", ?window, %error);
         }
     }
 }
