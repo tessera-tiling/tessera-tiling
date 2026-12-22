@@ -198,10 +198,10 @@ impl qobject::LayoutsController {
     }
 
     fn preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_preview_url)
+        picture(key, dark, false, layout_preview_url)
     }
 
     fn detail_preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_detail_preview_url)
+        picture(key, dark, true, layout_detail_preview_url)
     }
 }
