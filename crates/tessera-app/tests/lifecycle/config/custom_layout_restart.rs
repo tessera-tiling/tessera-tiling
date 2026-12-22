@@ -97,6 +97,22 @@ fn a_script_that_is_gone_leaves_the_built_in_layout_and_is_named_once() {
     assert!(notices[0].contains("spiral"), "{notices:?}");
 }
 
+/// The core reads the choice, not the scripts: a name without a script must not stay behind.
+#[test]
+fn a_script_that_is_gone_at_a_reload_leaves_no_name_behind() {
+    let fx = saved_with_spiral("independent-layouts-per-output: true\n");
+    let mut session = restart(&fx, SPIRAL, pro());
+    assert_eq!(key_in_force(&session), Some("spiral"), "the setup");
+    session.install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[])));
+    session
+        .handle(Input::Reload)
+        .result
+        .expect("the reload runs");
+    assert!(session.state().policy.custom_layouts, "Pro is still on");
+    assert_eq!(session.stored_custom_key(), None);
+    assert!(session.state().custom_layout_keys().is_empty());
+}
+
 #[test]
 fn a_session_without_pro_says_so_once_and_resumes_the_choice_with_pro() {
     let fx = saved_with_spiral("");

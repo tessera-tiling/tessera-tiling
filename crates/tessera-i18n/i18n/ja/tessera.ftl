@@ -1775,6 +1775,9 @@ error-sync-folder-unwritable = 同期フォルダーを読み書きできませ�
 error-sync-symlink = 同期フォルダーのスナップショットファイルの位置にシンボリックリンクがあります。リンクはたどりません
 error-sync-file-too-large = 同期フォルダーのファイルが大きすぎて読み取れないため、そのコンピューターは同期されません
 error-sync-session-invalid = 同期フォルダーのセッションファイルは保存済みセッションとして読み取れないため、取り込みませんでした
+error-sync-snapshot-invalid = 同期フォルダーにあるコンピューターの設定を読み取れないため、そのコンピューターは同期されません
+error-sync-file-unread = このファイルまたはフォルダーは読み取れないか、大きすぎるか、テキストではないため同期されません。ほかのコンピューターは自分の版を保ちます
+error-sync-file-restored = このファイルまたはフォルダーがなくなっていたため、Tessera は最後に同期した内容を元に戻しました
 error-sync-conflict-not-found = そのキーには競合が記録されていません
 
 ui-folder-chooser-title = フォルダーを選択…
