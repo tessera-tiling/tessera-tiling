@@ -309,7 +309,8 @@ crate::support::qt_tests! {
              QQC2.ApplicationWindow {\n objectName: \"probe\"\n width: 1400\n height: 900\n visible: true\n\
              property bool compact: false\n\
              property real expectedFloatGap: Ui.space(\"float\")\n\
-             LayoutGalleryPanel { anchors.fill: parent }\n}\n",
+             LayoutGalleryPanel { id: shown; anchors.fill: parent }\n\
+             PanelLayout { panel: shown; compact: false }\n}\n",
         );
         let open = OpenWindow::builder().locale("en").open_at(&probe.url);
         let gallery_width = open.number("layouts-gallery", "width");

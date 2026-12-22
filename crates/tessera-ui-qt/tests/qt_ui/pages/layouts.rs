@@ -31,7 +31,8 @@ fn open_gallery(model: PreferencesModel, width: u32, height: u32, compact: bool)
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n objectName: \"gallery-probe-window\"\n width: {width}\n height: {height}\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"layouts-panel\"; anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; objectName: \"layouts-panel\"; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     OpenWindow::builder()

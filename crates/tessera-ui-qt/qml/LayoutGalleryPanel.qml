@@ -23,6 +23,9 @@ QQC2.ScrollView {
 
     component LayoutRows: Item {
         required property var modelData
+        required property int index
+        // The place of the group among the row groups of the page.
+        property int block: index
         readonly property string nodeId: modelData.id
         Layout.fillWidth: true
         function hostFor(id) {
@@ -34,6 +37,7 @@ QQC2.ScrollView {
         }
         Item {
             id: card
+            objectName: "settings-block-" + parent.block
             readonly property string nodeId: Ui.part(parent.modelData, "card")?.id ?? ""
             width: parent.width
         }
@@ -1458,7 +1462,7 @@ QQC2.ScrollView {
                 Repeater {
                     id: behaviorGroups
                     model: Ui.parts(root.behaviorCard, "group")
-                    LayoutRows {}
+                    LayoutRows { block: initialGroups.count + index }
                 }
                 Item {
                     readonly property string nodeId: root.customFold?.id ?? ""

@@ -32,7 +32,8 @@ fn gallery_with(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -535,7 +536,7 @@ crate::support::qt_tests! {
         let (_probe, open) = gallery_at(1000, false, "en");
         let tops: Vec<f64> = [
             "layouts-cycle",
-            "layouts-rows",
+            "settings-block-0",
             "layouts-behavior",
             "layouts-custom-heading",
         ]

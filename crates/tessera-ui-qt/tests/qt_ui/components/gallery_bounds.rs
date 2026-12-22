@@ -165,7 +165,8 @@ fn assert_probe_inside(width: u32, compact: bool, what: &str) {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -188,7 +189,8 @@ crate::support::qt_tests! {
                 "GalleryWarningProbe.qml",
                 "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                  QQC2.ApplicationWindow {\n width: 800\n height: 900\n visible: true\n \
-                 LayoutGalleryPanel { objectName: \"panel\"; anchors.fill: parent }\n}\n",
+                 LayoutGalleryPanel { id: shown; objectName: \"panel\"; anchors.fill: parent }\n \
+                 PanelLayout { panel: shown; compact: false }\n}\n",
             );
             OpenWindow::builder().model(gallery_model()).open_at(&probe.url)
         });
@@ -288,7 +290,8 @@ crate::support::qt_tests! {
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                      QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
                      property bool compact: {compact}\n \
-                     LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n}}\n"
+                     LayoutGalleryPanel {{ id: shown; objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
                 ),
             );
             let open = OpenWindow::builder()

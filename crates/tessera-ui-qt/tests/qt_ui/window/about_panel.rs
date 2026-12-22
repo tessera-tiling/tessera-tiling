@@ -41,14 +41,15 @@ fn open_compact_with(edit: impl FnOnce(&mut PreferencesModel) + 'static) -> Pane
 
 /// The page in a window `width` wide; compact below the width a card row needs.
 fn open_sized(width: u32, edit: impl FnOnce(&mut PreferencesModel) + 'static) -> Panel {
+    let compact = width < 700;
     let probe = QmlProbe::write_file(
         "AboutCompact.qml",
         &format!(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport org.kde.kirigami as Kirigami\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 480\n \
              visible: true\n property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5\n \
-             property bool compact: {}\n AboutPanel {{ anchors.fill: parent }}\n}}\n",
-            width < 700
+             property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let window = OpenWindow::builder()

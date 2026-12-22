@@ -4,7 +4,7 @@ use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, screenshot_dir};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, toolkit::layout::WindowSpec};
 
-use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Rules, Session, a_summary, at, open_panel};
+use super::common::{ACCESSIBLE_HEADING, Rules, Session, a_summary, at};
 
 /// Opens the delegates of `FormProbe.qml`, outside the rows model.
 fn form_probe() -> (QmlProbe, Rules) {
@@ -66,7 +66,7 @@ crate::support::qt_tests! {
     fn the_page_lists_identity_state_missing_notices_and_help_in_that_order() {
         let mut model = UiModel::for_locale("en").preferences;
         model.debug.diagnostic_summary = Some(a_summary(&model, 1, Vec::new()));
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = super::about::open_about(model);
         let order = [
             "about-identity",
             "diag-session",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
 use crate::support::fixtures::{Probe, QmlProbe};
-use tessera_ui::preferences::DiagnosticRow;
+use tessera_ui::preferences::{DiagnosticRow, PreferencesModel};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_qt::platform::{bridge, shim};
@@ -70,14 +70,21 @@ fn assert_button_beside_conflicts(panel: &Panel, at: &str) {
     );
 }
 
-fn open_about_in_window() -> (QmlProbe, Panel) {
+/// The About page over `model`, in the window that places its parts.
+pub(super) fn open_about(model: PreferencesModel) -> (QmlProbe, Panel) {
     let probe = QmlProbe::write_file(
         "AboutScroll.qml",
         "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
          QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 900\n height: 480\n \
-         visible: true\n property bool compact: false\n AboutPanel { anchors.fill: parent }\n}\n",
+         visible: true\n property bool compact: false\n AboutPanel { id: shown; anchors.fill: parent }\n \
+         PanelLayout { panel: shown; compact: false }\n}\n",
     );
-    let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
+    let panel = open_panel(&probe.url, model);
+    (probe, panel)
+}
+
+fn open_about_in_window() -> (QmlProbe, Panel) {
+    let (probe, panel) = open_about(UiModel::for_locale("en").preferences);
     panel.change(|model| model.debug.diagnostic_summary = Some(a_summary(model, 3, Vec::new())));
     panel.refresh();
     (probe, panel)
@@ -223,13 +230,14 @@ crate::support::qt_tests! {
     /// `TESSERA_QML_SCREENSHOT_DIR` is set: the warnings, the button in the conflicts row.
     fn the_conflicts_row_has_its_button_at_both_widths() {
         for width in [430, 680] {
+            let compact = width < 600;
             let probe = QmlProbe::write_file(
                 "AboutWide.qml",
                 &format!(
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                  QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 900\n \
-                 visible: true\n property bool compact: {}\n AboutPanel {{ anchors.fill: parent }}\n}}\n",
-                    width < 600
+                 visible: true\n property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
+                 PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
                 ),
             );
             let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
@@ -406,7 +414,7 @@ crate::support::qt_tests! {
             .general
             .unavailable
             .insert("rules.click-picker".into(), "No picker".into());
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = open_about(model);
         let group = panel.state.diagnostics().hidden_controls_group();
         assert_eq!(group.rows.len(), 2);
         assert_eq!(panel.text("diag-hidden-title", "title"), group.title);
