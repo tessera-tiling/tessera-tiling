@@ -238,6 +238,18 @@ impl AppKitPeer {
                 NSLayoutConstraintOrientation::Horizontal,
             );
         }
+        // The words of a column wrap in it: a control beside the column keeps its own text first
+        // (`ButtonCompressionResistance`). A text of named lines keeps the width of its line.
+        if !horizontal
+            && self.kind == NodeKind::Info
+            && let Some(label) = view.downcast_ref::<objc2_app_kit::NSTextField>()
+            && label.maximumNumberOfLines() == 0
+        {
+            label.setContentCompressionResistancePriority_forOrientation(
+                NSLayoutPriorityDefaultLow + 2.0,
+                NSLayoutConstraintOrientation::Horizontal,
+            );
+        }
         let (extent, room, inset) = if horizontal {
             (
                 view.heightAnchor(),

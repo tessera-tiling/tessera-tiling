@@ -56,7 +56,16 @@ mod native {
 
     impl Shown {
         fn new(mtm: MainThreadMarker, width: f64, compact: bool) -> Self {
-            let localizer = Rc::new(Localizer::with_locale("en"));
+            Self::in_language(mtm, width, compact, "en")
+        }
+
+        fn in_language(
+            mtm: MainThreadMarker,
+            width: f64,
+            compact: bool,
+            language: &'static str,
+        ) -> Self {
+            let localizer = Rc::new(Localizer::with_locale(language));
             let mut model = crate::common::mac_model(&localizer);
             // Every layout is in the cycle: the list is taller than its compact cap.
             model.layouts.active_cycle = LayoutId::ALL.to_vec();
@@ -68,7 +77,7 @@ mod native {
                 content.clone(),
                 Rc::clone(&localizer),
                 Box::new(move || {
-                    let mut ui = UiModel::for_locale("en");
+                    let mut ui = UiModel::for_locale(language);
                     ui.preferences = model.clone();
                     PreferencesDraft::from_model(ui)
                 }),
@@ -379,28 +388,31 @@ mod native {
         shown.window.close();
     }
 
+    /// In German the hint over the card takes more lines than the heading over the list.
     fn the_wide_cycle_and_detail_share_their_edges(mtm: MainThreadMarker) {
-        let shown = Shown::new(mtm, WIDE, false);
-        let part = |suffix: &str| {
-            shown
-                .tree
-                .nodes()
-                .find(|node| node.id.to_string().ends_with(suffix))
-                .expect("the split declares its part")
-        };
-        // The list of the cycle stands beside the card; the heading and the hint stand over them.
-        let (cycle, detail) = (part("/split/cycle/gallery"), part("/split/shown/detail"));
-        let cycle = shown.rect(&shown.view(&cycle.id).expect("the cycle view"));
-        let detail = shown.rect(&shown.view(&detail.id).expect("the detail view"));
-        assert!(
-            cycle.y.abs_diff(detail.y) <= 1,
-            "top edges: {cycle:?}, {detail:?}"
-        );
-        assert!(
-            cycle.height.abs_diff(detail.height) <= 1,
-            "heights: {cycle:?}, {detail:?}"
-        );
-        shown.window.close();
+        for language in ["en", "de"] {
+            let shown = Shown::in_language(mtm, WIDE, false, language);
+            let part = |suffix: &str| {
+                let node = shown
+                    .tree
+                    .nodes()
+                    .find(|node| node.id.to_string().ends_with(suffix))
+                    .expect("the split declares its part");
+                shown.rect(&shown.view(&node.id).expect("the part has its view"))
+            };
+            // The list of the cycle stands beside the card; the heading and the hint stand over
+            // them.
+            let (cycle, detail) = (part("/split/cycle/gallery"), part("/split/shown/detail"));
+            assert!(
+                cycle.y.abs_diff(detail.y) <= 1,
+                "{language} top edges: {cycle:?}, {detail:?}"
+            );
+            assert!(
+                cycle.height.abs_diff(detail.height) <= 1,
+                "{language} heights: {cycle:?}, {detail:?}"
+            );
+            shown.window.close();
+        }
     }
 
     /// The sample windows are a stepper: the box with an `NSStepper` beside it, no slider; and

@@ -1137,12 +1137,12 @@ fn compact_stack_declares_full_span() {
 }
 
 #[test]
-fn a_row_title_is_one_medium_line_and_other_text_wraps_regular() {
+fn a_row_title_is_medium_other_text_is_regular_and_both_wrap() {
     for kind in [NodeKind::ListRow, NodeKind::Header] {
         assert_eq!(LayoutSpec::of(kind).weight, Weight::Medium, "{kind:?}");
     }
     let row = LayoutSpec::of(NodeKind::ListRow);
-    assert_eq!(row.lines, Some(NonZeroU8::MIN));
+    assert_eq!(row.lines, None);
     let note = LayoutSpec::of(NodeKind::Note);
     assert_eq!((note.weight, note.lines), (Weight::Regular, None));
 }
