@@ -126,9 +126,9 @@ crate::support::qt_tests! {
     /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
     /// keeps the width beside it.
     fn a_monitor_row_ends_with_the_tag_of_its_shape() {
-        let mut model = gallery_model();
-        model.layout_suggestions = vec![portrait_monitor()];
-        let window = open_gallery(model, 760, 1800, false);
+        let window = open_with_a_suggestion();
+        assert!(window.root.set_text("preferences", "openHeight", "2000"));
+        support::settle();
         let page = window.state.pages().iter().position(|shown| shown.section == SectionId::Layouts).expect("the page is open");
         let rows = window.state.rows_of(page);
         let row = rows.iter().find(|row| row.node.key("output") == Some("DP-2"));
@@ -346,6 +346,11 @@ crate::support::qt_tests! {
         support::settle();
         assert_eq!(window.held.borrow().layouts.window_resize_step, 12.0);
         assert_eq!(window.text(step, "value"), "12");
+        let typed = format!("{step}-field-text");
+        assert!(window.root.set_text(&typed, "text", "15"));
+        assert!(window.root.emit(&typed, "editingFinished"));
+        support::settle();
+        assert_eq!(window.held.borrow().layouts.window_resize_step, 15.0, "a typed step");
 
         assert!(window.root.emit_int("layout-move", "activated", 0));
         support::settle();
