@@ -157,6 +157,7 @@ fn the_winui_provider_repeats_no_core_value() {
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let mut trees = reference_trees();
+    trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
     trees.push(control_and_rule_form_tree());
     trees.push(contributed_page_tree());
     trees.push(layout_suggestion_page_tree::<
