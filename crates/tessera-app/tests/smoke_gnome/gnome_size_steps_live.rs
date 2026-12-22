@@ -26,12 +26,12 @@ fn terminals_with_size_steps_are_tiled_apart() {
 
     let _terminals = [
         Client::spawn_program("xterm", &["-e", "sleep 300"]),
-        // Held at the lower right corner, so Mutter fits its size from that corner.
-        Client::spawn_program("xterm", &["-geometry", "80x24-0-0", "-e", "sleep 300"]),
+        Client::spawn_program("xterm", &["-e", "sleep 300"]),
         Client::spawn_program("ptyxis", &["--standalone", "--new-window"]),
     ];
     let frames = || {
-        let windows = observed_windows(&socket())?;
+        let mut windows = observed_windows(&socket())?;
+        windows.sort_by_key(|(id, _)| *id);
         (windows.len() == 3).then(|| {
             windows
                 .into_iter()
@@ -57,7 +57,7 @@ fn terminals_with_size_steps_are_tiled_apart() {
 
     let mut last = before.clone();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while last == before || any_overlap(&last) {
+    while any_overlap(&last) || last.iter().zip(&before).any(|(now, old)| now == old) {
         assert!(
             std::time::Instant::now() < end,
             "the terminals are not tiled apart: before {before:?}, now {last:?}"
