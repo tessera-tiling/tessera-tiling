@@ -5,6 +5,7 @@
 use std::time::Instant;
 
 use tessera_app::control::{ControlJob, PendingOps};
+use tessera_app::wiring::preferences_model;
 use tessera_app_test_support::FakeCustomLayouts;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{
@@ -190,4 +191,53 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
     assert_eq!(entry(&fx, 0, "A").choice, LayoutChoice::Native);
     assert_eq!(entry(&fx, 0, "B").choice, spiral);
+}
+
+/// A step the undo cannot restore leaves the last layout change of the agent to be undone.
+#[test]
+fn a_later_step_without_a_layout_change_keeps_the_undo() {
+    let (mut fx, mut ops) = pointer_on_b();
+    let b = entry(&fx, 0, "B");
+    for command in [
+        Command::SelectLayout(LayoutId::Grid),
+        Command::ToggleFloat,
+        Command::FocusMain,
+    ] {
+        submit(&mut fx, &mut ops, Request::Mutate(command));
+    }
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "B"), b);
+}
+
+#[test]
+fn an_undo_that_restores_nothing_says_so() {
+    let (mut fx, mut ops) = pointer_on_b();
+    submit(&mut fx, &mut ops, Request::Mutate(Command::ToggleFloat));
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+
+    // The user put the layout back by hand before the undo.
+    submit(
+        &mut fx,
+        &mut ops,
+        Request::Mutate(Command::SetMainPaneRatio(0.7)),
+    );
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.4)))
+        .expect("the user puts the ratio back");
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+}
+
+#[test]
+fn the_undo_after_two_layout_changes_restores_the_state_before_the_second() {
+    let (mut fx, mut ops) = pointer_on_b();
+    for layout in [LayoutId::Grid, LayoutId::Tall] {
+        submit(
+            &mut fx,
+            &mut ops,
+            Request::Mutate(Command::SelectLayout(layout)),
+        );
+    }
+    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(entry(&fx, 0, "B").layout, LayoutId::Grid);
 }
