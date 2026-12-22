@@ -1879,3 +1879,26 @@ ui-panel-layouts = Anordnungen
 ui-panel-windows = Fenster
 ui-panel-monitors = Monitore
 ui-panel-areas = Monitore und Arbeitsflächen
+ui-panel-line-size = Hauptbereich: kleiner · größer
+ui-panel-line-count = Hauptfenster: mehr · weniger
+ui-panel-line-focus = Fokus: vorheriges · nächstes
+ui-panel-line-swap = Tauschen: vorheriges · nächstes
+ui-panel-line-focus-main = Hauptfenster fokussieren
+ui-panel-line-swap-main = Mit Hauptfenster tauschen
+ui-panel-line-float = Schweben oder anordnen
+ui-panel-line-tiling = Anordnung ein- oder ausschalten
+ui-panel-line-focus-side = Fokus: vorheriger · nächster
+ui-panel-line-focus-number = { $count ->
+        [2] Monitor { $first } oder { $last } fokussieren
+       *[other] Monitor { $first } bis { $last } fokussieren
+    }
+ui-panel-line-move-side = Verschieben: vorheriger · nächster
+ui-panel-line-move-number = { $count ->
+        [2] Auf Monitor { $first } oder { $last } verschieben
+       *[other] Auf Monitor { $first } bis { $last } verschieben
+    }
+ui-panel-line-area-side = Auf benachbarte Arbeitsfläche verschieben
+ui-panel-line-area-number = { $count ->
+        [2] Auf Arbeitsfläche { $first } oder { $last } verschieben
+       *[other] Auf Arbeitsfläche { $first } bis { $last } verschieben
+    }

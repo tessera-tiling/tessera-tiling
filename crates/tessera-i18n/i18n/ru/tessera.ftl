@@ -1954,3 +1954,26 @@ ui-panel-layouts = Раскладки
 ui-panel-windows = Окна
 ui-panel-monitors = Мониторы
 ui-panel-areas = Мониторы и рабочие столы
+ui-panel-line-size = Главная область: меньше · больше
+ui-panel-line-count = Главные окна: больше · меньше
+ui-panel-line-focus = Фокус: предыдущее · следующее
+ui-panel-line-swap = Обмен: предыдущее · следующее
+ui-panel-line-focus-main = Фокус на главное
+ui-panel-line-swap-main = Обмен с главным
+ui-panel-line-float = Сделать плавающим или упорядочить
+ui-panel-line-tiling = Включить или приостановить Tessera
+ui-panel-line-focus-side = Фокус: предыдущий · следующий
+ui-panel-line-focus-number = { $count ->
+        [2] Фокус на монитор { $first } или { $last }
+       *[other] Фокус на монитор от { $first } до { $last }
+    }
+ui-panel-line-move-side = Перенос: предыдущий · следующий
+ui-panel-line-move-number = { $count ->
+        [2] Перенести на монитор { $first } или { $last }
+       *[other] Перенести на монитор от { $first } до { $last }
+    }
+ui-panel-line-area-side = Перенести на соседний рабочий стол
+ui-panel-line-area-number = { $count ->
+        [2] Перенести на рабочий стол { $first } или { $last }
+       *[other] Перенести на рабочий стол от { $first } до { $last }
+    }

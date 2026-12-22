@@ -15,7 +15,8 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
-    RoutedCallback, ScrollViewer, TextBlock, View, ViewContext, WindowVisuals,
+    RoutedCallback, ScrollViewer, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext,
+    WindowVisuals,
 };
 
 const KEY: &str = "shortcuts";
@@ -150,6 +151,8 @@ impl Component for Window {
             }
             let text = TextBlock::new()
                 .text(c.text.clone())
+                .text_wrapping(TextWrapping::Wrap)
+                .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
             let tile = if c.edit {

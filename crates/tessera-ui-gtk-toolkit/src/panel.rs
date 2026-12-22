@@ -79,7 +79,7 @@ impl PanelSurface for Guide {
                 let label = gtk::Label::new(Some(&c.text));
                 label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
                 label.set_wrap(true);
-                label.set_lines(2);
+                label.set_lines(c.lines());
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 label.set_max_width_chars(1);
                 label.upcast()

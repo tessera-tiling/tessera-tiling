@@ -6,8 +6,8 @@ use objc2::{
 };
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSColor, NSFont, NSPanel, NSScreen, NSScrollView, NSTextField,
-    NSView, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScreen,
+    NSScrollView, NSTextField, NSView, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
@@ -118,7 +118,8 @@ impl PanelSurface for Guide {
             field.setFrame(frame);
             field.setTextColor(Some(&color(c.ink)));
             field.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
-            field.setMaximumNumberOfLines(2);
+            field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+            field.setMaximumNumberOfLines(c.lines() as isize);
             field.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
             if let Some(fill) = c.fill {
                 field.setWantsLayer(true);
