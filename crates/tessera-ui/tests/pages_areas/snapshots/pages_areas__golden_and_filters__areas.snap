@@ -30,12 +30,13 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/windows/row:10/controls Group Group Info 
         preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
 # two monitors
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -70,12 +71,13 @@ preferences/window/content/page:session Group Group Info
         preferences/window/content/page:session/windows/row:10/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Firefox")
         preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
 # filter empty
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -107,12 +109,13 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/windows/empty/title Info Label Info ui-areas-empty-search
       preferences/window/content/page:session/windows/empty/hint Note Label Info ui-areas-empty-search-hint
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
 # one window selected
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -168,12 +171,13 @@ preferences/window/content/page:session Group Group Info
     preferences/window/content/page:session/selection/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-selected-to
     preferences/window/content/page:session/selection/clear Button Button Info ui-areas-clear-selection
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
 # two selected, one outside the list
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -229,12 +233,13 @@ preferences/window/content/page:session Group Group Info
     preferences/window/content/page:session/selection/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-selected-to
     preferences/window/content/page:session/selection/clear Button Button Info ui-areas-clear-selection
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
 # moved with undo
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -277,9 +282,10 @@ preferences/window/content/page:session Group Group Info
   preferences/window/content/page:session/toast:moved Toast Status Info ui-areas-moved(moved=1, failed=0, area="Home", app="Firefox")
     preferences/window/content/page:session/toast:moved/action Button Button Info ui-areas-undo
   preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
-    preferences/window/content/page:session/on-move/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
-      preferences/window/content/page:session/on-move/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
-    preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
-      preferences/window/content/page:session/on-move/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
