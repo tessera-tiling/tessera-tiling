@@ -90,3 +90,53 @@ fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     assert_eq!(tiled(&fx, "B"), [4]);
     assert_eq!(frames(&fx), before);
 }
+
+/// Windows that open can leave the monitor no room for the main pane the user made before.
+#[test]
+fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {
+    let config = CONFIG.replace("A: tall", "A: column");
+    let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
+    let mut fx = start(&config, &[5, 6, 7, 8, 9], &[]);
+    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+        settle(&mut fx);
+    }
+    for id in 10..=24 {
+        let opened = window(id, SCREEN_A, rect(10, 10, 640, 700));
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        inventory.as_mut().unwrap().windows.push(opened);
+        drop(inventory);
+        fx.push_event(tessera_backend::BackendEvent::WindowAppeared(
+            WindowId::new(id),
+        ));
+    }
+    settle(&mut fx);
+    let everyone = tiled(&fx, "A");
+    assert_eq!(everyone.len(), 8 + 15, "the setup");
+    fx.take_feedback();
+    let output = output_id(&fx.session, "A");
+    let fits = |fx: &Fixture| tessera_core::overflow::floors_fit(fx.session.state(), output);
+    assert!(!fits(&fx), "the setup");
+
+    let mut steps = 0;
+    while !fits(&fx) {
+        fx.handle(Input::Command(Command::ShrinkMain)).unwrap();
+        settle(&mut fx);
+        steps += 1;
+        assert_eq!(tiled(&fx, "A"), everyone);
+        assert_eq!(tiled(&fx, "B"), [4]);
+        assert_eq!(fx.take_feedback(), Vec::<String>::new());
+        assert!(steps < 20);
+    }
+    assert!(steps > 1, "one step alone is not enough");
+
+    let shown = frames(&fx);
+    let placed = fx.session.state().placements_for_output(output).unwrap();
+    for placement in placed {
+        assert!(shown.contains(&placement.frame), "{placement:?}");
+    }
+    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+        settle(&mut fx);
+    }
+    assert_eq!(fx.take_feedback(), [REFUSED], "the monitor fitted again");
+    assert!(fits(&fx));
+}

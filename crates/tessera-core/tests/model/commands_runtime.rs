@@ -191,12 +191,17 @@ fn state_with_an_output_that_refuses() -> (Session, OutputId) {
     (state, refuses)
 }
 
-fn resizing_and_layout_commands() -> Vec<Command> {
+fn size_commands() -> Vec<Command> {
     vec![
         Command::ExpandMain,
         Command::SetMainPaneRatio(0.7),
         Command::IncreaseMainPaneCount,
         Command::SetMainPaneCount(2),
+    ]
+}
+
+fn layout_commands() -> Vec<Command> {
+    vec![
         Command::SelectLayout(LayoutId::Column),
         Command::ToggleLayout(LayoutId::Column),
         Command::CycleLayout { forward: true },
@@ -204,12 +209,12 @@ fn resizing_and_layout_commands() -> Vec<Command> {
 }
 
 #[test]
-fn a_size_or_layout_command_is_refused_where_its_own_output_refuses_the_windows() {
+fn a_layout_command_is_refused_where_its_own_output_refuses_the_windows() {
     let (mut state, _) = state_with_an_output_that_refuses();
     state
         .record_focus(Some(WindowId::new(3)))
         .expect("focus a known window");
-    for command in resizing_and_layout_commands() {
+    for command in layout_commands() {
         assert_atomic(
             &mut state,
             command,
@@ -218,9 +223,46 @@ fn a_size_or_layout_command_is_refused_where_its_own_output_refuses_the_windows(
     }
 }
 
+/// The step that is not enough alone counts, and the overflow policy, which a retile would
+/// call, takes no window out of the output for it.
+#[test]
+fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows() {
+    let focused_there = || {
+        let (mut state, own) = state_with_an_output_that_refuses();
+        state
+            .record_focus(Some(WindowId::new(3)))
+            .expect("focus a known window");
+        (state, own)
+    };
+    for command in size_commands() {
+        let (mut state, own) = focused_there();
+        let before = state.shared_layout();
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert_ne!(state.shared_layout(), before, "{command:?}");
+        assert!(!effects.contains(&Effect::Retile { output: own }));
+        let framed = |effect: &Effect| matches!(effect, Effect::ApplyFrames { .. });
+        assert!(effects.iter().any(framed), "the other output: {effects:?}");
+    }
+
+    let (mut state, own) = state_with_an_output_that_refuses();
+    let named = Command::OnOutput {
+        output: own,
+        command: Box::new(Command::SetMainPaneRatio(0.7)),
+    };
+    let effects = apply_command(&mut state, named).unwrap();
+    assert!(!effects.contains(&Effect::Retile { output: own }));
+
+    let (mut state, own) = focused_there();
+    apply_command(&mut state, Command::ExpandMain).unwrap();
+    let effects = apply_command(&mut state, Command::EqualizeSplits).unwrap();
+    assert!(!effects.contains(&Effect::Retile { output: own }));
+    let default = tessera_core::layout::LayoutOptions::default().main_pane_ratio;
+    assert_eq!(state.shared_layout().options.main_pane_ratio, default);
+}
+
 #[test]
 fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_windows() {
-    for command in resizing_and_layout_commands() {
+    for command in size_commands().into_iter().chain(layout_commands()) {
         let (mut state, output) = state_with_an_output_that_refuses();
         let before = state.shared_layout();
         let effects = apply_command(&mut state, command.clone()).unwrap();
@@ -232,7 +274,7 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
 #[test]
 fn a_command_on_a_named_output_is_judged_by_that_output() {
     let (mut state, output) = state_with_an_output_that_refuses();
-    let command = Box::new(Command::SetMainPaneRatio(0.7));
+    let command = Box::new(Command::SelectLayout(LayoutId::Column));
     assert_atomic(
         &mut state,
         Command::OnOutput { output, command },
