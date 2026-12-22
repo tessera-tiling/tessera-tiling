@@ -23,6 +23,8 @@ pub enum Persists {
     Nothing,
     /// The saved layout presets.
     Presets,
+    /// The window limit (`window-max-count`).
+    WindowLimit,
     /// The per-workspace layouts.
     WorkspaceLayouts,
     /// The layouts of one workspace only.
@@ -125,6 +127,9 @@ pub fn footprint(command: &Command) -> CommandFootprint {
             ..CommandFootprint::NONE
         },
         SavePreset(_) | DeletePreset(_) => CommandFootprint::persisting(Persists::Presets),
+        IncreaseWindowMaxCount | DecreaseWindowMaxCount => {
+            CommandFootprint::persisting(Persists::WindowLimit)
+        }
         AddWindow(_)
         | RemoveWindow(_)
         | SetActiveWindow(_)
@@ -154,8 +159,6 @@ pub fn footprint(command: &Command) -> CommandFootprint {
         | SelectArrangement(_)
         | SetLayoutMemory(_)
         | DisableTiling
-        | IncreaseWindowMaxCount
-        | DecreaseWindowMaxCount
         | ToggleZoomFocused
         | AssignScratchpad
         | ToggleScratchpad

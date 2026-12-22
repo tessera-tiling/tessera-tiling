@@ -202,18 +202,6 @@ crate::support::qt_tests! {
         );
         assert_eq!(root.text("areas-card-layout-0", "count"), offered.len().to_string());
 
-        // The cards of one row stand as tall as the tallest, whatever their lines (card 1 has a
-        // floating line card 0 lacks).
-        assert_eq!(
-            root.number("areas-card-0", "y"),
-            root.number("areas-card-1", "y"),
-            "the first two cards share a row"
-        );
-        assert_eq!(
-            root.number("areas-card-0", "height"),
-            root.number("areas-card-1", "height")
-        );
-
         // The list is the chosen card's, under its title: the window without an area is not
         // listed.
         assert_eq!(listed(root), vec![1, 2]);
@@ -402,6 +390,20 @@ crate::support::qt_tests! {
             plain(data(root)["notice"]["text"].as_str().unwrap()),
             "Firefox moved to Workspace 2."
         );
+    }
+
+    /// The cards of one row stand as tall as the tallest. Only a page in a window has its board
+    /// laid out.
+    fn the_cards_of_a_row_stand_as_tall_as_the_tallest() {
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, model, windows(), &[]);
+        assert!(root.set_text("areas-card-1", "topPadding", "60"));
+        support::settle();
+        let card = |key: u32, property: &str| root.number(&format!("areas-card-{key}"), property);
+        assert!(card(1, "x") > card(0, "x"), "the cards stand side by side");
+        assert_eq!(card(0, "y"), card(1, "y"), "the first two cards share a row");
+        assert!(card(1, "implicitHeight") > card(0, "implicitHeight"));
+        assert_eq!(card(0, "height"), card(1, "height"));
     }
 
     /// The drop a pointer makes: the grip carries the row over the card and the drop of the

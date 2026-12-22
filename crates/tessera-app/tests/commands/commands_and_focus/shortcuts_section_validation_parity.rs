@@ -310,6 +310,7 @@ fn the_window_shows_a_taken_combination_without_the_generic_prefix() {
 
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         Rc::new(RefCell::new(Notifier::with_strategies(
             NotificationStyle::Hud,
             Rc::new(Silent),

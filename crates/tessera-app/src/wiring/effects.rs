@@ -30,11 +30,6 @@ fn log_pending_confirmation(localizer: &tessera_i18n::Localizer, window: WindowI
 
 impl App {}
 
-/// An effect the selected backend has no facet for.
-pub(super) fn unsupported_effect(effect: &str) -> AppError {
-    AppError::with_detail(message_ids::BACKEND_UNSUPPORTED, effect)
-}
-
 /// An effect must land: an applied observation counts, and so does a partial
 /// one the backend delivered but could not yet confirm; an explicit
 /// unsupported or refused answer becomes the adapter's own failure. A refusal

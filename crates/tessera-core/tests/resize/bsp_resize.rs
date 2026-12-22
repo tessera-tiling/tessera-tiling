@@ -295,7 +295,7 @@ fn resize_guard_rejects_disabled_tiling_out_of_scope_and_floating() {
                 .window_mut(WindowId::new(0))
                 .unwrap()
                 .model
-                .floating_by_user = Some(true);
+                .set_user_float(true);
         }),
         [false; 3],
         "floating window"

@@ -126,7 +126,7 @@ mod native_floating_exceptions {
 
         // Tiling participation flag on Window:
         let mut dialog_floating = window(1);
-        dialog_floating.model.floating_by_user = Some(true);
+        dialog_floating.model.set_user_float(true);
         dialog_floating.observed.frame = Some(rect(200, 200, 400, 300));
         assert!(
             !dialog_floating.placement().is_tiled(),
@@ -222,10 +222,10 @@ mod native_floating_exceptions {
         let splash_frame = rect(760, 440, 400, 200);
 
         let mut dock_win = window(100);
-        dock_win.model.floating_by_user = Some(true);
+        dock_win.model.set_user_float(true);
         dock_win.observed.frame = Some(dock_frame);
         let mut splash_win = window(101);
-        splash_win.model.floating_by_user = Some(true);
+        splash_win.model.set_user_float(true);
         splash_win.observed.frame = Some(splash_frame);
         let app1 = window(1);
         let app2 = window(2);
@@ -315,10 +315,10 @@ mod native_floating_exceptions {
         let float_frame2 = rect(800, 250, 500, 350);
 
         let mut float_win1 = window(50);
-        float_win1.model.floating_by_user = Some(true);
+        float_win1.model.set_user_float(true);
         float_win1.observed.frame = Some(float_frame1);
         let mut float_win2 = window(51);
-        float_win2.model.floating_by_user = Some(true);
+        float_win2.model.set_user_float(true);
         float_win2.observed.frame = Some(float_frame2);
 
         state.windows.insert(float_win1.id(), float_win1);
@@ -473,7 +473,7 @@ mod native_floating_exceptions {
         let win2 = window(2);
         let authored_float_frame = rect(400, 300, 600, 400);
         let mut win3 = window(3);
-        win3.model.floating_by_user = Some(true);
+        win3.model.set_user_float(true);
         win3.observed.frame = Some(authored_float_frame);
 
         state.windows.insert(win1.id(), win1);
@@ -816,5 +816,41 @@ mod float_reason_precedence {
             rules.should_float_identity(&unlisted_app, WindowRole::Dock, None),
             FloatReason::ConfiguredFloating
         );
+    }
+}
+
+/// The user comes first, then a rule, then lack of space, and an observation that rebuilds the
+/// window keeps the choice of the user and the float for lack of space, not the old verdict of
+/// the rules.
+#[test]
+fn a_window_tells_why_it_floats_and_keeps_it_through_a_rebuild() {
+    use tessera_core::layout::WindowId;
+    use tessera_core::model::{OutputId, WorkspaceId};
+    use tessera_core::observed::{FloatCause, OverflowFloat, Window};
+    use tessera_core::rules::FloatReason;
+
+    let new = || Window::new(WindowId::new(1), OutputId::new(1), WorkspaceId::new(0));
+    let overflow = OverflowFloat::default();
+
+    let mut window = new();
+    assert_eq!(window.float_cause(), None);
+    assert!(window.model.set_overflow_float(Some(overflow)));
+    assert_eq!(window.float_cause(), Some(FloatCause::Overflow(overflow)));
+    window.model.set_rule_float(FloatReason::Modal);
+    let by_rule = Some(FloatCause::Rule(FloatReason::Modal));
+    assert_eq!(window.float_cause(), by_rule);
+
+    let mut rebuilt = new();
+    rebuilt.model.carry_over(&window.model);
+    assert_eq!(rebuilt.float_cause(), Some(FloatCause::Overflow(overflow)));
+
+    for (choice, cause) in [(true, Some(FloatCause::User)), (false, None)] {
+        let mut window = window.clone();
+        window.model.set_user_float(choice);
+        assert!(!window.model.set_overflow_float(Some(overflow)));
+        assert_eq!(window.float_cause(), cause);
+        let mut rebuilt = new();
+        rebuilt.model.carry_over(&window.model);
+        assert_eq!(rebuilt.float_cause(), cause);
     }
 }

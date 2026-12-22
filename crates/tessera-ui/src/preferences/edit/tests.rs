@@ -268,7 +268,10 @@ fn read_only_and_mismatched_inputs_change_nothing() {
     // No floating rule is selected in the default model: nothing to attach titles to.
     assert_eq!(change(TITLES, Edit::Text("x".into())), None);
     assert_eq!(change("tiling.gap", Edit::Toggle(true)), None);
-    assert_eq!(slider_bounds("session.main-pane-ratio"), Some((1, 99)));
+    assert_eq!(
+        slider_bounds("session.main-pane-ratio"),
+        Some(tessera_settings::limits::MAIN_PANE_RATIO_BOUNDS)
+    );
     assert_eq!(slider_bounds("application.language"), None);
 }
 

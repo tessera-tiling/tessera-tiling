@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The ranges the preferences accept: the ends are valid, the values just outside are refused.
 
-use tessera_core::window_limit::SMALL_WINDOW_SIZE_MAX;
+use tessera_core::window_limit::{SMALL_WINDOW_SIZE_MAX, SMALL_WINDOW_SIZE_MIN};
 use tessera_settings::{
     HUD_DURATION_KEY, HUD_DURATION_MS_MAX, HUD_DURATION_MS_MIN, InvalidPreferenceKind, Preferences,
     UNSIGNED_KEYS, WINDOW_RESIZE_STEP_KEY, WINDOW_RESIZE_STEP_MAX, WINDOW_RESIZE_STEP_MIN,
@@ -92,7 +92,7 @@ fn every_unsigned_key_has_ordered_bounds_and_other_keys_have_none() {
 fn small_window_size_uses_core_maximum() {
     assert_eq!(
         unsigned_bounds("small-window-size"),
-        Some((0, SMALL_WINDOW_SIZE_MAX))
+        Some((SMALL_WINDOW_SIZE_MIN, SMALL_WINDOW_SIZE_MAX))
     );
 }
 

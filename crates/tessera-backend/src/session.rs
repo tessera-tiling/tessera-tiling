@@ -92,10 +92,11 @@ pub trait SessionDriver {
 
     /// A [`tick`](Self::tick) that reads the inventory even when an adapter would serve a
     /// remembered one: the caller has an order whose deadline is due and must judge it
-    /// against what the system holds now. The default already reads every tick.
-    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
-        self.tick()
-    }
+    /// against what the system holds now. There is no default, so an adapter whose `tick`
+    /// serves a remembered inventory cannot inherit a wrong one; where every `tick` reads, it
+    /// is `self.tick()`. An adapter that reads on a worker asks it for a read here and
+    /// delivers the inventory with a later tick.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError>;
 
     /// None explicitly means this adapter cannot discover classification metadata.
     fn window_metadata(

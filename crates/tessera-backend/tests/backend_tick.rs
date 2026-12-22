@@ -27,6 +27,10 @@ impl SessionDriver for Driver {
         Ok(vec![BackendEvent::OutputsChanged])
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
         tessera_backend::ScreenSpace::Root
     }
@@ -61,6 +65,10 @@ impl SessionDriver for BrokenInventory {
             BackendEvent::OutputsChanged,
             BackendEvent::KeyboardLayoutChanged,
         ])
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
