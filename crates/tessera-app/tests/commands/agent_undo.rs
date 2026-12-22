@@ -535,3 +535,35 @@ fn the_undo_of_a_custom_layout_keeps_the_count_the_user_set() {
     );
     assert_eq!(after.options.main_pane_count, 3);
 }
+
+#[test]
+fn first_question_undo_of_a_layout_never_votes_on_tiling() {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_app_test_support::harness::Factory;
+    let (mut fx, mut ops) = pointer_on_b();
+    let marker = fx.config.with_file_name("welcome-pending");
+    std::fs::write(&marker, "").unwrap();
+    let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+    fx.session = App::load_with_registry_and_env(
+        fx.config.clone(),
+        "en",
+        &tessera_backend::BackendRegistry::new().register(factory),
+        Box::new(SystemClock),
+        StartupEnv {
+            first_question: true,
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap()
+    .0;
+    let _answer = submit(
+        &mut fx,
+        &mut ops,
+        mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    assert!(fx.session.welcome().is_some());
+    ops.undo_last_arrangement(&mut fx.session);
+    assert!(fx.session.welcome().is_some());
+    assert!(fx.session.config().tiling_enabled);
+    assert!(marker.is_file());
+}

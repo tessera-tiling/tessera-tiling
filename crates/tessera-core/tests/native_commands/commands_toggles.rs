@@ -270,3 +270,22 @@ fn enabling_tiling_plans_overflow_after_the_switch_and_limit() {
         }
     }
 }
+
+#[test]
+fn enabling_tiling_with_impossible_minimums_defers_placement_to_overflow() {
+    for command in [Command::EnableTiling, Command::ToggleTiling] {
+        let mut state = state();
+        apply_command(&mut state, Command::DisableTiling).unwrap();
+        state.update_policy(|policy| {
+            policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
+                width: 10_000,
+                height: 10_000,
+            }
+        });
+        let effects = apply_command(&mut state, command).unwrap().effects;
+        assert_eq!(effects[0], Effect::SetTilingEnabled { enabled: true });
+        for output in [A, B] {
+            assert!(effects.contains(&Effect::Retile { output }));
+        }
+    }
+}
