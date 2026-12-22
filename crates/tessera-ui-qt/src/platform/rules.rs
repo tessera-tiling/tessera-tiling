@@ -101,10 +101,11 @@ impl qobject::RulesController {
         else {
             return;
         };
+        let tree = controller.finished_page().expect("the Rules page is open");
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "dialog": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
             "drawn": drawn_of(&factory),
             "notice": app.page_notice(),
