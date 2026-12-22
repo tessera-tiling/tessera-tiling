@@ -273,7 +273,7 @@ impl Host {
             .collect()
     }
 
-    /// What the reader did: a section, the notices, then the controller routes the rest.
+    /// What the reader did: a section or a search, else the controller routes it.
     pub(crate) fn event(&mut self, event: UiEvent) {
         let (node, input) = match event {
             UiEvent::Control { node, input } => (node, input),
@@ -292,11 +292,6 @@ impl Host {
         };
         if let Some(section) = picked {
             self.open(section);
-            return;
-        }
-        if self.session.on_notice_event(&node, input.clone()) {
-            self.redraw();
-            self.settle();
             return;
         }
         self.handle_input(WindowInput::Edit(node, input));
