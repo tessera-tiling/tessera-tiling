@@ -37,6 +37,9 @@ pub const RESYNC_PERIOD: Duration = Duration::from_secs(10);
 pub const OBSERVER_SLICE: Duration = Duration::from_millis(250);
 /// Pointer slack around a window frame that still counts as a grab.
 pub const GRAB_MARGIN: i32 = 8;
+/// How far inside a window frame, on both axes, a corner still resizes the window: deeper than
+/// an edge ([`GRAB_MARGIN`]), as the pointer grabs a rounded corner from inside.
+pub const RESIZE_CORNER: i32 = 16;
 
 /// Smallest per-axis size change from drag start that makes a resize.
 pub const RESIZE_MIN_DELTA: u32 = 8;
