@@ -1,7 +1,7 @@
 //! The libadwaita preferences preview with the Pro pages; a no-op off Linux.
 
 #[cfg(target_os = "linux")]
-#[path = "../../../core/crates/tessera-ui-adwaita/examples/preferences_preview.rs"]
+#[path = "../../../tessera-ui-adwaita/examples/preferences_preview.rs"]
 #[allow(dead_code)]
 mod public;
 

@@ -1,7 +1,7 @@
 //! The WinUI 3 preferences preview with the Pro pages; a no-op off Windows.
 
 #[cfg(windows)]
-#[path = "../../../core/crates/tessera-ui-windows/examples/preferences_preview.rs"]
+#[path = "../../../tessera-ui-windows/examples/preferences_preview.rs"]
 #[allow(dead_code)]
 mod public;
 

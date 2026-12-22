@@ -1,4 +1,4 @@
-# crates/tessera-mcp/src/server
+# crates/tessera-pro/tessera-mcp/src/server
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

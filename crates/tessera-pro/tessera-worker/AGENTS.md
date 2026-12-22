@@ -79,16 +79,16 @@
 
 | Change | Target location |
 |---|---|
-| QuickJS runtime limits, globals, or JS evaluation | `crates/tessera-worker/src/engine/` |
-| Linux Landlock/seccomp or macOS Seatbelt sandbox rules | `crates/tessera-worker/src/hardening/` (`landlock.rs`, `seccomp.rs`, `x32_guard.rs`, `macos.rs`) |
-| Subprocess spawn, pipe exchange, or circuit breaker | `crates/tessera-worker/src/client/` |
-| Wire-to-`Placement` mapping and finite/positive checks | `crates/tessera-worker/src/mapping.rs` and `src/geometry.rs` |
+| QuickJS runtime limits, globals, or JS evaluation | `crates/tessera-pro/tessera-worker/src/engine/` |
+| Linux Landlock/seccomp or macOS Seatbelt sandbox rules | `crates/tessera-pro/tessera-worker/src/hardening/` (`landlock.rs`, `seccomp.rs`, `x32_guard.rs`, `macos.rs`) |
+| Subprocess spawn, pipe exchange, or circuit breaker | `crates/tessera-pro/tessera-worker/src/client/` |
+| Wire-to-`Placement` mapping and finite/positive checks | `crates/tessera-pro/tessera-worker/src/mapping.rs` and `src/geometry.rs` |
 | Wire frame or DTO definition | `crates/tessera-protocol` |
-| Pure tiling layout math or `BackoffPolicy` | `core/crates/tessera-core` |
+| Pure tiling layout math or `BackoffPolicy` | `crates/tessera-core` |
 
 ## 6. Testing & Focal Command
 
-- Write behavioural tests in `crates/tessera-worker/tests/` covering script evaluation, heap/stack/timeout enforcement, circuit-breaker recovery, environment scrubbing, and OS sandbox refusal.
+- Write behavioural tests in `crates/tessera-pro/tessera-worker/tests/` covering script evaluation, heap/stack/timeout enforcement, circuit-breaker recovery, environment scrubbing, and OS sandbox refusal.
 - Integration tests live in three binaries, one per area: `tests/engine/` (QuickJS evaluation, limits, timeouts, error recovery), `tests/service/` (`CustomLayoutService` against the real sidecar) and `tests/sandbox/` (OS sandbox and environment scrubbing). A new test goes in a module of one of them. Shared fixtures are in `tests/support/`; each `main.rs` includes by `#[path]` only the files it uses, so `allow(dead_code)` is never needed.
 - Do not use fixed `thread::sleep` calls to wait for backoff windows, and do not duplicate `tessera-protocol` serde round-trip tests here.
 - Test only Tessera application behaviour. Never invoke external Node/npm tools, grep Rust source files, or check host kernel build files.

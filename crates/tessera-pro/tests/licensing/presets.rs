@@ -140,7 +140,7 @@ fn an_agent_without_a_licence_is_told_that_pro_is_required() {
     assert!(app.state().presets.is_empty());
 }
 
-#[path = "../../../tessera-mcp/tests/common/sample_arguments.rs"]
+#[path = "../../tessera-mcp/tests/common/sample_arguments.rs"]
 mod sample_arguments;
 
 /// A tool can be refused for its target, never because no part of the build runs it.

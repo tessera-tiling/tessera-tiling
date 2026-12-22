@@ -1,4 +1,4 @@
-# crates/tessera-mcp/skills
+# crates/tessera-pro/tessera-mcp/skills
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

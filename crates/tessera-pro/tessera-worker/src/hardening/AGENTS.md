@@ -1,4 +1,4 @@
-# crates/tessera-worker/src/hardening
+# crates/tessera-pro/tessera-worker/src/hardening
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

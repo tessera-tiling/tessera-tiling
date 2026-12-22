@@ -10,7 +10,7 @@ publish = false
 pretty_assertions.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-tessera-app.workspace = true
+tessera-app = { workspace = true, features = ["ui-plugins"] }
 tessera-control.workspace = true
 tessera-backend.workspace = true
 tessera-backend-test-support.workspace = true

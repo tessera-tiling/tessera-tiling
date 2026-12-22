@@ -269,7 +269,7 @@ fn layout_suggest_is_free_and_asks_the_daemon() {
 
 #[test]
 fn official_build_keeps_the_installed_command_in_the_manual() {
-    let manual = include_str!("../../../core/crates/tessera-app/data/tessera.1");
+    let manual = include_str!("../../../tessera-app/data/tessera.1");
     assert!(manual.contains("tessera"));
     assert!(!manual.contains("tessera-official"));
     assert!(!manual.contains(r"tessera\-official"));
