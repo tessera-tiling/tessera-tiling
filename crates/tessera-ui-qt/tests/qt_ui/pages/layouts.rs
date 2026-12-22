@@ -12,7 +12,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{
-    CustomLayoutRow, LayoutSuggestionRow, LayoutsGallery, PreferencesChange, PreferencesModel,
+    CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
+    PreferencesModel,
 };
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
@@ -147,7 +148,7 @@ crate::support::qt_tests! {
                 model.layouts.custom_layouts = vec![CustomLayoutRow {
                     id: "broken".to_owned(),
                     name: "broken.js".to_owned(),
-                    error: Some("SyntaxError".to_owned()),
+                    status: CustomLayoutStatus::Fails("SyntaxError".to_owned()),
                 }];
             })
             .open();
