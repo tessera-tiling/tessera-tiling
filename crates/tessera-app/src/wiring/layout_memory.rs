@@ -3,6 +3,7 @@
 //! from the configuration and written back to it.
 
 use super::*;
+use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
 use tessera_core::apply_command;
@@ -138,6 +139,41 @@ impl App {
         if changed {
             self.schedule_save();
         }
+    }
+
+    /// Puts back what an agent action changed, on the workspaces and monitors where it changed
+    /// it, and saves it: unlike a projection, the undo is a choice of the user.
+    pub(crate) fn restore_arrangement(
+        &mut self,
+        snapshot: tessera_control::ArrangementSnapshot,
+    ) -> Result<(), AppError> {
+        let mut custom = None;
+        for (slot, entry) in snapshot.entries {
+            if let LayoutChoice::Custom(key) = &entry.choice
+                && self
+                    .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                    .is_ok()
+            {
+                custom = self.layouts.layout(key).cloned();
+            }
+            self.apply(Command::RestoreSlot { slot, entry })?;
+        }
+        match snapshot.tiling_enabled {
+            Some(true) => self.apply(Command::EnableTiling)?,
+            Some(false) => self.apply(Command::DisableTiling)?,
+            None => {}
+        }
+        self.persist_output_layouts();
+        self.persist_workspace_layouts();
+        // An evaluation of the layout that was in force must not land on the restored one, and a
+        // restored custom layout is told that it owns the arrangement again.
+        match custom {
+            Some(layout) => self.layouts.activate(layout),
+            None => self.layouts.clear_pending(),
+        }
+        // A flush the backend fails leaves the rest queued for the next tick.
+        let _ = self.retile_all(RelayoutCause::WorkspaceLayout);
+        Ok(())
     }
 
     pub(super) fn persist_workspace_layouts(&mut self) {
