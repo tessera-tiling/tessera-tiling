@@ -429,3 +429,66 @@ fn the_setter_refuses_unreadable_splits_and_keeps_them_byte_for_byte() {
         }
     }
 }
+
+/// The flips of a tree are stored only when one split is flipped, beside the positions, for an
+/// area and for the entry every output shares.
+#[test]
+fn flipped_splits_round_trip_and_leave_with_the_last_flip() {
+    let (_dir, path, mut config) = load(USER_FILE);
+    assert!(!config.set_bsp_flips(0, "DP-0", &[false, false]).unwrap());
+    assert!(
+        !config
+            .set_every_output_flips(LayoutId::Bsp, 0, "DP-0", &[false])
+            .unwrap()
+    );
+    save_config(&path, &config).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), USER_FILE);
+
+    assert!(config.set_bsp_flips(0, "DP-0", &[false, true]).unwrap());
+    assert!(!config.set_bsp_flips(0, "DP-0", &[false, true]).unwrap());
+    assert!(
+        config
+            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[true])
+            .unwrap()
+    );
+    save_config(&path, &config).unwrap();
+
+    let (mut reloaded, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(reloaded, config);
+    assert_eq!(reloaded.bsp_flips(0)["DP-0"], [false, true]);
+    assert!(reloaded.bsp_splits(0).is_empty());
+    assert_eq!(
+        reloaded.every_output_flips(),
+        [(1, "DP-0".to_owned(), vec![true])]
+    );
+
+    assert!(reloaded.set_bsp_flips(0, "DP-0", &[false, false]).unwrap());
+    assert!(
+        reloaded
+            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[false])
+            .unwrap()
+    );
+    save_config(&path, &reloaded).unwrap();
+    assert!(
+        !std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("bsp-flipped")
+    );
+}
+
+#[test]
+fn unreadable_flips_are_reported_and_kept() {
+    for flips in ["{ A: [true, 1] }", "[true]"] {
+        let temp = TempConfig::with(&format!(
+            "tessera-workspace-layouts:\n  \"0\": {{ layout: bsp, bsp-flipped: {flips} }}\n"
+        ));
+        let (mut config, diagnostics) = temp.load();
+        let codes: Vec<_> = diagnostics.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["error-config-layout-flips-shape"], "{flips}");
+        assert!(config.bsp_flips(0).is_empty());
+        assert!(config.set_bsp_flips(0, "A", &[true]).is_err(), "{flips}");
+        save_config(&temp.path, &config).unwrap();
+        assert!(std::fs::read_to_string(&temp.path).unwrap().contains(flips));
+    }
+}

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The size a window refused is judged by the layout of its own monitor. The monitor that has
+//! the focus, which may have another kind of layout, changes nothing.
+
+use rstest::rstest;
+use tessera_app::{EvaluationOutcome, LayoutResult};
+use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
+use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus};
+use tessera_core::ArrangementMode;
+use tessera_core::layout::Placement;
+use tessera_ui::tray::TrayAction;
+
+use super::readmission::edit;
+use super::*;
+
+/// The window on B that refuses a frame; window 4 is beside it, and 1 and 2 are on A.
+const REFUSING: WindowId = WindowId::new(3);
+
+fn focus(fx: &mut Fixture, window: u64) {
+    edit(fx, |inventory| {
+        inventory.active_window = Some(WindowId::new(window));
+    });
+    fx.handle(Input::Tick).unwrap();
+}
+
+/// Two windows on each monitor, a layout for each monitor, and `spiral` on the monitor of the
+/// window `on`.
+fn custom_on_the_monitor_of(on: u64) -> (Fixture, LayoutAnswers) {
+    let mut inventory = snapshot();
+    inventory.windows[2].frame = rect(1000, 0, 500, 800);
+    inventory
+        .windows
+        .push(window(4, SCREEN_B, rect(1500, 0, 500, 800)));
+    let config = "layouts: [column, row]\nfloat-small-windows: false\noverflow-policy: float\n";
+    let mut fx = fixture_with(config, Some(inventory));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .unwrap();
+    let answers = LayoutAnswers::default();
+    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
+    fx.session.install_custom_layouts(Box::new(layouts));
+    focus(&mut fx, on);
+    fx.handle(Input::Tray(TrayAction::SelectCustomLayout("spiral".into())))
+        .unwrap();
+    (fx, answers)
+}
+
+fn floats(fx: &Fixture) -> bool {
+    fx.session.state().window(REFUSING).unwrap().is_floating()
+}
+
+/// The script gives 300 pixels and the window refuses them. The built-in layout would give 500,
+/// which is no larger space that opened: the window stays out of the tiling.
+#[rstest]
+#[case::focus_on_its_own_monitor(3)]
+#[case::focus_on_the_other_monitor(1)]
+fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u64) {
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let given = rect(1000, 0, 300, 800);
+    let b = output_id(&fx.session, "B");
+    let placement = Placement {
+        window: REFUSING,
+        frame: given,
+    };
+    let outcome = EvaluationOutcome {
+        placements: vec![placement],
+        state: None,
+    };
+    answers
+        .lock()
+        .unwrap()
+        .push((b, LayoutResult::Done(outcome)));
+    focus(&mut fx, focused);
+    fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
+        REFUSING,
+        given,
+        given,
+        GeometryStatus::Rejected,
+    )));
+    for pass in 0..3 {
+        fx.handle(Input::Tick).unwrap();
+        fx.handle(Input::Command(Command::ReevaluateWindows))
+            .unwrap();
+        assert!(floats(&fx), "pass {pass}");
+    }
+}
+
+/// A minimum width explains the refusal, so no slot counts as refused: the window returns as
+/// soon as its slot is as wide as that minimum.
+#[rstest]
+#[case::focus_on_its_own_monitor(3)]
+#[case::focus_on_the_other_monitor(1)]
+fn a_window_returns_to_a_built_in_layout_when_its_minimum_fits(#[case] focused: u64) {
+    let (mut fx, _answers) = custom_on_the_monitor_of(1);
+    focus(&mut fx, focused);
+    fx.shared.min_widths.lock().unwrap().insert(REFUSING, 700);
+    let b = output_id(&fx.session, "B");
+    for (ratio, waits) in [(0.4, true), (0.7, false)] {
+        fx.handle(Input::Command(Command::OnOutput {
+            output: b,
+            command: Box::new(Command::SetMainPaneRatio(ratio)),
+        }))
+        .unwrap();
+        settle(&mut fx);
+        assert_eq!(floats(&fx), waits, "{ratio}: {:?}", fx.take_feedback());
+    }
+}

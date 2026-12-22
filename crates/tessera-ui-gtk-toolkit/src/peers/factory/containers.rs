@@ -236,10 +236,11 @@ impl GtkFactory {
             }
             built
         } else {
+            // A name the core keeps on one line ends in an ellipsis: nothing drops under it.
             let built = bare_group_with_name(
                 node.heading,
                 node.text.as_deref(),
-                orientation == gtk4::Orientation::Horizontal,
+                orientation == gtk4::Orientation::Horizontal && child(node).lines.is_none(),
             );
             if let Some(content) = built.root.downcast_ref::<gtk4::Box>() {
                 content.set_orientation(orientation);
@@ -271,6 +272,9 @@ impl GtkFactory {
                     node.heading_weight(level as u8 + 1).css(),
                 )),
             );
+        }
+        if let TextSink::Label(heading) = &built.text {
+            limit_lines(heading, node);
         }
         if let Some(name) = node
             .accessible_name

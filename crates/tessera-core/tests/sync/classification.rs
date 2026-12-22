@@ -8,7 +8,7 @@ use SyncClass::{Local, Shared};
 const TABLE: &[(&str, SyncClass)] = &[
     // Settings decoded into `AppConfig`.
     ("window-max-count", Shared),
-    ("tiling-enabled", Shared),
+    ("tiling-enabled", Local),
     ("layouts", Shared),
     ("window-margins", Shared),
     ("smart-window-margins", Shared),
@@ -19,10 +19,10 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("floating-is-blacklist", Shared),
     ("float-small-windows", Shared),
     ("small-window-size", Shared),
-    ("screen-padding-top", Shared),
-    ("screen-padding-right", Shared),
-    ("screen-padding-bottom", Shared),
-    ("screen-padding-left", Shared),
+    ("screen-padding-top", Local),
+    ("screen-padding-right", Local),
+    ("screen-padding-bottom", Local),
+    ("screen-padding-left", Local),
     // Preferences.
     ("hud-duration-ms", Shared),
     ("window-resize-step", Shared),
@@ -35,6 +35,10 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("enables-window-count-hud", Shared),
     ("debug-layout-info", Local),
     ("restore-layouts-on-launch", Local),
+    ("layout-suggestions", Shared),
+    ("centered-max-width-percent", Shared),
+    ("adaptive-column-min-width-mm", Shared),
+    ("independent-layouts-per-output", Local),
     ("active-layout", Local),
     ("new-windows-to-main", Shared),
     ("follow-space-thrown-windows", Shared),
@@ -43,7 +47,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("hide-menu-bar-icon", Local),
     ("ignore-menu-bar", Local),
     ("language", Shared),
-    ("ui-style", Shared),
+    ("ui-style", Local),
     ("theme", Shared),
     ("accent-follow", Shared),
     ("accent-color", Shared),
@@ -57,12 +61,13 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("mcp-allowed-tools", Local),
     ("smart-gaps", Shared),
     ("workspace-auto-back-and-forth", Shared),
-    ("show-support-requests", Local),
+    ("window-sessions-launch", Local),
     // Tessera extensions.
     ("tessera-output-layouts", Local),
     ("tessera-workspace-layouts", Local),
     ("workspace-assignments", Local),
     ("presets", Shared),
+    ("profiles", Shared),
     ("sync-local-keys", Local),
 ];
 

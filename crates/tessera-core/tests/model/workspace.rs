@@ -35,15 +35,16 @@ mod native_workspace_persistence {
         tessera_core::commands::apply_command(
             &mut state,
             tessera_core::commands::Command::RestoreSlot {
-                slot,
-                entry: tessera_core::model::SlotLayout {
-                    layout: LayoutId::Wide,
-                    choice: tessera_core::model::LayoutChoice::Native,
-                    options: LayoutOptions {
+                workspace: slot.workspace,
+                output: slot.output,
+                entry: tessera_core::model::SlotLayout::new(
+                    LayoutId::Wide,
+                    None,
+                    LayoutOptions {
                         main_pane_ratio: 0.7,
                         ..LayoutOptions::default()
                     },
-                },
+                ),
             },
         )
         .unwrap();

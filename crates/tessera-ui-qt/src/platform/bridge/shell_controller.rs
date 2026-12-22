@@ -118,6 +118,17 @@ impl qobject::ShellActions {
         )
     }
 
+    /// The space under the last row of the page shown; the core computes it from its tree.
+    pub fn page_foot(&self) -> i32 {
+        app()
+            .and_then(|app| {
+                let controller = app.controller();
+                let foot = tessera_ui::toolkit::layout::page_foot(controller.page()?.tree().root());
+                i32::try_from(foot).ok()
+            })
+            .unwrap_or_default()
+    }
+
     /// How many card columns the Areas board lays out at `width`: the core counts them.
     pub fn board_columns(&self, width: i32, cards: i32) -> i32 {
         shell::board_columns_at(width, cards)

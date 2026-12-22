@@ -279,18 +279,38 @@ fn the_page_is_listed_only_while_the_grant_is_missing() {
 }
 
 #[test]
-fn the_request_button_is_off_once_the_grant_stands() {
-    let granted = tree_of(PermissionState::Granted);
+fn the_granted_page_says_the_result_and_asks_for_nothing() {
+    for (tiling, line) in [
+        (true, "ui-permission-granted-tiling-on"),
+        (false, "ui-permission-granted-tiling-off"),
+    ] {
+        let mut page = state_of(PermissionState::Granted);
+        page.set_tiling(tiling);
+        assert!(!page.set_tiling(tiling), "a repeat moves nothing");
+        let tree = Tree::new(page.tree()).expect("the page ids are unique and nested");
+        let id = page_id(&content());
+        let band = tree
+            .get(&id.keyed("banner", "status").child("text"))
+            .expect("the band has its text");
+        let said: Vec<&str> = band
+            .children
+            .iter()
+            .filter_map(|line| line.text.as_ref())
+            .map(|text| text.id.as_str())
+            .collect();
+        assert_eq!(said, ["ui-permission-granted", line]);
+        for gone in [
+            id.child("polling"),
+            id.child("steps"),
+            id.child("benefits"),
+            request_id(&content()),
+            settings_id(&content()),
+        ] {
+            assert!(tree.get(&gone).is_none(), "{gone} has nothing left to do");
+        }
+    }
     let denied = tree_of(PermissionState::Denied);
-
-    let button = granted
-        .get(&request_id(&content()))
-        .expect("the request button is declared");
-    assert!(!button.enabled);
-    let button = denied
-        .get(&request_id(&content()))
-        .expect("the request button is declared");
-    assert!(button.enabled);
+    assert!(denied.get(&request_id(&content())).expect("button").enabled);
 }
 
 #[test]
@@ -304,7 +324,7 @@ fn the_status_answers_with_a_symbol_and_a_tone_of_its_own() {
     assert_eq!(status.level, Level::Success);
     assert_eq!(
         status.accessible_name.as_ref().map(|name| name.id.as_str()),
-        Some("ui-permission-status")
+        Some("ui-permission-granted")
     );
 
     let denied = tree_of(PermissionState::Denied);
@@ -326,6 +346,10 @@ fn the_status_answers_with_a_symbol_and_a_tone_of_its_own() {
 fn the_page_names_no_text_of_its_own() {
     let mut texts = Vec::new();
     texts_of(tree_of(PermissionState::Revoked).root(), &mut texts);
+    let mut granted = state_of(PermissionState::Granted);
+    texts_of(&granted.tree(), &mut texts);
+    granted.set_tiling(true);
+    texts_of(&granted.tree(), &mut texts);
 
     assert!(!texts.is_empty());
     for text in &texts {

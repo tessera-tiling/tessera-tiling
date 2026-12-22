@@ -20,8 +20,19 @@ pub struct CustomLayoutRow {
     pub id: String,
     /// Display name of the custom layout.
     pub name: String,
-    /// `None` when valid, or the validation/load error message.
-    pub error: Option<String>,
+    /// Whether the script loads.
+    pub status: CustomLayoutStatus,
+}
+
+/// What is known about loading a custom layout.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum CustomLayoutStatus {
+    /// Nothing loaded the script yet, or nothing may.
+    Unknown,
+    /// The engine loaded the script.
+    Loads,
+    /// The script cannot be read or does not load, for this reason.
+    Fails(String),
 }
 
 /// Structured model for the Layouts preferences pane.

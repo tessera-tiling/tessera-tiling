@@ -21,7 +21,7 @@ fn main() {
     use tessera_ui::hud::{Hud, HudNotice};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::tray::{tray_items, tray_menu};
-    use tessera_ui::{Design, HudSurface, TrayHost, TrayMenuModel, TrayShortcut};
+    use tessera_ui::{Design, HudSurface, TrayHost, TrayLayoutPlace, TrayMenuModel, TrayShortcut};
     use tessera_ui_platform_windows::Win32HudSurface;
     use tessera_ui_windows::Win32RuntimeAdapter;
 
@@ -64,7 +64,8 @@ fn main() {
         LayoutId::Maximized,
     ];
     let model = TrayMenuModel::new(state != "off", LayoutId::Tall, layouts)
-        .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"));
+        .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
+        .with_layout_place(Some(TrayLayoutPlace::Monitor("Primary (DP-2)".to_owned())));
     let tree = tray_menu(&model);
     let items = tray_items(&tree, &localizer);
     let mut lines = vec![

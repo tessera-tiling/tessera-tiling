@@ -114,9 +114,7 @@ impl App {
                 let mut controller = self.controller.borrow_mut();
                 match task {
                     Task::Input(input) => controller.handle(input, &mut commands),
-                    Task::Listed(listed) => {
-                        controller.set_permission_listed(listed, &mut commands);
-                    }
+                    Task::Listed(listed) => controller.set_permission_listed(listed),
                 }
             }
             for command in commands {

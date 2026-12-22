@@ -139,6 +139,9 @@ pub(crate) struct PreferencesWindow {
     shell_key: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The sidebar row the core wants focused, so the post-activation pass can reach it.
     nav_item: RefCell<Option<ElementRef<NavigationViewItem>>>,
+    /// The page control the core wants focused. One reference for every view: a new one would
+    /// drop the focus request that the view before it queued.
+    page_item: ElementRef,
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
@@ -320,6 +323,7 @@ impl Component for PreferencesWindow {
             recording: Rc::default(),
             shell_key: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             nav_item: RefCell::new(None),
+            page_item: ElementRef::new(),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
             width: WindowSpec::PREFERENCES.width(),

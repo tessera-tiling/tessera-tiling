@@ -62,9 +62,19 @@ fn outcome_serializes_to_the_wire_shape() {
     );
     assert_eq!(
         wire(Outcome::Unconfirmed {
-            reason: UnconfirmedReason::Timeout
+            reason: UnconfirmedReason::Timeout,
+            windows: vec![],
+            detail: None
         }),
         json!({"outcome": "unconfirmed", "reason": "timeout"})
+    );
+    assert_eq!(
+        wire(Outcome::Unconfirmed {
+            reason: UnconfirmedReason::Divergence,
+            windows: vec![WindowId::new(3)],
+            detail: None
+        }),
+        json!({"outcome": "unconfirmed", "reason": "divergence", "windows": [3]})
     );
     assert_eq!(
         wire(Outcome::Rejected {

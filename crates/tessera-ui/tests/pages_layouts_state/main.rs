@@ -25,5 +25,6 @@ use tessera_ui_test_support::test_support::session::Rig;
 mod capacity_and_samples;
 mod card_actions;
 mod support;
+mod unsaved_values;
 
 use support::*;

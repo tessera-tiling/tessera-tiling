@@ -50,6 +50,19 @@ fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
 }
 
 #[test]
+fn a_card_that_holds_only_settings_rows_is_a_list_of_cards() {
+    let id = NodeId::root(Surface::Preferences).child("card");
+    let mut card = TreeNode::new(id.clone(), NodeKind::Card)
+        .with_child(TreeNode::new(id.child("row"), NodeKind::ListRow))
+        // The rules page marks a group of controls as a row (`Unmatched windows`).
+        .with_child(TreeNode::new(id.child("mode"), NodeKind::Group).with_look(Look::FormRow));
+    card.layout.flush = true;
+    assert!(is_row_list(&card));
+    let picture = card.with_child(TreeNode::new(id.child("picture"), NodeKind::Preview));
+    assert!(!is_row_list(&picture));
+}
+
+#[test]
 fn a_text_role_scales_the_body_font_by_its_em() {
     let mut node = TreeNode::new(
         NodeId::root(Surface::Preferences).child("title"),
@@ -64,10 +77,16 @@ fn a_text_role_scales_the_body_font_by_its_em() {
 
 #[test]
 fn a_switch_row_is_a_card_and_a_list_is_not() {
-    assert!(is_row_card(NodeKind::Switch));
-    assert!(is_row_card(NodeKind::Fold));
-    assert!(!is_row_card(NodeKind::List));
-    assert!(!is_row_card(NodeKind::Banner));
+    let is_card = |kind| {
+        is_row_card(&TreeNode::new(
+            NodeId::root(Surface::Preferences).child("row"),
+            kind,
+        ))
+    };
+    assert!(is_card(NodeKind::Switch));
+    assert!(is_card(NodeKind::Fold));
+    assert!(!is_card(NodeKind::List));
+    assert!(!is_card(NodeKind::Banner));
 }
 
 #[test]

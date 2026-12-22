@@ -178,11 +178,21 @@ fn a_command_that_needs_no_window_runs_and_is_saved_while_suspended() {
 fn a_layout_chosen_while_suspended_names_the_layout_and_then_the_reason() {
     let mut fx = fixture_off_plan(CONFIG);
     suspend(&mut fx);
-    let before = fx.session.state().command_layout().layout;
+    let before = fx
+        .session
+        .state()
+        .effective(fx.session.state().command_output())
+        .layout();
 
     let cycled = fx.session.handle(Input::Action("cycle-layout".into()));
 
-    assert_ne!(fx.session.state().command_layout().layout, before);
+    assert_ne!(
+        fx.session
+            .state()
+            .effective(fx.session.state().command_output())
+            .layout(),
+        before
+    );
     let shown = texts(&cycled);
     assert_eq!(shown.len(), 2, "{shown:?}");
     assert_eq!(

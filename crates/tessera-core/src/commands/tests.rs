@@ -3,9 +3,7 @@ use super::*;
 use crate::actions::CustomCommand;
 use crate::geometry::{CardinalDirection, Direction};
 use crate::layout::{LayoutId, LayoutOptions, WindowId};
-use crate::model::{
-    ArrangementMode, LayoutMemory, LayoutSlot, OutputId, SlotLayout, TilingScope, WorkspaceId,
-};
+use crate::model::{ArrangementMode, LayoutMemory, OutputId, SlotLayout, TilingScope, WorkspaceId};
 use crate::observed::Window;
 
 /// One value of every `Command` variant; [`every_command_is_listed_once`]
@@ -73,17 +71,15 @@ fn every_command() -> Vec<Command> {
             layout: LayoutId::Grid,
         },
         Command::RestoreSlotOptions {
-            slot: LayoutSlot {
-                workspace: None,
-                output: None,
-            },
+            workspace: None,
+            output: None,
+
             options: LayoutOptions::default(),
         },
         Command::RestoreSlot {
-            slot: LayoutSlot {
-                workspace: None,
-                output: None,
-            },
+            workspace: None,
+            output: None,
+
             entry: SlotLayout::default(),
         },
         Command::ToggleTiling,

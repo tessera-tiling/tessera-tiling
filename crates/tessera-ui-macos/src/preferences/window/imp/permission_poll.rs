@@ -30,10 +30,6 @@ pub(super) fn start_permission_poll() {
                     )
                 })
             });
-            if visible {
-                // The pages read the session again.
-                app.post(WindowInput::ModelChanged);
-            }
             // Without a window there is no page to redraw: the next open reads the grant and
             // arms the timer again.
             let Some(permission) =
@@ -51,8 +47,12 @@ pub(super) fn start_permission_poll() {
                     }
                 });
             }
-            // The grant moved under a visible window: the sidebar lists the permissions page
-            // only while it is missing, and the core's shell says so.
+            if visible {
+                // The pages read the session again, and the title bar the grant.
+                app.post(WindowInput::ModelChanged);
+            }
+            // The core says when the page leaves the sidebar: it can keep a page whose grant
+            // arrived, so each read repeats the answer until the listing follows it.
             let listed = permission.borrow().listed();
             if visible && app.permission_listed() != listed {
                 app.set_permission_listed(listed);

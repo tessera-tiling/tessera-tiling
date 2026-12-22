@@ -153,6 +153,10 @@ impl App {
             );
         }
 
+        if self.is_provisional(outcome.window, outcome.requested) {
+            return Ok(());
+        }
+
         // A refilled conciliator budget expires the pending retile.
         self.overflow.observe_budget(
             outcome.window,
@@ -175,15 +179,27 @@ impl App {
         )
     }
 
+    /// Whether the script that arranges the output of `window` did not give it `frame`. The
+    /// answer of the script replaces such a frame, so a refusal of it takes no window out.
+    fn is_provisional(&self, window: WindowId, frame: Rect) -> bool {
+        let Some(output) = self.state.window(window).map(Window::output) else {
+            return false;
+        };
+        self.custom_layout_of(Some(output)).is_some_and(|layout| {
+            !self
+                .frames
+                .is_script_frame(output, &layout.key, window, frame)
+        })
+    }
+
     /// The space `window` must not be offered again after it refused the frame `requested`.
     fn refused_slot(&self, window: WindowId, requested: Rect) -> LearnedMinimum {
-        if self.custom_layout().is_some() {
+        let output = self.state.window(window).map(Window::output);
+        if self.custom_layout_of(output).is_some() {
             // The readmission judges by the native layout and a custom one gives other frames:
             // what counts as larger later is the native slot of today.
-            return self
-                .state
-                .window(window)
-                .and_then(|snapshot| slot_size(&self.state, snapshot.output(), window))
+            return output
+                .and_then(|output| slot_size(&self.state, output, window))
                 .unwrap_or_default();
         }
         let floor = self.state.minimum_floor(window);
