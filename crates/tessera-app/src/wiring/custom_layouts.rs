@@ -67,12 +67,20 @@ impl App {
     /// tiles every output again. An unknown key or an unreadable script is
     /// refused and leaves the current arrangement untouched.
     pub(crate) fn select_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
+        self.choose_custom_layout(key)?;
+        self.flush_effects()
+    }
+
+    /// `select_custom_layout` with its retile left in the queue: what it refuses, it refuses
+    /// before anything changes.
+    pub(super) fn choose_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
         self.adopt_custom_layout(layout)?;
         self.persist_output_layouts();
         self.persist_workspace_layouts();
-        self.retile_all(RelayoutCause::CustomLayout)
+        self.push_retile_all(RelayoutCause::CustomLayout);
+        Ok(())
     }
 
     /// Loads the custom layouts the slots name and the session has not loaded yet. The

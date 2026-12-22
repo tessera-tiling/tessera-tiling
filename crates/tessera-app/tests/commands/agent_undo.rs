@@ -9,7 +9,7 @@ use tessera_app::wiring::preferences_model;
 use tessera_app_test_support::FakeCustomLayouts;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{
-    Fixture, Input, execute_confirmed, fixture_with, output_id, reopen, snapshot,
+    Fixture, Input, execute_confirmed, fixture_with, output_id, rect, reopen, snapshot,
 };
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::geometry::Point;
@@ -298,4 +298,43 @@ fn selecting_a_stored_custom_layout_that_is_not_in_force_is_no_repeat() {
     fx.session.install_custom_layouts(readable());
     assert_eq!(select_spiral(&mut fx, &mut ops), None);
     assert!(fx.session.custom_layout().is_some());
+}
+
+/// The backend is down while a window of the other monitor is off its place, so arranging fails:
+/// the selection stays and waits, and the configuration holds what the session holds.
+#[test]
+fn a_custom_layout_the_backend_cannot_arrange_yet_is_not_refused() {
+    let (mut fx, mut ops) = pointer_on_b();
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral", "x",
+        )])));
+    let clock = fx.manual_clock();
+    for window in &mut fx
+        .shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+    {
+        window.frame = rect(60, 60, 300, 300);
+    }
+    *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
+    assert!(fx.handle(Input::Tick).is_err(), "the backend is down");
+    // The wait of the request that failed is over, so the selection sends it again.
+    clock.advance(std::time::Duration::from_secs(30));
+    fx.shared.take();
+    let outcome = select_spiral(&mut fx, &mut ops);
+    assert!(!fx.shared.take().is_empty(), "the selection arranged");
+    *fx.shared.faults.fail_geometry_connection.lock().unwrap() = false;
+    clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+    fx.handle(Input::Tick).expect("the tick saves");
+
+    let selected = entry(&fx, 0, "B").choice != LayoutChoice::Native;
+    let stored = std::fs::read_to_string(&fx.config)
+        .unwrap()
+        .contains("spiral");
+    assert_eq!((outcome, selected, stored), (None, true, true));
 }
