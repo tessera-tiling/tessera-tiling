@@ -208,6 +208,24 @@ mod native {
         );
         stats("I tick without an inventory ms", quiet);
         stats("I tick that publishes an inventory ms", publishing);
+
+        // A due deadline asks for a fresh tick: how long until a tick carries an inventory.
+        let mut fresh = Vec::new();
+        for _ in 0..12 {
+            let end = Instant::now() + Duration::from_millis(700);
+            while Instant::now() < end {
+                let _ = session.tick();
+                pump(Duration::from_millis(1));
+            }
+            let start = Instant::now();
+            let mut tick = session.tick_fresh().ok();
+            while tick.is_none_or(|tick| tick.snapshot.is_none()) && start.elapsed() < STEP {
+                pump(Duration::from_millis(1));
+                tick = session.tick().ok();
+            }
+            fresh.push(ms(start));
+        }
+        stats("F fresh tick to inventory ms", fresh);
     }
 
     /// Phase B: what an app that does not answer costs a scan.
