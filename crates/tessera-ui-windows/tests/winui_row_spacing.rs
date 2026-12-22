@@ -131,7 +131,10 @@ mod spacing_preview {
         let before_pixels = preview_pixels(window);
         let (before_observed, before_expected) =
             preview_edge(&before_pixels, &expected_model).expect("initial rendered preview edge");
-        assert!((before_observed - before_expected).abs() <= 1.0);
+        assert!(
+            (before_observed - before_expected).abs() <= 1.0,
+            "the first window starts at {before_observed}, not {before_expected}"
+        );
 
         assert_eq!(set_margin_size(window, 23.0), Some(true));
         let after = common::uia::wait_until(Duration::from_secs(30), || {
@@ -151,7 +154,18 @@ mod spacing_preview {
         assert_ne!(before, after, "the preview accessibility name changes");
     }
 
-    fn preview_pixels(window: HWND) -> (i32, i32, Vec<u32>) {
+    /// The spacing picture as the window draws it.
+    struct Preview {
+        /// Its size, in logical pixels: the core plans the picture in them.
+        width: f64,
+        height: f64,
+        /// The length of one physical pixel, in logical ones.
+        pixel: f64,
+        /// The colours along its middle, one for each physical pixel.
+        row: Vec<u32>,
+    }
+
+    fn preview_pixels(window: HWND) -> Preview {
         use windows::Win32::Foundation::RECT;
         use windows::Win32::Graphics::Gdi::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
@@ -216,28 +230,30 @@ mod spacing_preview {
             let _ = DeleteDC(dc);
             let _ = DeleteObject(bitmap.into());
             assert!(printed, "PrintWindow failed");
-            (
-                preview.right - preview.left,
-                preview.bottom - preview.top,
+            Preview {
+                width: common::uia::dip(window, preview.right - preview.left),
+                height: common::uia::dip(window, preview.bottom - preview.top),
+                pixel: common::uia::dip(window, 1),
                 row,
-            )
+            }
         }
     }
 
-    fn preview_edge(pixels: &(i32, i32, Vec<u32>), model: &PreferencesModel) -> Option<(f64, f64)> {
-        let (width, height, row) = pixels;
+    /// Where the first window of the picture starts, seen and planned, in logical pixels.
+    fn preview_edge(preview: &Preview, model: &PreferencesModel) -> Option<(f64, f64)> {
+        let row = &preview.row;
         let spacing = tessera_ui::preferences::pages::previews::spacing_of(model);
         let plan = tessera_ui::preview::spacing_plan(
             &spacing,
             &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
-            f64::from(*width),
-            f64::from(*height),
+            preview.width,
+            preview.height,
         )
         .expect("core spacing picture");
         let expected = plan.fit.left + plan.windows[0].body.rect.x * plan.fit.scale;
         let background = row[1];
         let observed = (2..row.len() / 4).find(|&x| row[x] != background)?;
-        Some((observed as f64 + 0.5, expected))
+        Some(((observed as f64 + 0.5) * preview.pixel, expected))
     }
 
     fn spacing_preview_name(window: HWND) -> Option<String> {
