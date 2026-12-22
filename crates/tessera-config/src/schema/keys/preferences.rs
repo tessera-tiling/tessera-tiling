@@ -269,6 +269,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         doc: "Whether each global workspace remembers its selected layout.",
     },
     ConfigKey {
+        key: "window-sessions-launch",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("true"),
+        doc: "Whether restoring a window session starts the installed applications that are not running.",
+    },
+    ConfigKey {
         key: "mcp-enabled",
         kind: KeyKind::Preference,
         value: ValueType::Bool,

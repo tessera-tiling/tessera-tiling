@@ -102,14 +102,19 @@ impl App {
         cause: RelayoutCause,
         now: Instant,
     ) -> Result<(), AppError> {
+        self.push_retile_all(cause);
+        self.flush_effects_at(now)
+    }
+
+    /// Queues a retile of every output in scope.
+    pub(in crate::wiring) fn push_retile_all(&mut self, cause: RelayoutCause) {
         if self.monitors.held() {
             self.frames.owe(cause);
-            return Ok(());
+            return;
         }
         for output in self.state.tiled_outputs() {
             self.push_retile(output, cause);
         }
-        self.flush_effects_at(now)
     }
 
     /// Queues the effects a core command returned. A command that changes the

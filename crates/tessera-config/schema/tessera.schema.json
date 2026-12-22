@@ -1773,6 +1773,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -1821,6 +1831,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -2613,6 +2633,11 @@
       "maximum": 100.0,
       "minimum": 1.0,
       "type": "number"
+    },
+    "window-sessions-launch": {
+      "default": true,
+      "description": "Whether restoring a window session starts the installed applications that are not running.",
+      "type": "boolean"
     },
     "workspace-assignments": {
       "description": "Ordered window rules assigning newly observed windows to workspaces.",

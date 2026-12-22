@@ -81,6 +81,12 @@ impl App {
         &mut self,
         snapshot: tessera_backend::Snapshot,
     ) -> Result<(), AppError> {
+        let unseen: Vec<_> = snapshot
+            .outputs
+            .iter()
+            .map(|output| output.output)
+            .filter(|output| self.translator.output_id(*output).is_none())
+            .collect();
         let (outputs, labels_changed) = self
             .translator
             .translate_outputs(
@@ -279,6 +285,11 @@ impl App {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
         }
+        let late = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.restore_late_monitors(&late)?;
         if delta.outputs_changed {
             self.record_preferences_change(SessionChange::Geometry);
         }

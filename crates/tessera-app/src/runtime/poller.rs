@@ -367,6 +367,18 @@ pub(crate) fn install(context: PollContext) {
     );
 }
 
+/// Shows `section` in the preferences window that runs in its own process, or presents the window
+/// when none is connected.
+fn show_page(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+    section: SectionId,
+) {
+    if !control.activate_preferences(Some(section)) {
+        open_page(application, section);
+    }
+}
+
 /// Presents the preferences window on `section`. A provider without per-page
 /// actions opens its window on the page its snapshot names.
 fn open_page(application: &ApplicationHandle, section: SectionId) {

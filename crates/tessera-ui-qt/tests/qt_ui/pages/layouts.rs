@@ -5,12 +5,15 @@
 //! controls and the texts are the panel's own and are tested in `components/gallery.rs`.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use std::rc::Rc;
+use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::preferences::{LayoutsGallery, PreferencesChange, PreferencesModel};
+use tessera_ui::preferences::{
+    LayoutSuggestionRow, LayoutsGallery, PreferencesChange, PreferencesModel,
+};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -65,7 +68,76 @@ fn catalog(window: &OpenWindow) -> Vec<tessera_core::layout::LayoutId> {
         .collect()
 }
 
+/// The Preferences window on the Layouts page, with a layout suggested for the monitor DP-2.
+fn open_with_a_suggestion() -> OpenWindow {
+    let window = OpenWindow::builder()
+        .edit(|model| {
+            model.layout_suggestions = vec![LayoutSuggestionRow {
+                output: "DP-2".to_owned(),
+                name: "DP-2".to_owned(),
+                class: OutputClass::Portrait,
+                width_mm: 340,
+                measured: true,
+                layout: Some(LayoutId::Row),
+            }];
+        })
+        .open();
+    window.show(SectionId::Layouts);
+    window
+}
+
 crate::support::qt_tests! {
+    /// The suggested layout of a monitor is a band over the cycle, with the sentence and the
+    /// two buttons the core declares.
+    fn the_layout_suggestion_band_is_drawn_over_the_cycle() {
+        let window = open_with_a_suggestion();
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let band = rect("layouts-suggestion");
+        assert_eq!(window.text("layouts-suggestion", "visible"), "true");
+        assert!(window.text("layouts-suggestion", "text").contains("DP-2"));
+        assert!(
+            band[1] + band[3] <= rect("layouts-cycle")[1],
+            "the band is over the cycle: {band:?}"
+        );
+        for (button, label) in [
+            ("action", "ui-layouts-suggestion-apply"),
+            ("dismiss", "ui-layouts-suggestion-dismiss"),
+        ] {
+            let name = format!("layouts-suggestion-{button}");
+            let [_, _, width, height] = rect(&name);
+            assert!(width > 0.0 && height > 0.0, "{name} has an area");
+            assert_eq!(window.text(&name, "visible"), "true", "{name}");
+            assert_eq!(window.text(&name, "text"), window.state.text(label), "{name}");
+        }
+        keep_both_schemes(window.root, "layouts-suggestion");
+    }
+
+    /// Each button of the band answers for the monitor of the suggestion, and the band goes.
+    fn a_button_of_the_layout_suggestion_band_answers_and_the_band_goes() {
+        let output = || "DP-2".to_owned();
+        for (button, change) in [
+            ("action", PreferencesChange::ApplyLayoutSuggestion { output: output() }),
+            ("dismiss", PreferencesChange::DismissLayoutSuggestion { output: output() }),
+        ] {
+            let window = open_with_a_suggestion();
+            assert!(
+                window.root.emit(&format!("layouts-suggestion-{button}"), "click"),
+                "{button} takes a click"
+            );
+            support::settle();
+            assert_eq!(window.sent(), [change], "{button}");
+            assert!(
+                support::until(|| window.text("layouts-suggestion", "visible") == "false"),
+                "{button}: the band stays after its answer"
+            );
+        }
+    }
+
     /// The footer of the card draws its Move menu and its remove button apart, the button with
     /// its icon before its text.
     fn the_buttons_of_the_card_footer_do_not_draw_over_each_other() {

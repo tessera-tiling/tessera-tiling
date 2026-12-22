@@ -6,10 +6,13 @@ use crate::config::common;
 use common::*;
 
 use rstest::rstest;
+use tessera_app::control::{ControlJob, PendingOps};
 use tessera_app::wiring::App;
+use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request};
 use tessera_core::layout::{LayoutId, Placement};
 use tessera_core::{ArrangementMode, Command, WorkspaceId};
 use tessera_ui::PreferencesChange;
+use tessera_ui::tray::TrayAction;
 
 /// The areas hold sizes and splits of their own; two windows are on A and one on B.
 const AREAS: &str = "\
@@ -258,4 +261,180 @@ fn review_an_explicit_choice_replaces_the_layout_the_file_remembers() {
     fx.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fx.config).expect("the file reads back");
     assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Tall));
+}
+
+enum Choice {
+    Input(Input),
+    Agent(Command),
+}
+
+/// With one layout for every area and every monitor, each input that chooses it is followed by
+/// a profile switch, a restart and a reload.
+#[rstest]
+#[case::command(Choice::Input(Input::Command(Command::SelectLayout(LayoutId::Column))))]
+#[case::action(Choice::Input(Input::Action("select-column-layout".to_owned())))]
+#[case::tray(Choice::Input(Input::Tray(TrayAction::SelectLayout(LayoutId::Column))))]
+#[case::agent(Choice::Agent(Command::SelectLayout(LayoutId::Column)))]
+#[case::preferences(Choice::Input(Input::Preferences(PreferencesChange::SelectLayout(
+    LayoutId::Column
+))))]
+#[case::area_card(Choice::Input(Input::Preferences(PreferencesChange::SetWorkspaceLayout {
+    workspace: 0,
+    layout: LayoutId::Column,
+})))]
+fn the_shared_layout_is_kept_whatever_input_chose_it(#[case] choice: Choice) {
+    use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
+    use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+    let at = |hour| {
+        Fact::Known(LocalTime {
+            day: Weekday::Mon,
+            minute: LocalMinute::from_hm(hour, 0).unwrap(),
+        })
+    };
+    let mut fx = fixture_with(
+        "per-workspace-layouts: false\nlayouts: [tall, wide, column]\nfloat-small-windows: false\n\
+         profiles:\n  - name: evening\n    when:\n      \
+         time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    \
+         set:\n      window-margin-size: 5\n",
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = std::sync::Arc::new(FakeWallClock::default());
+    clock.set(at(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
+    fx.session.with_feature_access(pro());
+    for input in [Input::Start, Input::Tick] {
+        fx.handle(input).expect("the session starts");
+    }
+
+    match choice {
+        Choice::Input(input) => drop(fx.handle(input).expect("the choice applies")),
+        Choice::Agent(command) => {
+            let (reply, _answer) = tokio::sync::oneshot::channel();
+            PendingOps::default().submit(
+                &mut fx.session,
+                &|_| true,
+                ControlJob {
+                    request: Request::Agent(AgentRequest::Mutate {
+                        tool: "agent",
+                        command,
+                    }),
+                    deadline: CONFIRM_DEADLINE,
+                    reply,
+                },
+                std::time::Instant::now(),
+            );
+        }
+    }
+    run(&mut fx, Command::SetMainPaneRatio(0.62));
+    let left = arranged(&fx.session);
+    for (_, layout, ratio, _) in &left {
+        assert_eq!((*layout, *ratio), (LayoutId::Column, 0.62));
+    }
+
+    for (hour, profile) in [(19, true), (23, false)] {
+        clock.set(at(hour));
+        fx.handle(Input::Tick).expect("the tick runs");
+        assert_eq!(fx.session.active_profile().is_some(), profile);
+    }
+    assert_eq!(arranged(&fx.session), left, "profile switch");
+    fx.write_scheduled_save();
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), left, "restart");
+    fx.handle(Input::Reload).expect("the file reloads");
+    assert_eq!(arranged(&fx.session), left, "reload");
+}
+
+/// A pick of the layout a monitor already shows changes nothing on screen, and nothing after a
+/// restart or a reload.
+#[rstest]
+#[case::the_layout_of_the_monitor(true)]
+#[case::the_layout_every_monitor_shares(false)]
+fn a_repeated_pick_for_one_monitor_keeps_its_main_pane(
+    #[case] own_layout: bool,
+    #[values(true, false)] per_workspace: bool,
+) {
+    let mut fx = fixture_with(
+        &format!(
+            "per-workspace-layouts: {per_workspace}\nlayouts: [tall, wide]\nfloat-small-windows: false\n"
+        ),
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let pick = |fx: &mut Fixture, layout| {
+        apply_change(
+            &mut fx.session,
+            PreferencesChange::SetWorkspaceOutputLayout {
+                workspace: 0,
+                output: "B".to_owned(),
+                layout,
+            },
+        )
+        .expect("the pick applies");
+    };
+    let (layout, ratio) = if own_layout {
+        pick(&mut fx, LayoutId::Wide);
+        let output = output_id(&fx.session, "B");
+        run(
+            &mut fx,
+            Command::OnOutput {
+                output,
+                command: Box::new(Command::SetMainPaneRatio(0.62)),
+            },
+        );
+        (LayoutId::Wide, 0.62)
+    } else {
+        run(&mut fx, Command::SetMainPaneRatio(0.7));
+        (LayoutId::Tall, 0.7)
+    };
+    pick(&mut fx, layout);
+    let left = arranged(&fx.session);
+    assert_eq!((left[1].1, left[1].2), (layout, ratio));
+
+    fx.write_scheduled_save();
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), left, "restart");
+    fx.handle(Input::Reload).expect("the file reloads");
+    assert_eq!(arranged(&fx.session), left, "reload");
+}
+
+/// Two windows that a flipped split puts one above the other stay so, and a second flip leaves
+/// nothing in the file.
+#[rstest]
+fn the_direction_of_a_bsp_split_survives_a_restart(
+    #[values(true, false)] per_workspace: bool,
+    #[values(true, false)] independent: bool,
+) {
+    let mut fx = fixture_with(
+        &format!(
+            "per-workspace-layouts: {per_workspace}\nindependent-layouts-per-output: {independent}\n\
+             layouts: [tall, bsp]\nfloat-small-windows: false\n"
+        ),
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = fx.manual_clock();
+    let tick = |fx: &mut Fixture| {
+        clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+        fx.handle(Input::Tick).expect("the tick runs");
+    };
+    fx.handle(Input::Start).expect("the session starts");
+    run(&mut fx, Command::SelectLayout(LayoutId::Bsp));
+    tick(&mut fx);
+    let side_by_side = arranged(&fx.session);
+    run(&mut fx, Command::FlipBspSplit);
+    tick(&mut fx);
+    let stacked = arranged(&fx.session);
+    assert_eq!(
+        stacked[0].0[0].frame.x(),
+        stacked[0].0[1].frame.x(),
+        "one above the other"
+    );
+
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), stacked);
+
+    run(&mut fx, Command::FlipBspSplit);
+    tick(&mut fx);
+    assert_eq!(arranged(&reopen(&fx.config, &fx.shared)), side_by_side);
+    let file = std::fs::read_to_string(&fx.config).expect("the file reads");
+    assert!(!file.contains("bsp-"), "{file}");
 }

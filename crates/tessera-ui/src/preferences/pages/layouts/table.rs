@@ -198,6 +198,19 @@ pub(in crate::preferences::pages) fn cell_at(
     })
 }
 
+/// The layout the session has for the cell `node` of the table the page `page` draws for
+/// `model`; `None` when the table has no such cell.
+pub(in crate::preferences::pages) fn cell_saved(
+    page: &NodeId,
+    model: &PreferencesModel,
+    node: &NodeId,
+) -> Option<LayoutId> {
+    let (row, column) = cell_at(page, model, node)?;
+    let area = areas(model).into_iter().nth(row)?;
+    let output = *monitors(model).get(column)?;
+    Some(cell_layout(model, area.workspace, output, area.layout))
+}
+
 /// "Where to use": the switch that makes each area keep its own layout, the one that gives
 /// each monitor its own, and the table under them. A switch the session cannot back is left
 /// out; the table stays, so the page always says which layout is in use where.

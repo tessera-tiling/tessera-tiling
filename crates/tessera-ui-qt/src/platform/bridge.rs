@@ -375,6 +375,10 @@ pub mod qobject {
             max_columns: u32,
             cards: i32,
         ) -> i32;
+        /// The space under the last row of the page shown, as the core computes it.
+        #[qinvokable]
+        #[cxx_name = "pageFoot"]
+        fn page_foot(self: &ShellActions) -> i32;
         /// Where each part of the Layouts split stands, as a JSON object the core declares
         /// (`columns`, `maxWidth` or null, and `title`, `gallery`, `hint`, `detail`, each
         /// `{row, column}`), stacked (the compact form) or side by side.

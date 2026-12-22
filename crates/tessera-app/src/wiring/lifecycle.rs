@@ -264,6 +264,7 @@ impl App {
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
             discovered_layouts: Vec::new(),
+            failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
             autostart: {
                 let state = env.autostart;
@@ -298,6 +299,7 @@ impl App {
                 env.launcher,
             ),
         };
+        session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
         diagnostics.extend(session.warn_unsupported_selectors());

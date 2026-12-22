@@ -11,6 +11,7 @@ The reducer arms behind `apply_command` in `../commands.rs`. Each file handles o
 |---|---|
 | `layouts.rs` | Layout selection, layout options, custom-layout delegation. |
 | `memory.rs` | Layout memory and named presets. |
+| `applied.rs` | `Applied` and `Changed`: the effects of a command and the saved parts it changed. |
 | `effect.rs` | `Effect`. |
 | `routing.rs` | Output arbitration, command routing, deferred-effect and completion rules. |
 | `targets.rs` | Command targets, scope exclusion and frame effects. |

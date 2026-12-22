@@ -94,6 +94,8 @@ pub struct Preferences {
     pub mcp_mode: McpMode,
     /// MCP tool names to expose; empty means all the mode permits.
     pub mcp_allowed_tools: Vec<String>,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// When outer screen gaps collapse automatically.
     pub smart_gaps: SmartGapsMode,
     /// Whether selecting the active workspace toggles back to the previous workspace.
@@ -141,6 +143,7 @@ impl Default for Preferences {
             mcp_enabled: false,
             mcp_mode: McpMode::ReadOnly,
             mcp_allowed_tools: Vec::new(),
+            window_sessions_launch: true,
             smart_gaps: SmartGapsMode::Off,
             workspace_auto_back_and_forth: false,
             centered_max_width_percent: CENTERED_MAX_WIDTH_PERCENT_DEFAULT,

@@ -409,6 +409,11 @@ static QString icon_name(QQuickItem *item) {
         return source.toString();
     }
     const QVariant icon = item->property("icon");
+    // A Qt control holds its icon as a gadget, a Kirigami message as an object.
+    if (icon.metaType().flags().testFlag(QMetaType::PointerToQObject)) {
+        const auto *group = icon.value<QObject *>();
+        return group ? group->property("name").toString() : QString();
+    }
     const QMetaObject *gadget = icon.isValid() ? icon.metaType().metaObject() : nullptr;
     const int index = gadget ? gadget->indexOfProperty("name") : -1;
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();

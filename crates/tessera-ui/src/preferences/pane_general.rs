@@ -106,6 +106,8 @@ pub struct GeneralPaneModel {
     pub overflow_policy: OverflowPolicy,
     /// Whether the HUD announces the policy when it is applied.
     pub overflow_hud_warning: bool,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// Whether a layout is offered for each output that connects or changes shape.
     pub layout_suggestions: bool,
     /// The share of the output width the Centered layout uses, in percent.
@@ -142,6 +144,8 @@ pub struct GeneralPaneModel {
     /// What the listener is observed to do, which the switch shows rather
     /// than the configuration alone.
     pub mcp_listener: McpListenerState,
+    /// Why the listener failed to start, in the language of the session; `None` unless it failed.
+    pub mcp_listener_failure: Option<String>,
     /// Number of reversible agent action snapshots currently available for undo.
     pub mcp_undo_count: usize,
     /// Controls the session cannot back, by control id. A row with no function on this platform
@@ -484,6 +488,7 @@ impl Default for GeneralPaneModel {
             accent_color: String::new(),
             overflow_policy: OverflowPolicy::MoveToOutput,
             overflow_hud_warning: false,
+            window_sessions_launch: true,
             language: None,
             window_decorations: tessera_settings::WindowDecorations::default(),
             smart_gaps: tessera_settings::SmartGapsMode::default(),
@@ -494,6 +499,7 @@ impl Default for GeneralPaneModel {
             mcp_tools: Vec::new(),
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
+            mcp_listener_failure: None,
             mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),

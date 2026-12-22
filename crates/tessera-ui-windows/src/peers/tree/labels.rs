@@ -14,13 +14,17 @@ impl Painter<'_, '_> {
         if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
             block = block.font_weight(weight);
         }
-        // A text the core caps (a name, a title) ends in an ellipsis instead of growing its row.
-        if let Some(lines) = self.child_hint(node).lines {
-            block = block
+        with_heading_level(self.capped(block, node), node)
+    }
+
+    /// A text the core caps (a name, a title) ends in an ellipsis instead of growing its row.
+    fn capped(&self, block: TextBlock, node: &TreeNode) -> TextBlock {
+        match self.child_hint(node).lines {
+            Some(lines) => block
                 .max_lines(i32::from(lines.get()))
-                .text_trimming(TextTrimming::CharacterEllipsis);
+                .text_trimming(TextTrimming::CharacterEllipsis),
+            None => block,
         }
-        with_heading_level(block, node)
     }
 
     /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
@@ -38,7 +42,7 @@ impl Painter<'_, '_> {
         if let Some(level) = node.heading {
             block = block.automation_heading_level(automation_heading(level));
         }
-        with_heading_level(block, node)
+        with_heading_level(self.capped(block, node), node)
     }
 
     /// The page title: the title size of `Win32Translation` at the page heading weight.
@@ -115,7 +119,7 @@ impl Painter<'_, '_> {
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
         }
-        let text: View = with_heading_level(text, node).into();
+        let text: View = with_heading_level(self.capped(text, node), node).into();
         // A help line under a radio stands in line with the radio's label.
         let text: View = match self.child_hint(node).note_inset {
             Some(inset) => Border::new()

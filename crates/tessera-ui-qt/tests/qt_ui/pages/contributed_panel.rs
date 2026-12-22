@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A contributed page drawn by the generic tree host: a horizontal card whose copy and picture
 //! share one row while two columns fit and stack in the compact form, a status line read as a
-//! status, a brand-sized name, a muted note, and a search answer that scrolls to its control.
+//! status, a brand-sized name, a muted note, a search answer that scrolls to its control, and the
+//! controls the page holds outside any row.
 //!
 //! The section is registered for the whole process, so each test runs in a child of its own.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, keep_both_schemes};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
@@ -23,7 +25,8 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::toolkit::component::{
-    Live, Look, NodeKind, Symbol, TagTone, TextRef, Tree, TreeNode,
+    ChoiceOption, Live, Look, NodeKind, NodeState, NumberState, Symbol, TagTone, TextRef, Tree,
+    TreeNode,
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
@@ -144,8 +147,57 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         })
         .with_child(panel)
         .with_child(features)
-        .with_child(foot);
+        .with_child(foot)
+        .with_children(loose(&content.child("tree-panel")))
+        .with_child({
+            let group = content.child("tree-panel").child("group");
+            TreeNode::new(group.clone(), NodeKind::Group).with_children(loose(&group))
+        });
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the panel is a tree")
+}
+
+/// The kinds of control a page may hold outside any row, by the last segment of their ids.
+const LOOSE: [&str; 5] = ["switch", "choice", "number", "entry", "color"];
+
+/// One control of each kind of [`LOOSE`] under `parent`, with no row around it.
+fn loose(parent: &NodeId) -> Vec<TreeNode> {
+    let control = |key: &'static str, kind, state| {
+        TreeNode::new(parent.child(key), kind)
+            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+            .with_state(state)
+    };
+    let option = |key: &str| ChoiceOption {
+        key: key.to_owned(),
+        text: TextRef::verbatim(key.to_owned()),
+        accessible_name: None,
+    };
+    vec![
+        control("switch", NodeKind::Switch, NodeState::Checked(false)),
+        TreeNode::new(parent.child("choice"), NodeKind::Choice)
+            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+            .with_options([option("one"), option("two")], Some(0)),
+        control(
+            "number",
+            NodeKind::Number,
+            NodeState::Number(NumberState {
+                value: 3,
+                low: 0,
+                high: 9,
+                step: 1,
+                draft: None,
+            }),
+        ),
+        control(
+            "entry",
+            NodeKind::Entry,
+            NodeState::Text("first".to_owned()),
+        ),
+        control(
+            "color",
+            NodeKind::Color,
+            NodeState::Text("#112233".to_owned()),
+        ),
+    ]
 }
 
 /// The keys of the feature rows and the symbol each leads with.
@@ -207,7 +259,53 @@ fn features(page: &NodeId) -> TreeNode {
             ..LayoutSpec::of(NodeKind::ListRow)
         }),
     );
+    rows.push(nested(&id));
     group_card(id, Some(TextRef::new(ids::UI_SECTION_ACTIONS)), rows)
+}
+
+/// The two buttons of [`nested`], by the last segment of their ids.
+const NESTED: [&str; 2] = ["choose", "disable"];
+
+/// The line that holds the buttons of the row `nested` of `features`.
+fn nested_line(features: &NodeId) -> NodeId {
+    features
+        .child("card")
+        .keyed("row", "nested")
+        .child("controls")
+        .child("line")
+}
+
+/// A row whose buttons share a line one group below its controls, as the Sync page lays out its
+/// folder row: side by side while they fit, one under the other in the compact form.
+fn nested(features: &NodeId) -> TreeNode {
+    let row = features.child("card").keyed("row", "nested");
+    let line = nested_line(features);
+    let buttons = TreeNode::new(line.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Start,
+            gap: Some(Spacing::Tight),
+            compact: Compact::Stack,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(NESTED.map(|key| {
+            TreeNode::new(line.child(key), NodeKind::Button)
+                .with_text(TextRef::verbatim(format!("nested {key}")))
+        }));
+    form_row(
+        row.clone(),
+        [
+            TreeNode::new(row.child("copy").child("path"), NodeKind::Info)
+                .with_text(TextRef::verbatim("~/Sync/nested".to_owned())),
+        ],
+        [TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons)],
+    )
+    .with_layout(LayoutSpec {
+        axis: Axis::Vertical,
+        align: Align::Start,
+        gap: Some(Spacing::Stacked),
+        ..LayoutSpec::of(NodeKind::ListRow)
+    })
 }
 
 /// The object name of the glyph of the feature row `key`.
@@ -218,6 +316,11 @@ fn glyph(key: &str) -> String {
         .keyed("row", key)
         .child("glyph")
         .to_string()
+}
+
+thread_local! {
+    /// What the reader did to the nodes of the page, as the page heard it.
+    static HEARD: RefCell<Vec<(String, Edit)>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Panel {
@@ -231,7 +334,8 @@ impl PreferencesPage for Panel {
     fn tree(&self) -> &Tree {
         &self.tree
     }
-    fn handle_event(&mut self, _node: &NodeId, _input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+        HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
         Vec::new()
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -403,6 +507,43 @@ crate::support::qt_tests! {
         }
     }
 
+    /// Buttons a group below the controls of a row are drawn on the axis the core declares, and
+    /// each press reaches the page.
+    fn a_line_of_buttons_inside_the_controls_of_a_row_is_drawn_and_answers() {
+        if !in_the_child("a_line_of_buttons_inside_the_controls_of_a_row_is_drawn_and_answers") {
+            return;
+        }
+        let open = open("1120", "780");
+        for (width, stacked) in [("1120", false), ("430", true)] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let bounds = |key: &str| {
+                let name = format!("settings-row-nested-{key}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{width} px: {name} is not drawn"))
+            };
+            let [[_, first, _, height], [_, second, ..]] = NESTED.map(bounds);
+            assert_eq!(second >= first + height, stacked, "{width} px: {first}+{height}, {second}");
+        }
+        HEARD.with_borrow_mut(Vec::clear);
+        for key in NESTED {
+            open.click(&format!("settings-row-nested-{key}"), "press a button of the line");
+        }
+        let line = nested_line(&page().child("features"));
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            NESTED.map(|key| (line.child(key).to_string(), Edit::Press))
+        );
+    }
+
+    fn every_text_a_contributed_page_declares_is_drawn() {
+        if !in_the_child("every_text_a_contributed_page_declares_is_drawn") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let faults = super::declared_nodes::undrawn_at_both_widths(&open);
+        assert!(faults.is_empty(), "not drawn:\n{}", faults.join("\n"));
+    }
+
     fn a_search_answer_scrolls_to_its_control_and_focuses_it() {
         if !in_the_child("a_search_answer_scrolls_to_its_control_and_focuses_it") {
             return;
@@ -421,5 +562,49 @@ crate::support::qt_tests! {
             y >= 0.0 && y + h <= height
         });
         assert!(shown, "the control is scrolled into view: {:?} in {height}", rect(&open, &["foot", "act"]));
+    }
+
+    /// A control the page holds outside any row, on the page itself or in a group with no row, is
+    /// drawn with its name, and what the reader does to it reaches the page.
+    fn a_control_outside_any_row_is_drawn_and_answers() {
+        if !in_the_child("a_control_outside_any_row_is_drawn_and_answers") {
+            return;
+        }
+        let open = open("1120", "780");
+        let name = open.state.text(ids::UI_SECTION_ACTIONS.as_str());
+        for at in [&[][..], &["group"][..]] {
+            let id = |key: &'static str| object(&[at, &[key]].concat());
+            for key in LOOSE {
+                let control = id(key);
+                let drawn = open.root.item_rect(&control).is_some_and(|[_, _, w, h]| w > 0.0 && h > 0.0);
+                assert!(drawn, "{control} is not drawn");
+                assert_eq!(open.text(&control, "visible"), "true", "{control}");
+                assert_eq!(open.root.accessible_name(&control).as_deref(), Some(name.as_str()), "{control}");
+            }
+            HEARD.with_borrow_mut(Vec::clear);
+            assert!(open.root.set_text(&id("switch"), "checked", "true"));
+            assert!(open.root.emit(&id("switch"), "toggled"));
+            assert!(open.root.emit_int(&id("choice"), "activated", 1));
+            assert!(open.root.set_text(&id("number"), "value", "5"));
+            assert!(open.root.emit(&id("number"), "valueModified"));
+            assert!(open.root.set_text(&id("entry"), "text", "second"));
+            assert!(open.root.emit(&id("entry"), "editingFinished"));
+            assert!(open.root.set_text(&id("color"), "text", "#445566"));
+            assert!(open.root.emit(&id("color"), "editingFinished"));
+            support::settle();
+            assert_eq!(
+                HEARD.with_borrow(Vec::clone),
+                [
+                    (id("switch"), Edit::Toggle(true)),
+                    (id("choice"), Edit::Choice(1)),
+                    (id("number"), Edit::Number(5)),
+                    (id("entry"), Edit::Text("second".to_owned())),
+                    (id("color"), Edit::Text("#445566".to_owned())),
+                ]
+            );
+        }
+        assert!(open.root.scroll_to_end());
+        support::settle();
+        keep_both_schemes(open.root, "contributed-loose-controls");
     }
 }

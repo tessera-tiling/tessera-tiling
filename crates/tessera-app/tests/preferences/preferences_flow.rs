@@ -9,10 +9,6 @@
 //!
 //! Change handling and refusals are in `changes`.
 
-// The preferences flow runs through the composition wiring, which exists only
-// where the window-management backend does.
-#![cfg(target_os = "linux")]
-
 use std::path::PathBuf;
 
 mod changes;

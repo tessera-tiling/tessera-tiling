@@ -53,7 +53,7 @@ impl App {
             .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
             .and_then(|()| match custom {
                 Some(key) => self
-                    .select_custom_layout(key)
+                    .choose_custom_layout(key)
                     .map_err(|_| RejectCode::Layout),
                 None => Ok(()),
             });
@@ -109,6 +109,7 @@ impl App {
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
                 .map(Window::output)
+                .or(target)
         {
             self.announce_windows_do_not_fit(output);
         }
@@ -347,6 +348,7 @@ impl App {
             component.on_config_changed(&mut ctx);
         }
         diagnostics.extend(self.project(ProjectionCause::Reload)?);
+        self.process_requests.insert(ProcessRequest::FollowLanguage);
         Ok(diagnostics)
     }
 
@@ -420,34 +422,19 @@ impl App {
     }
 
     /// The startup steps of [`App::project`]: the backend is observed first,
-    /// because the selection needs the outputs and the workspace count, and a
-    /// layout that does not fit yet waits for the work area to grow.
+    /// because the selection needs the outputs and the workspace count.
     fn project_start(&mut self) -> Result<(), AppError> {
         // The policy must precede the selection: its `SelectLayout(first)`
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (selected, deferred) = apply_config(
-            &mut self.state,
-            &self.store.config,
-            can_tile,
-            ProjectionCause::Start,
-        )?;
-        if deferred {
-            let message = self.localizer.text("error-layout-floors-exceed-area");
-            tracing::warn!("{message}");
-            self.push_feedback(message);
-        }
+        apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement(true)?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
-        if deferred {
-            self.effects.extend(selected);
-            return self.flush_effects();
-        }
         // The windows follow the layouts stored for the areas, not the selection before them.
         self.retile_under_window_limit(RelayoutCause::Start)
     }
@@ -514,20 +501,13 @@ impl App {
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
         {
-            if self
-                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
-                .is_ok()
-            {
-                if let Err(error) = self.select_custom_layout(&key) {
-                    report(&self.localizer, &error);
-                }
-            } else {
-                // Suspended: the choice survives the reload without its script being run.
-                self.state.set_layout_choice(
-                    self.state.command_output(),
-                    tessera_core::model::LayoutChoice::Custom(key),
-                );
-            }
+            // The choice survives the selection above, suspended or not.
+            self.state.set_layout_choice(
+                self.state.command_output(),
+                tessera_core::model::LayoutChoice::Custom(key),
+            );
+            self.persist_output_layouts();
+            self.persist_workspace_layouts();
         }
         if self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
@@ -557,19 +537,13 @@ impl App {
     /// the file may ask for tiling, but the backend cannot place windows, so
     /// startup, reload and layout reset all leave it off.
     ///
-    /// The selection may not be the layout an output keeps, so its effects are dropped: the
-    /// relayout that ends the projection plans the frames.
+    /// The selection may not be the layout an output keeps, so it plans no frame: the relayout
+    /// that ends the projection does.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.missing_tiling_operations().is_empty();
-        apply_config(
-            &mut self.state,
-            &self.store.config,
-            can_tile,
-            ProjectionCause::Reload,
-        )
-        .map(drop)
+        apply_config(&mut self.state, &self.store.config, can_tile)
     }
 
     /// Puts the active workspace back on `layout` and `options` after a

@@ -1053,3 +1053,78 @@ fn reconnect_edit(hidden: bool) {
         ShortcutRegistration::Registered
     );
 }
+
+#[test]
+fn an_edit_after_a_reopened_backend_is_registered() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        fx.session.handle(Input::Tick).result.unwrap();
+    }
+    fx.session.handle(Input::Tick).result.unwrap();
+    let before = fx.shared.shortcut_registrations.lock().unwrap().len();
+    assert_eq!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .shortcuts
+            .registration,
+        tessera_ui::preferences::ShortcutRegistration::Registered,
+        "the reopened backend holds the grabs"
+    );
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
+
+    assert_eq!(
+        fx.shared.shortcut_registrations.lock().unwrap().len(),
+        before + 1,
+        "the edited chord is grabbed"
+    );
+}
+
+#[test]
+fn an_edit_is_saved_while_the_reopened_backend_waits_for_the_integration() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        let _ = fx.session.handle(Input::Tick);
+    }
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .expect("the edit is saved for later");
+}

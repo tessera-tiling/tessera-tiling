@@ -172,6 +172,7 @@ mcp-enabled: true
 mcp-mode: control
 mcp-allowed-tools: [list_windows]
 smart-gaps: single-tiled
+window-sessions-launch: false
 workspace-auto-back-and-forth: true
 ";
 
@@ -255,6 +256,7 @@ fn preference_keys_live_in_extra_and_are_read_through_typed_views() {
     assert!(preferences.mouse_swaps_windows);
     assert!(preferences.mouse_resizes_windows);
     assert!(preferences.overflow_hud_warning);
+    assert!(!preferences.window_sessions_launch);
     assert!(!preferences.per_workspace_layouts);
     assert!(preferences.independent_layouts_per_output);
     assert_eq!(preferences.window_decorations, WindowDecorations::HideTiled);

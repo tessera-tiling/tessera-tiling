@@ -162,12 +162,39 @@ pub fn load_fixture_in(
     factory: &'static dyn BackendFactory,
     locale: &str,
 ) -> Fixture {
+    build_fixture(dir, config_text, inventory, shared, factory, locale, None)
+}
+
+/// Exercise platform policy independently of the build host.
+pub fn fixture_on(platform: tessera_ui::Platform, config_text: &str) -> Fixture {
+    let shared = Arc::new(Shared::default());
+    let factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    build_fixture(
+        tempfile::tempdir().unwrap(),
+        config_text,
+        None,
+        shared,
+        factory,
+        "en",
+        Some(platform),
+    )
+}
+
+fn build_fixture(
+    dir: tempfile::TempDir,
+    config_text: &str,
+    inventory: Option<Snapshot>,
+    shared: Arc<Shared>,
+    factory: &'static dyn BackendFactory,
+    locale: &str,
+    platform: Option<tessera_ui::Platform>,
+) -> Fixture {
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, config_text).unwrap();
 
     *shared.inventory.lock().unwrap() = inventory;
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.clone(), locale, &registry);
+    let mut session = load_on(config.clone(), locale, &registry, platform);
     session.with_feature_access(pro());
     shared.take();
 
@@ -195,8 +222,18 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
+    load_on(config, locale, registry, None)
+}
+
+fn load_on(
+    config: std::path::PathBuf,
+    locale: &str,
+    registry: &BackendRegistry,
+    platform: Option<tessera_ui::Platform>,
+) -> App {
     let monitor_arrangements = Some(config.with_file_name("monitor-arrangements.json"));
     let first_frames = Some(config.with_file_name("first-frames.json"));
+    let env = tessera_app::wiring::StartupEnv::hermetic();
     App::load_with_registry_and_env(
         config,
         locale,
@@ -205,6 +242,7 @@ pub(crate) fn load_licensed(
         tessera_app::wiring::StartupEnv {
             monitor_arrangements,
             first_frames,
+            platform: platform.or(env.platform),
             extensions: tessera_app::Extensions::none()
                 .with_license(crate::extension::FakeLicense(free()))
                 .with_mcp_tools(["list_windows", "list_outputs"].map(|name| {
@@ -213,7 +251,7 @@ pub(crate) fn load_licensed(
                         mutates: false,
                     }
                 })),
-            ..tessera_app::wiring::StartupEnv::hermetic()
+            ..env
         },
     )
     .expect("the configuration loads")
