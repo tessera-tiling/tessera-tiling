@@ -260,12 +260,21 @@ fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
     let only_on_primary = OnlyOnPrimary;
     only_on_primary.set("true");
     let (dir, config) = crate::gnome_drag_retile_live::scratch();
-    let mut pointer = Pointer::start(&dir);
-    // GNOME offers a second workspace only while the first one holds a window.
-    pointer.move_to(960, 540);
-    let _first = Client::spawn(&[], &dir, "tessera-ws-first");
     let (mut observer, _epoch) = connect_observer(&socket());
-    window_titled(&mut observer, "tessera-ws-first");
+    // GNOME offers a second workspace only while the first one holds a window of the primary output. A
+    // new pointer session can lose its first moves, and the window then opens on the other output.
+    let (mut pointer, _first) = wait_for("a window on the primary output", || {
+        let mut pointer = Pointer::start(&dir);
+        pointer.move_to(960, 540);
+        let client = Client::spawn(&[], &dir, "tessera-ws-first");
+        let window = window_titled(&mut observer, "tessera-ws-first");
+        if window.frame.x() < SECOND_OUTPUT_X {
+            return Some((pointer, client));
+        }
+        drop(client);
+        std::thread::sleep(Duration::from_secs(1));
+        None
+    });
     pointer.move_to(SECOND_OUTPUT_X + 960, 540);
     let mut ids = Vec::new();
     let mut windows = Vec::new();
