@@ -332,6 +332,11 @@ fn the_notice_time_has_a_slider_and_a_field() {
                 open.window.width(),
                 slider.width()
             );
+            if style == "adwaita" {
+                let number = find_typed::<gtk4::SpinButton>(&field).expect("the number box");
+                let least = number.measure(gtk4::Orientation::Horizontal, -1).0;
+                assert!(least < 100, "the box of a number asks for {least} px");
+            }
 
             slider.set_value(2000.0);
             assert_eq!(
