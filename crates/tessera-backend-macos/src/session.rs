@@ -170,13 +170,6 @@ pub struct MacOsAxSession<C: AxClient> {
     pub(crate) wake_pipe: Option<tessera_backend::WakePipe>,
 }
 
-impl<C: AxClient> MacOsAxSession<C> {
-    /// The stale windows still held at the clock's now; counts and releases as a side effect.
-    fn held_stale(&self) -> HashSet<WindowId> {
-        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
-    }
-}
-
 impl<C: AxClient + 'static> MacOsAxSession<C> {
     /// Creates a new macOS Accessibility session driver with the default system clock.
     pub fn new(client: Arc<C>) -> Self {

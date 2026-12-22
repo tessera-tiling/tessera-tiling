@@ -197,6 +197,11 @@ pub(super) enum InventoryReuse {
 }
 
 impl<C: AxClient> MacOsAxSession<C> {
+    /// The stale windows still held at the clock's now; counts and releases as a side effect.
+    pub(super) fn held_stale(&self) -> HashSet<WindowId> {
+        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
+    }
+
     /// Blocks until a finished inventory read waits for the next tick, or `deadline` passes;
     /// whether one waits. Lets a test wait on the worker without sleeping.
     pub fn wait_inventory(&self, deadline: Instant) -> bool {
