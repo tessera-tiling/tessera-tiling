@@ -430,6 +430,49 @@ crate::support::qt_tests! {
         assert_eq!(root.text("areas-card-badge-0", "visible"), "false");
     }
 
+    /// The card of a portrait monitor has a picture taller than wide in the middle of its picture
+    /// area, at each width of the window, and a long name and the mark move no line of the row.
+    fn a_portrait_monitor_has_a_centred_picture_and_the_lines_of_its_card_stand_level() {
+        const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+        fn monitors() -> PreferencesModel {
+            let mut model = model();
+            model.monitors = vec![(1, "Left".into()), (2, LONG.into())];
+            model.monitor_move_targets = model.monitors.clone();
+            model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+            model.focused_output = Some(1);
+            model.general.unavailable.insert("workspaces.assignments".into(), "monitors".into());
+            model
+        }
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, monitors, OpenWindows::Listed(Vec::new()), &[]);
+        let part = |part: &str, key: u32| format!("areas-card-{part}-{key}");
+        for width in ["900", "620"] {
+            assert!(root.set_text("wrapper", "width", width));
+            support::settle();
+            let area = part("preview", 2);
+            let (wide, tall) = (root.number(&area, "width"), root.number(&area, "height"));
+            let (left, drawn) = (root.number(&area, "pictureLeft"), root.number(&area, "pictureWidth"));
+            assert!(drawn < tall, "at {width}: the picture is {drawn} x {tall}");
+            assert!((left - (wide - drawn) / 2.0).abs() < 0.5, "at {width}: {left} of {wide}");
+            assert_eq!(root.number(&part("preview", 1), "pictureWidth"), root.number(&part("preview", 1), "width"));
+            // The ground of the picture is painted from one side to the other, and the card shows
+            // through at both sides of it.
+            let middle = tall / 2.0;
+            let pixel = |x: f64| root.item_pixel(&area, x, middle).expect("the area paints");
+            let ground = pixel(1.0);
+            assert_eq!(ground, pixel(wide - 2.0), "at {width}: the free sides differ");
+            assert_ne!(ground, pixel(left + 3.0), "at {width}: the picture starts at its left");
+            assert_ne!(ground, pixel(left + drawn - 3.0), "at {width}: the picture ends at its right");
+            for line in ["name", "caption", "layout"] {
+                let top = |key| root.item_rect(&part(line, key)).expect("the line is drawn")[1];
+                assert!((top(1) - top(2)).abs() < 0.5, "at {width}: the {line} lines are at {} and {}", top(1), top(2));
+            }
+            assert_eq!(root.text(&part("name", 2), "truncated"), "true");
+            assert!(root.text("areas-card-2", "Accessible.name").contains(LONG));
+        }
+        keep_both_schemes(root, "areas-portrait");
+    }
+
     /// The cards of one row stand as tall as the tallest. Only a page in a window has its board
     /// laid out.
     fn the_cards_of_a_row_stand_as_tall_as_the_tallest() {
