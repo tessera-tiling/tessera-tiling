@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use tessera_backend::{BackendOperation, OperationSet};
 use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_backend_kwin::protocol::{
-    CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN, DENIED_UNKNOWN_WINDOW,
-    DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HelloRequest, KWinCommand, KWinResponse,
-    Observation, OperationReply, PROTOCOL_VERSION, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID,
-    UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey, WirePoint,
+    ACCEPTED_PROTOCOL_VERSIONS, CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN,
+    DENIED_UNKNOWN_WINDOW, DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HelloRequest,
+    KWinCommand, KWinResponse, Observation, OperationReply, PROTOCOL_VERSION, REGISTER_HOTKEYS,
+    SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey, WirePoint,
 };
 use tessera_core::geometry::RationalScale;
 
@@ -60,7 +60,14 @@ struct Run {
 /// Runs main.js under `node` against a fake KWin: each scenario boots a fresh script, sends
 /// its commands in order and returns the responses it pushed. A missing `node` fails.
 fn run_script(scenarios: Vec<Scenario>) -> Vec<Run> {
-    let mut node = node_script::harness(&node_script::manifest_dir().join("tests/js/contract.js"));
+    run_in(node_script::harness(&contract_js()), scenarios)
+}
+
+fn contract_js() -> std::path::PathBuf {
+    node_script::manifest_dir().join("tests/js/contract.js")
+}
+
+fn run_in(mut node: node_script::Harness, scenarios: Vec<Scenario>) -> Vec<Run> {
     let mut child = node
         .command
         .stdin(Stdio::piped())
@@ -288,6 +295,38 @@ fn the_handshake_list_is_every_command_and_main_js_dispatches_each() {
             "main.js announces {command:?} but does not dispatch it: {response:?}"
         );
     }
+}
+
+/// The script that 1.0.0-alpha.1 to alpha.7 and 1.0.0-beta.1 install, byte for byte as
+/// `tessera-kwin-package` of beta.1 writes it. Those releases ship the same file.
+const RELEASED_MAIN_JS: &[u8] = include_bytes!("released/main-protocol-7.js");
+
+/// An update of Tessera leaves the script of the user in place. Every message of the released
+/// script still decodes, every command of this build is one it dispatches, and it names no monitor.
+#[test]
+fn the_script_of_the_released_versions_still_speaks_with_this_build() {
+    let node = node_script::harness_of(&contract_js(), RELEASED_MAIN_JS, 7);
+    let runs = run_in(node, vec![scenario("plain", commands())]);
+    assert_eq!(runs[0].hello.protocol_version, 7);
+    assert!(ACCEPTED_PROTOCOL_VERSIONS.contains(&runs[0].hello.protocol_version));
+    assert_eq!(runs[0].hello.script_plugin_id, SCRIPT_PLUGIN_ID);
+    assert_eq!(runs[0].hello.supported_operations, wire_ops());
+    assert_eq!(runs[0].responses.len(), commands().len());
+    for (command, response) in commands().iter().zip(&runs[0].responses) {
+        assert!(
+            !matches!(response, KWinResponse::Refused { .. }),
+            "the released script does not dispatch {command:?}: {response:?}"
+        );
+    }
+    let KWinResponse::SnapshotPage(page) = &runs[0].responses[0] else {
+        panic!(
+            "a snapshot page answers the request: {:?}",
+            runs[0].responses[0]
+        );
+    };
+    assert_eq!(page.windows.len(), 1);
+    assert_eq!(page.outputs.len(), 2);
+    assert!(page.outputs.iter().all(|output| output.identity.is_none()));
 }
 
 /// Targets main.js cannot act on are refused with the reasons the protocol module names.

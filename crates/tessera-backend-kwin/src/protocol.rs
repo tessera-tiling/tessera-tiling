@@ -16,11 +16,18 @@ use tessera_core::WorkspaceId;
 /// Wire protocol version of the KWin script IPC. The script sends it as a JSON
 /// number, never as a string.
 ///
+/// Version 8: an output carries `identity`, the monitor behind the port. It is optional.
+///
 /// Version 7: `fixed_size` and `sticky` are `null` when KWin did not expose them.
 ///
 /// Version 6: every window state fact is always present and `null` when the script did not read
 /// it; snapshot windows carry `parent` ([`WireParent`], from `Window.transientFor`).
 pub const PROTOCOL_VERSION: u32 = 8;
+
+/// The versions a script may speak. An update of Tessera does not update the script the user
+/// installed, so every released version stays here until its messages can no longer be served
+/// safely. A version leaves this list only with a change that is not optional on the wire.
+pub const ACCEPTED_PROTOCOL_VERSIONS: [u32; 2] = [7, PROTOCOL_VERSION];
 
 /// The KWin script metadata identifier.
 pub const SCRIPT_PLUGIN_ID: &str = "tessera-kwin-wayland";

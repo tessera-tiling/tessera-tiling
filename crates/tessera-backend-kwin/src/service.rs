@@ -27,9 +27,9 @@ use crate::client::KWinOutputGeometry;
 use crate::origin::UnverifiableOrigin;
 use crate::origin::{KWIN_NAME, PeerOrigin};
 use crate::protocol::{
-    CommandKind, HelloAck, HelloRequest, KWinCommand, KWinEvent, KWinInspectReply, KWinPush,
-    KWinReply, KWinResponse, KWinSnapshotPage, PROTOCOL_VERSION, PollRequest, REGISTER_HOTKEYS,
-    SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
+    ACCEPTED_PROTOCOL_VERSIONS, CommandKind, HelloAck, HelloRequest, KWinCommand, KWinEvent,
+    KWinInspectReply, KWinPush, KWinReply, KWinResponse, KWinSnapshotPage, PROTOCOL_VERSION,
+    PollRequest, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
 };
 
 mod peer;
@@ -225,7 +225,7 @@ impl KWinService {
                 return refused(reason);
             }
         };
-        if request.protocol_version != PROTOCOL_VERSION
+        if !ACCEPTED_PROTOCOL_VERSIONS.contains(&request.protocol_version)
             || request.script_plugin_id != SCRIPT_PLUGIN_ID
         {
             close_session(&mut state);
@@ -256,7 +256,8 @@ impl KWinService {
         drop(state);
         self.shared.wake();
         KWinReply::HelloAck(HelloAck {
-            protocol_version: PROTOCOL_VERSION,
+            // The script compares this with its own version and refuses any other.
+            protocol_version: request.protocol_version,
             session_epoch: epoch,
         })
     }
@@ -748,19 +749,52 @@ mod hello_sink_refusal_tests {
         );
     }
 
-    /// A script of protocol 5 sends no window parent and may omit state facts: it is refused,
-    /// never served with every window read as parentless.
+    /// Every release so far installed a script of protocol 7. It is answered in its own version,
+    /// because the script refuses any other, and it opens a session like the shipped one.
     #[test]
-    fn a_hello_of_the_protocol_before_window_parents_is_refused() {
-        let shared = Arc::new(Shared::with_origin(
-            Timeouts::default(),
-            Arc::new(AdmitOwner),
-        ));
-        let service = KWinService::new(Arc::clone(&shared));
-        let frame = hello_frame_with(5, vec![]);
-        let reply =
-            service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
-        assert!(matches!(reply, KWinReply::Refused { .. }), "{reply:?}");
+    fn a_script_of_every_accepted_protocol_opens_a_session_in_its_own_version() {
+        for version in [7, PROTOCOL_VERSION] {
+            let shared = Arc::new(Shared::with_origin(
+                Timeouts::default(),
+                Arc::new(AdmitOwner),
+            ));
+            let service = KWinService::new(Arc::clone(&shared));
+            let frame = hello_frame_with(version, vec!["move_resize_window".to_owned()]);
+            let reply =
+                service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
+            assert_eq!(
+                reply,
+                KWinReply::HelloAck(HelloAck {
+                    protocol_version: version,
+                    session_epoch: 1,
+                })
+            );
+            let state = shared.state();
+            assert!(state.session.is_some());
+            assert!(state.last_refused_hello.is_none());
+            assert!(
+                state
+                    .announced
+                    .contains(tessera_backend::capabilities::BackendOperation::WindowMove)
+            );
+        }
+    }
+
+    /// Protocol 6 may send a window without its size and sticky facts, and protocol 5 a window
+    /// without its parent: both are refused, never served with a guess.
+    #[test]
+    fn a_hello_of_a_protocol_that_leaves_facts_out_is_refused() {
+        for version in [5, 6] {
+            let shared = Arc::new(Shared::with_origin(
+                Timeouts::default(),
+                Arc::new(AdmitOwner),
+            ));
+            let service = KWinService::new(Arc::clone(&shared));
+            let frame = hello_frame_with(version, vec![]);
+            let reply =
+                service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
+            assert!(matches!(reply, KWinReply::Refused { .. }), "{reply:?}");
+        }
     }
 
     #[test]
