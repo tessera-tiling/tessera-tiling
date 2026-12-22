@@ -40,6 +40,9 @@ pub struct BspTree {
     /// as many splits as they describe.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     remembered: Vec<u16>,
+    /// Flip flags read from storage, which wait as `remembered` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    remembered_flips: Vec<bool>,
 }
 
 impl BspTree {
@@ -169,6 +172,15 @@ impl BspTree {
         }
     }
 
+    /// The flip flags to store, by the rule of [`Self::stored_ratios`].
+    pub fn stored_flips(&self) -> &[bool] {
+        if self.remembered_flips.is_empty() || self.flipped.contains(&true) {
+            &self.flipped
+        } else {
+            &self.remembered_flips
+        }
+    }
+
     /// How many splits the tree has: one fewer than its windows.
     pub fn split_count(&self) -> usize {
         self.windows.len().saturating_sub(1)
@@ -207,8 +219,19 @@ impl BspTree {
         self.apply_remembered();
     }
 
+    /// Adopts the flip flags read from storage, by the rule of [`Self::remember`].
+    pub fn remember_flips(&mut self, flips: &[bool]) {
+        self.remembered_flips = flips.to_vec();
+        self.apply_remembered();
+    }
+
     fn apply_remembered(&mut self) {
         let splits = self.split_count();
+        if self.remembered_flips.len() < splits {
+            self.remembered_flips.clear();
+        } else if self.remembered_flips.len() == splits && splits > 0 {
+            self.flipped = std::mem::take(&mut self.remembered_flips);
+        }
         if self.remembered.len() < splits {
             self.remembered.clear();
         } else if self.remembered.len() == splits && splits > 0 {
@@ -468,6 +491,28 @@ mod tests {
         let mut equal = waiting(2);
         equal.equalize();
         assert_eq!(equal.stored_ratios(), [500]);
+    }
+
+    #[test]
+    fn flips_wait_for_a_tree_of_the_shape_they_describe() {
+        let mut tree = BspTree::new();
+        tree.remember_flips(&[false, true]);
+        for (id, applied) in [(1, false), (2, false), (3, true)] {
+            tree.insert(WindowId::new(id));
+            assert_eq!(tree.stored_flips(), [false, true], "{id}");
+            assert_eq!(tree.flipped.contains(&true), applied, "{id}");
+        }
+        tree.insert(WindowId::new(4));
+        assert_eq!(tree.stored_flips(), [false, true, false]);
+        assert!(tree.flip_split(1));
+        assert_eq!(tree.stored_flips(), [false; 3]);
+
+        let mut larger = BspTree::new();
+        for id in 1..=4 {
+            larger.insert(WindowId::new(id));
+        }
+        larger.remember_flips(&[true]);
+        assert!(!larger.stored_flips().contains(&true));
     }
 
     #[test]

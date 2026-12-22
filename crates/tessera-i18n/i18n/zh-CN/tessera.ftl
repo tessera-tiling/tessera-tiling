@@ -77,6 +77,7 @@ error-config-layout-shape = 已存储的工作区布局条目必须是布局名�
 error-config-layout-outputs-shape = 工作区的各显示器布局必须将显示器名称映射到布局，实际为 { $got }
 error-config-layout-splits-shape = 工作区的分割位置必须将显示器名称映射到列表，实际为 { $got }
 error-config-layout-splits-range = 分割位置必须是 { $low } 到 { $high } 之间的整数，实际为 { $got }
+error-config-layout-flips-shape = 工作区的翻转分割必须将显示器名称映射到由 true 和 false 组成的列表，实际为 { $got }
 error-config-legacy-glob-window-title = 窗口标题模式需要使用正则表达式。请手动更新旧版 glob 模式
 error-config-unknown-language = 配置中指定了此版本未提供的语言。将跟随系统语言
 error-config-unknown-preference-value = 配置给某项设置指定了此版本不认识的值。将使用其默认值

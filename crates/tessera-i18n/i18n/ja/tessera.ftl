@@ -77,6 +77,7 @@ error-config-layout-shape = 保存されたワークスペースのレイアウ�
 error-config-layout-outputs-shape = ワークスペースのディスプレイごとのレイアウトは、ディスプレイ名をレイアウトに対応付けるマッピングである必要があります (検出: { $got })
 error-config-layout-splits-shape = ワークスペースの分割位置は、ディスプレイ名をリストに対応付けるマッピングである必要があります (検出: { $got })
 error-config-layout-splits-range = 分割位置は { $low } から { $high } までの整数である必要があります (検出: { $got })
+error-config-layout-flips-shape = ワークスペースの反転した分割は、ディスプレイ名を true と false のリストに対応付けるマッピングである必要があります (検出: { $got })
 error-config-legacy-glob-window-title = ウィンドウタイトルのパターンには正規表現が必要です。旧形式の glob パターンは手動で更新してください
 error-config-unknown-language = このビルドに含まれていない言語が設定で指定されています。システムの言語に従います
 error-config-unknown-preference-value = このビルドが認識できない値が設定項目に指定されています。デフォルトを使用します

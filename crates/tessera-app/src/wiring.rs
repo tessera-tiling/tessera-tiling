@@ -415,6 +415,7 @@ pub use language::{
 };
 
 mod layout_memory;
+mod layout_splits;
 
 mod layout_suggestions;
 

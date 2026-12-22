@@ -343,17 +343,7 @@ impl App {
         }
         // The BSP split positions ride along with the workspace entry that
         // already exists for them; a workspace without one stores nothing.
-        for ((workspace, output), area) in &self.state.areas {
-            let Some(key) = self.translator.output_keys().get(output) else {
-                continue;
-            };
-            for (split_key, ratios) in stored_splits(&key.key, area) {
-                changed |= self.store.layout_changed(
-                    |config| config.set_bsp_splits(workspace.raw(), &split_key, &ratios),
-                    &self.localizer,
-                );
-            }
-        }
+        changed |= self.persist_splits();
         if changed {
             self.schedule_save();
         }
@@ -384,24 +374,7 @@ impl App {
                 &self.localizer,
             );
         }
-        for ((workspace, output), area) in &self.state.areas {
-            let Some(key) = self.translator.output_keys().get(output) else {
-                continue;
-            };
-            for (split_key, ratios) in stored_splits(&key.key, area) {
-                changed |= self.store.layout_changed(
-                    |config| {
-                        config.set_every_output_splits(
-                            shared.layout(),
-                            workspace.raw(),
-                            &split_key,
-                            &ratios,
-                        )
-                    },
-                    &self.localizer,
-                );
-            }
-        }
+        changed |= self.persist_splits();
         if changed {
             self.schedule_save();
         }
@@ -528,69 +501,9 @@ impl App {
         Ok(())
     }
 
-    /// Hands the stored BSP split positions and line weights to the areas of the connected
-    /// monitors `include` names; a tree takes the positions once it has the shape they
-    /// describe.
-    fn seed_splits(&mut self, include: impl Fn(OutputId) -> bool) {
-        let config = &self.store.config;
-        let stored: Vec<(u32, String, Vec<u16>)> = if self.per_workspace_layouts_enabled() {
-            (0..self.state.workspace_count().unwrap_or(0))
-                .flat_map(|index| {
-                    let splits = config.bsp_splits(index);
-                    splits
-                        .into_iter()
-                        .map(move |(name, ratios)| (index, name, ratios))
-                })
-                .collect()
-        } else {
-            config.every_output_splits()
-        };
-        let mut entries = Vec::new();
-        for (index, name, ratios) in stored {
-            // `output` holds BSP split positions, `output:layout` the line
-            // weights of that layout.
-            let (output_name, layout) = match name.rsplit_once(':') {
-                Some((output_name, key)) => match tessera_core::layout::LayoutId::from_key(key) {
-                    Some(layout) => (output_name, Some(layout)),
-                    None => continue,
-                },
-                None => (name.as_str(), None),
-            };
-            let Some((output, legacy)) = self.output_of_key(output_name) else {
-                continue;
-            };
-            if include(output) {
-                entries.push((legacy, index, output, layout, ratios));
-            }
-        }
-        // Legacy keys first: the entry under the current key wins when both exist.
-        entries.sort_by_key(|(legacy, ..)| !legacy);
-        for (_, index, output, layout, ratios) in entries {
-            let workspace = CoreWorkspaceId::new(index);
-            match layout {
-                Some(layout) => {
-                    self.state
-                        .areas
-                        .entry((workspace, output))
-                        .or_default()
-                        .weights
-                        .insert(layout, ratios);
-                }
-                None => self
-                    .state
-                    .areas
-                    .entry((workspace, output))
-                    .or_default()
-                    .bsp
-                    .get_or_insert_with(Default::default)
-                    .remember(&ratios),
-            }
-        }
-    }
-
     /// The output a stored key names, and whether that key is a legacy one an earlier build
     /// wrote (see `OutputStorageKey`).
-    fn output_of_key(&self, name: &str) -> Option<(OutputId, bool)> {
+    pub(super) fn output_of_key(&self, name: &str) -> Option<(OutputId, bool)> {
         self.translator
             .output_keys()
             .iter()
@@ -618,19 +531,6 @@ fn stored_entry(
         main_pane_count: u32::try_from(layout.options.main_pane_count).ok(),
         custom,
     }
-}
-
-/// The splits of an area of the output `key`, each under the key the configuration stores it.
-fn stored_splits(key: &str, area: &tessera_core::model::Area) -> Vec<(String, Vec<u16>)> {
-    let tree = area
-        .bsp
-        .iter()
-        .map(|tree| (key.to_owned(), tree.stored_ratios().to_vec()));
-    let lines = area
-        .weights
-        .iter()
-        .map(|(layout, weights)| (format!("{key}:{}", layout.key()), weights.clone()));
-    tree.chain(lines).collect()
 }
 
 /// The inverse of [`stored_entry`]: the stored form omits options equal to the

@@ -79,6 +79,7 @@ error-config-layout-shape = a stored workspace layout entry must be a layout nam
 error-config-layout-outputs-shape = the per-output layouts of a workspace must map output names to layouts, found { $got }
 error-config-layout-splits-shape = the split positions of a workspace must map output names to lists, found { $got }
 error-config-layout-splits-range = split positions must be whole numbers from { $low } to { $high }, found { $got }
+error-config-layout-flips-shape = the flipped splits of a workspace must map output names to lists of true and false, found { $got }
 error-config-legacy-glob-window-title = window title patterns require regular expressions. Update legacy glob patterns manually
 error-config-unknown-language = the configuration names a language this build does not ship. Using the system language
 error-config-unknown-preference-value = the configuration gives a setting an unknown value. Using its default
