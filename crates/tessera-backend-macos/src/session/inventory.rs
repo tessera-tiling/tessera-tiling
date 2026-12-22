@@ -84,6 +84,9 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
     std::thread::Builder::new()
         .name("tessera-ax-inventory".to_owned())
         .spawn(move || {
+            // The first list of a process takes 10 to 18 ms, later ones under 1 ms: pay it here,
+            // not on the tick that first resolves a hover.
+            client.screen_windows();
             loop {
                 {
                     let mut state = refresh.lock();
