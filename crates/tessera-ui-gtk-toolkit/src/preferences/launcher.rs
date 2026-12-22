@@ -19,6 +19,7 @@ pub(crate) struct PreferencesLauncher {
     look: Rc<dyn GtkLook>,
     services: PreferencesServices,
     window: Rc<App>,
+    welcome: Rc<super::welcome::Host>,
 }
 
 impl PreferencesLauncher {
@@ -32,6 +33,7 @@ impl PreferencesLauncher {
         let window = App::new(app, &services);
         window.keep_look(Rc::clone(&look));
         Self {
+            welcome: Rc::new(super::welcome::Host::new(app)),
             look,
             services,
             window,
@@ -45,6 +47,7 @@ impl PreferencesLauncher {
 
     /// A window on screen reads the session again; a closed or absent one is left alone.
     pub(crate) fn follow_session(&self) {
+        self.welcome.show(&self.services, self.look.as_ref(), false);
         self.window.follow_session();
     }
 
@@ -52,6 +55,9 @@ impl PreferencesLauncher {
     /// one is given, keeping its drafts and an open question; a closed one opens fresh from a
     /// new snapshot.
     pub(crate) fn open(&self, page: Option<SectionId>) {
+        if page.is_none() && self.welcome.show(&self.services, self.look.as_ref(), true) {
+            return;
+        }
         self.window
             .open(self.look.as_ref(), page.as_ref().map(|page| page.id()));
     }
