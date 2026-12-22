@@ -445,7 +445,7 @@ mod native_layout_options_mutation {
 
         apply_command(&mut state, Command::SetMainPaneRatio(0.7)).expect("set ratio");
 
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.7);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
     }
 
     #[test]
@@ -454,7 +454,7 @@ mod native_layout_options_mutation {
 
         apply_command(&mut state, Command::IncreaseMainPaneCount).expect("increase count");
 
-        assert_eq!(state.shared_layout().options.main_pane_count, 2);
+        assert_eq!(state.effective(None).options.main_pane_count, 2);
     }
 
     #[test]
@@ -463,13 +463,13 @@ mod native_layout_options_mutation {
 
         apply_command(&mut state, Command::SetMainPaneRatio(-1.0)).expect("set low ratio");
         assert_eq!(
-            state.shared_layout().options.main_pane_ratio,
+            state.effective(None).options.main_pane_ratio,
             MIN_MAIN_RATIO
         );
 
         apply_command(&mut state, Command::SetMainPaneRatio(2.0)).expect("set high ratio");
         assert_eq!(
-            state.shared_layout().options.main_pane_ratio,
+            state.effective(None).options.main_pane_ratio,
             MAX_MAIN_RATIO
         );
     }
@@ -481,9 +481,9 @@ mod native_layout_options_mutation {
         apply_command(&mut state, Command::DecreaseMainPaneCount).expect_err("count is at minimum");
 
         assert_eq!(
-            state.shared_layout().options.main_pane_count,
+            state.effective(None).options.main_pane_count,
             LayoutOptions::default().main_pane_count
         );
-        assert_eq!(state.shared_layout().options.main_pane_count, 1);
+        assert_eq!(state.effective(None).options.main_pane_count, 1);
     }
 }

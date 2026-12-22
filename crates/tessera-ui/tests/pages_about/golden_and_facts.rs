@@ -506,3 +506,29 @@ fn the_identity_tags_wrap_by_their_content_and_take_no_share_of_the_column() {
     assert!(chips.layout.wrap);
     assert_eq!(chips.layout.size, SizeRule::Intrinsic);
 }
+
+/// The rows of what the system does not offer stand in a card that adds no padding to theirs, and
+/// a line parts them, as the rows of the settings pages do.
+#[test]
+fn the_rows_of_what_the_system_does_not_offer_pad_themselves() {
+    let mut lacking = model();
+    for control in ["workspaces.assignments", "layouts.gaps-inner"] {
+        lacking
+            .general
+            .unavailable
+            .insert(control.to_owned(), String::new());
+    }
+    for model in [model(), lacking] {
+        let page = built(&model);
+        let card = card_of(group_of(&page, "hidden"));
+        assert!(card.layout.flush && card.layout.pad.is_none());
+        for (index, row) in card.children.iter().enumerate() {
+            assert_eq!(row.look, tessera_ui::toolkit::component::Look::FormRow);
+            assert_eq!(row.layout.divider, index > 0, "{}", row.id);
+            assert_eq!(
+                row.layout.size,
+                tessera_ui::toolkit::layout::LayoutSpec::of(NodeKind::ListRow).size
+            );
+        }
+    }
+}

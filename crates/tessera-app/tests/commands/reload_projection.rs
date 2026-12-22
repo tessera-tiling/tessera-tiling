@@ -18,7 +18,14 @@ fn a_reload_projects_the_new_layouts_and_margins() {
     session.handle(Input::Reload).result.expect("reload");
 
     assert_eq!(session.config().window_margin_size, 9);
-    assert_eq!(session.state().command_layout().layout.key(), "wide");
+    assert_eq!(
+        session
+            .state()
+            .effective(session.state().command_output())
+            .layout()
+            .key(),
+        "wide"
+    );
 }
 
 #[test]
@@ -29,5 +36,12 @@ fn an_unreadable_file_leaves_the_running_configuration() {
     assert!(session.handle(Input::Reload).result.is_err());
 
     assert_eq!(session.config().window_margin_size, 4);
-    assert_eq!(session.state().command_layout().layout.key(), "tall");
+    assert_eq!(
+        session
+            .state()
+            .effective(session.state().command_output())
+            .layout()
+            .key(),
+        "tall"
+    );
 }

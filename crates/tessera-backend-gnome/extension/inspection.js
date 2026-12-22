@@ -109,21 +109,20 @@ function workspaces() {
     return list;
 }
 
-// `[width, height]` the Shell reports for a window's minimum or maximum size, or null when it
-// reports none. Mutter answers through out parameters, which GJS returns as `[ok, w, h]` (or
-// `[w, h]`).
+// `[width, height]` of the smallest or largest frame of a window, or null when the Shell reports none.
+// Mutter answers through out parameters, which GJS returns as `[ok, w, h]` (or `[w, h]`), and counts a
+// shadow the window draws itself but not the borders the Shell draws.
 export function sizeLimit(win, method, isMax) {
     if (typeof win[method] !== 'function') return null;
-    let r;
     try {
-        r = win[method]();
+        const r = win[method]();
+        if (!Array.isArray(r) || (r.length >= 3 && r[0] === false)) return null;
+        const [width, height] = r.length >= 3 ? r.slice(1) : r;
+        const frame = win.client_rect_to_frame_rect(Object.assign(win.get_frame_rect(), { width, height }));
+        return wireSizeLimit(width > 0 ? frame.width : 0, height > 0 ? frame.height : 0, isMax);
     } catch (e) {
         return null;
     }
-    if (!Array.isArray(r)) return null;
-    const dims = r.length >= 3 ? r.slice(1) : r;
-    if (r.length >= 3 && r[0] === false) return null;
-    return wireSizeLimit(dims[0], dims[1], isMax);
 }
 
 // A fact the Shell answered with a boolean; null when it could not be read (never false).

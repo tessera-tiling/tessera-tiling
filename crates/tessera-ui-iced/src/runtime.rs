@@ -299,26 +299,27 @@ impl IcedRuntime {
     /// The preferences actions of a layer-shell session: each opens (or keeps) the one window
     /// process; a process that cannot start is reported, never dropped.
     fn spawn_preferences_actions(&self) {
-        let process = match crate::process::PreferencesProcess::of_this_executable() {
-            Ok(process) => Rc::new(RefCell::new(process)),
-            Err(error) => {
-                eprintln!(
-                    "tessera-ui-iced: cannot find this executable for the preferences window: {error}"
-                );
-                return;
-            }
-        };
-        let open = |process: &Rc<RefCell<crate::process::PreferencesProcess>>| {
-            let process = Rc::clone(process);
+        match crate::process::PreferencesProcess::of_this_executable() {
+            Ok(process) => self.add_preferences_actions(process),
+            Err(error) => eprintln!(
+                "tessera-ui-iced: cannot find this executable for the preferences window: {error}"
+            ),
+        }
+    }
+
+    fn add_preferences_actions(&self, process: crate::process::PreferencesProcess) {
+        let process = Rc::new(RefCell::new(process));
+        let open = |page| {
+            let process = Rc::clone(&process);
             Rc::new(move || {
-                if let Err(error) = process.borrow_mut().open() {
+                if let Err(error) = process.borrow_mut().open(page) {
                     eprintln!("tessera-ui-iced: cannot start the preferences window: {error}");
                 }
             }) as Rc<dyn Fn()>
         };
-        self.add_action(tessera_ui::PREFERENCES_ACTION, open(&process));
+        self.add_action(tessera_ui::PREFERENCES_ACTION, open(None));
         for section in SectionId::all().iter().copied() {
-            self.add_action(&preferences_page_action(section), open(&process));
+            self.add_action(&preferences_page_action(section), open(Some(section)));
         }
     }
 }
@@ -528,6 +529,37 @@ mod tests {
             assert_eq!(hud.placement(), HudPlacement::Surface);
             let _handle = tessera_ui::ApplicationHandle::from_runtime(runtime);
         }
+    }
+
+    /// The action of a tray entry that names a page starts the window process on that page; the
+    /// plain one names none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_tray_page_action_starts_the_window_on_its_page() {
+        let dir = std::env::temp_dir().join(format!("tessera-tray-page-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a directory");
+        for (action, spoken) in [
+            (
+                preferences_page_action(SectionId::Shortcuts),
+                "--page shortcuts",
+            ),
+            (tessera_ui::PREFERENCES_ACTION.to_owned(), ""),
+        ] {
+            // A pipe: reading it waits for the process that writes.
+            let heard = dir.join(&action);
+            let made = std::process::Command::new("mkfifo").arg(&heard).status();
+            assert!(made.expect("mkfifo runs").success(), "{heard:?}");
+            let script = format!("echo \"$@\" > {}", heard.display());
+            let runtime = IcedRuntime::new(IcedRenderer::Software, HudPlacement::Surface);
+            runtime.add_preferences_actions(crate::process::PreferencesProcess::new(
+                "/bin/sh".into(),
+                ["-c", &script, "sh"].map(String::from).to_vec(),
+            ));
+            runtime.activate_action(&action);
+            let arguments = std::fs::read_to_string(&heard).expect("the process started");
+            assert_eq!(arguments.trim(), spoken, "{action}");
+        }
+        std::fs::remove_dir_all(&dir).expect("the directory is removed");
     }
 
     /// Shutting the provider down asks the daemon to close every preferences window.

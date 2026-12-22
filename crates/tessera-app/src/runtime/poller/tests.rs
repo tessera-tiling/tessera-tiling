@@ -174,3 +174,60 @@ fn confirm_reset_layouts_with_the_prompt_action_does_not_open_about() {
         [tessera_ui::RESET_LAYOUTS_ACTION]
     );
 }
+
+/// The window runs in a process of its own: while it is connected it hears the page of the tray
+/// entry, and the daemon starts nothing; once none is connected, the provider opens the page.
+#[cfg(unix)]
+#[test]
+fn a_tray_page_reaches_the_window_that_is_open() {
+    use crate::platform::control::connect_preferences_session;
+    use tessera_ui::preferences::remote::Push;
+
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let service = PreferencesService::new(
+        Rc::new(|| tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"))),
+        Rc::new(|_| Ok(())),
+    );
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let page_action = preferences_page_action(SectionId::Shortcuts);
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![Box::leak(page_action.clone().into_boxed_str())],
+    ));
+
+    show_page(&port, &application, SectionId::Shortcuts);
+    assert_eq!(ran.take(), [page_action]);
+
+    let runtime = dir.path().to_path_buf();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (shown, asked) = std::sync::mpsc::channel();
+    let window = std::thread::spawn(move || {
+        let mut session = connect_preferences_session(&runtime).expect("connects");
+        session.subscribe().expect("subscribes");
+        tell.send(Vec::new()).expect("the test listens");
+        asked.recv().expect("the page was asked");
+        // The answer to a request comes after everything that was pushed before it.
+        session.subscribe().expect("subscribes again");
+        tell.send(session.poll().expect("the link holds"))
+            .expect("the test listens");
+    });
+    let next_from_the_window = || loop {
+        port.run_preferences(&service);
+        match told.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(heard) => break heard,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!("the window ended: {error}"),
+        }
+    };
+    assert!(next_from_the_window().is_empty(), "it subscribed");
+    show_page(&port, &application, SectionId::Shortcuts);
+    shown.send(()).expect("the window listens");
+    assert_eq!(
+        next_from_the_window(),
+        [Push::Activate(Some(SectionId::Shortcuts))]
+    );
+    window.join().expect("the window thread");
+    assert!(ran.take().is_empty(), "the daemon opens nothing itself");
+}

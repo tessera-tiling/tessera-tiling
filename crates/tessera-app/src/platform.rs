@@ -73,11 +73,6 @@ pub fn permission_missing(backend: tessera_backend::BackendSlug) -> bool {
     permission_missing_status(status)
 }
 
-/// Whether the backend this session selects first runs without a permission it needs.
-pub fn session_permission_missing() -> bool {
-    backend_registry().is_ok_and(|registry| permission_missing_status(registry.permission_status()))
-}
-
 fn permission_missing_status(status: tessera_backend::PermissionStatus) -> bool {
     status == tessera_backend::PermissionStatus::Missing
 }
@@ -240,7 +235,7 @@ use env::running_platform;
 use env::test_env;
 pub use env::{
     align_toolkit_language, apple_language, bundled_data_dir_override, home_for_reports,
-    host_platform, locale_env, operation_trace_request, relaunched, runtime_dir_variable,
+    host_platform, locale_env, operation_trace_request, relaunched, runtime_dir, runtime_dir_from,
 };
 pub use legacy_config::{migrate_legacy_config, notice_transient_location, present_fatal};
 pub use ui::{

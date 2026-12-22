@@ -12,7 +12,7 @@ Layouts remembered per output and per global workspace, stored in an extension o
 | `../workspace_layouts.rs` | Module root; `MalformedExtension`, `LayoutReason`, `LayoutProblem` error types. |
 | `entries.rs` | Layout and layout options remembered per global workspace and per output. |
 | `output.rs` | Layouts remembered per output, outside any workspace. |
-| `bsp.rs` | BSP split positions and line weights remembered per output. |
+| `bsp.rs` | BSP split positions, their flips and line weights remembered per output. |
 | `decode.rs` | Reads stored layout entries and their options. |
 | `encode.rs` | Writes layout entries back and the one descent every in-place edit uses. |
 | `validate.rs` | Judges stored entries for the load diagnostic. |

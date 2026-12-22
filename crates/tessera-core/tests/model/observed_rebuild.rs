@@ -608,7 +608,7 @@ fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
         let slot = session.layout_slot(Some(output));
         (
             session.tiled_window_ids(output),
-            session.layouts()[&slot].layout,
+            session.layouts()[&slot].layout(),
         )
     };
 

@@ -57,15 +57,15 @@ fn assert_only_b_changed(fx: &Fixture) {
         "the pick must not narrow the scope"
     );
     assert_eq!(
-        state.output_layout(core_b).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(core_b))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        state.output_layout(core_a).unwrap().layout,
-        state.shared_layout().layout
+        state.layouts()[&state.layout_slot(Some(core_a))].layout(),
+        state.effective(None).layout()
     );
     assert_ne!(
-        state.output_layout(core_a).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(core_a))].layout(),
         LayoutId::Column
     );
     let (saved, _) = load_config(&fx.config).unwrap();
@@ -94,11 +94,11 @@ fn a_monitor_pick_with_per_workspace_memory_changes_only_that_monitor() {
     let (core_a, core_b) = (id(&fx, "A"), id(&fx, "B"));
     let state = fx.session.state();
     assert_eq!(
-        state.output_layout(core_b).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(core_b))].layout(),
         LayoutId::Column
     );
     assert_ne!(
-        state.output_layout(core_a).unwrap().layout,
+        state.layouts()[&state.layout_slot(Some(core_a))].layout(),
         LayoutId::Column
     );
     let (saved, _) = load_config(&fx.config).unwrap();

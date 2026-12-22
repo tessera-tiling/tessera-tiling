@@ -7,7 +7,7 @@ use tessera_core::{OutputId, Session};
 
 use std::mem::take;
 
-use super::FrameConciliation;
+use super::{FrameConciliation, OutputPlan};
 
 impl FrameConciliation {
     /// Records the layout answer for one output on the active workspace.
@@ -18,7 +18,16 @@ impl FrameConciliation {
     /// A placed window fits under the window limit again: the limit's
     /// iconify, given up or done, is forgotten, so it is no longer reported,
     /// and the limit may order the window iconified anew later.
-    pub(in crate::wiring) fn plan_frames(&mut self, output: OutputId, placements: Vec<Placement>) {
+    ///
+    /// `script` is the custom layout that gave the frames. Its first answer replaces
+    /// provisional frames, so its windows get a fresh budget: one of them may have refused
+    /// the same frame already, and that refusal did not count.
+    pub(in crate::wiring) fn plan_frames(
+        &mut self,
+        output: OutputId,
+        placements: Vec<Placement>,
+        script: Option<&str>,
+    ) {
         let placed: Vec<WindowId> = placements
             .iter()
             .map(|placement| placement.window)
@@ -28,7 +37,37 @@ impl FrameConciliation {
         for window in orders.withdraw {
             self.conciliator.withdraw(window, Order::Iconify);
         }
-        self.planned.insert(output, placements);
+        let planner = self
+            .planned
+            .get(&output)
+            .and_then(|plan| plan.script.as_deref());
+        if script.is_some() && script != planner {
+            for &window in &placed {
+                self.conciliator.renew_frame(window);
+            }
+        }
+        self.planned.insert(
+            output,
+            OutputPlan {
+                placements,
+                script: script.map(str::to_owned),
+            },
+        );
+    }
+
+    /// Whether the script of the custom layout `key` gave `window` the frame `frame` in the
+    /// current plan of `output`.
+    pub(in crate::wiring) fn is_script_frame(
+        &self,
+        output: OutputId,
+        key: &str,
+        window: WindowId,
+        frame: Rect,
+    ) -> bool {
+        self.planned.get(&output).is_some_and(|plan| {
+            plan.script.as_deref() == Some(key)
+                && plan.placements.contains(&Placement { window, frame })
+        })
     }
 
     /// Another workspace is another plan: the frames planned for the one the
@@ -95,8 +134,8 @@ impl FrameConciliation {
         self.planned
             .iter()
             .filter(move |(output, _)| outputs.contains(output))
-            .flat_map(move |(output, placements)| {
-                placements.iter().filter(move |placement| {
+            .flat_map(move |(output, plan)| {
+                plan.placements.iter().filter(move |placement| {
                     state.window(placement.window).is_some_and(|window| {
                         window.output() == *output && state.is_window_tiled(window)
                     })

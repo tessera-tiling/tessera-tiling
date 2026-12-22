@@ -176,7 +176,7 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
             Widget::Button(_)
                 | Widget::Tab { .. }
                 | Widget::Switch(_)
-                | Widget::Check(_)
+                | Widget::Check { .. }
                 | Widget::Radio { .. }
         );
         assert_eq!(

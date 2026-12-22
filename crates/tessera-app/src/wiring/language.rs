@@ -104,6 +104,28 @@ pub fn apply_language(
     handled
 }
 
+/// Puts the language the configuration selects in force when it is not the one the session
+/// speaks, and returns the feedback of the switch.
+///
+/// The session switches through [`Input::Language`] and the controller through
+/// `switch_language`, whose listeners follow it: the HUD, the running tray menu and an open
+/// preferences window. The listeners run after the session borrow is released, because they
+/// borrow the session again.
+pub(crate) fn follow_configured_language(
+    session: &Rc<RefCell<App>>,
+    links: &tessera_i18n::LocaleEnv,
+) -> Vec<HudNotice> {
+    let locale = crate::configured_locale(session.borrow().config(), links);
+    if locale == session.borrow().localizer().locale() {
+        return Vec::new();
+    }
+    let handled = session
+        .borrow_mut()
+        .handle(Input::Language(locale.to_owned()));
+    let _ = switch_language(locale);
+    handled.feedback
+}
+
 /// Puts the language of the controller in force once its configuration is
 /// read, and returns the resolved [`Localizer`] with the session's answer.
 ///

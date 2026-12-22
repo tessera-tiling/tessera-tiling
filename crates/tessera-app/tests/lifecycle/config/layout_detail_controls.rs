@@ -213,13 +213,13 @@ impl Window {
     /// The layout in force on monitor A with its main pane, in the session.
     fn in_force(&self) -> (LayoutId, u32, usize) {
         let fx = self.fx.borrow();
-        let own = fx
+        let own = fx.session.state().layouts()[&fx
             .session
             .state()
-            .output_layout(output_id(&fx.session, "A"))
-            .expect("monitor A has a layout");
+            .layout_slot(Some(output_id(&fx.session, "A")))]
+            .clone();
         (
-            own.layout,
+            own.layout(),
             (own.options.main_pane_ratio * 100.0).round() as u32,
             own.options.main_pane_count,
         )
@@ -455,9 +455,11 @@ fn the_controls_leave_the_other_monitor_alone() {
     let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
     let other = |window: &Window| {
         let fx = window.fx.borrow();
-        fx.session
+        fx.session.state().layouts()[&fx
+            .session
             .state()
-            .output_layout(output_id(&fx.session, "B"))
+            .layout_slot(Some(output_id(&fx.session, "B")))]
+            .clone()
     };
     let before = other(&window);
     window.put_in_use(LayoutId::Tall);
@@ -508,7 +510,7 @@ fn a_control_changes_the_monitor_the_page_shows_when_the_focus_has_moved(
     let monitor_b = |window: &Window| {
         let fx = window.fx.borrow();
         let state = fx.session.state();
-        state.output_layout(output_id(&fx.session, "B"))
+        state.layouts()[&state.layout_slot(Some(output_id(&fx.session, "B")))].clone()
     };
     let (a, b) = (window.in_force(), monitor_b(&window));
     {

@@ -310,6 +310,11 @@ export function installShell() {
             is_on_all_workspaces: () => w.sticky || (state.opts.onlyOnPrimary === true && w.secondary === true),
             notify: name => w.emit(`notify::${name}`),
             is_on_primary_monitor: () => !w.secondary,
+            // `shadow`: what the window draws around its frame on each side, below 0 for borders of the Shell.
+            client_rect_to_frame_rect: ({ width, height }) => {
+                const axis = size => (size === 2147483647 ? size : size - 2 * (w.shadow ?? 0));
+                return { x: 0, y: 0, width: axis(width), height: axis(height) };
+            },
             activate: () => { if (!state.opts.refuseFocus) { state.focus = w; display.emit('notify::focus-window'); } },
             change_workspace_by_index: i => { if (!state.opts.refuseMove) { w.ws = i; w.emit('workspace-changed'); } },
             stick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = true; }); },

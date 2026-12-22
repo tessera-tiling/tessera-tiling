@@ -9,10 +9,6 @@
 //!
 //! Change handling and refusals are in `changes`.
 
-// The preferences flow runs through the composition wiring, which exists only
-// where the window-management backend does.
-#![cfg(target_os = "linux")]
-
 use std::path::PathBuf;
 
 mod changes;
@@ -372,14 +368,16 @@ fn layout_hud_is_suppressed_when_disabled_in_preferences() {
 
     // The core does not even request the HUD.
     let mut state = session.state().clone();
-    let effects = tessera_core::apply_command(
+    let applied = tessera_core::apply_command(
         &mut state,
         tessera_core::Command::SelectLayout(LayoutId::Wide),
     )
     .unwrap();
     assert!(
-        !effects.contains(&tessera_core::Effect::ShowLayoutHud),
-        "the core must not request a layout HUD the user turned off: {effects:?}"
+        !applied
+            .effects
+            .contains(&tessera_core::Effect::ShowLayoutHud),
+        "the core must not request a layout HUD the user turned off: {applied:?}"
     );
 }
 

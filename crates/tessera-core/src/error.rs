@@ -44,8 +44,8 @@ pub enum CoreError {
     UnknownPreset,
     #[error("invalid layout preset name")]
     InvalidPresetName,
-    /// A command only an extension runs, and no extension ran it.
-    #[error("no extension runs this command")]
+    /// The command is unavailable for this target or has no extension handler.
+    #[error("command unavailable")]
     Unhandled,
     /// A layout request produced an invalid ratio, count, or geometry.
     #[error(transparent)]

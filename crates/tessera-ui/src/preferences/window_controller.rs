@@ -424,12 +424,12 @@ impl WindowController {
         }
     }
 
-    /// Lists the permissions page or not, as the composition root reads the grant.
-    pub fn set_permission_listed(&mut self, listed: bool, host: &mut dyn WindowHost) {
-        let was_open = self.shell.permission_open();
-        self.shell.set_permission_listed(listed);
-        if self.open && was_open && !self.shell.permission_open() {
-            self.show_current(host);
+    /// Lists the permissions page or not, as the host reads the grant. The page on the screen
+    /// stays listed after the grant arrives, until the reader leaves it: the host repeats its
+    /// answer with each read.
+    pub fn set_permission_listed(&mut self, listed: bool) {
+        if listed || !self.open || !self.shell.permission_open() {
+            self.shell.set_permission_listed(listed);
         }
     }
 }

@@ -359,6 +359,11 @@ fn output_layouts_entry() -> JsonValue {
         "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
         "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
     });
+    output["oneOf"][1]["properties"]["bsp-flipped"] = json!({
+        "type": "object",
+        "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+        "additionalProperties": { "type": "array", "items": { "type": "boolean" } }
+    });
     output
 }
 
@@ -377,6 +382,11 @@ fn workspace_layouts_entry() -> JsonValue {
         "type": "object",
         "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
         "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+    });
+    workspace["oneOf"][1]["properties"]["bsp-flipped"] = json!({
+        "type": "object",
+        "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+        "additionalProperties": { "type": "array", "items": { "type": "boolean" } }
     });
     workspace
 }

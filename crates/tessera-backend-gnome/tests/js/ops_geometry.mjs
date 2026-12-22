@@ -118,7 +118,9 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     w1.clientRect = { x: 1, y: 2, width: 8, height: 7 };
     w1.get_workspace = () => null;
     w1.get_monitor = () => 0;
+    Object.assign(w1, { shadow: 20, get_min_size: () => [true, 440, 340], get_max_size: () => [true, 840, 2147483647] });
     const w2 = makeWindow(2);
+    Object.assign(w2, { shadow: -5, get_min_size: () => [true, 400, 300], get_max_size: () => [true, 800, 0] });
     w2.get_monitor = () => 1;
 
     const h = await boot({ onlyOnPrimary: true }, () => { state.windows = [w1, w2]; });
@@ -126,6 +128,8 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     await tick();
     const page = h.conn.frames().find(f => f.type === 'snapshot_page').payload;
 
+    // A limit is one of the frame: without a shadow the window draws, with the borders of the Shell.
+    assert.deepEqual(page.windows.map(w => [w.min_size, w.max_size]), [[[400, 300], [800, 0]], [[410, 310], [810, 0]]]);
     assert.equal(page.outputs.length, 2);
     assert.deepEqual(page.outputs[0], {
         connector: 'DP-1',

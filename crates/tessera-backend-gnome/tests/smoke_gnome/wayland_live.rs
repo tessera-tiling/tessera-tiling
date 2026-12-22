@@ -15,7 +15,7 @@ use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{
-    FocusOutcome, GeometryOutcome, GeometryStatus, WindowInfo, WindowMetadata,
+    FocusOutcome, GeometryOutcome, GeometryStatus, MinimumClientSize, WindowInfo, WindowMetadata,
 };
 use tessera_backend::operation::{Clock, OperationId};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
@@ -410,8 +410,12 @@ fn resting(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
 }
 
 /// Asks for a size below the minimum of the window, 40 px right and 30 px below of where it is,
-/// and checks that it keeps its size and goes there.
-fn goes_to_the_requested_place(client: &mut GnomeIpcClient, epoch: u64, title: &str) {
+/// and checks that it goes there with exactly the minimum that the Shell reports for its frame.
+fn goes_to_the_requested_place(
+    client: &mut GnomeIpcClient,
+    epoch: u64,
+    title: &str,
+) -> MinimumClientSize {
     let window = resting(client, title);
     let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
     submitted(client, |t| {
@@ -419,8 +423,15 @@ fn goes_to_the_requested_place(client: &mut GnomeIpcClient, epoch: u64, title: &
     })
     .unwrap();
     let frame = resting(client, title).frame;
-    assert!(frame.width() > 1 && frame.height() > 1, "{frame:?}");
     assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+    let minimum = client.window_metadata(window.window).unwrap().minimum_size;
+    let minimum = minimum.expect("the window declares a minimum");
+    eprintln!("{title}: {frame:?}, {minimum:?}");
+    assert_eq!(
+        (frame.width(), frame.height()),
+        (minimum.width, minimum.height)
+    );
+    minimum
 }
 
 /// A window that refuses the size asked for still goes to the place asked for.
@@ -436,7 +447,12 @@ fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
     let _x11 = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
     goes_to_the_requested_place(&mut client, epoch, "tessera-x11-fitted");
     let _wayland = Client::spawn(&[], dir.path(), "tessera-wayland-fitted");
-    goes_to_the_requested_place(&mut client, epoch, "tessera-wayland-fitted");
+    // GTK draws the shadow of this window itself, outside the frame.
+    let minimum = goes_to_the_requested_place(&mut client, epoch, "tessera-wayland-fitted");
+    assert_eq!(
+        (minimum.width, minimum.height),
+        (gnome_live::MIN_WIDTH, gnome_live::MIN_HEIGHT)
+    );
 }
 
 /// An XWayland client (`GDK_BACKEND=x11` on the Shell's own Xwayland) is inventoried and moved

@@ -376,10 +376,10 @@ pub struct GnomeWindowDto {
     /// The process that owns the window; `None` when the Shell reports none.
     #[serde(default)]
     pub pid: Option<u32>,
-    /// The smallest size the Shell reports (`Meta.Window.get_min_size`), `[width, height]`.
+    /// The smallest frame of the window, from `Meta.Window.get_min_size`, `[width, height]`.
     #[serde(default)]
     pub min_size: Option<[u32; 2]>,
-    /// The largest size the Shell reports; a zero axis is unlimited.
+    /// The largest frame of the window; a zero axis is unlimited.
     #[serde(default)]
     pub max_size: Option<[u32; 2]>,
 }
