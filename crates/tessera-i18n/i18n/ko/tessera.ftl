@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = 창 정리 켜짐
 ui-tray-state-off = 창 정리 꺼짐
 ui-tray-organize = 창 정리
+ui-tray-give-permission = 권한 허용…
 ui-tray-layout = 레이아웃: { $layout }
 ui-tray-layout-in = { $where }의 레이아웃
 ui-tray-profile = 프로필
@@ -704,6 +705,9 @@ ui-permission-state-granted = 허용됨
 ui-permission-state-denied = 허용되지 않음
 ui-permission-state-revoked = 취소됨
 ui-permission-state-unknown = 알 수 없음
+ui-permission-granted = 권한이 허용됨
+ui-permission-granted-tiling-on = Tessera가 창을 정리하고 있습니다.
+ui-permission-granted-tiling-off = 창 정리가 꺼져 있습니다. 켜려면 제목 막대의 스위치를 사용하세요.
 ui-permission-revoked-hint = 시스템 설정에서 접근 권한이 취소되었습니다. 다시 허용될 때까지 창 관리가 일시 중지됩니다.
 ui-permission-denied-hint = 이미 Tessera를 허용했는데도 계속 허용되지 않음으로 표시되면 개인정보 보호 및 보안 > 손쉬운 사용에서 Tessera를 제거한 뒤 다시 추가하세요.
 ui-permission-denied-hint-override = 이미 Tessera를 허용했는데도 계속 허용되지 않음으로 표시되면 개인정보 보호 및 보안 > 시스템 및 앱 보호 기능 오버라이드에서 Tessera를 제거한 뒤 다시 추가하세요.
@@ -1343,10 +1347,12 @@ ui-integration-error-interrupted = 변경이 끝나기 전에 중단되었습니
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = 창 정리 켜짐
 ui-header-tiling-off = 창 정리 꺼짐
+ui-header-tiling-paused = 창 정리 일시 중지됨
 ui-header-window-lists-unreadable = 창을 읽을 수 없음
 ui-header-window-lists-unreadable-hint = Tessera에 손쉬운 사용 권한이 있지만 다른 어떤 앱의 창도 읽지 못해 아무것도 정리되지 않았습니다. 시스템 설정의 개인정보 보호 및 보안 > 손쉬운 사용에서 Tessera를 제거하고 Tessera를 다시 연 다음 권한을 다시 허용하세요.
 ui-header-window-lists-unreadable-hint-override = Tessera에 손쉬운 사용 권한이 있지만 다른 어떤 앱의 창도 읽지 못해 아무것도 정리되지 않았습니다. 시스템 설정의 개인정보 보호 및 보안 > 시스템 및 앱 보호 기능 오버라이드에서 Tessera를 제거하고 Tessera를 다시 연 다음 권한을 다시 허용하세요.
 ui-header-tiling-switch = 창 정리
+ui-header-tiling-switch-permission = 창 정리: 손쉬운 사용 권한 없음
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = 작업 공간
@@ -1770,6 +1776,9 @@ error-sync-folder-unwritable = 동기화 폴더를 읽거나 쓸 수 없습니�
 error-sync-symlink = 동기화 폴더에서 스냅샷 파일 자리에 심볼릭 링크가 있습니다. 링크는 따라가지 않습니다
 error-sync-file-too-large = 동기화 폴더의 파일이 너무 커서 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
 error-sync-session-invalid = 동기화 폴더의 세션 파일이 저장된 세션으로 읽히지 않아 가져오지 않았습니다
+error-sync-snapshot-invalid = 동기화 폴더에 있는 컴퓨터의 설정을 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
+error-sync-file-unread = 이 파일이나 폴더는 읽을 수 없거나 너무 크거나 텍스트가 아니므로 동기화되지 않으며, 다른 컴퓨터는 각자의 버전을 유지합니다
+error-sync-file-restored = 이 파일이나 폴더가 없어져서 Tessera가 마지막으로 동기화한 내용을 되돌렸습니다
 error-sync-conflict-not-found = 해당 키에 기록된 충돌이 없습니다
 
 ui-folder-chooser-title = 폴더 선택…

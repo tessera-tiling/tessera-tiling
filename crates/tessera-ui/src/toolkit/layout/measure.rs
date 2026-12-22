@@ -334,6 +334,8 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         bar: layout.bar,
         keeps_widest: layout.keeps_widest,
         header: layout.header,
+        one_line: matches!(layout.lines, Some(NonZeroU8::MIN)),
+        shared_extent: layout.shared_extent,
     }
 }
 

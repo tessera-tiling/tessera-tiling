@@ -112,7 +112,7 @@ function workspaces() {
 // `[width, height]` the Shell reports for a window's minimum or maximum size, or null when it
 // reports none. Mutter answers through out parameters, which GJS returns as `[ok, w, h]` (or
 // `[w, h]`).
-function sizeLimit(win, method, isMax) {
+export function sizeLimit(win, method, isMax) {
     if (typeof win[method] !== 'function') return null;
     let r;
     try {

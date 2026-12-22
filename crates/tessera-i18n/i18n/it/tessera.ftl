@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Organizzazione attiva
 ui-tray-state-off = Organizzazione disattivata
 ui-tray-organize = Organizza finestre
+ui-tray-give-permission = Concedi l’autorizzazione…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout su { $where }
 ui-tray-profile = Profilo
@@ -713,6 +714,9 @@ ui-permission-state-granted = Concesso
 ui-permission-state-denied = Non concesso
 ui-permission-state-revoked = Revocato
 ui-permission-state-unknown = Sconosciuto
+ui-permission-granted = Autorizzazione concessa
+ui-permission-granted-tiling-on = Tessera sta organizzando le tue finestre.
+ui-permission-granted-tiling-off = L’organizzazione delle finestre è disattivata. Per attivarla, usa l’interruttore nella barra del titolo.
 ui-permission-revoked-hint = L’accesso è stato ritirato in Impostazioni di Sistema. La gestione delle finestre resta in pausa finché non viene concesso di nuovo.
 ui-permission-denied-hint = Se hai già consentito Tessera e l’accesso risulta ancora non concesso, in Privacy e sicurezza > Accessibilità rimuovi Tessera e aggiungilo di nuovo.
 ui-permission-denied-hint-override = Se hai già consentito Tessera e l’accesso risulta ancora non concesso, in Privacy e sicurezza > Ignora protezioni di sistema e app rimuovi Tessera e aggiungilo di nuovo.
@@ -1361,10 +1365,12 @@ ui-integration-error-interrupted = La modifica è stata interrotta prima di fini
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Finestre organizzate
 ui-header-tiling-off = Finestre non organizzate
+ui-header-tiling-paused = Organizzazione in pausa
 ui-header-window-lists-unreadable = Finestre illeggibili
 ui-header-window-lists-unreadable-hint = Tessera ha l’accesso a Accessibilità ma non ha potuto leggere le finestre di nessun’altra app, quindi nulla viene organizzato. Rimuovi Tessera in Impostazioni di Sistema > Privacy e sicurezza > Accessibilità, riapri Tessera e concedi di nuovo l’accesso.
 ui-header-window-lists-unreadable-hint-override = Tessera ha l’accesso a Accessibilità ma non ha potuto leggere le finestre di nessun’altra app, quindi nulla viene organizzato. Rimuovi Tessera in Impostazioni di Sistema > Privacy e sicurezza > Ignora protezioni di sistema e app, riapri Tessera e concedi di nuovo l’accesso.
 ui-header-tiling-switch = Organizza le finestre
+ui-header-tiling-switch-permission = Organizza le finestre: manca l’autorizzazione Accessibilità
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Spazio di lavoro
@@ -1811,6 +1817,9 @@ error-sync-folder-unwritable = la cartella di sincronizzazione non può essere l
 error-sync-symlink = la cartella di sincronizzazione contiene un collegamento simbolico al posto di un file dello snapshot; non viene mai seguito
 error-sync-file-too-large = un file nella cartella di sincronizzazione è troppo grande per essere letto, quindi quel computer non viene sincronizzato
 error-sync-session-invalid = un file di sessione nella cartella di sincronizzazione non è una sessione salvata valida, quindi non è stato usato
+error-sync-snapshot-invalid = un computer nella cartella di sincronizzazione ha impostazioni che non si possono leggere, quindi non viene sincronizzato
+error-sync-file-unread = questo file o questa cartella non si può leggere, è troppo grande o non è testo, quindi non viene sincronizzato e gli altri computer mantengono la loro versione
+error-sync-file-restored = questo file o questa cartella non c’era più, quindi Tessera ha ripristinato ciò che aveva sincronizzato per ultimo
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…

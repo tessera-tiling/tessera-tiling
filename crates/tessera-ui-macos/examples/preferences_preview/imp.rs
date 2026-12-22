@@ -35,8 +35,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSColorPanel, NSColorWell, NSControl, NSControlStateValueOff, NSControlStateValueOn,
-    NSPopUpButton, NSScrollView, NSSegmentedControl, NSSwitch, NSTextField, NSView, NSWindow,
+    NSButton, NSColorPanel, NSColorSpace, NSColorWell, NSControl, NSControlStateValueOff,
+    NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSPopUpButton, NSScrollView,
+    NSSegmentedControl, NSSwitch, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSSize, NSString};
 
@@ -562,30 +563,67 @@ fn open_color_panel(view: &NSView, mtm: MainThreadMarker) -> Result<(), String> 
     std::fs::write(path, format!("{}\n", panel.windowNumber())).map_err(|error| error.to_string())
 }
 
+/// The color AppKit paints on the face of `button` now, as `[red, green, blue, alpha]` in sRGB: one
+/// point of its middle line, between its edge and its title.
+fn painted_face(button: &NSButton) -> Result<[u8; 4], String> {
+    const FROM_EDGE: f64 = 6.0;
+    let bounds = button.bounds();
+    let bitmap = button
+        .bitmapImageRepForCachingDisplayInRect(bounds)
+        .ok_or("the button gives no bitmap")?;
+    button.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+    let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+    let color = bitmap
+        .colorAtX_y((FROM_EDGE * scale) as isize, bitmap.pixelsHigh() / 2)
+        .and_then(|color| color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+        .ok_or("the button painted no color")?;
+    Ok([
+        color.redComponent(),
+        color.greenComponent(),
+        color.blueComponent(),
+        color.alphaComponent(),
+    ]
+    .map(|part| (part * 255.0).round() as u8))
+}
+
 /// `TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed`: puts the "New rule" button in that state
-/// and returns what AppKit then says of it, as the prototype parity gate reads it.
+/// and returns the face AppKit paints at rest and in it, as the prototype parity gate reads them.
 fn measure_interaction(interaction: &str) -> Result<String, String> {
     let locale =
         std::env::var("TESSERA_LANG").unwrap_or_else(|_| tessera_i18n::FALLBACK_LOCALE.to_owned());
     let needle = Text::Id("ui-rules-new").needle(&Localizer::with_locale(&locale));
     let view = nth_view(None, 0, |view| {
-        view.downcast_ref::<objc2_app_kit::NSButton>()
+        view.downcast_ref::<NSButton>()
             .is_some_and(|button| needle.matches(&button.title().to_string(), false))
     })?;
-    let button = view
-        .downcast_ref::<objc2_app_kit::NSButton>()
-        .ok_or("not a button")?;
+    let button = view.downcast_ref::<NSButton>().ok_or("not a button")?;
+    let rest = painted_face(button)?;
     match interaction {
-        "pressed" => {
-            button.highlight(true);
-            Ok(format!("{{\"present\":{}}}\n", button.isHighlighted()))
+        "pressed" => button.highlight(true),
+        // The message AppKit sends a view when the pointer comes over it.
+        "hover" => {
+            let window = button.window().ok_or("the button is in no window")?;
+            // SAFETY: an event with no tracking area and no user data, on the main thread.
+            let entered = unsafe {
+                NSEvent::enterExitEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_trackingNumber_userData(
+                    NSEventType::MouseEntered,
+                    button.convertPoint_toView(button.bounds().origin, None),
+                    NSEventModifierFlags::empty(),
+                    0.0,
+                    window.windowNumber(),
+                    None,
+                    0,
+                    0,
+                    std::ptr::null_mut(),
+                )
+            }
+            .ok_or("AppKit built no pointer event")?;
+            button.mouseEntered(&entered);
         }
-        "hover" => Ok(
-            "{\"present\":false,\"reason\":\"an AppKit push button has no pointer-over state\"}\n"
-                .to_owned(),
-        ),
-        other => Err(format!("unknown interaction {other}")),
+        other => return Err(format!("unknown interaction {other}")),
     }
+    let face = painted_face(button)?;
+    Ok(format!("{{\"rest\":{rest:?},\"face\":{face:?}}}\n"))
 }
 
 /// Readies the window `window_of(sheet)` finds for the capture and writes its window number

@@ -37,3 +37,26 @@ fn a_floating_area_keeps_its_windows_at_a_start(#[case] arrangement: &str) {
     );
     assert_eq!(asked_at_start(&config("floating")), Vec::<String>::new());
 }
+
+const LAST_IN_USE: &str = "layouts: [tall, floating]\nactive-layout: tall\n";
+
+#[rstest]
+#[case::a_workspace_that_stores_its_layout_alone("tessera-workspace-layouts:\n  \"0\": floating\n")]
+#[case::monitors_unlike_their_workspace(
+    "independent-layouts-per-output: true\ntessera-workspace-layouts:\n  \"0\":\n    layout: tall\n    outputs: { A: floating, B: floating }\n"
+)]
+#[case::a_layout_per_monitor_for_every_workspace(
+    "per-workspace-layouts: false\nindependent-layouts-per-output: true\ntessera-output-layouts: { A: floating, B: floating }\n"
+)]
+fn every_stored_form_of_a_floating_area_holds_at_a_start(#[case] stored: &str) {
+    let asked = asked_at_start(&format!("{LAST_IN_USE}{stored}"));
+    assert_eq!(asked, Vec::<String>::new());
+}
+
+#[test]
+fn a_start_tiles_the_areas_beside_a_floating_one() {
+    let asked = asked_at_start(&format!(
+        "{LAST_IN_USE}independent-layouts-per-output: true\ntessera-workspace-layouts:\n  \"0\":\n    layout: tall\n    outputs: {{ A: tall, B: floating }}\n"
+    ));
+    assert_ne!(asked, Vec::<String>::new(), "the tiled area is arranged");
+}

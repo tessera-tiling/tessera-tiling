@@ -122,12 +122,13 @@ impl GtkFactory {
             let Some(first) = peers.first().filter(|first| first.id == id) else {
                 continue;
             };
-            let group = gtk4::SizeGroup::new(match first.layout.shared_extent {
-                Some(SharedExtent::Width) => gtk4::SizeGroupMode::Horizontal,
-                Some(SharedExtent::Height) => gtk4::SizeGroupMode::Vertical,
-                Some(SharedExtent::Both) => gtk4::SizeGroupMode::Both,
-                None => continue,
-            });
+            let group =
+                gtk4::SizeGroup::new(match child_form(&first.layout, false).shared_extent {
+                    Some(SharedExtent::Width) => gtk4::SizeGroupMode::Horizontal,
+                    Some(SharedExtent::Height) => gtk4::SizeGroupMode::Vertical,
+                    Some(SharedExtent::Both) => gtk4::SizeGroupMode::Both,
+                    None => continue,
+                });
             for widget in peers.iter().filter_map(|peer| self.widgets.get(&peer.id)) {
                 group.add_widget(widget);
             }

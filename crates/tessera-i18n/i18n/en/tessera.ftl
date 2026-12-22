@@ -16,6 +16,7 @@ language-direction = ltr
 ui-tray-state-on = Organization active
 ui-tray-state-off = Organization disabled
 ui-tray-organize = Arrange windows
+ui-tray-give-permission = Give permission…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout in { $where }
 ui-tray-profile = Profile
@@ -715,6 +716,9 @@ ui-permission-state-granted = Granted
 ui-permission-state-denied = Not granted
 ui-permission-state-revoked = Revoked
 ui-permission-state-unknown = Unknown
+ui-permission-granted = Permission granted
+ui-permission-granted-tiling-on = Tessera is arranging your windows.
+ui-permission-granted-tiling-off = Window organization is off. To turn it on, use the switch in the title bar.
 ui-permission-revoked-hint = Access was withdrawn in System Settings. Window management is paused until it is granted again.
 ui-permission-denied-hint = If you already allowed Tessera and access still shows as not granted, remove Tessera under Privacy & Security > Accessibility and add it again.
 ui-permission-denied-hint-override = If you already allowed Tessera and access still shows as not granted, remove Tessera under Privacy & Security > System & App Protection Override and add it again.
@@ -1366,10 +1370,12 @@ ui-integration-error-interrupted = The change was interrupted before it finished
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organization active
 ui-header-tiling-off = Organization disabled
+ui-header-tiling-paused = Organization paused
 ui-header-window-lists-unreadable = Windows unreadable
 ui-header-window-lists-unreadable-hint = Tessera has Accessibility access, but it could not read the windows of any other app. Nothing is organized. Remove Tessera under System Settings > Privacy & Security > Accessibility, reopen Tessera, and grant access again.
 ui-header-window-lists-unreadable-hint-override = Tessera has Accessibility access, but it could not read the windows of any other app. Nothing is organized. Remove Tessera under System Settings > Privacy & Security > System & App Protection Override, reopen Tessera, and grant access again.
 ui-header-tiling-switch = Organize windows
+ui-header-tiling-switch-permission = Arrange windows: missing Accessibility permission
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Workspace
@@ -1821,6 +1827,9 @@ error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
 error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
 error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
+error-sync-snapshot-invalid = a computer in the sync folder has settings that cannot be read, so it is not synced
+error-sync-file-unread = this file or folder cannot be read, is too large or is not text, so it is not synced and the other computers keep their version
+error-sync-file-restored = this file or folder was missing, so Tessera brought back what it last synced
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…

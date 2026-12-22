@@ -41,7 +41,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
 # permission missing
 tray/menu TrayMenu Menu attention=ui-tray-state-permission ui-tray-tooltip-permission
   tray/menu/state MenuItem MenuItem disabled ui-tray-state-permission
-  tray/menu/organize MenuItem MenuItem checked=false attention=ui-tray-state-permission ui-tray-organize
+  tray/menu/organize MenuItem MenuItem checked=false attention=ui-tray-state-permission ui-tray-give-permission
   tray/menu/layout MenuItem MenuItem disabled ui-tray-layout layout=<ui-layout-grid>
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp

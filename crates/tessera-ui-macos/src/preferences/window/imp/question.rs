@@ -192,11 +192,12 @@ impl App {
         });
     }
 
-    /// The poll found the grant moved: the shell lists the permissions page again or not.
+    /// What the poll read: the shell lists the permissions page or not, and the sidebar follows
+    /// when the listing moved.
     pub(in crate::preferences::window) fn set_permission_listed(&self, listed: bool) {
-        let was = self.controller.borrow().shell().permission_row().is_some();
+        let was = self.permission_listed();
         self.run_task(Task::Listed(listed));
-        if was != listed {
+        if was != self.permission_listed() {
             self.relist();
         }
     }

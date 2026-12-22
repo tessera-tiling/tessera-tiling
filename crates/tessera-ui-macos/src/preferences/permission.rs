@@ -62,6 +62,12 @@ impl Grant {
         self.page.set_pane(pane);
     }
 
+    /// Whether windows are organized, which the page says once the grant stands; `true` when it
+    /// moved.
+    pub fn set_tiling(&mut self, tiling: bool) -> bool {
+        self.page.set_tiling(tiling)
+    }
+
     /// Where the grant stands.
     pub fn state(&self) -> PermissionState {
         self.page.state()

@@ -167,6 +167,7 @@ pub(super) fn custom(
         // `.cli-studio { display: grid }`: the tabs take the line and share it.
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
+            lead: Some(Spacing::Stacked),
             span: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
@@ -185,6 +186,7 @@ pub(super) fn custom(
             axis: Axis::Horizontal,
             align: Align::Center,
             gap: Some(Spacing::Related),
+            lead: Some(Spacing::Related),
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,

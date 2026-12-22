@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Организация окон включена
 ui-tray-state-off = Организация окон выключена
 ui-tray-organize = Организовать окна
+ui-tray-give-permission = Дать разрешение…
 ui-tray-layout = Раскладка: { $layout }
 ui-tray-layout-in = Раскладка на { $where }
 ui-tray-profile = Профиль
@@ -730,6 +731,9 @@ ui-permission-state-granted = Выдано
 ui-permission-state-denied = Не выдано
 ui-permission-state-revoked = Отозвано
 ui-permission-state-unknown = Неизвестно
+ui-permission-granted = Разрешение выдано
+ui-permission-granted-tiling-on = Tessera упорядочивает ваши окна.
+ui-permission-granted-tiling-off = Упорядочение окон выключено. Чтобы включить его, используйте переключатель в строке заголовка.
 ui-permission-revoked-hint = Доступ отозван в Системных настройках. Управление окнами приостановлено, пока доступ не будет выдан снова.
 ui-permission-denied-hint = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Универсальный доступ» удалите Tessera и добавьте её снова.
 ui-permission-denied-hint-override = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений» удалите Tessera и добавьте её снова.
@@ -1397,10 +1401,12 @@ ui-integration-error-interrupted = Изменение прервано до за
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Окна упорядочены
 ui-header-tiling-off = Окна не упорядочены
+ui-header-tiling-paused = Упорядочение приостановлено
 ui-header-window-lists-unreadable = Окна недоступны
 ui-header-window-lists-unreadable-hint = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Универсальный доступ», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-window-lists-unreadable-hint-override = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-tiling-switch = Упорядочивать окна
+ui-header-tiling-switch-permission = Упорядочивать окна: нет разрешения «Универсальный доступ»
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Рабочее пространство
@@ -1880,6 +1886,9 @@ error-sync-folder-unwritable = папку синхронизации невоз�
 error-sync-symlink = в папке синхронизации вместо файла снимка находится символическая ссылка; по ней никогда не переходят
 error-sync-file-too-large = файл в папке синхронизации слишком велик для чтения, поэтому тот компьютер не синхронизируется
 error-sync-session-invalid = файл сеанса в папке синхронизации не является сохранённым сеансом, поэтому он не использован
+error-sync-snapshot-invalid = у одного из компьютеров в папке синхронизации настройки невозможно прочитать, поэтому он не синхронизируется
+error-sync-file-unread = этот файл или эту папку невозможно прочитать, размер слишком велик или это не текст, поэтому синхронизации нет, а другие компьютеры сохраняют свою версию
+error-sync-file-restored = этот файл или эта папка отсутствовали, поэтому Tessera вернула то, что синхронизировала в последний раз
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…

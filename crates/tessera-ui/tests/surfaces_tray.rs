@@ -205,6 +205,9 @@ fn a_shortcut_and_the_missing_grant_are_node_data_of_the_entry_never_children() 
     );
     assert!(organize.accelerator.is_none());
     assert!(organize.children.is_empty());
+    let label = |tree: &Tree| node(tree, "tray/menu/organize").text.clone().unwrap().id;
+    assert_eq!(label(&organizing), "ui-tray-organize");
+    assert_eq!(label(&paused), "ui-tray-give-permission");
 }
 
 #[test]

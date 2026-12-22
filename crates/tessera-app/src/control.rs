@@ -30,8 +30,8 @@ mod facts;
 mod replies;
 use facts::missing_operation;
 use replies::{
-    failure, known_outputs, one_layout_for_all, refused, rejected, send_outcome, session_answer,
-    session_name, sync_reply, sync_result, unconfirmed,
+    failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
+    session_answer, session_name, sync_reply, sync_result, unconfirmed,
 };
 
 /// One request crossing from a listener thread to the GLib thread.
@@ -49,6 +49,8 @@ struct Pending {
     due: Instant,
     /// Only a snapshot observed after the request can confirm it.
     observed_after: u64,
+    /// An undo that left what was changed after the agent.
+    in_part: bool,
     reply: oneshot::Sender<Response>,
 }
 
@@ -345,6 +347,11 @@ impl PendingOps {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
         let restoring = matches!(mutation, Mutation::Restore);
+        let in_part = restoring
+            && self
+                .last_arrangement_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.keeps_later_changes(session.state()));
         let (commands, custom) = match mutation {
             Mutation::Commands(commands) if commands.len() > MAX_MUTATE_BATCH => {
                 return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
@@ -417,7 +424,7 @@ impl PendingOps {
             if restoring {
                 self.remember(session, None);
             }
-            return send_outcome(session, reply, Outcome::NoChange);
+            return send_answer(session, reply, Outcome::NoChange, in_part);
         }
         let before = session.state().clone();
         let applied = match &self.last_arrangement_snapshot {
@@ -467,6 +474,7 @@ impl PendingOps {
             arranged,
             due: now + deadline,
             observed_after: session.observation_count(),
+            in_part,
             reply,
         });
     }
@@ -509,7 +517,7 @@ impl PendingOps {
                 self.pending.push(pending);
                 continue;
             };
-            send_outcome(session, pending.reply, outcome);
+            send_answer(session, pending.reply, outcome, pending.in_part);
         }
     }
 
@@ -549,7 +557,7 @@ impl PendingOps {
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
     pub fn fail_all(&mut self, session: &App, reason: UnconfirmedReason) {
         for pending in std::mem::take(&mut self.pending) {
-            send_outcome(session, pending.reply, unconfirmed(reason));
+            send_answer(session, pending.reply, unconfirmed(reason), pending.in_part);
         }
     }
 

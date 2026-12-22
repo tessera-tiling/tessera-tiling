@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = ウィンドウの整理: オン
 ui-tray-state-off = ウィンドウの整理: オフ
 ui-tray-organize = ウィンドウを整理
+ui-tray-give-permission = アクセスを許可…
 ui-tray-layout = レイアウト: { $layout }
 ui-tray-layout-in = { $where } のレイアウト
 ui-tray-profile = プロファイル
@@ -704,6 +705,9 @@ ui-permission-state-granted = 許可済み
 ui-permission-state-denied = 未許可
 ui-permission-state-revoked = 取り消し済み
 ui-permission-state-unknown = 不明
+ui-permission-granted = 許可されました
+ui-permission-granted-tiling-on = Tessera がウィンドウを整理しています。
+ui-permission-granted-tiling-off = ウィンドウの整理はオフです。オンにするには、タイトルバーのスイッチを使用してください。
 ui-permission-revoked-hint = システム設定でアクセスが取り消されました。再び許可されるまで、ウィンドウの管理は一時停止されます。
 ui-permission-denied-hint = すでに Tessera を許可しているのに未許可のままの場合は、「プライバシーとセキュリティ」>「アクセシビリティ」で Tessera を削除し、もう一度追加してください。
 ui-permission-denied-hint-override = すでに Tessera を許可しているのに未許可のままの場合は、「プライバシーとセキュリティ」>「システムとアプリの保護の上書き」で Tessera を削除し、もう一度追加してください。
@@ -1343,10 +1347,12 @@ ui-integration-error-interrupted = 変更は完了前に中断されました。
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = ウィンドウを整理中
 ui-header-tiling-off = ウィンドウは整理されていません
+ui-header-tiling-paused = 整理を一時停止中
 ui-header-window-lists-unreadable = ウィンドウを読み取れません
 ui-header-window-lists-unreadable-hint = Tessera にはアクセシビリティの権限がありますが、他のどのアプリのウィンドウも読み取れなかったため、何も整理されていません。システム設定の「プライバシーとセキュリティ」>「アクセシビリティ」で Tessera を削除し、Tessera を開き直して、もう一度許可してください。
 ui-header-window-lists-unreadable-hint-override = Tessera にはアクセシビリティの権限がありますが、他のどのアプリのウィンドウも読み取れなかったため、何も整理されていません。システム設定の「プライバシーとセキュリティ」>「システムとアプリの保護の上書き」で Tessera を削除し、Tessera を開き直して、もう一度許可してください。
 ui-header-tiling-switch = ウィンドウを整理する
+ui-header-tiling-switch-permission = ウィンドウを整理する：アクセシビリティの許可がありません
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = ワークスペース
@@ -1770,6 +1776,9 @@ error-sync-folder-unwritable = 同期フォルダーを読み書きできませ�
 error-sync-symlink = 同期フォルダーのスナップショットファイルの位置にシンボリックリンクがあります。リンクはたどりません
 error-sync-file-too-large = 同期フォルダーのファイルが大きすぎて読み取れないため、そのコンピューターは同期されません
 error-sync-session-invalid = 同期フォルダーのセッションファイルは保存済みセッションとして読み取れないため、取り込みませんでした
+error-sync-snapshot-invalid = 同期フォルダーにあるコンピューターの設定を読み取れないため、そのコンピューターは同期されません
+error-sync-file-unread = このファイルまたはフォルダーは読み取れないか、大きすぎるか、テキストではないため同期されません。ほかのコンピューターは自分の版を保ちます
+error-sync-file-restored = このファイルまたはフォルダーがなくなっていたため、Tessera は最後に同期した内容を元に戻しました
 error-sync-conflict-not-found = そのキーには競合が記録されていません
 
 ui-folder-chooser-title = フォルダーを選択…

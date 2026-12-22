@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Organización activa
 ui-tray-state-off = Organización desactivada
 ui-tray-organize = Organizar ventanas
+ui-tray-give-permission = Dar permiso…
 ui-tray-layout = Disposición: { $layout }
 ui-tray-layout-in = Disposición en { $where }
 ui-tray-profile = Perfil
@@ -713,6 +714,9 @@ ui-permission-state-granted = Concedido
 ui-permission-state-denied = No concedido
 ui-permission-state-revoked = Revocado
 ui-permission-state-unknown = Desconocido
+ui-permission-granted = Permiso concedido
+ui-permission-granted-tiling-on = Tessera está organizando tus ventanas.
+ui-permission-granted-tiling-off = La organización de ventanas está desactivada. Para activarla, usa el interruptor de la barra de título.
 ui-permission-revoked-hint = El acceso se retiró en Ajustes del Sistema. La gestión de ventanas queda en pausa hasta que se conceda de nuevo.
 ui-permission-denied-hint = Si ya permitiste Tessera y el acceso sigue sin concederse, en Privacidad y seguridad > Accesibilidad quita Tessera y vuelve a añadirlo.
 ui-permission-denied-hint-override = Si ya permitiste Tessera y el acceso sigue sin concederse, en Privacidad y seguridad > Anulación de las protecciones del sistema y las apps quita Tessera y vuelve a añadirlo.
@@ -1361,10 +1365,12 @@ ui-integration-error-interrupted = El cambio se interrumpió antes de terminar. 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organización activa
 ui-header-tiling-off = Organización desactivada
+ui-header-tiling-paused = Organización en pausa
 ui-header-window-lists-unreadable = Ventanas no legibles
 ui-header-window-lists-unreadable-hint = Tessera tiene acceso a Accesibilidad pero no pudo leer las ventanas de ninguna otra app, así que no se organiza nada. Quita Tessera en Ajustes del Sistema > Privacidad y seguridad > Accesibilidad, vuelve a abrir Tessera y concede el acceso de nuevo.
 ui-header-window-lists-unreadable-hint-override = Tessera tiene acceso a Accesibilidad pero no pudo leer las ventanas de ninguna otra app, así que no se organiza nada. Quita Tessera en Ajustes del Sistema > Privacidad y seguridad > Anulación de las protecciones del sistema y las apps, vuelve a abrir Tessera y concede el acceso de nuevo.
 ui-header-tiling-switch = Organizar ventanas
+ui-header-tiling-switch-permission = Organizar ventanas: falta el permiso de Accesibilidad
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Espacio de trabajo
@@ -1811,6 +1817,9 @@ error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sin
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
 error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
 error-sync-session-invalid = un archivo de sesión de la carpeta de sincronización no es una sesión guardada válida, así que no se usó
+error-sync-snapshot-invalid = un equipo de la carpeta de sincronización tiene ajustes que no se pueden leer, así que no se sincroniza
+error-sync-file-unread = este archivo o esta carpeta no se puede leer, es demasiado grande o no es texto, así que no se sincroniza y los otros equipos conservan su versión
+error-sync-file-restored = este archivo o esta carpeta ya no existía, así que Tessera recuperó lo último que sincronizó
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…

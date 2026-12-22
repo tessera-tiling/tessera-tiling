@@ -64,6 +64,14 @@ impl ArrangementSnapshot {
         })
     }
 
+    /// Whether the undo leaves something in `now` that was changed after the action, on a monitor
+    /// or a workspace that the action changed.
+    #[must_use]
+    pub fn keeps_later_changes(&self, now: &Session) -> bool {
+        self.undone(now)
+            .any(|(slot, entry)| self.entries[&slot].0 != entry)
+    }
+
     /// The commands that undo the visible part of the action in `now`.
     #[must_use]
     pub fn commands(&self, now: &Session) -> Vec<Command> {

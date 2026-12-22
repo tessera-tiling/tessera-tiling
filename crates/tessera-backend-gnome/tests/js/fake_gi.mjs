@@ -265,6 +265,7 @@ export function installShell() {
             source_remove: id => { timers.delete(id); timerDue.delete(id); },
         },
         Meta: {
+            WindowClientType: { X11: 'x11', WAYLAND: 'wayland' },
             WindowType: { NORMAL: 0, DIALOG: 1, DESKTOP: 2, DOCK: 3, MODAL_DIALOG: 9 },
             GrabOp: { NONE: 0, MOVING: 1, KEYBOARD_MOVING: 257, MOVING_UNCONSTRAINED: 1025, RESIZING_E: 8193, KEYBOARD_RESIZING_E: 8449, KEYBOARD_RESIZING_UNKNOWN: 769 },
             MAJOR_VERSION: SHELL_MAJOR,
@@ -300,6 +301,7 @@ export function installShell() {
         Object.assign(w, {
             get_id: () => id,
             get_frame_rect: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+            get_client_type: () => w.clientType ?? 'wayland',
             get_client_content_rect: () => w.clientRect,
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],
