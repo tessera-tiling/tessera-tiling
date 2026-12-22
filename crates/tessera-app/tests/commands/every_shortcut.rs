@@ -389,3 +389,28 @@ fn first_arrangement_consumes_a_removed_binding_silently() {
     }
     assert!(!marker.exists());
 }
+
+#[test]
+fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
+    let mut fx = scene("show-shortcuts");
+    let active = fx.session.state().active_window();
+    assert!(active.is_some());
+    let count = fx.session.state().tiled_window_count();
+    let _ = fx.shared.take();
+    press(&mut fx, "show-shortcuts");
+    assert!(fx.session.panel_requested());
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = None;
+    event(&mut fx, BackendEvent::ActiveWindowChanged(None));
+    assert_eq!(fx.session.state().active_window(), active);
+    assert_eq!(fx.session.state().tiled_window_count(), count);
+    assert!(fx.shared.take().is_empty());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    assert_eq!(fx.session.state().active_window(), active);
+}

@@ -228,7 +228,9 @@ impl App {
                 if let Some(wake) = &self.shortcuts.panel_waker {
                     wake.wake();
                 }
-                if !self.process_requests.remove(&ProcessRequest::ShowShortcuts) {
+                if self.panel_requested() {
+                    self.close_panel();
+                } else {
                     self.process_requests.insert(ProcessRequest::ShowShortcuts);
                 }
             }

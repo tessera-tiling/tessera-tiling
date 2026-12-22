@@ -18,7 +18,28 @@ impl App {
             .contains(&ProcessRequest::ShowShortcuts)
     }
     pub(crate) fn close_panel(&mut self) {
-        self.process_requests.remove(&ProcessRequest::ShowShortcuts);
+        if self.process_requests.remove(&ProcessRequest::ShowShortcuts) {
+            // Native dismissal and the next active-client event are asynchronous.
+            self.shortcuts.returning_focus = self
+                .state
+                .active_window()
+                .map(|id| (id, self.clock.now() + std::time::Duration::from_millis(500)));
+        }
+    }
+    pub(super) fn guide_focus(
+        &mut self,
+        observed: Option<super::WindowId>,
+    ) -> Option<super::WindowId> {
+        if observed.is_some() || self.panel_requested() {
+            self.shortcuts.returning_focus = None;
+            return observed.or_else(|| self.state.active_window());
+        }
+        let (former, until) = self.shortcuts.returning_focus?;
+        if self.clock.now() >= until || self.state.active_window() != Some(former) {
+            self.shortcuts.returning_focus = None;
+            return None;
+        }
+        Some(former)
     }
     pub(crate) fn panel_model(&self) -> Panel {
         let model = preferences_model(self);

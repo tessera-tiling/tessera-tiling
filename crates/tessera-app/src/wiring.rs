@@ -287,6 +287,7 @@ impl UiBinding {
 #[derive(Default)]
 struct ShortcutState {
     panel_waker: Option<crate::platform::LoopWaker>,
+    returning_focus: Option<(WindowId, Instant)>,
     pending: bool,
     notice_decided: bool,
     /// What the last registration reported: `None` when no registration
