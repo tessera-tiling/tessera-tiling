@@ -224,6 +224,13 @@ fn a_command_on_another_output_owes_what_the_command_owes() {
 fn state_delta_covers_saved_domains() {
     use tessera_core::apply_command;
     let mut state = Session::default();
+    state.workspaces = (0..=WORKSPACE.raw())
+        .map(|i| tessera_core::observed::Workspace {
+            id: WorkspaceId::new(i),
+            name: i.to_string(),
+        })
+        .collect();
+    state.count_known = true;
     state.presets.save("p", state.layout_preset());
     let mut change = |command| apply_command(&mut state, command).unwrap().changed;
     assert!(change(Command::SelectLayout(LayoutId::Wide)).layouts);
