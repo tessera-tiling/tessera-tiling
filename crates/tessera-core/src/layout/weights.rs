@@ -35,6 +35,23 @@ pub fn weights_are_usable(weights: &[u16]) -> bool {
     })
 }
 
+/// `weights` with the same shares and at most [`DEFAULT_WEIGHT`] for each line.
+/// An earlier version stored lists near [`MAX_WEIGHT`], where no line has room
+/// to take weight from its neighbour.
+pub(crate) fn scaled_down(weights: &[u16]) -> Vec<u16> {
+    let total: u64 = weights.iter().map(|weight| u64::from(*weight)).sum();
+    let equal_total = weights.len() as u64 * u64::from(DEFAULT_WEIGHT);
+    if total <= equal_total {
+        return weights.to_vec();
+    }
+    // Rounded down, so the sum stays in bounds and a usable line stays usable.
+    weights
+        .iter()
+        .map(|weight| u16::try_from(u64::from(*weight) * equal_total / total))
+        .map(|weight| weight.unwrap_or(MAX_WEIGHT).clamp(MIN_WEIGHT, MAX_WEIGHT))
+        .collect()
+}
+
 /// Number of weight slots of `layout` over `count` windows, or `None` when
 /// the layout has no resizable lines.
 ///

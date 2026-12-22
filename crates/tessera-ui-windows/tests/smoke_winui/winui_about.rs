@@ -221,6 +221,10 @@ fn the_about_card_draws_the_application_mark() {
     );
     adapter.activate_action(&preferences_page_action(SectionId::About));
     let window = wait_until(APPEAR, process_window).expect("the About preferences window appears");
+    let (mark, slack) = (
+        crate::common::uia::px(window, 48),
+        crate::common::uia::px(window, 2),
+    );
     let found = crate::common::uia::on_mta(|| -> windows::core::Result<Option<i32>> {
         // SAFETY: `window` is live and COM was initialized on this thread.
         unsafe {
@@ -232,8 +236,8 @@ fn the_about_card_draws_the_application_mark() {
                 let element = all.GetElement(i)?;
                 if element.CurrentControlType()? == UIA_ImageControlTypeId {
                     let rect = element.CurrentBoundingRectangle()?;
-                    if (rect.right - rect.left - 48).abs() <= 2
-                        && (rect.bottom - rect.top - 48).abs() <= 2
+                    if (rect.right - rect.left - mark).abs() <= slack
+                        && (rect.bottom - rect.top - mark).abs() <= slack
                     {
                         return Ok(Some(rect.right - rect.left));
                     }

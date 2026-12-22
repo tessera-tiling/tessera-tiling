@@ -172,6 +172,8 @@ pub struct App {
     /// The window whose pointer resize last ran into a size limit, and when the
     /// drag last reported: events within one second of each other are one gesture.
     resize_notice: Option<(WindowId, std::time::Instant)>,
+    /// The same for the last drag no layout value could keep, which the log reports.
+    resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
     /// Saved arrangement profiles keyed by connected monitor topology.

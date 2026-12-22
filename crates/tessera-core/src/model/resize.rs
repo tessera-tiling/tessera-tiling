@@ -10,13 +10,15 @@ use crate::geometry::Rect;
 use crate::layout::bsp::{BspTree, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO};
 use crate::layout::{
     DEFAULT_WEIGHT, LayoutId, MAX_WEIGHT, MIN_WEIGHT, WindowId, compute_layout_with_floors,
-    weight_slot_count, weights_are_usable,
+    scaled_down, weight_slot_count,
 };
 
 use super::{OutputId, Session};
 use crate::observed::Window;
 mod search;
-use search::{Drag, best_ratio_plateau, best_value, frame_distance, landing_slack};
+use search::{
+    Drag, best_ratio_plateau, best_value, frame_distance, landing_slack, moved_edges_land,
+};
 
 /// Smallest and largest main-pane ratio tried, in thousandths.
 const MIN_RATIO_MILLI: u32 = (crate::commands::MIN_MAIN_RATIO * 1000.0 + 0.5) as u32;
@@ -80,6 +82,22 @@ impl Session {
             .find(|id| pinned(*id))
     }
 
+    /// Whether a pointer resize that stored nothing is lost: an edge the pointer moved is not
+    /// where the layout puts it, so the window goes back. `false` when the layout already gives
+    /// the frame, as for the release that repeats the last step of a drag.
+    #[must_use]
+    pub fn resize_is_lost(&self, window: WindowId, target: Rect) -> bool {
+        self.resizable_window(window)
+            .and_then(|(snapshot, output)| {
+                let slack = landing_slack(self.output_work_area(output)?);
+                let placements = self.placements_for_output(output).ok()?;
+                let placed = placements.iter().find(|p| p.window == window)?.frame;
+                let previous = snapshot.observed.frame.unwrap_or(placed);
+                Some(!moved_edges_land(previous, target, placed, slack))
+            })
+            .unwrap_or(false)
+    }
+
     /// Moves the BSP split a pointer resize dragged, and keeps it there.
     ///
     /// `target` is the frame the pointer left `window` with. Each split above
@@ -129,16 +147,13 @@ impl Session {
             }
             let mut best: Option<(i64, usize, u16)> = None;
             for index in tree.splits_above(window) {
-                let values = MIN_SPLIT_RATIO..=MAX_SPLIT_RATIO;
-                let frames: Vec<Option<Rect>> = values
-                    .clone()
-                    .map(|milli| {
-                        let mut candidate = tree.clone();
-                        candidate.set_split_ratio(index, milli);
-                        frame_in(&candidate)
-                    })
-                    .collect();
-                if let Some((gain, milli)) = best_value(values, &frames, current, target, slack)
+                let frame_at = |milli| {
+                    let mut candidate = tree.clone();
+                    candidate.set_split_ratio(index, milli);
+                    frame_in(&candidate)
+                };
+                let range = MIN_SPLIT_RATIO..=MAX_SPLIT_RATIO;
+                if let Some((gain, milli)) = best_value(range, frame_at, current, target, slack)
                     && best.is_none_or(|(better, ..)| gain > better)
                 {
                     best = Some((gain, index, milli));
@@ -186,9 +201,10 @@ impl Session {
             .get(&(self.workspace, output))
             .and_then(|area| area.weights.get(&layout))
             .filter(|w| w.len() == slots);
-        let current_weights = stored
-            .cloned()
-            .unwrap_or_else(|| vec![DEFAULT_WEIGHT; slots]);
+        let current_weights = stored.map_or_else(
+            || vec![DEFAULT_WEIGHT; slots],
+            |weights| scaled_down(weights),
+        );
         let frames_in = |weights: &[u16]| -> Option<Vec<Rect>> {
             let placements = self
                 .weighted_placements(output, work_area, &options, &tiles, layout, weights)
@@ -199,11 +215,10 @@ impl Session {
         // `weight` for `slot`, and what is left of the two for the next slot:
         // their sum stays, so only the edge between them moves.
         let candidate = |base: &[u16], slot: usize, weight: u16| {
-            let rest = (base[slot] + base[slot + 1]).checked_sub(weight)?;
             let mut weights = base.to_vec();
-            (weights[slot], weights[slot + 1]) = (weight, rest);
-            ((MIN_WEIGHT..=MAX_WEIGHT).contains(&rest) && weights_are_usable(&weights))
-                .then_some(weights)
+            weights[slot + 1] = base[slot] + base[slot + 1] - weight;
+            weights[slot] = weight;
+            weights
         };
         let slack = landing_slack(work_area);
         // A corner drag moves both axes, and one weight moves one axis: each
@@ -224,13 +239,12 @@ impl Session {
             // is the edge the pointer holds.
             let best = (0..slots - 1)
                 .filter_map(|slot| {
-                    let values = MIN_WEIGHT..=weights[slot] + weights[slot + 1] - MIN_WEIGHT;
-                    let frames: Vec<Option<Rect>> = values
-                        .clone()
-                        .map(|weight| frame_in(&candidate(&weights, slot, weight)?))
-                        .collect();
-                    let (gain, weight) = best_value(values, &frames, current, target, slack)?;
-                    let next = candidate(&weights, slot, weight)?;
+                    let both = weights[slot] + weights[slot + 1];
+                    let low = MIN_WEIGHT.max(both.saturating_sub(MAX_WEIGHT));
+                    let frame_at = |weight| frame_in(&candidate(&weights, slot, weight));
+                    let range = low..=both.saturating_sub(low);
+                    let (gain, weight) = best_value(range, frame_at, current, target, slack)?;
+                    let next = candidate(&weights, slot, weight);
                     let after = frames_in(&next)?;
                     let disturbed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
                     Some((disturbed, std::cmp::Reverse(gain), next))

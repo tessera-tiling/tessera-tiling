@@ -325,6 +325,7 @@ impl App {
             last_write_failure: None,
             drop_hold: Default::default(),
             resize_notice: None,
+            resize_loss: None,
             topology_profiles,
             current_topology_key: None,
             sync: Default::default(),
