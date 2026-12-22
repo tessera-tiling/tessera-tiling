@@ -96,6 +96,9 @@ pub enum ShellError {
 /// What GNOME is asked to do with the extension. Every step is best effort and reported: the
 /// files on disk are the source of truth, the Shell only learns of a new extension at its start.
 pub trait ShellControl {
+    fn known(&self) -> bool {
+        true
+    }
     /// `gnome-extensions enable <uuid>`.
     fn enable(&self) -> Result<(), ShellError>;
     /// `gnome-extensions disable <uuid>`.
@@ -131,13 +134,49 @@ fn run(program: &'static str, arguments: &[&str]) -> Result<String, ShellError> 
     })
 }
 
+fn membership(list: Vec<String>, enabled: bool) -> Vec<String> {
+    let mut result = without_uuid(list);
+    if enabled {
+        result.push(EXTENSION_UUID.to_owned());
+    }
+    result
+}
+
+fn update_list(key: &str, enabled: bool) -> Result<(), ShellError> {
+    let current = run("gsettings", &["get", "org.gnome.shell", key])?;
+    let list = parse_string_list(&current).ok_or(ShellError::UnexpectedValue(current))?;
+    let updated = membership(list.clone(), enabled);
+    if updated != list {
+        run(
+            "gsettings",
+            &["set", "org.gnome.shell", key, &format_string_list(&updated)],
+        )?;
+    }
+    Ok(())
+}
+
 impl ShellControl for GnomeTools {
+    fn known(&self) -> bool {
+        run("gnome-extensions", &["info", EXTENSION_UUID]).is_ok()
+    }
     fn enable(&self) -> Result<(), ShellError> {
-        run("gnome-extensions", &["enable", EXTENSION_UUID]).map(drop)
+        match run("gnome-extensions", &["enable", EXTENSION_UUID]) {
+            Ok(_) => Ok(()),
+            Err(_) if !self.known() => {
+                update_list("disabled-extensions", false)?;
+                update_list("enabled-extensions", true)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn disable(&self) -> Result<(), ShellError> {
-        run("gnome-extensions", &["disable", EXTENSION_UUID]).map(drop)
+        let disabled = run("gnome-extensions", &["disable", EXTENSION_UUID]).map(drop);
+        let cleanup = update_list("enabled-extensions", false);
+        if self.known() {
+            disabled?;
+        }
+        cleanup
     }
 
     fn forget_disabled(&self) -> Result<(), ShellError> {
@@ -285,8 +324,10 @@ pub fn install_with_home(
     home: &Path,
     shell: &dyn ShellControl,
 ) -> std::io::Result<InstallReport> {
+    let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
     install_files_with_home(data_home, home)?;
     Ok(InstallReport {
+        next_login,
         enable_failure: shell.enable().err().map(|error| error.to_string()),
     })
 }
@@ -366,6 +407,15 @@ impl IntegrationInstaller for GnomeExtension {
     fn remove(&self) -> std::io::Result<RemoveReport> {
         remove(&self.data_home, &*self.shell)
     }
+}
+
+#[test]
+fn extension_membership_preserves_siblings_and_deduplicates() {
+    let siblings = vec!["first".to_owned(), "last".to_owned()];
+    let once = membership(siblings.clone(), true);
+    assert_eq!(membership(once.clone(), true), once);
+    assert_eq!(once.last().unwrap(), EXTENSION_UUID);
+    assert_eq!(membership(once, false), siblings);
 }
 
 #[cfg(test)]

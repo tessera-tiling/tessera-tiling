@@ -101,6 +101,7 @@ pub fn execute(
             })?;
             console.say(INSTALLED, &path)?;
             match report.enable_failure {
+                None if report.next_login => console.say("cli-gnome-ext-next-login", &[]),
                 None => console.say(ENABLED, &[]),
                 Some(detail) => console.say(
                     ENABLE_PENDING,

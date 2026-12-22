@@ -28,6 +28,8 @@ pub enum IntegrationState {
 pub struct InstallReport {
     /// Why asking the compositor to enable the component failed; `None` when it was enabled
     /// or needs no enabling.
+    pub next_login: bool,
+    /// The desktop error, if any.
     pub enable_failure: Option<String>,
 }
 

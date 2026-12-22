@@ -98,9 +98,12 @@ pub fn execute(
                 return console.say(DECLINED, &[]);
             }
             // The install counts only when the bytes on disk are the shipped ones.
-            script.install().map_err(failed)?;
+            let report = script.install().map_err(failed)?;
             console.say(INSTALLED, &path)?;
-            console.say(RESTART_NOTE, &[])
+            match report.enable_failure {
+                None => console.say(RESTART_NOTE, &[]),
+                Some(detail) => console.say("cli-kwin-script-enable-failed", &[("detail", detail)]),
+            }
         }
         KwinScriptAction::Remove { yes } => {
             if script.state() == IntegrationState::Absent {
@@ -109,7 +112,9 @@ pub fn execute(
             if !console.consent(yes, CONSENT_REMOVE, &path)? {
                 return console.say(DECLINED, &[]);
             }
-            script.remove().map_err(failed)?;
+            for detail in script.remove().map_err(failed)?.cleanup_failures {
+                console.say("cli-kwin-script-cleanup-warning", &[("detail", detail)])?;
+            }
             console.say(REMOVED, &path)
         }
     }
