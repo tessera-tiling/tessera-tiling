@@ -63,6 +63,9 @@ enum ProcessRequest {
     Quit,
     /// Set by the agents page's undo button; the poll loop restores the last arrangement.
     UndoAgentAction,
+    /// Set by a reload; the poll loop puts the language of the configuration in force, outside
+    /// the borrow of the session, because the language listeners read it.
+    FollowLanguage,
 }
 
 /// The MCP side of the session the preferences show.
@@ -413,6 +416,7 @@ mod input;
 pub use input::{Handled, Input, Reply};
 
 mod language;
+pub(crate) use language::follow_configured_language;
 pub use language::{
     apply_configured_language, apply_language, apply_language_switch, configured_hud_timeout,
     relocalize_tray,

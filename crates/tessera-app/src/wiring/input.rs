@@ -369,6 +369,12 @@ impl App {
             .remove(&ProcessRequest::UndoAgentAction)
     }
 
+    /// Whether the configuration was reloaded since the last call; reading it resets it.
+    pub(crate) fn take_language_request(&mut self) -> bool {
+        self.process_requests
+            .remove(&ProcessRequest::FollowLanguage)
+    }
+
     /// Whether the About page asked to quit. The controller stops when it sees
     /// it, so reading it does not reset it.
     pub fn quit_requested(&self) -> bool {

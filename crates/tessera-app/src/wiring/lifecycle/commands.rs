@@ -278,6 +278,7 @@ impl App {
             component.on_config_changed(&mut ctx);
         }
         diagnostics.extend(self.project(ProjectionCause::Reload)?);
+        self.process_requests.insert(ProcessRequest::FollowLanguage);
         Ok(diagnostics)
     }
 
