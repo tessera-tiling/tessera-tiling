@@ -84,6 +84,11 @@ screen-padding-bottom: 0
 # Padding in pixels between the left screen edge and the tiling area.
 screen-padding-left: 0
 
+# When the padding at the screen edges collapses on its own: never, with one
+# tiled window, or with one tiled window or a zoomed one.
+# Supported options: off, single-tiled, single-or-zoomed.
+smart-gaps: off
+
 # ------------------------------------------------------------------------------
 # Preferences
 # ------------------------------------------------------------------------------
@@ -136,6 +141,9 @@ follow-space-thrown-windows: true
 # Whether focus follows a window moved to another monitor.
 follow-monitor-thrown-windows: false
 
+# Whether selecting the workspace in use goes back to the previous workspace.
+workspace-auto-back-and-forth: false
+
 # Whether screen padding is skipped on the internal laptop screen.
 disable-padding-on-builtin-display: false
 
@@ -158,8 +166,22 @@ notification-style: system
 # provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or
 # name a provider. TESSERA_UI overrides it; unknown or unavailable values are
 # reported and read as auto. Applied at the next start.
-# Supported options: auto, gtk, adwaita, qt, appkit, win32.
+# Supported options: auto, gtk, adwaita, qt, appkit, winui, iced.
 ui-style: auto
+
+# Light or dark appearance: auto follows the system. An unknown value is
+# reported, kept, and read as auto.
+# Supported options: auto, light, dark.
+theme: auto
+
+# Whether Preferences paints the system accent (true) or the colour of
+# accent-color (false).
+accent-follow: true
+
+# Accent of Preferences as "#rrggbb"; empty or absent means the system accent.
+# Used only while accent-follow is false; an invalid value is reported, kept,
+# and read as empty.
+# accent-color: "#3584e4"
 
 # Window-manager title bars and borders: keep them on every window, or hide them on tiled windows (floating windows keep theirs).
 # Supported options: keep, hide-tiled. Windows that draw their own title bar
