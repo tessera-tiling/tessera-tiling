@@ -24,6 +24,62 @@ fn every_sync_command_round_trips_the_wire_line() {
     }
 }
 
+/// The secret follows from nothing that another user can read: two starts share none.
+#[test]
+fn the_secret_of_the_port_is_random() {
+    let (first, second) = (
+        super::transport::secret().expect("randomness"),
+        super::transport::secret().expect("randomness"),
+    );
+
+    assert!(first != second, "two starts share the secret");
+    assert_eq!(first.len(), 32, "128 bits as hexadecimal digits");
+}
+
+/// Only the whole secret opens the port, for a command and for a session alike.
+#[rstest::rstest]
+#[case::the_secret(Some("0a1b"), true)]
+#[case::another_of_its_length(Some("0a1c"), false)]
+#[case::its_start(Some("0a1"), false)]
+#[case::longer(Some("0a1b0"), false)]
+#[case::empty(Some(""), false)]
+#[case::none(None, false)]
+fn only_the_secret_opens_the_port(#[case] token: Option<&str>, #[case] admitted: bool) {
+    let (sender, _jobs) = std::sync::mpsc::sync_channel(1);
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let asked = std::sync::atomic::AtomicBool::new(false);
+    let line = WireCommand::OpenPreferences.to_json_line(token);
+
+    let reply = super::handle_client_line(&line, Some("0a1b"), &sender, &waker, &asked);
+
+    assert_eq!(reply.ok, admitted);
+    assert_eq!(
+        asked.into_inner(),
+        admitted,
+        "a refused request runs nothing"
+    );
+    let session = WireCommand::PreferencesSession.to_json_line(token);
+    assert_eq!(super::opens_session(&session, Some("0a1b")), admitted);
+}
+
+/// The folder and the socket are closed to other users, also when the folder was open.
+#[cfg(unix)]
+#[test]
+fn the_socket_and_its_folder_are_closed_to_other_users() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("runtime directory");
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let _port = ControlPort::start_in(dir.path(), waker);
+    let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
+
+    assert_eq!(mode(dir.path()) & 0o777, 0o700);
+    assert_eq!(
+        mode(&dir.path().join("tessera-control.sock")) & 0o777,
+        0o600
+    );
+}
+
 #[test]
 fn a_reply_keeps_the_answer_beyond_its_known_fields() {
     let reply =

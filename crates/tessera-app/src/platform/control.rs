@@ -296,11 +296,26 @@ impl Drop for ControlPort {
     }
 }
 
+/// Whether the `token` of a request is the port's secret; a port without one checked the peer
+/// itself. The time it takes tells nothing about how much of the secret was right.
+fn admitted(token: Option<&str>, expected: Option<&str>) -> bool {
+    let Some(expected) = expected else {
+        return true;
+    };
+    let token = token.unwrap_or_default();
+    token.len() == expected.len()
+        && token
+            .bytes()
+            .zip(expected.bytes())
+            .fold(0, |differences, (a, b)| differences | (a ^ b))
+            == 0
+}
+
 /// Whether `line` opens a preferences session the caller is allowed to open.
 fn opens_session(line: &str, expected_token: Option<&str>) -> bool {
     WireCommand::parse_line(line).is_some_and(|(token, command)| {
         matches!(command, WireCommand::PreferencesSession)
-            && expected_token.is_none_or(|expected| token.as_deref() == Some(expected))
+            && admitted(token.as_deref(), expected_token)
     })
 }
 
@@ -318,9 +333,7 @@ fn handle_client_line(
             ..ControlReply::default()
         };
     };
-    if let Some(expected) = expected_token
-        && token.as_deref() != Some(expected)
-    {
+    if !admitted(token.as_deref(), expected_token) {
         return ControlReply {
             ok: false,
             error: Some("unauthorized control request".to_owned()),

@@ -22,6 +22,27 @@ const CONTROL_SOCKET_NAME: &str = "tessera-control.sock";
 #[cfg(not(unix))]
 const CONTROL_TCP_FILE: &str = "tessera-control.port";
 
+/// A new secret for the port: 128 bits of the operating system's randomness, as hexadecimal
+/// digits. It takes no argument, so nothing another user can read enters it.
+#[cfg(any(not(unix), test))]
+pub(super) fn secret() -> std::io::Result<String> {
+    let bits = crate::platform::machine_id_bits()?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bits)))
+}
+
+/// The socket in `runtime_dir`, only when the program behind it runs as this user: a folder that
+/// other users can write to could hold a socket of theirs.
+#[cfg(unix)]
+fn connect(runtime_dir: &Path) -> Result<ControlStream, AppError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        AppError::with_detail(message_ids::COMMAND, error.to_string())
+    };
+    let stream = ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME))
+        .map_err(|error| failed(&error))?;
+    tessera_control::peer::verify_peer(&stream).map_err(|error| failed(&error))?;
+    Ok(stream)
+}
+
 #[cfg(unix)]
 pub(super) fn bind_and_spawn(
     runtime_dir: &Path,
@@ -103,11 +124,7 @@ pub(super) fn send_wire_command(
     runtime_dir: &Path,
     command: WireCommand,
 ) -> Result<ControlReply, AppError> {
-    use std::os::unix::net::UnixStream;
-
-    let socket_path = runtime_dir.join(CONTROL_SOCKET_NAME);
-    let mut stream = UnixStream::connect(&socket_path)
-        .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
+    let mut stream = connect(runtime_dir)?;
     stream
         .set_read_timeout(Some(CONTROL_TIMEOUT))
         .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
@@ -142,7 +159,7 @@ pub(super) fn bind_and_spawn(
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?;
     let port = address.port();
-    let token = format!("{:x}-{:x}", std::process::id(), port);
+    let token = secret()?;
     let port_file = runtime_dir.join(CONTROL_TCP_FILE);
     std::fs::write(&port_file, format!("{port}\n{token}\n"))?;
     let thread = std::thread::Builder::new()
@@ -218,10 +235,7 @@ pub(super) fn open_preferences_stream(
         AppError::with_detail(message_ids::COMMAND, error.to_string())
     };
     #[cfg(unix)]
-    let (stream, token) = (
-        ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)).map_err(|e| failed(&e))?,
-        None::<String>,
-    );
+    let (stream, token) = (connect(runtime_dir)?, None::<String>);
     #[cfg(not(unix))]
     let (stream, token) = {
         let content =
