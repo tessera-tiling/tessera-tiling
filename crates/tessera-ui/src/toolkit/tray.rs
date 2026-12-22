@@ -394,7 +394,20 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::ProfileSwitched(Some(profile)) => {
             text.arg("profile", TextArg::Data(profile.to_owned()))
         }
-        HudMessage::CardLayout
+        HudMessage::RefusedShortcuts(number)
+        | HudMessage::IgnoredSettings(number)
+        | HudMessage::StartupProblems(number)
+        | HudMessage::PresentationProblems(number)
+        | HudMessage::Problems(number) => text.arg(
+            "count",
+            TextArg::Count(i64::try_from(number).unwrap_or(i64::MAX)),
+        ),
+        HudMessage::SizesUnsaved
+        | HudMessage::WriteRefused
+        | HudMessage::ShortcutKeysHeld
+        | HudMessage::FirstArrangementFailed
+        | HudMessage::SeeDiagnostics
+        | HudMessage::CardLayout
         | HudMessage::ReorganizedNothing
         | HudMessage::ProfileSwitched(None)
         | HudMessage::PermissionRevoked

@@ -246,7 +246,7 @@ fn the_reference_conflict_shows_only_where_the_session_has_areas() {
     let counted = |model: &PreferencesModel| {
         [
             (SectionId::Shortcuts, "ui-shortcuts-filter-conflicts"),
-            (SectionId::About, "ui-debug-conflicts-count"),
+            (SectionId::About, "hud-problem-keys"),
             (SectionId::About, "ui-about-health-shortcuts-collision"),
         ]
         .map(|(section, id)| {

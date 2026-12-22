@@ -172,7 +172,9 @@ impl App {
             matches!(input, Input::Action(_) | Input::Tray(_) | Input::BeginPick);
         let result = match input {
             Input::Tick => self.tick(),
-            Input::Start => self.start(),
+            Input::Start => self
+                .start()
+                .inspect_err(|error| self.record_first_failure(error)),
             Input::Action(id) => self.action(&id),
             Input::Command(command) => self.execute(command).map(|()| Reply::Applied),
             Input::Preferences(change) => self.preferences(change),
@@ -196,6 +198,7 @@ impl App {
         if let Some(warning) = self.store.take_unsynced() {
             self.push_feedback(warning.render(&self.localizer));
         }
+        self.tell_problems();
         Handled {
             result,
             feedback: self.drain_feedback(),
@@ -235,6 +238,7 @@ impl App {
     /// layout pass tiles every output. A failed pass is the answer; a
     /// registration failure that comes with it is reported here, so it is not lost.
     fn start(&mut self) -> Result<Reply, AppError> {
+        self.problems.start(self.clock.now());
         self.shortcuts.wanted = true;
         let shortcuts = self.register_shortcuts();
         match self.backend.snapshot() {
@@ -384,5 +388,23 @@ impl App {
     /// it, so reading it does not reset it.
     pub fn quit_requested(&self) -> bool {
         self.process_requests.contains(&ProcessRequest::Quit)
+    }
+}
+
+#[cfg(test)]
+mod problem_tests {
+    use super::*;
+    use crate::wiring::session_helpers::session_with_config;
+
+    #[test]
+    fn problem_notice_waits_for_start_and_keeps_file() {
+        let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+        let before = std::fs::read(app.store.path()).unwrap();
+        assert!(app.handle(Input::Language("en".into())).feedback.is_empty());
+        let now = app.clock.now();
+        let answer = app.handle(Input::Start);
+        assert!(answer.feedback.is_empty());
+        assert!(app.next_deadline().is_some_and(|due| due >= now));
+        assert_eq!(before, std::fs::read(app.store.path()).unwrap());
     }
 }

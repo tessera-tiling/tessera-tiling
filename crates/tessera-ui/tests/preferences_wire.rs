@@ -22,6 +22,11 @@ fn samples() -> Vec<PreferencesChange> {
     use tessera_settings::{ThemePreference, UiStyle};
     vec![
         PreferencesChange::OpenPreferences,
+        PreferencesChange::OpenLogFolder,
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
         PreferencesChange::Quit,
         PreferencesChange::CycleLayout { forward: false },
         PreferencesChange::SetPadding(12),
@@ -97,4 +102,16 @@ fn an_envelope_with_an_unknown_field_is_refused() {
 #[test]
 fn text_that_is_not_an_envelope_is_refused() {
     assert!(matches!(decode_model("nope"), Err(WireError::Malformed(_))));
+}
+
+#[test]
+fn problems_are_derived_from_current_values() {
+    use tessera_ui::preferences::problems::present_problems;
+    let mut m = model();
+    assert!(present_problems(&m).is_empty());
+    m.debug.first_arrangement_failure = Some("timeout".into());
+    m.debug.file_warnings = vec!["line 2".into()];
+    m.debug.last_write_failure = Some("disk full".into());
+    assert_eq!(present_problems(&m).len(), 3);
+    assert_eq!(decode_model(&encode_model(&m)).unwrap(), m);
 }

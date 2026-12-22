@@ -144,6 +144,10 @@ impl PlatformDirs {
             _ => Self {
                 system_config_dirs: system_config_dirs(env("XDG_CONFIG_DIRS")),
                 state: native.state.as_ref().map(|dir| dir.join(CONFIG_DIRECTORY)),
+                logs: native
+                    .state
+                    .as_ref()
+                    .map(|dir| dir.join(CONFIG_DIRECTORY).join("logs")),
                 runtime: native.runtime.clone(),
                 ..plain(native.config.join(CONFIG_DIRECTORY))
             },

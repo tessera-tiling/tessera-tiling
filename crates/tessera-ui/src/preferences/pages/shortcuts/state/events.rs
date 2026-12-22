@@ -7,6 +7,9 @@ impl ShortcutsPageState {
     pub(super) fn dispatch(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         let page = page_id(&self.parent);
         let press = input == Edit::Press;
+        if press && *node == page.child("register-again") && self.tree().get(node).is_some() {
+            return vec![PageEffect::Submit(PreferencesChange::RegisterShortcuts)];
+        }
         if press && *node == cheat_sheet_id(&page) {
             self.dialog = Some(self.cheat_sheet_request());
             return Vec::new();

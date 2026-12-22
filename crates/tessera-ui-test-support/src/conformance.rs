@@ -10,6 +10,8 @@
 //! reaches the sink the provider was spawned with; every error renders through
 //! the catalog.
 
+mod problems;
+pub use problems::problem_trees;
 mod accent;
 mod announcements;
 mod chord;

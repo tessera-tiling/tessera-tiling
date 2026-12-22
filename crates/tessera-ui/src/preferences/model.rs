@@ -542,6 +542,10 @@ impl PreferencesModel {
             integration: None,
             backend: None,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            file_warnings: Vec::new(),
+            first_arrangement_failure: None,
+            log_folder: None,
             runtime: DebugRuntimeFacts::default(),
         };
 

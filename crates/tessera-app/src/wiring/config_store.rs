@@ -45,6 +45,9 @@ pub(super) struct ConfigStore {
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
     pub(super) last_write_failure: Option<String>,
+    pub(super) window_sizes_unsaved: bool,
+    pub(super) file_warnings: Vec<ConfigDiagnostic>,
+    pub(super) save_told: bool,
     successful_saves: Cell<u64>,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
@@ -60,6 +63,26 @@ pub(super) struct ConfigStore {
 }
 
 impl ConfigStore {
+    pub(super) fn line_number(&self, key: &str) -> Option<usize> {
+        self.file_text
+            .as_deref()?
+            .lines()
+            .position(|line| {
+                line.split_once(':')
+                    .is_some_and(|(name, _)| name.trim() == key)
+            })
+            .map(|n| n + 1)
+    }
+    pub(super) fn disk_changed(&self) -> Result<bool, AppError> {
+        read_file_text(&self.path)
+            .map(|text| text != self.file_text)
+            .map_err(|source| {
+                AppError::config_error(&ConfigError::Read {
+                    path: self.path.clone(),
+                    source,
+                })
+            })
+    }
     /// Reads the file at `path` ([`load_or_default`]) and applies the
     /// overrides; returns the diagnostics the caller must render.
     pub(super) fn load(
@@ -67,6 +90,7 @@ impl ConfigStore {
         overrides: &ConfigOverrides,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let (file_config, diagnostics, file_text) = load_or_default(&path)?;
+        let file_present = file_text.is_some();
         let mut config = file_config.clone();
         config.apply_overrides(overrides);
         let store = Self {
@@ -78,6 +102,13 @@ impl ConfigStore {
             overrides: overrides.clone(),
             malformed_reported: false,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            save_told: false,
+            file_warnings: if file_present {
+                diagnostics.clone()
+            } else {
+                vec![]
+            },
             successful_saves: Cell::new(0),
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -94,6 +125,11 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text) = load_or_default(&self.path)?;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
+        self.file_warnings = if file_text.is_some() {
+            diagnostics.clone()
+        } else {
+            vec![]
+        };
         self.file_text = file_text;
         self.malformed_reported = false;
         self.floating_undo = None;
@@ -227,6 +263,11 @@ impl ConfigStore {
     /// Records that the file now holds the text `saved` wrote.
     fn adopt_saved(&mut self, saved: SavedSession) {
         self.last_write_failure = None;
+        self.save_told = false;
+        self.window_sizes_unsaved = false;
+        self.file_warnings = tessera_config::persistence::decode_config(&saved.text, &self.path)
+            .map(|(_, d)| d)
+            .unwrap_or_default();
         self.file_config = saved.document;
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an

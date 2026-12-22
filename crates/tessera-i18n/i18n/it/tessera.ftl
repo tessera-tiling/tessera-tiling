@@ -1833,3 +1833,33 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+hud-problem-sizes = Impossibile salvare le dimensioni delle finestre.
+hud-problem-disk = Il disco è pieno o la cartella non consente la scrittura.
+hud-problem-keys = { $count ->
+    [one] Il sistema ha rifiutato una scorciatoia.
+   *[other] Il sistema ha rifiutato { $count } scorciatoie.
+    }
+hud-problem-held = Un altro programma potrebbe usare gli stessi tasti.
+hud-problem-settings = { $count ->
+    [one] Una delle impostazioni del file è stata ignorata.
+   *[other] { $count } impostazioni del file sono state ignorate.
+    }
+hud-problem-first = La prima disposizione delle finestre non è riuscita.
+hud-problem-start = { $count } avvisi all’avvio
+hud-problem-held-count = { $count } avvisi durante la presentazione
+hud-problem-count = { $count } avvisi
+hud-problem-see = Vedi Informazioni e diagnostica.
+ui-problem-view = Vedi problemi
+ui-problem-retry = Riprova
+ui-problem-file = Vedi nel file
+ui-problem-arrange = Disponi di nuovo
+ui-problem-log = Registro di Tessera
+ui-problem-open = Apri cartella del registro
+ui-problem-register = Registra di nuovo
+ui-problem-reread = Ho corretto, rileggi
+ui-problem-saved = Dimensioni e disposizioni salvate.
+ui-problem-failed = Salvataggio ancora non riuscito.
+ui-problem-registered = Scorciatoie registrate.
+ui-problem-read = File riletto senza errori.
+ui-problem-arranged = Finestre disposte.

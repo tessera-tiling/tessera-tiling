@@ -1792,3 +1792,27 @@ error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
 
 error-access-store-unavailable = 이 컴퓨터에서 좌석 자격 증명을 읽거나 저장할 수 없습니다.
 ui-preferences-license-deactivate = 이 컴퓨터 비활성화
+
+hud-problem-sizes = 창 크기를 저장할 수 없습니다.
+hud-problem-disk = 디스크가 가득 찼거나 폴더에 쓸 수 없습니다.
+hud-problem-keys = 시스템이 단축키 { $count }개를 거부했습니다.
+hud-problem-held = 다른 프로그램에서 같은 키를 사용 중일 수 있습니다.
+hud-problem-settings = 파일의 설정 { $count }개를 무시했습니다.
+hud-problem-first = 첫 창 배치에 실패했습니다.
+hud-problem-start = 시작 시 알림 { $count }개
+hud-problem-held-count = 발표 중 알림 { $count }개
+hud-problem-count = 알림 { $count }개
+hud-problem-see = 정보 및 진단을 확인하세요.
+ui-problem-view = 문제 보기
+ui-problem-retry = 다시 시도
+ui-problem-file = 파일에서 보기
+ui-problem-arrange = 다시 배치
+ui-problem-log = Tessera 로그
+ui-problem-open = 로그 폴더 열기
+ui-problem-register = 다시 등록
+ui-problem-reread = 수정 완료, 다시 읽기
+ui-problem-saved = 크기와 레이아웃을 저장했습니다.
+ui-problem-failed = 여전히 저장할 수 없습니다.
+ui-problem-registered = 단축키를 등록했습니다.
+ui-problem-read = 오류 없이 파일을 다시 읽었습니다.
+ui-problem-arranged = 창을 배치했습니다.

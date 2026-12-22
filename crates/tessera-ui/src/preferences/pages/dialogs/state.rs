@@ -36,6 +36,7 @@ pub struct CheatSheetEntry {
 /// What a page or the tray asks the window to open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DialogRequest {
+    FileWarnings(Vec<String>),
     /// The request that opens the layout-reset confirmation.
     ResetLayouts,
     /// The consent question of one integration change, on the status the session reports.
@@ -137,6 +138,7 @@ impl DialogsState {
             return Err(DialogRefusal::Busy);
         }
         let node = match &request {
+            DialogRequest::FileWarnings(lines) => super::file_warnings(&self.window, lines),
             DialogRequest::ResetLayouts => {
                 self.reset.request();
                 reset_layouts(&self.window)
@@ -249,6 +251,9 @@ impl DialogsState {
             return DialogResult::Unchanged;
         };
         match open.request {
+            DialogRequest::FileWarnings(_) => {
+                DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+            }
             DialogRequest::ResetLayouts => self
                 .reset
                 .confirm()

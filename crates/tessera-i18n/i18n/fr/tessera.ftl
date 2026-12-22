@@ -1836,3 +1836,33 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+hud-problem-sizes = Impossible d’enregistrer la taille des fenêtres.
+hud-problem-disk = Le disque est plein ou le dossier est en lecture seule.
+hud-problem-keys = { $count ->
+    [one] Le système a refusé un raccourci.
+   *[other] Le système a refusé { $count } raccourcis.
+    }
+hud-problem-held = Un autre programme utilise peut-être les mêmes touches.
+hud-problem-settings = { $count ->
+    [one] Un réglage du fichier a été ignoré.
+   *[other] { $count } réglages du fichier ont été ignorés.
+    }
+hud-problem-first = La première disposition des fenêtres a échoué.
+hud-problem-start = { $count } avis au démarrage
+hud-problem-held-count = { $count } avis pendant la présentation
+hud-problem-count = { $count } avis
+hud-problem-see = Voir À propos et diagnostic.
+ui-problem-view = Voir les problèmes
+ui-problem-retry = Réessayer
+ui-problem-file = Voir dans le fichier
+ui-problem-arrange = Réorganiser
+ui-problem-log = Journal de Tessera
+ui-problem-open = Ouvrir le dossier du journal
+ui-problem-register = Réenregistrer
+ui-problem-reread = Corrigé, relire
+ui-problem-saved = Tailles et dispositions enregistrées.
+ui-problem-failed = Échec de l’enregistrement.
+ui-problem-registered = Raccourcis enregistrés.
+ui-problem-read = Fichier relu sans erreur.
+ui-problem-arranged = Fenêtres organisées.

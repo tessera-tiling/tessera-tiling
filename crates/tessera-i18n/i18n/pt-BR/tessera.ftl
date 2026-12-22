@@ -1850,3 +1850,33 @@ error-session-partial = a sessão { $name } foi restaurada só em parte
 
 error-access-store-unavailable = A credencial do assento não pode ser lida nem salva neste computador.
 ui-preferences-license-deactivate = Desativar este computador
+
+hud-problem-sizes = Não foi possível guardar os tamanhos das janelas.
+hud-problem-disk = O disco está cheio ou a pasta não aceita gravação.
+hud-problem-keys = { $count ->
+    [one] O sistema recusou um atalho.
+   *[other] O sistema recusou { $count } atalhos.
+    }
+hud-problem-held = Outro programa pode já usar as mesmas teclas.
+hud-problem-settings = { $count ->
+    [one] Um ajuste do arquivo foi ignorado.
+   *[other] { $count } ajustes do arquivo foram ignorados.
+    }
+hud-problem-first = A primeira organização das janelas falhou.
+hud-problem-start = { $count } avisos ao iniciar
+hud-problem-held-count = { $count } avisos durante a apresentação
+hud-problem-count = { $count } avisos
+hud-problem-see = Veja em Sobre e diagnóstico.
+ui-problem-view = Ver problemas
+ui-problem-retry = Tentar de novo
+ui-problem-file = Ver no arquivo
+ui-problem-arrange = Organizar de novo
+ui-problem-log = Registro do Tessera
+ui-problem-open = Abrir a pasta do log
+ui-problem-register = Registrar de novo
+ui-problem-reread = Já corrigi, ler de novo
+ui-problem-saved = Tamanhos e layouts guardados.
+ui-problem-failed = Ainda não foi possível guardar.
+ui-problem-registered = Atalhos registrados.
+ui-problem-read = Arquivo lido de novo, sem erros.
+ui-problem-arranged = Janelas organizadas.

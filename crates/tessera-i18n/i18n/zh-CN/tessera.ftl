@@ -1792,3 +1792,27 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+hud-problem-sizes = 无法保存窗口大小。
+hud-problem-disk = 磁盘已满或文件夹不可写。
+hud-problem-keys = 系统拒绝了 { $count } 个快捷键。
+hud-problem-held = 其他程序可能正在使用相同的按键。
+hud-problem-settings = 已忽略文件中的 { $count } 项设置。
+hud-problem-first = 首次排列窗口失败。
+hud-problem-start = 启动时有 { $count } 条通知
+hud-problem-held-count = 演示期间有 { $count } 条通知
+hud-problem-count = { $count } 条通知
+hud-problem-see = 请查看“关于和诊断”。
+ui-problem-view = 查看问题
+ui-problem-retry = 重试
+ui-problem-file = 在文件中查看
+ui-problem-arrange = 重新排列
+ui-problem-log = Tessera 日志
+ui-problem-open = 打开日志文件夹
+ui-problem-register = 重新注册
+ui-problem-reread = 已修复，重新读取
+ui-problem-saved = 已保存大小和布局。
+ui-problem-failed = 仍无法保存。
+ui-problem-registered = 已注册快捷键。
+ui-problem-read = 已重新读取文件，没有错误。
+ui-problem-arranged = 已排列窗口。

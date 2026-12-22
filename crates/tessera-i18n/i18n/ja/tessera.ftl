@@ -1792,3 +1792,27 @@ error-session-partial = セッション { $name } は一部だけ復元されま
 
 error-access-store-unavailable = このコンピューターではシートの資格情報を読み込むことも保存することもできません。
 ui-preferences-license-deactivate = このコンピューターの認証を解除
+
+hud-problem-sizes = ウィンドウサイズを保存できませんでした。
+hud-problem-disk = ディスクがいっぱいか、フォルダーに書き込めません。
+hud-problem-keys = システムが { $count } 件のショートカットを拒否しました。
+hud-problem-held = 別のアプリが同じキーを使っている可能性があります。
+hud-problem-settings = ファイル内の { $count } 件の設定を無視しました。
+hud-problem-first = 最初のウィンドウ配置に失敗しました。
+hud-problem-start = 起動時の通知 { $count } 件
+hud-problem-held-count = プレゼンテーション中の通知 { $count } 件
+hud-problem-count = 通知 { $count } 件
+hud-problem-see = 「情報と診断」をご覧ください。
+ui-problem-view = 問題を表示
+ui-problem-retry = 再試行
+ui-problem-file = ファイルで表示
+ui-problem-arrange = 再配置
+ui-problem-log = Tessera のログ
+ui-problem-open = ログフォルダーを開く
+ui-problem-register = 再登録
+ui-problem-reread = 修正したので再読み込み
+ui-problem-saved = サイズと配置を保存しました。
+ui-problem-failed = まだ保存できません。
+ui-problem-registered = ショートカットを登録しました。
+ui-problem-read = エラーなく再読み込みしました。
+ui-problem-arranged = ウィンドウを配置しました。

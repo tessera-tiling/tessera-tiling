@@ -55,7 +55,7 @@ fn warnings_list_unknown_monitors_and_problems() {
         [
             "ui-debug-divergence-wrong-workspace",
             "ui-debug-workspace-index-out-of-range",
-            "ui-debug-conflicts-count",
+            "hud-problem-keys",
             "ui-about-warning-save-failed-title"
         ],
         "the problems stay listed whatever the monitors say"
@@ -80,7 +80,7 @@ fn the_conflicts_warning_is_one_row_with_the_button_beside_its_line() {
     let ids = line_ids(card);
     let count = |wanted: &str| ids.iter().filter(|id| *id == wanted).count();
     assert_eq!(
-        count("ui-debug-conflicts-count"),
+        count("hud-problem-keys"),
         1,
         "three collisions are one row, never one row each: {ids:?}"
     );
@@ -126,8 +126,53 @@ fn each_warnings_row_is_one_accessible_line_of_its_title_and_note() {
             "Tessera gave up after 3 attempts.\n",
             "A saved layout names workspace index 7, which this desktop does not have. ",
             "It is ignored.\n",
-            "1 shortcut conflict — The system already uses this combination.\n",
+            "The system refused one shortcut. — Another program may already use the same keys.\n",
             "Saving failed — read-only file system",
         )
     );
+}
+
+#[test]
+fn problem_rows_offer_recovery() {
+    let mut model = troubled();
+    model.debug.last_write_failure = Some("disk full".into());
+    let page = built(&model);
+    let card = warnings_card(&page);
+    let save = card
+        .children
+        .iter()
+        .find(|row| row.text.as_ref().unwrap().id.contains("save-failed"))
+        .unwrap();
+    assert!(save.children.len() == 2);
+}
+
+#[test]
+fn problem_log_folder_is_first_in_help() {
+    let mut model = troubled();
+    model.debug.log_folder = Some("test logs".into());
+    let page = built(&model);
+    let help = card_of(page.children.last().unwrap());
+    assert_eq!(help.children[0].text.as_ref().unwrap().id, "ui-problem-log");
+}
+
+#[test]
+fn problem_sheet_reloads_without_writing() {
+    use tessera_ui::preferences::pages::dialogs::{
+        self, DialogRequest, DialogResult, DialogsState,
+    };
+    use tessera_ui::preferences::{PreferencesChange, edit::Edit};
+    let mut dialogs = DialogsState::default();
+    dialogs
+        .open(DialogRequest::FileWarnings(vec![
+            "1  unknown".into(),
+            "3  ignored".into(),
+            "no line".into(),
+        ]))
+        .unwrap();
+    let sheet = dialogs.tree().unwrap().root();
+    let button = dialogs::confirm_button_id(&sheet.id);
+    assert!(matches!(
+        dialogs.on_event(&button, Edit::Press),
+        DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+    ));
 }

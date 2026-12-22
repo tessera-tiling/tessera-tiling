@@ -234,7 +234,7 @@ impl App {
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
-        self.report_failed_save(saved);
+        self.report_scheduled_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.

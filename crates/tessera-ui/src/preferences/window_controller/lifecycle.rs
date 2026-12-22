@@ -21,6 +21,24 @@ impl WindowController {
         host.apply(WindowCommand::Present);
         if fresh || page.is_some() {
             self.show_current(host);
+            if page == Some(SectionId::About.id())
+                && let Some(current) = self.page()
+            {
+                let tree = current.tree();
+                let heading = tree.root().id.keyed("group", "warnings");
+                if tree.get(&heading).is_some_and(|node| {
+                    node.children.iter().any(|card| {
+                        card.children.iter().any(|row| {
+                            row.children.iter().any(|node| {
+                                node.kind == crate::toolkit::component::NodeKind::Button
+                            })
+                        })
+                    })
+                }) {
+                    self.focus = Some(heading.clone());
+                    host.apply(WindowCommand::Focus(heading));
+                }
+            }
         }
     }
 

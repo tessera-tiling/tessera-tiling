@@ -54,6 +54,7 @@ impl AppError {
             message_id: error.message_id(),
             detail,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if args.is_empty() {
                 ErrorContext::None
@@ -85,6 +86,7 @@ impl AppError {
             },
             detail: forwarded.detail,
             is_config_save: true,
+            write_refused: matches!(error, tessera_config::ConfigError::Save { .. }),
             exit_status: None,
             context: if own_words {
                 forwarded.context
@@ -142,6 +144,7 @@ impl AppError {
             message_id: message_ids::BACKEND,
             detail: Some(error_chain(error)),
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if reasons.is_empty() {
                 ErrorContext::None

@@ -1902,3 +1902,27 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+hud-problem-sizes = Не удалось сохранить размеры окон.
+hud-problem-disk = Диск заполнен или запись в папку запрещена.
+hud-problem-keys = Система отклонила сочетания клавиш ({ $count }).
+hud-problem-held = Возможно, другая программа уже использует эти клавиши.
+hud-problem-settings = Пропущено настроек в файле — { $count }.
+hud-problem-first = Не удалось расположить окна при запуске.
+hud-problem-start = Уведомлений при запуске — { $count }
+hud-problem-held-count = Уведомлений во время презентации — { $count }
+hud-problem-count = Уведомлений — { $count }
+hud-problem-see = См. «О программе и диагностика».
+ui-problem-view = Показать проблемы
+ui-problem-retry = Повторить
+ui-problem-file = Показать в файле
+ui-problem-arrange = Расположить снова
+ui-problem-log = Журнал Tessera
+ui-problem-open = Открыть папку журнала
+ui-problem-register = Зарегистрировать снова
+ui-problem-reread = Исправлено, перечитать
+ui-problem-saved = Размеры и раскладки сохранены.
+ui-problem-failed = Сохранить по-прежнему не удалось.
+ui-problem-registered = Сочетания зарегистрированы.
+ui-problem-read = Файл прочитан без ошибок.
+ui-problem-arranged = Окна расположены.

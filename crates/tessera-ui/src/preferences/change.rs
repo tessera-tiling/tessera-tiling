@@ -197,6 +197,12 @@ pub enum PreferencesChange {
     OpenCustomLayoutsFolder,
     /// Opens the folder of the configuration file, where the profiles are written.
     OpenConfigFolder,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
+
     /// Shows one test notice through the notification channel in use.
     TestNotification,
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
@@ -337,7 +343,7 @@ impl PreferencesChange {
     pub fn writes_preference(&self) -> bool {
         match self {
             Self::OpenCustomLayoutsFolder
-            | Self::OpenConfigFolder
+            | Self::OpenConfigFolder | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
             | Self::OpenNotificationSettings
@@ -492,6 +498,11 @@ mod tests {
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenLogFolder,
+            PreferencesChange::SaveNow,
+            PreferencesChange::ReevaluateWindows,
+            PreferencesChange::ReloadConfiguration,
+            PreferencesChange::RegisterShortcuts,
             PreferencesChange::OpenNotificationSettings,
             PreferencesChange::OpenAutostartSettings,
             PreferencesChange::ResetLayouts,

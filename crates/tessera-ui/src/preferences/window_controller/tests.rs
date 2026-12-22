@@ -448,6 +448,28 @@ mod with_pages {
         ))
     }
 
+    #[test]
+    fn problem_link_focuses_the_issues_heading() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.file_warnings.push("unknown".into());
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::About.id().into()),
+            },
+            &mut host,
+        );
+        let heading = window
+            .page()
+            .unwrap()
+            .tree()
+            .root()
+            .id
+            .keyed("group", "warnings");
+        assert_eq!(host.last(), Some(&WindowCommand::Focus(heading)));
+    }
     fn opened_on(section: SectionId) -> (WindowController, Vec<WindowCommand>) {
         let mut window = controller();
         let mut host = Vec::new();
@@ -1470,9 +1492,19 @@ mod with_pages {
             WindowInput::Edit(about_button(Action::Refresh), Edit::Press),
             &mut host,
         );
-        assert!(
-            host.iter().any(|c| matches!(c, WindowCommand::Announce(_))),
-            "{host:?}"
+        assert!(host.contains(&WindowCommand::Submit(
+            PreferencesChange::ReloadConfiguration
+        )));
+        assert!(!host.iter().any(|c| matches!(c, WindowCommand::Announce(_))));
+        window.handle(
+            WindowInput::ChangeAnswered(PreferencesChange::ReloadConfiguration, Ok(())),
+            &mut host,
+        );
+        assert_eq!(
+            host.iter()
+                .filter(|c| matches!(c, WindowCommand::Announce(_)))
+                .count(),
+            1
         );
         let shows = |window: &WindowController, text: TextRef, level| {
             window
