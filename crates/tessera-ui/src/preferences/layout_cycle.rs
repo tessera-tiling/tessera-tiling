@@ -112,7 +112,7 @@ impl CycleState {
                 model
                     .monitors
                     .iter()
-                    .find(|(id, _)| Some(*id) == model.focused_output)
+                    .find(|(id, _)| Some(*id) == model.layout_output.or(model.focused_output))
                     .map(|(id, name)| {
                         monitor_label(
                             name,

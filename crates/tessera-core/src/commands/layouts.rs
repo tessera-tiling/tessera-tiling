@@ -132,11 +132,15 @@ pub(super) fn next_layout(
 }
 
 /// Applies an option change and turns the result into effects.
-pub(super) fn option_effects<F>(state: &mut Session, mutate: F) -> Result<Vec<Effect>, CoreError>
+pub(super) fn option_effects<F>(
+    state: &mut Session,
+    on: Option<OutputId>,
+    mutate: F,
+) -> Result<Vec<Effect>, CoreError>
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
-    let target = mutate_options(state, mutate)?;
+    let target = mutate_options(state, on, mutate)?;
     target_effects(state, target, false)
 }
 
@@ -145,7 +149,7 @@ pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effec
     if !step.is_finite() || step <= 0.0 || step >= 1.0 {
         return Err(CoreError::InvalidResizeStep);
     }
-    let mut effects = option_effects(state, |options| {
+    let mut effects = option_effects(state, None, |options| {
         options.main_pane_ratio = (options.main_pane_ratio + if expand { step } else { -step })
             .clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO);
         Ok(())
@@ -173,7 +177,7 @@ pub(super) fn main_pane_count(
     state: &mut Session,
     increase: bool,
 ) -> Result<Vec<Effect>, CoreError> {
-    let mut effects = option_effects(state, |options| {
+    let mut effects = option_effects(state, None, |options| {
         if increase {
             options.main_pane_count = options.main_pane_count.saturating_add(1);
         } else {
@@ -223,16 +227,23 @@ fn delegate_to_custom_layout(
 /// In shared mode the single option set is mutated once and every in-scope
 /// output is retiled; in independent mode only the focused output's options
 /// change, acting on the focused screen. A focus parked on
-/// an output outside the scope writes nothing in either mode.
-pub(super) fn mutate_options<F>(state: &mut Session, mutate: F) -> Result<Target, CoreError>
+/// an output outside the scope writes nothing in either mode. A command that names its
+/// output acts on that one, wherever the focus is.
+pub(super) fn mutate_options<F>(
+    state: &mut Session,
+    on: Option<OutputId>,
+    mutate: F,
+) -> Result<Target, CoreError>
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
-    if let Some(output) = excluded_focus(state)? {
+    if on.is_none()
+        && let Some(output) = excluded_focus(state)?
+    {
         return Ok(Target::OutOfScope(output));
     }
 
-    let scope = state.resolve_scope(None)?;
+    let scope = state.resolve_scope(on)?;
     let mut options = state.scope_layout(&scope).options;
     mutate(&mut options)?;
     state.ensure_slot(&scope).options = options;
@@ -293,7 +304,7 @@ pub(super) fn equalize_splits(state: &mut Session) -> Result<Vec<Effect>, CoreEr
         return Ok(vec![Effect::LeaveUntouched { output }]);
     }
     let default_ratio = LayoutOptions::default().main_pane_ratio;
-    let target = mutate_options(state, |options| {
+    let target = mutate_options(state, None, |options| {
         options.main_pane_ratio = default_ratio;
         Ok(())
     })?;
@@ -340,14 +351,26 @@ pub(super) fn flip_bsp_split(state: &mut Session) -> Result<Vec<Effect>, CoreErr
 }
 
 /// Sets the main pane count idempotently (must be >= 1).
+pub(super) fn set_main_pane_ratio(
+    state: &mut Session,
+    ratio: f64,
+    on: Option<OutputId>,
+) -> Result<Vec<Effect>, CoreError> {
+    option_effects(state, on, |options| {
+        options.main_pane_ratio = clamp_main_ratio(ratio);
+        Ok(())
+    })
+}
+
 pub(super) fn set_main_pane_count(
     state: &mut Session,
     count: usize,
+    on: Option<OutputId>,
 ) -> Result<Vec<Effect>, CoreError> {
     if count == 0 {
         return Err(CoreError::InvalidMainPaneCount);
     }
-    option_effects(state, |options| {
+    option_effects(state, on, |options| {
         options.main_pane_count = count;
         Ok(())
     })

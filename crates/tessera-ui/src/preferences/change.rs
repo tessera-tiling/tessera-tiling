@@ -29,6 +29,12 @@ pub use failure::*;
 pub enum PreferencesChange {
     OpenPreferences,
     SelectLayout(LayoutId),
+    /// A layout or main pane `change` for the monitor `output`, the one whose values the page
+    /// showed ([`PreferencesModel::layout_output`]): the focus may be elsewhere by now.
+    OnOutput {
+        output: u32,
+        change: Box<Self>,
+    },
     CycleLayout {
         forward: bool,
     },
@@ -345,6 +351,7 @@ impl PreferencesChange {
             // A move acts on a window and has its own toast (with Undo): no setting is written.
             | Self::MoveWindowToArea { .. }
             | Self::MoveWindowToMonitor { .. } => false,
+            Self::OnOutput { change, .. } => change.writes_preference(),
             Self::OpenPreferences
             | Self::SelectLayout(_)
             | Self::CycleLayout { .. }
