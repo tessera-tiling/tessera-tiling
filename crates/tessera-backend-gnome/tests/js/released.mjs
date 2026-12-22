@@ -39,7 +39,8 @@ const ask = async (op, payload = {}) => {
     s.conn.send({ op, payload: { epoch: s.epoch, ...payload } });
     await tick();
 };
-await ask('request_snapshot_page', { page_index: 0, include_titles: false });
+// A question of a later build: the released extension leaves it unanswered and answers the rest.
+await ask('request_snapshot_page', { page_index: 0, include_titles: false, of_a_later_release: true });
 await ask('request_workspaces');
 await ask('request_pointer');
 await ask('request_inspection', { page_index: 0, include_titles: true });

@@ -13,10 +13,13 @@ use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_backend_kwin::protocol::{
     ACCEPTED_PROTOCOL_VERSIONS, CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN,
     DENIED_UNKNOWN_WINDOW, DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HelloRequest,
-    KWinCommand, KWinResponse, Observation, OperationReply, PROTOCOL_VERSION, REGISTER_HOTKEYS,
-    SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey, WirePoint,
+    KWinCommand, KWinPush, KWinResponse, Observation, OperationReply, PROTOCOL_VERSION,
+    REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey,
+    WirePoint,
 };
 use tessera_core::geometry::RationalScale;
+
+use tessera_backend_test_support::add_unknown_fields;
 
 use crate::node_script;
 
@@ -67,7 +70,12 @@ fn contract_js() -> std::path::PathBuf {
     node_script::manifest_dir().join("tests/js/contract.js")
 }
 
-fn run_in(mut node: node_script::Harness, scenarios: Vec<Scenario>) -> Vec<Run> {
+fn run_in(node: node_script::Harness, scenarios: Vec<Scenario>) -> Vec<Run> {
+    serde_json::from_value(raw_runs(node, scenarios))
+        .expect("main.js replies decode as daemon types")
+}
+
+fn raw_runs(mut node: node_script::Harness, scenarios: Vec<Scenario>) -> serde_json::Value {
     let mut child = node
         .command
         .stdin(Stdio::piped())
@@ -88,7 +96,7 @@ fn run_in(mut node: node_script::Harness, scenarios: Vec<Scenario>) -> Vec<Run> 
         "contract.js failed:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    serde_json::from_slice(&output.stdout).expect("main.js replies decode as daemon types")
+    serde_json::from_slice(&output.stdout).expect("contract.js prints the runs")
 }
 
 /// The observation and `unchanged` flag of the `index`th response.
@@ -327,6 +335,27 @@ fn the_script_of_the_released_versions_still_speaks_with_this_build() {
     assert_eq!(page.windows.len(), 1);
     assert_eq!(page.outputs.len(), 2);
     assert!(page.outputs.iter().all(|output| output.identity.is_none()));
+}
+
+/// A script of a later release may say more: what this build does not know is ignored.
+#[test]
+fn a_field_of_a_later_release_is_ignored() {
+    let runs = raw_runs(
+        node_script::harness(&contract_js()),
+        vec![scenario("plain", commands())],
+    );
+    let responses = runs[0]["responses"].as_array().expect("the responses");
+    let event = serde_json::json!({"kind": "event", "frame": {"event": "window_frame_changed", "payload": {
+        "seq": 1, "epoch": 7, "window_id": 1, "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}}});
+    let pushes = responses.iter().map(|response| {
+        serde_json::json!({"kind": "response", "frame": {"epoch": 7, "response": response}})
+    });
+    for push in pushes.chain([event]) {
+        let mut later = push.clone();
+        add_unknown_fields(&mut later);
+        let read = |frame| serde_json::from_value::<KWinPush>(frame).expect("a readable push");
+        assert_eq!(read(later), read(push));
+    }
 }
 
 /// Targets main.js cannot act on are refused with the reasons the protocol module names.

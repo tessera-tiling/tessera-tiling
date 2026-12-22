@@ -2,6 +2,9 @@
 //! Protocol data transfer objects for the versioned GNOME Shell IPC.
 //!
 //! Every command belongs to a closed enum. No arbitrary string or JS evaluation is permitted.
+//!
+//! The handshake is strict. In every other frame of the extension a field that this build does not
+//! know is ignored, so an extension of a later release is served without it.
 
 use crate::hotkeys::{GnomeHotkeyDto, GnomeHotkeysRegistered, GnomeHotkeysReleased};
 use crate::indicator::{IndicatorPublished, IndicatorRemoved};
@@ -287,7 +290,6 @@ impl GnomeCommand {
 
 /// A paginated slice of windows reported by the GNOME Shell extension.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeSnapshotPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -302,7 +304,6 @@ pub struct GnomeSnapshotPage {
 /// Where the pointer is, in the Shell's global coordinates: the space the monitors' geometry uses,
 /// so no translation stands between this point and an output's frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomePointerPage {
     pub epoch: u64,
     pub x: i32,
@@ -311,7 +312,6 @@ pub struct GnomePointerPage {
 
 /// One workspace as the extension lists it.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWorkspaceDto {
     pub index: u32,
     /// The name the Shell shows; `None` when it reports none.
@@ -321,7 +321,6 @@ pub struct GnomeWorkspaceDto {
 
 /// The current workspaces and active workspace.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWorkspacesPage {
     pub epoch: u64,
     pub active: u32,
@@ -330,7 +329,6 @@ pub struct GnomeWorkspacesPage {
 
 /// One client window of an inspection: unlike the snapshot's, it is listed whatever its type.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeInspectedWindowDto {
     pub id: u64,
     pub frame: WireRect,
@@ -349,7 +347,6 @@ pub struct GnomeInspectedWindowDto {
 
 /// One page of an inspection. Page 0 also carries the monitors, the workspaces and the shell.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeInspectionPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -367,7 +364,6 @@ pub struct GnomeInspectionPage {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWindowDto {
     pub id: u64,
     pub frame: WireRect,
@@ -392,7 +388,6 @@ pub struct GnomeWindowDto {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeOutputDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<[String; 3]>,
@@ -410,12 +405,7 @@ pub struct GnomeOutputDto {
 
 /// Generic response from the extension.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "type",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum GnomeResponse {
     HandshakeAck(HandshakePayload),
     Workspaces(GnomeWorkspacesPage),

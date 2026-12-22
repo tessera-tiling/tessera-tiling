@@ -226,7 +226,6 @@ impl KWinCommand {
 
 /// A point as it crosses the script IPC, in the coordinates the outputs' geometry uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WirePoint {
     pub x: i32,
     pub y: i32,
@@ -234,7 +233,6 @@ pub struct WirePoint {
 
 /// A paginated slice of windows reported by the KWin script.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinSnapshotPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -260,7 +258,6 @@ pub enum KWinInspectReply {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinWindowDto {
     pub id: u64,
     pub window_type: WireWindowType,
@@ -288,7 +285,6 @@ pub struct KWinWindowDto {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinOutputDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<[String; 3]>,
@@ -304,12 +300,7 @@ pub struct KWinOutputDto {
 
 /// Generic response from the script.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "type",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum KWinResponse {
     SnapshotPage(KWinSnapshotPage),
     OperationOutcome(OperationReply),
@@ -331,12 +322,7 @@ pub enum KWinResponse {
 /// What the script hands to the daemon with `Push`: the answer to a command it
 /// polled, or an event.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "kind",
-    content = "frame",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "kind", content = "frame", rename_all = "snake_case")]
 pub enum KWinPush {
     /// `epoch` is the one the script learned from `Hello`.
     Response {
@@ -371,12 +357,7 @@ pub enum KWinReply {
 
 /// Asynchronous events emitted by the script to notify state changes.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "event",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "event", content = "payload", rename_all = "snake_case")]
 pub enum KWinEvent {
     WindowAppeared {
         seq: u64,

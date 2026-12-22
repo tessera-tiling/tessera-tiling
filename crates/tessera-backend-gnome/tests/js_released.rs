@@ -8,10 +8,12 @@
 use std::path::Path;
 use std::process::Command;
 
+use tessera_backend_bridge::{OperationReply, WireRect};
 use tessera_backend_gnome::integrity::SHIPPED_EXTENSION_FILES;
 use tessera_backend_gnome::protocol::{
     ACCEPTED_PROTOCOL_VERSIONS, GnomeEvent, GnomeResponse, PROTOCOL_VERSION,
 };
+use tessera_backend_test_support::add_unknown_fields;
 
 /// The protocol of every release so far.
 const RELEASED: u32 = 8;
@@ -41,7 +43,29 @@ fn the_extension_of_beta_1_still_speaks_with_this_build() {
     speaks_with_this_build("1.0.0-beta.1");
 }
 
-fn speaks_with_this_build(release: &str) {
+/// An extension of a later release may say more: what this build does not know is ignored.
+#[test]
+fn a_field_of_a_later_release_is_ignored() {
+    for frame in frames("1.0.0-beta.1") {
+        if frame["type"] == "handshake_ack" {
+            continue;
+        }
+        let mut later = frame.clone();
+        add_unknown_fields(&mut later);
+        assert_eq!(decode(later), decode(frame));
+    }
+}
+
+/// A frame of the extension, read as an answer or as an event.
+fn decode(frame: serde_json::Value) -> Result<GnomeResponse, GnomeEvent> {
+    serde_json::from_value(frame.clone()).map_err(|error| {
+        serde_json::from_value(frame.clone())
+            .unwrap_or_else(|_| panic!("this build cannot read {frame}: {error}"))
+    })
+}
+
+/// What the extension of `release` writes in `tests/js/released.mjs`.
+fn frames(release: &str) -> Vec<serde_json::Value> {
     let dir = tempfile::tempdir().expect("a directory for the released extension");
     install(release, dir.path());
     let output = Command::new("node")
@@ -56,18 +80,16 @@ fn speaks_with_this_build(release: &str) {
         "released.mjs failed:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let frames: Vec<serde_json::Value> =
-        serde_json::from_slice(&output.stdout).expect("released.mjs prints the frames");
+    serde_json::from_slice(&output.stdout).expect("released.mjs prints the frames")
+}
+
+fn speaks_with_this_build(release: &str) {
     let mut responses = Vec::new();
     let mut events = 0;
-    for frame in frames {
-        match serde_json::from_value::<GnomeResponse>(frame.clone()) {
+    for frame in frames(release) {
+        match decode(frame) {
             Ok(response) => responses.push(response),
-            Err(error) => {
-                serde_json::from_value::<GnomeEvent>(frame.clone())
-                    .unwrap_or_else(|_| panic!("this build cannot read {frame}: {error}"));
-                events += 1;
-            }
+            Err(_event) => events += 1,
         }
     }
 
@@ -111,10 +133,12 @@ fn speaks_with_this_build(release: &str) {
     assert!(!page.outputs.is_empty());
     assert!(page.outputs.iter().all(|output| output.identity.is_none()));
     assert!(
-        answers
-            .iter()
-            .any(|answer| matches!(answer, GnomeResponse::OperationOutcome(_))),
-        "the move is answered: {answers:?}"
+        answers.contains(&GnomeResponse::OperationOutcome(OperationReply::Applied {
+            operation_id: 1,
+            observed_frame: Some(WireRect::new(10, 20, 300, 200)),
+            signal_monotonic_us: None,
+        })),
+        "the window goes where it is told: {answers:?}"
     );
     assert!(events > 0, "a moved window is announced");
 }
