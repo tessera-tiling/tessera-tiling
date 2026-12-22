@@ -3,9 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::output::EVERY_OUTPUT;
-use super::{ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD};
-use crate::{AppConfig, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KEY};
+use crate::{AppConfig, RawValue};
 
 impl AppConfig {
     /// Moves what is stored for each workspace of `moved` (old number to new number). What was
@@ -13,17 +11,8 @@ impl AppConfig {
     /// Returns whether something changed.
     pub fn renumber_workspaces(&mut self, moved: &BTreeMap<u32, u32>) -> bool {
         let mut changed = false;
-        if let Some(RawValue::Mapping(entries)) = self.extra.get_mut(WORKSPACE_LAYOUTS_KEY) {
+        for entries in self.workspace_maps_mut() {
             changed |= renumber(entries, moved);
-        }
-        if let Some(RawValue::Mapping(outputs)) = self.extra.get_mut(OUTPUT_LAYOUTS_KEY)
-            && let Some(RawValue::Mapping(fields)) = outputs.get_mut(EVERY_OUTPUT)
-        {
-            for field in [ENTRY_BSP_SPLITS_FIELD, ENTRY_BSP_FLIPPED_FIELD] {
-                if let Some(RawValue::Mapping(lists)) = fields.get_mut(field) {
-                    changed |= renumber(lists, moved);
-                }
-            }
         }
         changed
     }

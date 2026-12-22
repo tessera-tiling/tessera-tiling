@@ -721,3 +721,75 @@ fn a_workspace_inserted_before_the_last_moves_the_last_one() {
     plug(&mut fx, keyed(desk(&[0, 1, 2], 2, 2), &["a", "new", "b"]));
     assert_eq!(shown(&fx.session), (Wide, 0.62));
 }
+
+/// A session on a system that names its desktops, started on `first`.
+fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
+    let mut fx = fixture_with(yaml, Some(first));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.names_workspaces.lock().unwrap() = true;
+    fx.session = restart(&fx);
+    fx
+}
+
+fn restored(fx: &Fixture) -> (Vec<(String, u32)>, u32) {
+    let restored = fx.shared.restored_workspaces.lock().unwrap();
+    let (known, next) = restored.clone().expect("the session restored the numbers");
+    let known = known.into_iter().map(|(key, id)| (key, id.raw()));
+    (known.collect(), next.raw())
+}
+
+/// The file names the desktops, so a restart on another one gives each its own layout.
+#[test]
+fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
+    let mut fx = opened_by_name("", keyed(desk(&[1], 1, 1), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 1));
+    plug(&mut fx, keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    fx.handle(Input::Command(Command::SelectLayout(Wide)))
+        .unwrap();
+    fx.write_scheduled_save();
+    let again = restart(&fx);
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+    assert_eq!(shown(&again).0, Wide);
+}
+
+/// The new session counts from the start again, so it needs the numbers as well.
+#[test]
+fn a_named_desktop_keeps_its_number_when_the_backend_is_opened_again() {
+    let mut fx = opened_by_name("", keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    *fx.shared.restored_workspaces.lock().unwrap() = None;
+    fx.push_event(tessera_backend::BackendEvent::SessionInvalidated {
+        epoch: tessera_core::SessionEpoch::initial(),
+        reason: tessera_backend::SessionInvalidation::PermissionGranted,
+    });
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+}
+
+/// One old entry and one desktop belong together; the entry is moved, not copied.
+#[test]
+fn the_only_entry_of_an_old_file_goes_to_the_only_desktop() {
+    let old = "tessera-workspace-layouts:\n  \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
+    let mut fx = opened_by_name(old, keyed(desk(&[2], 2, 2), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 2));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    fx.write_scheduled_save();
+    assert_eq!(shown(&restart(&fx)), (Wide, 0.62), "restart");
+    assert_eq!(restored(&fx), (vec![("a".into(), 2)], 3));
+}
+
+/// Nothing says which desktop an old entry belongs to: no desktop takes it, and it stays.
+#[rstest]
+#[case::two_entries(SAVED_AREAS, &[3], &["a"])]
+#[case::two_desktops("layouts: [tall, wide]\ntessera-workspace-layouts:\n  \"1\": wide\n", &[2, 3], &["a", "b"])]
+fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
+    #[case] yaml: &str,
+    #[case] ids: &[u32],
+    #[case] keys: &[&str],
+) {
+    let mut fx = opened_by_name(yaml, keyed(desk(ids, ids[0], ids[0]), keys));
+    assert_eq!(restored(&fx).1, ids[0]);
+    assert_eq!(shown(&fx.session).0, Tall);
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
+}

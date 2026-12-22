@@ -16,6 +16,7 @@
 
 mod bsp;
 mod decode;
+mod desktops;
 mod encode;
 mod entries;
 mod output;
@@ -26,6 +27,7 @@ use crate::error::shown;
 use crate::{ConfigDiagnostic, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KEY};
 
 pub(crate) use bsp::drop_strip_weights;
+pub use desktops::MAX_DESKTOPS;
 pub use entries::WorkspaceLayoutEntry;
 pub(crate) use validate::{unsupported_fields, validate};
 

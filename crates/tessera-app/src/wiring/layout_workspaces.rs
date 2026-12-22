@@ -54,6 +54,46 @@ impl App {
         }
     }
 
+    /// Gives a backend that names its desktops the numbers the file holds for them. A new desktop
+    /// gets a number under which nothing is stored.
+    pub(super) fn restore_workspace_numbers(&mut self) {
+        let numbers = self.store.config.desktop_numbers();
+        let used = numbers.values().copied().max();
+        let used = used.max(self.store.config.stored_workspaces().last().copied());
+        let next = used.map_or(CoreWorkspaceId::FIRST, |last| {
+            CoreWorkspaceId::new(last.saturating_add(1))
+        });
+        let known = numbers
+            .into_iter()
+            .map(|(key, number)| (key, CoreWorkspaceId::new(number)))
+            .collect();
+        self.translator.numbers_from_file = self.backend.restore_workspace_ids(&known, next);
+    }
+
+    /// Writes the number of each desktop of the last inventory. A file without any holds layouts
+    /// under numbers that name no desktop: one entry is given to the only desktop, and more than
+    /// one entry or desktop leaves them in the file, unused.
+    pub(super) fn remember_workspace_numbers(&mut self) {
+        let numbers = self.translator.workspace_numbers();
+        if !self.translator.numbers_from_file || numbers.is_empty() {
+            return;
+        }
+        let stored: Vec<u32> = self.store.config.stored_workspaces().into_iter().collect();
+        if let ([old], [new]) = (
+            &stored[..],
+            &numbers.values().copied().collect::<Vec<_>>()[..],
+        ) && !self.observed_once
+            && self.store.config.desktop_numbers().is_empty()
+        {
+            self.store
+                .config
+                .renumber_workspaces(&[(*old, *new)].into());
+        }
+        if self.store.config.remember_desktops(&numbers) {
+            self.schedule_save();
+        }
+    }
+
     pub(super) fn known_workspaces(&self) -> BTreeSet<CoreWorkspaceId> {
         let known = self.state.workspaces.iter();
         known.map(|workspace| workspace.id).collect()
