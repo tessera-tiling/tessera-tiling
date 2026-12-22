@@ -269,3 +269,17 @@ fn a_drag_that_ended_as_a_resize_does_not_decide_the_next_drop() {
 mod bsp;
 #[path = "drop_on_monitor/tiling_off.rs"]
 mod tiling_off;
+
+#[test]
+fn a_swap_command_leaves_a_monitor_outside_the_scope_alone() {
+    let mut fx = only_a_in_scope();
+    fx.tick();
+    let before = [2, 6].map(|id| frame_of(&fx, id));
+    let [left, right] = [2, 6].map(WindowId::new);
+    for (left, right) in [(left, right), (right, left)] {
+        fx.handle(Input::Command(Command::SwapWindows { left, right }))
+            .unwrap();
+        fx.tick();
+        assert_eq!([2, 6].map(|id| frame_of(&fx, id)), before);
+    }
+}
