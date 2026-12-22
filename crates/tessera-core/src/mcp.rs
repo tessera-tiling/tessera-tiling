@@ -168,8 +168,9 @@ pub fn admit(free_slots: usize, idlest: Option<(ConnId, Duration)>, floor: Durat
 
 /// How a request ended (delivered is not applied). `confirmed` only
 /// when state was observed; `no_change` when already satisfied; `rejected`
-/// before anything was attempted; `unsupported` when the backend lacks the
-/// facet; `unconfirmed` when the effect was delivered but never observed.
+/// before anything was attempted, or when the license ended while the request
+/// waited; `unsupported` when the backend lacks the facet; `unconfirmed` when
+/// the effect was delivered but never observed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
@@ -207,8 +208,6 @@ pub enum UnconfirmedReason {
     Timeout,
     Divergence,
     ConnectionClosed,
-    /// The command gate refused the mutation while it waited; the listener stopped.
-    GateRefused,
 }
 
 impl UnconfirmedReason {
@@ -239,7 +238,8 @@ pub enum RejectCode {
     /// The backend refused or failed the request; its text is not on the wire.
     BackendFailed,
     /// The daemon is shutting down, did not answer, or runs no extension for the
-    /// command; nothing was attempted.
+    /// command; nothing was attempted. Also the refusal of the license, where a
+    /// change that already waited may have happened.
     Unavailable,
     /// The daemon's job queue is full; nothing was queued, so a later retry can
     /// still answer. The answer comes at once, never at the deadline.
