@@ -19,6 +19,7 @@ mod decode;
 mod encode;
 mod entries;
 mod output;
+mod renumber;
 mod validate;
 
 use crate::error::shown;

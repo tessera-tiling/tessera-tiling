@@ -41,6 +41,7 @@ fn output_geometry_reads_cached_outputs_from_snapshot_before_fetching() {
             }],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -108,6 +109,7 @@ fn drained_output_change_forces_output_queries_to_fetch_a_new_snapshot_page() {
                 outputs: vec![output],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -171,6 +173,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -207,6 +210,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(42),
         });
         write_frame(peer, &serde_json::to_vec(&page2).unwrap()).unwrap();
@@ -241,6 +245,7 @@ fn cache_probe_page(epoch: u64, windows: Vec<GnomeWindowDto>) -> Vec<u8> {
         outputs: vec![contract_output()],
         active_workspace: 1,
         workspaces_count: 1,
+        workspace_keys: Vec::new(),
         focused_window: None,
     }))
     .unwrap()

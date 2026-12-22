@@ -728,3 +728,26 @@ fn a_custom_layout_is_stored_beside_the_layout_and_a_file_without_it_reads_as_be
         WorkspaceLayoutEntry::plain(LayoutId::Wide)
     );
 }
+
+#[test]
+fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": wide\n  \"2\": column\n  \"9\": grid\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      1/A: [700]\n      2/A: [800]\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)])));
+    let layouts: Vec<_> = config
+        .workspace_layouts()
+        .into_iter()
+        .map(|(workspace, layout)| (workspace, layout.key()))
+        .collect();
+    assert_eq!(layouts, [(0, "tall"), (1, "column"), (9, "grid")]);
+    assert_eq!(
+        config.every_output_splits(),
+        [
+            (0, "A".to_owned(), vec![600]),
+            (1, "A".to_owned(), vec![800])
+        ]
+    );
+    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new()));
+}

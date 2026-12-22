@@ -455,6 +455,7 @@ fn handshake_session_epoch_is_used_for_snapshot_and_moves() {
                     outputs: vec![contract_output()],
                     active_workspace: 1,
                     workspaces_count: 1,
+                    workspace_keys: Vec::new(),
                     focused_window: None,
                 });
                 write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();

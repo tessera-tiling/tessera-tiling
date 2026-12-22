@@ -2,7 +2,7 @@
 // stream and connection doubles, GObject-style signals, the Shell they run in, the extension loader and
 // the wire version.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -248,6 +248,7 @@ export function installShell() {
         GLib: {
             get_user_runtime_dir: () => '/run/user/fake',
             get_home_dir: () => '/home/fake',
+            uuid_string_random: () => randomUUID(),
             getenv: () => '/tmp/evil', // a trap: the extension must not take any decision from the environment
             file_read_link: path => {
                 const exe = exes.get(Number(path.match(/^\/proc\/(\d+)\/exe$/)?.[1]));

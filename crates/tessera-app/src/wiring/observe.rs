@@ -260,7 +260,7 @@ impl App {
             &self.backend,
             &snapshot,
             outputs,
-            workspaces,
+            workspaces.clone(),
             count_known,
             refreshed,
             observed_active,
@@ -272,6 +272,10 @@ impl App {
             .map(|(id, window)| (*id, window.observed.output))
             .collect();
         let target_before = self.state.resolve_scope(None).ok();
+        let custom_layouts = self.state.custom_layout_keys();
+        let moved = self.translator.renumbered_workspaces(&snapshot);
+        self.follow_renumbered_workspaces(&moved);
+        self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
@@ -286,6 +290,9 @@ impl App {
             .filter_map(|output| self.translator.output_id(output))
             .collect();
         self.restore_late_monitors(&late)?;
+        if self.state.custom_layout_keys() != custom_layouts {
+            self.resume_custom_layouts();
+        }
         if delta.outputs_changed {
             self.record_preferences_change(SessionChange::Geometry);
         }

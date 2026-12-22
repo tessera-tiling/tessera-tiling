@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Layout memory and presets: what a workspace remembers and the named presets.
 
-use super::transfer::{check_workspace, workspace_count};
+use super::transfer::check_workspace;
 use super::*;
 
 /// Chooses whether a workspace switch swaps the layouts.
@@ -93,7 +93,7 @@ pub(super) fn set_workspace_layout(
     workspace: WorkspaceId,
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
-    check_workspace(workspace_count(state)?, workspace.raw())?;
+    check_workspace(state, workspace)?;
     // Under `Global` no workspace has a layout of its own: the choice
     // for the current one sets the one layout on screen, and a choice
     // for another one has nothing to set.
@@ -164,7 +164,7 @@ pub(super) fn set_workspace_output_layout(
     output: OutputId,
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
-    check_workspace(workspace_count(state)?, workspace.raw())?;
+    check_workspace(state, workspace)?;
     check_monitor_slot(state, Some(output))?;
     if [state.workspace, state.live_workspace(Some(output))].contains(&workspace)
         || state.policy.layout_memory == LayoutMemory::Global
