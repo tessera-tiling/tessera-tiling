@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use super::config_apply::initial_layout;
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
@@ -358,12 +359,17 @@ impl App {
         }
     }
 
-    /// Writes what one layout for every area shows: the layout and main pane of each output, or
-    /// the shared ones, and the splits.
+    /// Writes what one layout for every area shows: the shared layout, the layout and main pane
+    /// of each output, or the shared ones, and the splits.
     fn persist_global_layout(&mut self) {
         self.persist_output_layouts();
         let shared = self.state.effective(None);
-        let mut changed = false;
+        // The next start selects this layout, and gives it the main pane stored below.
+        let mut changed = initial_layout(&self.store.config) != Some(shared.layout())
+            && self
+                .store
+                .edit_prefs(|prefs| shared.layout().key().clone_into(&mut prefs.active_layout))
+                .is_ok();
         if self.state.policy.arrangement == ArrangementMode::Shared {
             changed |= self.store.layout_changed(
                 |config| {

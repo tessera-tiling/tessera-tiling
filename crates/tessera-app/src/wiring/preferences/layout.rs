@@ -355,7 +355,15 @@ fn layout_announcement(session: &App, layout: LayoutId) -> Option<Announcement> 
 ///
 /// The cycle order is the user's: only `SetLayoutCycle` changes it, so the
 /// selection is stored apart from it and restored at the next start.
+///
+/// With one layout for every area it names the shared one, which a pick for one monitor
+/// leaves as it is.
 fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), AppError> {
+    let layout = if session.per_workspace_layouts_enabled() {
+        layout
+    } else {
+        session.state.effective(None).layout()
+    };
     session
         .store
         .update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
