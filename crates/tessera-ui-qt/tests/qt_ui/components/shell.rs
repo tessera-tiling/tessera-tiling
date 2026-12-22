@@ -19,7 +19,7 @@ use tessera_ui::preferences::sections::describe_command_shortcuts;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::{DrawnValues, ToastColors};
 use tessera_ui::toolkit::profile::Profile as ToolkitProfile;
-use tessera_ui::{ChangeFailure, SectionId};
+use tessera_ui::{ChangeFailure, PreferencesChange, SectionId};
 use tessera_ui_qt::palette;
 
 /// The QML type a row of kind `kind` and anchor `anchor` is drawn with.
