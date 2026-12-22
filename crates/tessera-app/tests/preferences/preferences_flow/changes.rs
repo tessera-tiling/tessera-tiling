@@ -503,13 +503,15 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     let ChangeFailure::NotSaved { detail, .. } = failure else {
         panic!("an unsaved write answers NotSaved");
     };
-    assert!(!detail.is_empty(), "the failure names the technical cause");
+    let cause = detail
+        .strip_prefix(&format!("{}: ", config_path.display()))
+        .expect("the answer names the file, then the cause");
     assert_eq!(
         preferences_model(&session.borrow())
             .debug
             .last_write_failure,
-        Some(detail.clone()),
-        "a failed settings write sets last_write_failure"
+        Some(cause.to_owned()),
+        "a failed settings write keeps the cause of the system"
     );
 
     // The diagnostic banner shows it.
@@ -519,8 +521,13 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
         .warning_texts()
         .expect("the failure is a warning");
     assert!(
-        warnings.iter().any(|warning| warning.contains(&detail)),
+        warnings.iter().any(|warning| warning.contains(cause)),
         "the warning banner shows the write failure: {warnings:?}"
+    );
+    let path = config_path.display().to_string();
+    assert!(
+        !warnings.iter().any(|warning| warning.contains(&path)),
+        "the warning banner shows no path: {warnings:?}"
     );
 
     // The next change that writes clears it.
