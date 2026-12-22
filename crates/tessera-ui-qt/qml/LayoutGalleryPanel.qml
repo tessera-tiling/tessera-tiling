@@ -42,6 +42,8 @@ QQC2.ScrollView {
     readonly property var drawn: model.drawn
     // The layout suggested for a monitor; it exists only until the reader answers it.
     readonly property var suggestion: Ui.parts(Ui.part(page, "page-head"), "banner").find(band => band.key === "layout-suggestion") ?? null
+    // The custom layouts that fail, and why; it exists only while one does.
+    readonly property var failure: Ui.part(page, "banner")
     // The top of the page: the column of the cycle beside the card of the layout shown.
     readonly property var split: Ui.part(page, "split")
     // The column of the cycle: its header and list.
@@ -391,19 +393,39 @@ QQC2.ScrollView {
         }
     }
 
-    // A button of the suggestion: the part of the band called `part`, as an item that names its
-    // node.
-    component SuggestionAction: Kirigami.Action {
+    // A button of a band: the part of its node called `part`, as an item that names its node.
+    component BandAction: Kirigami.Action {
         id: answer
+        required property Band message
         required property string part
-        readonly property var node: Ui.part(root.suggestion, part)
+        readonly property var node: Ui.part(message.band, part)
+        visible: node !== null
         text: Ui.text(node)
         onTriggered: root.press(node.id)
         displayComponent: QQC2.Button {
-            objectName: "layouts-suggestion-" + answer.part
+            objectName: answer.message.objectName + "-" + answer.part
             readonly property string nodeId: answer.node ? answer.node.id : ""
             action: answer
         }
+    }
+
+    // A band the core puts over the cycle: its sentence and the buttons it has.
+    component Band: Kirigami.InlineMessage {
+        id: bandItem
+        property var band: null
+        readonly property string nodeId: band ? band.id : ""
+        readonly property bool failed: band !== null && band.level === "failure"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: band !== null
+        type: failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+        text: band ? (band.accessibleName ?? "") : ""
+        Accessible.role: failed ? Accessible.AlertMessage : Accessible.StatusBar
+        Accessible.name: text
+        actions: [
+            BandAction { message: bandItem; part: "action" },
+            BandAction { message: bandItem; part: "dismiss" }
+        ]
     }
 
     ColumnLayout {
@@ -424,20 +446,15 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        Kirigami.InlineMessage {
+        Band {
             objectName: "layouts-suggestion"
-            readonly property string nodeId: root.suggestion ? root.suggestion.id : ""
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            visible: root.suggestion !== null
-            type: Kirigami.MessageType.Information
-            text: root.suggestion ? (root.suggestion.accessibleName ?? "") : ""
-            Accessible.role: Accessible.StatusBar
-            Accessible.name: text
-            actions: [
-                SuggestionAction { part: "action" },
-                SuggestionAction { part: "dismiss" }
-            ]
+            band: root.suggestion
+        }
+
+        Band {
+            objectName: "layouts-failure"
+            band: root.failure
+            Layout.topMargin: root.suggestion ? Ui.lead(root.failure, root.page.gap) : 0
         }
 
         // The cycle: a title, the list of the cycle in one column and the card of the layout
