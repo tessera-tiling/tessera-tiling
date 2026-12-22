@@ -13,7 +13,7 @@ mod cli_completions;
 #[path = "cli/cli_flags.rs"]
 mod cli_flags;
 #[path = "cli/cli_parity.rs"]
-mod cli_parity;
+pub mod cli_parity;
 #[path = "cli/cli_version.rs"]
 mod cli_version;
 #[cfg(unix)]
