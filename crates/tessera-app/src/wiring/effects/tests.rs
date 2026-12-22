@@ -42,15 +42,20 @@ fn a_shortcut_toggle_reports_a_failed_save() {
     std::fs::write(&config_dir, b"blocked").unwrap();
     let expected = session.localizer().text(message_ids::CONFIG_SAVE);
 
-    for command in [Command::ToggleTiling, Command::ToggleNewWindowsToMain] {
+    for (command, count) in [
+        (Command::ToggleTiling, 1),
+        (Command::ToggleNewWindowsToMain, 0),
+    ] {
         let applied = session.execute(command.clone());
         let feedback = session.drain_feedback();
         assert_eq!(applied, Ok(()), "{command:?}");
-        assert!(
+        assert_eq!(
             feedback
                 .iter()
-                .any(|message| message.text.starts_with(&expected)),
-            "{command:?} dropped the save failure: {feedback:?}"
+                .filter(|message| message.text.starts_with(&expected))
+                .count(),
+            count,
+            "{command:?} should report once per failure streak: {feedback:?}"
         );
     }
     assert!(

@@ -1049,7 +1049,6 @@ log-warning-decorations-restore-failed = impossible de restaurer les décoration
 log-warning-decorations-restore-no-frame = aucun cadre n’est apparu sur une fenêtre à temps ; les indications enregistrées restent pour une restauration ultérieure
 log-warning-preferences-create-dir-failed = impossible de créer le dossier des dispositions
 log-warning-preferences-open-folder-failed = impossible d’ouvrir le dossier dans le gestionnaire de fichiers
-log-warning-config-store-persist-layouts-failed = impossible de conserver les dispositions mémorisées
 log-warning-diagnostics-observation-failed = échec de l’observation
 log-warning-effects-transient-tiling-failed = échec de l’effet d’organisation transitoire
 log-warning-events-shortcut-names-no-command = le raccourci ne désigne aucune commande
