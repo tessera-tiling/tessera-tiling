@@ -19,6 +19,11 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(value["rows"].as_array().unwrap().len(), 5);
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
+    model.welcome.as_mut().unwrap().can_arrange = false;
+    let waiting = payload(&model, &welcome::Install::default()).unwrap();
+    assert!(waiting["waiting"].as_str().is_some_and(|s| !s.is_empty()));
+    model.welcome = None;
+    assert!(payload(&model, &welcome::Install::default()).is_none());
 }
 
 fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
@@ -47,7 +52,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     Some(
         json!({"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
     "notes":notes,"login":label(login),"checked":model.welcome?.start_at_login.unwrap_or(false),"available":login.enabled,
-    "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled}),
+    "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled,"waiting":footer[1].disabled_reason.as_ref().map(|t|t.resolve(&l))}),
     )
 }
 
@@ -105,10 +110,16 @@ impl Welcome {
     fn tick(self: &Rc<Self>, services: &Services, root: shim::Root) {
         let done = self.install.borrow_mut().poll();
         let answer = root.text_of("welcome", "answer").unwrap_or_default();
-        if !done && answer.is_empty() {
+        // Read the checkbox separately so a second click in this timer period cannot erase it.
+        let login = root.text_of("welcome", "loginEdit").unwrap_or_default();
+        if !done && answer.is_empty() && login.is_empty() {
             return;
         }
         root.set_text("welcome", "answer", "");
+        if !login.is_empty() {
+            root.set_text("welcome", "loginEdit", "");
+            let _ = (services.on_change)(PreferencesChange::SetWelcomeStartAtLogin(login == "on"));
+        }
         let model = (services.snapshot)();
         let Some(w) = model.welcome else {
             self.root.take();
@@ -118,7 +129,6 @@ impl Welcome {
         let change = match answer.as_str() {
             "closed" => Some(PreferencesChange::PressWelcome(WelcomePress::Closed)),
             "later" => Some(PreferencesChange::PressWelcome(WelcomePress::NotNow)),
-            "on" | "off" => Some(PreferencesChange::SetWelcomeStartAtLogin(answer == "on")),
             "yes" | "no" => {
                 self.install.borrow_mut().answer(&model, answer == "yes");
                 None
