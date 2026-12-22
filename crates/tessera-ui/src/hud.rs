@@ -141,6 +141,8 @@ pub struct Hud {
     timeout: Cell<Duration>,
     /// The time the surface holds now.
     held: Cell<Duration>,
+    /// Whether the last card has an action.
+    pressable: Cell<bool>,
     /// The least time a card with an action stays.
     action_timeout: Duration,
 }
@@ -166,6 +168,7 @@ impl Hud {
             surface: app.hud().create_hud(timeout, localizer, drawn),
             timeout: Cell::new(timeout),
             held: Cell::new(timeout),
+            pressable: Cell::new(false),
             action_timeout: action_timeout(&drawn),
         }
     }
@@ -176,6 +179,7 @@ impl Hud {
             surface,
             timeout: Cell::new(HUD_TIMEOUT),
             held: Cell::new(HUD_TIMEOUT),
+            pressable: Cell::new(false),
             action_timeout: action_timeout(&DrawnValues::DEFAULT),
         }
     }
@@ -190,19 +194,26 @@ impl Hud {
     }
     /// Shows the announcement on this surface. A card with an action stays long enough to press.
     pub fn show(&self, tree: &Tree) {
+        self.pressable.set(tree.root().action.is_some());
+        self.hold();
+        self.surface.show(tree);
+    }
+    /// The display time the user chose. It does not shorten a card with an action.
+    pub fn set_timeout(&self, timeout: Duration) {
+        self.timeout.set(timeout);
+        self.hold();
+    }
+    /// Gives the surface the time of the last card, when it holds another one.
+    fn hold(&self) {
         let chosen = self.timeout.get();
-        let time = match tree.root().action {
-            Some(_) => chosen.max(self.action_timeout),
-            None => chosen,
+        let time = if self.pressable.get() {
+            chosen.max(self.action_timeout)
+        } else {
+            chosen
         };
         if self.held.replace(time) != time {
             self.surface.set_timeout(time);
         }
-        self.surface.show(tree);
-    }
-    /// The display time the user chose, from the next announcement on.
-    pub fn set_timeout(&self, timeout: Duration) {
-        self.timeout.set(timeout);
     }
     /// How the HUD is placed; see [`HudSurface::placement`].
     pub fn placement(&self) -> HudPlacement {
