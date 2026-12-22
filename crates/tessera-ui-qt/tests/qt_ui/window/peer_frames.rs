@@ -7,9 +7,7 @@
 //! `collectFrames()` maps every item that names its node (`nodeId`) to the window with
 //! `mapToItem(null)`, and the table `solve` runs with is the live `Translation.qml` (its numbers,
 //! `Kirigami.Units` ones included). The expected frames are the resolver's, never what the
-//! resolver handed to QML. Nodes with no item yet (the sidebar, the settings panel's own
-//! heading/diagram parts, the HUD and the rest of the pages) are counted and printed, not
-//! passed over silently.
+//! resolver handed to QML. Missing items fail the same check as misplaced items.
 
 use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
 use std::collections::HashMap;
@@ -289,11 +287,9 @@ crate::support::qt_tests! {
     }
 
     /// Every settings page: the items the window drew sit where the resolver puts their nodes.
-    /// The nodes without an item are listed, not checked.
     fn the_settings_items_sit_where_the_resolver_puts_their_nodes() {
         let open = OpenWindow::open();
         let mut wrong = Vec::new();
-        let mut unread = 0;
         let mut read = 0;
         let mut without = Vec::new();
         for section in sections() {
@@ -304,28 +300,17 @@ crate::support::qt_tests! {
             };
             let (live, window) = read_window(&open, &tree);
             for line in peer_violations::<QtProfile>(&tree, &live, &window) {
-                if line.ends_with("no native peer") {
-                    unread += 1;
-                } else {
-                    wrong.push(format!("{section:?}: {line}"));
-                }
+                wrong.push(format!("{section:?}: {line}"));
             }
             read += window.items.len();
-            let unmapped: Vec<String> = tree
-                .nodes()
-                .filter(|node| !window.items.contains_key(&node.id))
-                .map(|node| node.id.to_string().replace("preferences/window/content/", ""))
-                .collect();
-            eprintln!("peer_frames: {section:?} without an item: {unmapped:?}");
         }
-        eprintln!("peer_frames: {read} items read, {unread} nodes without an item, pages with no tree: {without:?}");
+        assert!(without.is_empty(), "pages with no tree: {without:?}");
         assert!(read > 0, "no item named its node: the readout reads nothing");
         assert!(wrong.is_empty(), "items off the resolver's frames:\n{}", wrong.join("\n"));
     }
 
     /// Every swept page the window draws keeps the layout invariants and the core's order, at
-    /// the page's width and scheme, against the live `Translation.qml`. Pages the window draws
-    /// with no tree are counted and printed.
+    /// the page's width and scheme, against the live `Translation.qml`. Every page must have a tree.
     fn every_swept_page_keeps_the_layout_invariants() {
         let open = OpenWindow::builder().locale("en").open();
         let mut wrong = Vec::new();
@@ -348,6 +333,9 @@ crate::support::qt_tests! {
                 };
                 let (live, window) = read_window(&open, &tree);
                 read += window.items.len();
+                for line in peer_violations::<QtProfile>(&tree, &live, &window) {
+                    wrong.push(format!("{at}: {line}"));
+                }
                 for violation in layout_violations::<QtProfile>(&tree, &live, &window) {
                     wrong.push(format!("{at}: {:?}: {}", violation.invariant, violation.message));
                 }
@@ -357,7 +345,7 @@ crate::support::qt_tests! {
                 dump_swept_page("kde", page, &tree, &window);
             }
         }
-        eprintln!("peer_frames: {read} items read, pages with no tree: {without:?}");
+        assert!(without.is_empty(), "pages with no tree: {without:?}");
         assert!(read > 0, "no item named its node: the readout reads nothing");
         assert!(wrong.is_empty(), "layout invariants broken:\n{}", wrong.join("\n"));
     }

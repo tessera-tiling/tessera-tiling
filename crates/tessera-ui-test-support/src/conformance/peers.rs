@@ -55,6 +55,11 @@ pub struct PeerFacts<R> {
 
 /// The native tree of one library, read back after it realized a tree.
 pub trait PeerInventory {
+    /// The reason this provider cannot yet draw this exact node. Empty by default.
+    fn known_gap(&self, _id: &NodeId) -> Option<&'static str> {
+        None
+    }
+
     /// How the library names a native component; [`Profile::Role`] of its profile.
     type Role;
 
@@ -144,10 +149,16 @@ where
         let Some(node) = tree.get(&id) else {
             continue;
         };
+        let gap = inventory.known_gap(&id);
         let Some(peer) = inventory.peer(&id) else {
-            violations.push(format!("{id:?}: no native peer"));
+            if gap.is_none_or(|reason| reason.trim().is_empty()) {
+                violations.push(format!("{id:?}: no native peer"));
+            }
             continue;
         };
+        if let Some(reason) = gap {
+            violations.push(format!("{id:?}: listed gap is drawn ({reason})"));
+        }
         let site = RoleSite::of_tree(node, parents.get(&node.id).copied());
         let role = P::role_at(&site);
         if peer.role != role {
