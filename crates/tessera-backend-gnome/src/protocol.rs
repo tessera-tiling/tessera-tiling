@@ -20,6 +20,8 @@ pub use policy::*;
 
 /// Wire protocol version of the GNOME Shell extension IPC.
 ///
+/// Version 9: an output carries `identity`, the monitor behind the port. It is optional.
+///
 /// Version 8: `fixed_size` is `null` when the Shell did not read it, like every other state fact.
 ///
 /// Version 7: every output carries `size_mm`, Mutter's millimetres or `null`.
@@ -36,6 +38,11 @@ pub use policy::*;
 /// (workspaces, inspection, pointer) change no existing frame, so they do not move the version: an
 /// extension without one never announces its operation and the adapter never offers it.
 pub const PROTOCOL_VERSION: u32 = 9;
+
+/// The versions an extension may speak. An update of Tessera does not update the extension the
+/// user installed, so every released version stays here until its messages can no longer be served
+/// safely. A version leaves this list only with a change that is not optional on the wire.
+pub const ACCEPTED_PROTOCOL_VERSIONS: [u32; 2] = [8, PROTOCOL_VERSION];
 
 /// The handshake refusal reason of an extension that already has a controller.
 pub const REASON_CONTROLLER_BUSY: &str = "Controller already attached";

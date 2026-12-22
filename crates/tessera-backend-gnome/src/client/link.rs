@@ -230,13 +230,24 @@ impl GnomeIpcClient {
         verifier: &dyn PeerVerifier,
         expected_uid: u32,
     ) -> Result<HandshakePayload, GnomeIpcError> {
+        self.connect_as(PROTOCOL_VERSION, transport, verifier, expected_uid)
+    }
+
+    /// [`Self::connect`] in the version of an extension from another release.
+    pub(crate) fn connect_as(
+        &mut self,
+        version: u32,
+        transport: UnixTransport,
+        verifier: &dyn PeerVerifier,
+        expected_uid: u32,
+    ) -> Result<HandshakePayload, GnomeIpcError> {
         self.last_refused_hello = None;
-        let result = self.try_connect(PROTOCOL_VERSION, transport, verifier, expected_uid);
+        let result = self.try_connect(version, transport, verifier, expected_uid);
         self.last_connect_failure = result.as_ref().err().cloned();
         result
     }
 
-    pub(crate) fn try_connect(
+    fn try_connect(
         &mut self,
         version: u32,
         transport: UnixTransport,
@@ -295,7 +306,7 @@ impl GnomeIpcClient {
                     self.disconnect();
                     return Err(GnomeIpcError::MissingSessionToken);
                 }
-                self.legacy = version == 8;
+                self.older_protocol = version != PROTOCOL_VERSION;
                 self.link = Some(link);
                 self.supported_operations = ack.supported_operations.clone();
                 self.epoch = ack.session_epoch;

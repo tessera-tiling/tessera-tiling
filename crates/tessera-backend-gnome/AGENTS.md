@@ -7,7 +7,7 @@
 
 `tessera-backend-gnome` is the opt-in GNOME Shell Wayland mechanism adapter and IPC client (`#![cfg(target_os = "linux")]`, `#![forbid(unsafe_code)]`). It implements `request(op)` and `observe()` over a local Unix domain socket to the user-installed GNOME Shell extension (`tessera-integration@tesseratiling.app`).
 
-Integration is strictly opt-in. The user explicitly installs and enables the extension, or approves the consent flow in `tessera-app`. While the extension is absent, disabled, drifted, or disconnected, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
+Integration is strictly opt-in. The user explicitly installs and enables the extension, or approves the consent flow in `tessera-app`. An installed extension that differs from the shipped one keeps its operations while it speaks one of `ACCEPTED_PROTOCOL_VERSIONS`, reported as degraded. While the extension is absent, disabled, disconnected, or of another protocol, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
 
 ## Main files
 

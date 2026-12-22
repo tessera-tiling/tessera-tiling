@@ -15,6 +15,7 @@ use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::client::GnomeIpcClient;
 use crate::error::GnomeIpcError;
+use crate::protocol::ACCEPTED_PROTOCOL_VERSIONS;
 use crate::transport::{PeerVerifier, UnixTransport};
 
 /// File name of the extension socket inside `$XDG_RUNTIME_DIR`.
@@ -96,12 +97,18 @@ impl GnomeConnector {
         }
         let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
         match client.connect(UnixTransport::new(stream), verifier, self.expected_uid) {
-            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected: 8, .. })) => {
+            // The extension of another release names its version and closes: it is dialed once
+            // more, in that version.
+            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }))
+                if ACCEPTED_PROTOCOL_VERSIONS.contains(&expected) =>
+            {
                 let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
-                client.try_connect(8, UnixTransport::new(retry), verifier, self.expected_uid)?;
-                tracing::warn!(
-                    "Update the GNOME Shell extension and log in again for monitor identification"
-                );
+                client.connect_as(
+                    expected,
+                    UnixTransport::new(retry),
+                    verifier,
+                    self.expected_uid,
+                )?;
             }
             other => {
                 other?;

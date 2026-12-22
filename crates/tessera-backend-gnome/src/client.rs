@@ -117,7 +117,8 @@ impl Default for GnomeWakePipe {
 
 /// Client state managing connection, epoch binding, sequence numbers, and mutation gating.
 pub struct GnomeIpcClient {
-    pub(crate) legacy: bool,
+    /// The peer is an extension of another release, connected in its own protocol version.
+    pub(crate) older_protocol: bool,
     link: Option<ClientLink>,
     epoch: u64,
     supported_operations: Vec<String>,
@@ -254,7 +255,7 @@ impl GnomeIpcClient {
             gate: EventGate::new(),
             metadata: HashMap::new(),
             wake_pipe: Arc::new(wake_pipe),
-            legacy: false,
+            older_protocol: false,
             last_connect_failure: None,
             last_refused_hello: None,
             session_token: None,

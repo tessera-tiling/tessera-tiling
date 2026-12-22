@@ -1,0 +1,11 @@
+{
+  "name": "Tessera Wayland Integration",
+  "description": "Opt-in GNOME Shell extension providing versioned window management IPC for Tessera.",
+  "uuid": "tessera-integration@tesseratiling.app",
+  "version": 2,
+  "shell-version": [
+    "51"
+  ],
+  "url": "https://github.com/tessera-tiling/tessera-tiling",
+  "protocol-version": 8
+}

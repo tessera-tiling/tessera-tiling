@@ -33,7 +33,7 @@ The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-instal
 ## For AI Agents
 
 ### Working In This Directory
-- Fail closed while the extension is absent, disabled, drifted or disconnected; `Applied` only after the settled observation under the active epoch and token.
+- Fail closed while the extension is absent, disabled, disconnected or of a protocol outside `ACCEPTED_PROTOCOL_VERSIONS`; an extension that only differs from the shipped one is degraded, not refused; `Applied` only after the settled observation under the active epoch and token.
 - Never read `std::env` for peer-admission decisions; never install or enable the extension.
 - Reconnect retry lives in `GnomeSessionDriver::tick` over `tessera_core::backoff::Backoff`, not in the connector.
 
