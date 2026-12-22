@@ -294,3 +294,25 @@ fn a_command_on_another_output_owes_what_the_command_owes() {
         assert_eq!(footprint(&wrapped), footprint(&inner), "{inner:?}");
     }
 }
+
+#[test]
+fn state_delta_covers_saved_domains() {
+    use tessera_core::{Session, commands::apply_with_changes as apply_command};
+    let mut state = Session::default();
+    for command in [
+        Command::SelectLayout(LayoutId::Wide),
+        Command::ExpandMain,
+        Command::IncreaseWindowMaxCount,
+    ] {
+        let expected = footprint(&command).persists;
+        let delta = apply_command(&mut state, command).unwrap().changed;
+        match expected {
+            Persists::WindowLimit => assert!(delta.policy),
+            Persists::WorkspaceLayouts
+            | Persists::WorkspaceLayout(_)
+            | Persists::OutputAndWorkspaceLayouts => assert!(delta.layouts || delta.splits),
+            Persists::Presets => assert!(delta.presets),
+            Persists::Nothing => panic!(),
+        }
+    }
+}
