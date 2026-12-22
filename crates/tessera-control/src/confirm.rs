@@ -46,6 +46,7 @@ pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
         | Effect::SetFocusFollowsMouse { .. }
         | Effect::SetTilingEnabled { .. }
         | Effect::SetNewWindowsToMain { .. }
+        | Effect::ShowShortcuts
         | Effect::Relaunch
         | Effect::ReevaluateWindows
         | Effect::ForwardToCustomLayout { .. }
@@ -107,6 +108,7 @@ impl Expectation {
             | Effect::SetFocusFollowsMouse { .. }
             | Effect::SetTilingEnabled { .. }
             | Effect::SetNewWindowsToMain { .. }
+            | Effect::ShowShortcuts
             | Effect::Relaunch
             | Effect::ReevaluateWindows
             | Effect::ForwardToCustomLayout { .. }
@@ -205,6 +207,7 @@ mod tests {
             (Effect::SetFocusFollowsMouse { enabled: true }, None),
             (Effect::SetTilingEnabled { enabled: true }, None),
             (Effect::SetNewWindowsToMain { enabled: true }, None),
+            (Effect::ShowShortcuts, None),
             (Effect::Relaunch, None),
             (Effect::ReevaluateWindows, None),
             (

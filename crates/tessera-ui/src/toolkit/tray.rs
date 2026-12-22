@@ -313,6 +313,14 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 .flat_map(|contribution| contribution.entries(&id, model)),
         )
         .with_child(separator(id.child("separator-windows")))
+        .with_child(hinted(
+            acting(
+                id.child("shortcuts"),
+                TextRef::new(tessera_i18n::ids::UI_TRAY_SHORTCUTS),
+                TrayAction::ShowShortcuts,
+            ),
+            model.panel_shortcut.as_ref(),
+        ))
         .with_child(acting(
             id.child("preferences"),
             TextRef::new(tessera_i18n::ids::UI_TRAY_PREFERENCES),
@@ -369,6 +377,7 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
+        HudMessage::FirstArrangement { key } => text.arg("key", TextArg::Data(key.to_owned())),
         HudMessage::ShortcutNeedsAccessibility { path } => {
             text.arg("path", TextArg::Data(path.to_owned()))
         }

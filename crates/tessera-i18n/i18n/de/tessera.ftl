@@ -1744,9 +1744,8 @@ ui-layouts-cli-title = JS-Studio
 ui-layouts-cli-description = Layout-Skripte im Terminal erstellen, prüfen und beobachten.
 ui-layouts-cli-copied = Befehl in die Zwischenablage kopiert.
 ui-shortcuts-cheat-sheet = Spickzettel
-ui-shortcuts-cheat-sheet-title = Tastaturkürzel
 ui-shortcuts-cheat-sheet-copy = Als Markdown kopieren
-ui-shortcuts-cheat-sheet-copied = Spickzettel in die Zwischenablage kopiert.
+ui-shortcuts-cheat-sheet-copied = Tastenkürzel in die Zwischenablage kopiert.
 
 
 
@@ -1828,3 +1827,17 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-command-show-shortcuts = Tastenkürzel auf dem Bildschirm anzeigen
+ui-tray-shortcuts = Tastenkürzel anzeigen
+hud-first-arrangement = Fenster angeordnet. Alle Tastenkürzel: { $key }
+ui-panel-hold = Halten und drücken
+ui-panel-toggle = öffnet und schließt
+ui-panel-close = schließt
+ui-panel-change = Tastenkürzel ändern…
+ui-panel-active = aktiv
+ui-panel-title = Tastenkürzel
+ui-panel-layouts = Anordnungen
+ui-panel-windows = Fenster
+ui-panel-monitors = Monitore
+ui-panel-areas = Monitore und Arbeitsflächen

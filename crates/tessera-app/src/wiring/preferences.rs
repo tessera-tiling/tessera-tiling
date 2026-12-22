@@ -130,6 +130,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::FocusMain
         | C::SwapFocused
         | C::SetTilingEnabled(_)
+        | C::ShowShortcuts
         | C::Relaunch
         | C::Quit
         | C::UndoLastAgentAction

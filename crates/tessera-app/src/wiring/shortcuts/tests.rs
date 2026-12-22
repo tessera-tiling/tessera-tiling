@@ -112,7 +112,7 @@ fn a_pending_registration_is_confirmed_by_the_tick() {
         .register_shortcuts()
         .expect("a pending registration is not a failure");
     assert!(
-        collisions.is_empty(),
+        session.shortcuts.pending && collisions.is_empty(),
         "the collisions arrive with the confirmation, got {collisions:?}"
     );
 
@@ -126,6 +126,7 @@ fn a_pending_registration_is_confirmed_by_the_tick() {
         Some([collision].as_slice()),
         "the confirmed collision reaches the session"
     );
+    assert!(!session.shortcuts.pending);
 }
 
 #[cfg(target_os = "macos")]

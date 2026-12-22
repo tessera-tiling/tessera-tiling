@@ -390,6 +390,11 @@ reevaluate-windows:
   mod: mod1
   key: z
 
+# Show the shortcuts on screen.
+show-shortcuts:
+  mod: mod1
+  key: /
+
 # Toggle the focus-follows-mouse preference.
 toggle-focus-follows-mouse:
   mod: mod2

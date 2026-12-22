@@ -1709,9 +1709,8 @@ ui-layouts-cli-title = JS 工作室
 ui-layouts-cli-description = 在终端中创建、验证和监视布局脚本。
 ui-layouts-cli-copied = 命令已复制到剪贴板。
 ui-shortcuts-cheat-sheet = 快捷键速查
-ui-shortcuts-cheat-sheet-title = 键盘快捷键
 ui-shortcuts-cheat-sheet-copy = 复制 Markdown
-ui-shortcuts-cheat-sheet-copied = 快捷键速查已复制到剪贴板。
+ui-shortcuts-cheat-sheet-copied = 快捷键已复制到剪贴板。
 
 
 
@@ -1793,3 +1792,17 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+ui-command-show-shortcuts = 在屏幕上显示快捷键
+ui-tray-shortcuts = 屏幕快捷键
+hud-first-arrangement = 窗口已排列。所有快捷键: { $key }
+ui-panel-hold = 按住后按键
+ui-panel-toggle = 打开和关闭
+ui-panel-close = 关闭
+ui-panel-change = 更改快捷键…
+ui-panel-active = 使用中
+ui-panel-title = 快捷键
+ui-panel-layouts = 布局
+ui-panel-windows = 窗口
+ui-panel-monitors = 显示器
+ui-panel-areas = 显示器和工作区

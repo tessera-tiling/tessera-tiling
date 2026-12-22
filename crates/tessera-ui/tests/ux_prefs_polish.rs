@@ -603,11 +603,8 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
 }
 
 #[test]
-fn shortcuts_native_bases_inline_swap_and_cheat_sheet() {
+fn shortcuts_native_bases_inline_swap() {
     use tessera_ui::preferences::ModifierNames;
-    use tessera_ui::preferences::edit::Edit;
-    use tessera_ui::preferences::pages::dialogs::{DialogRequest, DialogsState};
-
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
@@ -628,28 +625,6 @@ fn shortcuts_native_bases_inline_swap_and_cheat_sheet() {
     assert_eq!(
         shortcuts::active_bases_summary(&model).as_deref(),
         Some("Mod1: Alt+Shift \u{b7} Mod2: Super")
-    );
-
-    let mut dialogs = DialogsState::new();
-    dialogs
-        .open(DialogRequest::ShortcutsCheatSheet {
-            entries: vec![dialogs::CheatSheetEntry {
-                section: tessera_i18n::ids::UI_SHORTCUTS_GROUP_WINDOWS,
-                label: "Focus clockwise".to_owned(),
-                keycaps: vec!["Alt".to_owned(), "J".to_owned()],
-            }],
-            markdown: "## Windows\n- **Focus clockwise**: `Alt + J`".to_owned(),
-        })
-        .expect("cheat sheet opens");
-    let sheet = dialogs.tree().expect("open sheet");
-    assert_eq!(sheet.root().kind, NodeKind::Sheet);
-    let _ = dialogs.on_event(
-        &dialogs::cheat_sheet_copy_button(&dialogs::window_id()),
-        Edit::Press,
-    );
-    assert_eq!(
-        dialogs.copy_request().map(|c| c.text.as_str()),
-        Some("## Windows\n- **Focus clockwise**: `Alt + J`")
     );
 }
 

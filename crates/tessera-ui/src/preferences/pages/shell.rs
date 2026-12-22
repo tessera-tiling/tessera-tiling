@@ -60,10 +60,18 @@ pub fn page_head_line(page: &NodeId) -> NodeId {
 /// compact form puts the action under it. The rest of the page stands a page-head gap under
 /// the head.
 pub fn headed(
-    mut page: TreeNode,
+    page: TreeNode,
     section: SectionId,
     model: &PreferencesModel,
     action: Option<TreeNode>,
+) -> TreeNode {
+    headed_with(page, section, model, action)
+}
+pub(super) fn headed_with(
+    mut page: TreeNode,
+    section: SectionId,
+    model: &PreferencesModel,
+    action: impl IntoIterator<Item = TreeNode>,
 ) -> TreeNode {
     let line = page_head_line(&page.id);
     let title = TreeNode::new(page_head_id(&page.id).child("title"), NodeKind::Info)

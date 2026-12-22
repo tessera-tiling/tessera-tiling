@@ -145,6 +145,7 @@ pub fn footprint(command: &Command) -> CommandFootprint {
         | ToggleNewWindowsToMain
         | Relaunch
         | ReevaluateWindows
+        | ShowShortcuts
         | DisplayLayoutHud
         | CustomLayoutCommand(_)
         | SwapWindows { .. }

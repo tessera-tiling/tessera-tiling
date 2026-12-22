@@ -39,6 +39,10 @@ pub(super) fn apply(
             )?;
             Ok(None)
         }
+        PreferencesChange::ShowShortcuts => {
+            dispatch(session, Command::ShowShortcuts)?;
+            Ok(None)
+        }
         PreferencesChange::Relaunch => {
             dispatch(session, Command::Relaunch)?;
             Ok(None)

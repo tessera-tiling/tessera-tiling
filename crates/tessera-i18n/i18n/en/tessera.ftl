@@ -1760,9 +1760,8 @@ ui-layouts-cli-title = JS Studio
 ui-layouts-cli-description = Create, validate, and watch layout scripts from the terminal.
 ui-layouts-cli-copied = Command copied to clipboard.
 ui-shortcuts-cheat-sheet = Shortcut guide
-ui-shortcuts-cheat-sheet-title = Keyboard shortcuts
 ui-shortcuts-cheat-sheet-copy = Copy Markdown
-ui-shortcuts-cheat-sheet-copied = Cheat sheet copied to clipboard.
+ui-shortcuts-cheat-sheet-copied = Shortcuts copied to the clipboard.
 
 
 
@@ -1844,3 +1843,17 @@ error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-command-show-shortcuts = Show the shortcuts on screen
+ui-tray-shortcuts = Shortcuts on screen
+hud-first-arrangement = Windows arranged. All shortcuts: { $key }
+ui-panel-hold = Hold, then press
+ui-panel-toggle = opens and closes
+ui-panel-close = closes
+ui-panel-change = Change shortcuts…
+ui-panel-active = in use
+ui-panel-title = Shortcuts
+ui-panel-layouts = Layouts
+ui-panel-windows = Windows
+ui-panel-monitors = Monitors
+ui-panel-areas = Monitors and workspaces

@@ -284,6 +284,9 @@ impl Timers for IcedRuntime {
 }
 
 impl HudHost for IcedRuntime {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new(self.shared.clone())))
+    }
     fn create_hud(
         &self,
         timeout: Duration,

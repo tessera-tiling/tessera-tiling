@@ -8,8 +8,13 @@ impl ShortcutsPageState {
         let page = page_id(&self.parent);
         let press = input == Edit::Press;
         if press && *node == cheat_sheet_id(&page) {
-            self.dialog = Some(self.cheat_sheet_request());
-            return Vec::new();
+            return vec![PageEffect::Submit(PreferencesChange::ShowShortcuts)];
+        }
+        if press && *node == super::super::copy_id(&page) {
+            return vec![PageEffect::Copy(crate::toolkit::input::CopyRequest {
+                text: self.markdown(),
+                confirmation: tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPIED,
+            })];
         }
         if press && let Some(chip) = node.key("chip") {
             if let Some(filter) = shortcut_filter_choices(&self.rows)
@@ -171,8 +176,7 @@ impl ShortcutsPageState {
         self.set(&other_cmd, String::new())
     }
 
-    pub(super) fn cheat_sheet_request(&self) -> DialogRequest {
-        let mut entries = Vec::new();
+    fn markdown(&self) -> String {
         let mut lines = Vec::new();
         let mut last_section: Option<&'static str> = None;
         for row in &self.rows {
@@ -193,16 +197,8 @@ impl ShortcutsPageState {
                 last_section = Some(section.as_str());
             }
             lines.push(format!("- **{}**: `{}`", row.label, keycaps.join(" + ")));
-            entries.push(CheatSheetEntry {
-                section,
-                label: row.label.clone(),
-                keycaps,
-            });
         }
-        DialogRequest::ShortcutsCheatSheet {
-            entries,
-            markdown: lines.join("\n"),
-        }
+        lines.join("\n")
     }
 
     /// Asks the session for `accelerator` on `command` (empty turns it off), then reads the

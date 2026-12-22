@@ -180,6 +180,7 @@ pub enum Command {
     ToggleNewWindowsToMain,
     Relaunch,
     ReevaluateWindows,
+    ShowShortcuts,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -383,6 +384,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::ToggleNewWindowsToMain
         | Command::Relaunch
         | Command::ReevaluateWindows
+        | Command::ShowShortcuts
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_)
         | Command::SwapWindows { .. }
@@ -488,6 +490,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleNewWindowsToMain => toggle_new_windows_to_main(state),
         Command::Relaunch => Ok(vec![Effect::Relaunch]),
         Command::ReevaluateWindows => Ok(vec![Effect::ReevaluateWindows]),
+        Command::ShowShortcuts => Ok(vec![Effect::ShowShortcuts]),
         Command::DisplayLayoutHud => Ok(hud_request(
             state.policy.layout_hud && !state.layout_hud_silenced(),
             Effect::ShowLayoutHud,

@@ -224,6 +224,14 @@ impl App {
                 self.flush_scheduled_save(true);
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
+            Effect::ShowShortcuts => {
+                if let Some(wake) = &self.shortcuts.panel_waker {
+                    wake.wake();
+                }
+                if !self.process_requests.remove(&ProcessRequest::ShowShortcuts) {
+                    self.process_requests.insert(ProcessRequest::ShowShortcuts);
+                }
+            }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
                 self.push_feedback(
                     self.localizer

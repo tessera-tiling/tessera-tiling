@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Qt window and layer-shell adapters for the guide.
+use crate::platform::shim::{self, Root};
+use tessera_ui::panel::{Panel, PanelEvent, PanelSurface};
+pub struct Guide(Option<Root>);
+impl Guide {
+    pub fn new() -> Self {
+        let load = |name: &str| {
+            shim::load(&format!(
+                "qrc:/qt/qml/app/tesseratiling/tessera/qml/{name}.qml"
+            ))
+        };
+        let layer = shim::platform_name().is_some_and(|name| name.starts_with("wayland"));
+        Self(
+            layer
+                .then(|| load("GuideLayer"))
+                .flatten()
+                .or_else(|| load("GuideWindow")),
+        )
+    }
+}
+impl PanelSurface for Guide {
+    fn show(&mut self, panel: &Panel) {
+        let Some(root) = self.0 else { return };
+        let scene = panel.scene(&[]);
+        let cells:Vec<_>=scene.cells.into_iter().map(|c|serde_json::json!({
+ "x":c.x,"y":c.y,"w":c.width,"h":c.height,"radius":c.radius,"text":c.text,"name":c.name,"size":c.size,"edit":c.edit,
+ "ink":tessera_ui::accent::to_hex(c.ink),"fill":c.fill.map(tessera_ui::accent::to_hex)
+ })).collect();
+        let data =
+            serde_json::json!({"title":panel.title,"w":scene.width,"h":scene.height,"cells":cells});
+        root.set_text("guide", "payload", &data.to_string());
+        root.invoke("present");
+    }
+    fn event(&mut self) -> Option<PanelEvent> {
+        match self.0?.text_of("guide", "answer")?.as_str() {
+            "change" => Some(PanelEvent::Change),
+            "close" => Some(PanelEvent::Closed),
+            _ => None,
+        }
+    }
+    fn close(&mut self) {
+        if let Some(root) = self.0.take() {
+            root.invoke("dismiss");
+        }
+    }
+}

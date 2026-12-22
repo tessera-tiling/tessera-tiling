@@ -782,6 +782,7 @@ fn every_registered_action_dispatches_without_breaking_the_session() {
             "enable-tiling",
             "disable-tiling",
             "reevaluate-windows",
+            "show-shortcuts",
             "display-current-layout",
             "toggle-focus-follows-mouse",
             "toggle-new-windows-to-main",
@@ -912,6 +913,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
     for action in [
         ShortcutAction::ToggleTiling,
         ShortcutAction::ReevaluateWindows,
+        ShortcutAction::ShowShortcuts,
         ShortcutAction::ToggleFocusFollowsMouse,
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Tall),
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Wide),

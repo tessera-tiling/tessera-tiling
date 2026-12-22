@@ -34,6 +34,9 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
+    ChangeKeys,
+    Escape,
+    Blur(window::Id),
     Press(window::Id, tessera_ui::hud::HudPress),
     Sized(window::Id, iced::Size),
     Tick,
@@ -50,6 +53,7 @@ struct Slot {
 
 #[derive(Default)]
 struct State {
+    guide: Option<crate::shell::guide::GuideWindow>,
     slots: HashMap<u64, Slot>,
     windows: HashMap<window::Id, u64>,
 }
@@ -66,8 +70,16 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     .subscription(|_state: &State| -> Subscription<Message> {
         Subscription::batch([
             time::every(TICK).map(|_| Message::Tick),
+            iced::keyboard::listen().filter_map(|event| match event {
+                iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                } => Some(Message::Escape),
+                _ => None,
+            }),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
             window::events().filter_map(|(id, event)| match event {
+                window::Event::Unfocused => Some(Message::Blur(id)),
                 window::Event::Opened { size, .. } => Some(Message::Sized(id, size)),
                 _ => None,
             }),
@@ -107,6 +119,19 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Some(g) = &state.guide
+        && (matches!(message, Message::Escape | Message::ChangeKeys)
+            || matches!(message,Message::Blur(id) if id==g.id))
+    {
+        *shared.guide_event.lock().unwrap() = Some(if matches!(message, Message::ChangeKeys) {
+            tessera_ui::panel::PanelEvent::Change
+        } else {
+            tessera_ui::panel::PanelEvent::Closed
+        });
+        let id = g.id;
+        state.guide = None;
+        return Task::done(Message::RemoveWindow(id));
+    }
     if let Message::Press(window, press) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate()
@@ -133,6 +158,30 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     let mut tasks = Vec::new();
     for queued in batch {
         match queued {
+            Queued::Guide(panel) => {
+                if let Some(panel) = panel {
+                    let canvas = panel.scene(&[]);
+                    if let Some(g) = &mut state.guide {
+                        g.canvas = canvas;
+                    } else {
+                        let (id, task) = Message::layershell_open(NewLayerShellSettings {
+                            size: Some((canvas.width as u32, canvas.height as u32)),
+                            anchor: Anchor::empty(),
+                            keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                            events_transparent: false,
+                            ..overlay_settings()
+                        });
+                        state.guide = Some(crate::shell::guide::GuideWindow {
+                            id,
+                            title: panel.title,
+                            canvas,
+                        });
+                        tasks.push(task);
+                    }
+                } else if let Some(g) = state.guide.take() {
+                    tasks.push(Task::done(Message::RemoveWindow(g.id)));
+                }
+            }
             Queued::Quit => tasks.push(iced::exit()),
             Queued::Cmd(command) => tasks.extend(apply(state, command)),
             // The layer-shell daemon hosts the HUD only: a window needs the preferences process
@@ -209,6 +258,9 @@ fn input_region(slot: &Slot) -> Task<Message> {
 }
 
 fn view(state: &State, window: window::Id) -> Element<'_, Message> {
+    if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
+        return crate::shell::guide::guide_view(g, Message::ChangeKeys);
+    }
     let Some(slot) = state
         .windows
         .get(&window)

@@ -35,6 +35,12 @@ pub(super) fn with_first_run_default(
         tracing::warn!(%error, path = %marker.display(), "autostart default not recorded");
         return state;
     }
+    if first_run
+        && let Err(error) =
+            std::fs::write(config_file.with_file_name(super::super::panel::MARKER), b"")
+    {
+        tracing::warn!(%error,"first arrangement notice unavailable");
+    }
     if !first_run || state != AutostartState::Disabled {
         tracing::debug!(?state, first_run, "start at login left as it is");
         return state;
@@ -101,6 +107,25 @@ mod tests {
         dir.path().join("tessera.yml")
     }
 
+    #[test]
+    fn first_arrangement_only_fresh_installs_get_a_pending_notice() {
+        for existing in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let config = dir.path().join("tessera.yml");
+            let marker = dir.path().join(super::super::super::panel::MARKER);
+            if existing {
+                std::fs::write(&config, []).unwrap();
+            }
+            let provider = Provider::new(AutostartState::Disabled);
+            let _ = with_first_run_default(&provider, &config, "en");
+            assert_eq!(marker.exists(), !existing);
+            if !existing {
+                std::fs::remove_file(&marker).unwrap();
+            }
+            let _ = with_first_run_default(&provider, &config, "en");
+            assert!(!marker.exists());
+        }
+    }
     #[test]
     fn the_first_run_turns_start_at_login_on() {
         let dir = tempfile::tempdir().unwrap();

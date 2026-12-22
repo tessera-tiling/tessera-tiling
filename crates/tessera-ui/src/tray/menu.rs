@@ -34,6 +34,7 @@ pub enum TrayAction {
     /// Reevaluate the open windows against the current rules and layout,
     /// keeping manual adjustments.
     Reevaluate,
+    ShowShortcuts,
     /// Copy the diagnostic report to the clipboard.
     CopyReport,
     /// Ask to reset the runtime layout assignments to the configuration; the
@@ -249,6 +250,7 @@ pub struct TrayMenuModel {
     pub toggle_shortcut: Option<TrayShortcut>,
     /// The configured key combination of "Reorganize windows now"; `None`
     /// when that command is unbound. A disabled entry keeps the hint.
+    pub panel_shortcut: Option<TrayShortcut>,
     pub reevaluate_shortcut: Option<TrayShortcut>,
     /// Direct `select-<layout>-layout` hints. A layout absent here, including
     /// every custom layout, shows no hint.
@@ -319,6 +321,7 @@ impl TrayMenuModel {
             active_layout,
             layout_cycle,
             toggle_shortcut: None,
+            panel_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
@@ -341,6 +344,10 @@ impl TrayMenuModel {
 
     /// The same model with the shortcut hint of "Reorganize windows now" set.
     #[must_use]
+    pub fn with_panel_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
+        self.panel_shortcut = shortcut;
+        self
+    }
     pub fn with_reevaluate_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
         self.reevaluate_shortcut = shortcut;
         self

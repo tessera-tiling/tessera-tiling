@@ -1709,9 +1709,8 @@ ui-layouts-cli-title = JS スタジオ
 ui-layouts-cli-description = ターミナルからレイアウトスクリプトを作成、検証、監視します。
 ui-layouts-cli-copied = コマンドをクリップボードにコピーしました。
 ui-shortcuts-cheat-sheet = チートシート
-ui-shortcuts-cheat-sheet-title = キーボードショートカット
 ui-shortcuts-cheat-sheet-copy = Markdown をコピー
-ui-shortcuts-cheat-sheet-copied = チートシートをクリップボードにコピーしました。
+ui-shortcuts-cheat-sheet-copied = ショートカットをクリップボードにコピーしました。
 
 
 
@@ -1793,3 +1792,17 @@ error-session-partial = セッション { $name } は一部だけ復元されま
 
 error-access-store-unavailable = このコンピューターではシートの資格情報を読み込むことも保存することもできません。
 ui-preferences-license-deactivate = このコンピューターの認証を解除
+
+ui-command-show-shortcuts = ショートカットを画面に表示
+ui-tray-shortcuts = ショートカット一覧
+hud-first-arrangement = ウィンドウを整列しました。全ショートカット: { $key }
+ui-panel-hold = 押しながら入力
+ui-panel-toggle = 開閉
+ui-panel-close = 閉じる
+ui-panel-change = ショートカットを変更…
+ui-panel-active = 使用中
+ui-panel-title = ショートカット
+ui-panel-layouts = レイアウト
+ui-panel-windows = ウィンドウ
+ui-panel-monitors = モニター
+ui-panel-areas = モニターとワークスペース

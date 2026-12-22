@@ -430,3 +430,47 @@ fn a_modifier_group_is_checked_before_it_is_sent() {
         None
     );
 }
+
+#[test]
+fn shortcuts_panel_session_row() {
+    let rows = describe_command_shortcuts(&english(), &PreferencesModel::new(&english()));
+    let row = rows
+        .iter()
+        .find(|r| r.command == "show-shortcuts")
+        .expect("panel command");
+    assert_eq!(
+        ShortcutSubject::of_command(&row.command),
+        Some(ShortcutSubject::Session)
+    );
+    assert!(row.accelerator.ends_with('/') || row.accelerator.ends_with("slash"));
+}
+
+#[test]
+fn shortcuts_panel_tracks_bindings_and_session() {
+    use tessera_ui::panel::Panel;
+    let l = english();
+    let mut model = PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, 1, 0, "tall", [0, 0, 0]);
+    assert!(panel.bands.iter().any(|b| b.cards.iter().any(|c| c.active)));
+    assert!(panel.bands.iter().all(|b| b.columns[2].is_empty()));
+    assert_ne!(panel.accent, [0, 0, 0]);
+    let keys = &mut model.shortcuts.command_accelerators;
+    keys.insert("focus-cw".into(), "<Control>y".into());
+    keys.insert("swap-main".into(), String::new());
+    for i in 1..=3 {
+        keys.insert(format!("focus-screen-{i}"), format!("<Alt>{i}"));
+    }
+    let panel = Panel::build(&model, &l, 3, 0, "wide", [255, 255, 255]);
+    let mut items = panel.bands.iter().flat_map(|b| b.columns.iter().flatten());
+    assert!(
+        items
+            .clone()
+            .any(|i| i.commands == ["focus-cw"] && i.keys == ["Y"])
+    );
+    assert!(
+        !items
+            .clone()
+            .any(|i| i.commands.contains(&"swap-main".to_string()))
+    );
+    assert!(items.any(|i| i.keys == ["1", "…", "3"]));
+}

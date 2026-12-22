@@ -467,29 +467,25 @@ mod with_pages {
     }
 
     #[test]
-    fn the_cheat_sheet_opens_from_the_shortcuts_page_and_copies_itself() {
-        use crate::preferences::pages::{dialogs, shortcuts};
-
+    fn shortcuts_panel_and_copy_are_separate_page_actions() {
+        use crate::preferences::pages::shortcuts;
         let (mut window, mut host) = opened_on(SectionId::Shortcuts);
-        let button = shortcuts::cheat_sheet_id(&shortcuts::page_id(&content()));
-
-        window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
-
-        assert!(host.iter().any(|command| matches!(
-            command,
-            WindowCommand::OpenQuestion(DialogRequest::ShortcutsCheatSheet { entries, .. })
-                if !entries.is_empty()
-        )));
+        let page = shortcuts::page_id(&content());
+        window.handle(
+            WindowInput::Edit(shortcuts::cheat_sheet_id(&page), Edit::Press),
+            &mut host,
+        );
+        assert!(host.contains(&WindowCommand::Submit(PreferencesChange::ShowShortcuts)));
         host.clear();
-        let copy = dialogs::cheat_sheet_copy_button(&dialogs::window_id());
-        window.handle(WindowInput::Edit(copy, Edit::Press), &mut host);
+        window.handle(
+            WindowInput::Edit(shortcuts::copy_id(&page), Edit::Press),
+            &mut host,
+        );
         assert!(
-            host.iter().any(
-                |command| matches!(command, WindowCommand::Copy(text) if text.contains("- **"))
-            )
+            host.iter()
+                .any(|c| matches!(c,WindowCommand::Copy(text) if text.contains("- **")))
         );
     }
-
     fn about_copy() -> NodeId {
         let page = content().keyed("page", SectionId::About.id());
         card_id(&page, "identity").child("actions").child("copy")

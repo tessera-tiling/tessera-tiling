@@ -15,8 +15,8 @@ use tessera_ui::integration::{
 };
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::dialogs::{
-    CheatSheetEntry, DialogHeight, DialogRequest, DialogResult, DialogsState, add_to_cycle,
-    behavior, consent, default_button, reset_layouts, shortcuts_cheat_sheet, window_id,
+    DialogHeight, DialogRequest, DialogResult, DialogsState, add_to_cycle, behavior, consent,
+    default_button, reset_layouts, window_id,
 };
 use tessera_ui::preferences::pages::driver::{PageEffect, settle};
 use tessera_ui::preferences::pages::rule_editor;
@@ -243,11 +243,7 @@ fn rule_editor_tree() -> Tree {
 
 fn secondary_surfaces() -> Vec<(&'static str, Tree)> {
     let window = window_id();
-    let cheat_entries = vec![CheatSheetEntry {
-        section: tessera_i18n::ids::UI_SHORTCUTS_GROUP_LAYOUTS,
-        label: "Toggle tiling".to_owned(),
-        keycaps: vec!["Ctrl".to_owned(), "Alt".to_owned(), "T".to_owned()],
-    }];
+
     vec![
         (
             "reset-layouts",
@@ -279,10 +275,6 @@ fn secondary_surfaces() -> Vec<(&'static str, Tree)> {
                 &DrawnValues::DEFAULT,
             ))
             .expect("add sheet"),
-        ),
-        (
-            "shortcuts-cheat-sheet",
-            Tree::new(shortcuts_cheat_sheet(&window, &cheat_entries)).expect("cheat sheet"),
         ),
         ("rule-editor", rule_editor_tree()),
     ]

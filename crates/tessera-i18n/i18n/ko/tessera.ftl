@@ -1709,9 +1709,8 @@ ui-layouts-cli-title = JS 스튜디오
 ui-layouts-cli-description = 터미널에서 레이아웃 스크립트를 만들고, 검증하고, 감시합니다.
 ui-layouts-cli-copied = 명령을 클립보드에 복사했습니다.
 ui-shortcuts-cheat-sheet = 단축키 안내
-ui-shortcuts-cheat-sheet-title = 키보드 단축키
 ui-shortcuts-cheat-sheet-copy = Markdown 복사
-ui-shortcuts-cheat-sheet-copied = 단축키 안내를 클립보드에 복사했습니다.
+ui-shortcuts-cheat-sheet-copied = 단축키를 클립보드에 복사했습니다.
 
 
 
@@ -1793,3 +1792,17 @@ error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
 
 error-access-store-unavailable = 이 컴퓨터에서 좌석 자격 증명을 읽거나 저장할 수 없습니다.
 ui-preferences-license-deactivate = 이 컴퓨터 비활성화
+
+ui-command-show-shortcuts = 화면에 단축키 표시
+ui-tray-shortcuts = 화면 단축키
+hud-first-arrangement = 창을 정렬했습니다. 모든 단축키: { $key }
+ui-panel-hold = 누른 채 입력
+ui-panel-toggle = 열기 및 닫기
+ui-panel-close = 닫기
+ui-panel-change = 단축키 변경…
+ui-panel-active = 사용 중
+ui-panel-title = 단축키
+ui-panel-layouts = 레이아웃
+ui-panel-windows = 창
+ui-panel-monitors = 모니터
+ui-panel-areas = 모니터 및 작업 공간

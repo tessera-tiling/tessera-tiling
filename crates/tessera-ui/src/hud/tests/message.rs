@@ -160,6 +160,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     ];
     for message in &all {
         match message {
+            HudMessage::FirstArrangement { .. } => {}
             HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }
