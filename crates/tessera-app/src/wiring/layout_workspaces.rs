@@ -78,7 +78,11 @@ impl App {
         if !self.translator.numbers_from_file || numbers.is_empty() {
             return;
         }
-        let stored: Vec<u32> = self.store.config.stored_workspaces().into_iter().collect();
+        // Earlier versions stored the layout from before the first inventory as well, under a
+        // number that no desktop ever had.
+        let mut stored = self.store.config.stored_workspaces();
+        stored.remove(&CoreWorkspaceId::SINGLE.raw());
+        let stored: Vec<u32> = stored.into_iter().collect();
         if let ([old], [new]) = (
             &stored[..],
             &numbers.values().copied().collect::<Vec<_>>()[..],
