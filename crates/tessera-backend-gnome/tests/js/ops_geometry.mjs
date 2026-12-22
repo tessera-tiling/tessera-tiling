@@ -121,7 +121,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     const w2 = makeWindow(2);
     w2.get_monitor = () => 1;
 
-    const h = await boot({}, () => { state.windows = [w1, w2]; });
+    const h = await boot({ onlyOnPrimary: true }, () => { state.windows = [w1, w2]; });
     h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0 } });
     await tick();
     const page = h.conn.frames().find(f => f.type === 'snapshot_page').payload;
@@ -133,6 +133,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         work_area: { x: 0, y: 32, width: 1920, height: 1048 },
         scale: 1,
         primary: true,
+        spans_workspaces: false,
         size_mm: [597, 336],
     });
     assert.deepEqual(page.outputs[1], {
@@ -141,6 +142,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         work_area: { x: 1920, y: 0, width: 1280, height: 720 },
         scale: 1.5,
         primary: false,
+        spans_workspaces: true,
         size_mm: null,
     });
     assert.equal(gnome.displayConfig.calls, 1, 'one asynchronous GetCurrentState read at enable');
@@ -281,15 +283,6 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     await tick();
     const page = h.conn.frames().find(f => f.type === 'inspection').payload;
     assert.deepEqual(page.windows.map(w => [w.state.fullscreen, w.state.fixed_size]), [[true, null], [false, true]]);
-}
-// With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces. That is
-// no pin of the user: only such a window of the primary monitor, or any with the preference off, is sticky.
-for (const [onlyOnPrimary, secondary, sticky] of [[true, true, false], [true, false, true], [false, true, true]]) {
-    const h = await boot({ onlyOnPrimary }, w => { w.sticky = true; w.secondary = secondary; });
-    h.conn.send({ op: 'request_inspection', payload: { epoch: h.epoch, page_index: 0, include_titles: false } });
-    await tick();
-    const [window] = h.conn.frames().find(f => f.type === 'inspection').payload.windows;
-    assert.equal(window.state.sticky, sticky, JSON.stringify({ onlyOnPrimary, secondary }));
 }
 // Only MODAL_DIALOG is modal; attachment alone is not a modality signal.
 {

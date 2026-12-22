@@ -306,12 +306,20 @@ export function installShell() {
             get_client_content_rect: () => w.clientRect,
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],
-            is_on_all_workspaces: () => w.sticky,
+            // `sticky` is what was asked for; Mutter reports the monitor's reason in the same answer.
+            is_on_all_workspaces: () => w.sticky || (state.opts.onlyOnPrimary === true && w.secondary === true),
+            notify: name => w.emit(`notify::${name}`),
             is_on_primary_monitor: () => !w.secondary,
             activate: () => { if (!state.opts.refuseFocus) { state.focus = w; display.emit('notify::focus-window'); } },
             change_workspace_by_index: i => { if (!state.opts.refuseMove) { w.ws = i; w.emit('workspace-changed'); } },
-            stick: () => { if (!state.opts.refuseSticky) { w.sticky = true; w.emit('notify::on-all-workspaces'); } },
-            unstick: () => { if (!state.opts.refuseSticky) { w.sticky = false; w.emit('notify::on-all-workspaces'); } },
+            stick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = true; }); },
+            unstick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = false; }); },
+            // Mutter signals only a change of the answer.
+            changeAllWorkspaces: change => {
+                const before = w.is_on_all_workspaces();
+                change();
+                if (w.is_on_all_workspaces() !== before) w.emit('notify::on-all-workspaces');
+            },
             maximize: () => { if (!state.opts.refuseState) { w.hMax = true; w.vMax = true; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             unmaximize: () => { if (!state.opts.refuseState) { w.hMax = false; w.vMax = false; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             minimize: () => { if (!state.opts.refuseState) { w.minimized = true; w.emit('notify::minimized'); } },
