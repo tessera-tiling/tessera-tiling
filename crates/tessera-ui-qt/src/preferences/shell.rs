@@ -12,6 +12,21 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::container_hints;
 use tessera_ui::{SectionId, build_search_index};
 
+/// The panel viewport surrounds the finished page. Its Flickable scrolls
+/// with the page, including the inset around the first and last row.
+pub fn panel_tree(page: Tree) -> Option<Tree> {
+    use tessera_ui::toolkit::component::TreeNode;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let mut panel = TreeNode::new(content, NodeKind::Page).with_child(page.root().clone());
+    // The outer ScrollView contains the whole page, including its padding.
+    panel.layout.scrolls = true;
+    Tree::new(panel).ok()
+}
+
 /// One row of the sidebar.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NavEntry {

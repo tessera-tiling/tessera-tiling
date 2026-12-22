@@ -42,7 +42,22 @@ impl WindowController {
             self.notice(request, host);
             return;
         }
-        let effects = self.with_page(|page| page.handle_event(node, edit));
+        if edit == Edit::Press
+            && let Some(section) = self
+                .page()
+                .and_then(|page| page.tree().get(node))
+                .and_then(|target| target.opens)
+        {
+            self.navigate(section, host);
+            return;
+        }
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        let Some(effects) = page.handle_event(node, edit) else {
+            tracing::warn!(?node, "Preferences input has no bound message");
+            return;
+        };
         self.editing = Some(node.clone());
         self.run(effects, host);
         self.editing = None;

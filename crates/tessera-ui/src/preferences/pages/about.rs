@@ -52,19 +52,31 @@ use identity::*;
 /// reached, because installing the integration is then the way out of the state the session is
 /// in; after it when one is reached. It is nowhere where the session offers no integration.
 pub fn page(content: &NodeId, state: &AboutState, model: &PreferencesModel) -> TreeNode {
+    build(content, state, model, &mut Commands::default())
+}
+type Commands = super::bindings::Bindings<Message>;
+pub(super) fn build(
+    content: &NodeId,
+    state: &AboutState,
+    model: &PreferencesModel,
+    bindings: &mut Commands,
+) -> TreeNode {
     let id = content.keyed("page", SectionId::About.id());
     let (before, after) = if model.debug.window_manager_reachable() {
-        (None, integration_group(&id, &state.integration()))
+        (None, integration_group(bindings, &id, &state.integration()))
     } else {
-        (integration_group(&id, &state.integration()), None)
+        (integration_group(bindings, &id, &state.integration()), None)
     };
-    let mut parts = vec![identity(&id, state), health_strip(&id, state, model)];
+    let mut parts = vec![
+        identity(bindings, &id, state),
+        health_strip(&id, state, model),
+    ];
     parts.extend(before);
-    parts.push(diagnostics(&id, model));
+    parts.push(diagnostics(bindings, &id, model));
     parts.extend(after);
     parts.push(hidden(&id, state));
-    parts.extend(warnings(&id, model));
-    parts.push(help(&id, state, model));
+    parts.extend(warnings(bindings, &id, model));
+    parts.push(help(bindings, &id, state, model));
     // The card of the identity stands a banner gap over what follows it, a little closer than the
     // groups stand to one another.
     parts[1].layout.lead = Some(Spacing::Banner);
@@ -93,4 +105,11 @@ pub fn status_node(page: &NodeId, status: &AboutStatus) -> Option<TreeNode> {
         StatusMessage::Catalog(message) => node.with_text(TextRef::new(*message)),
         StatusMessage::Reported(reason) => node.with_state(NodeState::Text(reason.clone())),
     })
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Button(Action),
+    Fold(bool),
+    Setting,
 }

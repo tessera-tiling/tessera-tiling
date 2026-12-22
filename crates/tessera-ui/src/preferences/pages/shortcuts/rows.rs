@@ -67,6 +67,7 @@ pub(super) fn shortcut_page_facts() -> &'static ShortcutPageFacts {
 /// The filters `rows` offer one segment each; `shown` is the one in use, or `None` while
 /// searching all groups. Compact windows retain the same segmented control under the field.
 pub(super) fn segments(
+    bindings: &mut Bindings,
     row: &NodeId,
     rows: &[CommandShortcutRow],
     conflicts: usize,
@@ -75,7 +76,12 @@ pub(super) fn segments(
 ) -> TreeNode {
     let id = row.child("filters");
     let chips = shortcut_filter_choices(rows).into_iter().map(|filter| {
-        TreeNode::new(id.keyed("chip", filter_key(filter)), NodeKind::Chip)
+        bindings
+            .control(
+                id.keyed("chip", filter_key(filter)),
+                NodeKind::Chip,
+                Message::Filter(filter),
+            )
             .with_text(filter_text(filter, conflicts))
             .with_state(NodeState::Checked(shown == Some(filter)))
             .with_anchor(chip_anchor(filter))
@@ -99,6 +105,7 @@ pub(super) fn segments(
 /// `.sc-filter`: the search field and tabs share a line; tabs wrap below when the field reaches
 /// its minimum width.
 pub(super) fn filter_row(
+    bindings: &mut Bindings,
     page: &NodeId,
     rows: &[CommandShortcutRow],
     conflicts: usize,
@@ -109,7 +116,8 @@ pub(super) fn filter_row(
     let id = filter_row_id(page);
     // The example is what the box shows; the name is what a reader hears, since the box has no
     // visible label.
-    let search = TreeNode::new(id.child("search"), NodeKind::TextField)
+    let search = bindings
+        .control(id.child("search"), NodeKind::TextField, Message::Search)
         .with_text(TextRef::new(
             tessera_i18n::ids::UI_SHORTCUTS_FILTER_PLACEHOLDER,
         ))
@@ -134,11 +142,12 @@ pub(super) fn filter_row(
         .with_child(search)
         .with_children(
             (facts.clear_search_button && !state.query.is_empty()).then(|| {
-                TreeNode::new(id.child("clear"), NodeKind::Button)
+                bindings
+                    .control(id.child("clear"), NodeKind::Button, Message::Clear)
                     .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_FILTER_CLEAR))
             }),
         )
-        .with_child(segments(&id, rows, conflicts, shown, facts))
+        .with_child(segments(bindings, &id, rows, conflicts, shown, facts))
 }
 
 /// Whether the shortcuts did not reach the desktop, so nothing could be checked. A collision is
@@ -193,6 +202,7 @@ pub(super) fn has_internal_collision(
 /// recording and the menu that restores or disables the shortcut. While the row records, the
 /// button and the menu give way to the one that cancels, and the row wears the accent.
 pub(super) fn command_row(
+    bindings: &mut Bindings,
     list: &NodeId,
     model: &PreferencesModel,
     row: &CommandShortcutRow,
@@ -204,7 +214,12 @@ pub(super) fn command_row(
     let enabled = recorder_enabled(model, &row.command);
     let recording = state.recording.as_deref() == Some(row.command.as_str());
     let controls_id = id.child("controls");
-    let recorder = TreeNode::new(controls_id.child("recorder"), NodeKind::ShortcutRecorder)
+    let recorder = bindings
+        .control(
+            controls_id.child("recorder"),
+            NodeKind::ShortcutRecorder,
+            Message::Record(row.command.clone()),
+        )
         .with_text(TextRef::new(
             tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT,
         ))
@@ -225,13 +240,23 @@ pub(super) fn command_row(
         })
         .with_enabled(enabled)
         .with_anchor(command_anchor(&row.command));
-    let button = |key: &'static str, text: tessera_i18n::Message, named: tessera_i18n::Message| {
-        TreeNode::new(controls_id.child(key), NodeKind::Button)
+    let button = |bindings: &mut Bindings,
+                  message: Message,
+                  key: &'static str,
+                  text: tessera_i18n::Message,
+                  named: tessera_i18n::Message| {
+        bindings
+            .control(controls_id.child(key), NodeKind::Button, message)
             .with_text(TextRef::new(text))
             .with_accessible_name(TextRef::new(named).arg("action", TextArg::Text(name.clone())))
             .with_enabled(enabled)
     };
-    let more = TreeNode::new(controls_id.child("more"), NodeKind::MenuButton)
+    let more = bindings
+        .control(
+            controls_id.child("more"),
+            NodeKind::MenuButton,
+            Message::More(row.command.clone()),
+        )
         .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_MORE))
         // `.sc-more`: the compact window gives "More…" a line of its own under the keys.
         .with_layout(LayoutSpec {
@@ -274,6 +299,8 @@ pub(super) fn command_row(
         .with_child(recorder)
         .with_children(if recording {
             vec![button(
+                bindings,
+                Message::Cancel(row.command.clone()),
                 "cancel",
                 tessera_i18n::ids::UI_SHORTCUT_CANCEL,
                 tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR,
@@ -281,6 +308,8 @@ pub(super) fn command_row(
         } else {
             vec![
                 button(
+                    bindings,
+                    Message::Change(row.command.clone()),
                     "change",
                     tessera_i18n::ids::UI_SHORTCUT_CHANGE,
                     tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR,
@@ -323,7 +352,12 @@ pub(super) fn command_row(
                     )),
             )
             .with_child(
-                TreeNode::new(group.child("swap"), NodeKind::Button)
+                bindings
+                    .control(
+                        group.child("swap"),
+                        NodeKind::Button,
+                        Message::Swap(row.command.clone()),
+                    )
                     .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUT_SWAP)),
             )
     });

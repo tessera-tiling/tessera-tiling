@@ -64,15 +64,15 @@ impl qobject::AboutController {
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::About)
+        let Some(tree) = controller
+            .finished_page()
+            .filter(|_| controller.shown() == SectionId::About)
         else {
             return;
         };
         let factory = app.factory();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "dialog": app.question_json(),
             "drawn": drawn_of(&factory),
             "busy": app.integration_busy(),

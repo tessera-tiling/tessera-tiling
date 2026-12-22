@@ -271,14 +271,14 @@ impl PreferencesPage for FakePage {
     fn tree(&self) -> &Tree {
         &self.tree
     }
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = fake_page_id(&self.content);
-        match input {
+        Some(match input {
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.
                 self.text = text;
                 if self.refusal.take().is_some() {
-                    return self.rebuild();
+                    return Some(self.rebuild());
                 }
                 Vec::new()
             }
@@ -289,8 +289,8 @@ impl PreferencesPage for FakePage {
                 action: node.clone(),
                 initial: None,
             }],
-            _ => Vec::new(),
-        }
+            _ => return None,
+        })
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
         vec![PageEffect::PassEscape]

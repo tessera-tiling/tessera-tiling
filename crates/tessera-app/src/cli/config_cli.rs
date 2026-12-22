@@ -163,7 +163,7 @@ pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessera_config::{CONFIG_KEYS, KeyKind};
+    use tessera_config::CONFIG_KEYS;
 
     #[test]
     fn doctor_and_diff_run_on_temp_config() {
@@ -219,9 +219,8 @@ mod tests {
 
     #[test]
     fn config_diff_lists_every_changed_setting_and_no_other() {
-        let settings = CONFIG_KEYS.iter().filter(|entry| {
-            matches!(entry.kind, KeyKind::Setting | KeyKind::Preference) || entry.key == "layouts"
-        });
+        let settings = tessera_config::schema::user_settings()
+            .chain(tessera_config::schema::config_key("layouts"));
         let wrong: Vec<_> = settings
             .map(|entry| format!("{}: {}\n", entry.key, another_value(entry)))
             .filter(|text| listed(text) != [text.split(':').next().unwrap()])

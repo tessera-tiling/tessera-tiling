@@ -269,7 +269,13 @@ impl App {
         }
         if let Some(view) = ui.view(section) {
             if let Some(page) = self.controller.borrow().page() {
-                let _ = view.render_page(page);
+                let _ = view.render_page(
+                    page,
+                    self.controller
+                        .borrow()
+                        .finished_page()
+                        .expect("the page is open"),
+                );
             }
             view.set_compact(self.narrow.get());
         }

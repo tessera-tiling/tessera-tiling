@@ -29,4 +29,6 @@ pub mod shell_state;
 pub mod shortcuts;
 pub mod spacing;
 pub mod state;
+
+mod bindings;
 mod unsaved;

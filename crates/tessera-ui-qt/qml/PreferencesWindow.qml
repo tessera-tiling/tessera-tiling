@@ -37,10 +37,10 @@ QQC2.ApplicationWindow {
 
     // The padding of a page (`Spacing::Page`, the compact inset when the window is compact): the
     // chrome above the rows draws it; a page drawn from its tree (`panel` "settings") pads itself.
-    readonly property real compactPageInset: Translation.measureCompactInset
+    readonly property real compactPageInset: Translation.values.measureCompactInset
     // `.page-head p { margin-top: 4px }`: the gap between the stacked parts of a page head.
     readonly property real pageGap: Translation.spacingBand
-    readonly property real pageInset: compact ? compactPageInset : Translation.spacingPage
+    readonly property real pageInset: compact ? compactPageInset : Translation.values.spacingPage
     // The scroll bar overlays the page's inset, as the prototype's does: only the part of it that
     // is wider than the inset takes room off the rows (`scrollGutter`), the part of the inset the
     // bar does not fill stays at the page's right (`barFreeInset`), so both sides keep the inset.
@@ -181,75 +181,21 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
             for (const child of item.children)
                 walk(child);
         };
         const anchor = page.mapToItem(null, 0, 0);
-        found.push({ id: "@anchor", x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
+        found.push({ id: "@anchor", compact: window.compact, x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
         walk(window.contentItem);
         frames = JSON.stringify(found);
-        const values = {};
-        // Qt6 QML singletons return {} for `for..in`, so list Translation's numeric keys explicitly.
-        const names = [
-            "spacingPage", "spacingSection", "spacingRelated", "spacingTight",
-            "spacingComfortable", "spacingGutter", "spacingNone", "spacingHairline",
-            "spacingBand", "spacingHead", "spacingBanner", "spacingGroup",
-            "spacingHeading", "spacingRow", "spacingRowCompact", "spacingHelp", "spacingHeadingIndent",
-            "spacingRowPadH", "spacingRowPadV", "spacingRuleRowPadH", "spacingCompactIndent",
-            "spacingControlPadV", "spacingControlPadH", "spacingSymbol", "spacingPanelInset",
-            "spacingTextInset", "spacingFloat", "spacingNavBand", "spacingListRowGap",
-            "spacingInlineOption", "spacingInlineOptionLine", "spacingSheet", "spacingSheetHead",
-            "spacingStacked", "spacingBelowPagePicture", "spacingFilterRow", "spacingCaption", "spacingOptionColumn", "spacingRowDescription", "spacingKeycap",
-            "controlRegular", "controlCompact",
-            "iconSmall", "iconRegular", "iconLarge",
-            "textTitle", "textBrand", "textHeading", "textBody", "textCaption", "textMono",
-            "textHint", "textNote", "textStatus", "textSubhead", "textCardTitle", "textSheetTitle",
-            "measureHeaderGap", "measureMinRowHeight", "measureDescribedRowHeight", "measureSingleRowHeight", "measureAppTileSize", "measureSidebarWidth",
-            "measureFooterHeight", "measureValueWidth", "measureSwatchWidth", "measureEntryMinWidth", "measureFilterFieldMinWidth",
-            "measureNumberBoxWidth", "measureSelectorWidth",
-            "measureAgentCommandMinWidth", "measureSliderWidth", "measureSliderPreferredWidth",
-            "measurePopupMaxWidth", "measureCompactInset", "measureCardRadius",
-            "measureCardBorder", "measureGroupTitleBand", "measureCaptionWidthHold",
-            "measureKnobWidthPriority", "measureNavRowHeight", "measureNavIconSize",
-            "measureSearchHeight", "measureTitlebarHeight", "measureSearchResultRows",
-            "measureNavLabelChars", "measureSearchEntryChars", "measureSearchLabelChars", "measureSearchPlaceChars",
-            "measureDescriptionChars", "measureIntroChars", "measureRowDescriptionChars",
-            "measureStateTextChars", "measurePageFadeMillis", "measureHudFadeStepMillis",
-            "measureRowHeight", "measureCharPx", "measureRuleRowMinHeight",
-            "measureIdentityCardMinHeight", "measureLicenseSummaryMinHeight",
-            "measureMinTextWidth", "measureRowTextCompressionResistance",
-            "measureRowMinWidthPriority", "measureButtonCompressionResistance",
-            "measureSliderNarrowWidth", "measureCardMinWidth", "measureGalleryCardMinWidth",
-            "measureFormDialogWidth", "measureFormDialogMinHeight", "measureWideDialogWidth",
-            "measureMonitorNameMinWidth", "measureMinTarget", "measurePageColumnMaxWidth",
-            "measureHairline", "measureParagraphMaxWidth", "measureBannerBar", "measureDropLine",
-            "measureIconSide", "measureStatusItemSide", "measureControlHeight",
-            "measureSidebarMaxPercent", "measureFormLabelPercent",
-            "measureHeadingTitleMaxPercent", "measureMarkRadiusPercent",
-            "measureRadioTitleInset", "measureSidebarRowInset", "measureSidebarInset", "measureSidebarIconGap",
-            "measureBrandMarkSize", "measureControlRadius", "measureFieldWidth",
-            "measureFieldMinWidth", "measureFieldNarrowWidth", "measureAreaCardMinWidth",
-            "measureAreaGlyphSize", "measureSearchWidth", "measureCompactIndent",
-            "measureNavigationWidth", "measureHeaderStateMaxWidth", "measureNoticeMaxWidth",
-            "measureToastMaxWidth", "measureOrdinalWidth", "measureThumbWidth",
-            "measureThumbHeight", "measureWhereThumbHeight", "measureAddCardWidth",
-            "measureAddCardImageHeight", "measureNoMatchInset", "measureKeyHintRadius",
-            "measureSearchPopupExtra", "measureOrigin", "measureSharpRadius",
-            "measureNoMatchPadding", "measureBandBlockInset", "measureBandInlineInset",
-            "measureKeyHintInlineInset", "measureKeyHintBlockInset", "measureNoMatchLineInset",
-            "measureResultBlockInset", "measureResultInlineInset", "measureStatusBarWidth",
-            "measureStatusBarRadius", "measureDescriptionMaxWidth",
-            "opacityHint", "opacityOutline", "opacityOutlineSoft", "opacityOutlineMid",
-            "opacityHover", "opacitySelection",
-            "opacityDescription", "opacityPillOutline", "opacityCardOutline"
-        ];
-        for (const name of names) {
-            if (typeof Translation[name] === "number")
-                values[name] = Translation[name];
-        }
-        translation = JSON.stringify(values);
+        translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));
+    }
+
+    PanelLayout {
+        panel: panelHost.item
+        compact: window.compact
     }
 
     objectName: "preferences"
@@ -306,11 +252,11 @@ QQC2.ApplicationWindow {
     header: QQC2.ToolBar {
         objectName: "title-bar"
         position: QQC2.ToolBar.Header
-        implicitHeight: Translation.measureTitlebarHeight
+        implicitHeight: Translation.values.measureTitlebarHeight
 
         RowLayout {
             anchors.fill: parent
-            spacing: Translation.spacingRelated
+            spacing: Translation.values.spacingRelated
 
             QQC2.Label {
                 objectName: "titlebar.caption"
@@ -328,7 +274,7 @@ QQC2.ApplicationWindow {
             RowLayout {
                 objectName: "header.row"
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
             // The spacer before the line takes the room when the core trails the switch;
             // the one after it takes the room when the core packs the line at the start.
@@ -598,8 +544,8 @@ QQC2.ApplicationWindow {
                 // column shrinks under a narrow window.
                 // The scroll-bar gutter the pages take off their rows (`PageList`, `SettingsPanel`)
                 // is added here, so the rows keep the 704 the core names.
-                Layout.preferredWidth: Translation.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
-                Layout.maximumWidth: Translation.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
+                Layout.preferredWidth: Translation.values.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
+                Layout.maximumWidth: Translation.values.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 // The page pads itself (`pageInset`): the chrome above the rows and the pages
@@ -708,8 +654,9 @@ QQC2.ApplicationWindow {
                     id: panelHost
 
                     objectName: "panel-host"
-                    Layout.leftMargin: window.treeDrawn ? 0 : window.pageInset
-                    Layout.rightMargin: window.treeDrawn ? 0 : window.pageInset
+                    // The solver includes the page inset in the panel viewport.
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
                     // The panel pads itself by its inset, so the margin is the lead's gap less the column's own gap and that inset.
                     Layout.topMargin: item && item.lead !== undefined ? item.lead + Ui.space("section") - window.pageGap - item.pageInset : 0
                     Layout.fillWidth: true

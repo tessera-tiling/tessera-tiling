@@ -165,7 +165,7 @@ fn assert_probe_inside(width: u32, compact: bool, what: &str) {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.measureSidebarWidth }}\n}}\n"
+             LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -288,7 +288,7 @@ crate::support::qt_tests! {
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                      QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
                      property bool compact: {compact}\n \
-                     LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.measureSidebarWidth }}\n}}\n"
+                     LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.values.measureSidebarWidth }}\n}}\n"
                 ),
             );
             let open = OpenWindow::builder()

@@ -36,6 +36,20 @@ use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use tessera_i18n::BASE_KEYS;
 
 mod state;
+use state::RuleAction;
+pub(super) use state::{Field, Message};
+pub(super) type Commands = super::bindings::Bindings<Message>;
+pub(super) fn command(
+    bindings: &mut Commands,
+    message: Message,
+    id: NodeId,
+    kind: NodeKind,
+    text: tessera_i18n::Message,
+) -> TreeNode {
+    bindings
+        .control(id, kind, message)
+        .with_text(TextRef::new(text))
+}
 
 pub use state::RulesPageState;
 
@@ -72,6 +86,23 @@ pub fn page(
     tested: Option<usize>,
     threshold_draft: Option<&str>,
 ) -> TreeNode {
+    build(
+        &mut Commands::default(),
+        content,
+        state,
+        model,
+        tested,
+        threshold_draft,
+    )
+}
+pub(super) fn build(
+    bindings: &mut Commands,
+    content: &NodeId,
+    state: &RulesState,
+    model: &PreferencesModel,
+    tested: Option<usize>,
+    threshold_draft: Option<&str>,
+) -> TreeNode {
     let id = page_id(content);
     let exceptions = state.exception_rows();
     let areas = state.area_rows();
@@ -80,9 +111,10 @@ pub fn page(
             gap: Some(Spacing::Section),
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(test(state, model, &id, tested));
+        .with_child(test(bindings, state, model, &id, tested));
     if state.lists_areas() {
         page = page.with_child(list(
+            bindings,
             state,
             &id,
             Listing {
@@ -108,6 +140,7 @@ pub fn page(
     }
     page = page
         .with_child(list(
+            bindings,
             state,
             &id,
             Listing {
@@ -125,18 +158,28 @@ pub fn page(
             },
             &exceptions,
         ))
-        .with_child(others(state, model, &id, threshold_draft));
+        .with_child(others(bindings, state, model, &id, threshold_draft));
     if state.has_undo() {
-        page = page.with_child(toast(
+        let notice = toast(
             &id,
             "removed",
             Level::Info,
             TextRef::new(tessera_i18n::ids::UI_RULES_REMOVED),
             Some(TextRef::new(tessera_i18n::ids::UI_RULES_UNDO)),
-        ));
+        );
+        for action in &notice.children {
+            bindings.0.insert(action.id.clone(), Message::Undo);
+        }
+        page = page.with_child(notice);
     }
-    let new = node(new_id(&id), NodeKind::Button, RULES_NEW_ID)
-        .with_symbol(Symbol::Plus)
-        .with_prominent();
+    let new = command(
+        bindings,
+        Message::New,
+        new_id(&id),
+        NodeKind::Button,
+        RULES_NEW_ID,
+    )
+    .with_symbol(Symbol::Plus)
+    .with_prominent();
     headed(page, SectionId::Rules, model, Some(new))
 }

@@ -41,7 +41,12 @@ pub(super) fn cell_anchor(area: &AreaRow, output: Option<&str>) -> String {
 /// `matrix_name_min_width`, then one cell per monitor, `matrix_monitor_weight_tenths` tenths
 /// as wide as the name. In the compact form the head is gone, a row is one column, and each
 /// cell is led by the name of its monitor. Which change a cell asks for is [`cell_change`].
-pub(super) fn table(parent: &NodeId, model: &PreferencesModel, cycle: &[LayoutId]) -> TreeNode {
+pub(super) fn table(
+    bindings: &mut Bindings,
+    parent: &NodeId,
+    model: &PreferencesModel,
+    cycle: &[LayoutId],
+) -> TreeNode {
     let id = table_id(parent);
     let columns = monitors(model);
     let named = columns.len() > 1;
@@ -81,10 +86,11 @@ pub(super) fn table(parent: &NodeId, model: &PreferencesModel, cycle: &[LayoutId
     });
     let rows: Vec<TreeNode> = areas(model)
         .into_iter()
-        .map(|area| {
+        .enumerate()
+        .map(|(row_index, area)| {
             let row = id.keyed("row", &area.control);
             let title = area_title(&area.name);
-            let cells = columns.iter().map(|output| {
+            let cells = columns.iter().enumerate().map(|(column, output)| {
                 let layout = cell_layout(model, area.workspace, *output, area.layout);
                 // A cell offers the layouts of the cycle and the one it holds now.
                 let (options, selected) = cell_layouts(cycle, layout);
@@ -95,7 +101,12 @@ pub(super) fn table(parent: &NodeId, model: &PreferencesModel, cycle: &[LayoutId
                     None => TextRef::new(tessera_i18n::ids::UI_AREAS_LAYOUT_IN_USE_FOR)
                         .arg("area", area.name.clone()),
                 };
-                let choice = TreeNode::new(cell_id(&id, &area.control, *output), NodeKind::Choice)
+                let choice = bindings
+                    .control(
+                        cell_id(&id, &area.control, *output),
+                        NodeKind::Choice,
+                        Message::Cell(row_index, column),
+                    )
                     .with_accessible_name(spoken)
                     .with_layout(field(NodeKind::Choice))
                     .with_options(options, selected)
@@ -182,22 +193,6 @@ pub fn cell_change(
     })
 }
 
-/// The cell `node` of the table the page `page` draws for `model`, as its row and column.
-pub(in crate::preferences::pages) fn cell_at(
-    page: &NodeId,
-    model: &PreferencesModel,
-    node: &NodeId,
-) -> Option<(usize, usize)> {
-    let table = table_id(&page.child("where"));
-    let columns = monitors(model);
-    areas(model).iter().enumerate().find_map(|(row, area)| {
-        columns
-            .iter()
-            .position(|output| cell_id(&table, &area.control, *output) == *node)
-            .map(|column| (row, column))
-    })
-}
-
 /// The layout the session has for the cell `node` of the table the page `page` draws for
 /// `model`; `None` when the table has no such cell.
 pub(in crate::preferences::pages) fn cell_saved(
@@ -215,6 +210,7 @@ pub(in crate::preferences::pages) fn cell_saved(
 /// each monitor its own, and the table under them. A switch the session cannot back is left
 /// out; the table stays, so the page always says which layout is in use where.
 pub(super) fn where_to_use(
+    bindings: &mut Bindings,
     page: &NodeId,
     model: &PreferencesModel,
     cycle: &[LayoutId],
@@ -263,6 +259,16 @@ pub(super) fn where_to_use(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(switches)
-        .with_child(table(&id, model, cycle))
+        .with_child(table(bindings, &id, model, cycle))
         .with_children(refused.map(|reason| refusal(&id, reason.clone())))
+}
+fn cell_at(page: &NodeId, model: &PreferencesModel, node: &NodeId) -> Option<(usize, usize)> {
+    let table = table_id(&page.child("where"));
+    let columns = monitors(model);
+    areas(model).iter().enumerate().find_map(|(row, area)| {
+        columns
+            .iter()
+            .position(|output| cell_id(&table, &area.control, *output) == *node)
+            .map(|column| (row, column))
+    })
 }

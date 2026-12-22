@@ -74,15 +74,15 @@ impl qobject::AreasController {
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Session)
+        let Some(tree) = controller
+            .finished_page()
+            .filter(|_| controller.shown() == SectionId::Session)
         else {
             return;
         };
         let factory = app.factory();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "drawn": factory.drawn().map_or(Value::Null, |drawn| drawn_json(&drawn)),
             "notice": app.page_notice(),
         });

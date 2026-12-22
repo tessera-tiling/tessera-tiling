@@ -186,6 +186,11 @@ mod native {
                 layout_violations::<AppKitProfile>(&page.tree, &AppKitTable, &inventory)
                     .into_iter()
                     .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                    .chain(tessera_ui_test_support::conformance::drawn_violations(
+                        &page.tree,
+                        &AppKitTable,
+                        &inventory,
+                    ))
                     .chain(order_violations(&page.tree, &inventory))
                     .map(|violation| format!("{place}: {violation}")),
             );

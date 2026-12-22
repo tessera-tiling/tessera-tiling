@@ -55,6 +55,7 @@ fn row(app: &str, window: u64, area: u32, output: Option<u32>, floating: bool) -
 
 fn model() -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.follow_space_thrown_windows = false;
     model.workspace_layout_rows = [(0, "Work"), (1, "Dev")]
         .map(|(workspace, name)| WorkspaceLayoutRow {
             workspace,

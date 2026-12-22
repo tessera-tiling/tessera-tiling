@@ -101,11 +101,11 @@ QQC2.Control {
             color: root.drawn.ink[root.dark ? "dark" : "light"]
             wrapMode: Text.Wrap
             // `.toast { font-size: .93em }` at `line-height: 1.45` (`Text::Note`), in pixels as
-            // `Translation.textTitle` does it: points * 4/3.
+            // `Translation.values.textTitle` does it: points * 4/3.
             font.pointSize: Translation.fontPointSizeBody * 0.93
             lineHeight: Math.round(font.pointSize * 4 / 3 * 1.45)
             lineHeightMode: Text.FixedHeight
-            Layout.maximumWidth: Translation.measureToastMaxWidth
+            Layout.maximumWidth: Translation.values.measureToastMaxWidth
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
         }

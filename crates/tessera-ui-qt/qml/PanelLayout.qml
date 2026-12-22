@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Measure native items only after the delegates for a page have been installed.
+// A page may be taller than its viewport. Place it in the scrolling content's
+// coordinates so scrolling never changes the result of a layout pass.
+import QtQuick
+import QtQuick.Layouts
+import app.tesseratiling.tessera
+
+QtObject {
+    id: layout
+    required property Item panel
+    required property bool compact
+
+    readonly property int width: Math.round(panel?.availableWidth ?? 0)
+    readonly property int height: Math.round(panel?.availableHeight ?? 0)
+    readonly property var page: panel?.page ?? null
+    readonly property var units: Translation.units
+
+    // Reading the children and implicit sizes in a binding also catches a replacement
+    // delegate with the same ID, a changed font and a translated label.
+    readonly property var items: {
+        const entries = [];
+        function visit(item) {
+            if (!item.visible)
+                return;
+            if (item.nodeId)
+                entries.push({ item, id: item.nodeId, size: [extent(item.implicitWidth), extent(item.implicitHeight)] });
+            for (const child of item.children)
+                visit(child);
+        }
+        if (panel && page)
+            visit(panel);
+        return entries;
+    }
+
+    function extent(value) {
+        return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+    }
+
+    property var frames: ({})
+    readonly property Item body: items.find(entry => entry.id === page?.id)?.item ?? null
+
+    // Coalesce a whole model reset into one measurement after the controls
+    // have polished. Do not call back into the controller during a reset.
+    onWidthChanged: Qt.callLater(measure)
+    onHeightChanged: Qt.callLater(measure)
+    onItemsChanged: Qt.callLater(measure)
+    onCompactChanged: Qt.callLater(measure)
+    onUnitsChanged: Qt.callLater(measure)
+    onPageChanged: Qt.callLater(measure)
+
+    function measure() {
+        if (!page || !body || width <= 0 || height <= 0)
+            return;
+        // A new width can wrap a label. Re-measure the polished items until
+        // the native hints settle, stopping on any repeated set of hints.
+        watch();
+        const seen = new Set();
+        while (seen.size <= items.length) {
+            const sizes = {};
+            for (const {item, id} of items) {
+                item.ensurePolished();
+                sizes[id] = [extent(item.implicitWidth), extent(item.implicitHeight)];
+            }
+            const key = JSON.stringify(sizes);
+            if (seen.has(key))
+                break;
+            seen.add(key);
+            resolve(key);
+        }
+        place();
+    }
+
+    function resolve(sizes) {
+        const result = ShellActions.panelFrames(JSON.stringify(units), sizes, width, height, compact);
+        frames = result ? JSON.parse(result) : {};
+        const content = frames[page.id];
+        if (content)
+            panel.contentHeight = Math.max(height, content[1] * 2 + content[3]);
+        for (const {item, id} of items) {
+            const rect = frames[id];
+            if (!rect || !item || item === panel || !item.parent)
+                continue;
+            // A native layout owns its children's sizes. Give it the solved
+            // constraints before it redistributes space after a resize.
+            if (item.parent instanceof GridLayout || item.parent instanceof RowLayout || item.parent instanceof ColumnLayout) {
+                item.Layout.minimumWidth = item.Layout.maximumWidth = rect[2];
+                item.Layout.minimumHeight = item.Layout.maximumHeight = rect[3];
+            }
+        }
+        place();
+    }
+
+    // A geometry signal can fire for every child during polish. Coalesce
+    // those signals without rebuilding a page-sized binding for each one.
+    property var watched: []
+    function moved() {
+        Qt.callLater(place);
+    }
+    function watch() {
+        const next = new Set();
+        for (const entry of items) {
+            for (let item = entry.item; item && item !== panel && item !== body?.parent; item = item.parent)
+                next.add(item);
+        }
+        for (const item of watched) {
+            if (!item)
+                continue;
+            if (next.has(item))
+                continue;
+            item.xChanged.disconnect(moved);
+            item.yChanged.disconnect(moved);
+            item.widthChanged.disconnect(moved);
+            item.heightChanged.disconnect(moved);
+        }
+        const old = new Set(watched);
+        watched = Array.from(next);
+        for (const item of watched) {
+            if (old.has(item))
+                continue;
+            item.xChanged.connect(moved);
+            item.yChanged.connect(moved);
+            item.widthChanged.connect(moved);
+            item.heightChanged.connect(moved);
+        }
+    }
+
+    function place() {
+        if (!body || !body.parent)
+            return;
+        const origin = body.parent;
+        const polished = new Set();
+        function polish(item) {
+            if (!item || item === origin || polished.has(item))
+                return;
+            polish(item.parent);
+            item.ensurePolished();
+            polished.add(item);
+        }
+        for (const {item, id} of items) {
+            const rect = frames[id];
+            if (!rect || !item || item === panel || !item.parent)
+                continue;
+            polish(item.parent);
+            const [x, y, w, h] = rect;
+            if (item.width !== w)
+                item.width = w;
+            if (item.height !== h)
+                item.height = h;
+            const at = item.parent.mapFromItem(origin, x, y);
+            if (item.x !== at.x)
+                item.x = at.x;
+            if (item.y !== at.y)
+                item.y = at.y;
+        }
+    }
+}

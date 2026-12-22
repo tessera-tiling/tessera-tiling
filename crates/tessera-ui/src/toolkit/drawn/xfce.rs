@@ -28,7 +28,7 @@ impl DrawnValues {
                 ..card
             },
             rules: RulesValues {
-                row_min_height: 58,
+                row_min_height: crate::toolkit::design_values::DesignValues::RULE_ROW_MIN_HEIGHT,
                 code: TagValues {
                     radius: RADIUS,
                     ..base.rules.code

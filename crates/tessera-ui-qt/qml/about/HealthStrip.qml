@@ -11,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 GridLayout {
+    readonly property string nodeId: strip?.id ?? ""
     id: healthStrip
     // The strip node of the tree and the values of the card.
     required property var strip
@@ -34,6 +35,7 @@ GridLayout {
         model: healthStrip.cards
 
         Item {
+            readonly property string nodeId: modelData?.id ?? ""
             id: card
             required property var modelData
             readonly property var title: Ui.part(modelData, "title")
@@ -52,7 +54,7 @@ GridLayout {
             Layout.preferredWidth: 1
             Layout.minimumWidth: Ui.measure(modelData.size)
             Layout.alignment: Qt.AlignTop
-            implicitWidth: body.implicitWidth + 2 * Translation.spacingRelated
+            implicitWidth: body.implicitWidth + 2 * Translation.values.spacingRelated
             implicitHeight: body.implicitHeight + 2 * Translation.spacingHealthCardV
             Accessible.role: Accessible.StaticText
             Accessible.name: Ui.text(title)
@@ -66,11 +68,11 @@ GridLayout {
             RowLayout {
                 id: body
                 anchors.fill: parent
-                anchors.leftMargin: Translation.spacingRelated
-                anchors.rightMargin: Translation.spacingRelated
+                anchors.leftMargin: Translation.values.spacingRelated
+                anchors.rightMargin: Translation.values.spacingRelated
                 anchors.topMargin: Translation.spacingHealthCardV
                 anchors.bottomMargin: Translation.spacingHealthCardV
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 Kirigami.Icon {
                     objectName: "diag-health-" + (card.modelData.key ?? "") + "-icon"
@@ -86,9 +88,10 @@ GridLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        readonly property string nodeId: card.title?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.title)
                         font.pointSize: Translation.fontPointSizeHealthTitle
@@ -98,6 +101,7 @@ GridLayout {
                     }
 
                     QQC2.Label {
+                        readonly property string nodeId: card.status?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.status)
                         font.pointSize: Translation.fontPointSizeHealthStatus

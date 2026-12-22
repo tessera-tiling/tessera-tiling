@@ -118,6 +118,7 @@ impl CustomCliCommand {
 /// discovered custom JS scripts with `Valid`/`Error` tags, a segmented CLI helper
 /// (`New` | `Check` | `Watch`), and while the session refused to open it, the reason.
 pub(super) fn custom(
+    bindings: &mut Bindings,
     page: &NodeId,
     model: &PreferencesModel,
     refused: Option<&TextRef>,
@@ -190,7 +191,12 @@ pub(super) fn custom(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(CustomCliCommand::ALL.into_iter().map(|cmd| {
-            TreeNode::new(tabs_id.keyed("cli", cmd.key()), NodeKind::Chip)
+            bindings
+                .control(
+                    tabs_id.keyed("cli", cmd.key()),
+                    NodeKind::Chip,
+                    Message::Cli(cmd),
+                )
                 .with_layout(LayoutSpec {
                     size: SizeRule::Fill,
                     ..LayoutSpec::of(NodeKind::Chip)
@@ -221,7 +227,8 @@ pub(super) fn custom(
                 .with_text(TextRef::verbatim(cli_command.command())),
         )
         .with_child(
-            TreeNode::new(cli_copy_button(page), NodeKind::Button)
+            bindings
+                .control(cli_copy_button(page), NodeKind::Button, Message::Copy)
                 .with_symbol(Symbol::Copy)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY)),
         );
@@ -260,7 +267,8 @@ pub(super) fn custom(
                 }),
         )
         .with_child(
-            TreeNode::new(folder_button(page), NodeKind::Button)
+            bindings
+                .control(folder_button(page), NodeKind::Button, Message::Folder)
                 .with_text(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 ))

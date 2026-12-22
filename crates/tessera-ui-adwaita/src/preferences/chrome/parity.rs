@@ -20,9 +20,6 @@ pub(super) fn sidebar_focus_rule(window: &str) -> String {
     )
 }
 
-/// Where the title of a fold sits from the outer edge of its card, in px (prototype GNOME `--row-pad`).
-const FOLD_INSET: u32 = 16;
-
 /// The libadwaita parity stylesheet: card radius/padding, window list selection tint, rule row & criteria chips, spinner/scale
 /// sizing, AI status banner accent border, flat disclosure rows, and compact nav/header rules.
 /// A card pads by the core's `drawn.card`, the box the layout solver reads: sheet and solved tree cannot disagree.
@@ -35,8 +32,11 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
     let sidebar = Libadwaita.color(Color::Sidebar);
     let rule_row = Libadwaita.metric(Measure::RuleRowMinHeight);
     let fold_height = Libadwaita.metric(Measure::ControlHeight);
-    // The prototype's fold header pads 16 px (`--row-pad`) from the card's outer edge; the card's line is one of them.
-    let fold_inline = FOLD_INSET - Libadwaita.metric(Measure::Hairline);
+    let fold_inline = drawn
+        .card
+        .padding_inline
+        .saturating_sub(Libadwaita.metric(Measure::Hairline));
+    let control_radius = format!("{}px", drawn.control_radius);
     let card_block = drawn.card.padding_block;
     let card_inline = drawn.card.padding_inline;
     Libadwaita.fill_lengths(&format!(
@@ -72,7 +72,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
         {w} .tessera-compact-nav {{ border-bottom: %HAIRLINE% solid {separator}; }}\n\
          {w} row.tessera-rule-row, {w} .tessera-rule-row {{ min-height: {rule_row}px; }}\n\
          {w} .tessera-drawn-chip, {w} .tessera-check-chip, \
-         {w} .tessera-rule-row .tessera-tag {{ border-radius: %CONTROL_RADIUS%; }}\n\
+         {w} .tessera-rule-row .tessera-tag {{ border-radius: {control_radius}; }}\n\
          {w} spinbutton {{ min-width: %ENTRY_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
          {w} scale {{ min-width: %SLIDER_WIDTH%; min-height: %SLIDER_HEIGHT%; }}\n\
          {w} .tessera-strip, {w} .tessera-status-banner \

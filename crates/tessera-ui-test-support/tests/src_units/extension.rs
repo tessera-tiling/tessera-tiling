@@ -263,10 +263,13 @@ fn a_refused_text_keeps_the_text_says_why_and_takes_focus_back() {
     let mut page = fake_page_with(McpListenerState::Stopped);
     let id = fake_page_id(&content());
     assert_eq!(
-        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned())),
+        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned()))
+            .expect("a bound control"),
         Vec::new()
     );
-    let sent = page.handle_event(&fake_submit_id(&id), Edit::Press);
+    let sent = page
+        .handle_event(&fake_submit_id(&id), Edit::Press)
+        .expect("a bound control");
     assert_eq!(sent, vec![PageEffect::Submit(fake_text_change("draft"))]);
     let refused = Err(ChangeFailure::Rejected("refused".to_owned()));
     assert_eq!(
@@ -294,7 +297,8 @@ fn the_folder_button_asks_for_a_folder_and_sends_the_choice_for_the_window_to_an
     let mut page = fake_page_with(McpListenerState::Stopped);
     let folder = fake_folder_id(&fake_page_id(&content()));
     assert_eq!(
-        page.handle_event(&folder, Edit::Press),
+        page.handle_event(&folder, Edit::Press)
+            .expect("a bound control"),
         vec![PageEffect::ChooseFolder {
             action: folder,
             initial: None,
@@ -335,4 +339,15 @@ fn only_the_folder_change_raises_the_failed_save_band() {
     );
     let band = notices.band().expect("the window reports the failed save");
     assert!(band.id.to_string().contains("save-failed"));
+}
+
+#[test]
+fn contributed_pages_distinguish_an_unbound_node_from_a_quiet_edit() {
+    let mut page = fake_page_with(McpListenerState::Stopped);
+    let id = fake_page_id(&content());
+    assert!(page.handle_event(&id, Edit::Press).is_none());
+    assert_eq!(
+        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned())),
+        Some(Vec::new())
+    );
 }

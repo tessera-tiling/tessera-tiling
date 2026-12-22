@@ -37,9 +37,16 @@ pub(super) struct Listing {
 
 /// What an empty list says: a title and a hint, and the button that starts the first rule when
 /// the list has one.
-pub(super) fn empty_list(id: NodeId, listing: &Listing) -> TreeNode {
+pub(super) fn empty_list(bindings: &mut Commands, id: NodeId, listing: &Listing) -> TreeNode {
     let action = listing.action.map(|text| {
-        node(id.child("action"), NodeKind::Button, text).with_layout(LayoutSpec {
+        command(
+            bindings,
+            Message::New,
+            id.child("action"),
+            NodeKind::Button,
+            text,
+        )
+        .with_layout(LayoutSpec {
             lead: Some(Spacing::Related),
             ..LayoutSpec::of(NodeKind::Button)
         })
@@ -63,6 +70,7 @@ pub(super) fn empty_list(id: NodeId, listing: &Listing) -> TreeNode {
 
 /// One list of the page: its title and hint, then its rows, or what an empty list says.
 pub(super) fn list(
+    bindings: &mut Commands,
     state: &RulesState,
     parent: &NodeId,
     listing: Listing,
@@ -73,26 +81,34 @@ pub(super) fn list(
     let hint = id.child("hint");
     let orderable = matches!(listing.kind, ListingKind::Areas);
     // The rows are the lines of one card: the list stands in a card of its own.
-    let body = TreeNode::new(list.clone(), NodeKind::List)
-        .with_look(if rows.is_empty() {
-            Look::Carded
-        } else {
-            Look::RowList
-        })
-        // The card is named by the heading over it (`.list` `aria-labelledby`).
-        .with_accessible_name(TextRef::new(listing.title))
-        .with_layout(LayoutSpec {
-            flush: true,
-            gap: Some(Spacing::ListRowGap),
-            ..LayoutSpec::of(NodeKind::List)
-        })
-        .with_anchor(listing.anchor)
-        .with_reorderable(orderable && !rows.is_empty())
-        .with_children((0..rows.len()).map(|place| rule_row(state, &list, rows, place, orderable)))
-        .with_children(
-            rows.is_empty()
-                .then(|| empty_list(list.child("empty"), &listing)),
-        );
+    // Several title conditions can share a source. Keep their distinct snapshot positions.
+    let snapshot = state.rows();
+    let positions = snapshot.iter().enumerate().filter_map(|(index, row)| {
+        (matches!(row.source, RuleSource::Assignment { .. }) == orderable).then_some(index)
+    });
+    let body =
+        TreeNode::new(list.clone(), NodeKind::List)
+            .with_look(if rows.is_empty() {
+                Look::Carded
+            } else {
+                Look::RowList
+            })
+            // The card is named by the heading over it (`.list` `aria-labelledby`).
+            .with_accessible_name(TextRef::new(listing.title))
+            .with_layout(LayoutSpec {
+                flush: true,
+                gap: Some(Spacing::ListRowGap),
+                ..LayoutSpec::of(NodeKind::List)
+            })
+            .with_anchor(listing.anchor)
+            .with_reorderable(orderable && !rows.is_empty())
+            .with_children(positions.enumerate().map(|(place, index)| {
+                rule_row(bindings, state, &list, rows, place, orderable, index)
+            }))
+            .with_children(
+                rows.is_empty()
+                    .then(|| empty_list(bindings, list.child("empty"), &listing)),
+            );
     // The title and its hint stand over the card, outside its frame (`.group>h3`,
     // `.group>.hint`): a hint inside the framed group would be drawn as one of its rows.
     TreeNode::new(id.clone(), NodeKind::Group)

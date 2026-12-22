@@ -46,7 +46,9 @@ fn the_about_conflicts_button_opens_shortcuts_on_the_conflicts_tab() {
         .id
         .clone();
     assert_eq!(
-        state.handle_event(&button, Edit::Press),
+        state
+            .handle_event(&button, Edit::Press)
+            .expect("a bound control"),
         vec![PageEffect::ShowShortcutConflicts],
         "the press selects the Conflicts tab"
     );

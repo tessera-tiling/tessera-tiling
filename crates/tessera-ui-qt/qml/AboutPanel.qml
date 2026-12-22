@@ -30,6 +30,7 @@ QQC2.ScrollView {
     // question the controller holds open, and whether an integration change runs and what it said.
     property var model: ({ tree: null, drawn: null, dialog: null, busy: false, result: "" })
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     readonly property var sessionGroup: keyed(page, "group", "session")
     readonly property var session: Ui.part(sessionGroup, "card")
@@ -139,7 +140,16 @@ QQC2.ScrollView {
 
     // Shows `items`: the list keeps the delegates of the items that stay.
     function show(items) {
-        const keys = items.map(item => item.key);
+        // Preserve the declared containers around the flattened delegate model.
+        const blocks = [];
+        for (const item of items) {
+            const group = [sessionGroup, hiddenGroup, help].find(part => part && (part === item.node || item.node?.id.startsWith(part.id + "/")));
+            const key = group ? group.id : item.key;
+            if (!blocks.length || blocks[blocks.length - 1].key !== key)
+                blocks.push({ key, groupId: group?.id ?? "", parts: [] });
+            blocks[blocks.length - 1].parts.push({ key: item.key, type: item.type });
+        }
+        const keys = blocks.map(block => block.key);
         const specs = {};
         items.forEach(item => { specs[item.key] = item; });
         root.specs = specs;
@@ -147,9 +157,18 @@ QQC2.ScrollView {
             if (!keys.includes(order.get(at).key))
                 order.remove(at);
         }
-        items.forEach((item, at) => {
-            if (at >= order.count || order.get(at).key !== item.key)
-                order.insert(at, { key: item.key, type: item.type });
+        blocks.forEach((block, at) => {
+            if (at >= order.count || order.get(at).key !== block.key)
+                order.insert(at, block);
+            else {
+                const parts = order.get(at).parts;
+                block.parts.forEach((part, i) => {
+                    if (i >= parts.count || parts.get(i).key !== part.key)
+                        parts.insert(i, part);
+                });
+                if (parts.count > block.parts.length)
+                    parts.remove(block.parts.length, parts.count - block.parts.length);
+            }
         });
     }
 
@@ -297,81 +316,103 @@ QQC2.ScrollView {
     // delegate its type names, with the gap the page node declares between them.
     ColumnLayout {
         id: column
+        objectName: "about-body"
+        readonly property string nodeId: root.page ? root.page.id : ""
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
-        readonly property real tightTop: Translation.spacingRelated - column.spacing
+        readonly property real tightTop: Translation.values.spacingRelated - column.spacing
 
         Repeater {
             model: order
 
-            DelegateChooser {
-                role: "type"
-
-                // The product at a glance, in one card: its mark, name, version and license, the
-                // environment as chips, and the copy of all of it at the right.
-                DelegateChoice {
-                    roleValue: "identity"
-
-                    IdentityCard {
-                        required property string key
-                        identity: root.specs[key]?.node ?? null
-                        drawn: root.drawn
-                        compact: root.compact
-                        controller: about
-                    }
+            ColumnLayout {
+                required property string groupId
+                required property var parts
+                readonly property string nodeId: groupId
+                Layout.fillWidth: true
+                spacing: column.spacing
+                Repeater {
+                    model: parts
+                    delegate: partsChooser
                 }
+            }
+        }
 
-                // The strip of four cards under the identity: what the session reads, each with its level.
-                DelegateChoice {
-                    roleValue: "health"
+        DelegateChooser {
+            id: partsChooser
+            role: "type"
 
-                    HealthStrip {
-                        required property string key
-                        strip: root.specs[key]?.node ?? null
-                        drawn: root.drawn
-                    }
+            // The product at a glance, in one card: its mark, name, version and license, the
+            // environment as chips, and the copy of all of it at the right.
+            DelegateChoice {
+                roleValue: "identity"
+
+                IdentityCard {
+                    required property string key
+                    identity: root.specs[key]?.node ?? null
+                    drawn: root.drawn
+                    compact: root.compact
+                    controller: about
                 }
+            }
 
-                // What the last button did (a copy, the refresh), as the line the tree declares.
-                DelegateChoice {
-                    roleValue: "status"
+            // The strip of four cards under the identity: what the session reads, each with its level.
+            DelegateChoice {
+                roleValue: "health"
 
-                    QQC2.Label {
-                        required property string key
-                        readonly property var node: root.specs[key]?.node ?? null
-                        objectName: "about-status"
-                        visible: node !== null
-                        Layout.fillWidth: true
-                        Layout.margins: Translation.spacingTight
-                        text: Ui.text(node)
-                        wrapMode: Text.Wrap
-                        color: node && node.level === "failure" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                        Accessible.name: text
-                        Accessible.role: Accessible.StatusBar
-                    }
+                HealthStrip {
+                    required property string key
+                    strip: root.specs[key]?.node ?? null
+                    drawn: root.drawn
                 }
+            }
 
-                // The title of a group the tree states (Session, what is not offered, Help).
-                DelegateChoice {
-                    roleValue: "heading"
+            // What the last button did (a copy, the refresh), as the line the tree declares.
+            DelegateChoice {
+                roleValue: "status"
 
-                    GroupHeading {
-                        required property string key
-                        readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
-                        objectName: spec.name
-                        Layout.fillWidth: true
-                        // The title's own band is the whole gap under it: the page's spacing
-                        // stays between the groups.
-                        Layout.bottomMargin: -column.spacing
-                        title: Ui.text(spec.node)
-                    }
+                QQC2.Label {
+                    readonly property string nodeId: node?.id ?? ""
+                    required property string key
+                    readonly property var node: root.specs[key]?.node ?? null
+                    objectName: "about-status"
+                    visible: node !== null
+                    Layout.fillWidth: true
+                    Layout.margins: Translation.values.spacingTight
+                    text: Ui.text(node)
+                    wrapMode: Text.Wrap
+                    color: node && node.level === "failure" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    Accessible.name: text
+                    Accessible.role: Accessible.StatusBar
                 }
+            }
 
-                DelegateChoice {
-                    roleValue: "refresh"
+            // The title of a group the tree states (Session, what is not offered, Help).
+            DelegateChoice {
+                roleValue: "heading"
 
+                GroupHeading {
+                    readonly property string nodeId: spec.node?.name === "heading" ? spec.node.id : ""
+                    required property string key
+                    readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
+                    objectName: spec.name
+                    Layout.fillWidth: true
+                    // The title's own band is the whole gap under it: the page's spacing
+                    // stays between the groups.
+                    Layout.bottomMargin: -column.spacing
+                    title: Ui.text(spec.node)
+                }
+            }
+
+            DelegateChoice {
+                roleValue: "refresh"
+
+                RowLayout {
+                    required property string key
+                    readonly property string nodeId: root.specs[key]?.holder?.id ?? ""
+                    Layout.alignment: Ui.alignment(root.specs[key]?.holder ?? null, false)
                     OutlineButton {
-                        required property string key
+                        readonly property string nodeId: node?.id ?? ""
                         objectName: "diag-refresh"
                         readonly property var node: root.specs[key]?.node ?? null
                         Layout.alignment: Ui.alignment(root.specs[key]?.holder ?? null, false)
@@ -381,177 +422,186 @@ QQC2.ScrollView {
                     }
                 }
 
-                // What the snapshot holds: the layout, the monitors and the windows, one row each.
-                // The tree has no row without a snapshot, and the card goes with them.
-                DelegateChoice {
-                    roleValue: "session-rows"
+            }
 
-                    SessionCard {
-                        session: root.session
-                        Layout.topMargin: column.tightTop
-                        drawn: root.drawn
-                        compact: root.compact
-                    }
+            // What the snapshot holds: the layout, the monitors and the windows, one row each.
+            // The tree has no row without a snapshot, and the card goes with them.
+            DelegateChoice {
+                roleValue: "session-rows"
+
+                SessionCard {
+                    session: root.session
+                    Layout.topMargin: column.tightTop
+                    drawn: root.drawn
+                    compact: root.compact
                 }
+            }
 
-                // A line of a card the tree states under its title: the state of the snapshot, the
-                // hint of what the system does not offer.
-                DelegateChoice {
-                    roleValue: "note"
+            // A line of a card the tree states under its title: the state of the snapshot, the
+            // hint of what the system does not offer.
+            DelegateChoice {
+                roleValue: "note"
 
-                    QQC2.Label {
-                        required property string key
-                        readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
-                        objectName: spec.name
-                        Layout.fillWidth: true
-                        Layout.topMargin: spec.name === "diag-hidden-hint" ? 0 : column.tightTop
-                        text: spec.name === "diag-hidden-hint" ? root.withCode(Ui.text(spec.node), spec.node.code) : Ui.text(spec.node)
-                        textFormat: spec.name === "diag-hidden-hint" ? Text.RichText : Text.AutoText
-                        wrapMode: Text.Wrap
-                        font.pointSize: Translation.fontPointSizeBody
-                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
-                        Accessible.name: text
-                    }
+                QQC2.Label {
+                    readonly property string nodeId: spec.node?.id ?? ""
+                    required property string key
+                    readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
+                    objectName: spec.name
+                    Layout.fillWidth: true
+                    Layout.topMargin: spec.name === "diag-hidden-hint" ? 0 : column.tightTop
+                    text: spec.name === "diag-hidden-hint" ? root.withCode(Ui.text(spec.node), spec.node.code) : Ui.text(spec.node)
+                    textFormat: spec.name === "diag-hidden-hint" ? Text.RichText : Text.AutoText
+                    wrapMode: Text.Wrap
+                    font.pointSize: Translation.fontPointSizeBody
+                    color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                    Accessible.name: text
                 }
+            }
 
-                // The opt-in integration of the session: what it is, the state it is in and the
-                // changes that state offers. A button asks the controller, and the controller asks
-                // the reader before anything changes.
-                DelegateChoice {
-                    roleValue: "integration"
+            // The opt-in integration of the session: what it is, the state it is in and the
+            // changes that state offers. A button asks the controller, and the controller asks
+            // the reader before anything changes.
+            DelegateChoice {
+                roleValue: "integration"
 
-                    IntegrationGroup {
-                        required property string key
-                        integration: root.specs[key]?.node ?? null
-                        result: root.model.result
-                        drawn: root.drawn
-                        controller: about
-                    }
+                IntegrationGroup {
+                    required property string key
+                    integration: root.specs[key]?.node ?? null
+                    result: root.model.result
+                    drawn: root.drawn
+                    controller: about
                 }
+            }
 
-                // What this system does not support, and why: the only page that says it. The card
-                // is the one the tree declares.
-                DelegateChoice {
-                    roleValue: "hidden-rows"
+            // What this system does not support, and why: the only page that says it. The card
+            // is the one the tree declares.
+            DelegateChoice {
+                roleValue: "hidden-rows"
 
-                    Item {
-                        id: hiddenCard
-                        objectName: "diag-hidden"
-                        readonly property real padInline: root.drawn ? root.drawn.card.paddingInline : 0
-                        readonly property real padBlock: root.drawn ? root.drawn.card.paddingBlock : 0
-                        Layout.fillWidth: true
-                        Layout.topMargin: column.tightTop
-                        implicitHeight: hiddenBody.implicitHeight + 2 * padBlock
+                Item {
+                    readonly property string nodeId: root.hidden?.id ?? ""
+                    id: hiddenCard
+                    objectName: "diag-hidden"
+                    readonly property real padInline: root.drawn ? root.drawn.card.paddingInline : 0
+                    readonly property real padBlock: root.drawn ? root.drawn.card.paddingBlock : 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: column.tightTop
+                    implicitHeight: hiddenBody.implicitHeight + 2 * padBlock
 
-                        CardSegment {
-                            position: "only"
-                            card: root.drawn ? root.drawn.card : null
+                    CardSegment {
+                        position: "only"
+                        card: root.drawn ? root.drawn.card : null
+                    }
+
+                    ColumnLayout {
+                        readonly property string nodeId: Ui.part(root.hidden, "none")?.id ?? ""
+                        id: hiddenBody
+                        anchors.fill: parent
+                        anchors.leftMargin: hiddenCard.padInline
+                        anchors.rightMargin: hiddenCard.padInline
+                        anchors.topMargin: hiddenCard.padBlock
+                        anchors.bottomMargin: hiddenCard.padBlock
+                        spacing: Translation.values.spacingRelated
+
+                        QQC2.Label {
+                            readonly property string nodeId: Ui.part(noneNode, "title")?.id ?? ""
+                            objectName: "diag-hidden-none"
+                            readonly property var noneNode: Ui.part(root.hidden, "none")
+                            Layout.fillWidth: true
+                            visible: noneNode !== null
+                            text: Ui.text(Ui.part(noneNode, "title")) || Ui.text(noneNode)
+                            font.pointSize: Translation.fontPointSizeBody
+                            wrapMode: Text.Wrap
+                            Accessible.name: text
                         }
 
-                        ColumnLayout {
-                            id: hiddenBody
-                            anchors.fill: parent
-                            anchors.leftMargin: hiddenCard.padInline
-                            anchors.rightMargin: hiddenCard.padInline
-                            anchors.topMargin: hiddenCard.padBlock
-                            anchors.bottomMargin: hiddenCard.padBlock
-                            spacing: Translation.spacingRelated
+                        Repeater {
+                            model: Ui.parts(root.hidden, "row")
 
-                            QQC2.Label {
-                                objectName: "diag-hidden-none"
-                                readonly property var noneNode: Ui.part(root.hidden, "none")
+                            ColumnLayout {
+                                readonly property string nodeId: modelData?.id ?? ""
+                                required property int index
+                                required property var modelData
+                                objectName: "diag-hidden-" + index
+                                readonly property string text: Ui.part(modelData, "title").value ?? ""
+                                readonly property string description: Ui.part(modelData, "reason").value ?? ""
                                 Layout.fillWidth: true
-                                visible: noneNode !== null
-                                text: Ui.text(Ui.part(noneNode, "title")) || Ui.text(noneNode)
-                                font.pointSize: Translation.fontPointSizeBody
-                                wrapMode: Text.Wrap
+                                spacing: Translation.spacingHairline
                                 Accessible.name: text
-                            }
+                                Accessible.description: description
 
-                            Repeater {
-                                model: Ui.parts(root.hidden, "row")
-
-                                ColumnLayout {
-                                    required property int index
-                                    required property var modelData
-                                    objectName: "diag-hidden-" + index
-                                    readonly property string text: Ui.part(modelData, "title").value ?? ""
-                                    readonly property string description: Ui.part(modelData, "reason").value ?? ""
+                                QQC2.Label {
+                                    readonly property string nodeId: Ui.part(parent.modelData, "title")?.id ?? ""
                                     Layout.fillWidth: true
-                                    spacing: Translation.spacingHairline
-                                    Accessible.name: text
-                                    Accessible.description: description
+                                    text: parent.text
+                                    font.pointSize: Translation.fontPointSizeBody
+                                    font.bold: true
+                                    wrapMode: Text.Wrap
+                                    Accessible.ignored: true
+                                }
 
-                                    QQC2.Label {
-                                        Layout.fillWidth: true
-                                        text: parent.text
-                                        font.pointSize: Translation.fontPointSizeBody
-                                        font.bold: true
-                                        wrapMode: Text.Wrap
-                                        Accessible.ignored: true
-                                    }
-
-                                    QQC2.Label {
-                                        Layout.fillWidth: true
-                                        text: parent.description
-                                        font.pointSize: Translation.fontPointSizeBody
-                                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
-                                        wrapMode: Text.Wrap
-                                        Accessible.ignored: true
-                                    }
+                                QQC2.Label {
+                                    readonly property string nodeId: Ui.part(parent.modelData, "reason")?.id ?? ""
+                                    Layout.fillWidth: true
+                                    text: parent.description
+                                    font.pointSize: Translation.fontPointSizeBody
+                                    color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                                    wrapMode: Text.Wrap
+                                    Accessible.ignored: true
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                // The notices of the page, as the banner the tree declares: the problems of the
-                // snapshot, the saved area rules that cannot act, the conflicts under their count
-                // and the failed save.
-                DelegateChoice {
-                    roleValue: "warnings"
+            // The notices of the page, as the banner the tree declares: the problems of the
+            // snapshot, the saved area rules that cannot act, the conflicts under their count
+            // and the failed save.
+            DelegateChoice {
+                roleValue: "warnings"
 
-                    ProblemsCard {
-                        required property string key
-                        warnings: root.specs[key]?.node ?? null
-                        drawn: root.drawn
-                        controller: about
-                    }
+                ProblemsCard {
+                    required property string key
+                    warnings: root.specs[key]?.node ?? null
+                    drawn: root.drawn
+                    controller: about
                 }
+            }
 
-                // The four folds of the Help group, each folded until asked for.
-                DelegateChoice {
-                    roleValue: "folds"
+            // The four folds of the Help group, each folded until asked for.
+            DelegateChoice {
+                roleValue: "folds"
 
-                    HelpFolds {
-                        report: root.report
-                        recovery: root.recovery
-                        buttons: root.buttons
-                        license: root.license
-                        advanced: root.advanced
-                        rowsModel: root.rowsModel
-                        controller: about
-                        Component.onCompleted: root.folds = this
-                        Component.onDestruction: root.folds = null
-                    }
+                HelpFolds {
+                    nodeId: root.helpCard?.id ?? ""
+                    report: root.report
+                    recovery: root.recovery
+                    buttons: root.buttons
+                    license: root.license
+                    advanced: root.advanced
+                    rowsModel: root.rowsModel
+                    controller: about
+                    Component.onCompleted: root.folds = this
+                    Component.onDestruction: root.folds = null
                 }
             }
         }
+    }
 
-        // The question before the integration changes; the change runs only on a yes.
-        QuestionPrompt {
-            id: consentPrompt
-            objectName: "about-consent"
-            question: root.consentQuestion
-            actionPrefix: "about-consent"
-            onAnswered: name => root.answer(name)
-        }
+    // The question before the integration changes; the change runs only on a yes.
+QuestionPrompt {
+        id: consentPrompt
+        objectName: "about-consent"
+        question: root.consentQuestion
+        actionPrefix: "about-consent"
+        onAnswered: name => root.answer(name)
+    }
 
-        // The question before the layouts are restored; closing it any other way is a no.
-        ResetPrompt {
-            id: resetPrompt
-            question: root.resetQuestion
-            onAnswered: name => root.answer(name)
-        }
+    // The question before the layouts are restored; closing it any other way is a no.
+    ResetPrompt {
+        id: resetPrompt
+        question: root.resetQuestion
+        onAnswered: name => root.answer(name)
     }
 }

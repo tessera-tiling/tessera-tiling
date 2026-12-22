@@ -82,7 +82,7 @@ visible: true
 
 AreasPanel {{
     anchors.fill: parent
-    anchors.leftMargin: Translation.measureSidebarWidth
+    anchors.leftMargin: Translation.values.measureSidebarWidth
 }}
 }}
 "#

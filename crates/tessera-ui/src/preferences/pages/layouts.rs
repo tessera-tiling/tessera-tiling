@@ -109,6 +109,42 @@ pub fn page(
     refusals: &Refusals,
     settings: Vec<TreeNode>,
 ) -> TreeNode {
+    bound_page(
+        content,
+        state,
+        model,
+        refusals,
+        settings,
+        &mut Bindings::default(),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Show(usize),
+    Sample,
+    Add,
+    Use,
+    Remove,
+    Move,
+    Cell(usize, usize),
+    Folder,
+    Cli(CustomCliCommand),
+    Copy,
+    Preset(u32),
+    Control,
+}
+
+pub(super) type Bindings = super::bindings::Bindings<Message>;
+
+pub(super) fn bound_page(
+    content: &NodeId,
+    state: &CycleState,
+    model: &PreferencesModel,
+    refusals: &Refusals,
+    settings: Vec<TreeNode>,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let id = page_id(content);
     let (mut grouped, mut rows): (Vec<_>, Vec<_>) = settings.into_iter().partition(|group| {
         BEHAVIOR_GROUPS
@@ -117,8 +153,16 @@ pub fn page(
     });
     rows.iter_mut().for_each(behavior::number_fields);
     let main_pane = main_pane_step(&id, &mut grouped);
-    let mut folder = (model.custom_layouts != crate::extension::FeatureGate::Unsupported)
-        .then(|| custom(&id, model, refusals.folder.as_ref(), refusals.cli_command));
+    let mut folder =
+        (model.custom_layouts != crate::extension::FeatureGate::Unsupported).then(|| {
+            custom(
+                bindings,
+                &id,
+                model,
+                refusals.folder.as_ref(),
+                refusals.cli_command,
+            )
+        });
     let groups = behavior_groups(&id)
         .into_iter()
         .filter_map(|group_id| {
@@ -136,6 +180,9 @@ pub fn page(
         .collect();
     let children = [
         failed_scripts(model).map(|failures| {
+            bindings
+                .0
+                .insert(custom_layout_error_action(&id), Message::Folder);
             super::notices::banner(
                 &id,
                 "custom-layout-error",
@@ -146,9 +193,10 @@ pub fn page(
                 )),
             )
         }),
-        Some(split(&id, state, model, main_pane)),
+        Some(split(bindings, &id, state, model, main_pane)),
         refusals.gallery.clone().map(|reason| refusal(&id, reason)),
         Some(where_to_use(
+            bindings,
             &id,
             model,
             state.cycle(),

@@ -740,6 +740,16 @@ fn every_section_draws_its_page() {
     }
 }
 
+#[test]
+fn quit_is_queued_for_the_window_controller() {
+    let mut host = host(Rc::default());
+    host.apply(WindowCommand::About(AboutAction::Quit));
+    assert!(matches!(
+        host.inbox.borrow_mut().pop_front(),
+        Some(WindowInput::Submit(PreferencesChange::Quit))
+    ));
+}
+
 /// The window after the session answered a change with `failure`, so the failure band is on the
 /// page. The session takes the next change. Every change sent and every timer armed is recorded.
 struct FailureBand {

@@ -229,9 +229,10 @@ fn a_saved_change_floats_a_toast_that_its_own_timer_expires() {
 #[test]
 fn the_form_is_reported_only_when_it_flips() {
     let (mut window, mut host) = opened();
-    window.handle(WindowInput::Width(400), &mut host);
-    window.handle(WindowInput::Width(401), &mut host);
-    window.handle(WindowInput::Width(2000), &mut host);
+    let limit = crate::toolkit::layout::WindowSpec::PREFERENCES.compact_width();
+    window.handle(WindowInput::Width(limit), &mut host);
+    window.handle(WindowInput::Width(1), &mut host);
+    window.handle(WindowInput::Width(limit + 1), &mut host);
     assert_eq!(
         host,
         vec![
@@ -520,6 +521,19 @@ mod with_pages {
             window.handle(WindowInput::SectionPicked(section), &mut host);
             assert_eq!(window.page().map(PreferencesPage::section), Some(section));
         }
+    }
+
+    #[test]
+    fn shortcuts_distinguish_an_unbound_node_from_a_control() {
+        use crate::preferences::pages::shortcuts;
+        let (mut window, _) = opened_on(SectionId::Shortcuts);
+        let page = window.page.as_mut().expect("shortcuts page");
+        let id = shortcuts::page_id(&content());
+        assert!(page.handle_event(&id, Edit::Press).is_none());
+        assert!(
+            page.handle_event(&shortcuts::cheat_sheet_id(&id), Edit::Press)
+                .is_some()
+        );
     }
 
     #[test]
@@ -880,7 +894,13 @@ mod with_pages {
             WindowInput::ChangeAnswered(change.clone(), refused),
             &mut host,
         );
-        let band = window.notices().band().expect("the refusal band");
+        let tree = window.finished_page().expect("the shown page");
+        let band = tree
+            .nodes()
+            .find(|node| {
+                node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed")
+            })
+            .expect("the refusal band");
         let retry = band
             .children
             .iter()
@@ -1402,17 +1422,17 @@ mod with_pages {
     }
 
     /// A page that counts how often the controller tells it to leave.
-    struct Spy(Rc<std::cell::Cell<u32>>);
+    struct Spy(Rc<std::cell::Cell<u32>>, crate::toolkit::component::Tree);
 
     impl PreferencesPage for Spy {
         fn section(&self) -> SectionId {
             SectionId::Rules
         }
         fn tree(&self) -> &crate::toolkit::component::Tree {
-            unreachable!("the controller tests never read the spy's tree")
+            &self.1
         }
-        fn handle_event(&mut self, _: &NodeId, _: Edit) -> Vec<PageEffect> {
-            Vec::new()
+        fn handle_event(&mut self, _: &NodeId, _: Edit) -> Option<Vec<PageEffect>> {
+            None
         }
         fn handle_escape(&mut self) -> Vec<PageEffect> {
             Vec::new()
@@ -1429,7 +1449,10 @@ mod with_pages {
 
     impl PageOpener for SpyPages {
         fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
-            Ok(Box::new(Spy(Rc::clone(&self.0))))
+            use crate::toolkit::component::{NodeKind, Tree, TreeNode};
+            let link = TreeNode::new(content().child("link"), NodeKind::Button)
+                .with_opens(other_section());
+            Ok(Box::new(Spy(Rc::clone(&self.0), Tree::new(link).unwrap())))
         }
         fn set_localizer(&self, _: Rc<Localizer>) {}
     }
@@ -1444,6 +1467,17 @@ mod with_pages {
         let mut host = Vec::new();
         window.handle(WindowInput::Open { page: None }, &mut host);
         (window, host, left)
+    }
+
+    #[test]
+    fn the_controller_follows_a_declared_link_without_a_page_handler() {
+        let (mut window, mut host, _) = spied();
+        host.clear();
+        window.handle(
+            WindowInput::Edit(content().child("link"), Edit::Press),
+            &mut host,
+        );
+        assert!(host.contains(&WindowCommand::Show(other_section())));
     }
 
     #[test]
@@ -1642,6 +1676,7 @@ mod with_pages {
 
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut model = PreferencesModel::new(&localizer);
+        model.general.follow_space_thrown_windows = false;
         model.workspace_layout_rows = [0, 1]
             .map(|workspace| WorkspaceLayoutRow {
                 workspace,

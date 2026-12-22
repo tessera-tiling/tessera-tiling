@@ -17,9 +17,9 @@ use tessera_i18n::{BASE_KEYS, Localizer};
 
 use super::super::dialogs::{CheatSheetEntry, DialogRequest};
 use super::{
-    BASES_ANCHOR, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id, cheat_sheet_id,
-    chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page, page_id, search_id,
-    swap_button_id,
+    BASES_ANCHOR, Bindings, Message, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id,
+    bound_page, chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page_id,
+    search_id,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
@@ -52,6 +52,7 @@ pub struct ShortcutsPageState {
     rows: Vec<CommandShortcutRow>,
     state: ShortcutsState,
     tree: Tree,
+    bindings: Bindings,
     announcement: Option<TextRef>,
     reserved: ReservedChord,
     focus_return: Option<NodeId>,
@@ -65,7 +66,7 @@ impl ShortcutsPageState {
         let model = snapshot();
         let rows = describe_command_shortcuts(&localizer, &model);
         let state = ShortcutsState::default();
-        let tree = build(&parent, &model, &rows, &state);
+        let (tree, bindings) = build(&parent, &model, &rows, &state);
         Self {
             parent,
             localizer,
@@ -75,6 +76,7 @@ impl ShortcutsPageState {
             rows,
             state,
             tree,
+            bindings,
             announcement: None,
             reserved: Box::new(|_| false),
             focus_return: None,
@@ -211,8 +213,12 @@ impl ShortcutsPageState {
         }
     }
 
+    pub(crate) fn has_message(&self, node: &NodeId) -> bool {
+        self.bindings.0.contains_key(node)
+    }
+
     fn rebuild(&mut self) {
-        self.tree = build(&self.parent, &self.model, &self.rows, &self.state);
+        (self.tree, self.bindings) = build(&self.parent, &self.model, &self.rows, &self.state);
     }
 }
 
@@ -221,9 +227,12 @@ fn build(
     model: &PreferencesModel,
     rows: &[CommandShortcutRow],
     state: &ShortcutsState,
-) -> Tree {
-    Tree::new(page(parent, model, rows, state))
-        .expect("the nodes of the page are unique and nested under it")
+) -> (Tree, Bindings) {
+    let mut bindings = Bindings::default();
+    let tree = Tree::new(bound_page(parent, model, rows, state, &mut bindings))
+        .expect("the nodes of the page are unique and nested under it");
+    bindings.0.retain(|id, _| tree.get(id).is_some());
+    (tree, bindings)
 }
 
 /// Why the keys ticked do not make base combination `group`.

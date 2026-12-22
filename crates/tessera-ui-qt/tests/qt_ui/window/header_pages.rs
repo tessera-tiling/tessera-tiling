@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{ABOUT_VIEW, BACK, OPEN_PANEL, OpenWindow, PANEL, Probe};
+use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_settings::NotificationStyle;
@@ -581,9 +581,11 @@ crate::support::qt_tests! {
             "diag-help-title",
             "diag-help-card",
         ];
+        // Group headings and cards have different parents. Compare in the window.
+        let top = |name| open.item_bounds(name)[1];
         for pair in order.windows(2) {
             assert!(
-                support::until(|| n(pair[0], "y") < n(pair[1], "y")),
+                support::until(|| top(pair[0]) < top(pair[1])),
                 "{} comes before {}",
                 pair[0],
                 pair[1]
@@ -604,7 +606,7 @@ crate::support::qt_tests! {
             let summary = format!("{fold}-summary");
             assert_eq!(open.text(&summary, "visible"), "true", "{fold}");
             assert_eq!(open.text(&summary, "text"), note, "{fold}");
-            let y = n(fold, "y");
+            let y = top(fold) - top("diag-help-card");
             assert!(
                 y > above && y < card_height,
                 "{fold} (y {y}) is not inside the one card, after the fold above it"
@@ -629,7 +631,7 @@ crate::support::qt_tests! {
         );
         assert_eq!(open.text("diag-details", "statusMessage"), "");
         // The cards of the page run its width from the left edge, as the title does.
-        let page = n(ABOUT_VIEW, "width");
+        let [left, _, page, _] = open.item_bounds("about-body");
         for card in ["about-identity", "diag-hidden", "diag-help-card"] {
             assert!(
                 support::until(|| (n(card, "width") - page).abs() < 1.0),
@@ -637,9 +639,9 @@ crate::support::qt_tests! {
                 n(card, "width")
             );
             assert!(
-                n(card, "x").abs() < 1.0,
+                (open.item_bounds(card)[0] - left).abs() < 1.0,
                 "{card} starts at x {}",
-                n(card, "x")
+                open.item_bounds(card)[0]
             );
         }
     }

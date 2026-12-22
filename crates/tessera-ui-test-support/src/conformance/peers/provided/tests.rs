@@ -137,3 +137,17 @@ fn a_provider_that_rewords_any_suggestion_text_fails_the_core_values_check() {
     assert!(!worded.is_empty(), "the suggestion tree shows words");
     assert_eq!(accepted, Vec::<&String>::new());
 }
+
+#[test]
+#[should_panic(expected = "no native peer")]
+fn a_missing_contributed_node_fails_the_core_values_check() {
+    let localizer = Localizer::with_locale("en");
+    let trees = [control_and_rule_form_tree(), contributed_page_tree()];
+    let mut provided = faithful(&trees, &localizer);
+    let refusal = provided
+        .iter()
+        .position(|node| node.text == "refused")
+        .unwrap();
+    provided.remove(refusal);
+    assert_provider_values_match(&trees, &localizer, &provided);
+}

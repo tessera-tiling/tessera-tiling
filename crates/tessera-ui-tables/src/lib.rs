@@ -9,4 +9,5 @@ pub mod adwaita;
 pub mod gtk;
 pub mod iced;
 pub mod macos;
+pub mod qt;
 pub mod windows;

@@ -6,6 +6,7 @@ use crate::preferences::PlacementState;
 
 /// The heading of the list and the search over it.
 pub(super) fn head(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &AreasState,
     shown: Option<u32>,
@@ -47,7 +48,8 @@ pub(super) fn head(
                 }),
         )
         .with_child(
-            TreeNode::new(head.child("search"), NodeKind::TextField)
+            bindings
+                .control(head.child("search"), NodeKind::TextField, Message::Search)
                 // The field shows the example; the name a reader hears says what it searches.
                 .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH_PLACEHOLDER))
                 .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH))
@@ -62,6 +64,7 @@ pub(super) fn head(
 }
 
 pub(super) fn window_row(
+    bindings: &mut Bindings,
     list: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
@@ -100,13 +103,23 @@ pub(super) fn window_row(
     );
     // The pop-up shows "Move to…" until a destination is chosen.
     let move_to = (!offered.is_empty()).then(|| {
-        TreeNode::new(controls.child("move"), NodeKind::Choice)
+        bindings
+            .control(
+                controls.child("move"),
+                NodeKind::Choice,
+                Message::MoveOne(window.window),
+            )
             .with_text(TextRef::new(areas_text::MOVE_TO))
             .with_accessible_name(TextRef::new(areas_text::MOVE_TO_FOR).arg("app", app.clone()))
             .with_options(offered, None)
     });
     // The icon button carries no text: its name is what a reader speaks.
-    let rule = TreeNode::new(controls.child("rule"), NodeKind::Button)
+    let rule = bindings
+        .control(
+            controls.child("rule"),
+            NodeKind::Button,
+            Message::Rule(window.window),
+        )
         .with_symbol(Symbol::Section(SectionId::Rules))
         // `.win-row .ibtn`: a bare glyph, no button frame.
         .with_look(Look::Borderless)
@@ -114,7 +127,12 @@ pub(super) fn window_row(
             TextRef::new(tessera_i18n::ids::UI_AREAS_CREATE_RULE_FOR).arg("app", app),
         );
     // Without it no window can be selected, so the bar of the selection never shows.
-    let select = TreeNode::new(says.child("select"), NodeKind::Switch)
+    let select = bindings
+        .control(
+            says.child("select"),
+            NodeKind::Switch,
+            Message::Select(window.window),
+        )
         .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SELECT_HINT))
         .with_state(NodeState::Checked(state.is_selected(window.window)))
         .with_look(Look::Checkbox);
@@ -263,6 +281,7 @@ pub(super) fn empty_list(list: &NodeId, searching: bool) -> TreeNode {
 
 /// The windows of the card shown, or the reason there are none to list.
 pub(super) fn body(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
@@ -289,7 +308,7 @@ pub(super) fn body(
                 tiled_seen += 1;
                 current < main_limit
             };
-            let mut row = window_row(&list, state, model, window, in_main);
+            let mut row = window_row(bindings, &list, state, model, window, in_main);
             // A line sets a row apart from the one above it.
             row.layout.divider = at > 0;
             row

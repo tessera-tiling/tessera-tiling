@@ -13,14 +13,12 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 
-use super::{
-    control_id, empty_action_id, list_id, new_id, page, page_id, row_key, small_windows_controls,
-};
+use super::{control_id, list_id, new_id, page_id, row_key, small_windows_controls};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::notices::toast;
-use crate::preferences::pages::rule_editor::{self, EditorView, MATCHES};
+use crate::preferences::pages::rule_editor::{self, EditorView};
 use crate::preferences::pages::state::Escape;
 use crate::preferences::rule_form::{RuleForm, RuleMatch};
 use crate::preferences::{
@@ -31,6 +29,8 @@ use crate::preferences::{
 use crate::toolkit::component::{Level, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 
+mod messages;
+pub(in crate::preferences::pages) use messages::{Field, Message, RuleAction};
 mod editing;
 mod events;
 mod moves;
@@ -58,6 +58,7 @@ pub struct RulesPageState {
     tested: Option<usize>,
     editor: Option<RuleEditor>,
     tree: Tree,
+    bindings: super::super::bindings::Bindings<Message>,
     dialog: Option<Tree>,
     /// The place of the rule removed last, for the undo that brings it back.
     removed_at: Option<usize>,
@@ -73,8 +74,10 @@ impl RulesPageState {
     /// The page over `state`, as the session's `snapshot` has the model.
     pub fn new(window: NodeId, state: RulesState, snapshot: RulesSnapshot) -> Self {
         let model = snapshot();
+        let mut bindings = Default::default();
         Self {
-            tree: build_page(&window, &state, &model, None, None, None),
+            tree: build_page(&mut bindings, &window, &state, &model, None, None, None),
+            bindings,
             window,
             state,
             awaiting: Awaiting::default(),
@@ -231,7 +234,9 @@ impl RulesPageState {
             .editor
             .as_ref()
             .and_then(|editor| editor.pick.clone().map(|pick| (editor.pick_level, pick)));
+        self.bindings.0.clear();
         self.tree = build_page(
+            &mut self.bindings,
             &self.window,
             &self.state,
             &self.model,
@@ -240,7 +245,8 @@ impl RulesPageState {
             pick,
         );
         self.dialog = self.editor.as_ref().map(|editor| {
-            Tree::new(rule_editor::dialog(
+            Tree::new(rule_editor::build(
+                &mut self.bindings,
                 &self.window,
                 &editor.form,
                 &self.state,
@@ -252,6 +258,7 @@ impl RulesPageState {
 }
 
 fn build_page(
+    bindings: &mut super::Commands,
     window: &NodeId,
     state: &RulesState,
     model: &PreferencesModel,
@@ -260,7 +267,7 @@ fn build_page(
     pick: Option<(Level, TextRef)>,
 ) -> Tree {
     let content = window.child("content");
-    let mut page = page(&content, state, model, tested, threshold_draft);
+    let mut page = super::build(bindings, &content, state, model, tested, threshold_draft);
     // What the pick by click says is a toast over the window, as the removal of a rule is.
     if let Some((level, text)) = pick {
         page = page.with_child(toast(&page_id(&content), "pick", level, text, None));

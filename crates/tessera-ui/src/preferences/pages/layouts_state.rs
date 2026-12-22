@@ -23,9 +23,8 @@ use super::cards;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, CustomCliCommand, CycleMove, Refusals, add_id, cell_at, cell_change, cell_saved,
-    cli_copy_button, custom_layout_error_action, detail_id, folder_button, gallery_id,
-    main_pane_size_id, move_id, outside_cycle, page_id, remove_id, sample_id, use_id,
+    self, Bindings, CycleMove, Message, Refusals, cell_change, cell_saved, detail_id, gallery_id,
+    main_pane_size_id, outside_cycle, page_id,
 };
 use super::rows::RowsError;
 use super::state::{Drafts, Escape, RowsState, Snapshot};
@@ -65,6 +64,7 @@ pub struct LayoutsPageState<P: Profile> {
     drafts: Drafts,
     refusals: Refusals,
     tree: Tree,
+    bindings: Bindings,
     announcement: Option<TextRef>,
     focus_return: Option<NodeId>,
     dialog: Option<DialogRequest>,
@@ -85,8 +85,10 @@ impl<P: Profile> LayoutsPageState<P> {
         let cycle = CycleState::new(model, &localizer);
         let refusals = Refusals::default();
         let unsaved = UnsavedInputs::default();
+        let (tree, bindings) = build(&content, &cycle, model, &refusals, &rows, &unsaved);
         Ok(Self {
-            tree: build(&content, &cycle, model, &refusals, &rows, &unsaved),
+            tree,
+            bindings,
             content,
             localizer,
             awaiting: Awaiting::default(),
@@ -227,6 +229,19 @@ impl<P: Profile> LayoutsPageState<P> {
         vec![PageEffect::Realize]
     }
 
+    pub(crate) fn has_message(&self, node: &NodeId) -> bool {
+        self.bindings.0.contains_key(node)
+            || self
+                .tree
+                .get(node)
+                .is_some_and(|target| target.opens.is_some() || node.key("row").is_some())
+            || self
+                .rows
+                .tree()
+                .get(&layouts::setting_of(&page_id(&self.content), node))
+                .is_some()
+    }
+
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         let page = page_id(&self.content);
         let setting = layouts::setting_of(&page, node);
@@ -234,86 +249,86 @@ impl<P: Profile> LayoutsPageState<P> {
             self.drafts.track(node, true);
             return self.on_setting(&setting, input);
         }
-        let gallery = gallery_id(&page);
-        for (place, layout) in self.cycle.cycle().to_vec().into_iter().enumerate() {
-            if *node == cards::card_id(&gallery, layout.key()) {
-                if input == Edit::Press {
-                    self.cycle.show(place);
-                }
-                return Vec::new();
-            }
-        }
-        if *node == sample_id(&page) {
-            if let Edit::Number(count) = input {
-                self.cycle.set_sample_windows(count);
-            }
-            return Vec::new();
-        }
         if input == Edit::Press
             && let Some(section) = self.tree.get(node).and_then(|target| target.opens)
         {
             return vec![PageEffect::Navigate(section)];
         }
-        if input == Edit::Press {
-            let shown = self.cycle.shown_position();
-            if *node == add_id(&page) {
-                self.dialog = Some(DialogRequest::AddToCycle {
-                    outside: outside_cycle(&self.cycle),
-                    drawn: Box::new(self.shown().model.preferences.drawn),
-                });
-                return Vec::new();
-            }
-            if *node == use_id(&page) {
-                return self.use_shown();
-            }
-            if let Some(place) = shown
-                && *node == remove_id(&page)
-            {
-                return self.remove_card(place);
-            }
-        }
-        if let Edit::Choice(index) = input
-            && *node == move_id(&page)
-            && let Some(place) = self.cycle.shown_position()
-            && let Some((_, to)) = CycleMove::offered(place, self.cycle.cycle().len()).get(index)
-        {
-            return self.move_card(place, *to);
-        }
-        if let Some((row, column)) = cell_at(&page, &self.shown().model.preferences, node) {
-            return match input {
-                Edit::Choice(index) => self.set_cell(node, row, column, index),
-                _ => Vec::new(),
+        let Some(message) = self.bindings.0.get(node).copied() else {
+            return if node.key("row").is_some() {
+                self.on_control(node, input)
+            } else {
+                Vec::new()
             };
-        }
-        if input == Edit::Press
-            && (*node == folder_button(&page) || *node == custom_layout_error_action(&page))
-        {
-            return self.open_folder();
-        }
-        if input == Edit::Press
-            && let Some(key) = node.key("cli")
-            && let Some(command) = CustomCliCommand::from_key(key)
-        {
-            self.refusals.cli_command = command;
-            return Vec::new();
-        }
-        if input == Edit::Press && *node == cli_copy_button(&page) {
-            self.copy = Some(CopyRequest {
-                text: self.refusals.cli_command.command().to_owned(),
-                confirmation: tessera_i18n::ids::UI_LAYOUTS_CLI_COPIED,
-            });
-            return Vec::new();
-        }
-        // A preset is the size it names, set on the control of the size.
-        if input == Edit::Press
-            && node.is_under(&detail_id(&page))
-            && let Some(percent) = node.key("chip").and_then(|preset| preset.parse().ok())
-        {
-            let size = main_pane_size_id(&page);
-            return self.on_control(&size, Edit::Number(percent));
-        }
-        if node.key("row").is_some() {
-            return self.on_control(node, input);
+        };
+        let press = input == Edit::Press;
+        match message {
+            Message::Show(place) => {
+                if press {
+                    self.cycle.show(place);
+                }
+            }
+            Message::Sample => {
+                if let Edit::Number(count) = input {
+                    self.cycle.set_sample_windows(count);
+                }
+            }
+            Message::Add => {
+                if press {
+                    self.dialog = Some(DialogRequest::AddToCycle {
+                        outside: outside_cycle(&self.cycle),
+                        drawn: Box::new(self.draft.model.preferences.drawn),
+                    });
+                }
+            }
+            Message::Use => {
+                if press {
+                    return self.use_shown();
+                }
+            }
+            Message::Remove => {
+                if press && let Some(place) = self.cycle.shown_position() {
+                    return self.remove_card(place);
+                }
+            }
+            Message::Move => {
+                if let Edit::Choice(index) = input
+                    && let Some(place) = self.cycle.shown_position()
+                    && let Some((_, to)) =
+                        CycleMove::offered(place, self.cycle.cycle().len()).get(index)
+                {
+                    return self.move_card(place, *to);
+                }
+            }
+            Message::Cell(row, column) => {
+                if let Edit::Choice(index) = input {
+                    return self.set_cell(node, row, column, index);
+                }
+            }
+            Message::Folder => {
+                if press {
+                    return self.open_folder();
+                }
+            }
+            Message::Cli(command) => {
+                if press {
+                    self.refusals.cli_command = command;
+                }
+            }
+            Message::Copy => {
+                if press {
+                    self.copy = Some(CopyRequest {
+                        text: self.refusals.cli_command.command().to_owned(),
+                        confirmation: tessera_i18n::ids::UI_LAYOUTS_CLI_COPIED,
+                    });
+                }
+            }
+            Message::Preset(percent) => {
+                if press {
+                    return self.on_control(&main_pane_size_id(&page), Edit::Number(percent));
+                }
+            }
+            Message::Control => return self.on_control(node, input),
         }
         Vec::new()
     }
@@ -526,7 +541,7 @@ impl<P: Profile> LayoutsPageState<P> {
     }
 
     fn rebuild(&mut self) {
-        self.tree = build(
+        (self.tree, self.bindings) = build(
             &self.content,
             &self.cycle,
             &self.shown().model.preferences,
@@ -564,13 +579,15 @@ fn build<P: Profile>(
     refusals: &Refusals,
     rows: &RowsState<P>,
     unsaved: &UnsavedInputs,
-) -> Tree {
+) -> (Tree, Bindings) {
     let settings = rows
         .tree()
         .get(&page_id(content))
         .map(|root| root.children.clone())
         .unwrap_or_default();
-    let mut page = layouts::page(content, cycle, model, refusals, settings);
+    let mut bindings = Bindings::default();
+    let mut page = layouts::bound_page(content, cycle, model, refusals, settings, &mut bindings);
     unsaved.place(&mut page);
-    Tree::new(page).expect("the nodes of the page are unique and nested under it")
+    let tree = Tree::new(page).expect("the nodes of the page are unique and nested under it");
+    (tree, bindings)
 }

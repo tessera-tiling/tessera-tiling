@@ -111,7 +111,9 @@ impl qobject::LayoutsController {
         if app.controller().shown() != SectionId::Layouts {
             return;
         }
-        let Some(tree) = app.drawn_tree() else { return };
+        let Some(tree) = app.controller().finished_page() else {
+            return;
+        };
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
