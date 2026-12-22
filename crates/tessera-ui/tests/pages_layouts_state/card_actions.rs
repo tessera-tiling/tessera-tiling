@@ -688,3 +688,60 @@ fn the_pill_follows_the_card_shown() {
         "Wide is used in the other area, not the one the reader is in"
     );
 }
+
+/// Every enabled control under `node`, in the order of the tree.
+fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
+    let acts = matches!(
+        node.kind,
+        NodeKind::Button
+            | NodeKind::Chip
+            | NodeKind::Switch
+            | NodeKind::Radio
+            | NodeKind::Choice
+            | NodeKind::Number
+    ) || (node.kind == NodeKind::ListRow && node.id.key("card").is_some());
+    if acts && node.enabled {
+        out.push(node);
+    }
+    for child in &node.children {
+        controls(child, out);
+    }
+}
+
+/// A control the page declares and `dispatch` does not handle is dropped in silence, so each one
+/// is used here on a fresh page: it changes the page, asks the session or opens something.
+#[test]
+fn no_enabled_control_of_the_page_is_without_an_effect() {
+    let root = Session::new().state();
+    let mut declared = Vec::new();
+    controls(node(&root, &page()).expect("the page"), &mut declared);
+    assert!(declared.len() > 10, "{}", declared.len());
+
+    let mut dead = Vec::new();
+    for control in declared {
+        let input = match (&control.state, control.kind) {
+            (NodeState::Number(number), _) if number.value < number.high => {
+                Edit::Number(number.value + 1)
+            }
+            (NodeState::Number(number), _) => Edit::Number(number.low),
+            (NodeState::Checked(on), NodeKind::Switch) => Edit::Toggle(!on),
+            // What is chosen already changes nothing.
+            (NodeState::Checked(true), _) => continue,
+            (_, NodeKind::Radio) => Edit::Toggle(true),
+            (_, NodeKind::Choice) => Edit::Choice(usize::from(control.selected == Some(0))),
+            _ => Edit::Press,
+        };
+        let session = Session::new();
+        let mut state = session.state();
+        let before = format!("{:?}", state.tree());
+        state.on_event(&control.id, input);
+        if session.sent().is_empty()
+            && state.dialog_request().is_none()
+            && state.copy_request().is_none()
+            && format!("{:?}", state.tree()) == before
+        {
+            dead.push(control.id.to_string());
+        }
+    }
+    assert_eq!(dead, Vec::<String>::new());
+}
