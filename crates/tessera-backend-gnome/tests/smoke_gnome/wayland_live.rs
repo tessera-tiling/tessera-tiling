@@ -394,6 +394,33 @@ fn a_normal_type_transient_is_not_an_independent_tileable_window() {
     );
 }
 
+/// A window that refuses the size asked for still goes to the place asked for.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
+    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _exclusive = crate::exclusive();
+    let (mut client, epoch) = connect(&socket());
+    let dir = tempfile::tempdir().unwrap();
+    let _window = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
+    let window = window_titled(&mut client, "tessera-x11-fitted");
+    let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
+    submitted(&mut client, |t| {
+        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+    })
+    .unwrap();
+    let frame = client
+        .fetch_snapshot()
+        .unwrap()
+        .window(window.window)
+        .unwrap()
+        .frame;
+    assert!(frame.width() > 1 && frame.height() > 1, "{frame:?}");
+    assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+}
+
 /// An XWayland client (`GDK_BACKEND=x11` on the Shell's own Xwayland) is inventoried and moved
 /// by the same extension code as a native Wayland window: the move settles on the exact frame.
 #[test]
