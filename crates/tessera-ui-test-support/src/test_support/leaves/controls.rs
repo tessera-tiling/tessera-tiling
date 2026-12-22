@@ -92,7 +92,8 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         SidebarSeparatorValues {
             thickness,
             gap_above,
-            gap_below
+            gap_below,
+            inset
         } = sidebar_separator
     );
     leaves!(

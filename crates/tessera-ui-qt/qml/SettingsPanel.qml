@@ -178,7 +178,19 @@ QQC2.ScrollView {
                 items.push(itemOf(node, tree) ?? { type: "tree", node: node, group: tree, owner: "" });
             }
         }
-        items.forEach(item => { item.key = item.type + "|" + item.node.id; });
+        // The rows of a list the core draws as one card (`rowList`) each paint their part of it.
+        const listed = {};
+        const lists = node => {
+            if (node.rowList)
+                node.children.forEach((row, at) => { listed[row.id] = { position: at, count: node.children.length }; });
+            node.children.forEach(lists);
+        };
+        lists(tree);
+        items.forEach(item => {
+            item.key = item.type + "|" + item.node.id;
+            if (listed[item.node.id])
+                Object.assign(item, listed[item.node.id], { listed: true });
+        });
         return items;
     }
 
@@ -354,7 +366,7 @@ QQC2.ScrollView {
             specs: root.specs
             drawn: root.drawn
             model: root.model
-            cards: root.cards
+            pageCards: root.cards
             dark: root.dark
             controller: settings
         }

@@ -12,6 +12,7 @@
 use crate::support;
 use crate::support::fixtures::{
     ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    keep_both_schemes,
 };
 use tessera_ui::SectionId;
 use tessera_ui_qt::platform::{bridge, shim};
@@ -399,6 +400,44 @@ crate::support::qt_tests! {
             &realized,
         );
         assert!(realized.contains(&RealizedNavRow::Separator));
+    }
+
+    /// The line over About has the thickness, the distances and the insets the core declares.
+    /// The distance above is measured from the row's own box: the style keeps a margin under
+    /// the painted row.
+    fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
+        let open = open();
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Kde);
+        let line = drawn.sidebar_separator;
+        let about = open
+            .state
+            .pages()
+            .iter()
+            .position(|page| page.section == SectionId::About)
+            .expect("the sidebar offers About");
+        let rect = |name: &str| {
+            open.root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the sidebar draws no {name}"))
+        };
+        let above = rect(&format!("section-{}", about - 1));
+        let item = rect(&format!("section-{about}"));
+        let row = rect(&format!("section-{about}-row"));
+        let [x, y, width, height] = rect("group-separator");
+        for (what, found, wanted) in [
+            ("thickness", height, line.thickness),
+            ("distance to the row above", y - (above[1] + above[3]), line.gap_above),
+            ("distance to the row below", row[1] - (y + height), line.gap_below),
+            ("inset at the start", x - item[0], line.inset),
+            ("inset at the end", item[0] + item[2] - (x + width), line.inset),
+        ] {
+            assert!(
+                (found - f64::from(wanted)).abs() <= 0.5,
+                "{what}: {found}, the core declares {wanted}; line at {:?}, row at {row:?}",
+                [x, y, width, height]
+            );
+        }
+        keep_both_schemes(open.root, "sidebar-line");
     }
 
     /// `tessera --preferences` run again on an open window replaces the state and refreshes

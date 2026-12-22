@@ -325,7 +325,7 @@ crate::support::qt_tests! {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let (switch, help) = (
             "layouts-switch-session.arrangement",
-            "layouts-switch-help-session.arrangement",
+            "layouts-switch-session.arrangement-description",
         );
         let mut seen = Vec::new();
         for checked in [true, false] {

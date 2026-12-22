@@ -42,6 +42,8 @@ QQC2.ScrollView {
     readonly property var drawn: model.drawn
     // The layout suggested for a monitor; it exists only until the reader answers it.
     readonly property var suggestion: Ui.parts(Ui.part(page, "page-head"), "banner").find(band => band.key === "layout-suggestion") ?? null
+    // The custom layouts that fail, and why; it exists only while one does.
+    readonly property var failure: Ui.part(page, "banner")
     // The top of the page: the column of the cycle beside the card of the layout shown.
     readonly property var split: Ui.part(page, "split")
     // The column of the cycle: its header and list.
@@ -391,19 +393,39 @@ QQC2.ScrollView {
         }
     }
 
-    // A button of the suggestion: the part of the band called `part`, as an item that names its
-    // node.
-    component SuggestionAction: Kirigami.Action {
+    // A button of a band: the part of its node called `part`, as an item that names its node.
+    component BandAction: Kirigami.Action {
         id: answer
+        required property Band message
         required property string part
-        readonly property var node: Ui.part(root.suggestion, part)
+        readonly property var node: Ui.part(message.band, part)
+        visible: node !== null
         text: Ui.text(node)
         onTriggered: root.press(node.id)
         displayComponent: QQC2.Button {
-            objectName: "layouts-suggestion-" + answer.part
+            objectName: answer.message.objectName + "-" + answer.part
             readonly property string nodeId: answer.node ? answer.node.id : ""
             action: answer
         }
+    }
+
+    // A band the core puts over the cycle: its sentence and the buttons it has.
+    component Band: Kirigami.InlineMessage {
+        id: bandItem
+        property var band: null
+        readonly property string nodeId: band ? band.id : ""
+        readonly property bool failed: band !== null && band.level === "failure"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: band !== null
+        type: failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+        text: band ? (band.accessibleName ?? "") : ""
+        Accessible.role: failed ? Accessible.AlertMessage : Accessible.StatusBar
+        Accessible.name: text
+        actions: [
+            BandAction { message: bandItem; part: "action" },
+            BandAction { message: bandItem; part: "dismiss" }
+        ]
     }
 
     ColumnLayout {
@@ -424,20 +446,15 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        Kirigami.InlineMessage {
+        Band {
             objectName: "layouts-suggestion"
-            readonly property string nodeId: root.suggestion ? root.suggestion.id : ""
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            visible: root.suggestion !== null
-            type: Kirigami.MessageType.Information
-            text: root.suggestion ? (root.suggestion.accessibleName ?? "") : ""
-            Accessible.role: Accessible.StatusBar
-            Accessible.name: text
-            actions: [
-                SuggestionAction { part: "action" },
-                SuggestionAction { part: "dismiss" }
-            ]
+            band: root.suggestion
+        }
+
+        Band {
+            objectName: "layouts-failure"
+            band: root.failure
+            Layout.topMargin: root.suggestion ? Ui.lead(root.failure, root.page.gap) : 0
         }
 
         // The cycle: a title, the list of the cycle in one column and the card of the layout
@@ -1173,6 +1190,55 @@ QQC2.ScrollView {
                                     }
                                 }
                             }
+
+                            // The settings of the main pane that are not of the layout shown (the
+                            // resize step), as the core puts them at the end of the controls.
+                            Repeater {
+                                model: Ui.parts(Ui.part(detail.knobs, "step"), "row")
+
+                                NumberRow {
+                                    id: stepRow
+
+                                    required property var modelData
+                                    readonly property var control: Ui.part(modelData, "control")
+                                    readonly property var number: control ? control.number : null
+                                    readonly property var refusal: Ui.part(modelData, "error")
+                                    // The key a search answer names the row by.
+                                    readonly property string anchorKey: modelData.key
+
+                                    objectName: "layout-knob-" + modelData.key
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    card: true
+                                    plain: true
+                                    enabled: control !== null && control.enabled
+                                    label: Ui.text(modelData)
+                                    description: Ui.text(Ui.part(modelData, "description"))
+                                    unit: Ui.text(Ui.part(modelData, "unit"))
+                                    unitObjectName: objectName + "-unit"
+                                    from: number ? number.low : 0
+                                    to: number ? number.high : 0
+                                    typed: number ? (number.draft ?? String(number.value)) : ""
+                                    status: refusal ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                                    statusMessage: Ui.text(refusal)
+                                    Accessible.name: label
+                                    Accessible.description: refusal ? statusMessage : description
+                                    onValueModified: root.number(control.id, value)
+                                    onTextEdited: text => layouts.edit(control.id, text)
+                                    onEscaped: {
+                                        if (!root.rowsModel.escape())
+                                            Window.window.close();
+                                    }
+
+                                    Binding on value {
+                                        value: stepRow.number ? stepRow.number.value : 0
+                                        when: stepRow.number !== null
+                                        restoreMode: Binding.RestoreNone
+                                    }
+                                }
+                            }
                         }
 
                         Kirigami.Separator {
@@ -1300,6 +1366,7 @@ QQC2.ScrollView {
 
                 delegate: RowDelegate {
                     rowsModel: root.rowsModel
+                    formRows: true
                     folds: root.folds
                     onFoldPressed: id => root.press(id)
                 }
@@ -1327,22 +1394,6 @@ QQC2.ScrollView {
             Layout.fillWidth: true
             visible: root.customFold !== null
 
-            ButtonRow {
-                objectName: "layouts-custom-folder"
-                readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
-                readonly property var folderButton: Ui.part(folderRow, "control")
-                Layout.fillWidth: true
-                drawn: root.drawn
-                card: true
-                label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
-                description: Ui.text(Ui.part(folderRow, "description"))
-                buttonText: Ui.text(folderButton)
-                text: buttonText
-                Accessible.name: label
-                Accessible.description: description
-                onClicked: root.press(folderButton.id)
-            }
-
             // The reader's own layouts in the folder, one row each: the file's name over the
             // error it fails with, or its state.
             Repeater {
@@ -1353,6 +1404,7 @@ QQC2.ScrollView {
                     readonly property var statusNode: Ui.part(modelData, "status")
                     objectName: "layouts-custom-script-" + (modelData.key ?? "")
                     Layout.fillWidth: true
+                    formRow: true
                     enabled: modelData.enabled
                     text: Ui.text(modelData)
                     body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
@@ -1361,6 +1413,22 @@ QQC2.ScrollView {
                     Accessible.name: text
                     Accessible.description: body
                 }
+            }
+
+            ButtonRow {
+                objectName: "layouts-custom-folder"
+                readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
+                readonly property var folderButton: Ui.part(folderRow, "control")
+                Layout.fillWidth: true
+                drawn: root.drawn
+                formRow: true
+                label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
+                description: Ui.text(Ui.part(folderRow, "description"))
+                buttonText: Ui.text(folderButton)
+                text: buttonText
+                Accessible.name: label
+                Accessible.description: description
+                onClicked: root.press(folderButton.id)
             }
 
             // The JS Studio helper: its title and line, the segmented tabs of the command, then
@@ -1375,7 +1443,7 @@ QQC2.ScrollView {
                 objectName: "layouts-cli"
                 visible: cli !== null
                 Layout.fillWidth: true
-                card: true
+                formRow: true
                 stacked: true
                 fillField: true
                 label: Ui.text(cli)

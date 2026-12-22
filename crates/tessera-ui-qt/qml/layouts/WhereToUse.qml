@@ -36,52 +36,26 @@ ColumnLayout {
         Repeater {
             model: Ui.parts(Ui.part(group.where, "form"), "row")
 
-            // The label, the switch and its hint on one line, as row.
-            RowLayout {
+            SwitchRow {
                 id: switchRow
 
                 required property var modelData
                 readonly property var control: Ui.part(modelData, "control")
-                readonly property var description: Ui.part(modelData, "description")
-                objectName: "layouts-switch-row-" + modelData.key
+                readonly property string nodeId: control ? control.id : ""
+                readonly property string anchorKey: modelData.key
+                objectName: "layouts-switch-" + modelData.key
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
-
-                // The label stands in the left 40 % of the line, flush right, as every form row.
-                QQC2.Label {
-                    objectName: "layouts-switch-label-" + switchRow.modelData.key
-                    Layout.preferredWidth: Math.floor((group.width - switchRow.spacing) * Translation.measureFormLabelPercent / 100)
-                    Layout.minimumWidth: 0
-                    horizontalAlignment: Text.AlignRight
-                    wrapMode: Text.Wrap
-                    text: Ui.text(switchRow.control)
-                    Accessible.ignored: true
-                }
-
-                PillSwitch {
-                    id: toggle
-
-                    objectName: "layouts-switch-" + switchRow.modelData.key
-                    readonly property string nodeId: switchRow.control ? switchRow.control.id : ""
-                    readonly property string anchorKey: switchRow.modelData.key
-                    Accessible.name: Ui.text(switchRow.control)
-                    onToggled: {
-                        group.controller.toggle(switchRow.control.id, checked);
-                        checked = Qt.binding(() => switchRow.control !== null && switchRow.control.checked === true);
-                    }
-                    Binding on checked {
-                        value: switchRow.control !== null && switchRow.control.checked === true
-                        restoreMode: Binding.RestoreNone
-                    }
-                }
-
-                QQC2.Label {
-                    objectName: "layouts-switch-help-" + switchRow.modelData.key
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    wrapMode: Text.Wrap
-                    color: Ui.mutedText
-                    text: Ui.text(switchRow.description)
+                formRow: true
+                sideHelp: true
+                compact: true
+                label: Ui.text(control)
+                description: Ui.text(Ui.part(modelData, "description"))
+                checked: control !== null && control.checked === true
+                Accessible.name: label
+                Accessible.description: description
+                onToggled: {
+                    group.controller.toggle(control.id, checked);
+                    checked = Qt.binding(() => switchRow.control !== null && switchRow.control.checked === true);
                 }
             }
         }

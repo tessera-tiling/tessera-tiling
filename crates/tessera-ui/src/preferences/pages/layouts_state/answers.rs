@@ -42,7 +42,7 @@ impl<P: Profile> LayoutsPageState<P> {
 
     /// `change` for the monitor whose layout the page shows, when it changes that layout.
     pub(super) fn on_shown_monitor(&self, change: PreferencesChange) -> PreferencesChange {
-        match (self.model().layout_output, change) {
+        match (self.shown().model.preferences.layout_output, change) {
             (
                 Some(output),
                 change @ (PreferencesChange::SelectLayout(_)

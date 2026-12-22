@@ -11,6 +11,7 @@
 //! plus an arrow, is a [`move_layout`](LayoutsPageState::move_layout), a click on the card a press
 //! on the card.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use tessera_core::layout::LayoutId;
@@ -169,7 +170,10 @@ impl<P: Profile> LayoutsPageState<P> {
             cell_saved(&page, before, node) != cell_saved(&page, now, node)
                 || (node.is_under(&detail_id(&page)) && before.layout_output != now.layout_output)
         });
-        self.cycle.follow(now, &self.localizer);
+        self.cycle.follow(
+            &self.unsaved.over(&self.draft).model.preferences,
+            &self.localizer,
+        );
         self.rows
             .session_changed()
             .expect("the Layouts section has no control without a title, checked by new");
@@ -255,7 +259,7 @@ impl<P: Profile> LayoutsPageState<P> {
             if *node == add_id(&page) {
                 self.dialog = Some(DialogRequest::AddToCycle {
                     outside: outside_cycle(&self.cycle),
-                    drawn: Box::new(self.model().drawn),
+                    drawn: Box::new(self.shown().model.preferences.drawn),
                 });
                 return Vec::new();
             }
@@ -275,7 +279,7 @@ impl<P: Profile> LayoutsPageState<P> {
         {
             return self.move_card(place, *to);
         }
-        if let Some((row, column)) = cell_at(&page, self.model(), node) {
+        if let Some((row, column)) = cell_at(&page, &self.shown().model.preferences, node) {
             return match input {
                 Edit::Choice(index) => self.set_cell(node, row, column, index),
                 _ => Vec::new(),
@@ -361,7 +365,7 @@ impl<P: Profile> LayoutsPageState<P> {
         match control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.shown().model.preferences,
             &self.localizer,
         ) {
             None => Vec::new(),
@@ -397,7 +401,7 @@ impl<P: Profile> LayoutsPageState<P> {
             return Vec::new();
         };
         let (Some(change), Some(cell)) = (
-            cell_change(self.model(), row, column, layout),
+            cell_change(&self.shown().model.preferences, row, column, layout),
             self.tree.get(node),
         ) else {
             return Vec::new();
@@ -453,7 +457,7 @@ impl<P: Profile> LayoutsPageState<P> {
     fn use_shown(&mut self) -> Vec<PageEffect> {
         self.refuse(true, None);
         let layout = self.cycle.shown();
-        let place = use_place(self.model());
+        let place = use_place(&self.shown().model.preferences);
         let step = self.cycle.use_shown();
         self.cycle_step(step, move |state, edit, failure| {
             state.focus_return = state
@@ -525,15 +529,16 @@ impl<P: Profile> LayoutsPageState<P> {
         self.tree = build(
             &self.content,
             &self.cycle,
-            &self.draft.model.preferences,
+            &self.shown().model.preferences,
             &self.refusals,
             &self.rows,
             &self.unsaved,
         );
     }
 
-    const fn model(&self) -> &PreferencesModel {
-        &self.draft.model.preferences
+    /// What the page shows: the session's own model with the values it could not write.
+    fn shown(&self) -> Cow<'_, PreferencesDraft> {
+        self.unsaved.over(&self.draft)
     }
 }
 

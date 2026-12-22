@@ -191,15 +191,15 @@ crate::support::qt_tests! {
         assert!(rows > 0 && gallery > 100.0, "rows {rows}, gallery {gallery}");
     }
 
-    /// The folder of the reader's layouts is a card row: its title in bold, the sentence that
-    /// says what the folder holds under it and "Open folder" at the end.
-    fn the_layouts_folder_is_a_card_row_with_an_open_folder_button() {
+    /// The folder of the reader's layouts is a form row: its title, "Open folder" beside it and
+    /// the sentence that says what the folder holds.
+    fn the_layouts_folder_is_a_form_row_with_an_open_folder_button() {
         let open = layouts_window();
         let localizer = tessera_i18n::Localizer::with_locale("en");
         open.choose(SectionId::Layouts);
         assert_eq!(open.text("layouts-custom-heading", "visible"), "true");
         assert_eq!(open.text("layouts-custom-folder", "visible"), "true");
-        assert_eq!(open.text("layouts-custom-folder", "card"), "true");
+        assert_eq!(open.text("layouts-custom-folder", "formRow"), "true");
         assert_eq!(
             open.text("layouts-custom-folder", "label"),
             localizer.text("ui-layouts-folder-label")

@@ -409,7 +409,8 @@ Rectangle {
                 visible: item.opensGroup || item.opensUntitled
                 y: Translation.spacingSidebarSepAbove
                 height: Translation.measureSidebarSep
-                width: item.width - 2 * Translation.spacingRelated
+                x: item.opensUntitled ? Translation.spacingSidebarSepInset : 0
+                width: item.width - 2 * x
                 activeFocusOnTab: false
                 Accessible.ignored: true
             }

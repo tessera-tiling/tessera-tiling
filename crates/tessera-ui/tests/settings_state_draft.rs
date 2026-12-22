@@ -81,7 +81,7 @@ fn control(state: &SettingsState<Plain>, id: ControlId, kind: NodeKind) -> (Node
 }
 
 #[test]
-fn an_unsaved_value_of_a_switch_stays_and_moves_no_row_that_depends_on_it() {
+fn an_unsaved_value_of_a_switch_stays_and_moves_the_rows_that_depend_on_it() {
     let mut state = appearance_state(Err(not_saved()));
     let (margins, _) = control(&state, ControlId::OuterMargins, NodeKind::Switch);
     let (_, open) = control(&state, ControlId::SmartMargins, NodeKind::Switch);
@@ -98,7 +98,7 @@ fn an_unsaved_value_of_a_switch_stays_and_moves_no_row_that_depends_on_it() {
     let shown = &state.tree().get(&margins).expect("the switch").state;
     assert_eq!(*shown, NodeState::Checked(true), "the value given stays");
     let (_, open) = control(&state, ControlId::SmartMargins, NodeKind::Switch);
-    assert!(!open, "the margins in force are still off");
+    assert!(open, "the row follows the switch the page shows");
 }
 
 #[test]
