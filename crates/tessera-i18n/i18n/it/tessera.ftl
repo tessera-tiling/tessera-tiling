@@ -1819,7 +1819,6 @@ error-sync-session-invalid = un file di sessione nella cartella di sincronizzazi
 error-sync-snapshot-invalid = un computer nella cartella di sincronizzazione ha impostazioni che non si possono leggere, quindi non viene sincronizzato
 error-sync-file-unread = questo file o questa cartella non si può leggere, è troppo grande o non è testo, quindi non viene sincronizzato e gli altri computer mantengono la loro versione
 error-sync-file-name-taken = un altro file qui ha questo nome con maiuscole o minuscole diverse, quindi questo si trova solo sugli altri computer
-error-sync-file-restored = questo file o questa cartella non c’era più, quindi Tessera ha ripristinato ciò che aveva sincronizzato per ultimo
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…
