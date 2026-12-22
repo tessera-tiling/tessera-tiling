@@ -21,10 +21,10 @@ serde_json = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
+tempfile.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-tempfile.workspace = true
 tessera-settings = { workspace = true }
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
