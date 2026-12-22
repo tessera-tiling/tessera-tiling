@@ -5,6 +5,7 @@
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_ui::preferences::McpListenerState;
 
 /// Applies a change to what Tessera does with windows, the mouse and its integrations.
 pub(super) fn apply(
@@ -170,6 +171,10 @@ pub(super) fn apply(
         }
         PreferencesChange::SetMcpEnabled(val) => {
             session.store.update_prefs(|p| p.mcp_enabled = val)?;
+            // "On" may be what the file already says: after a failed start it asks for another.
+            if val && session.mcp.listener == McpListenerState::Failed {
+                session.process_requests.insert(ProcessRequest::RetryMcp);
+            }
             Ok(None)
         }
         PreferencesChange::SetMcpMode(mode) => {

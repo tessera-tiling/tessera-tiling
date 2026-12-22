@@ -8,11 +8,11 @@ use std::cell::RefCell;
 use rstest::rstest;
 use tessera_app::control::PendingOps;
 use tessera_app::runtime::wakeup::WakeUnavailable;
-use tessera_app::wiring::preferences_model;
+use tessera_app::wiring::{Input, preferences_model};
 use tessera_app::{Extensions, McpListenerPort, McpUnavailable, NoMcpListener};
 use tessera_app_test_support::FakeMcpListener;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::McpListenerState;
+use tessera_ui::preferences::{McpListenerState, PreferencesChange, SessionChange};
 
 use super::*;
 
@@ -101,4 +101,43 @@ fn an_installed_listener_is_made_with_the_loop_waker_and_followed() {
         preferences_model(&session.borrow()).general.mcp_listener,
         McpListenerState::Running
     );
+}
+
+/// "On" over a stored "on" changes no value, so the session keeps the request; only a failed
+/// start needs it.
+#[rstest]
+#[case::failed(McpListenerState::Failed, true, true)]
+#[case::turned_off(McpListenerState::Failed, false, false)]
+#[case::running(McpListenerState::Running, true, false)]
+fn turning_the_switch_on_after_a_failed_start_asks_for_a_retry_once(
+    #[case] observed: McpListenerState,
+    #[case] on: bool,
+    #[case] retries: bool,
+) {
+    let mut session = fixture(&format!("{CONFIG}mcp-enabled: true\n")).session;
+    session.set_mcp_listener(observed, None);
+
+    session
+        .handle(Input::Preferences(PreferencesChange::SetMcpEnabled(on)))
+        .result
+        .unwrap();
+    assert_eq!(session.config().mcp_enabled(), on);
+    assert_eq!(session.take_mcp_retry_request(), retries);
+    assert!(!session.take_mcp_retry_request(), "asked once");
+}
+
+#[test]
+fn a_new_observation_of_the_listener_reaches_an_open_preferences_window() {
+    let mut session = fixture(CONFIG).session;
+    let mut told = |failure: Option<&str>| {
+        session.set_mcp_listener(McpListenerState::Failed, failure.map(str::to_owned));
+        let told = session
+            .take_preferences_changes()
+            .contains(SessionChange::Values);
+        let shown = preferences_model(&session).general.mcp_listener_failure;
+        (told, shown)
+    };
+    told(None);
+    assert_eq!(told(Some("busy")), (true, Some("busy".to_owned())));
+    assert_eq!(told(Some("busy")), (false, Some("busy".to_owned())));
 }

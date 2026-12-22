@@ -63,6 +63,8 @@ enum ProcessRequest {
     Quit,
     /// Set by the agents page's undo button; the poll loop restores the last arrangement.
     UndoAgentAction,
+    /// Set by the MCP switch turned on after a start that failed; the listener tries again.
+    RetryMcp,
 }
 
 /// The MCP side of the session the preferences show.
@@ -70,6 +72,8 @@ enum ProcessRequest {
 struct McpFacts {
     /// What the MCP listener was last observed to do.
     listener: tessera_ui::preferences::McpListenerState,
+    /// Why the listener failed to start, worded; `None` unless it failed.
+    failure: Option<String>,
     /// How many agent changes the agents page can undo; the MCP control ops keep the count.
     undo_count: usize,
 }
@@ -202,9 +206,18 @@ impl App {
         self.ui = ui;
     }
 
-    /// Records what the MCP listener was observed to do (the tick follows it).
-    pub fn set_mcp_listener(&mut self, state: tessera_ui::preferences::McpListenerState) {
-        self.mcp.listener = state;
+    /// Records what the MCP listener was observed to do (the tick follows it) and, for a start
+    /// that failed, why. An open preferences window reads a new observation.
+    pub fn set_mcp_listener(
+        &mut self,
+        state: tessera_ui::preferences::McpListenerState,
+        failure: Option<String>,
+    ) {
+        if self.mcp.listener != state || self.mcp.failure != failure {
+            self.mcp.listener = state;
+            self.mcp.failure = failure;
+            self.record_preferences_change(SessionChange::Values);
+        }
     }
 
     /// Records how many agent changes the agents page can undo.

@@ -366,6 +366,11 @@ impl App {
             .remove(&ProcessRequest::UndoAgentAction)
     }
 
+    /// Whether the MCP switch was turned on after a start that failed; reading it resets it.
+    pub fn take_mcp_retry_request(&mut self) -> bool {
+        self.process_requests.remove(&ProcessRequest::RetryMcp)
+    }
+
     /// Whether the About page asked to quit. The controller stops when it sees
     /// it, so reading it does not reset it.
     pub fn quit_requested(&self) -> bool {
