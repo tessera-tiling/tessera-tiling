@@ -224,6 +224,7 @@ impl App {
             process_requests: BTreeSet::new(),
             first_question: env.first_question,
             welcome_login: true,
+            welcome_failures: Vec::new(),
             login_pending: false,
             welcome_visible: false,
             autostart_provider: env.autostart_provider,

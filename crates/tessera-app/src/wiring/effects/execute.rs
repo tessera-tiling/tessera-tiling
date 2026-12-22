@@ -212,6 +212,8 @@ impl App {
                 let saved = self.save();
                 if saved.is_ok() {
                     super::super::startup::first_start::answered(self.store.path());
+                } else if enabled && let Err(error) = &saved {
+                    self.welcome_failures.push(error.render(&self.localizer));
                 }
                 self.report_failed_save(saved);
             }

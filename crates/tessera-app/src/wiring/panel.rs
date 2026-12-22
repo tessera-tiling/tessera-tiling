@@ -65,7 +65,13 @@ impl App {
         }
         self.shortcuts.notice_decided = true;
         let path = self.store.path().with_file_name(MARKER);
-        consume(&path, true, true).then(|| self.welcome_notice(true))
+        consume(&path, true, true).then(|| {
+            let mut notice = self.welcome_notice(true);
+            for reason in self.welcome_failures.drain(..) {
+                notice = notice.with_line(&reason);
+            }
+            notice
+        })
     }
 
     pub(super) fn welcome_notice(&self, arranged: bool) -> HudNotice {

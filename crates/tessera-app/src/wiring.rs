@@ -162,6 +162,7 @@ pub struct App {
     login_pending: bool,
     welcome_visible: bool,
     welcome_login: bool,
+    welcome_failures: Vec<String>,
     autostart_provider: LoginProvider,
     autostart: tessera_ui::autostart::AutostartState,
     /// The last tray registration result, independent of the icon visibility preference.

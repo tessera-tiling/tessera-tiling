@@ -43,6 +43,7 @@ pub(super) fn apply(
                 },
             )?;
             if !arrange {
+                session.welcome_failures.clear();
                 let mut notice = session.welcome_notice(false);
                 for failure in session.feedback.drain(before..) {
                     notice = notice.with_line(&failure.text);
@@ -95,7 +96,7 @@ impl App {
     }
 
     pub fn take_welcome_at_login(&mut self) -> bool {
-        if !self.login_pending || !self.may_tile() || self.state.validity.resync_required() {
+        if !self.login_pending || !self.welcome().is_some_and(|w| w.can_arrange) {
             return false;
         }
         self.login_pending = false;
@@ -121,7 +122,9 @@ impl App {
             && self.autostart_enabled() != value
             && let Err(error) = apply(self, PreferencesChange::SetAutostart(value))
         {
-            self.push_feedback(error.render(&self.localizer));
+            let reason = error.render(&self.localizer);
+            self.welcome_failures.push(reason.clone());
+            self.push_feedback(reason);
         }
     }
 }
