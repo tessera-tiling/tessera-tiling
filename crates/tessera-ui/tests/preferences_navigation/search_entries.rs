@@ -467,3 +467,29 @@ fn a_section_name_query_ranks_that_section_first() {
         }
     }
 }
+
+/// The controls no search entry leads to: the agent rows belong to a contributed section, the
+/// rules page has entries of its own for its lists, and the rest are buttons that show only
+/// beside the row they serve.
+const NOT_SEARCHABLE: &[ControlId] = &[
+    ControlId::McpEnabled,
+    ControlId::McpMode,
+    ControlId::McpToolsScope,
+    ControlId::RuleApplications,
+    ControlId::RuleBlacklist,
+    ControlId::UiStyleRelaunch,
+    ControlId::OpenNotificationSettings,
+    ControlId::OpenAutostartSettings,
+];
+
+#[test]
+fn the_search_index_leads_to_every_control_with_a_row() {
+    let index = build_search_index(&english());
+    let missing: Vec<&str> = ControlId::ALL
+        .iter()
+        .filter(|control| !NOT_SEARCHABLE.contains(control))
+        .map(|control| control.id())
+        .filter(|id| !index.entries().iter().any(|entry| entry.anchor == *id))
+        .collect();
+    assert_eq!(missing, [""; 0]);
+}
