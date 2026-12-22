@@ -13,7 +13,7 @@ use tessera_ui::toolkit::names::ControlSize;
 use tessera_ui::wcag;
 use tessera_ui_tables::gtk::GnomeHig;
 use tessera_ui_tables::gtk::chrome::{
-    BLOCK_PADDING, FRAME_ROW_PADDING, GROUP_TITLE_PADDING, NO_PADDING,
+    BLOCK_PADDING, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
 };
 
 /// A description is the theme's text role at 0.6 alpha (`alpha(@theme_fg_color, 0.6)`).
@@ -301,7 +301,8 @@ fn group_frame_row_keeps_inner_padding_in_compact_mode() {
             let css = tessera_ui_gtk_toolkit::preferences::style::stylesheet(&DrawnValues::DEFAULT);
             assert!(
                 css.contains(&format!(
-                    "row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}"
+                    "row.tessera-row {{ padding: {}; }}",
+                    frame_row_padding()
                 )) && css.contains(&format!(
                     "row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}"
                 )),

@@ -45,12 +45,12 @@ ColumnLayout {
                 readonly property var description: Ui.part(modelData, "description")
                 objectName: "layouts-switch-row-" + modelData.key
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 // The label stands in the left 40 % of the line, flush right, as every form row.
                 QQC2.Label {
                     objectName: "layouts-switch-label-" + switchRow.modelData.key
-                    Layout.preferredWidth: Math.floor((group.width - switchRow.spacing) * Translation.measureFormLabelPercent / 100)
+                    Layout.preferredWidth: Math.floor((group.width - switchRow.spacing) * Translation.values.measureFormLabelPercent / 100)
                     Layout.minimumWidth: 0
                     horizontalAlignment: Text.AlignRight
                     wrapMode: Text.Wrap
@@ -95,8 +95,8 @@ ColumnLayout {
         Layout.fillWidth: true
         // The table stops at the width of the cycle above it: its rows pair each area with its
         // choice instead of stretching the choice to the far edge of the window.
-        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.spacingControlPadH
-        spacing: Translation.spacingTight
+        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.values.spacingControlPadH
+        spacing: Translation.values.spacingTight
         // One width for the area column and for each monitor column: the header and every row
         // take it, so a monitor's name stands over its choices.
         readonly property real cellWidth: {
@@ -110,7 +110,7 @@ ColumnLayout {
             objectName: "layouts-where-head"
             Layout.fillWidth: true
             visible: group.head !== null && !group.compact
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
             readonly property var columns: Ui.parts(group.head, "column")
 
             Item {
@@ -145,8 +145,8 @@ ColumnLayout {
                 objectName: "layouts-where-row-" + modelData.key
                 Layout.fillWidth: true
                 columns: ShellActions.whereLineColumns(group.compact && line.modelData.stack, cells.length)
-                columnSpacing: Translation.spacingTight
-                rowSpacing: Translation.spacingTight
+                columnSpacing: Translation.values.spacingTight
+                rowSpacing: Translation.values.spacingTight
 
                 QQC2.Label {
                     objectName: "layouts-where-area-" + line.modelData.key

@@ -169,8 +169,8 @@ QQC2.ScrollView {
 
         padding: 0
         editable: true
-        implicitWidth: Translation.controlCompact * 3
-        implicitHeight: Translation.controlCompact
+        implicitWidth: Translation.values.controlCompact * 3
+        implicitHeight: Translation.values.controlCompact
         contentItem: TextInput {
             text: step.textFromValue(step.value, step.locale)
             font: step.font
@@ -184,7 +184,7 @@ QQC2.ScrollView {
         up.indicator: Item {
             x: step.width - width
             height: step.height
-            implicitWidth: Translation.controlCompact
+            implicitWidth: Translation.values.controlCompact
             opacity: step.enabled && step.value < step.to ? 1 : Translation.opacityHint
 
             QQC2.Label {
@@ -196,7 +196,7 @@ QQC2.ScrollView {
         }
         down.indicator: Item {
             height: step.height
-            implicitWidth: Translation.controlCompact
+            implicitWidth: Translation.values.controlCompact
             opacity: step.enabled && step.value > step.from ? 1 : Translation.opacityHint
 
             QQC2.Label {
@@ -209,7 +209,7 @@ QQC2.ScrollView {
         background: Rectangle {
             radius: Translation.measureControlRadius
             color: Ui.surfaceBackground
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
         }
     }
@@ -226,7 +226,7 @@ QQC2.ScrollView {
             x: bar.leftPadding
             y: bar.topPadding + bar.availableHeight / 2 - height / 2
             width: bar.availableWidth
-            height: Translation.spacingSymbol
+            height: Translation.values.spacingSymbol
             radius: height / 2
             color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
 
@@ -347,7 +347,7 @@ QQC2.ScrollView {
                                 Accessible.name: card.modelData.text
 
                                 contentItem: ColumnLayout {
-                                    spacing: Translation.spacingTight
+                                    spacing: Translation.values.spacingTight
 
                                     Image {
                                         source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
@@ -519,9 +519,9 @@ QQC2.ScrollView {
 
                     // the list is a bordered card like the detail beside it.
                     background: Rectangle {
-                        radius: root.drawn ? root.drawn.card.radius : Translation.measureCardRadius
+                        radius: root.drawn ? root.drawn.card.radius : Translation.values.measureCardRadius
                         color: Ui.surfaceBackground
-                        border.width: root.drawn ? root.drawn.card.borderWidth : Translation.measureCardBorder
+                        border.width: root.drawn ? root.drawn.card.borderWidth : Translation.values.measureCardBorder
                         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                     }
 
@@ -563,10 +563,10 @@ QQC2.ScrollView {
                                 // The row shown takes the selection fill; a click only shows it,
                                 // the page answers.
                                 checked: modelData.checked === true
-                                leftPadding: Translation.spacingControlPadV
-                                rightPadding: Translation.spacingControlPadV
-                                topPadding: Translation.spacingControlPadV
-                                bottomPadding: Translation.spacingControlPadV
+                                leftPadding: Translation.values.spacingControlPadV
+                                rightPadding: Translation.values.spacingControlPadV
+                                topPadding: Translation.values.spacingControlPadV
+                                bottomPadding: Translation.values.spacingControlPadV
                                 Accessible.name: modelData.accessibleName ?? modelData.text
                                 Accessible.selected: checked
                                 // The click draws the page again; the row drawn for the same
@@ -625,7 +625,7 @@ QQC2.ScrollView {
                                     z: 1
                                     x: 0
                                     width: row.width
-                                    height: Translation.measureDropLine
+                                    height: Translation.values.measureDropLine
                                     y: dropArea.dragged !== null && dropArea.dragged.index > row.index ? 0 : row.height - height
                                     color: Ui.accentColor
                                     Accessible.ignored: true
@@ -633,7 +633,7 @@ QQC2.ScrollView {
 
                                 background: Rectangle {
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
-                                    border.width: row.visualFocus ? Translation.measureCardBorder : 0
+                                    border.width: row.visualFocus ? Translation.values.measureCardBorder : 0
                                     border.color: Kirigami.Theme.highlightColor
 
                                     Kirigami.Separator {
@@ -644,7 +644,7 @@ QQC2.ScrollView {
                                 }
 
                                 contentItem: RowLayout {
-                                    spacing: Translation.spacingControlPadV
+                                    spacing: Translation.values.spacingControlPadV
 
                                     // The handle that drags the row.
                                     Item {
@@ -786,10 +786,10 @@ QQC2.ScrollView {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             visible: root.add !== null
-                            topPadding: Translation.spacingControlPadV
-                            bottomPadding: Translation.spacingControlPadV
-                            leftPadding: Translation.spacingControlPadH
-                            rightPadding: Translation.spacingControlPadH
+                            topPadding: Translation.values.spacingControlPadV
+                            bottomPadding: Translation.values.spacingControlPadV
+                            leftPadding: Translation.values.spacingControlPadH
+                            rightPadding: Translation.values.spacingControlPadH
                             text: Ui.text(root.add)
                             Accessible.name: text
                             onClicked: layouts.press(root.add.id)
@@ -800,7 +800,7 @@ QQC2.ScrollView {
                             }
 
                             contentItem: RowLayout {
-                                spacing: Translation.spacingRelated
+                                spacing: Translation.values.spacingRelated
 
                                 Kirigami.Icon {
                                     source: root.iconFor(root.add ? root.add.symbol : "")
@@ -850,9 +850,9 @@ QQC2.ScrollView {
 
                     // the card is drawn with the card values of tessera-ui.
                     background: Rectangle {
-                        radius: root.drawn ? root.drawn.card.radius : Translation.measureCardRadius
+                        radius: root.drawn ? root.drawn.card.radius : Translation.values.measureCardRadius
                         color: Ui.surfaceBackground
-                        border.width: root.drawn ? root.drawn.card.borderWidth : Translation.measureCardBorder
+                        border.width: root.drawn ? root.drawn.card.borderWidth : Translation.values.measureCardBorder
                         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                     }
 
@@ -888,7 +888,7 @@ QQC2.ScrollView {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             visible: detail.sample !== null
-                            spacing: detail.prevBar && detail.prevBar.gap ? Ui.space(detail.prevBar.gap) : Translation.spacingRelated
+                            spacing: detail.prevBar && detail.prevBar.gap ? Ui.space(detail.prevBar.gap) : Translation.values.spacingRelated
 
                             QQC2.Label {
                                 objectName: "layouts-sample-label"
@@ -927,14 +927,14 @@ QQC2.ScrollView {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             visible: detail.head !== null
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
 
                             // The name, then the tag of where it is in use beside it while both fit; a long name ends in an ellipsis.
                             RowLayout {
                                 objectName: "layout-detail-heading"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                spacing: Translation.spacingRelated
+                                spacing: Translation.values.spacingRelated
 
                                 QQC2.Label {
                                     objectName: "layout-detail-title"
@@ -1003,7 +1003,7 @@ QQC2.ScrollView {
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: detail.width - detail.leftPadding - detail.rightPadding
                             visible: detail.knobs !== null
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
 
                             readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-count") ?? null
                             readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
@@ -1026,7 +1026,7 @@ QQC2.ScrollView {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    spacing: Translation.spacingRelated
+                                    spacing: Translation.values.spacingRelated
 
                                     QQC2.Label {
                                         objectName: "layout-knob-session.main-pane-count-label"
@@ -1067,12 +1067,12 @@ QQC2.ScrollView {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    spacing: Translation.spacingTight
+                                    spacing: Translation.values.spacingTight
 
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        spacing: Translation.spacingRelated
+                                        spacing: Translation.values.spacingRelated
 
                                         QQC2.Label {
                                             objectName: "layout-knob-session.main-pane-ratio-label"
@@ -1128,7 +1128,7 @@ QQC2.ScrollView {
                             Flow {
                                 objectName: "layout-ratio-presets"
                                 Layout.fillWidth: true
-                                spacing: Translation.spacingTight
+                                spacing: Translation.values.spacingTight
                                 visible: knobsColumn.ratioNode !== null
                                 Repeater {
                                     model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
@@ -1138,7 +1138,7 @@ QQC2.ScrollView {
                                         radius: root.drawn ? root.drawn.pill.radius : height / 2
                                         face: Kirigami.Theme.backgroundColor
                                         objectName: "layout-ratio-preset-" + modelData.key
-                                        implicitWidth: implicitContentWidth + 2 * Translation.spacingRelated
+                                        implicitWidth: implicitContentWidth + 2 * Translation.values.spacingRelated
                                         readonly property bool selected: modelData.checked === true
                                         implicitHeight: Translation.measureSegmentHeight
                                         font.pointSize: Translation.fontPointSizeBody
@@ -1164,7 +1164,7 @@ QQC2.ScrollView {
                             objectName: "layout-detail-actions"
                             Layout.fillWidth: true
                             visible: detail.actions !== null
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
 
                             Component {
                                 id: toolDelegate
@@ -1182,7 +1182,7 @@ QQC2.ScrollView {
                                     onClicked: layouts.press(nodeId)
 
                                     contentItem: RowLayout {
-                                        spacing: Translation.spacingTight
+                                        spacing: Translation.values.spacingTight
 
                                         Kirigami.Icon {
                                             objectName: parent.parent.objectName + "-icon"
@@ -1365,7 +1365,7 @@ QQC2.ScrollView {
                 ColumnLayout {
                     parent: cliRow.fieldHost
                     Layout.fillWidth: true
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Rectangle {
                         objectName: "layouts-cli-tabs"
@@ -1410,7 +1410,7 @@ QQC2.ScrollView {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Translation.spacingTight
+                        spacing: Translation.values.spacingTight
 
                         QQC2.TextField {
                             objectName: "layouts-cli-command"

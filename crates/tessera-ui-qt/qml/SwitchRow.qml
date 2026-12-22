@@ -22,7 +22,7 @@ FieldRow {
     // The core sizes the switch compact: its track is drawn at the dense size (`.sw`, 36×18)
     // inside the least press target, else inside the regular control height.
     property bool compact: false
-    readonly property real compactHeight: Translation.measureMinTarget
+    readonly property real compactHeight: Translation.values.measureMinTarget
 
     // The number was edited (Enter or focus loss), not on every key.
     signal limitModified()
@@ -32,7 +32,7 @@ FieldRow {
 
     RowLayout {
         parent: root.fieldHost
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         QQC2.SpinBox {
             id: limitField
@@ -60,7 +60,7 @@ FieldRow {
 
             objectName: root.objectName + "-switch"
             Layout.preferredWidth: Translation.measureSwitchWidth
-            Layout.preferredHeight: root.compact ? root.compactHeight : Translation.controlRegular
+            Layout.preferredHeight: root.compact ? root.compactHeight : Translation.values.controlRegular
             // In a form row the press target overlaps the padding: only the track gives the height.
             Layout.topMargin: root.compact && root.formRow ? (Translation.measureSwitchHeight - root.compactHeight) / 2 : 0
             Layout.bottomMargin: Layout.topMargin

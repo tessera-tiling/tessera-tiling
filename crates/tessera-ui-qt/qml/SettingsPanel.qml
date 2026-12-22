@@ -35,7 +35,7 @@ QQC2.ScrollView {
     // The padding the tree gives its page (`Spacing::Page`, the compact inset when compact),
     // the margin it gives a card (the drawn values': outside the card's frame) and the padding
     // inside the card.
-    readonly property real pageInset: host && host.pageInset !== undefined ? host.pageInset : Translation.spacingPage
+    readonly property real pageInset: host && host.pageInset !== undefined ? host.pageInset : Translation.values.spacingPage
     property bool conforms: false
     // The node that holds the page: the room the whole tree is solved in, read by the peer-frame test.
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
@@ -377,7 +377,7 @@ QQC2.ScrollView {
         x: root.pageInset
         y: root.pageInset
         width: root.availableWidth - 2 * root.pageInset
-        spacing: Translation.spacingSection
+        spacing: Translation.values.spacingSection
 
         Repeater {
             model: blockModel
@@ -415,7 +415,7 @@ QQC2.ScrollView {
                     visible: block.grouped
                     Layout.fillWidth: true
                     // `.group>h3` leaves the heading gap above a flush list.
-                    Layout.topMargin: root.cards && Ui.text(root.specs[block.keys[0]] ? root.specs[block.keys[0]].node : null) !== "" ? Translation.spacingHeading : 0
+                    Layout.topMargin: root.cards && Ui.text(root.specs[block.keys[0]] ? root.specs[block.keys[0]].node : null) !== "" ? Translation.values.spacingHeading : 0
                     implicitHeight: rows.implicitHeight
 
                     CardSegment {
@@ -428,7 +428,7 @@ QQC2.ScrollView {
                     FormListCard {
                         id: rows
                         width: cardFrame.width
-                        spacing: root.cards ? Translation.measureHairline : Translation.spacingNone
+                        spacing: root.cards ? Translation.values.measureHairline : Translation.spacingNone
 
                         Repeater {
                             model: block.grouped ? block.keys.slice(1) : []

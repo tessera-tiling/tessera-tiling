@@ -32,7 +32,7 @@ FieldRow {
     ColumnLayout {
         parent: root.fieldHost
         Layout.fillWidth: true
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         ChoiceBox {
             id: box
@@ -40,7 +40,7 @@ FieldRow {
             objectName: root.objectName + "-box"
             Layout.fillWidth: true
             Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : implicitWidth
-            Layout.preferredHeight: Translation.measureControlHeight
+            Layout.preferredHeight: Translation.values.measureControlHeight
             Layout.alignment: root.compact || root.formRow ? Qt.AlignLeft : Qt.AlignRight
             implicitContentWidthPolicy: QQC2.ComboBox.WidestText
             focusPolicy: Qt.NoFocus

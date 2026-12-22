@@ -65,7 +65,7 @@ Item {
     // The row measures its content (47.25px); a wrapped sentence still grows it.
     implicitHeight: grid.implicitHeight + 2 * pad
     // The wide row is its 47.25px minimum with the content centred; the stacked row keeps its padding.
-    readonly property real pad: compact ? Translation.spacingRowPadV : 0
+    readonly property real pad: compact ? Translation.values.spacingRowPadV : 0
 
     // the rows of one list are one card, drawn with the card values of tessera-ui.
     CardSegment {
@@ -145,8 +145,8 @@ Item {
         anchors.bottomMargin: line.pad
         // The row stacks in the compact form when the node declares its stack.
         columns: line.compact && line.modelData.stack ? 1 : 2
-        columnSpacing: Translation.spacingTight
-        rowSpacing: Translation.spacingTight
+        columnSpacing: Translation.values.spacingTight
+        rowSpacing: Translation.values.spacingTight
 
         // The rule as one sentence, which the screen reader reads and the tests read back; a
         // rule that is off stays listed, dimmed.
@@ -184,7 +184,7 @@ Item {
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
             readonly property string accessibleLabel: Accessible.name
             contentItem: RowLayout {
-                spacing: Translation.spacingRowPadH
+                spacing: Translation.values.spacingRowPadH
 
                 // The handle and the place of an area rule.
                 Item {
@@ -239,8 +239,8 @@ Item {
                 Rectangle {
                     objectName: line.base + "tile-" + line.index
                     visible: line.iconNode !== null
-                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.spacingTight
-                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.spacingTight
+                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.values.spacingTight
+                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
                     color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
@@ -260,7 +260,7 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
                         objectName: line.base + "app-" + line.index
@@ -333,8 +333,8 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-earlier-" + line.index
                 visible: line.earlier !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.earlier ? line.earlier.enabled : false
                 readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
                 readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
@@ -350,8 +350,8 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-later-" + line.index
                 visible: line.later !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.later ? line.later.enabled : false
                 readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
                 readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
@@ -367,7 +367,7 @@ Item {
             // A list with no order keeps the room of the two moves, so every switch stands in one column.
             Item {
                 visible: line.earlier === null && !line.compact
-                Layout.preferredWidth: 2 * Translation.controlRegular + controls.spacing
+                Layout.preferredWidth: 2 * Translation.values.controlRegular + controls.spacing
                 Layout.preferredHeight: 1
             }
             PillSwitch {
@@ -396,8 +396,8 @@ Item {
                 readonly property string nodeId: line.editButton ? line.editButton.id : ""
                 // A rule written by hand is not the editor's to rewrite: the tree has no button for it.
                 visible: line.editButton !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string editLabel: Ui.text(line.editButton)
                 readonly property string readerName: line.editButton && line.editButton.accessibleName ? line.editButton.accessibleName : editLabel
                 icon.name: Ui.symbol(line.editButton ? line.editButton.symbol : "")
@@ -411,8 +411,8 @@ Item {
             }
             QQC2.ToolButton {
                 objectName: line.base + "remove-" + line.index
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string removeLabel: Ui.text(line.removeButton) || Ui.tr("ui-rules-remove")
                 // What a screen reader speaks: the sentence naming the rule, else the text.
                 readonly property string readerName: line.removeButton && line.removeButton.accessibleName ? line.removeButton.accessibleName : removeLabel

@@ -58,14 +58,14 @@ Item {
 
         objectName: "about-" + kind
         font.pointSize: Translation.fontPointSizeTag
-        leftPadding: Translation.spacingRelated
-        rightPadding: Translation.spacingRelated
+        leftPadding: Translation.values.spacingRelated
+        rightPadding: Translation.values.spacingRelated
         topPadding: Translation.spacingHairline
         bottomPadding: Translation.spacingHairline
         background: Rectangle {
             radius: height / 2
             color: "transparent"
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityPillOutline)
         }
         Accessible.name: fact
@@ -111,7 +111,7 @@ Item {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 Kirigami.Heading {
                     objectName: "about-brand"
@@ -138,7 +138,7 @@ Item {
                 // What the session reports, one chip each; a chip is read with the name of its fact.
                 Flow {
                     Layout.fillWidth: true
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Repeater {
                         model: Ui.parts(identityCard.chips, "chip")

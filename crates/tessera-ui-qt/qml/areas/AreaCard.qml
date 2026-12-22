@@ -34,7 +34,7 @@ QQC2.ItemDelegate {
 
     objectName: "areas-card-" + modelData.key
     Layout.fillWidth: true
-    Layout.preferredWidth: Translation.measureAreaCardMinWidth
+    Layout.preferredWidth: Translation.values.measureAreaCardMinWidth
     // The cards of a row stand as tall as the tallest of them (`.board` grid, `align-items: stretch`).
     Layout.fillHeight: true
     // The card is drawn with the values of the realization: the chosen one with
@@ -63,10 +63,10 @@ QQC2.ItemDelegate {
     // one card node, drawn with the card values of tessera-ui.
     background: Rectangle {
         readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus
-        radius: Translation.measureCardRadius
+        radius: Translation.values.measureCardRadius
         color: Kirigami.Theme.backgroundColor
         // The card takes the live theme surface and ink; the pane chooses the roles.
-        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.measureCardBorder)
+        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.values.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.values.measureCardBorder)
         border.color: activeOutline ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
     }
     DropArea {
@@ -210,10 +210,10 @@ QQC2.ItemDelegate {
             font.pointSize: Translation.fontPointSizeBody
             background: Rectangle {
                 implicitWidth: Translation.measureFieldWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: layoutBox.activeFocus || layoutBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: true

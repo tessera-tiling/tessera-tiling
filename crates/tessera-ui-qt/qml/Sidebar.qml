@@ -10,7 +10,7 @@ import app.tesseratiling.tessera
 Rectangle {
     id: root
 
-    implicitWidth: Translation.measureSidebarWidth
+    implicitWidth: Translation.values.measureSidebarWidth
     Layout.preferredWidth: implicitWidth
     Layout.minimumWidth: implicitWidth
     Layout.maximumWidth: implicitWidth
@@ -66,7 +66,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
     SectionsModel {
         id: sections
@@ -81,15 +81,15 @@ Rectangle {
 
         objectName: "search-home"
         Layout.fillWidth: true
-        Layout.margins: Translation.measureSidebarInset
-        implicitHeight: Translation.measureSearchHeight
+        Layout.margins: Translation.values.measureSidebarInset
+        implicitHeight: Translation.values.measureSearchHeight
 
         Item {
             id: searchBox
 
             objectName: "search-box"
             anchors.fill: parent
-            implicitHeight: Translation.measureSearchHeight
+            implicitHeight: Translation.values.measureSearchHeight
 
                 Kirigami.SearchField {
                     id: field
@@ -105,12 +105,12 @@ Rectangle {
                     background: Rectangle {
                         radius: Translation.measureSearchRadius
                         color: Ui.surfaceBackground
-                        border.width: Translation.measureHairline
+                        border.width: Translation.values.measureHairline
                         border.color: field.activeFocus ? root.accent : Ui.borderColor
                     }
                     font.pointSize: Translation.fontPointSizeBody
                     placeholderTextColor: Ui.mutedText
-                    leftPadding: Translation.spacingComfortable + Translation.measureNavIconSize + Translation.spacingRelated
+                    leftPadding: Translation.spacingComfortable + Translation.values.measureNavIconSize + Translation.values.spacingRelated
                     // The key cap sits inside the field: the text stops before it.
                     rightPadding: hint.width + 2 * Translation.spacingComfortable
                     // The theme's own magnifier goes with the background this field replaces, so the field draws its own.
@@ -122,8 +122,8 @@ Rectangle {
                         source: Ui.symbol("search")
                         color: Ui.mutedText
                         isMask: true
-                        implicitWidth: Translation.measureNavIconSize
-                        implicitHeight: Translation.measureNavIconSize
+                        implicitWidth: Translation.values.measureNavIconSize
+                        implicitHeight: Translation.values.measureNavIconSize
                     }
                 onTextChanged: {
                     results.search(text);
@@ -181,7 +181,7 @@ Rectangle {
                         Kirigami.Theme.colorSet: Kirigami.Theme.View
                         Kirigami.Theme.inherit: false
                         color: Kirigami.Theme.backgroundColor
-                        border.width: Translation.measureCardBorder
+                        border.width: Translation.values.measureCardBorder
                         border.color: Qt.alpha(Ui.textColor, Translation.opacityHint)
                     }
                 }
@@ -198,7 +198,7 @@ Rectangle {
         parent: field
         y: field.height + Translation.spacingBand
         // A little wider than the field; the compact window has no room to the right.
-        width: Math.min(field.width + Translation.measureSearchPopupExtra, root.Window.width - field.mapToItem(null, Translation.measureOrigin, Translation.measureOrigin).x - Translation.spacingTight)
+        width: Math.min(field.width + Translation.values.measureSearchPopupExtra, root.Window.width - field.mapToItem(null, Translation.measureOrigin, Translation.measureOrigin).x - Translation.values.spacingTight)
         padding: Translation.spacingBand
         focus: false
         closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
@@ -277,7 +277,7 @@ Rectangle {
                     Accessible.description: model.description
 
                     contentItem: RowLayout {
-                        spacing: Translation.spacingTight
+                        spacing: Translation.values.spacingTight
 
                         QQC2.Label {
                             objectName: "search-result-" + answer.index + "-title"
@@ -355,7 +355,7 @@ Rectangle {
             readonly property bool opensGroup: item.group !== "" && item.group !== item.ListView.previousSection
             readonly property bool opensUntitled: item.group === "" && item.ListView.previousSection !== ""
             readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
-            implicitHeight: Math.max(Translation.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
+            implicitHeight: Math.max(Translation.values.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
             topPadding: item.captionHeight + item.verticalPadding
             // The control puts its background below this inset. A style sets the place and size
             // of the background, so it does not keep a `y` that the background sets.
@@ -374,7 +374,7 @@ Rectangle {
             background: Rectangle {
                 objectName: "section-" + item.index + "-row"
                 color: Qt.alpha(Kirigami.Theme.highlightColor, item.highlighted ? Translation.opacitySelection : (item.hovered ? Translation.opacityNavHover : 0))
-                border.width: item.highlighted ? Translation.measureHairline : 0
+                border.width: item.highlighted ? Translation.values.measureHairline : 0
                 border.color: Kirigami.Theme.highlightColor
             }
 
@@ -392,9 +392,9 @@ Rectangle {
                 font.weight: Font.DemiBold
                 // The theme's disabled ink is too faint for a caption on the light sidebar.
                 color: Ui.mutedText
-                leftPadding: Translation.spacingRelated
-                topPadding: Translation.spacingRelated
-                bottomPadding: Translation.spacingNavBand
+                leftPadding: Translation.values.spacingRelated
+                topPadding: Translation.values.spacingRelated
+                bottomPadding: Translation.values.spacingNavBand
                 // The caption names its group for a screen reader.
                 Accessible.role: Accessible.Heading
                 Accessible.name: item.group
@@ -409,13 +409,13 @@ Rectangle {
                 visible: item.opensGroup || item.opensUntitled
                 y: Translation.spacingSidebarSepAbove
                 height: Translation.measureSidebarSep
-                width: item.width - 2 * Translation.spacingRelated
+                width: item.width - 2 * Translation.values.spacingRelated
                 activeFocusOnTab: false
                 Accessible.ignored: true
             }
             contentItem: RowLayout {
                 objectName: "section-" + item.index + "-content"
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 Kirigami.Icon {
                     objectName: "section-" + item.index + "-icon"
@@ -425,8 +425,8 @@ Rectangle {
                     // mask painted by the window's own text colour, as the title beside it is.
                     color: Ui.mutedText
                     isMask: true
-                    implicitWidth: Translation.measureNavIconSize
-                    implicitHeight: Translation.measureNavIconSize
+                    implicitWidth: Translation.values.measureNavIconSize
+                    implicitHeight: Translation.values.measureNavIconSize
                 }
 
                 ColumnLayout {
@@ -437,7 +437,7 @@ Rectangle {
                         objectName: "section-" + item.index + "-title"
                         Layout.fillWidth: true
                         text: item.model.title
-                        // A long title (the German tabs) wraps: the sidebar keeps its 214 px
+                        // A long title (the German tabs) wraps: the sidebar keeps its resolved
                         // column, and the row grows with the line instead of cutting the words.
                         wrapMode: Text.Wrap
                         font.pointSize: Translation.fontPointSizeNav

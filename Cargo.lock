@@ -5684,6 +5684,7 @@ dependencies = [
  "tessera-ui",
  "tessera-ui-platform-freedesktop",
  "tessera-ui-qt",
+ "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.21",
  "x11rb 0.14.0",
@@ -5713,6 +5714,7 @@ dependencies = [
  "tessera-i18n",
  "tessera-settings",
  "tessera-ui",
+ "tessera-ui-tables",
 ]
 
 [[package]]

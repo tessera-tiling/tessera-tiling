@@ -227,7 +227,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw preferencesgroup > box > box > label.heading { padding: 0; margin: 0; min-height: %HEADING_LINE%; line-height: %HEADING_LINE%; }\n\
             window.tessera-adw label.heading { color: {TEXT}; }\n";
     let mut css = table
-        .fill_lengths(css)
+        .fill_drawn_lengths(css, drawn)
         .replace(
             "{TITLEBAR_HEIGHT}",
             &table.metric(Measure::TitlebarHeight).to_string(),

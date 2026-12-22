@@ -299,7 +299,7 @@ QQC2.ScrollView {
         id: column
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
-        readonly property real tightTop: Translation.spacingRelated - column.spacing
+        readonly property real tightTop: Translation.values.spacingRelated - column.spacing
 
         Repeater {
             model: order
@@ -342,7 +342,7 @@ QQC2.ScrollView {
                         objectName: "about-status"
                         visible: node !== null
                         Layout.fillWidth: true
-                        Layout.margins: Translation.spacingTight
+                        Layout.margins: Translation.values.spacingTight
                         text: Ui.text(node)
                         wrapMode: Text.Wrap
                         color: node && node.level === "failure" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
@@ -455,7 +455,7 @@ QQC2.ScrollView {
                             anchors.rightMargin: hiddenCard.padInline
                             anchors.topMargin: hiddenCard.padBlock
                             anchors.bottomMargin: hiddenCard.padBlock
-                            spacing: Translation.spacingRelated
+                            spacing: Translation.values.spacingRelated
 
                             QQC2.Label {
                                 objectName: "diag-hidden-none"

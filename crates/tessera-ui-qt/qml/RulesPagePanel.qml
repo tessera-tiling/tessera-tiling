@@ -139,7 +139,7 @@ QQC2.ScrollView {
             objectName: "rules-new"
             readonly property string nodeId: root.newRule ? root.newRule.id : ""
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
-            Layout.preferredHeight: Translation.controlRegular
+            Layout.preferredHeight: Translation.values.controlRegular
             // Right of the title in the wide window: the title row's slot holds it, so the
             // button leaves the scrolling body; the compact window keeps it under the text.
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
@@ -154,7 +154,7 @@ QQC2.ScrollView {
             background: Rectangle {
                 radius: Translation.measureControlRadius
                 color: Qt.alpha(Ui.accentColor, newButton.down ? Translation.opacitySelection * 2 : Translation.opacitySelection)
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: Ui.accentColor
             }
             onClicked: root.press(root.newRule.id)
@@ -197,7 +197,7 @@ QQC2.ScrollView {
                 // The title with the rule that runs from it to the right edge (`.group>h3`).
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: Translation.spacingRelated
+                    spacing: Translation.values.spacingRelated
                     Kirigami.Heading {
                         objectName: "rules-" + block.modelData.name + "-title"
                         Layout.fillWidth: false
@@ -208,7 +208,7 @@ QQC2.ScrollView {
                         wrapMode: Text.Wrap
                         text: Ui.text(block.headingNode)
                     }
-                    Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.measureHairline; color: Ui.borderColor }
+                    Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.values.measureHairline; color: Ui.borderColor }
                 }
                 Flow {
                     id: hint
@@ -216,7 +216,7 @@ QQC2.ScrollView {
                     readonly property string text: block.hintText
                     readonly property bool usesKeycaps: block.modelData.name === "areas" && root.model.orderHint && root.model.orderHint.length > 0
                     Layout.fillWidth: true
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Repeater {
                         model: parent.usesKeycaps ? root.model.orderHint : []
@@ -253,7 +253,7 @@ QQC2.ScrollView {
                             background: Rectangle {
                                 radius: Translation.measureKeyHintRadius
                                 color: Translation.colorField
-                                border.width: Translation.measureCardBorder
+                                border.width: Translation.values.measureCardBorder
                                 border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHint)
                             }
                         }
@@ -290,7 +290,7 @@ QQC2.ScrollView {
                 ColumnLayout {
                     objectName: "rules-" + block.modelData.name + "-empty"
                     Layout.fillWidth: true
-                    Layout.margins: Translation.spacingSection
+                    Layout.margins: Translation.values.spacingSection
                     visible: block.empty !== null
                     QQC2.Label {
                         Layout.fillWidth: true
@@ -331,7 +331,7 @@ QQC2.ScrollView {
             // The title with the rule that runs from it to the right edge (`.group>h3`).
             RowLayout {
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
                 Kirigami.Heading {
                     objectName: "rules-others-title"
                     Layout.fillWidth: false
@@ -342,7 +342,7 @@ QQC2.ScrollView {
                     wrapMode: Text.Wrap
                     text: Ui.text(root.others)
                 }
-                Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.measureHairline; color: Ui.borderColor }
+                Rectangle { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; implicitHeight: Translation.values.measureHairline; color: Ui.borderColor }
             }
             FormListCard {
                 id: settingsCard
@@ -364,15 +364,15 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     visible: group !== null
                     columns: root.compact ? 2 : 3
-                    columnSpacing: root.compact ? Translation.spacingRowCompact : Translation.spacingRelated
-                    rowSpacing: Translation.spacingRowDescription
+                    columnSpacing: root.compact ? Translation.values.spacingRowCompact : Translation.values.spacingRelated
+                    rowSpacing: Translation.values.spacingRowDescription
                     QQC2.Label {
                         objectName: "rules-small-windows-label"
                         Layout.row: 0
                         Layout.column: 0
                         Layout.alignment: Qt.AlignVCenter
                         Layout.fillWidth: root.compact
-                        Layout.preferredWidth: root.compact ? -1 : Math.floor(small.width * Translation.measureFormLabelPercent / 100)
+                        Layout.preferredWidth: root.compact ? -1 : Math.floor(small.width * Translation.values.measureFormLabelPercent / 100)
                         Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Layout.preferredWidth
                         horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignRight
                         wrapMode: Text.Wrap

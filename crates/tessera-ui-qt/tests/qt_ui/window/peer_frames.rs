@@ -5,8 +5,8 @@
 //! `peer_factory.rs` holds role, name and state of every peer; Qt keeps no frame in a peer (QML
 //! containers place), so the place is read here, from the real items: `PreferencesWindow.qml`'s
 //! `collectFrames()` maps every item that names its node (`nodeId`) to the window with
-//! `mapToItem(null)`, and the table `solve` runs with is the live `Translation.qml` (its numbers,
-//! `Kirigami.Units` ones included). The expected frames are the resolver's, never what the
+//! `mapToItem(null)`, and `solve` receives only the live Kirigami inputs.
+//! The expected frames are the resolver's, never what the
 //! resolver handed to QML. Nodes with no item yet (the sidebar, the settings panel's own
 //! heading/diagram parts, the HUD and the rest of the pages) are counted and printed, not
 //! passed over silently.
@@ -16,66 +16,21 @@ use std::collections::HashMap;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
-use tessera_ui::toolkit::design_values::DesignValues;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Rect, Size, TranslationTable, Viewport};
-use tessera_ui::toolkit::names::{ColorScheme, ControlSize, Measure, Spacing, Text};
+use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
+use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
     PeerFacts, PeerInventory, SWEPT_SCHEMES, dump_swept_page, layout_violations, order_violations,
     peer_violations, sweep,
 };
 
-/// The live numbers of `Translation.qml`.
-struct Live(HashMap<String, f64>);
+use tessera_ui_tables::qt::QtTable;
 
-impl Live {
-    fn value(&self, property: String) -> u32 {
-        self.0
-            .get(&property)
-            .map_or(0, |value| value.round() as u32)
-    }
-}
-
-impl TranslationTable for Live {
-    fn spacing(&self, name: Spacing) -> u32 {
-        self.value(format!("spacing{name:?}"))
-    }
-    fn control_size(&self, name: ControlSize) -> u32 {
-        self.value(format!("control{name:?}"))
-    }
-    fn text(&self, name: Text) -> u32 {
-        self.value(format!("text{name:?}"))
-    }
-    fn metric(&self, name: Measure) -> u32 {
-        self.value(format!("measure{name:?}"))
-    }
-    // The window draws the page head in the shell, above the list.
-    fn page_head_in_list(&self) -> bool {
-        false
-    }
-
-    fn rule_row_step(&self) -> u32 {
-        self.metric(tessera_ui::toolkit::names::Measure::RuleRowMinHeight)
-            + self.metric(tessera_ui::toolkit::names::Measure::Hairline)
-    }
-    fn one_control(&self, _look: tessera_ui::toolkit::component::Look) -> bool {
-        false
-    }
-    fn row_cards(&self) -> bool {
-        false
-    }
-    fn shell_frame(&self, role: tessera_ui::toolkit::layout::ShellFrame) -> u32 {
-        match role {
-            tessera_ui::toolkit::layout::ShellFrame::PageBlock => 22,
-            tessera_ui::toolkit::layout::ShellFrame::TreeGap => {
-                self.spacing(tessera_ui::toolkit::names::Spacing::Tight)
-            }
-            tessera_ui::toolkit::layout::ShellFrame::SelectorMargin
-            | tessera_ui::toolkit::layout::ShellFrame::SelectorHeight => 0,
-        }
-    }
+fn table_for(values: &serde_json::Value) -> QtTable {
+    QtTable::from_units(&serde_json::from_value(values["units"].clone()).unwrap())
 }
 
 /// One item the window drew for a node: its place relative to the page and its implicit size.
@@ -166,7 +121,7 @@ fn round(value: f64) -> u32 {
 }
 
 /// The live table and the items the window drew for `tree`, read from `collectFrames()`.
-fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (Live, Window<'a>) {
+fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     assert!(
         open.root.invoke("collectFrames"),
         "the window collects its frames"
@@ -175,14 +130,7 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (Live, Window<'a>) {
         serde_json::from_str(&open.text("preferences", "frames")).unwrap();
     let values: serde_json::Value =
         serde_json::from_str(&open.text("preferences", "translation")).unwrap();
-    let live = Live(
-        values
-            .as_object()
-            .unwrap()
-            .iter()
-            .filter_map(|(name, value)| Some((name.clone(), value.as_f64()?)))
-            .collect(),
-    );
+    let live = table_for(&values);
     let frames = frames.as_array().unwrap();
     let number = |frame: &serde_json::Value, key: &str| frame[key].as_f64().unwrap_or(0.0);
     let panel = frames
@@ -256,36 +204,9 @@ crate::support::qt_tests! {
         assert!(open.root.invoke("collectFrames"), "the window collects its frames");
         let values: serde_json::Value =
             serde_json::from_str(&open.text("preferences", "translation")).unwrap();
-        // An unbounded measure (`Infinity`) is exported as `null`: present, not a number.
-        let has = |key: String| values.get(&key).is_some();
-        let mut missing = Vec::new();
-        for name in Spacing::ALL {
-            if !has(format!("spacing{name:?}")) {
-                missing.push(format!("spacing{name:?}"));
-            }
+        for (name,expected) in table_for(&values).values(){
+            assert_eq!(values[&name],expected,"{name}");
         }
-        for name in ControlSize::ALL {
-            if !has(format!("control{name:?}")) {
-                missing.push(format!("control{name:?}"));
-            }
-        }
-        for name in Text::ALL {
-            if !has(format!("text{name:?}")) {
-                missing.push(format!("text{name:?}"));
-            }
-        }
-        for name in Measure::ALL {
-            if !has(format!("measure{name:?}")) {
-                missing.push(format!("measure{name:?}"));
-            }
-        }
-        assert!(missing.is_empty(), "the live Translation lacks: {missing:?}");
-    assert_eq!(
-        values["measureNumberBoxWidth"].as_u64(),
-        Some(u64::from(
-            DesignValues::metric(Measure::NumberBoxWidth).expect("core defines the number box width"),
-        )),
-    );
     }
 
     /// Every settings page: the items the window drew sit where the resolver puts their nodes.
