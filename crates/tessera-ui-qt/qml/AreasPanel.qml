@@ -517,7 +517,7 @@ QQC2.ScrollView {
             FormListCard {
                 Layout.fillWidth: true
                 Repeater {
-                    model: root.parts(onMove.group, "row")
+                    model: root.parts(root.part(onMove.group, "card"), "row")
                     SwitchRow {
                         readonly property string nodeId: modelData.id
                         controlNodeId: control?.id ?? ""

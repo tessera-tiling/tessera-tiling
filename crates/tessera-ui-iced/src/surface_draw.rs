@@ -34,8 +34,12 @@ pub(crate) enum Widget {
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
     Switch(bool),
-    /// A check box: a switch the core gives the check-box look.
-    Check(bool),
+    /// A check box: a switch the core gives the check-box look. `caption` is the text beside the
+    /// box, when the node itself carries it.
+    Check {
+        checked: bool,
+        caption: Option<String>,
+    },
     Slider {
         value: u32,
         low: u32,
@@ -162,6 +166,9 @@ pub(crate) const HEADING_ONE: f32 = 28.0;
 pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
     tessera_ui::toolkit::names::Text::Subhead,
 ) as f32;
+/// The side of a check box, and the gap between it and its caption.
+pub(crate) const CHECK_SIDE: u32 = 16;
+pub(crate) const CHECK_GAP: u32 = 9;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(
@@ -303,9 +310,20 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .text_size(BODY)
             .into()
         }
-        Widget::Check(checked) => iced::widget::checkbox(*checked)
-            .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
-            .into(),
+        Widget::Check { checked, caption } => {
+            let mut check = iced::widget::checkbox(*checked)
+                .size(CHECK_SIDE)
+                .spacing(CHECK_GAP)
+                .text_size(BODY)
+                .text_wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .on_toggle_maybe(
+                    on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))),
+                );
+            if let Some(caption) = caption {
+                check = check.label(caption.as_str());
+            }
+            check.into()
+        }
         Widget::Switch(checked) => toggler(*checked)
             .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
             .into(),
@@ -622,8 +640,36 @@ mod tests {
                 .find(|item| item.id == root.child(name))
                 .expect("an item")
         };
-        assert_eq!(item("select").widget, Widget::Check(false));
+        assert_eq!(
+            item("select").widget,
+            Widget::Check {
+                checked: false,
+                caption: None
+            }
+        );
         assert!(item("rule").style.flat);
+    }
+
+    /// A check box that carries its own caption draws it: a bare control names no option.
+    #[test]
+    fn a_captioned_checkbox_holds_its_caption() {
+        use tessera_ui::toolkit::component::{Look, NodeState, TextRef};
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Secondary).child("title");
+        put_node(
+            &store,
+            &TreeNode::new(id, NodeKind::Switch)
+                .with_look(Look::CaptionedCheckbox)
+                .with_text(TextRef::verbatim("Match the title"))
+                .with_state(NodeState::Checked(true)),
+        );
+        assert_eq!(
+            plan(&store, Surface::Secondary)[0].widget,
+            Widget::Check {
+                checked: true,
+                caption: Some("Match the title".to_owned())
+            }
+        );
     }
 
     /// An icon button the core gives no text draws its symbol's glyph, and the icon of an

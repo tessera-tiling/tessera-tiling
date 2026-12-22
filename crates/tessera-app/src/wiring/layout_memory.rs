@@ -183,13 +183,28 @@ impl App {
         }
     }
 
-    /// Puts back what an agent action changed, on the workspaces and monitors where it changed
-    /// it, and saves it: unlike a projection, the undo is a choice of the user.
+    /// Runs the `commands` that undo an agent action and saves the result: unlike a projection,
+    /// the undo is a choice of the user.
     pub(crate) fn restore_arrangement(
         &mut self,
-        snapshot: &tessera_control::ArrangementSnapshot,
+        commands: Vec<Command>,
     ) -> Result<(), tessera_core::mcp::RejectCode> {
-        self.apply_control_commands(snapshot.commands(), None)?;
+        let restored: Vec<String> = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::RestoreSlot { slot, entry } => match &entry.choice {
+                    LayoutChoice::Custom(key)
+                        if self.state.layouts().get(slot).map(|now| &now.choice)
+                            != Some(&entry.choice) =>
+                    {
+                        Some(key.clone())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        self.apply_control_commands(commands, None)?;
         self.persist_output_layouts();
         self.persist_workspace_layouts();
         // A restored custom layout is told that it owns the arrangement again. A running
@@ -198,10 +213,8 @@ impl App {
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
             .is_ok()
         {
-            for entry in snapshot.entries.values() {
-                if let LayoutChoice::Custom(key) = &entry.choice
-                    && let Some(layout) = self.layouts.layout(key).cloned()
-                {
+            for key in restored {
+                if let Some(layout) = self.layouts.layout(&key).cloned() {
                     self.layouts.activate(layout);
                 }
             }

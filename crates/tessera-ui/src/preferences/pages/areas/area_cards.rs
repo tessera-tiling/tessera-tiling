@@ -211,7 +211,8 @@ pub(super) fn area_card(
             tab,
             portrait_aspect(size, &model.drawn),
         ));
-    // The name takes what the mark of the card the user is on leaves.
+    // The name takes what the mark of the card the user is on leaves, on one line; the mark makes
+    // no card's line taller than the others', so what stands under it starts at one height.
     let head_id = id.child("head");
     let here = card.here.then(|| {
         TreeNode::new(head_id.child("here"), NodeKind::Info)
@@ -236,6 +237,8 @@ pub(super) fn area_card(
             // `.area-pick .nm { font-weight: 650 }`.
             weight: Weight::Heading,
             trail: true,
+            lines: Some(NonZeroU8::MIN),
+            shared_extent: Some(SharedExtent::Height),
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(here);

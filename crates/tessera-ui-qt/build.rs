@@ -296,6 +296,7 @@ fn main() {
             "qml/HudLayer.qml",
             "qml/FormDelegateCollapsible.qml",
             "qml/QuestionPrompt.qml",
+            "qml/HiddenBadge.qml",
             "qml/LayoutGalleryPanel.qml",
             "qml/AboutPanel.qml",
             "qml/AreasPanel.qml",

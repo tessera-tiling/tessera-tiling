@@ -3,6 +3,7 @@
 
 use super::super::rows::LINE_ROW;
 use super::*;
+use crate::preferences::CustomLayoutStatus;
 
 /// The key, under the head of the card shown, of the button that puts its layout in use.
 pub(in crate::preferences::pages) const USE: &str = "use";
@@ -132,32 +133,32 @@ pub(super) fn custom(
         .iter()
         .map(|script| {
             let script_id = list.keyed("script", &script.id);
-            let tag = if script.error.is_none() {
-                TreeNode::new(script_id.child("status"), NodeKind::Info)
-                    .with_look(Look::Tag(TagTone::Brand))
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_VALID,
-                    ))
-            } else {
-                TreeNode::new(script_id.child("status"), NodeKind::Info)
-                    .with_level(Level::Failure)
-                    .with_look(Look::Tag(TagTone::Muted))
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_ERROR,
-                    ))
+            let tag = TreeNode::new(script_id.child("status"), NodeKind::Info);
+            let status = match &script.status {
+                CustomLayoutStatus::Unknown => vec![],
+                CustomLayoutStatus::Loads => vec![
+                    tag.with_look(Look::Tag(TagTone::Brand))
+                        .with_text(TextRef::new(
+                            tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_VALID,
+                        )),
+                ],
+                CustomLayoutStatus::Fails(reason) => vec![
+                    TreeNode::new(script_id.child("error"), NodeKind::Note)
+                        .with_look(Look::Help)
+                        .with_text(TextRef::verbatim(reason)),
+                    tag.with_level(Level::Failure)
+                        .with_look(Look::Tag(TagTone::Muted))
+                        .with_text(TextRef::new(
+                            tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_ERROR,
+                        )),
+                ],
             };
-            let detail = script.error.as_ref().map(|err| {
-                TreeNode::new(script_id.child("error"), NodeKind::Note)
-                    .with_look(Look::Help)
-                    .with_text(TextRef::verbatim(err))
-            });
             TreeNode::new(script_id, NodeKind::ListRow)
                 .with_layout(LINE_ROW)
                 .with_text(TextRef::verbatim(&script.name))
                 .with_enabled(!locked)
                 .with_disabled_reason(locked.then(requires_pro))
-                .with_children(detail)
-                .with_child(tag)
+                .with_children(status)
         })
         .collect();
     let cli_id = list.child("cli");

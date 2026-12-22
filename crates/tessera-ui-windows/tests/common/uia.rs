@@ -783,6 +783,25 @@ pub fn scroll_to_end(
     scroll_to(automation, root, 100.0)
 }
 
+/// Scrolls the page through its extent until `probe` answers: an element outside the view has no
+/// geometry, and how much of a page shows depends on the height of the screen.
+pub fn scroll_until<T>(
+    window: HWND,
+    deadline: Duration,
+    mut probe: impl FnMut(&IUIAutomation, &IUIAutomationElement) -> windows::core::Result<T>,
+) -> Option<T> {
+    let mut places = [0.0, 25.0, 50.0, 75.0, 100.0].into_iter().cycle();
+    wait_until(deadline, || {
+        let place = places.next()?;
+        // A page that fits its window has nothing to scroll.
+        let _ = with_uia(window, |automation, root| {
+            scroll_to(automation, root, place)
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        with_uia(window, &mut probe)
+    })
+}
+
 /// Scrolls every vertically scrollable element under `root` to `percent` of its height.
 pub fn scroll_to(
     automation: &IUIAutomation,

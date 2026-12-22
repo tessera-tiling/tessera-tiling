@@ -64,8 +64,12 @@ impl BspTree {
         one != two
     }
 
-    /// Gives the leaf of `old` to `new`, which this tree does not hold yet.
+    /// Gives the leaf of `old` to `new`. A leaf that `new` kept from an earlier stay goes.
     pub(crate) fn replace_window(&mut self, old: WindowId, new: WindowId) {
+        if !self.contains(old) {
+            return;
+        }
+        self.remove(new);
         if let Some(leaf) = self.windows.iter_mut().find(|id| **id == old) {
             *leaf = new;
         }

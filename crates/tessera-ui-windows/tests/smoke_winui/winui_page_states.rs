@@ -660,8 +660,9 @@ fn the_reorder_hint_shows_whole_in_the_cycle_column() {
                 .iter()
                 .all(|part| {
                     part.is_some_and(|part| {
-                        part.left >= column.left - 1
-                            && part.right < column.right
+                        // The list stands inside the border of its card, the hint does not.
+                        part.left >= column.left - px(window, 1)
+                            && part.right <= column.right + px(window, 1)
                             && part.bottom <= column.top
                     })
                 })

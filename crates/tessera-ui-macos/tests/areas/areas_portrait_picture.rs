@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The picture of a portrait monitor stands in the centre of the picture area of its card, and it
+//! is drawn for the width the card has: when the page opens, and each time the window changes width.
+//!
+//! The page is a view that only exists on the process main thread, so the test has
+//! `harness = false`; it needs a macOS session.
+
+#[cfg(target_os = "macos")]
+mod native {
+    use std::rc::Rc;
+
+    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2_app_kit::{
+        NSApplication, NSApplicationActivationPolicy, NSImageView, NSView, NSWindow,
+    };
+    use objc2_foundation::NSSize;
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::{ActionBus, PreferencesHost, SESSION_CHANGED_ACTION};
+    use tessera_ui_macos::AppKitRuntimeAdapter;
+
+    /// A width of the window that gives the cards less room than the cap of the column does.
+    const NARROW: u32 = 760;
+
+    /// The free space at the left and at the right of what `view` draws, and the size of what it
+    /// draws, in points.
+    struct Drawn {
+        left: f64,
+        right: f64,
+        width: f64,
+        height: f64,
+    }
+
+    fn drawn(view: &NSView) -> Drawn {
+        let bounds = view.bounds();
+        let bitmap = view
+            .bitmapImageRepForCachingDisplayInRect(bounds)
+            .expect("a bitmap for the view");
+        view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+        let (wide, high) = (bitmap.pixelsWide(), bitmap.pixelsHigh());
+        let painted = |x: isize, y: isize| {
+            bitmap
+                .colorAtX_y(x, y)
+                .is_some_and(|pixel| pixel.alphaComponent() > 0.02)
+        };
+        let columns: Vec<isize> = (0..wide)
+            .filter(|x| (0..high).any(|y| painted(*x, y)))
+            .collect();
+        let rows: Vec<isize> = (0..high)
+            .filter(|y| (0..wide).any(|x| painted(x, *y)))
+            .collect();
+        #[allow(clippy::cast_precision_loss)]
+        let points = |pixels: isize| pixels as f64 * bounds.size.width / wide as f64;
+        let (first, last) = (columns[0], columns[columns.len() - 1]);
+        Drawn {
+            left: points(first),
+            right: points(wide - 1 - last),
+            width: points(last + 1 - first),
+            height: points(rows[rows.len() - 1] + 1 - rows[0]),
+        }
+    }
+
+    /// The pictures of the two cards, the landscape one first.
+    fn thumbnails(window: &NSWindow) -> Vec<Retained<NSImageView>> {
+        let page = window.contentView().expect("the window has content");
+        page.layoutSubtreeIfNeeded();
+        let mut views = Vec::new();
+        crate::common::pictures(&page, &mut views);
+        let mut cards: Vec<_> = views
+            .into_iter()
+            .filter_map(|view| view.downcast::<NSImageView>().ok())
+            .filter(|view| view.frame().size.width > 100.0)
+            .collect();
+        cards.sort_by(|a, b| {
+            let left = |view: &NSImageView| page.convertRect_fromView(view.bounds(), Some(view));
+            left(a).origin.x.total_cmp(&left(b).origin.x)
+        });
+        cards
+    }
+
+    fn assert_centred(when: &str, window: &NSWindow) -> f64 {
+        let cards = thumbnails(window);
+        assert_eq!(cards.len(), 2, "{when}: one picture per card");
+        let aspect = DrawnValues::DEFAULT.areas.thumbnail_aspect;
+        let size = |view: &NSImageView| {
+            let (frame, image) = (view.frame().size, view.image().expect("a picture").size());
+            let (left, right) = (drawn(view).left, drawn(view).right);
+            println!("{when}: view {frame:?} image {image:?} free {left} and {right}");
+            (frame, image)
+        };
+        for card in &cards {
+            let (frame, image) = size(card);
+            assert!(
+                (frame.width - image.width).abs() <= 1.0
+                    && (frame.height - image.height).abs() <= 1.0
+                    && (frame.height - frame.width * aspect).abs() <= 1.0,
+                "{when}: the picture is drawn for the picture area of its card: \
+                 view {frame:?}, image {image:?}"
+            );
+        }
+        let portrait = drawn(&cards[1]);
+        assert!(
+            portrait.height > portrait.width,
+            "{when}: the picture is taller than wide: {} x {}",
+            portrait.width,
+            portrait.height
+        );
+        assert!(
+            (portrait.left - portrait.right).abs() <= 1.0 && portrait.left > 1.0,
+            "{when}: the free space at both sides is equal: {} and {}",
+            portrait.left,
+            portrait.right
+        );
+        cards[1].frame().size.width
+    }
+
+    pub fn main() {
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        NSApplication::sharedApplication(mtm)
+            .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+
+        let localizer = Rc::new(tessera_i18n::Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.monitors = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+        model.monitor_move_targets = model.monitors.clone();
+        model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+        model
+            .general
+            .unavailable
+            .insert("workspaces.assignments".to_owned(), "monitors".to_owned());
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        let snapshot = Rc::new(move || model.clone());
+        adapter.configure_preferences(
+            snapshot(),
+            snapshot,
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        adapter.set_work_area_width_for_test(Some(NARROW));
+        let window = crate::common::present_invisibly(&adapter, mtm, SectionId::Session);
+        let opened = assert_centred("on opening", &window);
+
+        let content = window
+            .contentView()
+            .expect("the window has content")
+            .frame();
+        window.setContentSize(NSSize::new(f64::from(NARROW) + 240.0, content.size.height));
+        crate::common::settle(&window);
+        let wider = assert_centred("in a wider window", &window);
+        assert!(
+            (wider - opened).abs() > 1.0,
+            "the wider window, which shows the sidebar, gives the card another width:              {opened}, {wider}"
+        );
+
+        adapter.activate_action(SESSION_CHANGED_ACTION);
+        assert_centred("after the session changed", &window);
+        println!("test areas_portrait_picture ... ok");
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn run() {
+    native::main();
+}

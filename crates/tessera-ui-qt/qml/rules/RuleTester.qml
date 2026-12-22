@@ -22,6 +22,10 @@ QQC2.Frame {
     readonly property var verdictNode: Ui.part(node, "verdict")
     readonly property var linesNode: Ui.part(verdictNode, "lines")
     readonly property var glyphNode: Ui.part(verdictNode, "glyph")
+    // The rule that decides the verdict; none when no rule does.
+    readonly property var chainNode: Ui.part(linesNode, "chain")
+    readonly property var trailNode: Ui.part(chainNode, "trail")
+    readonly property var editNode: Ui.part(chainNode, "edit-rule")
     readonly property var verdictLines: linesNode ? Ui.parts(linesNode, "line") : Ui.parts(verdictNode, "line")
 
     Layout.fillWidth: true
@@ -105,6 +109,30 @@ QQC2.Frame {
                     readonly property string nodeId: tester.linesNode?.id ?? ""
                     Layout.fillWidth: true
                     spacing: tester.linesNode && tester.linesNode.lookBox ? tester.linesNode.lookBox.gap ?? 0 : 0
+
+                    Flow {
+                        readonly property string nodeId: tester.chainNode ? tester.chainNode.id : ""
+                        Layout.fillWidth: true
+                        visible: tester.chainNode !== null
+                        spacing: Ui.space(tester.chainNode ? tester.chainNode.gap : null)
+                        QQC2.Label {
+                            objectName: "rules-verdict-trail"
+                            readonly property string nodeId: tester.trailNode ? tester.trailNode.id : ""
+                            width: Math.min(implicitWidth, parent.width)
+                            height: Math.max(implicitHeight, editRule.height)
+                            verticalAlignment: Text.AlignVCenter
+                            wrapMode: Text.Wrap
+                            text: Ui.text(tester.trailNode)
+                        }
+                        QQC2.Button {
+                            id: editRule
+                            objectName: "rules-verdict-edit-rule"
+                            readonly property string nodeId: tester.editNode ? tester.editNode.id : ""
+                            text: Ui.text(tester.editNode)
+                            Accessible.name: text
+                            onClicked: tester.controller.press(tester.editNode.id)
+                        }
+                    }
 
                     Repeater {
                         model: tester.verdictLines

@@ -76,6 +76,9 @@ pub struct Policy {
     pub follow_monitor_thrown_windows: bool,
     /// Whether window tiling is currently active globally.
     pub tiling_enabled: bool,
+    /// Whether a slot that names a custom layout is arranged by it. Without it the choice
+    /// is suspended, and the native layout of the slot is in force.
+    pub custom_layouts: bool,
     pub focus_follows_mouse: bool,
     /// Whether newly added windows are placed into the main pane (index 0).
     pub new_windows_to_main: bool,
@@ -111,6 +114,7 @@ impl Default for Policy {
             follow_space_thrown_windows: Self::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
             tiling_enabled: true,
+            custom_layouts: true,
             focus_follows_mouse: false,
             new_windows_to_main: false,
             scope: TilingScope::AllOutputs,

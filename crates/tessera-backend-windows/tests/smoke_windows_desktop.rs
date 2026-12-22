@@ -1149,8 +1149,10 @@ fn a_live_display_change_reaches_the_output_frames() {
         after.iter().map(|o| o.frame).collect::<Vec<_>>(),
         client.enum_monitors().expect("the monitors read")
     ));
+    // The mode of the primary display changes, and it is not always the first output.
     assert_ne!(
-        before[0].frame, after[0].frame,
+        before.iter().map(|o| o.frame).collect::<Vec<_>>(),
+        after.iter().map(|o| o.frame).collect::<Vec<_>>(),
         "the output frame follows the display"
     );
 }

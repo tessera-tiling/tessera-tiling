@@ -47,10 +47,10 @@ QQC2.ApplicationWindow {
     readonly property real scrollGutter: Math.max(0, gutterProbe.implicitWidth - pageInset)
     readonly property real barFreeInset: Math.max(0, pageInset - gutterProbe.implicitWidth)
     readonly property bool treeDrawn: panel === "settings"
-    // `.page { padding-bottom: 90px }` (DesignValues::PAGE_TAIL) past the 22 of the titled group that
-    // ends the page. The scroll runs that far past the last card, inside its range: a margin outside
-    // the scroll would shrink the viewport and clip the page above the window's edge.
-    readonly property real pageTail: compact ? compactPageInset : Translation.values.spacingGroup + 90
+    // The space under the last row of the page shown, the core's in both forms. The scroll runs that
+    // far past the last card, inside its range: a margin outside the scroll would shrink the
+    // viewport and clip the page above the window's edge.
+    property real pageTail: ShellActions.pageFoot()
 
     // The `panel` role of the section at `index`, "" when the section has no panel.
     function panelOf(index) {
@@ -416,6 +416,7 @@ QQC2.ApplicationWindow {
 
         // The controller drew a page: the notices may have changed with it.
         function onRendered() {
+            window.pageTail = ShellActions.pageFoot();
             rows.refresh();
             sectionModel.refreshNav();
         }
@@ -669,7 +670,8 @@ QQC2.ApplicationWindow {
                     sourceComponent: window.panel === "rules" ? rulesPanel : window.panel === "layouts" ? layoutsPanel : window.panel === "about" ? aboutPanel : window.panel === "areas" ? areasPanel : window.panel === "shortcuts" ? shortcutsPanel : window.panel === "settings" ? settingsPanel : null
                     onLoaded: item.objectName = "panel"
                 }
-                // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom margin.
+                // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom
+                // margin. A page drawn from its tree has a Flickable of its own, which keeps it.
                 Binding {
                     target: panelHost.item ? panelHost.item.contentItem : null
                     property: "bottomMargin"

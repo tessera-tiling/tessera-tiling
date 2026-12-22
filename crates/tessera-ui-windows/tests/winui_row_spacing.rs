@@ -251,8 +251,10 @@ mod spacing_preview {
         )
         .expect("core spacing picture");
         let expected = plan.fit.left + plan.windows[0].body.rect.x * plan.fit.scale;
-        let background = row[1];
-        let observed = (2..row.len() / 4).find(|&x| row[x] != background)?;
+        // The border of the picture is one logical pixel, so two of them reach the background.
+        let inside = (2.0 / preview.pixel).ceil() as usize;
+        let background = row[inside];
+        let observed = (inside + 1..row.len() / 4).find(|&x| row[x] != background)?;
         Some(((observed as f64 + 0.5) * preview.pixel, expected))
     }
 

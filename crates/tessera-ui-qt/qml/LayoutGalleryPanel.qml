@@ -755,25 +755,12 @@ QQC2.ScrollView {
                                             source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
                                             Accessible.ignored: true
 
-                                            Rectangle {
-                                                readonly property var palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
-                                                visible: thumb.badge !== null && palette !== null
-                                                width: thumb.badge ? badgeText.implicitWidth + 2 * thumb.badge.padding * thumb.unit : 0
-                                                height: thumb.badge ? thumb.badge.height * thumb.unit : 0
+                                            HiddenBadge {
+                                                badge: thumb.badge
+                                                palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                                unit: thumb.unit
                                                 x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
                                                 y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
-                                                radius: thumb.badge ? thumb.badge.radius * thumb.unit : 0
-                                                color: palette ? palette.canvas : "transparent"
-
-                                                Text {
-                                                    id: badgeText
-
-                                                    anchors.centerIn: parent
-                                                    text: thumb.badge ? thumb.badge.label : ""
-                                                    font.pixelSize: thumb.badge ? Math.max(1, thumb.badge.textSize * thumb.unit) : 1
-                                                    font.weight: Font.DemiBold
-                                                    color: parent.palette ? parent.palette.windowStroke : "transparent"
-                                                }
                                             }
                                         }
                                     }

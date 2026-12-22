@@ -481,6 +481,8 @@ impl PreferencesModel {
             layout_suggestions: prefs.layout_suggestions,
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
+            window_sessions_launch: prefs.window_sessions_launch,
+            mcp_listener_failure: None,
         };
 
         let layouts = LayoutsPaneModel {

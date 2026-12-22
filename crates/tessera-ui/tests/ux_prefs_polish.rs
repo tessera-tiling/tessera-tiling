@@ -537,12 +537,12 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
         CustomLayoutRow {
             id: "grid-plus".to_owned(),
             name: "Grid Plus".to_owned(),
-            error: None,
+            status: tessera_ui::preferences::CustomLayoutStatus::Loads,
         },
         CustomLayoutRow {
             id: "broken".to_owned(),
             name: "Broken".to_owned(),
-            error: Some("SyntaxError".to_owned()),
+            status: tessera_ui::preferences::CustomLayoutStatus::Fails("SyntaxError".to_owned()),
         },
     ];
     let cycle = CycleState::new(&model, &localizer);

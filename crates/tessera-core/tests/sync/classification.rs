@@ -61,6 +61,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("mcp-allowed-tools", Local),
     ("smart-gaps", Shared),
     ("workspace-auto-back-and-forth", Shared),
+    ("window-sessions-launch", Local),
     // Tessera extensions.
     ("tessera-output-layouts", Local),
     ("tessera-workspace-layouts", Local),

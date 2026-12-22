@@ -59,6 +59,8 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     let fold_height = format!("{}px", GnomeHig.metric(Measure::MinRowHeight));
     let drop_line = format!("{}px", GnomeHig.metric(Measure::DropLine));
     let areas = &drawn.areas;
+    // The wider border of the chosen card grows outwards: its content stays on the lines of the
+    // cards beside it.
     let card_border = areas.selected_border_width;
     let bulk_shadow = drop_shadow(
         areas.bar_shadow_offset_y,
@@ -205,7 +207,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} .tessera-identity {{ border-radius: {card_radius}; }}
 {window} .tessera-area-card {{ border: {hairline} solid {outline}; border-radius: {card_radius}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current \
-{{ border: {card_border}px solid @theme_selected_bg_color; }}
+{{ border: {card_border}px solid @theme_selected_bg_color; margin: -{card_border_extra}px; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-drawn-card {{ background-color: {card_fill}; }}
 {window} .tessera-mon-scope {{ padding: {NO_PADDING}; border: {hairline} solid {line}; border-radius: {card_radius}; }}
 {window} .tessera-mon-scope > box {{ padding: {NO_PADDING}; }}
@@ -225,6 +227,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 ",
         card_fill = card_fill,
         card_border = card_border,
+        card_border_extra = card_border - drawn.card.border_width,
         outline = outline,
         surface = p.surface,
         ink = p.ink,

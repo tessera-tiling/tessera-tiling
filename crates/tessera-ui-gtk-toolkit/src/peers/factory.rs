@@ -27,8 +27,9 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface as TreeSurface};
 use tessera_ui::toolkit::layout::{
-    Align, Anchor, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, Size, TranslationTable,
-    Weight, WindowSpec, child_form, container_form, dialog_size_within, sidebar_width,
+    Align, Anchor, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SharedExtent, Size,
+    TranslationTable, Weight, WindowSpec, child_form, container_form, dialog_size_within,
+    shared_peers, sidebar_width,
 };
 use tessera_ui::toolkit::names::{
     APPLICATION_ICON_PIXEL, AREA_SEGMENT_STYLE, Color, ColorSpec, Measure, Spacing, Text,
@@ -180,6 +181,9 @@ pub struct GtkFactory {
     boards: RefCell<HashMap<NodeId, Boarded>>,
     /// The grids by node, whose columns follow the core's measure of their cards.
     grids: RefCell<HashMap<NodeId, Gridded>>,
+    /// The groups of widgets that share an extent, as the last tree declared them
+    /// ([`Self::share_extents`]).
+    shared: RefCell<Vec<gtk4::SizeGroup>>,
     /// The "Move to..." pop-ups of the window rows, as the last tree declared them: a window
     /// dropped on an area card is the choice of that area in its pop-up.
     moves: Rc<RefCell<Vec<TreeNode>>>,
@@ -229,6 +233,7 @@ impl GtkFactory {
             miniatures: RefCell::new(HashMap::new()),
             boards: RefCell::new(HashMap::new()),
             grids: RefCell::new(HashMap::new()),
+            shared: RefCell::new(Vec::new()),
             moves: Rc::default(),
             compact: Cell::new(false),
             pictures: RefCell::new(Vec::new()),
@@ -300,6 +305,7 @@ impl ToolkitFactory for GtkFactory {
     }
     fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
         self.show_grids(tree);
+        self.share_extents(tree);
     }
 
     fn header(&mut self, node: &ResolvedNode) -> GtkControl {

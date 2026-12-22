@@ -66,6 +66,8 @@ enum ProcessRequest {
     /// Set by a reload; the poll loop puts the language of the configuration in force, outside
     /// the borrow of the session, because the language listeners read it.
     FollowLanguage,
+    /// Set by the MCP switch turned on after a start that failed; the listener tries again.
+    RetryMcp,
 }
 
 /// The MCP side of the session the preferences show.
@@ -73,6 +75,8 @@ enum ProcessRequest {
 struct McpFacts {
     /// What the MCP listener was last observed to do.
     listener: tessera_ui::preferences::McpListenerState,
+    /// Why the listener failed to start, worded; `None` unless it failed.
+    failure: Option<String>,
     /// How many agent changes the agents page can undo; the MCP control ops keep the count.
     undo_count: usize,
 }
@@ -139,9 +143,11 @@ pub struct App {
     backends: BackendRegistry,
     /// The custom layouts and their evaluations.
     layouts: Box<dyn crate::CustomLayoutPort>,
-    /// The scripts of the last discovery and why each unreadable one failed, read once there:
-    /// a page snapshot reads no file.
-    discovered_layouts: Vec<(String, Option<AppError>)>,
+    /// The scripts of the last discovery and whether each one loads, `None` until the engine
+    /// answers: a page snapshot reads no file and runs no script.
+    discovered_layouts: Vec<(String, Option<Result<(), AppError>>)>,
+    /// The outputs whose latest custom-layout evaluation failed, with its report.
+    failed_layouts: BTreeMap<OutputId, String>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
@@ -179,8 +185,8 @@ pub struct App {
     resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
-    /// The window the pointer drags and the output it was on when the drag began.
-    drag_origin: Option<(WindowId, OutputId)>,
+    /// The window the pointer drags and its place when the drag began.
+    drag_origin: Option<tessera_core::model::DragOrigin>,
     /// Saved arrangement profiles keyed by connected monitor topology.
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.
@@ -209,9 +215,18 @@ impl App {
         self.ui = ui;
     }
 
-    /// Records what the MCP listener was observed to do (the tick follows it).
-    pub fn set_mcp_listener(&mut self, state: tessera_ui::preferences::McpListenerState) {
-        self.mcp.listener = state;
+    /// Records what the MCP listener was observed to do (the tick follows it) and, for a start
+    /// that failed, why. An open preferences window reads a new observation.
+    pub fn set_mcp_listener(
+        &mut self,
+        state: tessera_ui::preferences::McpListenerState,
+        failure: Option<String>,
+    ) {
+        if self.mcp.listener != state || self.mcp.failure != failure {
+            self.mcp.listener = state;
+            self.mcp.failure = failure;
+            self.record_preferences_change(SessionChange::Values);
+        }
     }
 
     /// Records how many agent changes the agents page can undo.

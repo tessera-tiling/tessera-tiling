@@ -42,9 +42,9 @@ impl QtApp {
     /// The page of the controller is drawn again, and the panels read it.
     pub(super) fn render_page(&self) {
         {
+            let tree = self.drawn_tree();
             let controller = self.controller.borrow();
-            if let Some(page) = controller.page() {
-                let tree = controller.finished_page().expect("the page is open");
+            if let (Some(page), Some(tree)) = (controller.page(), tree) {
                 let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {

@@ -105,13 +105,10 @@ impl qobject::LayoutsController {
 
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
-        let controller = app.controller();
-        let Some(tree) = controller
-            .finished_page()
-            .filter(|_| controller.shown() == SectionId::Layouts)
-        else {
+        if app.controller().shown() != SectionId::Layouts {
             return;
-        };
+        }
+        let Some(tree) = app.drawn_tree() else { return };
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({

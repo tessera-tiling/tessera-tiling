@@ -11,7 +11,9 @@ use tessera_core::LayoutMemory;
 use tessera_core::commands::{Command, Effect, apply_command};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{LayoutId, LayoutOptions};
-use tessera_core::model::{ArrangementMode, OutputId, OutputLayout, Session, WorkspaceId};
+use tessera_core::model::{
+    ArrangementMode, LayoutChoice, OutputId, OutputLayout, Session, WorkspaceId,
+};
 
 const A: OutputId = OutputId::new(0);
 const B: OutputId = OutputId::new(1);
@@ -377,6 +379,68 @@ fn a_monitor_layout_on_the_active_workspace_is_independent_and_retiles_it() {
             .map(|s| s.layout),
         Some(LayoutId::Wide)
     );
+}
+
+/// A built-in layout picked for a monitor ends its custom layout, on the workspace shown and on
+/// another one. The other monitor keeps its own.
+#[test]
+fn a_built_in_layout_picked_for_a_monitor_ends_its_custom_layout() {
+    for shown in [0, 1] {
+        let mut state = state();
+        run(
+            &mut state,
+            Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+        );
+        let custom = LayoutChoice::Custom("spiral".to_owned());
+        state.set_layout_choice(Some(A), custom.clone());
+        state.set_layout_choice(Some(B), custom.clone());
+        let slots = [A, B].map(|output| state.layout_slot(Some(output)));
+        select_workspace(&mut state, shown);
+
+        let effects = run(
+            &mut state,
+            Command::SetWorkspaceOutputLayout {
+                workspace: WorkspaceId::new(0),
+                output: B,
+                layout: LayoutId::Grid,
+            },
+        );
+
+        if shown == 0 {
+            assert_eq!(effects, vec![Effect::Retile { output: B }]);
+        }
+        let [a, b] = slots.map(|slot| state.layouts()[&slot].clone());
+        assert_eq!((b.layout, b.choice), (LayoutId::Grid, LayoutChoice::Native));
+        assert_eq!(
+            a.choice, custom,
+            "the other monitor keeps its custom layout"
+        );
+    }
+}
+
+/// The same for the layout of a whole workspace that every monitor shares.
+#[test]
+fn a_built_in_layout_picked_for_a_workspace_ends_its_custom_layout() {
+    for shown in [0, 1] {
+        let mut state = state();
+        let slot = state.layout_slot(None);
+        state.set_layout_choice(None, LayoutChoice::Custom("spiral".to_owned()));
+        select_workspace(&mut state, shown);
+
+        run(
+            &mut state,
+            Command::SetWorkspaceLayout {
+                workspace: WorkspaceId::new(0),
+                layout: LayoutId::Grid,
+            },
+        );
+
+        let entry = &state.layouts()[&slot];
+        assert_eq!(
+            (entry.layout, &entry.choice),
+            (LayoutId::Grid, &LayoutChoice::Native)
+        );
+    }
 }
 
 /// Restoring a slot puts the entry back without effects.

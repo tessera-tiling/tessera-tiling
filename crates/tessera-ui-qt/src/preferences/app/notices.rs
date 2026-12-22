@@ -2,6 +2,7 @@
 //! What the page shows beside its rows: the page notice and head, the order hint, the feedback band and its button, and the question JSON.
 
 use super::*;
+use tessera_ui::preferences::pages::notices::with_band;
 
 impl QtApp {
     /// The page's own notice (the Undo toast of a removed rule or a moved window), as the
@@ -71,6 +72,17 @@ impl QtApp {
             .find(|entry| entry.section == shown)
             .map(|entry| (entry.title, entry.description))
             .unwrap_or_default()
+    }
+
+    /// The tree of the page shown, as the window draws it. The Layouts page has the band of the
+    /// layout suggestion under its head; the failure band is the window's own on every page.
+    pub(crate) fn drawn_tree(&self) -> Option<Tree> {
+        let controller = self.controller.borrow();
+        let page = controller.page()?;
+        Some(match page.section() {
+            SectionId::Layouts => with_band(page.tree(), &controller.notices()),
+            _ => page.tree().clone(),
+        })
     }
 
     /// Reads the pending layout suggestion the session holds into the band.

@@ -11,8 +11,7 @@ use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
 pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
-    let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     model.per_workspace_layouts = true;
     model.shortcuts.registration = tessera_ui::preferences::ShortcutRegistration::Registered;
     model.workspace_layout_rows = [(0, "Main"), (1, "Code"), (2, "Chat")]
@@ -23,6 +22,29 @@ pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
             layout: LayoutId::Floating,
         })
         .collect();
+    host_of(model, sink)
+}
+
+/// The name of the portrait monitor of [`monitors`], longer than the line of its card.
+pub(crate) const LONG: &str = "A portrait monitor with a name longer than its line";
+
+/// The session of a landscape monitor, the one the user is on, and a portrait one.
+pub(crate) fn monitors() -> PreferencesModel {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.monitors = vec![(1, "Left".into()), (2, LONG.into())];
+    model.monitor_move_targets = model.monitors.clone();
+    model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+    model.focused_output = Some(1);
+    model
+        .general
+        .unavailable
+        .insert("workspaces.assignments".into(), "monitors".into());
+    model
+}
+
+/// A window over the session of `model`, whose drawn items land in `sink`.
+pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> Host {
+    let localizer = Localizer::with_locale("en");
     let windows = OpenWindows::Listed(
         [
             (1, "firefox", "Docs", 0),
@@ -628,6 +650,78 @@ fn a_system_accent_change_repaints_the_open_page() {
         source,
         move || platform.change(Some([0xff, 0x80, 0x00])),
     );
+}
+
+/// The mark of the card the user is on and a name longer than its line move nothing: the names,
+/// the captions and the selectors of both cards start at one height, the long name ends in an
+/// ellipsis before the end of its card, and a reader still hears it whole.
+#[test]
+fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host_of(monitors(), Rc::clone(&sink));
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(SectionId::Session);
+    host.resized(1120, 780);
+    let items = sink.take();
+    let part = |card: u32, part: &str| {
+        let end = format!("/board/card:{card}/{part}");
+        items
+            .iter()
+            .find(|item| item.id.to_string().ends_with(&end))
+            .unwrap_or_else(|| panic!("no {end}"))
+    };
+    part(1, "head/here");
+    for name in ["thumbnail", "head", "caption", "layout"] {
+        assert_eq!(part(1, name).frame.1, part(2, name).frame.1, "{name}");
+    }
+    let name = part(2, "head");
+    let Widget::Group { title, .. } = &name.widget else {
+        panic!("{:?}", name.widget);
+    };
+    assert!(title.ends_with('…') && title.len() < LONG.len(), "{title}");
+    let shown = super::measure::shaped(title, f32::INFINITY, surface_draw::HEADING_TWO, true);
+    assert!(
+        shown.width <= name.frame.2 as f32,
+        "{title} runs past its card"
+    );
+    assert_eq!(name.semantics.name, LONG);
+}
+
+/// A captioned check box is as wide as its box, the gap and its caption, and a caption wider than
+/// the room wraps beside the box.
+#[test]
+fn a_captioned_checkbox_is_measured_with_its_caption() {
+    let localizer = Localizer::with_locale("en");
+    let caption = "Only windows whose title matches the text above";
+    let check = TreeNode::new(window_id().child("check"), NodeKind::Switch)
+        .with_look(Look::CaptionedCheckbox)
+        .with_text(TextRef::verbatim(caption));
+    let text = |room| super::measure::shaped(caption, room, surface_draw::BODY, false);
+    let chrome = surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP;
+    let wide = measure(&check, 1000, &localizer);
+    assert_eq!(wide.width, text(1000.0).width.ceil() as u32 + chrome);
+    let narrow = measure(&check, 200, &localizer);
+    assert!(narrow.width <= 200, "{narrow:?}");
+    assert_eq!(
+        narrow.height,
+        text((200 - chrome) as f32).height.ceil() as u32
+    );
+    assert!(narrow.height > wide.height, "the caption wraps: {narrow:?}");
+}
+
+/// Each section draws its own page: the ids of a page hang under the content column of the shell.
+#[test]
+fn every_section_draws_its_page() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    for section in host.sections() {
+        host.open(section);
+        let page = content_id().keyed("page", section.id());
+        assert!(
+            sink.borrow().iter().any(|item| item.id == page),
+            "{section:?} is not drawn"
+        );
+    }
 }
 
 #[test]

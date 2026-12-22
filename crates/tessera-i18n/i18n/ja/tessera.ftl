@@ -259,7 +259,6 @@ cli-mcp-disabled = MCP サーバーは無効です。設定で mcp-enabled: true
 cli-mcp-daemon-not-running = Tessera デーモンが実行されていないか、MCP リスナーが起動しなかったため、接続先がありません
 cli-mcp-daemon-closed = Tessera デーモンが応答せずに接続を閉じました。MCP エージェントの最大数にすでに達している可能性があります
 cli-mcp-daemon-untrusted = Tessera の MCP ソケットは信頼できません。フォルダーまたはソケットがあなたのユーザー専用ではないか（所有者またはアクセス権）、別のユーザーのプロセスが応答しました。何も中継していません
-cli-mcp-unsupported-profile = MCP サーバーには、このセッションに対応するウィンドウマネージャーのバックエンドが必要です
 cli-mcp-unsupported-platform = MCP ブリッジはこのオペレーティングシステムではまだ利用できません
 error-service-exit-status = サービスコマンドがエラーステータスで終了しました
 error-service-terminated = サービスコマンドが完了前に終了されました
@@ -1769,6 +1768,7 @@ error-sync-folder-inside-tessera = 同期フォルダーを Tessera 自身の設
 error-sync-folder-unwritable = 同期フォルダーを読み書きできません
 error-sync-symlink = 同期フォルダーのスナップショットファイルの位置にシンボリックリンクがあります。リンクはたどりません
 error-sync-file-too-large = 同期フォルダーのファイルが大きすぎて読み取れないため、そのコンピューターは同期されません
+error-sync-session-invalid = 同期フォルダーのセッションファイルは保存済みセッションとして読み取れないため、取り込みませんでした
 error-sync-conflict-not-found = そのキーには競合が記録されていません
 
 ui-folder-chooser-title = フォルダーを選択…
@@ -1777,6 +1777,7 @@ ui-folder-chooser-failed = 同期フォルダーを選択できませんでし�
 
 ui-window-sessions-save = 保存
 ui-window-sessions-restore = 復元
+ui-window-sessions-launch-missing = 足りないアプリを起動
 ui-window-sessions-rename = 名前を変更
 ui-window-sessions-delete = 削除
 ui-window-sessions-restored = セッションを復元しました：{ $name }

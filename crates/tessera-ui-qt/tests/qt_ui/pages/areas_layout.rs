@@ -141,9 +141,9 @@ crate::support::qt_tests! {
         }
         assert_eq!(root.text("areas-card-here-0", "visible"), "true");
     }
-    /// A name whose words do not fit beside the "you are here" mark puts the mark under it
-    /// rather than breaking a word: "Área de trabalho 1" at 960 px read "trabalh / o 1".
-    fn a_long_area_name_wraps_between_words_not_inside_one() {
+    /// A name that does not fit beside the "you are here" mark ends in an ellipsis on its line, and
+    /// the card speaks it whole.
+    fn a_long_area_name_stays_on_one_line_beside_the_mark() {
         let mut model = model();
         model.workspace_layout_rows[0].name = "Área de trabalho 1".into();
         let window = crate::support::fixtures::OpenWindow::builder()
@@ -158,18 +158,12 @@ crate::support::qt_tests! {
         let (name, mark) = ("areas-card-name-0", "areas-card-here-0");
         assert_eq!(root.text(mark, "visible"), "true");
         assert!(
-            root.number(mark, "y") >= root.number(name, "y") + root.number(name, "height")
-                || root.number(mark, "x") >= root.number(name, "x") + root.number(name, "width"),
+            root.number(mark, "x") >= root.number(name, "x") + root.number(name, "width"),
             "the mark overlaps the name"
         );
-        // With the card's width the name takes two lines at most; squeezed beside the mark it
-        // broke into four.
-        assert!(
-            root.number(name, "lineCount") <= 2.0,
-            "the name wraps inside a word: {} lines at {} px",
-            root.number(name, "lineCount"),
-            root.number(name, "width")
-        );
+        assert_eq!(root.text(name, "lineCount"), "1");
+        let spoken = root.accessible_name("areas-card-0").expect("the card is accessible");
+        assert!(plain(&spoken).contains("Área de trabalho 1"), "{spoken}");
     }
 
     fn the_board_columns_are_the_count_the_core_gives_for_the_window_width() {
@@ -392,11 +386,8 @@ crate::support::qt_tests! {
         let name = "areas-card-name-0";
         let here = "areas-card-here-0";
         assert_eq!(root.text(here, "visible"), "true");
-        for card in [
-            "areas-card-name-0",
-            "areas-card-name-1",
-            "areas-card-name-2",
-        ] {
+        // Only the name beside the mark may end in an ellipsis.
+        for card in ["areas-card-name-1", "areas-card-name-2"] {
             assert_eq!(root.text(card, "truncated"), "false", "{card} is elided");
         }
         let apart_across =
@@ -407,12 +398,11 @@ crate::support::qt_tests! {
         keep_screenshot(root, "areas-default-width.png");
     }
 
-    /// The badge never elides the area title at 960 px: the name keeps its full wrapped height
-    /// (never `truncated`) and the "here" mark stays clear of it, beside or below.
-    fn the_here_mark_does_not_elide_the_title_at_960() {
+    /// At 960 px the "here" mark stays clear of the title beside it, and no other title is elided.
+    fn the_here_mark_stays_beside_the_title_at_960() {
         let (window, _cards) = wide_960_window();
         let root = window.root;
-        for key in ["0", "1", "2"] {
+        for key in ["1", "2"] {
             let name = format!("areas-card-name-{key}");
             assert_eq!(
                 root.text(&name, "truncated"),
@@ -449,9 +439,7 @@ crate::support::qt_tests! {
             root.number("areas-card-1", "y")
         );
         assert!(root.number("areas-card-1", "x") > root.number("areas-card-0", "x"));
-        for card in ["areas-card-name-0", "areas-card-name-1"] {
-            assert_eq!(root.text(card, "truncated"), "false", "{card} is elided");
-        }
+        assert_eq!(root.text("areas-card-name-1", "truncated"), "false");
         keep_screenshot(root, "areas-430.png");
     }
 
@@ -477,7 +465,11 @@ crate::support::qt_tests! {
             let combo = format!("areas-card-layout-{key}");
             let inner = root.number(&card, "leftPadding");
             let card_width = root.number(&card, "width");
-            assert_eq!(root.text(&name, "truncated"), "false", "{name} is elided");
+            // The name beside the mark gives way to it.
+            assert!(
+                key == "0" || root.text(&name, "truncated") == "false",
+                "{name} is elided"
+            );
             assert!(
                 root.number(&name, "contentWidth") <= root.number(&name, "width") + 0.5,
                 "{name} is cut"

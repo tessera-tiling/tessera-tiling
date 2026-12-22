@@ -91,6 +91,7 @@ pub enum ConfigKey {
     /// Any shortcut binding or modifier-group key.
     #[strum(disabled)]
     Binding,
+    WindowSessionsLaunch,
 }
 
 impl ConfigKey {
@@ -160,6 +161,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::McpMode
         | K::McpAllowedTools
         | K::TesseraOutputLayouts
+        | K::WindowSessionsLaunch
         | K::TesseraWorkspaceLayouts
         | K::WorkspaceAssignments
         | K::SyncLocalKeys => SyncClass::Local,
