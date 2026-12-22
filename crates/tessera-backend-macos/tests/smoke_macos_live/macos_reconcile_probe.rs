@@ -25,12 +25,29 @@ mod native {
     };
     use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
     use tessera_backend::registry::{BackendEvent, SessionDriver};
-    use tessera_backend::{OperationResult, WindowId};
+    use tessera_backend::{OperationResult, Snapshot, WindowId, WindowInfo};
     use tessera_backend_macos::MacOsAxSession;
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_core::geometry::Rect;
 
     const STEP: Duration = Duration::from_secs(20);
+    /// The bundle the smoke runner builds: what every host, and nothing else, runs as.
+    const BUNDLE: &str = "app.tesseratiling.Smoke";
+
+    /// The window of a host that `snapshot`, just read by `session`, lists and `known` does not.
+    /// A window the person at the machine opens meanwhile is never measured or moved.
+    fn new_host_window<'a, C: AxClient>(
+        session: &MacOsAxSession<C>,
+        snapshot: &'a Snapshot,
+        known: &HashSet<WindowId>,
+    ) -> Option<&'a WindowInfo> {
+        snapshot.windows.iter().find(|w| {
+            !known.contains(&w.window)
+                && session
+                    .window_metadata(w.window, None)
+                    .is_ok_and(|meta| meta.is_some_and(|meta| meta.class == BUNDLE))
+        })
+    }
 
     fn ms(since: Instant) -> f64 {
         since.elapsed().as_secs_f64() * 1000.0
@@ -58,6 +75,17 @@ mod native {
         let tick = session.tick().ok();
         ticks.push(ms(start));
         tick
+    }
+
+    /// CPU time the calling thread has used, in ms: a slow step with little of it waited.
+    fn cpu_ms() -> f64 {
+        let mut spent = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `spent` outlives the call.
+        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut spent) };
+        spent.tv_sec as f64 * 1e3 + spent.tv_nsec as f64 / 1e6
     }
 
     fn load() -> f64 {
@@ -185,12 +213,24 @@ mod native {
             pump(Duration::from_millis(50));
         }
         stats("I displays read ms", displays);
-        let session = MacOsAxSession::new(client);
+        let session = MacOsAxSession::new(Arc::clone(&client));
         let (mut quiet, mut publishing) = (Vec::new(), Vec::new());
-        let end = Instant::now() + long;
-        while Instant::now() < end {
+        let begin = Instant::now();
+        while begin.elapsed() < long {
             let mut took = Vec::new();
+            let (at, cpu) = (begin.elapsed(), cpu_ms());
             let tick = timed_tick(&session, &mut took);
+            if took[0] > 5.0 {
+                println!(
+                    "I slow tick at={:.3}s ms={:.1} cpu_ms={:.1} inventory={} events={:?} pointer={:?}",
+                    at.as_secs_f64(),
+                    took[0],
+                    cpu_ms() - cpu,
+                    tick.as_ref().is_some_and(|tick| tick.snapshot.is_some()),
+                    tick.as_ref().map(|tick| tick.events.len()),
+                    client.pointer_location()
+                );
+            }
             if tick.is_some_and(|tick| tick.snapshot.is_some()) {
                 publishing.extend(took);
             } else {
@@ -208,6 +248,16 @@ mod native {
         );
         stats("I tick without an inventory ms", quiet);
         stats("I tick that publishes an inventory ms", publishing);
+        // After the ticks: the first list of a process is the slow one, and a tick must not
+        // find it already paid by the probe.
+        let mut on_screen = Vec::new();
+        for _ in 0..40 {
+            let start = Instant::now();
+            let _ = client.screen_windows();
+            on_screen.push(ms(start));
+            pump(Duration::from_millis(50));
+        }
+        stats("I on-screen window list ms", on_screen);
 
         // A due deadline asks for a fresh tick: how long until a tick carries an inventory.
         let mut fresh = Vec::new();
@@ -324,7 +374,7 @@ mod native {
                     }
                 }
                 if let Some(snapshot) = tick.snapshot
-                    && let Some(new) = snapshot.windows.iter().find(|w| !known.contains(&w.window))
+                    && let Some(new) = new_host_window(&session, &snapshot, &known)
                 {
                     snapshot_at = Some((Instant::now(), wall_ns()));
                     fresh = Some((new.window, new.frame));
@@ -407,7 +457,7 @@ mod native {
             let (_, state) = open_host_with(&mut || {
                 if let Ok(tick) = session.tick()
                     && let Some(snapshot) = tick.snapshot
-                    && snapshot.windows.iter().any(|w| !known.contains(&w.window))
+                    && new_host_window(&session, &snapshot, &known).is_some()
                 {
                     return Some(wall_ns());
                 }
@@ -431,7 +481,7 @@ mod native {
                         event = Some(wall_ns());
                     }
                     if let Some(snapshot) = tick.snapshot
-                        && snapshot.windows.iter().any(|w| !known.contains(&w.window))
+                        && new_host_window(&session, &snapshot, &known).is_some()
                     {
                         listed = Some(wall_ns());
                     }
@@ -498,8 +548,8 @@ mod native {
         assert!(client.is_process_trusted(), "needs Accessibility trust");
         println!("PROBE start load={:.1}", load());
         phase_a(&client);
-        phase_idle(Duration::from_secs(30));
         if std::env::var("TESSERA_RECONCILE_PROBE").is_ok_and(|mode| mode == "read") {
+            phase_idle(Duration::from_secs(30));
             println!("macos_reconcile_probe: ok");
             return;
         }
@@ -631,7 +681,9 @@ mod native {
         let _ = std::fs::write(state.join("shown"), wall_ns().to_string());
         std::fs::write(state.join("pid"), std::process::id().to_string()).expect("the pid file");
         let (mut hung, mut next) = (mode == "never", 0usize);
-        while !state.join("stop").exists() {
+        // The runner removes the directory when it ends, also after a failure or a timeout: a
+        // host never outlives the probe.
+        while state.exists() && !state.join("stop").exists() {
             if mode == "hang" && state.join("hang").exists() {
                 hung = true;
             }
