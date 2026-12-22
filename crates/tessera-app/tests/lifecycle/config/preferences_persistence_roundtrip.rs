@@ -208,8 +208,10 @@ fn each_end_of_the_resize_step_works_now_and_after_a_restart(#[case] percent: f6
         .unwrap();
 }
 
-#[test]
-fn a_resize_step_outside_its_range_starts_with_the_default() {
-    let fx = fixture(&format!("{}window-resize-step: 150\n", common::CONFIG));
-    assert_eq!(fx.session.state().policy.resize_step, 0.05);
+#[rstest::rstest]
+#[case::whole_area("100", 1.0)]
+#[case::outside_the_range("250", 0.05)]
+fn a_stored_resize_step_never_stops_the_start(#[case] stored: &str, #[case] step: f64) {
+    let fx = fixture(&format!("{}window-resize-step: {stored}\n", common::CONFIG));
+    assert_eq!(fx.session.state().policy.resize_step, step);
 }
