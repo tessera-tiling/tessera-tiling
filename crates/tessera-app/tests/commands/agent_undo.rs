@@ -201,9 +201,17 @@ fn the_undo_restores_the_custom_layout_of_the_monitor() {
     assert_eq!(entry(&fx, 0, "B").choice, LayoutChoice::Native);
 
     point_at(&mut fx, "A");
-    assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    let mut answer = submit(
+        &mut fx,
+        &mut ops,
+        Request::Agent(AgentRequest::RestoreLastArrangement),
+    );
     assert_eq!(entry(&fx, 0, "A").choice, LayoutChoice::Native);
     assert_eq!(entry(&fx, 0, "B").choice, spiral);
+    // The double never finishes an evaluation, and the undo waits for the script it restored.
+    fx.handle(Input::Tick).expect("the tick observes");
+    ops.evaluate(&fx.session, Instant::now());
+    assert!(answer.try_recv().is_err());
 }
 
 /// A step the undo cannot restore leaves the last layout change of the agent to be undone.
