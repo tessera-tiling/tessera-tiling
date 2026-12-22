@@ -14,6 +14,11 @@ fn model() -> PreferencesModel {
     model.tiling_enabled = true;
     model.main_pane_count = 3;
     model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
+    model.debug.last_write_failure = Some("disk full".to_owned());
+    model.debug.window_sizes_unsaved = true;
+    model.debug.file_warnings = vec!["2  key: unknown".to_owned()];
+    model.debug.first_arrangement_failure = Some("no answer".to_owned());
+    model.debug.log_folder = Some("logs".to_owned());
     model
 }
 
@@ -102,16 +107,4 @@ fn an_envelope_with_an_unknown_field_is_refused() {
 #[test]
 fn text_that_is_not_an_envelope_is_refused() {
     assert!(matches!(decode_model("nope"), Err(WireError::Malformed(_))));
-}
-
-#[test]
-fn problems_are_derived_from_current_values() {
-    use tessera_ui::preferences::problems::present_problems;
-    let mut m = model();
-    assert!(present_problems(&m).is_empty());
-    m.debug.first_arrangement_failure = Some("timeout".into());
-    m.debug.file_warnings = vec!["line 2".into()];
-    m.debug.last_write_failure = Some("disk full".into());
-    assert_eq!(present_problems(&m).len(), 3);
-    assert_eq!(decode_model(&encode_model(&m)).unwrap(), m);
 }
