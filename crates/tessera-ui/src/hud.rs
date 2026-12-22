@@ -50,6 +50,7 @@ pub const HUD_IDS: &[&str] = &[
     "hud-overflow-applied",
     "hud-size-limit-floated",
     "hud-windows-do-not-fit",
+    "hud-minimum-size-does-not-fit",
     "hud-resize-clamped",
     "hud-reorganized",
     "hud-reorganized-nothing",

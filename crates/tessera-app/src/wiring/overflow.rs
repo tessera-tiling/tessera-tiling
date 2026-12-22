@@ -14,8 +14,8 @@ use tessera_core::conciliation::{Order, Verdict};
 use tessera_core::geometry::Rect;
 use tessera_core::observed::OverflowFloat;
 use tessera_core::overflow::{
-    LearnedMinimum, OverflowAction, OverflowPolicy, floors_fit, resolve_for_window, slot_size,
-    window_to_take_out,
+    LearnedMinimum, OverflowAction, OverflowPolicy, configured_minimum_exceeds, floors_fit,
+    resolve_for_window, slot_size, window_to_take_out,
 };
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
@@ -169,13 +169,8 @@ impl App {
             return Ok(());
         }
 
-        let required_width = self
-            .state
-            .learned_minimum(outcome.window)
-            .map_or(0, |minimum| minimum.width);
         self.apply_overflow_policy(
             outcome.window,
-            required_width,
             self.refused_slot(outcome.window, outcome.requested),
         )
     }
@@ -215,7 +210,6 @@ impl App {
     fn apply_overflow_policy(
         &mut self,
         window: WindowId,
-        required_width: u32,
         refused: LearnedMinimum,
     ) -> Result<(), EffectFailure> {
         // The window is now the overflow handling's business: a layout that
@@ -233,7 +227,7 @@ impl App {
         } else {
             return self.apply_overflow_policy_for_output(source);
         };
-        let action = resolve_for_window(&self.state, window, policy, required_width);
+        let action = resolve_for_window(&self.state, window, policy);
 
         let applied = match action {
             OverflowAction::Retile => {
@@ -427,14 +421,20 @@ impl App {
         self.push_feedback(message);
     }
 
-    /// Tells the user that the windows of `output` do not fit and none of them can leave.
+    /// Tells the user that the windows of `output` do not fit and none of them can leave, or
+    /// that the minimum size of the preferences is what does not fit.
     pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
         if self.state.presentation_mode {
             return;
         }
         let names = self.translator.output_names();
-        let output = names.get(&output).map_or("", String::as_str);
-        let notice = HudNotice::new(HudMessage::WindowsDoNotFit { output }, &self.localizer);
+        let name = names.get(&output).map_or("", String::as_str);
+        let message = if configured_minimum_exceeds(&self.state, output) {
+            HudMessage::MinimumSizeDoesNotFit { output: name }
+        } else {
+            HudMessage::WindowsDoNotFit { output: name }
+        };
+        let notice = HudNotice::new(message, &self.localizer);
         self.push_feedback(notice);
     }
 
@@ -450,7 +450,12 @@ impl App {
         &mut self,
         output: OutputId,
     ) -> Result<(), EffectFailure> {
-        let Some((window, required_width)) = window_to_take_out(&self.state, output) else {
+        let window = if configured_minimum_exceeds(&self.state, output) {
+            None
+        } else {
+            window_to_take_out(&self.state, output)
+        };
+        let Some(window) = window else {
             // This output keeps the frames it has.
             if self.overflow.note_stuck(output, true) {
                 self.announce_windows_do_not_fit(output);
@@ -461,7 +466,7 @@ impl App {
             return Ok(());
         }
 
-        self.apply_overflow_policy(window, required_width, LearnedMinimum::default())?;
+        self.apply_overflow_policy(window, LearnedMinimum::default())?;
         Ok(())
     }
 }

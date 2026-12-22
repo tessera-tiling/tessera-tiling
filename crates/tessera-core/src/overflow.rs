@@ -67,64 +67,20 @@ pub enum OverflowPolicy {
     Minimize,
 }
 
-/// The other outputs, and the width each one could offer this window.
+/// Whether the layout of `output` still runs with one more window of `minimum` size next to
+/// the windows it already tiles.
 ///
-/// Each offer is the widest window the output's layout still holds next to the
-/// windows it already tiles. The layout decides, so a stacked column adds no
-/// width while a new side-by-side column adds its full floor.
+/// The layout decides, so a stacked column adds no width while a new side-by-side column adds
+/// its full floor. An output whose padding leaves no area cannot tile anything.
 #[must_use]
-pub fn overflow_candidates(state: &Session, source: OutputId) -> Vec<(OutputId, u32)> {
-    state
-        .ordered_outputs()
-        .into_iter()
-        .filter(|output| *output != source)
-        .filter_map(|output| {
-            let area = state.output_work_area(output)?;
-            Some((output, widest_offer(state, output, area.width())))
-        })
-        .collect()
-}
-
-/// The widest floor a new window tiled on `output` would still fit there.
-///
-/// Each probe runs the real layout on a copy of the state. The floors only grow
-/// with the width, so a binary search finds the largest width that still fits.
-///
-/// A probe fits only when the layout runs. An output whose padding leaves no
-/// area cannot tile anything, so it offers nothing instead of its full width.
-fn widest_offer(state: &Session, output: OutputId, max: u32) -> u32 {
-    let probe_id = WindowId::new(
-        state
-            .windows
-            .keys()
-            .map(|id| id.raw())
-            .max()
-            .map_or(0, |id| id.saturating_add(1)),
-    );
-    let fits = |width: u32| {
-        let mut probe = state.clone();
-        probe
-            .windows
-            .insert(probe_id, Window::new(probe_id, output, state.workspace));
-        probe.record_learned_minimum(probe_id, LearnedMinimum { width, height: 0 });
-        probe.placements_for_output(output).is_ok()
-    };
-    if !fits(0) {
-        return 0;
-    }
-    if fits(max) {
-        return max;
-    }
-    let (mut low, mut high) = (0, max);
-    while high - low > 1 {
-        let middle = low + (high - low) / 2;
-        if fits(middle) {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    low
+pub fn holds_another(state: &Session, output: OutputId, minimum: LearnedMinimum) -> bool {
+    let last = state.windows.keys().map(|id| id.raw()).max();
+    let probe_id = WindowId::new(last.map_or(0, |id| id.saturating_add(1)));
+    let mut probe = state.clone();
+    let window = Window::new(probe_id, output, state.workspace);
+    probe.windows.insert(probe_id, window);
+    probe.record_learned_minimum(probe_id, minimum);
+    probe.placements_for_output(output).is_ok()
 }
 
 /// Whether the layout of `output` holds the learned minimums of its windows.
@@ -338,11 +294,36 @@ impl OverflowDrain {
     }
 }
 
-/// The tiled window of `output` that leaves the layout when its windows do not fit, with its
-/// minimum width: the largest one, the lowest id winning a tie. A window the user set to tiled
-/// keeps its tile. `None` when no other window has a known minimum.
+/// The tiled window of `output` that leaves the layout when its windows do not fit: the one
+/// with the largest minimum in the dimension that fails, the lowest id winning a tie. A window
+/// the user set to tiled keeps its tile. `None` when no other window has such a minimum.
+///
+/// Only the heights fail when the layout runs without them. An area too small for the layout
+/// itself fails in no dimension, so there the width decides and then the height.
 #[must_use]
-pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<(WindowId, u32)> {
+pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId> {
+    let Err(CoreError::Layout(error)) = state.placements_for_output(output) else {
+        return None;
+    };
+    let mut without_heights = state.clone();
+    for window in without_heights.windows.values_mut() {
+        let minimums = [
+            &mut window.model.declared_minimum,
+            &mut window.model.learned_minimum,
+        ];
+        for minimum in minimums.into_iter().flatten() {
+            minimum.height = 0;
+        }
+    }
+    let by_height = floors_fit(&without_heights, output);
+    let demand = |id| {
+        let LearnedMinimum { width, height } = state.minimum_floor(id);
+        match error {
+            _ if by_height => (height, 0),
+            LayoutError::FloorsExceedArea => (width, 0),
+            _ => (width, height),
+        }
+    };
     state
         .tiled_window_ids(output)
         .into_iter()
@@ -351,9 +332,17 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<(WindowId
                 .window(*id)
                 .is_some_and(|window| window.model.user_float().is_none())
         })
-        .map(|id| (id, state.minimum_floor(id).width))
-        .filter(|(_, width)| *width > 0)
-        .max_by_key(|(id, width)| (*width, std::cmp::Reverse(id.raw())))
+        .filter(|id| demand(*id) != (0, 0))
+        .max_by_key(|id| (demand(*id), std::cmp::Reverse(id.raw())))
+}
+
+/// Whether the minimum window size of the preferences is what keeps the windows of `output`
+/// from fitting, which no window can solve by leaving.
+#[must_use]
+pub fn configured_minimum_exceeds(state: &Session, output: OutputId) -> bool {
+    let mut probe = state.clone();
+    probe.update_policy(|policy| policy.window_minimum_size = Default::default());
+    !floors_fit(state, output) && floors_fit(&probe, output)
 }
 
 /// What the session must change for a window the layout cannot fit.
@@ -372,15 +361,13 @@ pub enum OverflowAction {
 
 /// Decides what happens to a window that does not fit its slot.
 ///
-/// `required_width` is the width the window really needs. The policy is the
-/// user's choice; the default moves the window to another output and floats it
-/// when no output has room.
+/// The policy is the user's choice; the default moves the window to the first other output
+/// that holds its minimum size and floats it when none does.
 #[must_use]
 pub fn resolve_for_window(
     state: &Session,
     window: WindowId,
     policy: OverflowPolicy,
-    required_width: u32,
 ) -> OverflowAction {
     let Some(snapshot) = state.window(window) else {
         return OverflowAction::Retile;
@@ -390,52 +377,26 @@ pub fn resolve_for_window(
     match policy {
         OverflowPolicy::Minimize => OverflowAction::Minimize,
         OverflowPolicy::Float => OverflowAction::Float,
-        OverflowPolicy::ShrinkNeighbors => {
-            if floors_fit(state, source) {
-                // The neighbours give up the space the window needs.
-                OverflowAction::Retile
-            } else {
-                OverflowAction::Float
-            }
+        // The window grows into its own slot first and its neighbours give up the space: it
+        // only leaves an output that cannot hold every window at its minimum size.
+        OverflowPolicy::ShrinkNeighbors | OverflowPolicy::MoveToOutput
+            if floors_fit(state, source) =>
+        {
+            OverflowAction::Retile
         }
+        OverflowPolicy::ShrinkNeighbors => OverflowAction::Float,
         OverflowPolicy::MoveToOutput => {
-            if required_width == 0 {
+            let minimum = state.minimum_floor(window);
+            if minimum.is_unknown() {
                 // Nothing is known about the window's real size, so there is
                 // no room to look for: the window stays where it is.
                 return OverflowAction::Retile;
             }
-            // The window grows into its own column first: moving it to
-            // another output is only worth it when the output it is on cannot
-            // hold every window at its minimum size.
-            if floors_fit(state, source) {
-                return OverflowAction::Retile;
-            }
-            let candidates = overflow_candidates(state, source);
-            resolve_overflow(policy, required_width, &candidates)
+            state
+                .ordered_outputs()
+                .into_iter()
+                .find(|output| *output != source && holds_another(state, *output, minimum))
+                .map_or(OverflowAction::Float, OverflowAction::MoveToOutput)
         }
-    }
-}
-
-/// Picks the action for a window that does not fit once the floors did not.
-///
-/// `candidates` lists the other outputs and the width each one can offer. The
-/// first candidate wide enough for the window wins; the order decides the
-/// tie-break.
-pub fn resolve_overflow(
-    policy: OverflowPolicy,
-    required_width: u32,
-    candidates: &[(OutputId, u32)],
-) -> OverflowAction {
-    match policy {
-        OverflowPolicy::MoveToOutput => candidates
-            .iter()
-            .find(|(_, width)| *width >= required_width)
-            .map_or(OverflowAction::Float, |(output, _)| {
-                OverflowAction::MoveToOutput(*output)
-            }),
-        // The caller only asks when the floors did not fit, so shrinking the
-        // neighbours is no longer possible.
-        OverflowPolicy::Float | OverflowPolicy::ShrinkNeighbors => OverflowAction::Float,
-        OverflowPolicy::Minimize => OverflowAction::Minimize,
     }
 }

@@ -921,6 +921,7 @@ ui-overflow-hud-warning-help = Affiche un avis lors de cette action.
 hud-overflow-applied = Limite de fenêtres atteinte : { $policy } appliqué à { $window }
 hud-size-limit-floated = La fenêtre { $window } ne tient pas dans ses limites de taille et flotte maintenant
 hud-windows-do-not-fit = Les fenêtres de l’écran { $output } ne tiennent pas
+hud-minimum-size-does-not-fit = La taille minimale des fenêtres définie dans les préférences ne tient pas sur l’écran { $output }
 hud-resize-clamped = La fenêtre { $window } a atteint sa limite de taille
 hud-reorganized = { $count ->
     [one] { $count } fenêtre en place

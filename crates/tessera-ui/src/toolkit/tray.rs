@@ -382,7 +382,7 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         | HudMessage::ReorganizedWaiting { windows } => {
             text.arg("windows", TextArg::Data(windows.to_owned()))
         }
-        HudMessage::WindowsDoNotFit { output } => {
+        HudMessage::WindowsDoNotFit { output } | HudMessage::MinimumSizeDoesNotFit { output } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
         HudMessage::ReorganizedBlocked { output, reason } => text

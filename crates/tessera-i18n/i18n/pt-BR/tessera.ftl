@@ -926,6 +926,7 @@ ui-overflow-hud-warning-help = Mostra um aviso ao aplicar esse comportamento.
 hud-overflow-applied = Limite de janelas atingido: { $policy } aplicado a { $window }
 hud-size-limit-floated = A janela { $window } não cabe nos seus limites de tamanho e agora flutua
 hud-windows-do-not-fit = As janelas do monitor { $output } não cabem
+hud-minimum-size-does-not-fit = O tamanho mínimo de janela das preferências não cabe no monitor { $output }
 hud-resize-clamped = A janela { $window } atingiu seu limite de tamanho
 hud-reorganized = { $count ->
     [0] { $count } janelas no lugar

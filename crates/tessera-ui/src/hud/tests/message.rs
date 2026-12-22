@@ -123,6 +123,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         },
         HudMessage::SizeLimitFloated { window: "Settings" },
         HudMessage::WindowsDoNotFit { output: "DP-1" },
+        HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
         HudMessage::ResizeClamped { window: "Settings" },
         HudMessage::Reorganized(3),
         HudMessage::ReorganizedNothing,
@@ -161,6 +162,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::OverflowApplied { .. }
             | HudMessage::SizeLimitFloated { .. }
             | HudMessage::WindowsDoNotFit { .. }
+            | HudMessage::MinimumSizeDoesNotFit { .. }
             | HudMessage::ResizeClamped { .. }
             | HudMessage::Reorganized(_)
             | HudMessage::ReorganizedNothing
@@ -204,7 +206,7 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
 /// locale: an argument bound to the wrong or an empty value is missing here.
 #[test]
 fn every_message_formats_its_arguments_in_both_locales() {
-    let cases: [(HudMessage<'_>, &[&str]); 17] = [
+    let cases: [(HudMessage<'_>, &[&str]); 18] = [
         (HudMessage::Reorganized(7), &["7"]),
         (
             HudMessage::ReorganizedReturned { windows: "Editor" },
@@ -215,6 +217,10 @@ fn every_message_formats_its_arguments_in_both_locales() {
             &["Editor"],
         ),
         (HudMessage::WindowsDoNotFit { output: "DP-1" }, &["DP-1"]),
+        (
+            HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
+            &["DP-1"],
+        ),
         (
             HudMessage::ReorganizedBlocked {
                 output: "DP-1",

@@ -49,6 +49,8 @@ pub enum HudMessage<'a> {
     SizeLimitFloated { window: &'a str },
     /// The windows of the monitor `output` do not fit, and none of them can leave the layout.
     WindowsDoNotFit { output: &'a str },
+    /// The minimum window size of the preferences does not fit the monitor `output`.
+    MinimumSizeDoesNotFit { output: &'a str },
     /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
     ResizeClamped { window: &'a str },
     /// "Reorganize windows now" arranged this many windows.
@@ -98,6 +100,7 @@ impl HudMessage<'_> {
             Self::OverflowApplied { .. } => tessera_i18n::ids::HUD_OVERFLOW_APPLIED,
             Self::SizeLimitFloated { .. } => tessera_i18n::ids::HUD_SIZE_LIMIT_FLOATED,
             Self::WindowsDoNotFit { .. } => tessera_i18n::ids::HUD_WINDOWS_DO_NOT_FIT,
+            Self::MinimumSizeDoesNotFit { .. } => tessera_i18n::ids::HUD_MINIMUM_SIZE_DOES_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
             Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
             Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
@@ -137,6 +140,7 @@ impl HudMessage<'_> {
             | Self::OverflowApplied { .. }
             | Self::SizeLimitFloated { .. }
             | Self::WindowsDoNotFit { .. }
+            | Self::MinimumSizeDoesNotFit { .. }
             | Self::ResizeClamped { .. }
             | Self::Reorganized(_)
             | Self::ReorganizedNothing

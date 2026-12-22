@@ -908,6 +908,7 @@ ui-overflow-hud-warning-help = 이 동작이 적용될 때 알림을 표시합�
 hud-overflow-applied = 창 개수 제한에 도달했습니다: { $window }에 { $policy } 적용됨
 hud-size-limit-floated = { $window } 창이 크기 제한에 맞지 않아 플로팅 상태가 되었습니다
 hud-windows-do-not-fit = 디스플레이 { $output }의 창이 모두 들어가지 않습니다
+hud-minimum-size-does-not-fit = 환경설정의 최소 창 크기가 디스플레이 { $output }에 맞지 않습니다
 hud-resize-clamped = { $window } 창이 크기 제한에 도달했습니다
 hud-reorganized = 창 { $count }개가 제자리에 있습니다
 hud-reorganized-nothing = 창이 이미 제자리에 있습니다
