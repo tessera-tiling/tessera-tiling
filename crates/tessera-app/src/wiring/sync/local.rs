@@ -4,7 +4,7 @@
 //! the recorded ones. A file or a folder that is gone as a whole was lost, not removed, and
 //! comes back from the record.
 use super::*;
-use crate::platform::is_listed;
+use crate::platform::{is_listed, open_regular_file};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -304,7 +304,8 @@ fn is_gone(path: &Path, error: &std::io::Error) -> bool {
 fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
     use std::io::Read;
     let mut text = String::new();
-    let read = std::fs::File::open(file)?
+    // A link in the user's own folder is followed; a pipe has no end.
+    let read = open_regular_file(&file.canonicalize()?)?
         .take(cap + 1)
         .read_to_string(&mut text)?;
     if read as u64 > cap {
