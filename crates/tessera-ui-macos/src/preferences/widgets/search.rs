@@ -255,7 +255,7 @@ pub fn search_box_hinted(
             hint,
             tessera_ui_tables::macos::font_size_percent(cap.text_percent),
         );
-        key.setTextColor(Some(&crate::peers::system_color(cap.ink)));
+        key.setTextColor(Some(&crate::peers::tag_ink()));
         // A decoration: Command-K works from the window's key equivalent, and VoiceOver would
         // read the glyphs as a stray text beside the field.
         key.setAccessibilityElement(false);

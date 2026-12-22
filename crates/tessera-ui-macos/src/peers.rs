@@ -69,3 +69,4 @@ pub use query::focus_in_for_test;
 pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
 /// Starts the capture of the recorder inside a view, as the sheet does.
 pub use recorder::{begin_capture, is_capturing};
+pub(crate) use text::tag_ink;
