@@ -180,7 +180,10 @@ pub fn start_process(
     arguments: impl IntoIterator<Item = String>,
     language: &ProcessLanguage,
 ) -> Result<Cli, AppError> {
-    let cli = parse_args(arguments)?;
+    let cli = parse_args(platform::user_arguments(
+        platform::host_platform(),
+        arguments,
+    ))?;
     start_logging(cli.is_log_enabled(), language);
     tracing::debug!(
         mode = ?cli.mode,
