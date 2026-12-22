@@ -747,6 +747,9 @@ fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
     fx.handle(Input::Command(Command::SelectLayout(Wide)))
         .unwrap();
     fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    let stored: Vec<_> = saved.workspace_layouts().into_keys().collect();
+    assert_eq!(stored, [1, 2], "only desktops that exist");
     let again = restart(&fx);
     assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
     assert_eq!(shown(&again).0, Wide);
