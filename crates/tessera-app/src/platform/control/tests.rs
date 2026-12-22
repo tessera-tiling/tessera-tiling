@@ -154,14 +154,190 @@ fn the_oldest_silent_client_makes_room_for_a_new_one() {
     );
 }
 
+/// A script that starts many commands at once loses none of them: also when every one connected
+/// before the first one spoke, and when the main loop is busy until the last one has.
+#[test]
+fn a_burst_of_commands_loses_none() {
+    use std::io::{BufRead, BufReader, Write};
+    const BURST: usize = 40;
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::start_in(dir.path(), waker);
+    let jobs = port.receiver.as_ref().expect("the port listens");
+    let mut clients: Vec<_> = (0..BURST).map(|_| client(dir.path(), "")).collect();
+    let (_, secrets) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(secrets.token.as_deref());
+
+    for client in &mut clients {
+        let _ = writeln!(client, "{line}");
+    }
+    let asked: Vec<_> = (0..BURST)
+        .map_while(|_| jobs.recv_timeout(std::time::Duration::from_secs(2)).ok())
+        .collect();
+    for job in asked {
+        let _ = job
+            .reply
+            .send(Response::Json(serde_json::json!({ "ok": true })));
+    }
+
+    let answered = clients
+        .into_iter()
+        .filter(|client| {
+            let mut answer = String::new();
+            BufReader::new(client).read_line(&mut answer).is_ok()
+                && ControlReply::from_json_str(&answer).is_ok_and(|reply| reply.ok)
+        })
+        .count();
+    assert_eq!(answered, BURST);
+}
+
+/// Commands that keep coming while others are answered wait for the next turn of the main loop,
+/// which has the windows of the user to look after.
+#[test]
+fn commands_that_keep_coming_leave_the_main_loop_its_turn() {
+    use std::future::Future;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// A program that asks again as soon as it has its answer.
+    struct Busy {
+        jobs: std::sync::mpsc::SyncSender<super::ControlJob>,
+        answer: Mutex<Option<tokio::sync::oneshot::Receiver<Response>>>,
+        asked: AtomicUsize,
+    }
+    impl Busy {
+        fn ask(self: Arc<Self>) {
+            if self.asked.fetch_add(1, Ordering::Relaxed) >= 10 * super::QUEUE_CAPACITY {
+                return;
+            }
+            let (reply, mut answer) = tokio::sync::oneshot::channel();
+            let waker = Arc::clone(&self).into();
+            let pending = std::pin::Pin::new(&mut answer)
+                .poll(&mut std::task::Context::from_waker(&waker))
+                .is_pending();
+            assert!(pending, "nobody answered yet");
+            *self.answer.lock().expect("no panic") = Some(answer);
+            let request = Request::Local(tessera_control::LocalRequest::ReadProfiles);
+            let _ = self.jobs.try_send(super::ControlJob {
+                request,
+                deadline: super::CONTROL_TIMEOUT,
+                reply,
+            });
+        }
+    }
+    impl std::task::Wake for Busy {
+        fn wake(self: Arc<Self>) {
+            self.ask();
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("configuration directory");
+    let config = dir.path().join("tessera.yml");
+    std::fs::write(&config, "layouts: [tall]\n").expect("writes");
+    let factory: &'static _ = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Arc::default(),
+    )));
+    let (session, _) = crate::wiring::App::load_with_registry_and_env(
+        config,
+        "en",
+        &tessera_backend::BackendRegistry::new().register(factory),
+        Box::new(crate::wiring::SystemClock),
+        crate::wiring::StartupEnv::hermetic(),
+    )
+    .expect("the configuration loads");
+    let (jobs, receiver) = std::sync::mpsc::sync_channel(super::QUEUE_CAPACITY);
+    let mut port = ControlPort::disabled();
+    port.receiver = Some(receiver);
+    let busy = Arc::new(Busy {
+        jobs,
+        answer: Mutex::default(),
+        asked: AtomicUsize::new(0),
+    });
+    Arc::clone(&busy).ask();
+
+    port.run_jobs(
+        &std::cell::RefCell::new(session),
+        &std::cell::RefCell::new(super::PendingOps::default()),
+    );
+
+    let asked = busy.asked.load(Ordering::Relaxed);
+    assert!(asked > 1, "the program asked again");
+    assert!(asked <= super::QUEUE_CAPACITY + 1, "{asked}");
+}
+
+/// A port whose file outlived Tessera can belong to another program: what it says is not believed.
+#[cfg(not(unix))]
+#[rstest::rstest]
+#[case::no_proof(r#"{"ok":true,"pid":1}"#)]
+#[case::another_proof(r#"{"ok":true,"pid":1,"proof":"0a1b"}"#)]
+fn a_program_on_the_port_of_an_old_file_is_not_believed(#[case] answer: &'static str) {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let number = taken.local_addr().expect("its number").port();
+    std::fs::write(
+        dir.path().join("tessera-control.port"),
+        format!("{number}\ntoken\nproof\n"),
+    )
+    .expect("the old file");
+    let stranger = std::thread::spawn(move || {
+        (0..2)
+            .map(|_| {
+                let (mut stream, _) = taken.accept().expect("a client");
+                let mut asked = String::new();
+                BufReader::new(&stream)
+                    .read_line(&mut asked)
+                    .expect("a request");
+                writeln!(stream, "{answer}").expect("answers");
+                asked
+            })
+            .collect::<String>()
+    });
+
+    let command = send_wire_command(dir.path(), WireCommand::OpenPreferences);
+    let session = super::transport::open_preferences_stream(dir.path());
+
+    assert!(command.is_err(), "{command:?}");
+    assert!(session.is_err());
+    let asked = stranger.join().expect("the other program ends");
+    assert!(
+        !asked.contains("proof"),
+        "the command told the proof: {asked}"
+    );
+}
+
+/// The proof goes only to who knows the secret, and never into the answer a command shows.
+#[cfg(not(unix))]
+#[test]
+fn the_port_proves_itself_only_to_who_knows_its_secret() {
+    use std::io::{BufRead, BufReader};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let _port = ControlPort::start_in(dir.path(), waker);
+
+    let admitted = send_wire_command(dir.path(), WireCommand::OpenPreferences);
+    let guessed = WireCommand::OpenPreferences.to_json_line(Some("0a1b"));
+    let mut refused = String::new();
+    BufReader::new(client(dir.path(), &format!("{guessed}\n")))
+        .read_line(&mut refused)
+        .expect("an answer");
+
+    let admitted = admitted.expect("the port proved itself");
+    assert!(admitted.ok, "{admitted:?}");
+    assert!(!admitted.to_json_value().to_string().contains("proof"));
+    assert!(super::transport::open_preferences_stream(dir.path()).is_ok());
+    assert!(refused.contains("unauthorized"), "{refused}");
+    assert!(!refused.contains("proof"), "{refused}");
+}
+
 /// A client that never reads its answer holds its own connection, not the port.
 #[test]
 fn a_client_that_never_reads_its_answer_blocks_nobody() {
     let dir = tempfile::tempdir().expect("runtime directory");
     let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
     let port = ControlPort::start_in(dir.path(), waker);
-    let (_, token) = super::transport::connect(dir.path()).expect("the port listens");
-    let line = WireCommand::ReadProfiles.to_json_line(token.as_deref());
+    let (_, secrets) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(secrets.token.as_deref());
     let _deaf = client(dir.path(), &format!("{line}\n"));
     let job = port
         .receiver
@@ -197,8 +373,8 @@ fn clients_that_never_read_count_among_the_commands_in_progress() {
     let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
     let port = ControlPort::start_in(dir.path(), waker);
     let jobs = port.receiver.as_ref().expect("the port listens");
-    let (_, token) = super::transport::connect(dir.path()).expect("the port listens");
-    let line = WireCommand::ReadProfiles.to_json_line(token.as_deref());
+    let (_, secrets) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(secrets.token.as_deref());
     let more_than_a_socket_holds = "x".repeat(4 * 1024 * 1024);
     let _deaf: Vec<_> = (0..super::transport::COMMANDS)
         .map(|_| {

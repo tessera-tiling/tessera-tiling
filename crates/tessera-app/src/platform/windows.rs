@@ -155,13 +155,20 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 
-/// Ends `pid` only when it runs in this process's session (never another user's).
+/// Ends `pid` only when it is a Tessera of this installation in this process's session (never
+/// another user's, never another program).
 #[allow(unsafe_code)]
 fn terminate_in_session(pid: u32) {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+        GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+    };
+    use windows::core::PWSTR;
+
+    let Ok(current) = std::env::current_exe().and_then(std::fs::canonicalize) else {
+        return;
     };
     let session = |pid| {
         let mut id = 0;
@@ -170,14 +177,55 @@ fn terminate_in_session(pid: u32) {
             .ok()
             .map(|()| id)
     };
-    // SAFETY: the opened handle is used for one TerminateProcess and closed.
+    // SAFETY: the opened handle is asked for its image, used for at most one TerminateProcess
+    // and closed; `image` is valid for the `length` units that the call may write.
     unsafe {
         if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
             return;
         }
-        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-            let _ = TerminateProcess(handle, 1);
+        let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        if let Ok(handle) = OpenProcess(rights, false, pid) {
+            let mut image = [0u16; 1024];
+            let mut length = image.len() as u32;
+            let named = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(image.as_mut_ptr()),
+                &mut length,
+            );
+            let image = String::from_utf16_lossy(&image[..length as usize]);
+            if named.is_ok()
+                && std::fs::canonicalize(image)
+                    .is_ok_and(|image| super::relaunch::is_tessera(&image, &current))
+            {
+                let _ = TerminateProcess(handle, 1);
+            }
             let _ = CloseHandle(handle);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::windows::process::CommandExt;
+
+    /// The process id comes from an answer on the control port: a restart ends only Tessera.
+    #[rstest::rstest]
+    #[case::tessera(std::env::current_exe().expect("this program"), true)]
+    #[case::another_program("cmd.exe".into(), false)]
+    fn a_restart_ends_only_tessera(#[case] program: std::path::PathBuf, #[case] ended: bool) {
+        const CREATE_SUSPENDED: u32 = 0x4;
+        let mut child = std::process::Command::new(program)
+            .creation_flags(CREATE_SUSPENDED)
+            .spawn()
+            .expect("a process that waits");
+
+        super::terminate_in_session(child.id());
+
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let gone = child.try_wait().expect("its state").is_some();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(gone, ended);
     }
 }

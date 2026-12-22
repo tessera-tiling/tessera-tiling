@@ -2,7 +2,7 @@
 //! The control port's socket on each OS: a Unix domain socket in the runtime directory,
 //! or a loopback TCP port elsewhere.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
@@ -16,7 +16,8 @@ use crate::platform::preferences_session::{PreferencesFeed, read_request, serve_
 use crate::{AppError, message_ids};
 
 use super::{
-    CONTROL_TIMEOUT, ControlReply, Listening, WireCommand, handle_client_line, opens_session,
+    CONTROL_TIMEOUT, ControlReply, Listening, WireCommand, admitted, handle_client_line,
+    opens_session,
 };
 
 #[cfg(unix)]
@@ -26,11 +27,26 @@ const CONTROL_TCP_FILE: &str = "tessera-control.port";
 
 /// The connections that may wait at once without having said what they want.
 pub(super) const WAITING: usize = 64;
-/// The commands the port answers at once, and the preferences sessions it serves at once.
-pub(super) const COMMANDS: usize = 32;
+/// The commands the port answers at once: each one has room in the queue to the main loop.
+pub(super) const COMMANDS: usize = super::QUEUE_CAPACITY;
+/// The preferences sessions it serves at once.
 const SESSIONS: usize = 16;
 /// The pause after the system refused to hand over a connection (no file handle left).
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+/// The field of an answer that holds [`Secrets::proof`].
+const PROOF: &str = "proof";
+
+/// What the file of the port holds beside its number, for who can read it. Empty where the system
+/// itself tells each end who the other one is.
+#[derive(Default)]
+pub(super) struct Secrets {
+    /// What a request carries.
+    pub(super) token: Option<String>,
+    /// What the answer to such a request carries, and no request does: the file outlives a
+    /// Tessera that crashed, and another program can then hold its port.
+    pub(super) proof: Option<String>,
+}
 
 /// A new secret for the port: 128 bits of the operating system's randomness, as hexadecimal
 /// digits. It takes no argument, so nothing another user can read enters it.
@@ -47,24 +63,29 @@ fn failed(error: impl std::fmt::Display) -> AppError {
 /// The socket in `runtime_dir`, only when the program behind it runs as this user: a folder that
 /// other users can write to could hold a socket of theirs. It needs no secret.
 #[cfg(unix)]
-pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Option<String>), AppError> {
+pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
     let stream = ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)).map_err(failed)?;
     tessera_control::peer::verify_peer(&stream).map_err(failed)?;
-    Ok((stream, None))
+    Ok((stream, Secrets::default()))
 }
 
-/// The port that `runtime_dir`'s file names, and the secret it asks for.
+/// The port that `runtime_dir`'s file names, and the secrets beside it. The file of a Tessera from
+/// before the proof has none: that one still answers after an update, until it restarts.
 #[cfg(not(unix))]
-pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Option<String>), AppError> {
+pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
     let content = std::fs::read_to_string(runtime_dir.join(CONTROL_TCP_FILE)).map_err(failed)?;
     let mut lines = content.lines().map(str::trim);
     let port = lines.next().and_then(|port| port.parse::<u16>().ok());
-    let token = lines.next().filter(|token| !token.is_empty());
-    let (Some(port), Some(token)) = (port, token) else {
+    let mut secret = || lines.next().filter(|line| !line.is_empty());
+    let secrets = Secrets {
+        token: secret().map(str::to_owned),
+        proof: secret().map(str::to_owned),
+    };
+    let (Some(port), Some(_)) = (port, &secrets.token) else {
         return Err(failed("malformed control port file"));
     };
     let stream = ControlStream::connect(("127.0.0.1", port)).map_err(failed)?;
-    Ok((stream, Some(token.to_owned())))
+    Ok((stream, secrets))
 }
 
 #[cfg(unix)]
@@ -87,7 +108,7 @@ pub(super) fn bind_and_spawn(
     }
     let listener = UnixListener::bind(&socket_path)?;
     let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
-    let port = Port::new(None, sender, waker, preferences, feed);
+    let port = Port::new(Secrets::default(), sender, waker, preferences, feed);
     let thread = listen(port, stop, move || {
         let (stream, _) = listener.accept()?;
         Ok(tessera_control::peer::verify_peer(&stream)
@@ -116,10 +137,14 @@ pub(super) fn bind_and_spawn(
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?;
     let port = address.port();
-    let token = secret()?;
+    let (token, proof) = (secret()?, secret()?);
     let port_file = runtime_dir.join(CONTROL_TCP_FILE);
-    std::fs::write(&port_file, format!("{port}\n{token}\n"))?;
-    let port = Port::new(Some(token), sender, waker, preferences, feed);
+    std::fs::write(&port_file, format!("{port}\n{token}\n{proof}\n"))?;
+    let secrets = Secrets {
+        token: Some(token),
+        proof: Some(proof),
+    };
+    let port = Port::new(secrets, sender, waker, preferences, feed);
     let thread = listen(port, stop, move || {
         listener.accept().map(|(stream, _)| Some(stream))
     })?;
@@ -160,7 +185,7 @@ fn listen(
 
 /// What the connections of the port share.
 struct Port {
-    token: Option<String>,
+    secrets: Secrets,
     sender: SyncSender<ControlJob>,
     waker: LoopWaker,
     preferences: Arc<AtomicBool>,
@@ -179,14 +204,14 @@ fn place(places: &Arc<()>, most: usize) -> Option<Arc<()>> {
 
 impl Port {
     fn new(
-        token: Option<String>,
+        secrets: Secrets,
         sender: SyncSender<ControlJob>,
         waker: LoopWaker,
         preferences: Arc<AtomicBool>,
         feed: PreferencesFeed,
     ) -> Self {
         Self {
-            token,
+            secrets,
             sender,
             waker,
             preferences,
@@ -234,38 +259,39 @@ impl Port {
         if read.is_err() || line.trim().is_empty() {
             return;
         }
-        if opens_session(&line, self.token.as_deref()) {
+        let token = self.secrets.token.as_deref();
+        if opens_session(&line, token) {
             self.serve_preferences(stream);
             return;
         }
         // Held until the answer is out: a client that never reads it still takes a place.
         let place = place(&self.commands, COMMANDS);
         let reply = if place.is_some() {
-            handle_client_line(
-                &line,
-                self.token.as_deref(),
-                &self.sender,
-                &self.waker,
-                &self.preferences,
-            )
+            handle_client_line(&line, token, &self.sender, &self.waker, &self.preferences)
         } else {
             ControlReply::busy()
         };
-        answer(stream, &reply);
+        let proof = self.secrets.proof.as_deref();
+        answer(stream, &reply, proof.filter(|_| admitted(&line, token)));
     }
 
     /// Turns the connection into a preferences session. Buffered bytes after the first line
     /// belong to the session: the window waits for the acknowledgement before it sends more.
     fn serve_preferences(&self, stream: &ControlStream) {
+        let proof = self.secrets.proof.as_deref();
         let Some(_place) = place(&self.sessions, SESSIONS) else {
-            return answer(stream, &ControlReply::busy());
+            return answer(stream, &ControlReply::busy(), proof);
         };
         let (Ok(reading), Ok(writing), Ok(closing)) =
             (stream.try_clone(), stream.try_clone(), stream.try_clone())
         else {
             return;
         };
-        let _ = writeln!(Bounded::new(stream), "{{\"ok\":true}}");
+        let opened = ControlReply {
+            ok: true,
+            ..ControlReply::default()
+        };
+        answer(stream, &opened, proof);
         let _ = stream.set_read_timeout(None);
         let _ = stream.set_write_timeout(Some(CONTROL_TIMEOUT));
         serve_session(
@@ -279,8 +305,28 @@ impl Port {
     }
 }
 
-fn answer(stream: &ControlStream, reply: &ControlReply) {
-    let _ = writeln!(Bounded::new(stream), "{}", reply.to_json_value());
+/// Writes `reply`, with the `proof` of the port for a client that knows its secret.
+fn answer(stream: &ControlStream, reply: &ControlReply, proof: Option<&str>) {
+    let mut answer = reply.to_json_value();
+    if let Some(proof) = proof {
+        answer[PROOF] = proof.into();
+    }
+    let _ = writeln!(Bounded::new(stream), "{answer}");
+}
+
+/// Reads the answer on `stream`, and believes it only with `proof`, when the port has one.
+fn read_answer(stream: &ControlStream, proof: Option<&str>) -> Result<ControlReply, AppError> {
+    let mut line = String::new();
+    read_request(&mut BufReader::new(Bounded::new(stream)), &mut line).map_err(failed)?;
+    let mut answer: serde_json::Value = serde_json::from_str(&line).map_err(failed)?;
+    // Taken out: a command can print the rest.
+    let shown = answer
+        .as_object_mut()
+        .and_then(|answer| answer.remove(PROOF));
+    if proof.is_some() && shown.as_ref().and_then(serde_json::Value::as_str) != proof {
+        return Err(failed("the program on the control port is not Tessera"));
+    }
+    Ok(ControlReply::from_value(&answer))
 }
 
 /// A stream that ends [`CONTROL_TIMEOUT`] after it began, however slowly the other side sends or
@@ -336,24 +382,18 @@ pub(super) type ControlStream = std::net::TcpStream;
 pub(super) fn open_preferences_stream(
     runtime_dir: &Path,
 ) -> Result<(ControlStream, ControlStream), AppError> {
-    let (stream, token) = connect(runtime_dir)?;
+    let (stream, secrets) = connect(runtime_dir)?;
     let mut writer = stream.try_clone().map_err(failed)?;
     writeln!(
         writer,
         "{}",
-        WireCommand::PreferencesSession.to_json_line(token.as_deref())
+        WireCommand::PreferencesSession.to_json_line(secrets.token.as_deref())
     )
     .and_then(|()| writer.flush())
     .map_err(failed)?;
-    let mut ack = String::new();
-    {
-        let _ = stream.set_read_timeout(Some(CONTROL_TIMEOUT));
-        BufReader::new(&stream)
-            .read_line(&mut ack)
-            .map_err(failed)?;
-        let _ = stream.set_read_timeout(None);
-    }
-    if !ControlReply::from_json_str(&ack).is_ok_and(|reply| reply.ok) {
+    let opened = read_answer(&stream, secrets.proof.as_deref())?;
+    let _ = stream.set_read_timeout(None);
+    if !opened.ok {
         return Err(failed("the controller refused the preferences session"));
     }
     Ok((stream, writer))
@@ -363,17 +403,12 @@ pub(super) fn send_wire_command(
     runtime_dir: &Path,
     command: WireCommand,
 ) -> Result<ControlReply, AppError> {
-    let (mut stream, token) = connect(runtime_dir)?;
+    let (mut stream, secrets) = connect(runtime_dir)?;
     stream
-        .set_read_timeout(Some(CONTROL_TIMEOUT))
-        .and_then(|()| stream.set_write_timeout(Some(CONTROL_TIMEOUT)))
+        .set_write_timeout(Some(CONTROL_TIMEOUT))
         .map_err(failed)?;
-    writeln!(stream, "{}", command.to_json_line(token.as_deref()))
+    writeln!(stream, "{}", command.to_json_line(secrets.token.as_deref()))
         .and_then(|()| stream.flush())
         .map_err(failed)?;
-    let mut reply = String::new();
-    BufReader::new(&stream)
-        .read_line(&mut reply)
-        .map_err(failed)?;
-    ControlReply::from_json_str(&reply).map_err(failed)
+    read_answer(&stream, secrets.proof.as_deref())
 }

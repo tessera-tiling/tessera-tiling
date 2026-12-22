@@ -3,8 +3,8 @@
 //!
 //! On Unix, binds a user-only Unix domain socket in the runtime directory and
 //! verifies peer UID with `tessera_control::peer::verify_peer`. Off Unix, binds a
-//! loopback TCP listener with a per-session secret token stored in a private
-//! runtime file.
+//! loopback TCP listener with two random secrets of this run in a private runtime
+//! file: a request carries the one, its answer the other.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,8 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
-const QUEUE_CAPACITY: usize = 32;
+/// The commands that wait for the main loop at once, and the most that one turn of it answers.
+const QUEUE_CAPACITY: usize = 64;
 
 /// The window's end of one preferences connection to the controller.
 pub(crate) type PreferencesLink = SocketLink<transport::ControlStream>;
@@ -118,6 +119,7 @@ impl ControlReply {
         Value::Object(map)
     }
 
+    #[cfg(test)]
     fn from_json_str(s: &str) -> Result<Self, serde_json::Error> {
         Ok(Self::from_value(&serde_json::from_str(s)?))
     }
