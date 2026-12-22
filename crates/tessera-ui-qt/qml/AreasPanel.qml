@@ -338,7 +338,7 @@ QQC2.ScrollView {
                 objectName: "areas-search"
                 Layout.fillWidth: root.compact
                 // The minimum width the core declares, or what the placeholder needs in a longer language.
-                Layout.preferredWidth: Math.max(root.drawn && root.drawn.areas ? root.drawn.areas.filterWidth : Ui.measure(root.searchNode ? root.searchNode.size : null), placeholderSize.width + leftPadding + rightPadding + Translation.values.spacingTight)
+                implicitWidth: Math.max(root.drawn && root.drawn.areas ? root.drawn.areas.filterWidth : Ui.measure(root.searchNode ? root.searchNode.size : null), placeholderSize.width + leftPadding + rightPadding + Translation.values.spacingTight)
                 placeholderText: root.searchNode ? root.searchNode.text : ""
                 Accessible.name: root.searchNode ? (root.searchNode.accessibleName || placeholderText) : ""
                 // The field: a white box with a hairline, never the flat
