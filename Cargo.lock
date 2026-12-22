@@ -5198,6 +5198,7 @@ dependencies = [
  "tessera-control",
  "tessera-core",
  "tessera-i18n",
+ "tessera-settings",
  "tessera-ui",
  "tessera-ui-linux-test-support",
  "tracing",
