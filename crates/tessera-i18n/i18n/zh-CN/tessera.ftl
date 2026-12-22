@@ -1455,6 +1455,11 @@ hud-rule-saved = 已为 { $app } 保存规则
 hud-rule-not-saved = 未保存规则：此窗口没有应用程序名称
 hud-monitor-outside-scope = 未做更改：显示器不在窗口整理范围内
 hud-scratchpad-empty = 未设置便笺窗口
+hud-window-maximum = { $count ->
+    [0] 最大窗口数：无限制
+   *[other] 最大窗口数：{ $count }
+}
+hud-scratchpad-assigned = 便笺窗口：{ $app }
 error-ui-freedesktop-tray-stopped = StatusNotifierItem 服务已停止
 ui-macos-translocated-title = 请将 Tessera 移到“应用程序”文件夹
 ui-macos-translocated-message = Tessera 正从磁盘映像或被隔离的位置运行，此处为只读且是临时的。请退出，将 Tessera.app 拖到“应用程序”文件夹，从那里打开，然后在“隐私与安全性”>“辅助功能”中允许它。

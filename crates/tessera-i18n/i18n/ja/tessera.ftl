@@ -1455,6 +1455,11 @@ hud-rule-saved = { $app } のルールを保存しました
 hud-rule-not-saved = ルールは保存されませんでした：このウィンドウにはアプリケーション名がありません
 hud-monitor-outside-scope = 変更はありません：ディスプレイが整理の適用範囲外です
 hud-scratchpad-empty = スクラッチパッドにウィンドウがありません
+hud-window-maximum = { $count ->
+    [0] 最大ウィンドウ数：制限なし
+   *[other] 最大ウィンドウ数：{ $count }
+}
+hud-scratchpad-assigned = スクラッチパッドウィンドウ：{ $app }
 error-ui-freedesktop-tray-stopped = StatusNotifierItem サービスが停止しました
 ui-macos-translocated-title = Tessera を「アプリケーション」フォルダに移動してください
 ui-macos-translocated-message = Tessera はディスクイメージまたは隔離された場所から実行されており、読み取り専用で一時的です。終了してから Tessera.app を「アプリケーション」フォルダへドラッグし、そこから開いて、「プライバシーとセキュリティ」>「アクセシビリティ」で許可してください。

@@ -73,6 +73,10 @@ pub enum HudMessage<'a> {
     MonitorOutsideScope,
     /// The shortcut toggled the scratchpad and no window is assigned to it.
     ScratchpadEmpty,
+    /// A shortcut changed the maximum number of arranged windows; zero is no limit.
+    WindowMaximumChanged(usize),
+    /// The shortcut assigned a window to the scratchpad; `app` names its application.
+    ScratchpadAssigned { app: &'a str },
     /// The shortcut toggled temporary focus zoom; `true` when zoomed.
     ZoomToggled(bool),
     /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
@@ -117,6 +121,8 @@ impl HudMessage<'_> {
             Self::RuleNotSaved => tessera_i18n::ids::HUD_RULE_NOT_SAVED,
             Self::MonitorOutsideScope => tessera_i18n::ids::HUD_MONITOR_OUTSIDE_SCOPE,
             Self::ScratchpadEmpty => tessera_i18n::ids::HUD_SCRATCHPAD_EMPTY,
+            Self::WindowMaximumChanged(_) => tessera_i18n::ids::HUD_WINDOW_MAXIMUM,
+            Self::ScratchpadAssigned { .. } => tessera_i18n::ids::HUD_SCRATCHPAD_ASSIGNED,
             Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
             Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
@@ -154,6 +160,8 @@ impl HudMessage<'_> {
             | Self::RuleNotSaved
             | Self::MonitorOutsideScope
             | Self::ScratchpadEmpty
+            | Self::WindowMaximumChanged(_)
+            | Self::ScratchpadAssigned { .. }
             | Self::ZoomToggled(_)
             | Self::ProfileSwitched(_) => None,
         }

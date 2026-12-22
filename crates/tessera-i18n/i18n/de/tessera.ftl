@@ -1476,6 +1476,11 @@ hud-rule-saved = Regel für { $app } gespeichert
 hud-rule-not-saved = Keine Regel gespeichert: Dieses Fenster hat keinen Anwendungsnamen
 hud-monitor-outside-scope = Nichts geändert: Der Bildschirm liegt außerhalb des Geltungsbereichs der Organisation
 hud-scratchpad-empty = Kein Fenster als Notizfenster festgelegt
+hud-window-maximum = { $count ->
+    [0] Maximale Fensteranzahl: unbegrenzt
+   *[other] Maximale Fensteranzahl: { $count }
+}
+hud-scratchpad-assigned = Notizfenster: { $app }
 error-ui-freedesktop-tray-stopped = der StatusNotifierItem-Dienst wurde beendet
 ui-macos-translocated-title = Tessera in den Ordner „Programme“ verschieben
 ui-macos-translocated-message = Tessera läuft von einem Disk-Image oder einem unter Quarantäne gestellten Ort, schreibgeschützt und nur vorübergehend. Beenden Sie es, ziehen Sie Tessera.app in den Ordner „Programme“, öffnen Sie es von dort und erlauben Sie es dann unter Datenschutz & Sicherheit > Bedienungshilfen.

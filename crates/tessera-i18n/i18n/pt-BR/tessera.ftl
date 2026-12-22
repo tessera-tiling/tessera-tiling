@@ -1493,6 +1493,11 @@ hud-rule-saved = Regra salva para { $app }
 hud-rule-not-saved = Nenhuma regra salva: esta janela não tem nome de aplicativo
 hud-monitor-outside-scope = Nada mudou: o monitor está fora do escopo da organização
 hud-scratchpad-empty = Nenhuma janela definida como rascunho
+hud-window-maximum = { $count ->
+    [0] Quantidade máxima de janelas: sem limite
+   *[other] Quantidade máxima de janelas: { $count }
+}
+hud-scratchpad-assigned = Janela de rascunho: { $app }
 error-ui-freedesktop-tray-stopped = o serviço StatusNotifierItem foi encerrado
 ui-macos-translocated-title = Mova o Tessera para a pasta Aplicativos
 ui-macos-translocated-message = O Tessera está em execução a partir de uma imagem de disco ou de um local em quarentena, somente leitura e temporário. Feche-o, arraste o Tessera.app para a pasta Aplicativos, abra-o de lá e permita-o em Privacidade e Segurança > Acessibilidade.

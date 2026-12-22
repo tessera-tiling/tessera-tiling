@@ -1479,6 +1479,11 @@ hud-rule-saved = Regola salvata per { $app }
 hud-rule-not-saved = Nessuna regola salvata: questa finestra non ha un nome di applicazione
 hud-monitor-outside-scope = Nessuna modifica: lo schermo è fuori dall'ambito dell'organizzazione
 hud-scratchpad-empty = Nessuna finestra nel blocco rapido
+hud-window-maximum = { $count ->
+    [0] Numero massimo di finestre: nessun limite
+   *[other] Numero massimo di finestre: { $count }
+}
+hud-scratchpad-assigned = Finestra del blocco rapido: { $app }
 error-ui-freedesktop-tray-stopped = il servizio StatusNotifierItem si è arrestato
 ui-macos-translocated-title = Sposta Tessera nella cartella Applicazioni
 ui-macos-translocated-message = Tessera è in esecuzione da un’immagine disco o da una posizione in quarantena, in sola lettura e temporanea. Chiudilo, trascina Tessera.app nella cartella Applicazioni, aprilo da lì e poi consentilo in Privacy e sicurezza > Accessibilità.

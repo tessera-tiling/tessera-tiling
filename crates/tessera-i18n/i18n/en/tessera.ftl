@@ -1484,6 +1484,11 @@ hud-rule-saved = Rule saved for { $app }
 hud-rule-not-saved = No rule saved: this window has no application name
 hud-monitor-outside-scope = Nothing changed: the monitor is outside the organization scope
 hud-scratchpad-empty = No window in the scratchpad
+hud-window-maximum = { $count ->
+    [0] Maximum windows: no limit
+   *[other] Maximum windows: { $count }
+}
+hud-scratchpad-assigned = Scratchpad window: { $app }
 error-ui-freedesktop-tray-stopped = the StatusNotifierItem service stopped
 ui-macos-translocated-title = Move Tessera to the Applications folder
 ui-macos-translocated-message = Tessera is running from a disk image or a quarantined location, where it is read-only and temporary. Quit Tessera, drag Tessera.app to the Applications folder, and open it from there. Then allow it under Privacy & Security > Accessibility.
