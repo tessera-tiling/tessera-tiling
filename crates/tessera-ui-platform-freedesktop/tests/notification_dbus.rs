@@ -10,13 +10,18 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use futures_lite::future::block_on;
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
 use tessera_ui::hud::HudNotice;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::tray::TrayAction;
 use tessera_ui::{NotificationError, NotificationStrategy, Notifier};
 use tessera_ui_platform_freedesktop::system_notification_provider;
 
@@ -39,9 +44,7 @@ impl NotificationStrategy for Hud {
 fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
     Notifier::with_strategies(
         style,
-        Rc::new(system_notification_provider(
-            &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
-        )),
+        Rc::new(system_notification_provider(&DrawnValues::DEFAULT)),
         Rc::clone(hud) as Rc<dyn NotificationStrategy>,
     )
 }
@@ -50,6 +53,8 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 struct FakeDaemon {
     actions: bool,
     summaries: Arc<Mutex<Vec<String>>>,
+    /// The time each Notify call asked for, in milliseconds.
+    times: Arc<Mutex<Vec<i32>>>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -72,8 +77,9 @@ impl FakeDaemon {
         _body: &str,
         _actions: Vec<String>,
         _hints: HashMap<String, zbus::OwnedVariant>,
-        _expire_timeout: i32,
+        expire_timeout: i32,
     ) -> u32 {
+        self.times.lock().expect("times lock").push(expire_timeout);
         if summary != "via-fake" {
             assert_eq!(_body, "Content");
             if self.actions {
@@ -99,15 +105,83 @@ impl FakeDaemon {
     }
 }
 
-/// The child side of the fake-daemon case: a delivered system notification
-/// never reaches the HUD.
-fn fake_daemon_child_case() {
+/// A private session bus, stopped on drop.
+struct Bus {
+    daemon: Child,
+    address: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Bus {
+    fn start() -> Self {
+        let dir = tempfile::tempdir().expect("a private bus directory");
+        let conf = dir.path().join("bus.conf");
+        std::fs::write(
+            &conf,
+            format!(
+                "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n \
+                 \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+                 <busconfig><type>session</type><listen>unix:tmpdir={}</listen><auth>EXTERNAL</auth>\n\
+                 <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
+                 <allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>",
+                dir.path().display()
+            ),
+        )
+        .expect("the bus config is written");
+        let mut daemon = Command::new("dbus-daemon")
+            .arg(format!("--config-file={}", conf.display()))
+            .args(["--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon is installed");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.as_mut().expect("piped stdout"))
+            .read_line(&mut address)
+            .expect("the bus prints its address");
+        Self {
+            daemon,
+            address: address.trim().to_owned(),
+            _dir: dir,
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+}
+
+const NAME: &str = "org.freedesktop.Notifications";
+const PATH: &str = "/org/freedesktop/Notifications";
+
+/// A notification server on the bus at `address`; it counts its notices from 1.
+fn server(address: &str, daemon: FakeDaemon) -> zbus::Connection {
+    block_on(
+        zbus::connection::Builder::address(address)
+            .name(NAME)
+            .serve_at(PATH, daemon)
+            .build(),
+    )
+    .expect("the fake daemon connects to the private bus")
+}
+
+fn signal<B>(from: &zbus::Connection, name: &str, body: &B)
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    block_on(from.emit_signal(None::<&str>, PATH, NAME, name, body)).expect("the signal is sent");
+}
+
+fn press(from: &zbus::Connection, id: u32, key: &str) {
+    signal(from, "ActionInvoked", &(id, key));
+}
+
+/// A notice with the buttons "Open" and "Copy".
+fn notice_with_buttons() -> HudNotice {
     use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction::*};
-    let en = Localizer::with_locale("en");
-    let (tx, rx) = std::sync::mpsc::channel();
-    let system = system_notification_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT)
-        .with_callback(Arc::new(move |action| tx.send(action).unwrap()));
-    let notice = HudNotice::from("Content".to_owned()).with_actions(
+    HudNotice::from("Content".to_owned()).with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: OpenPreferences,
@@ -116,9 +190,19 @@ fn fake_daemon_child_case() {
             label: TextRef::verbatim("Copy"),
             action: CopyReport,
         }),
-        &en,
-    );
-    let wait = std::time::Duration::from_secs(2);
+        &Localizer::with_locale("en"),
+    )
+}
+
+/// The child side of the fake-daemon case: a delivered system notification
+/// never reaches the HUD.
+fn fake_daemon_child_case() {
+    use tessera_ui::tray::TrayAction::*;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let system = system_notification_provider(&DrawnValues::DEFAULT)
+        .with_callback(Arc::new(move |action| tx.send(action).unwrap()));
+    let notice = notice_with_buttons();
+    let wait = Duration::from_secs(2);
     if std::env::var(CASE_ENV).as_deref() == Ok("actions") {
         for (key, expected) in [
             ("0", OpenPreferences),
@@ -129,10 +213,7 @@ fn fake_daemon_child_case() {
             assert_eq!(rx.recv_timeout(wait).unwrap(), expected);
         }
         system.try_deliver("closed", &notice).unwrap();
-        assert!(
-            rx.recv_timeout(std::time::Duration::from_millis(400))
-                .is_err()
-        );
+        assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
         return;
     }
     system.try_deliver("plain", &notice).unwrap();
@@ -156,51 +237,22 @@ fn system_notifications_reach_an_in_test_daemon() {
         return;
     }
     for actions in [false, true] {
-        let dir = tempfile::tempdir().expect("a private bus directory");
-        let conf = dir.path().join("bus.conf");
-        std::fs::write(
-        &conf,
-        format!(
-            "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n \
-             \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
-             <busconfig><type>session</type><listen>unix:tmpdir={}</listen><auth>EXTERNAL</auth>\n\
-             <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
-             <allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>",
-            dir.path().display()
-        ),
-    )
-    .expect("the bus config is written");
-        let mut daemon = Command::new("dbus-daemon")
-            .arg(format!("--config-file={}", conf.display()))
-            .args(["--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon is installed");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.as_mut().expect("piped stdout"))
-            .read_line(&mut address)
-            .expect("the bus prints its address");
-        let address = address.trim().to_owned();
-
+        let bus = Bus::start();
         let summaries = Arc::new(Mutex::new(Vec::new()));
-        let _server = futures_lite::future::block_on(
-            zbus::connection::Builder::address(address.as_str())
-                .name("org.freedesktop.Notifications")
-                .serve_at(
-                    "/org/freedesktop/Notifications",
-                    FakeDaemon {
-                        actions,
-                        summaries: Arc::clone(&summaries),
-                    },
-                )
-                .build(),
-        )
-        .expect("the fake daemon connects to the private bus");
+        let times = Arc::new(Mutex::new(Vec::new()));
+        let server = server(
+            &bus.address,
+            FakeDaemon {
+                actions,
+                summaries: Arc::clone(&summaries),
+                times: Arc::clone(&times),
+            },
+        );
 
         let mut child = Command::new(std::env::current_exe().expect("the test binary path"))
             .args(["--exact", IN_TEST_DAEMON, "--nocapture", "--test-threads=1"])
             .env(CASE_ENV, if actions { "actions" } else { "fake-daemon" })
-            .env("DBUS_SESSION_BUS_ADDRESS", &address)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
             .spawn()
             .expect("the test binary runs its own case");
         if actions {
@@ -209,45 +261,156 @@ fn system_notifications_reach_an_in_test_daemon() {
                     if summaries.lock().unwrap().len() >= id as usize {
                         break;
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    std::thread::sleep(Duration::from_millis(10));
                 }
                 let key = summaries.lock().unwrap()[id as usize - 1].clone();
                 // notify-rust starts listening after Notify returns.
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                let signal = |name: &'static str, value: &str| {
-                    futures_lite::future::block_on(_server.emit_signal(
-                        None::<&str>,
-                        "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications",
-                        name,
-                        &(id, value),
-                    ))
-                    .unwrap()
-                };
+                std::thread::sleep(Duration::from_millis(100));
                 if key == "closed" {
-                    futures_lite::future::block_on(_server.emit_signal(
-                        None::<&str>,
-                        "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications",
-                        "NotificationClosed",
-                        &(id, 2u32),
-                    ))
-                    .unwrap();
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    signal("ActionInvoked", "1");
+                    signal(&server, "NotificationClosed", &(id, 2u32));
+                    std::thread::sleep(Duration::from_millis(50));
+                    press(&server, id, "1");
                 } else {
-                    signal("ActionInvoked", &key);
-                    signal("ActionInvoked", &key);
+                    press(&server, id, &key);
+                    press(&server, id, &key);
                 }
             }
         }
         let status = child.wait().unwrap();
         assert!(status.success(), "fake-daemon: the child case failed");
 
-        daemon.kill().expect("the private bus stops");
-        daemon.wait().expect("the private bus is reaped");
-        if !actions {
+        if actions {
+            assert_eq!(*times.lock().unwrap(), [8000; 4], "time to press a button");
+        } else {
             assert_eq!(summaries.lock().unwrap().as_slice(), ["plain", "via-fake"]);
+            assert_eq!(
+                *times.lock().unwrap(),
+                [2500; 2],
+                "no button, the time of today"
+            );
         }
     }
+}
+
+/// Runs `case` in a child of the test named `test`, whose session bus is a private one.
+fn on_a_private_bus(test: &str, case: impl FnOnce(&str)) {
+    if std::env::var_os(CASE_ENV).is_some() {
+        return case(&std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("the private bus"));
+    }
+    let bus = Bus::start();
+    let status = Command::new(std::env::current_exe().expect("the test binary path"))
+        .args(["--exact", test, "--nocapture", "--test-threads=1"])
+        .env(CASE_ENV, test)
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .status()
+        .expect("the test binary runs its own case");
+    assert!(status.success(), "{test}: the child case failed");
+}
+
+fn server_with_actions(address: &str) -> zbus::Connection {
+    server(
+        address,
+        FakeDaemon {
+            actions: true,
+            summaries: Arc::default(),
+            times: Arc::default(),
+        },
+    )
+}
+
+/// Posts notice 1 of the server. The receiver is disconnected once nothing waits for its answer.
+fn post() -> Receiver<TrayAction> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    system_notification_provider(&DrawnValues::DEFAULT)
+        .with_callback(Arc::new(move |action| {
+            let _ = tx.send(action);
+        }))
+        .try_deliver("Tessera", &notice_with_buttons())
+        .expect("the server takes the notice");
+    std::thread::sleep(Duration::from_millis(200));
+    rx
+}
+
+const NOTHING: Duration = Duration::from_millis(500);
+const ANSWER: Duration = Duration::from_secs(2);
+
+/// The server goes away and a new one counts from 1 again. The user clicks notification 1 of
+/// another application.
+#[test]
+fn a_click_on_another_notification_after_a_server_restart_starts_nothing() {
+    on_a_private_bus(
+        "a_click_on_another_notification_after_a_server_restart_starts_nothing",
+        |address| {
+            let first = server_with_actions(address);
+            let rx = post();
+            drop(first);
+            assert_eq!(
+                rx.recv_timeout(ANSWER),
+                Err(RecvTimeoutError::Disconnected),
+                "the wait ends with the server that took the notice"
+            );
+            let second = server_with_actions(address);
+            press(&second, 1, "default");
+            assert!(rx.try_recv().is_err());
+
+            let rx = post();
+            press(&second, 1, "default");
+            assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::OpenPreferences));
+        },
+    );
+}
+
+/// A program that did not take the notice sends the answer, the closing and the news of a new
+/// server. The notice stays open for the server alone.
+#[test]
+fn a_program_that_is_not_the_server_starts_and_ends_nothing() {
+    on_a_private_bus(
+        "a_program_that_is_not_the_server_starts_and_ends_nothing",
+        |address| {
+            let server = server_with_actions(address);
+            let rx = post();
+            let other = block_on(zbus::connection::Builder::address(address).build())
+                .expect("another program on the bus");
+            press(&other, 1, "default");
+            signal(&other, "NotificationClosed", &(1u32, 2u32));
+            let owner = server.unique_name().expect("the server has a name");
+            block_on(other.emit_signal(
+                None::<&str>,
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameOwnerChanged",
+                &(NAME, owner.as_str(), ""),
+            ))
+            .expect("the signal is sent");
+            assert_eq!(
+                rx.recv_timeout(NOTHING),
+                Err(RecvTimeoutError::Timeout),
+                "only the server answers"
+            );
+            press(&server, 1, "1");
+            assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::CopyReport));
+        },
+    );
+}
+
+/// The server answers for a notice of another application, then for this one, twice.
+#[test]
+fn only_the_number_of_the_notice_starts_its_action_once() {
+    on_a_private_bus(
+        "only_the_number_of_the_notice_starts_its_action_once",
+        |address| {
+            let server = server_with_actions(address);
+            let rx = post();
+            press(&server, 7, "default");
+            assert_eq!(rx.recv_timeout(NOTHING), Err(RecvTimeoutError::Timeout));
+            press(&server, 1, "default");
+            press(&server, 1, "default");
+            assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::OpenPreferences));
+            assert_eq!(
+                rx.recv_timeout(ANSWER),
+                Err(RecvTimeoutError::Disconnected),
+                "the wait ends with the first answer"
+            );
+        },
+    );
 }

@@ -50,7 +50,7 @@ pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
     renderer: IcedRenderer,
     placement: HudPlacement,
-    shared: Arc<shell::Shared>,
+    pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
     /// The pages of the contributed sections, set by the composition root.
     sections: RefCell<Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>>,

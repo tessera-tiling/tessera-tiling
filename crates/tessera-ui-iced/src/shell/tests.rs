@@ -181,3 +181,38 @@ fn hud_window_is_frameless_on_top_and_see_through() {
     );
     assert_eq!(settings.size, size);
 }
+
+/// The root places the card and gives its time before it shows it, so both reach a card whose
+/// window is not open yet.
+#[test]
+fn the_first_card_opens_in_the_place_and_for_the_time_given_before_it() {
+    use tessera_ui::HudHost;
+    use tessera_ui::hud::{Hud, HudNotice, HudPlacement};
+
+    let runtime = crate::IcedRuntime::new(
+        crate::runtime::IcedRenderer::Software,
+        HudPlacement::Unsupported,
+    );
+    let hud = runtime.create_hud(
+        Duration::from_secs(1),
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    hud.set_timeout(Duration::from_secs(8));
+    hud.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    hud.show(&Hud::tree(&HudNotice::from("Problem".to_owned())));
+
+    let mut state = State::default();
+    let before = Instant::now();
+    for queued in runtime.shared.take_queue() {
+        if let Queued::Cmd(command) = queued {
+            let _ = apply(&mut state, command);
+        }
+    }
+    let slot = state.slots.values().next().expect("one card");
+    assert!(
+        slot.deadline.expect("the card goes away") >= before + Duration::from_secs(8),
+        "the card stays for its own time"
+    );
+    assert!(slot.window.is_some(), "the card opens a window");
+}
