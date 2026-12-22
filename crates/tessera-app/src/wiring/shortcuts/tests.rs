@@ -436,3 +436,43 @@ fn first_arrangement_waits_for_registration_and_survives_restart() {
         assert_eq!(notices(&mut third), 0);
     }
 }
+
+/// An update brings a new default for keys that the user already gave to another command.
+#[test]
+fn an_update_leaves_the_key_of_the_user_with_its_command() {
+    struct Keys;
+    impl tessera_backend::facets::ProtocolKeymap for Keys {
+        type Slot = String;
+        fn is_printable_key(&self, _: &str) -> bool {
+            false
+        }
+        fn resolve(
+            &self,
+            chord: &tessera_backend::facets::KeyChord,
+        ) -> Result<String, tessera_backend::facets::UnresolvedReason> {
+            Ok(format!("{chord:?}"))
+        }
+    }
+    let mut lost = Vec::new();
+    for command in ["cycle-layout", "swap-main", "toggle-float", "toggle-tiling"] {
+        let (_dir, session) = crate::wiring::session_helpers::session_with_config(&format!(
+            "{command}:\n  mod: mod1\n  key: \"/\"\n"
+        ));
+        let bindings = session.configured_shortcuts().unwrap();
+        let plan = tessera_backend::facets::plan_shortcut_registration(&Keys, &bindings);
+        if let Some(refused) = plan
+            .collisions
+            .iter()
+            .find(|c| c.collision.binding.action.as_str() == command)
+        {
+            lost.push(format!("{command}: {:?}", refused.collision.owner));
+        }
+        // The Shortcuts page shows the new command without a key.
+        let shown =
+            tessera_ui::PreferencesModel::from_config(session.config(), session.localizer())
+                .shortcuts;
+        assert_eq!(shown.command_accelerators["show-shortcuts"], "");
+        assert_ne!(shown.command_accelerators[command], "");
+    }
+    assert_eq!(lost, Vec::<String>::new(), "keys the update took away");
+}
