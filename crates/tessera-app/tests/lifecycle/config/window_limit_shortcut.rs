@@ -47,4 +47,11 @@ fn a_window_limit_set_by_shortcut_is_shown_kept_and_saved() {
         (5, 5, 5),
         "from the value Preferences set"
     );
+
+    let restarted = reopen(&fx.config, &fx.shared);
+    assert_eq!(
+        restarted.state().policy.window_max_count,
+        5,
+        "after a restart"
+    );
 }
