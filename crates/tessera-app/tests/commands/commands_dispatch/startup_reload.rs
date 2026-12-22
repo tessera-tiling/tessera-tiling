@@ -805,7 +805,11 @@ fn a_window_refused_under_a_custom_layout_does_not_flap() {
     ));
     fx.handle(Input::Action("select-custom-spiral".into()))
         .unwrap();
-    assert!(fx.session.custom_layout().is_some());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_some()
+    );
     let given = rect(0, 0, 300, 800);
     let output = fx.session.state().window(OVERFLOW_WINDOW).unwrap().output();
     let placement = tessera_core::layout::Placement {

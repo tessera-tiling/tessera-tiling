@@ -50,7 +50,9 @@ fn saved_with_spiral(preferences: &str) -> Fixture {
 const SPIRAL: &[(&str, &str)] = &[("spiral", "x")];
 
 fn key_in_force(session: &App) -> Option<&str> {
-    session.custom_layout().map(|layout| layout.key.as_str())
+    session
+        .custom_layout_of(session.state().command_output())
+        .map(|layout| layout.key.as_str())
 }
 
 fn notices(session: &mut App) -> Vec<String> {

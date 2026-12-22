@@ -191,14 +191,9 @@ impl App {
         self.layouts.pending_jobs()
     }
 
-    /// The custom layout of the command output, if any.
-    pub fn custom_layout(&self) -> Option<&ActiveCustomLayout> {
-        self.custom_layout_of(self.state.command_output())
-    }
-
     /// The custom layout that arranges `output`, if any. A choice kept while the
     /// session may not use custom layouts is suspended and reads as none.
-    pub(super) fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
+    pub fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }

@@ -59,7 +59,9 @@ fn a_native_layout_still_arranges_the_other_monitor() {
     .expect("the layout applies");
     assert_eq!(moved(&fx), [3, 4], "the windows of B follow its layout");
     assert_eq!(
-        fx.session.custom_layout().map(|layout| layout.key.as_str()),
+        fx.session
+            .custom_layout_of(Some(output_id(&fx.session, "A")))
+            .map(|layout| layout.key.as_str()),
         Some("spiral"),
         "A keeps its custom layout"
     );

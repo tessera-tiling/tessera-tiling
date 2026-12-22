@@ -128,7 +128,12 @@ fn a_suspended_custom_layout_does_not_switch_the_refusal_off() {
         .unwrap();
     fx.session.with_feature_access(free());
     settle(&mut fx);
-    assert!(fx.session.custom_layout().is_none(), "the setup");
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none(),
+        "the setup"
+    );
     assert!(fx.session.stored_custom_key().is_some(), "the setup");
     fx.take_feedback();
     let everyone = tiled(&fx, "A");
