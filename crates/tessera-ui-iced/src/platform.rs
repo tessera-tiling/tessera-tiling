@@ -108,15 +108,16 @@ fn dress(interactive: bool) -> bool {
     };
     if interactive {
         let _ = conn.shape_mask(SO::SET, SK::INPUT, hud, 0, 0, x11rb::NONE);
-        return conn.flush().is_ok();
+    } else {
+        // Empty input shape: every click falls through to the windows below.
+        let _ = conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, hud, 0, 0, &[]);
     }
-    // Empty input shape: every click falls through to the windows below.
-    let _ = conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, hud, 0, 0, &[]);
-    // The dress counts once the server reads the empty shape back.
+    // The dress counts once the server reads the shape back. The server also drops what a
+    // connection asked for when it closes without waiting for an answer.
     conn.shape_get_rectangles(hud, SK::INPUT)
         .ok()
         .and_then(|cookie| cookie.reply().ok())
-        .is_some_and(|reply| reply.rectangles.is_empty())
+        .is_some_and(|reply| reply.rectangles.is_empty() != interactive)
 }
 
 #[cfg(all(target_os = "linux", not(target_os = "windows")))]
