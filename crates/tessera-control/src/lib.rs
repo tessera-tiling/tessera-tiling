@@ -261,34 +261,28 @@ impl ArrangementSnapshot {
         }
     }
 
-    /// The commands that undo the action in `now`: a value that somebody changed after the
-    /// action stays.
+    /// The entries the undo puts in `now`, with only the values that still are as the action left
+    /// them set back.
+    pub fn undone(&self, now: &Session) -> impl Iterator<Item = (LayoutSlot, SlotLayout)> {
+        self.entries.iter().filter_map(|(slot, (before, left))| {
+            Some((*slot, undone(now.layouts().get(slot)?, before, left)))
+        })
+    }
+
+    /// Whether the undo leaves something in `now` that was changed after the action, on a monitor
+    /// or a workspace that the action changed.
+    #[must_use]
+    pub fn keeps_later_changes(&self, now: &Session) -> bool {
+        self.undone(now)
+            .any(|(slot, entry)| self.entries[&slot].0 != entry)
+    }
+
+    /// The commands that undo the action in `now`.
     #[must_use]
     pub fn commands(&self, now: &Session) -> Vec<Command> {
-        let entries = self.entries.iter().filter_map(|(slot, (before, left))| {
-            let mut entry = now.layouts().get(slot)?.clone();
-            let (was, set) = (before.options, left.options);
-            // Each layout has its own ratio: under another layout this is not the agent's.
-            if entry.layout == left.layout {
-                put_back(
-                    &mut entry.options.main_pane_ratio,
-                    was.main_pane_ratio,
-                    set.main_pane_ratio,
-                );
-            }
-            put_back(
-                &mut entry.options.main_pane_count,
-                was.main_pane_count,
-                set.main_pane_count,
-            );
-            put_back(&mut entry.options.margins, was.margins, set.margins);
-            // One pick sets the layout and the custom choice, so they go back together.
-            if (entry.layout, &entry.choice) == (left.layout, &left.choice) {
-                entry.layout = before.layout;
-                entry.choice = before.choice.clone();
-            }
-            Some(Command::RestoreSlot { slot: *slot, entry })
-        });
+        let entries = self
+            .undone(now)
+            .map(|(slot, entry)| Command::RestoreSlot { slot, entry });
         let tiling = self.tiling_enabled.map(|enabled| {
             if enabled {
                 Command::EnableTiling
@@ -298,6 +292,31 @@ impl ArrangementSnapshot {
         });
         entries.chain(tiling).collect()
     }
+}
+
+/// `now` without what an action changed: every value that still is as the action `left` it gets
+/// back the one from `before`.
+fn undone(now: &SlotLayout, before: &SlotLayout, left: &SlotLayout) -> SlotLayout {
+    // One pick sets the layout and the custom choice, so they go back together.
+    let picked_since = (now.layout, &now.choice) != (left.layout, &left.choice);
+    let mut entry = if picked_since { now } else { before }.clone();
+    entry.options = now.options;
+    let (options, before, set) = (&mut entry.options, before.options, left.options);
+    // Each layout has its own ratio: under another layout this is not the action's.
+    if now.layout == left.layout {
+        put_back(
+            &mut options.main_pane_ratio,
+            before.main_pane_ratio,
+            set.main_pane_ratio,
+        );
+    }
+    put_back(
+        &mut options.main_pane_count,
+        before.main_pane_count,
+        set.main_pane_count,
+    );
+    put_back(&mut options.margins, before.margins, set.margins);
+    entry
 }
 
 /// Sets `value` back to `before` when it still is as the action `left` it.
@@ -317,6 +336,8 @@ pub enum Response {
     /// config): their schema belongs to the daemon, not to this crate.
     Json(serde_json::Value),
     Mutation(Outcome, StateView),
+    /// An undo that left what was changed after the agent, and how it ended.
+    UndoneInPart(Outcome, StateView),
     /// The daemon could not answer: shut down, dropped the request, or the
     /// read is not served yet.
     Unavailable,

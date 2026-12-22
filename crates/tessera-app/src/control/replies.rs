@@ -112,5 +112,21 @@ fn state_view(session: &App) -> StateView {
 }
 
 pub(super) fn send_outcome(session: &App, reply: oneshot::Sender<Response>, outcome: Outcome) {
-    let _ = reply.send(Response::Mutation(outcome, state_view(session)));
+    send_answer(session, reply, outcome, false);
+}
+
+/// `send_outcome` for a change that can be an undo `in_part`: it left what was changed after the
+/// agent, and the answer says so.
+pub(super) fn send_answer(
+    session: &App,
+    reply: oneshot::Sender<Response>,
+    outcome: Outcome,
+    in_part: bool,
+) {
+    let answer = if in_part {
+        Response::UndoneInPart
+    } else {
+        Response::Mutation
+    };
+    let _ = reply.send(answer(outcome, state_view(session)));
 }
