@@ -373,7 +373,7 @@ pub fn find(name: &str) -> Option<&'static State> {
 /// The edits a run that confirms them ([`Mode::Accept`]) keeps in memory, so the page shows the
 /// state the user chose: the mouse options, the notices, the margins, the layout arrangement, the
 /// floating rules, the tray icon, autostart and the AI-agent switch. Any other edit is only
-/// confirmed.
+/// confirmed. It serves the previews only: a page keeps the input of its control, not this.
 pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
     use PreferencesChange as C;
     match change {

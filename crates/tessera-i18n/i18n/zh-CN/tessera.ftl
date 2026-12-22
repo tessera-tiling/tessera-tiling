@@ -1726,6 +1726,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = 此功能需要 Tessera Pro。请激活许可证密钥后使用。
 error-access-platform-unavailable = 此平台不提供 Tessera Pro。
 ui-feature-gate-custom-layout-suspended = 自定义布局已暂停：需要 Tessera Pro
+ui-custom-layout-not-restored = 未恢复自定义布局，脚本不存在或无法读取：{ $names }
+ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Tessera Pro：{ $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1766,6 +1768,7 @@ error-sync-folder-invalid = 同步文件夹必须是以完整路径给出的已�
 error-sync-folder-inside-tessera = 同步文件夹不能位于 Tessera 自己的配置或状态文件夹内
 error-sync-folder-unwritable = 无法读取或写入同步文件夹
 error-sync-symlink = 同步文件夹中快照文件的位置是一个符号链接；Tessera 从不跟随它
+error-sync-file-too-large = 同步文件夹中的一个文件过大，无法读取，因此不会同步那台电脑
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…

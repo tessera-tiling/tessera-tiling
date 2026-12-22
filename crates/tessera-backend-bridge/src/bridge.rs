@@ -48,13 +48,13 @@ impl From<EventSequenceGap> for IpcFault {
     }
 }
 
-/// One fault taxonomy at the session boundary: a bridge fault is a failed request.
+/// A transport without adapter-specific diagnostics uses the bridge identity.
 impl From<IpcFault> for BackendError {
     fn from(fault: IpcFault) -> Self {
-        Self::Malformed {
-            property: "bridge".to_owned(),
-            detail: fault.to_string(),
-        }
+        crate::fault_error("bridge", fault, || Self::UnavailableBackend {
+            id: tessera_backend::BackendSlug::new("bridge"),
+            reason: tessera_backend::UnavailableReason::DisplayConnectionFailed,
+        })
     }
 }
 
@@ -271,6 +271,52 @@ mod tests {
         for (fault, message) in faults {
             assert_eq!(fault.to_string(), message);
         }
+    }
+
+    #[test]
+    fn bridge_fault_classes() {
+        use IpcFault::*;
+        use tessera_backend::{Classify, ErrorClass};
+        let mut mismatches = Vec::new();
+        for (fault, expected) in [
+            (Disconnected, ErrorClass::Fatal),
+            (
+                StaleEpoch {
+                    command_epoch: 1,
+                    active_epoch: 2,
+                },
+                ErrorClass::Transient,
+            ),
+            (
+                SequenceGap {
+                    expected_seq: 1,
+                    observed_seq: 3,
+                },
+                ErrorClass::Transient,
+            ),
+            (ResnapshotRequired, ErrorClass::Transient),
+            (
+                IncompatibleVersion {
+                    found: 1,
+                    expected: 2,
+                },
+                ErrorClass::Permanent,
+            ),
+            (FrameTooLarge { bytes: 2, limit: 1 }, ErrorClass::Permanent),
+            (PageTooLarge { count: 2, limit: 1 }, ErrorClass::Permanent),
+            (TooManyPages { count: 2, limit: 1 }, ErrorClass::Permanent),
+            (Serialization("invalid".into()), ErrorClass::Permanent),
+        ] {
+            let error = BackendError::from(fault.clone());
+            if error.class() != expected {
+                mismatches.push((fault, error));
+            } else if expected == ErrorClass::Fatal {
+                assert!(matches!(error, BackendError::UnavailableBackend { .. }));
+            } else if expected == ErrorClass::Permanent {
+                assert!(matches!(error, BackendError::Malformed { .. }));
+            }
+        }
+        assert!(mismatches.is_empty(), "{mismatches:?}");
     }
 
     #[test]

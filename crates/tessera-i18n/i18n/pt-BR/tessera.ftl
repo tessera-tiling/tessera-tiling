@@ -1784,6 +1784,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Este recurso requer o Tessera Pro. Ative uma chave de licença para usá-lo.
 error-access-platform-unavailable = O Tessera Pro não está disponível nesta plataforma.
 ui-feature-gate-custom-layout-suspended = Layout personalizado suspenso: ele requer o Tessera Pro
+ui-custom-layout-not-restored = Layout personalizado não restaurado, o script não existe ou não pode ser lido: { $names }
+ui-custom-layout-not-restored-without-pro = Layout personalizado não restaurado, ele requer o Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1824,6 +1826,7 @@ error-sync-folder-invalid = a pasta de sincronização deve ser uma pasta existe
 error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar dentro da pasta de configuração ou de estado do Tessera
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
+error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…

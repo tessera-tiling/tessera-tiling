@@ -103,8 +103,6 @@ pub(crate) struct State {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
-    /// Bounded event queue preserving `Slot::Lost { dropped }` on overflow.
-    pub(crate) events: EventQueue<KWinEvent>,
     /// A command was delivered to the script and its response is still outstanding.
     pub(crate) awaiting: bool,
     pub(crate) last_seen: Option<Instant>,
@@ -128,7 +126,7 @@ impl State {
             output_geometries: HashMap::new(),
             latest_pages: Vec::new(),
             gate: EventGate::new(),
-            events: EventQueue::new(|_, _| Eviction::First),
+
             awaiting: false,
             last_seen: None,
             watch: None,
@@ -309,8 +307,7 @@ impl Shared {
     pub(crate) fn accept_event(&self, state: &mut State, event: KWinEvent) {
         self.wake();
         match state.gate.ingest(event.clone()) {
-            Ok(_) => {
-                state.gate.clear_backlog();
+            Ok(intake) => {
                 if state
                     .watch
                     .as_mut()
@@ -318,11 +315,7 @@ impl Shared {
                 {
                     self.heard.notify_all();
                 }
-                if matches!(event, KWinEvent::OperationObserved { .. }) {
-                    return;
-                }
-                if state.events.push(event) {
-                    state.gate.require_resnapshot();
+                if intake == tessera_backend::Intake::Overflowed {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::KWIN_WAYLAND_SLUG,
                         &format_args!(
@@ -383,8 +376,7 @@ pub(crate) fn close_session(state: &mut State) {
         old.command_tx.close();
         old.response_tx.close();
     }
-    state.gate.clear_backlog();
-    state.events.clear();
+    state.gate.restart(true);
     state.awaiting = false;
     state.watch = None;
     state.announced = OperationSet::empty();

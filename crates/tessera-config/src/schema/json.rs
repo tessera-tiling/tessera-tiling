@@ -272,10 +272,7 @@ fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     }
     let additional = match key.key {
         "tessera-workspace-layouts" => workspace_layouts_entry(),
-        "tessera-output-layouts" => json!({
-            "type": "string",
-            "description": "Layout key identifier assigned to an output"
-        }),
+        "tessera-output-layouts" => output_layouts_entry(),
         "tessera-layout-suggestions" => json!({
             "type": "array",
             "items": {
@@ -340,13 +337,29 @@ fn layout_entry(description: &str) -> JsonValue {
                         "minimum": tessera_core::commands::MIN_MAIN_RATIO,
                         "maximum": tessera_core::commands::MAX_MAIN_RATIO
                     },
-                    "main-pane-count": { "type": "integer", "minimum": 1 }
+                    "main-pane-count": { "type": "integer", "minimum": 1 },
+                    "custom-layout": {
+                        "type": "string",
+                        "description": "Custom layout in force; `layout` is used without it"
+                    }
                 },
                 "required": ["layout"],
                 "additionalProperties": true
             }
         ]
     })
+}
+
+fn output_layouts_entry() -> JsonValue {
+    let mut output = layout_entry(
+        "Layout of an output: a layout key, or a mapping that also carries its layout options. The entry `*` is the one of every output",
+    );
+    output["oneOf"][1]["properties"]["bsp-splits"] = json!({
+        "type": "object",
+        "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
+        "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+    });
+    output
 }
 
 fn workspace_layouts_entry() -> JsonValue {

@@ -60,7 +60,6 @@ fn ask(session: &mut App, request: Request) -> Value {
         &|_| true,
         ControlJob {
             request,
-            grant: None,
             deadline: CONFIRM_DEADLINE,
             reply,
         },
@@ -93,13 +92,16 @@ fn a_session_is_saved_listed_renamed_restored_and_deleted() {
 
     let saved = ask(
         &mut session,
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "work".into(),
             replace: false,
-        },
+        }),
     );
     assert_eq!(saved, json!({ "ok": true }));
-    let read = ask(&mut session, Request::ReadSessions);
+    let read = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadSessions),
+    );
     assert_eq!(read["ok"], json!(true));
     assert_eq!(names(&read), ["work"]);
     assert_eq!(read["sessions"][0]["entries"], json!(0));
@@ -109,23 +111,32 @@ fn a_session_is_saved_listed_renamed_restored_and_deleted() {
 
     let renamed = ask(
         &mut session,
-        Request::RenameSession {
+        Request::Local(tessera_control::LocalRequest::RenameSession {
             from: "work".into(),
             to: "home".into(),
-        },
+        }),
     );
     assert_eq!(renamed, json!({ "ok": true }));
-    assert_eq!(names(&ask(&mut session, Request::ReadSessions)), ["home"]);
+    assert_eq!(
+        names(&ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::ReadSessions)
+        )),
+        ["home"]
+    );
 
     let restored = ask(
         &mut session,
-        Request::RestoreSession {
+        Request::Local(tessera_control::LocalRequest::RestoreSession {
             name: "home".into(),
             launch: true,
-        },
+        }),
     );
     assert_eq!(restored, json!({ "ok": true }));
-    let after = ask(&mut session, Request::ReadSessions);
+    let after = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadSessions),
+    );
     assert_eq!(after["restoring"], json!(false));
     assert_eq!(
         after["report"],
@@ -134,13 +145,19 @@ fn a_session_is_saved_listed_renamed_restored_and_deleted() {
 
     let deleted = ask(
         &mut session,
-        Request::DeleteSession {
+        Request::Local(tessera_control::LocalRequest::DeleteSession {
             name: "home".into(),
             force: false,
-        },
+        }),
     );
     assert_eq!(deleted, json!({ "ok": true }));
-    assert!(names(&ask(&mut session, Request::ReadSessions)).is_empty());
+    assert!(
+        names(&ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::ReadSessions)
+        ))
+        .is_empty()
+    );
 }
 
 #[test]
@@ -175,10 +192,10 @@ fn a_restore_launches_a_missing_application_through_the_startup_launcher() {
 
     let restored = ask(
         &mut session,
-        Request::RestoreSession {
+        Request::Local(tessera_control::LocalRequest::RestoreSession {
             name: "draw".into(),
             launch: true,
-        },
+        }),
     );
 
     assert_eq!(restored, json!({ "ok": true }));
@@ -194,10 +211,10 @@ fn a_free_session_lists_and_deletes_but_does_not_save() {
     pro(&mut session);
     ask(
         &mut session,
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "work".into(),
             replace: false,
-        },
+        }),
     );
     session.with_feature_access(tessera_app::uniform_state(
         tessera_ui::extension::FeatureGate::Locked,
@@ -205,20 +222,26 @@ fn a_free_session_lists_and_deletes_but_does_not_save() {
 
     let refused = ask(
         &mut session,
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "other".into(),
             replace: false,
-        },
+        }),
     );
     assert_eq!(refused["ok"], json!(false));
     assert_eq!(refused["error_id"], json!(ids::ERROR_PRO_REQUIRED.as_str()));
-    assert_eq!(names(&ask(&mut session, Request::ReadSessions)), ["work"]);
+    assert_eq!(
+        names(&ask(
+            &mut session,
+            Request::Local(tessera_control::LocalRequest::ReadSessions)
+        )),
+        ["work"]
+    );
     let deleted = ask(
         &mut session,
-        Request::DeleteSession {
+        Request::Local(tessera_control::LocalRequest::DeleteSession {
             name: "work".into(),
             force: false,
-        },
+        }),
     );
     assert_eq!(deleted, json!({ "ok": true }));
 }
@@ -230,10 +253,10 @@ fn an_invalid_name_is_refused_with_its_own_error() {
     pro(&mut session);
     let refused = ask(
         &mut session,
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "Not A Name".into(),
             replace: false,
-        },
+        }),
     );
     assert_eq!(refused["ok"], json!(false));
     assert_eq!(refused["error_id"], json!(ids::ERROR_SESSION_NAME.as_str()));
@@ -245,11 +268,11 @@ fn without_a_sessions_folder_every_session_request_is_unsupported() {
     let mut session = session(dir.path(), None, Rc::default());
     pro(&mut session);
     for request in [
-        Request::ReadSessions,
-        Request::DeleteSession {
+        Request::Local(tessera_control::LocalRequest::ReadSessions),
+        Request::Local(tessera_control::LocalRequest::DeleteSession {
             name: "work".into(),
             force: true,
-        },
+        }),
     ] {
         let refused = ask(&mut session, request);
         assert_eq!(refused["ok"], json!(false));
@@ -272,10 +295,10 @@ fn a_saved_session_is_listed_and_restored_from_the_tray() {
     pro(&mut session);
     let saved = ask(
         &mut session,
-        Request::SaveSession {
+        Request::Local(tessera_control::LocalRequest::SaveSession {
             name: "work".into(),
             replace: false,
-        },
+        }),
     );
     assert_eq!(saved, json!({ "ok": true }));
 
@@ -290,7 +313,10 @@ fn a_saved_session_is_listed_and_restored_from_the_tray() {
         .handle(Input::Tray(TrayAction::RestoreSession("work".into())))
         .result
         .expect("the tray restores the session");
-    let read = ask(&mut session, Request::ReadSessions);
+    let read = ask(
+        &mut session,
+        Request::Local(tessera_control::LocalRequest::ReadSessions),
+    );
     assert_eq!(read["report"]["name"], json!("work"));
 }
 

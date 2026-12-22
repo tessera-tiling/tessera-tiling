@@ -10,6 +10,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #![deny(unsafe_code)] // one audited exception: `peer::peer_credentials` off Linux
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -20,7 +21,7 @@ use tessera_core::conciliation::{
 };
 use tessera_core::geometry::Rect;
 use tessera_core::mcp::{Outcome, RejectCode};
-use tessera_core::model::{OutputId, Session};
+use tessera_core::model::{LayoutSlot, OutputId, ResolvedScope, ScopeReach, Session, SlotLayout};
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 mod confirm;
@@ -30,7 +31,8 @@ mod view;
 
 pub use confirm::{EffectNeed, Expectation, required_operation};
 pub use view::{
-    FloatingRuleView, Frame, PresetView, REDACTED, RulesView, StateView, TitlePatterns, WindowView,
+    FloatingRuleView, Frame, OutputLayoutView, PresetView, REDACTED, RulesView, StateView,
+    TitlePatterns, WindowView,
 };
 
 /// The wire answer to `get_reconciliation`.
@@ -143,11 +145,18 @@ pub fn reject_text(code: RejectCode) -> &'static str {
     }
 }
 
-/// Maximum number of commands accepted in a single [`Request::MutateBatch`].
+/// Maximum number of commands accepted in a single [`AgentRequest::MutateBatch`].
 pub const MAX_MUTATE_BATCH: usize = 8;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
+    Read(ReadRequest),
+    Local(LocalRequest),
+    Agent(AgentRequest),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadRequest {
     ReadState,
     ReadWindows,
     ReadActiveWindow,
@@ -158,7 +167,14 @@ pub enum Request {
     ReadRules,
     ReadConfig,
     ReadPresets,
-    Mutate(Command),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentRequest {
+    Mutate {
+        tool: &'static str,
+        command: Command,
+    },
     /// Execute up to [`MAX_MUTATE_BATCH`] core commands atomically with one pre-batch snapshot.
     /// Each command names the tool that grants it.
     MutateBatch(Vec<(&'static str, Command)>),
@@ -167,6 +183,10 @@ pub enum Request {
     SelectCustomLayout(String),
     /// Restore the arrangement snapshot captured before the previous MCP mutation.
     RestoreLastArrangement,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LocalRequest {
     /// Reload configuration and active custom layout scripts.
     Reload,
     /// Execute a canonical action id (`cycle-layout`, `focus-cw`, ...).
@@ -180,10 +200,7 @@ pub enum Request {
     /// Read the other machines' snapshots and export now.
     SyncNow,
     /// Settle a recorded conflict: take the other machine's value, or keep this one.
-    ResolveSyncConflict {
-        key: String,
-        take_remote: bool,
-    },
+    ResolveSyncConflict { key: String, take_remote: bool },
     /// Per output: its class, what is known of its width, and the pending
     /// layout suggestion or why there is none.
     ReadLayoutSuggestions,
@@ -196,51 +213,71 @@ pub enum Request {
     /// Read the licence file again and report the access it gives.
     ReloadAccess,
     /// Save the current windows as the window session `name`; an existing one only with `replace`.
-    SaveSession {
-        name: String,
-        replace: bool,
-    },
+    SaveSession { name: String, replace: bool },
     /// Restore the window session `name`; with `launch`, missing applications are started.
-    RestoreSession {
-        name: String,
-        launch: bool,
-    },
+    RestoreSession { name: String, launch: bool },
     /// Read the saved window sessions and whether a restore is running.
     ReadSessions,
     /// Delete the window session `name`; `force` also removes a file that does not read.
-    DeleteSession {
-        name: String,
-        force: bool,
-    },
+    DeleteSession { name: String, force: bool },
     /// Rename the window session `from` to `to`.
-    RenameSession {
-        from: String,
-        to: String,
-    },
+    RenameSession { from: String, to: String },
 }
 
-/// Snapshot of the session arrangement captured before an MCP mutation.
-#[derive(Debug, Clone, PartialEq)]
+/// What one agent action changed in the arrangement, as it was before the action.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArrangementSnapshot {
-    pub layout: tessera_core::layout::LayoutId,
-    pub custom_layout_key: Option<String>,
-    pub main_pane_count: usize,
-    pub main_pane_ratio: f64,
-    pub tiling_enabled: bool,
+    /// The layout entries the action changed, each on its workspace and monitor.
+    pub entries: BTreeMap<LayoutSlot, SlotLayout>,
+    /// The tiling switch, when the action changed it.
+    pub tiling_enabled: Option<bool>,
 }
 
 impl ArrangementSnapshot {
-    /// Captures the current arrangement fields from `session` and `custom_layout_key`.
+    /// What differs between `before` and `after` an action, with the values of `before`.
     #[must_use]
-    pub fn capture(session: &Session, custom_layout_key: Option<String>) -> Self {
-        let in_force = session.command_layout();
+    pub fn of_change(mut before: Session, after: &Session) -> Self {
+        let entries = after
+            .layouts()
+            .iter()
+            .filter(|(slot, entry)| before.layouts().get(slot) != Some(entry))
+            .map(|(slot, _)| *slot)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|slot| {
+                // A slot the action created showed the shared layout until then.
+                let scope = ResolvedScope {
+                    slot,
+                    reach: ScopeReach::ThisSlot,
+                };
+                (slot, before.ensure_slot(&scope).clone())
+            })
+            .collect();
+        let was_tiling = before.policy.tiling_enabled;
         Self {
-            layout: in_force.layout,
-            custom_layout_key,
-            main_pane_count: in_force.options.main_pane_count,
-            main_pane_ratio: in_force.options.main_pane_ratio,
-            tiling_enabled: session.policy.tiling_enabled,
+            entries,
+            tiling_enabled: (was_tiling != after.policy.tiling_enabled).then_some(was_tiling),
         }
+    }
+
+    /// The commands that put the snapshot back.
+    #[must_use]
+    pub fn commands(&self) -> Vec<Command> {
+        let entries = self
+            .entries
+            .iter()
+            .map(|(slot, entry)| Command::RestoreSlot {
+                slot: *slot,
+                entry: entry.clone(),
+            });
+        let tiling = self.tiling_enabled.map(|enabled| {
+            if enabled {
+                Command::EnableTiling
+            } else {
+                Command::DisableTiling
+            }
+        });
+        entries.chain(tiling).collect()
     }
 }
 
@@ -292,28 +329,28 @@ pub trait SessionFacts {
 
 /// The answer to a read request. Mutations take the reducer path in the
 /// daemon, never a read.
-pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
+pub fn read_response(facts: &impl SessionFacts, request: &ReadRequest) -> Response {
     let state = facts.state();
     match request {
-        Request::ReadState => Response::State(StateView::new(state)),
-        Request::ReadWindows => Response::Windows(
+        ReadRequest::ReadState => Response::State(StateView::new(state)),
+        ReadRequest::ReadWindows => Response::Windows(
             state
                 .windows
                 .values()
                 .map(|w| WindowView::in_session(state, w))
                 .collect(),
         ),
-        Request::ReadActiveWindow => Response::ActiveWindow(
+        ReadRequest::ReadActiveWindow => Response::ActiveWindow(
             state
                 .active_window()
                 .and_then(|id| state.window(id))
                 .map(|w| WindowView::in_session(state, w)),
         ),
-        Request::ReadWorkspaces => Response::Json(serde_json::json!({
+        ReadRequest::ReadWorkspaces => Response::Json(serde_json::json!({
             "active": state.workspace.raw(),
             "count": state.workspace_count(),
         })),
-        Request::ReadOutputs => Response::Json(serde_json::Value::Array(
+        ReadRequest::ReadOutputs => Response::Json(serde_json::Value::Array(
             facts
                 .output_names()
                 .into_iter()
@@ -328,7 +365,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
         // keyed by its wire name. The three keys earlier clients read
         // (`window_focus_request`, `window_sticky`, `window_workspace_move`)
         // are among them, unchanged; every other operation is new.
-        Request::ReadCapabilities => {
+        ReadRequest::ReadCapabilities => {
             let mut report = serde_json::Map::new();
             report.insert(
                 "missing_tiling_operations".into(),
@@ -350,7 +387,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
             }
             Response::Json(report.into())
         }
-        Request::ReadReconciliation => {
+        ReadRequest::ReadReconciliation => {
             let reconciliation = facts.reconciliation();
             Response::Json(
                 serde_json::to_value(ReconciliationResponse {
@@ -375,7 +412,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 .expect("reconciliation response is serializable"),
             )
         }
-        Request::ReadRules => Response::Rules(RulesView {
+        ReadRequest::ReadRules => Response::Rules(RulesView {
             floating_is_blacklist: facts.floating_is_blacklist(),
             floating: facts
                 .floating_rules()
@@ -386,10 +423,10 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 })
                 .collect(),
         }),
-        Request::ReadConfig => facts
+        ReadRequest::ReadConfig => facts
             .preferences_json()
             .map_or(Response::Unavailable, Response::Json),
-        Request::ReadPresets => {
+        ReadRequest::ReadPresets => {
             let presets: Vec<PresetView> = state
                 .presets
                 .iter()
@@ -402,27 +439,6 @@ pub fn read_response(facts: &impl SessionFacts, request: &Request) -> Response {
                 .collect();
             Response::Json(serde_json::json!({ "presets": presets }))
         }
-        Request::Mutate(_)
-        | Request::MutateBatch(_)
-        | Request::SelectCustomLayout(_)
-        | Request::RestoreLastArrangement
-        | Request::Reload
-        | Request::RunAction(_)
-        | Request::ReloadAccess
-        | Request::ReadSync
-        | Request::SetSyncFolder(_)
-        | Request::DisableSync
-        | Request::SyncNow
-        | Request::ResolveSyncConflict { .. }
-        | Request::ReadLayoutSuggestions
-        | Request::ApplyLayoutSuggestion(_)
-        | Request::ReadProfiles
-        | Request::UseProfile(_)
-        | Request::SaveSession { .. }
-        | Request::RestoreSession { .. }
-        | Request::ReadSessions
-        | Request::DeleteSession { .. }
-        | Request::RenameSession { .. } => Response::Unavailable,
     }
 }
 
