@@ -114,6 +114,20 @@ fn broken_configuration_refuses_every_command_route_without_writing() {
         refused(&mut app, Input::Preferences(edit), "error-config-paused");
         unchanged();
     }
+    // The temporary defaults hold no profile: "unknown" would be the wrong reason.
+    for name in [Some("work".to_owned()), None] {
+        let request = Request::Local(LocalRequest::UseProfile(name.clone()));
+        let Response::Json(value) = submit(&mut app, request) else {
+            panic!("missing profile reply")
+        };
+        assert_eq!(value["error_id"], "error-config-paused", "{name:?}");
+        refused(
+            &mut app,
+            Input::Tray(TrayAction::UseProfile(name)),
+            "error-config-paused",
+        );
+        unchanged();
+    }
     app.schedule_save();
     assert!(app.store.save_due().is_none());
     app.flush_scheduled_save(true);

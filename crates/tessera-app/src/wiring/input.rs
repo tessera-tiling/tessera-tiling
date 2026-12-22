@@ -313,11 +313,9 @@ impl App {
             // `PreferencesChange::ResetLayouts` back through the preferences path.
             TrayAction::ResetLayouts => Ok(Reply::ConfirmResetLayouts),
             // `Effect::Relaunch` raises the flag the poll loop honours.
-            TrayAction::UseProfile(name) => {
-                self.store.refuse_while_broken()?;
-                self.choose_profile(name.as_deref())
-                    .map(|()| Reply::Applied)
-            }
+            TrayAction::UseProfile(name) => self
+                .choose_profile(name.as_deref())
+                .map(|()| Reply::Applied),
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }
