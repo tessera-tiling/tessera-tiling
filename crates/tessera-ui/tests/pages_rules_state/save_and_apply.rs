@@ -130,6 +130,38 @@ fn editing_a_rule_opens_it_and_saving_rewrites_it_where_it_stands() {
     );
 }
 
+#[rstest::rstest]
+#[case::main_pane("open-in-main", (true, false, false))]
+#[case::sticky("sticky", (false, true, false))]
+#[case::full_screen("open-fullscreen", (false, false, true))]
+fn each_switch_of_the_effect_moves_and_is_saved(
+    #[case] switch: &'static str,
+    #[case] saved: (bool, bool, bool),
+) {
+    let (mut state, asked) = page_state();
+    let row = rows(&state, "exceptions").remove(0);
+    press(&mut state, &rules::control_id(&row, "edit"));
+    let switch = dialog_id().child("then").child(switch);
+
+    state.on_event(&switch, Edit::Toggle(true));
+
+    assert_eq!(dialog_node(&state, &switch).state, NodeState::Checked(true));
+    press(&mut state, &save_id());
+    let asked = asked.borrow();
+    let [
+        PreferencesChange::ReplaceRule {
+            open_in_main,
+            sticky,
+            open_fullscreen,
+            ..
+        },
+    ] = asked[..]
+    else {
+        panic!("one rule is rewritten: {asked:?}");
+    };
+    assert_eq!((open_in_main, sticky, open_fullscreen), saved);
+}
+
 #[test]
 fn applying_to_the_open_windows_follows_the_save_only_when_a_window_is_reached() {
     let (mut state, asked) = page_state();

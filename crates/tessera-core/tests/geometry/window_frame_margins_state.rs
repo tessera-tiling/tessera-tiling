@@ -51,26 +51,14 @@ fn first_frame(state: &Session, output: OutputId) -> Rect {
 fn one_tiled_window_with_floating_ones_keeps_only_padding() {
     const PADDING: u32 = 20;
     let mut state = state();
-    let slot = state.layout_slot(None);
-    {
-        let mut options = state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = Insets {
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             top: PADDING,
             right: PADDING,
             bottom: PADDING,
             left: PADDING,
         };
-        tessera_core::commands::apply_command(
-            &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
     let mut w2 = margin_window(2, A, 0);
     w2.model.floating_by_rule = true;
     let mut w3 = margin_window(3, A, 0);

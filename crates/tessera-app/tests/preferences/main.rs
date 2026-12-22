@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences model, its changes and the UI wiring of the session.
 
+mod every_control;
 mod fake_application;
 mod platform_ui;
 mod platform_ui_selection;

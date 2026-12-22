@@ -60,7 +60,34 @@ pub(super) fn set_layout_memory(
     Ok(vec![Effect::Noop])
 }
 
-/// Sets a workspace's shared layout without replacing its output overrides.
+/// Creates the missing slot of every connected output on `workspace`, with the layout the
+/// workspace shares, so an output does not take the layout of the workspace it is left from.
+fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
+    let shared = crate::model::LayoutSlot {
+        workspace,
+        output: None,
+    };
+    let base = state.layouts.get(&shared).cloned().unwrap_or_else(|| {
+        let shown = state.shared_layout();
+        crate::model::SlotLayout {
+            layout: shown.layout,
+            choice: crate::model::LayoutChoice::Native,
+            options: shown.options,
+        }
+    });
+    let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
+    for output in outputs {
+        let slot = crate::model::LayoutSlot {
+            workspace,
+            output: Some(output),
+        };
+        state.layouts.entry(slot).or_insert_with(|| base.clone());
+    }
+}
+
+/// Sets a workspace's layout: the shared one and, with a layout per output, the one of each
+/// of its outputs. Their main pane options stay. In the shared arrangement the layouts of the
+/// outputs are not shown, and are kept for when each output has its own again.
 pub(super) fn set_workspace_layout(
     state: &mut Session,
     workspace: WorkspaceId,
@@ -71,6 +98,17 @@ pub(super) fn set_workspace_layout(
     // for the current one sets the one layout on screen, and a choice
     // for another one has nothing to set.
     let remembered = state.policy.layout_memory == LayoutMemory::PerWorkspace;
+    let independent = state.policy.arrangement == ArrangementMode::IndependentPerOutput;
+    if independent && (remembered || workspace == state.workspace) {
+        let owner = remembered.then_some(workspace);
+        ensure_output_slots(state, owner);
+        for (slot, entry) in &mut state.layouts {
+            if slot.workspace == owner && slot.output.is_some() {
+                entry.layout = layout;
+                entry.choice = crate::model::LayoutChoice::Native;
+            }
+        }
+    }
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
         state.ensure_slot(&scope).layout = layout;
@@ -119,14 +157,17 @@ pub(super) fn set_workspace_output_layout(
             .layout = layout;
         return Ok(vec![Effect::Retile { output }]);
     }
+    let effects = select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
+    ensure_output_slots(state, Some(workspace));
     let slot = crate::model::LayoutSlot {
         workspace: Some(workspace),
         output: Some(output),
     };
     if let Some(entry) = state.layouts.get_mut(&slot) {
         entry.layout = layout;
+        entry.choice = crate::model::LayoutChoice::Native;
     }
-    Ok(Vec::new())
+    Ok(effects)
 }
 
 /// Puts back the options of one slot, keeping its layout and choice. The caller
@@ -211,7 +252,7 @@ pub(super) fn apply_preset(
     };
     let ratio = clamp_main_ratio(preset.main_pane_ratio);
     let count = preset.main_pane_count.max(1);
-    let _ = mutate_options(state, |options| {
+    let _ = mutate_options(state, None, |options| {
         options.main_pane_ratio = ratio;
         options.main_pane_count = count;
         Ok(())

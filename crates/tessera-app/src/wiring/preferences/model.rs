@@ -281,6 +281,11 @@ fn preferences_model_with(
         .map(|(id, area)| (id.raw(), (area.width(), area.height())))
         .collect();
     model.focused_output = state.focused_output().map(|id| id.raw());
+    model.layout_output = state
+        .resolve_scope(None)
+        .ok()
+        .and_then(|scope| scope.slot.output)
+        .map(|id| id.raw());
     model.workspace_layout_rows = (0..state.workspace_count().unwrap_or(0))
         .map(|workspace| tessera_ui::preferences::WorkspaceLayoutRow {
             workspace,
@@ -448,6 +453,7 @@ fn preferences_model_with(
     });
     model.about = about_facts(session);
     model.custom_layouts = session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS);
+    model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
     model.pages = session.extensions.pages.pages(session);
     model.fill_desktop_copy(session_desktop(session));

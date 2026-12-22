@@ -240,6 +240,11 @@ impl GtkFactory {
         if let Some(id) = node.id.key("row") {
             knob.set_widget_name(&format!("{id}-slider"));
         }
+        // The node enables its field; the slider beside it follows.
+        field
+            .bind_property("sensitive", &knob, "sensitive")
+            .sync_create()
+            .build();
         let following = Rc::new(Cell::new(false));
         knob.connect_value_changed({
             let (field, following, quiet, send) = (

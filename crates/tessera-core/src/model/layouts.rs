@@ -9,7 +9,7 @@ use super::{
     RememberedLayout, Session, SlotLayout, WorkspaceId, WorkspaceLayouts,
 };
 use crate::error::CoreError;
-use crate::geometry::{Insets, Point};
+use crate::geometry::Point;
 use crate::layout::{LayoutId, LayoutOptions};
 use crate::observed::Window;
 
@@ -46,8 +46,8 @@ impl Session {
         LayoutSlot { workspace, output }
     }
 
-    /// Copies missing workspace layout slots from `from` to `to` on a confirmed
-    /// `PerWorkspace` switch.
+    /// Fills the missing workspace layout slots of `to` on a confirmed `PerWorkspace`
+    /// switch: from the layout `to` shares when it has one, else from `from`.
     pub(crate) fn inherit_missing_workspace_slots(&mut self, from: WorkspaceId, to: WorkspaceId) {
         self.layouts
             .entry(LayoutSlot {
@@ -55,6 +55,13 @@ impl Session {
                 output: None,
             })
             .or_default();
+        let own = self
+            .layouts
+            .get(&LayoutSlot {
+                workspace: Some(to),
+                output: None,
+            })
+            .cloned();
         let to_inherit: Vec<(LayoutSlot, SlotLayout)> = self
             .layouts
             .iter()
@@ -65,7 +72,7 @@ impl Session {
                         workspace: Some(to),
                         output: slot.output,
                     },
-                    layout.clone(),
+                    own.as_ref().unwrap_or(layout).clone(),
                 )
             })
             .collect();
@@ -217,9 +224,7 @@ impl Session {
     pub fn output_options(&self, output: OutputId) -> LayoutOptions {
         let mut options = self.output_layout(output).unwrap_or_default().options;
         let is_builtin = self.output(output).is_some_and(|o| o.builtin);
-        if self.policy.screen_padding.drops_padding(is_builtin) {
-            options.margins = Insets::default();
-        }
+        options.margins = self.policy.screen_padding.on_output(is_builtin);
         options
     }
 

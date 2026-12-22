@@ -97,3 +97,28 @@ fn a_running_evaluation_with_a_waker_asks_for_no_poll() {
 
     assert_eq!(fx.session.next_deadline(), None);
 }
+
+/// The Layouts page lists the scripts the tray offers, and says which one cannot be read.
+#[test]
+fn the_layouts_page_lists_the_discovered_scripts_with_their_state() {
+    let fx =
+        session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]).with_unreadable("broken"));
+
+    let rows = tessera_app::wiring::preferences_model(&fx.session)
+        .layouts
+        .custom_layouts;
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        (rows[0].id.as_str(), rows[0].name.as_str()),
+        ("spiral", "spiral.js")
+    );
+    assert_eq!(rows[0].error, None);
+    assert_eq!(rows[1].id, "broken");
+    assert!(
+        rows[1]
+            .error
+            .as_ref()
+            .is_some_and(|why| why.contains("broken"))
+    );
+}

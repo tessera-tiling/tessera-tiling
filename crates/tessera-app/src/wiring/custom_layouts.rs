@@ -34,6 +34,27 @@ impl App {
         if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
             self.push_feedback(feedback);
         }
+        self.discovered_layouts = self
+            .layouts
+            .keys()
+            .into_iter()
+            .map(|key| {
+                let failure = self.layouts.load(&key, &self.localizer).err();
+                (key, failure)
+            })
+            .collect();
+    }
+
+    /// The rows of the discovered layouts on the Layouts page.
+    pub(crate) fn custom_layout_rows(&self) -> Vec<tessera_ui::preferences::CustomLayoutRow> {
+        self.discovered_layouts
+            .iter()
+            .map(|(key, failure)| tessera_ui::preferences::CustomLayoutRow {
+                id: key.clone(),
+                name: format!("{key}.js"),
+                error: failure.as_ref().map(|error| error.render(&self.localizer)),
+            })
+            .collect()
     }
 
     /// Keys of the discovered custom layouts, in stable filename order.

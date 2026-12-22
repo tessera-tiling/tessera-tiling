@@ -13,17 +13,26 @@ use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{CONFIG, fixture_with, snapshot};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
+use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Outcome, RejectCode};
 use tokio::sync::oneshot;
 
 fn run(grant: Option<&'static str>, permits: &dyn Fn(&str) -> bool) -> Response {
+    run_request(Request::Mutate(Command::FocusMain), grant, permits)
+}
+
+fn run_request(
+    request: Request,
+    grant: Option<&'static str>,
+    permits: &dyn Fn(&str) -> bool,
+) -> Response {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
     let (reply, mut receiver) = oneshot::channel();
     PendingOps::default().submit(
         &mut fx.session,
         permits,
         ControlJob {
-            request: Request::Mutate(Command::FocusMain),
+            request,
             grant,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -69,6 +78,24 @@ fn a_mutation_with_a_permitted_grant_runs() {
     ));
 }
 
+#[rstest::rstest]
+#[case::batch_alone(&["apply_batch"], true)]
+#[case::one_tool_of_the_batch(&["apply_batch", "focus_main"], true)]
+#[case::every_tool_of_the_batch(&["apply_batch", "focus_main", "select_layout"], false)]
+fn a_batch_runs_only_with_a_live_grant_for_each_tool(
+    #[case] granted: &[&str],
+    #[case] refused: bool,
+) {
+    let steps = vec![
+        ("focus_main", Command::FocusMain),
+        ("select_layout", Command::SelectLayout(LayoutId::Wide)),
+    ];
+    let response = run_request(Request::MutateBatch(steps), Some("apply_batch"), &|name| {
+        granted.contains(&name)
+    });
+    assert_eq!(denied(&response), refused, "{response:?}");
+}
+
 /// An agent's change leaves one arrangement the agents page can put back, and the page's
 /// model counts it until the undo spends it.
 #[test]
@@ -91,4 +118,66 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
     ops.undo_last_arrangement(&mut fx.session);
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+}
+
+/// With tiling off a layout choice moves no window, and it is still a change.
+#[test]
+fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
+    let mut fx = fixture_with(
+        &format!("tiling-enabled: false\n{CONFIG}"),
+        Some(snapshot()),
+    );
+    let mut ops = PendingOps::default();
+    let mut submit = |request| {
+        let (reply, mut receiver) = oneshot::channel();
+        ops.submit(
+            &mut fx.session,
+            &|_| true,
+            ControlJob {
+                request,
+                grant: Some("set_main_count"),
+                deadline: CONFIRM_DEADLINE,
+                reply,
+            },
+            Instant::now(),
+        );
+        (
+            fx.session.state().shared_layout().options.main_pane_count,
+            receiver.try_recv().ok(),
+        )
+    };
+    let two = || Command::SetMainPaneCount(2);
+
+    assert_eq!(submit(Request::Mutate(two())), (2, None));
+    let (count, answer) = submit(Request::Mutate(two()));
+    assert_eq!(count, 2);
+    assert!(
+        matches!(answer, Some(Response::Mutation(Outcome::NoChange, _))),
+        "{answer:?}"
+    );
+    let three = Request::MutateBatch(vec![("set_main_count", Command::SetMainPaneCount(3))]);
+    assert_eq!(submit(three), (3, None));
+}
+
+/// This build has no handler for presets: the answer names the reason.
+#[test]
+fn a_command_this_build_does_not_run_is_unavailable_with_the_reason() {
+    let response = run_request(
+        Request::Mutate(Command::SavePreset("desk".to_owned())),
+        Some("save_preset"),
+        &|_| true,
+    );
+    assert!(
+        matches!(
+            &response,
+            Response::Mutation(
+                Outcome::Rejected {
+                    code: RejectCode::Unavailable,
+                    detail: Some(reason),
+                },
+                _
+            ) if !reason.is_empty()
+        ),
+        "{response:?}"
+    );
 }

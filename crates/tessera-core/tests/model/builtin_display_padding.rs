@@ -16,26 +16,14 @@ fn state() -> Session {
             Rect::new(output as i32 * 1000, 0, 1000, 800).unwrap(),
         );
     }
-    let slot = state.layout_slot(None);
-    {
-        let mut options = state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = Insets {
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             top: 10,
             right: 10,
             bottom: 10,
             left: 10,
         };
-        tessera_core::commands::apply_command(
-            &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
     state.windows = (1..=2)
         .map(|id| {
             let mut w = Window::new(

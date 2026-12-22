@@ -82,6 +82,7 @@ fn area_of(change: &PreferencesChange) -> Area {
     use PreferencesChange as C;
     match change {
         C::SelectLayout(_)
+        | C::OnOutput { .. }
         | C::CycleLayout { .. }
         | C::SelectScope(_)
         | C::SetArrangement(_)

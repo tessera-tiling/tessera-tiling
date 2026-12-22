@@ -150,6 +150,9 @@ pub struct PreferencesModel {
     pub monitor_connectors: BTreeMap<u32, Option<String>>,
     /// The output the session's focus is on: the monitor of the focused window.
     pub focused_output: Option<u32>,
+    /// The monitor whose layout and main pane `selected_layout`, `main_pane_count` and
+    /// `main_pane_ratio_percent` are, or `None` while every monitor shares them.
+    pub layout_output: Option<u32>,
     pub scope: ScopeChoice,
     pub arrangement: ArrangementChoice,
     pub main_pane_count: u32,
@@ -564,6 +567,7 @@ impl PreferencesModel {
             monitor_sizes: BTreeMap::new(),
             monitor_connectors: BTreeMap::new(),
             focused_output: None,
+            layout_output: None,
             scope: ScopeChoice::AllOutputs,
             arrangement: ArrangementChoice::Shared,
             main_pane_count: 1,
