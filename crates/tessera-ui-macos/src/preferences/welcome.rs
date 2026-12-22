@@ -97,6 +97,9 @@ impl PrefsController {
                 size.height = (size.height - 48.).min(600.);
                 window.setContentSize(size);
             }
+            window.setTitle(&objc2_foundation::NSString::from_str(
+                &model.localizer().text(tessera_i18n::ids::UI_WELCOME_TITLE),
+            ));
             window.center();
             *slot = Some(Surface { window, body });
             let _ = (self.host.on_change)(Change::WelcomeShown);
