@@ -14,17 +14,14 @@ use tessera_backend::facets::{
 };
 use tessera_backend::operation::{DiagnosticCode, OperationResult};
 use tessera_backend::registry::{BackendError, SessionDriver};
-use tessera_backend::{
-    InspectionFacet, Judgment, OperationContext, PointerPosition, WindowSizeLimits,
-    WindowSizeLimitsRead, drive,
-};
+use tessera_backend::{InspectionFacet, PointerPosition, WindowSizeLimits, WindowSizeLimitsRead};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
 use tessera_core::layout::WindowId;
 
 use crate::preapply::preapply;
 
-use super::{BridgeSessionDriver, CompositorPlatform, GeometryMutation};
+use super::{BridgeSessionDriver, CompositorPlatform};
 use crate::transport::{
     submit_activate_workspace, submit_decoration, submit_focus, submit_fullscreen, submit_maximize,
     submit_minimize, submit_move_to_workspace, submit_sticky,
@@ -168,15 +165,9 @@ impl<P: CompositorPlatform> GeometryRequest for BridgeSessionDriver<P> {
             Ok(sent) => sent,
             Err(reason) => return Ok(OperationResult::Denied { reason }),
         };
-        let result = drive(
-            GeometryMutation {
-                driver: self,
-                window,
-                target: sent,
-            },
-            OperationContext::new(self.core.next_operation(), self.platform.clock()),
-            |result, _| Judgment::from(result),
-        )?;
+        let result = self.mutate(|client, epoch, op| {
+            crate::transport::submit_geometry(client, epoch, op, window, sent)
+        })?;
         Ok(against_request(result, target))
     }
 }
