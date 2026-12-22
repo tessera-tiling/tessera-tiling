@@ -43,6 +43,8 @@ pub enum Fault {
     IdlePerMonitor,
     /// The session refused the change and the window does not say so.
     RefusedInSilence,
+    /// The file cannot be written, and the control goes back to the value it had.
+    NotKept,
     /// The file cannot be written, and the page offers other controls than the value it then
     /// shows calls for.
     DependentsBehind,
@@ -213,8 +215,8 @@ fn try_control(
     if !sent {
         return led_on;
     }
-    if checks && !rearranged && !dependents_follow(desk, section, place, step, &wanted, &bench) {
-        fault(Fault::DependentsBehind);
+    if checks && !rearranged {
+        unsaved_fault(desk, section, place, step, &wanted, &bench).map(&mut fault);
     }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
@@ -247,21 +249,20 @@ fn try_control(
     led_on
 }
 
-/// Whether the page offers the controls that go with the value it shows after `step` when the file
-/// cannot be written: those of `saved` when it keeps the value, those from before when it does not.
-fn dependents_follow(
+/// What is wrong with the page after `step` when the file cannot be written: the control keeps the
+/// value given, and the page offers the controls it offers once that value is `saved`.
+fn unsaved_fault(
     desk: Desk,
     section: SectionId,
     place: &[Step],
     step: &Step,
     wanted: &Option<String>,
     saved: &Bench,
-) -> bool {
+) -> Option<Fault> {
     let running = desk.set_up();
     let mut bench = Bench::open(&running, section);
     place.iter().for_each(|step| bench.edit(step));
     bench.settle();
-    let before = controls(&bench);
     bench.sent.clear();
     crate::harness::block_saves(&running.config);
     bench.edit(step);
@@ -269,10 +270,12 @@ fn dependents_follow(
         answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
     };
     if !bench.sent.iter().any(not_saved) {
-        return true;
+        return None;
     }
-    let kept = bench.shown(&step.0) == *wanted;
-    controls(&bench) == if kept { controls(saved) } else { before }
+    if bench.shown(&step.0) != *wanted {
+        return Some(Fault::NotKept);
+    }
+    (controls(&bench) != controls(saved)).then_some(Fault::DependentsBehind)
 }
 
 /// The controls of the page the reader can act on, without the row that tells the failed save.
