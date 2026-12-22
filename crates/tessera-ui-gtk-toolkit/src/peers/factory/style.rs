@@ -18,6 +18,8 @@ pub(in crate::peers) const BOARD_CLASS: &str = "tessera-board";
 
 /// The class of a row with the rule above it the core declares (`.list > .row + .row`).
 pub(in crate::peers) const DIVIDED_CLASS: &str = "tessera-divided";
+/// The title of a group that is a row of a card: it stands inside the pad of the row.
+pub(in crate::peers) const ROW_TITLE_CLASS: &str = "tessera-row-title";
 
 /// The reason line of a dialog footer. A sentence wraps to two lines in the width the buttons
 /// leave, so the line keeps room for both and the card keeps its height as the reason comes and

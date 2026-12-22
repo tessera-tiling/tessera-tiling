@@ -207,6 +207,9 @@ impl GtkFactory {
             && container(node).axis == Axis::Vertical
         {
             let built = titled_card_group(node.heading);
+            if let (Look::FormRow, TextSink::Label(title)) = (node.look, &built.text) {
+                title.add_css_class(ROW_TITLE_CLASS);
+            }
             if let (None, TextSink::Label(title)) = (node.heading, &built.text) {
                 // A plain title over its options, as a legend: it starts where they start,
                 // past the start pad of the group, and reads in the weight of a group heading.

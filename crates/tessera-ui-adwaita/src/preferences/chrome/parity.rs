@@ -73,7 +73,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} row.tessera-rule-row, {w} .tessera-rule-row {{ min-height: {rule_row}px; }}\n\
          {w} .tessera-drawn-chip, {w} .tessera-check-chip, \
          {w} .tessera-rule-row .tessera-tag {{ border-radius: {control_radius}; }}\n\
-         {w} spinbutton {{ min-width: %ENTRY_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
+         {w} spinbutton {{ min-width: %NUMBER_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
          {w} scale {{ min-width: %SLIDER_WIDTH%; min-height: %SLIDER_HEIGHT%; }}\n\
          {w} .tessera-strip, {w} .tessera-status-banner \
          {{ border-left: %BANNER_BAR% solid @accent_color; border-radius: %CARD_RADIUS%; }}\n\

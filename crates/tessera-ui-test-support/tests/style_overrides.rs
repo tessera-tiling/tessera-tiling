@@ -337,10 +337,16 @@ fn windows_overrides() {
 fn adwaita_overrides() {
     check(
         Libadwaita,
-        &[(
-            "Libadwaita — Use the platform spacing scale for groups and controls",
-            &["Spacing::RowPadV", "Measure::CompactInset"],
-        )],
+        &[
+            (
+                "Libadwaita — Use the platform spacing scale for groups and controls",
+                &["Spacing::RowPadV", "Measure::CompactInset"],
+            ),
+            (
+                "Libadwaita — The spin button of an AdwSpinRow and a field wide enough for a name",
+                &["Measure::NumberBoxWidth", "Measure::EntryMinWidth"],
+            ),
+        ],
     );
 }
 #[test]

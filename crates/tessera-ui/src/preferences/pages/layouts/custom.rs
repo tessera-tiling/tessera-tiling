@@ -209,8 +209,10 @@ pub(super) fn custom(
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
-            lead: Some(Spacing::Related),
+            // `.codeline { gap: 8px }`: the command keeps the room for its one line.
+            gap: Some(Spacing::Tight),
+            // `.cli-studio { gap: 8px }`: nearer to the tabs than the tabs are to the text.
+            lead: Some(Spacing::OptionColumn),
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,
@@ -219,7 +221,9 @@ pub(super) fn custom(
         .with_child(
             TreeNode::new(cli_row_id.child("command"), NodeKind::Info)
                 .with_layout(LayoutSpec {
-                    size: SizeRule::Fill,
+                    // `.codeline code { min-width: 160px }`: past it the command wraps.
+                    size: SizeRule::AtLeast(Measure::AgentCommandMinWidth),
+                    wrap: true,
                     ..LayoutSpec::of(NodeKind::Info)
                 })
                 .with_look(Look::Command)
@@ -238,7 +242,7 @@ pub(super) fn custom(
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
-            gap: Some(Spacing::Tight),
+            gap: Some(Spacing::Stacked),
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE))
