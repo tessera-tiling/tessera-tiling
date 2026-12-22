@@ -20,5 +20,5 @@ fn first_start_keeps_both_frames_until_answered() {
     });
 }
 
-#[path = "../common/first_start.rs"]
+#[path = "../smoke_shared/first_start.rs"]
 mod first_start;
