@@ -316,7 +316,7 @@ impl<P: CompositorPlatform> GlobalHotkeyRegister for BridgeSessionDriver<P> {
     fn poll_reregister_keymap(
         &self,
     ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        self.platform.poll_reregister_keymap()
+        Ok(None)
     }
 }
 

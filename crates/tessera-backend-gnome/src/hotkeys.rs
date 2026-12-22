@@ -308,9 +308,7 @@ pub fn judge_registration(
     }
 }
 
-/// What the driver knows of its grabs: the bindings it was last asked for (to grab again on a
-/// new connection), and what the last grab on a new connection came to (for the app to read, as
-/// it reads a keymap reregistration). Active id routing is delegated to [`BridgeEventRouter`].
+/// Routes active and already queued presses to their original actions.
 pub(crate) struct HotkeyBook {
     router: Arc<BridgeEventRouter>,
     inner: Mutex<BookInner>,
@@ -318,14 +316,8 @@ pub(crate) struct HotkeyBook {
 
 #[derive(Default)]
 struct BookInner {
-    wanted: Option<Vec<KeyBinding>>,
-    restored: Option<Result<OperationResult<HotkeyRegisterOutcome>, BackendError>>,
-    /// Retains id-to-action mappings across generations so presses already queued
-    /// on the wire before a re-registration still resolve to their original action.
     known: std::collections::HashMap<u32, ShortcutAction>,
 }
-
-type Restored = Result<OperationResult<HotkeyRegisterOutcome>, BackendError>;
 
 impl Default for HotkeyBook {
     fn default() -> Self {
@@ -351,28 +343,6 @@ impl HotkeyBook {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn wanted(&self) -> Option<Vec<KeyBinding>> {
-        self.lock().wanted.clone()
-    }
-
-    /// Starts a registration: what is wanted is remembered before anything is sent, so a
-    /// registration that is never answered (a timeout, a lost connection) is still grabbed again
-    /// when the extension is back. Returns the first id of the registration and what was wanted
-    /// before.
-    fn begin(&self, bindings: &[KeyBinding]) -> (u32, Option<Vec<KeyBinding>>) {
-        let mut inner = self.lock();
-        let before = inner.wanted.replace(bindings.to_vec());
-        // A restoration nobody read is about the registration this one replaces.
-        inner.restored = None;
-        (self.router.next_hotkey_base(), before)
-    }
-
-    /// The extension refused or could not take the registration: nothing changed, so what was
-    /// wanted before is wanted still.
-    fn revert(&self, before: Option<Vec<KeyBinding>>) {
-        self.lock().wanted = before;
-    }
-
     fn settle(&self, base: u32, bindings: &[KeyBinding], registered_ids: &[u32]) {
         {
             let mut inner = self.lock();
@@ -388,21 +358,11 @@ impl HotkeyBook {
         self.router.record_hotkeys(base, bindings, registered_ids);
     }
 
-    /// Nothing is to be grabbed again.
+    /// Forget the actions of released grabs.
     fn clear(&self) {
         let mut inner = self.lock();
-        inner.wanted = None;
-        inner.restored = None;
         inner.known.clear();
         self.router.clear_hotkeys();
-    }
-
-    fn store_restored(&self, restored: Restored) {
-        self.lock().restored = Some(restored);
-    }
-
-    pub(crate) fn take_restored(&self) -> Option<Restored> {
-        self.lock().restored.take()
     }
 }
 
@@ -415,7 +375,7 @@ impl GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
-        let (base, before) = self.hotkeys.begin(bindings);
+        let base = self.hotkeys.router.next_hotkey_base();
         let plan = plan_registration(bindings, base);
         let reply = {
             let mut client = lock_client(&self.client);
@@ -437,13 +397,11 @@ impl GnomePlatform {
             }
             Ok(HotkeyReply::Done(answer)) => answer,
             Ok(HotkeyReply::Unsupported) => {
-                self.hotkeys.revert(before);
                 return Ok(OperationResult::Unsupported {
                     reason: DiagnosticCode::CapabilityUnavailable,
                 });
             }
             Ok(HotkeyReply::Denied(reason)) => {
-                self.hotkeys.revert(before);
                 return Ok(OperationResult::Denied { reason });
             }
             Ok(HotkeyReply::TimedOut) => {
@@ -466,40 +424,6 @@ impl GnomePlatform {
             },
             &SystemClock,
         ))
-    }
-
-    /// Grabs the bindings last asked for again, on a connection that does not hold them (the
-    /// Shell restarted, or the extension was enabled again). A refusal is logged: nobody is
-    /// waiting for this answer.
-    pub(crate) fn restore_hotkeys(&self, core: &BridgeSessionCore<GnomeBridgeClient>) {
-        let Some(wanted) = self.hotkeys.wanted() else {
-            return;
-        };
-        let restored = self.grab(core, &wanted);
-        match &restored {
-            Ok(OperationResult::Applied { observed, .. }) => {
-                for collision in observed.collisions() {
-                    tessera_backend::trace::log_lost_integration(
-                        crate::adapter::GNOME_WAYLAND_SLUG,
-                        &format_args!(
-                            "a global shortcut is taken after the extension came back collision={}",
-                            collision
-                        ),
-                    );
-                }
-            }
-            Ok(other) => tessera_backend::trace::log_lost_integration(
-                crate::adapter::GNOME_WAYLAND_SLUG,
-                &format_args!("global shortcuts were not grabbed again other={:?}", other),
-            ),
-            Err(error) => tessera_backend::trace::log_lost_integration(
-                crate::adapter::GNOME_WAYLAND_SLUG,
-                &format_args!("global shortcuts were not grabbed again error={}", error),
-            ),
-        }
-        // The app reads it through `poll_reregister_keymap`, which is how it learns that the
-        // shortcuts it believes registered are not (or are with other collisions).
-        self.hotkeys.store_restored(restored);
     }
 }
 
@@ -530,16 +454,12 @@ impl GnomePlatform {
             let epoch = client.epoch();
             client.submit_unregister_hotkeys(epoch, core.next_operation())
         };
-        // Local routing and `wanted` are dropped only once the extension's answer says the grabs
-        // are gone. A refusal or an unanswered command may leave them held, so they stay routed
-        // (and are grabbed again on the next connection) until a release is confirmed.
+        // A refused or unanswered release can leave active grabs. Keep routing them.
         let released = match reply {
             Ok(HotkeyReply::Done(answer)) => {
                 self.hotkeys.clear();
                 answer.released
             }
-            // Nothing was asked of the extension: that is not a release. The grabs went with
-            // the connection, so what was wanted is forgotten.
             Ok(HotkeyReply::Unsupported) => {
                 self.hotkeys.clear();
                 return Ok(OperationResult::Unsupported {

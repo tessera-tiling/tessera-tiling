@@ -1020,6 +1020,7 @@ fn reconnect_edit(hidden: bool) {
 
     *fx.shared.faults.hide_hotkeys.lock().unwrap() = false;
     *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.shortcut_collision.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1030,6 +1031,9 @@ fn reconnect_edit(hidden: bool) {
         });
     fx.session.handle(Input::Tick).result.unwrap();
 
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    assert_eq!(model.shortcuts.collisions.len(), 1);
+    fx.session.handle(Input::Tick).result.unwrap();
     let registered = fx.shared.shortcut_registrations.lock().unwrap();
     assert_eq!(registered.len(), registrations + 1, "registered again once");
     assert!(registered.last().unwrap().iter().any(|binding| {
