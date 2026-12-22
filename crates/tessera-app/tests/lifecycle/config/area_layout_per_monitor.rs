@@ -17,7 +17,7 @@ fn per_output_layouts(state: &Session) -> BTreeMap<OutputId, OutputLayout> {
         .ordered_outputs()
         .into_iter()
         .map(|output| {
-            let e = state.effective(Some(output));
+            let e = state.layouts()[&state.layout_slot(Some(output))].clone();
             (
                 output,
                 OutputLayout {
@@ -143,7 +143,7 @@ fn a_monitor_layout_for_another_workspace_shows_once_the_workspace_does() {
     let layouts = |session: &App| {
         ["A", "B"].map(|name| {
             let output = output_id(session, name);
-            session.state().effective(Some(output)).layout()
+            session.state().layouts()[&session.state().layout_slot(Some(output))].layout()
         })
     };
     let first = layouts(&fx.session);

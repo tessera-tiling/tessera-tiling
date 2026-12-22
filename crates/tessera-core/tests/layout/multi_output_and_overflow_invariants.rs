@@ -341,8 +341,18 @@ fn per_output_workspace_layout_independence() {
     .expect("swap window order on out1 ws_a");
 
     // Verify (out1, ws_a) reflected the mutations:
-    assert_eq!(state.effective(Some(out1)).layout(), LayoutId::TwoPane);
-    assert!((state.effective(Some(out1)).options.main_pane_ratio - 0.70).abs() < 1e-6);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(out1))].layout(),
+        LayoutId::TwoPane
+    );
+    assert!(
+        (state.layouts()[&state.layout_slot(Some(out1))]
+            .options
+            .main_pane_ratio
+            - 0.70)
+            .abs()
+            < 1e-6
+    );
     assert_eq!(
         state.layouts()[&state.layout_slot(Some(out1))]
             .options
@@ -357,7 +367,7 @@ fn per_output_workspace_layout_independence() {
     assert_eq!(p_out1_wsa[1].window, WindowId::new(11));
 
     // ASSERTION 1: (out2, ws_a) remained completely untouched
-    let current_out2_layout = state.effective(Some(out2));
+    let current_out2_layout = state.layouts()[&state.layout_slot(Some(out2))].clone();
     assert_eq!(current_out2_layout.layout(), LayoutId::Column);
     assert_eq!(
         state.layouts()[&state.layout_slot(Some(out2))].options,
@@ -375,7 +385,7 @@ fn per_output_workspace_layout_independence() {
     apply_command(&mut state, Command::SelectWorkspace(ws_b)).expect("select ws_b");
 
     // ASSERTION 2: (out1, ws_b) remained completely untouched
-    let current_out1_wsb_layout = state.effective(Some(out1));
+    let current_out1_wsb_layout = state.layouts()[&state.layout_slot(Some(out1))].clone();
     assert_eq!(current_out1_wsb_layout.layout(), LayoutId::Grid);
     assert_eq!(
         state.layouts()[&state.layout_slot(Some(out1))].options,

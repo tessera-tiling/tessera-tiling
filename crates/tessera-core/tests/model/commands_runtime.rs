@@ -552,8 +552,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert!(
-        (state
-            .effective(Some(OutputId::new(0)))
+        (state.layouts()[&state.layout_slot(Some(OutputId::new(0)))]
             .options
             .main_pane_ratio
             - 0.55)
@@ -561,8 +560,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
             < 1e-9
     );
     assert_eq!(
-        state
-            .effective(Some(OutputId::new(1)))
+        state.layouts()[&state.layout_slot(Some(OutputId::new(1)))]
             .options
             .main_pane_ratio,
         0.5

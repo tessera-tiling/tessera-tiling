@@ -32,7 +32,7 @@ fn arranged(session: &App) -> Vec<(Vec<Placement>, LayoutId, f64, usize)> {
         .map(|name| {
             let output = output_id(session, name);
             let state = session.state();
-            let in_force = state.effective(Some(output));
+            let in_force = state.layouts()[&state.layout_slot(Some(output))].clone();
             (
                 state
                     .placements_for_output(output)

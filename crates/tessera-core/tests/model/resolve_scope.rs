@@ -140,7 +140,10 @@ fn a_connected_output_has_its_slot_seeded_from_the_shared_layout() {
         late,
         tessera_core::geometry::Rect::new(2000, 0, 1000, 800).unwrap(),
     );
-    assert_eq!(session.effective(Some(late)), session.effective(None),);
+    assert_eq!(
+        session.layouts()[&session.layout_slot(Some(late))],
+        session.effective(None)
+    );
 }
 
 #[test]

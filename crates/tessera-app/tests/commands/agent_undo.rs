@@ -165,9 +165,10 @@ fn the_undo_keeps_what_the_user_changed_and_a_restart_keeps_the_undo() {
 
     fx.write_scheduled_save();
     let restarted = reopen(&fx.config, &fx.shared);
-    let kept = restarted
+    let kept = restarted.state().layouts()[&restarted
         .state()
-        .effective(Some(output_id(&restarted, "B")));
+        .layout_slot(Some(output_id(&restarted, "B")))]
+        .clone();
     assert_eq!((kept.layout(), kept.options), (b.layout(), b.options));
 }
 

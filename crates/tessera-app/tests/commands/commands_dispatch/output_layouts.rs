@@ -84,11 +84,11 @@ fn per_output_layout_survives_reload_and_restart() {
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
     assert_eq!(
-        fx.session.state().effective(Some(a)).layout(),
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        fx.session.state().effective(Some(b)).layout(),
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Tall
     );
 
@@ -107,7 +107,7 @@ fn per_output_layout_survives_reload_and_restart() {
     // Reload: the cycle starts with `tall`, yet A keeps its own layout.
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().effective(Some(a)).layout(),
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
 
@@ -116,11 +116,11 @@ fn per_output_layout_survives_reload_and_restart() {
     let a = output_id(&restarted, "A");
     let b = output_id(&restarted, "B");
     assert_eq!(
-        restarted.state().effective(Some(a)).layout(),
+        restarted.state().layouts()[&restarted.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        restarted.state().effective(Some(b)).layout(),
+        restarted.state().layouts()[&restarted.state().layout_slot(Some(b))].layout(),
         LayoutId::Tall
     );
 }
@@ -218,7 +218,7 @@ fn saving_per_output_layouts_keeps_unknown_yaml_keys_and_entries() {
     // B was stored as `wide` and restored; A is chosen now.
     let b = output_id(&fx.session, "B");
     assert_eq!(
-        fx.session.state().effective(Some(b)).layout(),
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide
     );
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
@@ -283,7 +283,7 @@ fn the_builtin_display_keeps_no_screen_padding_while_the_other_output_keeps_its_
 /// their layout independently.
 fn startup_output_layout(session: &App, name: &str) -> tessera_core::layout::LayoutId {
     let output = output_id(session, name);
-    session.state().effective(Some(output)).layout()
+    session.state().layouts()[&session.state().layout_slot(Some(output))].layout()
 }
 
 #[test]

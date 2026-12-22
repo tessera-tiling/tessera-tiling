@@ -45,7 +45,15 @@ fn selected(state: &Session) -> (LayoutId, LayoutOptions, BTreeMap<OutputId, Slo
     let per_output = state
         .ordered_outputs()
         .into_iter()
-        .map(|output| (output, state.effective(Some(output))))
+        .filter_map(|output| {
+            Some((
+                output,
+                state
+                    .layouts()
+                    .get(&state.layout_slot(Some(output)))?
+                    .clone(),
+            ))
+        })
         .collect();
     (shared.layout(), shared.options, per_output)
 }

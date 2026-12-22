@@ -204,12 +204,12 @@ fn the_tray_shows_the_layout_of_the_focused_output() {
         .expect("A selects `column`");
 
     assert_eq!(
-        session.state().effective(Some(a)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().effective(Some(b)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
@@ -244,12 +244,12 @@ fn the_tray_follows_the_focus_to_the_other_output() {
         .expect("B selects `column`");
 
     assert_eq!(
-        session.state().effective(Some(b)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().effective(Some(a)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
@@ -285,7 +285,7 @@ fn showing_the_focused_output_leaves_the_shared_layout_alone() {
         "the shared layout is untouched by the projection"
     );
     assert_eq!(
-        session.state().effective(Some(a)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
@@ -311,12 +311,12 @@ fn the_tray_activation_still_selects_the_focused_output_layout() {
     );
 
     assert_eq!(
-        session.state().effective(Some(a)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the activation selects the layout of the focused output"
     );
     assert_eq!(
-        session.state().effective(Some(b)).layout(),
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the activation leaves the other output alone"
     );

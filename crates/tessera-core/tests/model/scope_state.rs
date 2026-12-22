@@ -261,8 +261,14 @@ fn independent_arrangement_keeps_per_output_layouts_separate() {
 
     let effects = apply_command(&mut state, Command::SelectLayout(LayoutId::Maximized)).unwrap();
 
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Maximized);
-    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(A))].layout(),
+        LayoutId::Maximized
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
+        LayoutId::Tall
+    );
     assert_eq!(state.placements_for_output(B).unwrap(), b_before);
     assert_eq!(applied_outputs(&effects), vec![A]);
 
@@ -294,7 +300,10 @@ fn independent_layout_selection_does_not_write_outside_scope() {
 
     apply_command(&mut state, Command::SelectScope(TilingScope::AllOutputs)).unwrap();
     assert_eq!(state.effective(Some(B)), b_before);
-    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
+        LayoutId::Tall
+    );
 }
 
 #[test]

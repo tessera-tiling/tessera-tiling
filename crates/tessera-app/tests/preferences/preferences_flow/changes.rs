@@ -113,12 +113,12 @@ fn test_session_preferences_change_handling_and_refusals() {
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneCount(3));
     assert_eq!(res, Ok(None));
     let output = session.state().focused_output().expect("a focused output");
-    let layout = session.state().effective(Some(output));
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert_eq!(layout.options.main_pane_count, 3);
 
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneRatio(70));
     assert_eq!(res, Ok(None));
-    let layout = session.state().effective(Some(output));
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert!((layout.options.main_pane_ratio - 0.70).abs() < 1e-4);
 
     // 10. SetRules with include/exclude -> Refusal

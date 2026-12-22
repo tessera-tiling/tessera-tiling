@@ -71,9 +71,12 @@ fn unmapped_output_lookups_do_not_leak_between_outputs() {
         state.placements_for_output(MISSING_OUTPUT),
         Err(CoreError::UnknownOutput(MISSING_OUTPUT))
     );
-    assert_eq!(state.effective(Some(OUTPUT_A)).layout(), LayoutId::Wide);
     assert_eq!(
-        state.effective(Some(OUTPUT_B)).layout(),
+        state.layouts()[&state.layout_slot(Some(OUTPUT_A))].layout(),
+        LayoutId::Wide
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(OUTPUT_B))].layout(),
         LayoutId::Maximized
     );
     assert!(

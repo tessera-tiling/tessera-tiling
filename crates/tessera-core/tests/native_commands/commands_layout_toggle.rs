@@ -96,13 +96,25 @@ fn toggle_back_memory_is_per_output_when_arrangement_is_independent() {
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Column)).unwrap();
 
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Column)).unwrap();
-    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Wide);
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Wide);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
+        LayoutId::Wide
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(A))].layout(),
+        LayoutId::Wide
+    );
 
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
     apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
-    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Wide);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(A))].layout(),
+        LayoutId::Tall
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
+        LayoutId::Wide
+    );
 }
 
 #[test]
@@ -363,9 +375,18 @@ fn a_layout_command_with_a_target_output_changes_only_that_output_while_focus_is
     )
     .unwrap();
 
-    assert_eq!(state.effective(Some(C)).layout(), LayoutId::Wide);
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
-    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Tall);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(C))].layout(),
+        LayoutId::Wide
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(A))].layout(),
+        LayoutId::Tall
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(B))].layout(),
+        LayoutId::Tall
+    );
 
     apply_command(
         &mut state,
@@ -375,6 +396,12 @@ fn a_layout_command_with_a_target_output_changes_only_that_output_while_focus_is
         },
     )
     .unwrap();
-    assert_eq!(state.effective(Some(C)).layout(), LayoutId::Column);
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Tall);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(C))].layout(),
+        LayoutId::Column
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(A))].layout(),
+        LayoutId::Tall
+    );
 }

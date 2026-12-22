@@ -45,7 +45,7 @@ fn pointer_on_b() -> Fixture {
 fn in_force(fx: &Fixture) -> (LayoutId, LayoutId) {
     let layout = |name| {
         let output = output_id(&fx.session, name);
-        fx.session.state().effective(Some(output)).layout()
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(output))].layout()
     };
     (layout("A"), layout("B"))
 }
