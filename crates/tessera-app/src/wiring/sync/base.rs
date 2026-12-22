@@ -44,6 +44,9 @@ pub(super) struct Base {
     /// The files and folders that were missing and came back, until the user closes the notice.
     #[serde(default)]
     pub(super) restored: BTreeSet<String>,
+    /// The lost folders, by prefix, whose files did not all come back yet.
+    #[serde(default)]
+    pub(super) restoring: BTreeSet<String>,
     #[serde(skip)]
     pub(super) published: bool,
 }

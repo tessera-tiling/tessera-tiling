@@ -59,7 +59,10 @@ impl LocalFiles {
                 .missing
                 .iter()
                 .any(|(prefix, _)| name.starts_with(prefix));
-            if missing || self.unread(name).is_some() || self.displaced.contains_key(name) {
+            if (missing && !self.holds(name))
+                || self.unread(name).is_some()
+                || self.displaced.contains_key(name)
+            {
                 files.insert(name.clone(), text.clone());
             }
         }
@@ -129,7 +132,8 @@ impl App {
 
     /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
     /// recorded: the settings of a lost file are the recorded ones until they come back, and a
-    /// folder that holds none of its files, of two or more, was lost.
+    /// folder that holds none of its files, of two or more, was lost. It stays lost until all of
+    /// them are back.
     pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
         let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
         let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
@@ -186,7 +190,9 @@ impl App {
                 .filter(|name| !base.displaced.contains(*name))
                 .filter_map(|name| name.strip_prefix(prefix))
                 .collect();
-            if recorded.len() > 1 && !recorded.iter().any(|stem| is_there(&dir.join(stem))) {
+            if base.restoring.contains(prefix)
+                || recorded.len() > 1 && !recorded.iter().any(|stem| is_there(&dir.join(stem)))
+            {
                 files.missing.push((prefix, dir));
             }
         }
@@ -236,11 +242,22 @@ impl App {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.recorded();
         let mut restored = BTreeSet::new();
-        let missing = self.local_sync_files(&base)?.missing;
+        let local = self.local_sync_files(&base)?;
+        let missing = &local.missing;
+        if !missing.is_empty() {
+            // Recorded first: a restore that stops halfway leaves a folder with some of its files,
+            // which looks as if the user removed the others.
+            base.restoring
+                .extend(missing.iter().map(|(prefix, _)| (*prefix).to_owned()));
+            link.save_base(&base)?;
+        }
         let before = base.displaced.clone();
         for (name, text) in base.files.clone() {
             let lost = missing.iter().find(|(prefix, _)| name.starts_with(prefix));
             if let Some((_, dir)) = lost {
+                if local.holds(&name) || local.unread(&name).is_some() {
+                    continue;
+                }
                 self.keep_file(&mut base, name, text)?;
                 restored.insert(dir.display().to_string());
             } else if before.contains(&name)
@@ -250,7 +267,9 @@ impl App {
                 restored.insert(path.display().to_string());
             }
         }
-        if base.displaced != before {
+        if base.displaced != before || !missing.is_empty() {
+            base.restoring
+                .retain(|folder| !missing.iter().any(|(prefix, _)| prefix == folder));
             self.sync
                 .link
                 .as_ref()
