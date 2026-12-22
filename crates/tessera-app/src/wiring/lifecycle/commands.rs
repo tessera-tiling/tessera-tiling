@@ -379,20 +379,13 @@ impl App {
         if let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
         {
-            if self
-                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
-                .is_ok()
-            {
-                if let Err(error) = self.select_custom_layout(&key) {
-                    report(&self.localizer, &error);
-                }
-            } else {
-                // Suspended: the choice survives the reload without its script being run.
-                self.state.set_layout_choice(
-                    self.state.focused_output(),
-                    tessera_core::model::LayoutChoice::Custom(key),
-                );
-            }
+            // The choice survives the selection above, suspended or not.
+            self.state.set_layout_choice(
+                self.state.focused_output(),
+                tessera_core::model::LayoutChoice::Custom(key),
+            );
+            self.persist_output_layouts();
+            self.persist_workspace_layouts();
         }
         if self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
@@ -477,7 +470,11 @@ impl App {
             can_tile,
             ProjectionCause::Reload,
         )?;
-        self.effects.extend(effects);
+        // The caller tiles once everything is projected. The frames of the selection alone would
+        // first move the windows to a layout that another entry of the file replaces.
+        self.effects.extend(effects.into_iter().filter(|effect| {
+            !matches!(effect, Effect::ApplyFrames { .. } | Effect::Retile { .. })
+        }));
         self.flush_effects()
     }
 

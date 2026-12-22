@@ -131,7 +131,8 @@ pub enum LayoutResult {
 /// evaluations in flight and queued changes. It places nothing: the session
 /// plans the geometry it answers.
 pub trait CustomLayoutPort {
-    /// Discovers the scripts in `directory` again. A missing directory is no
+    /// Discovers the scripts in `directory` again and activates each stored layout whose script
+    /// changed, wherever it is in use. A missing directory is no
     /// script; any other failure clears them and gives its localized feedback.
     fn discover(&mut self, directory: &Path, localizer: &Localizer) -> Option<String>;
     /// Keys of the discovered scripts, in stable filename order.
