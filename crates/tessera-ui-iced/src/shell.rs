@@ -89,7 +89,7 @@ pub(crate) enum PaneEvent {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Queued {
-    Guide(Option<Box<tessera_ui::panel::Panel>>),
+    Guide(Option<Box<guide::Placed>>),
     Cmd(HudCommand),
     Pane(PaneCommand),
     /// An assistive technology's action on a node of a pane window.
@@ -100,6 +100,7 @@ pub(crate) enum Queued {
 #[derive(Clone, Debug)]
 enum Message {
     Held(iced::keyboard::Modifiers),
+    GuideKey(guide::GuideKey),
     ChangeKeys,
     Blur(window::Id),
     Press(window::Id, tessera_ui::hud::HudPress),
@@ -311,6 +312,9 @@ fn subscription(state: &State) -> Subscription<Message> {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
+            iced::keyboard::Event::KeyPressed { key, .. } => {
+                guide::GuideKey::of(&key).map(Message::GuideKey)
+            }
             _ => None,
         }),
     ])
@@ -336,8 +340,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             shift: m.shift(),
             meta: m.logo(),
         };
-        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
+    }
+    if let Message::GuideKey(key) = message {
+        return state
+            .guide
+            .as_mut()
+            .map_or_else(Task::none, |g| g.key(key, Message::ChangeKeys));
     }
 
     if let Some(g) = &state.guide {
@@ -347,7 +357,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         if matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
         {
-            *shared.guide_event.lock().unwrap() = Some(if matches!(message, Message::ChangeKeys) {
+            shared.guide_reports(if matches!(message, Message::ChangeKeys) {
                 tessera_ui::panel::PanelEvent::Change
             } else {
                 tessera_ui::panel::PanelEvent::Closed

@@ -1,13 +1,93 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use tessera_ui::panel::{Panel, Scene as GuideScene};
+use iced::keyboard::key::{Key, Named};
+use iced::widget::{operation, scrollable};
+use tessera_ui::panel::{LINE, Panel, Scene as GuideScene};
+
+/// The guide and the work area it stands in, when the session knows one.
+pub(crate) type Placed = (Panel, Option<Rect>);
+
+const SCROLL: &str = "guide";
+
 pub(crate) struct GuideWindow {
     pub id: window::Id,
     pub title: String,
     pub canvas: GuideScene,
+    /// Whether the keyboard is on the one control of the guide.
+    pub focused: bool,
 }
-pub(super) fn apply_guide(state: &mut State, panel: Option<Panel>) -> Task<Message> {
-    let Some(panel) = panel else {
+
+/// What a key does in the guide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum GuideKey {
+    Focus,
+    Press,
+    Scroll(f32, f32),
+}
+
+impl GuideKey {
+    pub(crate) fn of(key: &Key) -> Option<Self> {
+        let line = LINE as f32;
+        let page = line * 10.;
+        Some(match key {
+            Key::Named(Named::Tab) => Self::Focus,
+            Key::Named(Named::Enter | Named::Space) => Self::Press,
+            Key::Named(Named::ArrowUp) => Self::Scroll(0., -line),
+            Key::Named(Named::ArrowDown) => Self::Scroll(0., line),
+            Key::Named(Named::ArrowLeft) => Self::Scroll(-line, 0.),
+            Key::Named(Named::ArrowRight) => Self::Scroll(line, 0.),
+            Key::Named(Named::PageUp) => Self::Scroll(0., -page),
+            Key::Named(Named::PageDown) => Self::Scroll(0., page),
+            _ => return None,
+        })
+    }
+}
+
+impl GuideWindow {
+    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene) -> Self {
+        Self {
+            id,
+            title,
+            canvas,
+            focused: false,
+        }
+    }
+
+    /// Obeys `key`; `change` is the message of the control, for a press while it has the focus.
+    pub(crate) fn key<M: Send + 'static>(&mut self, key: GuideKey, change: M) -> Task<M> {
+        match key {
+            GuideKey::Focus => {
+                self.focused = !self.focused;
+                // The control stands at the foot of the guide.
+                operation::snap_to_end(SCROLL)
+            }
+            GuideKey::Press if self.focused => Task::done(change),
+            GuideKey::Press => Task::none(),
+            GuideKey::Scroll(x, y) => {
+                operation::scroll_by(SCROLL, scrollable::AbsoluteOffset { x, y })
+            }
+        }
+    }
+}
+
+/// The frame of the guide in its work area, or its whole size where none is known.
+pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Option<iced::Point>) {
+    area.and_then(|area| canvas.within(area)).map_or(
+        (
+            iced::Size::new(canvas.width as f32, canvas.height as f32),
+            None,
+        ),
+        |f| {
+            (
+                iced::Size::new(f.width() as f32, f.height() as f32),
+                Some(iced::Point::new(f.x() as f32, f.y() as f32)),
+            )
+        },
+    )
+}
+
+pub(super) fn apply_guide(state: &mut State, placed: Option<Placed>) -> Task<Message> {
+    let Some((panel, area)) = placed else {
         return state
             .guide
             .take()
@@ -19,23 +99,21 @@ pub(super) fn apply_guide(state: &mut State, panel: Option<Panel>) -> Task<Messa
         g.title = panel.title;
         return Task::none();
     }
+    let (size, origin) = frame(&canvas, area);
     let (id, task) = window::open(window::Settings {
-        size: iced::Size::new(canvas.width as f32, canvas.height as f32),
-        position: window::Position::Centered,
+        size,
+        position: origin.map_or(window::Position::Centered, window::Position::Specific),
         decorations: false,
         transparent: true,
         level: window::Level::AlwaysOnTop,
         ..Default::default()
     });
-    state.guide = Some(GuideWindow {
-        id,
-        title: panel.title,
-        canvas,
-    });
+    state.guide = Some(GuideWindow::new(id, panel.title, canvas));
     task.map(|_| Message::Sink)
 }
+
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    use iced::widget::{Stack, container, mouse_area, scrollable, text};
+    use iced::widget::{Stack, container, mouse_area, text};
     let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
     let mut layers = Stack::new()
         .width(g.canvas.width as f32)
@@ -44,12 +122,16 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
         let label = text(c.text.as_str())
             .size(c.size as f32)
             .color(color(c.ink));
+        let ring = if c.edit && g.focused { 2. } else { 0. };
         let tile = container(label)
             .center_y(c.height as f32)
             .width(c.width as f32)
             .style(move |_| container::Style {
                 background: c.fill.map(|rgb| iced::Background::Color(color(rgb))),
-                border: iced::Border::default().rounded(c.radius as f32),
+                border: iced::Border::default()
+                    .rounded(c.radius as f32)
+                    .width(ring)
+                    .color(color(c.ink)),
                 ..Default::default()
             });
         let tile: Element<'_, M> = if c.edit {
@@ -61,5 +143,45 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
             container(tile).padding(iced::Padding::default().top(c.y as f32).left(c.x as f32)),
         );
     }
-    scrollable(layers).into()
+    let bar = scrollable::Scrollbar::default();
+    scrollable(layers)
+        .id(SCROLL)
+        .direction(scrollable::Direction::Both {
+            vertical: bar,
+            horizontal: bar,
+        })
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guide() -> GuideWindow {
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        GuideWindow::new(window::Id::unique(), String::new(), panel.scene(&[]))
+    }
+
+    /// Tab reaches the control of the guide, and only then a press works.
+    #[test]
+    fn the_keyboard_reaches_the_control_of_the_guide() {
+        let mut g = guide();
+        let press = GuideKey::of(&Key::Named(Named::Enter)).unwrap();
+        assert_eq!(g.key(press, ()).units(), 0);
+        let _ = g.key(GuideKey::of(&Key::Named(Named::Tab)).unwrap(), ());
+        assert!(g.focused);
+        assert_eq!(g.key(press, ()).units(), 1);
+    }
+
+    #[test]
+    fn a_small_work_area_holds_the_whole_window() {
+        let g = guide();
+        let (size, origin) = frame(&g.canvas, Rect::new(1920, 30, 1024, 640));
+        let origin = origin.unwrap();
+        assert!(size.width <= 1024. && size.height <= 640.);
+        assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
+        assert!(origin.y >= 30. && origin.y + size.height <= 670.);
+    }
 }

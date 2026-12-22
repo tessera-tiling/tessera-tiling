@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Qt window and layer-shell adapters for the guide.
 use crate::platform::shim::{self, Root};
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface};
-pub struct Guide(Option<Root>);
+use tessera_core::geometry::Rect;
+use tessera_ui::panel::{LINE, Panel, PanelEvent, PanelSurface};
+pub struct Guide(Option<Root>, Option<Rect>);
 impl Guide {
     pub fn new() -> Self {
         let load = |name: &str| {
@@ -16,19 +17,26 @@ impl Guide {
                 .then(|| load("GuideLayer"))
                 .flatten()
                 .or_else(|| load("GuideWindow")),
+            None,
         )
     }
 }
 impl PanelSurface for Guide {
+    fn place_within(&mut self, area: Rect) {
+        self.1 = Some(area);
+    }
     fn show(&mut self, panel: &Panel) {
         let Some(root) = self.0 else { return };
         let scene = panel.scene(&[]);
+        let frame = self
+            .1
+            .and_then(|area| scene.within(area))
+            .map(|f| serde_json::json!({"x":f.x(),"y":f.y(),"w":f.width(),"h":f.height()}));
         let cells:Vec<_>=scene.cells.into_iter().map(|c|serde_json::json!({
  "x":c.x,"y":c.y,"w":c.width,"h":c.height,"radius":c.radius,"text":c.text,"name":c.name,"size":c.size,"edit":c.edit,
  "ink":tessera_ui::accent::to_hex(c.ink),"fill":c.fill.map(tessera_ui::accent::to_hex)
  })).collect();
-        let data =
-            serde_json::json!({"title":panel.title,"w":scene.width,"h":scene.height,"cells":cells});
+        let data = serde_json::json!({"title":panel.title,"w":scene.width,"h":scene.height,"line":LINE,"frame":frame,"cells":cells});
         root.set_text("guide", "payload", &data.to_string());
         root.invoke("present");
     }

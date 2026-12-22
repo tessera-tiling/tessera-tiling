@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The panel follows the session: its monitors, its workspaces and the keys held now.
 use crate::panel;
+use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesModel;
 use tessera_ui::panel::{Controller, Held, Panel, PanelEvent, PanelSurface, Scene};
@@ -70,4 +71,49 @@ fn the_keys_the_desktop_reports_as_held_light_their_band() {
         shown(Some(PanelEvent::Held(Held::default()))),
         idle.scene(&[])
     );
+}
+
+/// "The panel stays inside the area": centred, with room on each side.
+#[test]
+fn the_panel_stands_inside_the_work_area() {
+    let scene = panel("en").scene(&[]);
+    let small = scene
+        .within(Rect::new(1920, 30, 1024, 640).unwrap())
+        .unwrap();
+    assert_eq!(small, Rect::new(1936, 46, 992, 608).unwrap());
+    let large = scene.within(Rect::new(0, 0, 2560, 1440).unwrap()).unwrap();
+    assert_eq!(
+        (large.width() as i32, large.height() as i32),
+        (scene.width, scene.height)
+    );
+    assert_eq!(large.x(), (2560 - scene.width) / 2);
+}
+
+/// A key held or let go keeps the widgets, and with them the scroll and the focus.
+#[test]
+fn held_keys_change_only_colours() {
+    let idle = panel("en");
+    let mut held = idle.clone();
+    held.held = idle.bands[0].chord;
+    assert!(held.scene(&[]).recolors(&idle.scene(&[])));
+    let mut other = idle.clone();
+    other.bands.pop();
+    assert!(!other.scene(&[]).recolors(&idle.scene(&[])));
+}
+
+/// The panel hid itself with this event, so the session must hear of it.
+#[test]
+fn a_key_let_go_never_hides_the_end_of_the_panel() {
+    let held = || PanelEvent::Held(Held::default());
+    for end in [|| PanelEvent::Closed, || PanelEvent::Change] {
+        let kept = held().after(Some(end()));
+        assert_eq!(
+            std::mem::discriminant(&kept),
+            std::mem::discriminant(&end())
+        );
+    }
+    assert!(matches!(
+        PanelEvent::Closed.after(Some(held())),
+        PanelEvent::Closed
+    ));
 }

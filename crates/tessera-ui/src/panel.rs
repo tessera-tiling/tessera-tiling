@@ -53,8 +53,23 @@ pub enum PanelEvent {
     Change,
     Held(Held),
 }
+impl PanelEvent {
+    /// What one place for the last event holds when `self` comes after `earlier`: nothing takes
+    /// the place of an event that ended the panel.
+    #[must_use]
+    pub fn after(self, earlier: Option<Self>) -> Self {
+        match earlier {
+            Some(ended @ (Self::Closed | Self::Change)) => ended,
+            _ => self,
+        }
+    }
+}
 
 pub trait PanelSurface {
+    /// The work area of the screen the layout card uses, handed over once before the first
+    /// `show`: the panel stands inside it ([`Scene::within`]). A toolkit whose windows only the
+    /// window manager places ignores it.
+    fn place_within(&mut self, _area: tessera_core::geometry::Rect) {}
     fn show(&mut self, panel: &Panel);
     fn close(&mut self);
     fn event(&mut self) -> Option<PanelEvent>;
@@ -329,4 +344,4 @@ impl Band {
     }
 }
 mod scene;
-pub use scene::{Cell, Scene};
+pub use scene::{Cell, LINE, Scene};

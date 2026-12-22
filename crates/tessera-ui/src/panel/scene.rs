@@ -2,6 +2,7 @@
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
 use crate::toolkit::drawn::PREVIEW_AREA;
+use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
 #[derive(Default, Clone, Debug, PartialEq)]
@@ -28,6 +29,11 @@ const WHITE: [u8; 3] = [250, 250, 252];
 const SOFT: [u8; 3] = [193, 193, 200];
 const GROUND: [u8; 3] = [28, 28, 31];
 
+/// The least space between the panel and each side of the work area.
+const MARGIN: u32 = 16;
+/// How far one arrow key scrolls the panel.
+pub const LINE: i32 = 40;
+
 /// The column of the keys to hold: its left side, its right side and the step of its rows.
 const HOLD: (i32, i32, i32) = (18, 164, 33);
 
@@ -43,6 +49,40 @@ fn cap_width(key: &str) -> i32 {
 }
 
 impl Scene {
+    /// The frame of the panel in the work `area`: centred, as large as the scene and never
+    /// larger than the area less a margin. The content scrolls where the frame is smaller.
+    #[must_use]
+    pub fn within(&self, area: Rect) -> Option<Rect> {
+        let fit = |size: i32, room: u32| size.unsigned_abs().min(room.saturating_sub(2 * MARGIN));
+        let (width, height) = (
+            fit(self.width, area.width()),
+            fit(self.height, area.height()),
+        );
+        Rect::new(
+            area.x().saturating_add_unsigned((area.width() - width) / 2),
+            area.y()
+                .saturating_add_unsigned((area.height() - height) / 2),
+            width,
+            height,
+        )
+    }
+
+    /// Whether only colours changed since `earlier`, so a toolkit keeps its widgets and with
+    /// them the scroll position and the place of the screen reader.
+    #[must_use]
+    pub fn recolors(&self, earlier: &Self) -> bool {
+        (self.width, self.height, self.cells.len())
+            == (earlier.width, earlier.height, earlier.cells.len())
+            && self.cells.iter().zip(&earlier.cells).all(|(new, old)| {
+                new.fill.is_some() == old.fill.is_some()
+                    && Cell {
+                        fill: old.fill,
+                        ink: old.ink,
+                        ..new.clone()
+                    } == *old
+            })
+    }
+
     fn label(&mut self, x: i32, y: i32, width: i32, text: &str) -> &mut Cell {
         self.cells.push(Cell {
             x,
@@ -136,11 +176,11 @@ impl Panel {
                     }
                 }
                 s.cap(x + 7, y + 64, &card.keys[0], self.accent, self.ink);
-                let label = s.label(x + 42, y + 57, 101, &card.label);
+                let label = s.label(x + 42, y + 56, 101, &card.label);
                 label.name = card.accessible.clone();
                 label.height = if card.active { 54 } else { 66 };
                 if card.active {
-                    let active = s.label(x + 42, y + 108, 101, &self.active);
+                    let active = s.label(x + 42, y + 110, 101, &self.active);
                     active.ink = self.accent;
                     active.height = 18;
                 }

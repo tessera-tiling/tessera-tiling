@@ -66,8 +66,13 @@ impl Shared {
         self.queue.lock().expect("queue").push_back(queued);
     }
 
-    pub(crate) fn guide(&self, panel: Option<tessera_ui::panel::Panel>) {
+    pub(crate) fn guide(&self, panel: Option<super::guide::Placed>) {
         self.push(Queued::Guide(panel.map(Box::new)));
+    }
+    /// Keeps `event` for the guide, unless one that ended it waits already.
+    pub(crate) fn guide_reports(&self, event: tessera_ui::panel::PanelEvent) {
+        let mut waiting = self.guide_event.lock().unwrap();
+        *waiting = Some(event.after(waiting.take()));
     }
     pub(crate) fn send_pane(&self, command: PaneCommand) {
         self.push(Queued::Pane(command));

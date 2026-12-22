@@ -6,6 +6,7 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
 };
 use std::time::Duration;
+use tessera_core::geometry::Rect;
 use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
@@ -15,8 +16,8 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
-    RoutedCallback, ScrollViewer, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext,
-    WindowVisuals,
+    RoutedCallback, ScreenPoint, ScrollViewer, TextBlock, TextWrapping, VerticalAlignment, View,
+    ViewContext, WindowVisuals,
 };
 
 const KEY: &str = "shortcuts";
@@ -25,24 +26,32 @@ struct Input {
     scene: Scene,
     title: String,
     result: Arc<AtomicU8>,
+    area: Option<Rect>,
 }
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
         self.scene == other.scene && Arc::ptr_eq(&self.result, &other.result)
     }
 }
-pub struct Guide(Arc<AtomicU8>);
+/// What the window takes from a work area for its title bar and its frame.
+const FRAME: u32 = 48;
+
+pub struct Guide(Arc<AtomicU8>, Option<Rect>);
 impl Guide {
     pub fn new() -> Self {
-        Self(Arc::default())
+        Self(Arc::default(), None)
     }
 }
 impl PanelSurface for Guide {
+    fn place_within(&mut self, area: Rect) {
+        self.1 = Some(area);
+    }
     fn show(&mut self, panel: &Panel) {
         let input = Input {
             scene: panel.scene(&[]),
             title: panel.title.clone(),
             result: self.0.clone(),
+            area: self.1,
         };
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
@@ -132,11 +141,22 @@ impl Component for Window {
     fn view(&self, input: &Input, ctx: &mut ViewContext<Self>) -> View {
         let scene = &input.scene;
         ctx.window_title(input.title.clone());
-        ctx.window_visuals(
-            WindowVisuals::new()
-                .always_on_top(true)
-                .client_size(scene.width.into(), scene.height.into()),
-        );
+        let mut visuals = WindowVisuals::new().always_on_top(true);
+        let fit = |area: Rect| {
+            let room = area.height().saturating_sub(FRAME);
+            scene.within(Rect::new(area.x(), area.y(), area.width(), room)?)
+        };
+        visuals = if let Some((corner, frame)) = input
+            .area
+            .and_then(|area| tessera_ui_platform_windows::hud::window_within(area, fit))
+        {
+            visuals
+                .client_size(frame.width().into(), frame.height().into())
+                .initial_position(ScreenPoint::new(corner.x(), corner.y()))
+        } else {
+            visuals.client_size(scene.width.into(), scene.height.into())
+        };
+        ctx.window_visuals(visuals);
         let mut cells: Vec<View> = vec![];
         for c in &scene.cells {
             let mut tile = Border::new()
