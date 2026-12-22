@@ -132,16 +132,16 @@ fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {
     }
 }
 
-/// Each option of the rule editor is a check box with its caption beside it, not a bare control.
-#[test]
-fn the_rule_editor_draws_the_caption_of_each_option() {
+/// The editor of a new rule over a window `height` tall, in light and in dark.
+fn rule_editor(height: u32) -> [crate::dialogs::Painted; 2] {
     let page = Rc::new(RefCell::new(Vec::new()));
     let mut host = host(Rc::clone(&page));
-    let dialog = Rc::new(RefCell::new(Vec::new()));
+    let dialog = Rc::new(RefCell::new(None));
     host.services.paint_dialog = Rc::new({
         let dialog = Rc::clone(&dialog);
-        move |items, _| *dialog.borrow_mut() = items.unwrap_or_default()
+        move |items, _| *dialog.borrow_mut() = items
     });
+    host.resized(1000, height);
     host.open(SectionId::Rules);
     let add = page
         .borrow()
@@ -150,17 +150,35 @@ fn the_rule_editor_draws_the_caption_of_each_option() {
         .expect("the button of a new rule")
         .id
         .clone();
-    for dark in [false, true] {
+    [false, true].map(|dark| {
         host.set_dark(dark);
         host.event(crate::input::to_neutral(
             &add,
             crate::input::IcedInput::Press,
         ));
-        let items = dialog.borrow().clone();
-        let size = (
-            crate::dialogs::SIZE.0,
-            crate::surface_draw::content_height(&items),
-        );
+        let painted = dialog.borrow_mut().take().expect("the editor opens");
+        host.dialog_closed();
+        painted
+    })
+}
+
+/// The items of `items` under the footer of their dialog, and the rest.
+fn by_footer(items: &[Item]) -> (Vec<Item>, Vec<Item>) {
+    let footer = items
+        .iter()
+        .find(|item| item.id.name() == Some("footer"))
+        .expect("the editor has a footer");
+    items
+        .iter()
+        .cloned()
+        .partition(|item| item.id == footer.id || item.id.is_under(&footer.id))
+}
+
+/// Each option of the rule editor is a check box with its caption beside it, not a bare control,
+/// and in a window tall enough the footer stands under all of them.
+#[test]
+fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
+    for (dark, (items, size)) in [false, true].into_iter().zip(rule_editor(2000)) {
         let pixels = render(&items, size, dark);
         let scheme = if dark { "dark" } else { "light" };
         save(&format!("rule-editor-{scheme}"), &pixels, size);
@@ -175,8 +193,222 @@ fn the_rule_editor_draws_the_caption_of_each_option() {
                 "{option:?}"
             );
         }
-        host.dialog_closed();
+        let (footer, form) = by_footer(&items);
+        let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+        for item in form
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+        {
+            assert!(
+                item.frame.1 + item.frame.3 <= top,
+                "{item:?} runs under {top}"
+            );
+        }
+        assert!(crate::surface_draw::content_height(&items) <= size.1);
+        let at = |x: u32, y: u32| &pixels[((y * size.0 + x) * 4) as usize..][..4];
+        assert!(
+            at(size.0 - 4, 4) == at(4, 4),
+            "a form that fits has no scrollbar"
+        );
+        // A label that wraps in its own width loses its second line: its last letter tells.
+        for item in form
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Radio { .. }))
+        {
+            let (x, y, width, height) = item.frame;
+            let ink = (y..y + height)
+                .flat_map(|y| (x + width - 9..x + width).map(move |x| (x, y)))
+                .any(|(x, y)| at(x, y) != at(4, 4));
+            assert!(ink, "{item:?} is cut");
+        }
     }
+}
+
+/// `tree` painted as the dialog over a tall window.
+fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
+    let store = MirrorStore::new();
+    crate::dialogs::paint_tree(
+        &mut tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(store.clone())),
+        &store,
+        &super::Tree::new(tree).expect("the dialog builds"),
+        &DrawnValues::DEFAULT,
+        &tessera_i18n::Localizer::with_locale("de"),
+        2000,
+    )
+}
+
+/// The title leads each dialog, whole, and a close button ends the title's line.
+#[test]
+fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
+    use tessera_ui::preferences::pages::dialogs::{
+        QuestionContent, add_to_cycle, question, reset_layouts, shortcuts_cheat_sheet,
+    };
+    let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
+                unwiderruflich zurücksetzen?";
+    let window = window_id();
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    let asked = question(
+        &window,
+        "long",
+        QuestionContent {
+            title: text(long),
+            body: text("Tessera"),
+            cancel: text("Abbrechen"),
+            confirm: text("Zurücksetzen"),
+            destructive: true,
+        },
+    );
+    let mut sheet = shortcuts_cheat_sheet(&window, &[]);
+    sheet.text = Some(text(long));
+    let [editor, _] = rule_editor(2000);
+    let dialogs = [
+        ("editor", "New rule", editor),
+        ("question", long, dialog(asked)),
+        ("sheet", long, dialog(sheet)),
+        (
+            "reset",
+            "Anordnungen wiederherstellen?",
+            dialog(reset_layouts(&window)),
+        ),
+        (
+            "gallery",
+            "Zum Zyklus hinzufügen",
+            dialog(add_to_cycle(
+                &window,
+                &tessera_core::layout::LayoutId::ALL,
+                &DrawnValues::DEFAULT,
+            )),
+        ),
+    ];
+    for (name, _, (items, size)) in &dialogs {
+        for (dark, scheme) in [(false, "light"), (true, "dark")] {
+            save(
+                &format!("dialog-{name}-{scheme}"),
+                &render(items, *size, dark),
+                *size,
+            );
+        }
+    }
+    for (name, title, (items, size)) in dialogs {
+        let head = items
+            .iter()
+            .find(|item| matches!(&item.widget, Widget::Label(label) if label == title))
+            .unwrap_or_else(|| panic!("{name} shows its title"));
+        let (x, y, width, height) = head.frame;
+        assert!(head.style.bold, "{name}: {head:?}");
+        let lines =
+            super::measure::shaped(title, width as f32, crate::surface_draw::HEADING_TWO, true);
+        assert!(lines.height <= height as f32, "{name}: {head:?} is cut");
+        let close = items.iter().find(|item| item.id.name() == Some("close"));
+        assert_eq!(
+            close.is_some(),
+            matches!(name, "editor" | "sheet" | "gallery"),
+            "{name}"
+        );
+        if let Some(close) = close {
+            let (left, top, wide, tall) = close.frame;
+            assert!(left >= x + width, "{name}: {close:?} starts after {head:?}");
+            assert!(top < y + height && y < top + tall, "{name}: {close:?}");
+            assert_eq!(left + wide + x, size.0, "{name}: the line ends at the pad");
+            let Widget::Button(cross) = &close.widget else {
+                panic!("{close:?} is a button")
+            };
+            let ink =
+                super::measure::shaped(cross, f32::INFINITY, crate::surface_draw::BODY, false);
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            assert!(
+                wide as f32 >= ink.width + padding.left + padding.right,
+                "{name}: the cross is cut in {close:?}"
+            );
+        }
+        let below = items
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+            .filter(|item| !matches!(item.id.name(), Some("head" | "title" | "close")));
+        for item in below {
+            assert!(
+                item.frame.1 >= y + height,
+                "{name}: {item:?} covers the title"
+            );
+        }
+    }
+}
+
+/// The close button at the end of the title's line closes the dialog.
+#[test]
+fn the_close_button_of_the_head_closes_the_editor() {
+    let page = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&page));
+    let dialog = Rc::new(RefCell::new(None));
+    host.services.paint_dialog = Rc::new({
+        let dialog = Rc::clone(&dialog);
+        move |items, _| *dialog.borrow_mut() = items
+    });
+    host.open(SectionId::Rules);
+    let press = |host: &mut Host, id: NodeId| {
+        host.event(crate::input::to_neutral(
+            &id,
+            crate::input::IcedInput::Press,
+        ));
+    };
+    let named = |items: &[Item], end: &str| {
+        items
+            .iter()
+            .find(|item| item.id.to_string().ends_with(end))
+            .expect(end)
+            .id
+            .clone()
+    };
+    let add = named(&page.borrow(), "/page-head/line/new");
+    press(&mut host, add);
+    let close = named(
+        &dialog.borrow().as_ref().expect("the editor opens").0,
+        "/close",
+    );
+    press(&mut host, close);
+    assert!(dialog.borrow().is_none(), "the editor closes");
+}
+
+/// A text is drawn on one line in the width it is measured with, kerned pairs included.
+#[test]
+fn a_label_fits_the_width_it_is_measured_with() {
+    let text = "To Title Type AV Tab Work";
+    let bare = super::measure::shaped(text, f32::INFINITY, crate::surface_draw::BODY, false);
+    let (width, height) = (bare.width.ceil() as u32, bare.height.ceil() as u32);
+    let item = Item {
+        id: window_id().child("label"),
+        frame: (0, 0, width, height),
+        widget: Widget::Label(text.into()),
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    };
+    let pixels = render(&[item], (width, height), false);
+    let last_word = (0..height)
+        .flat_map(|y| (width - 12..width).map(move |x| ((y * width + x) * 4) as usize))
+        .any(|at| pixels[at..][..3].iter().any(|channel| *channel < 128));
+    assert!(last_word, "the last word wraps");
+}
+
+/// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
+/// form that scrolls paints nothing in its place.
+#[test]
+fn the_footer_of_the_rule_editor_stays_clear_of_a_form_that_scrolls() {
+    let [(items, size), _] = rule_editor(560);
+    assert_eq!(size.1, 560);
+    let (footer, form) = by_footer(&items);
+    let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+    assert!(
+        crate::surface_draw::content_height(&form) > top,
+        "the form scrolls"
+    );
+    assert!(crate::surface_draw::content_height(&footer) <= size.1);
+    let strip = |items: &[Item]| render(items, size, false).split_off((top * size.0 * 4) as usize);
+    save("rule-editor-short", &render(&items, size, false), size);
+    assert!(
+        strip(&items) == strip(&footer),
+        "the form paints over the footer"
+    );
 }
 
 /// An enabled control draws as iced draws it live, in its full ink, not in the faded ink of a

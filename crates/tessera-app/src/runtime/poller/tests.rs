@@ -222,11 +222,12 @@ fn a_tray_page_reaches_the_window_that_is_open() {
         }
     };
     assert!(next_from_the_window().is_empty(), "it subscribed");
-    show_page(&port, &application, SectionId::Shortcuts);
+    show_page(&port, &application, SectionId::Layouts);
     shown.send(()).expect("the window listens");
     assert_eq!(
         next_from_the_window(),
-        [Push::Activate(Some(SectionId::Shortcuts))]
+        [SectionId::Shortcuts, SectionId::Layouts].map(|page| Push::Activate(Some(page))),
+        "the page asked while it started, then the one asked now"
     );
     window.join().expect("the window thread");
     assert!(ran.take().is_empty(), "the daemon opens nothing itself");
