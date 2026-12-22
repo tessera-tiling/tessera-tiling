@@ -195,6 +195,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
             arrived: HashMap::new(),
             drag: DragTracker::default(),
             hover: hover::HoverTracker::default(),
+            hover_unlisted: None,
             inactive: false,
         }));
         let displays_cache = Arc::new(RwLock::new(None));
@@ -333,8 +334,8 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
     /// With live notifications an idle tick reads no inventory: a full AX enumeration is an
     /// IPC round per app. The inventory worker reads it, one read for a burst of
     /// notifications, and the tick only publishes what the worker finished; the tick itself
-    /// never enumerates windows. Other paths still touch AX on the calling thread: the hover
-    /// tracking the tick runs (`track_hover`), focused-window reads, the
+    /// never enumerates windows. Other paths still touch AX on the calling thread: focused-window
+    /// reads, the
     /// environment report and an explicit `snapshot()`. Inspection and
     /// `snapshot_reusing_inventory` only serve the worker's last inventory. The heartbeat that heals a missed
     /// notification asks the worker too.

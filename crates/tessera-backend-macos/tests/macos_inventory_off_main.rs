@@ -9,7 +9,8 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use tessera_backend::WindowId;
-use tessera_backend::registry::{BackendTick, SessionDriver};
+use tessera_backend::registry::{BackendEvent, BackendTick, SessionDriver};
+use tessera_backend_macos::client::ScreenWindow;
 use tessera_backend_macos::mock::MockAxClient;
 use tessera_backend_macos::{AxNotification, MacOsAxSession};
 use tessera_backend_test_support::FakeClock;
@@ -272,4 +273,86 @@ fn an_inactive_session_reads_no_inventory_until_it_is_active_again() {
     probe.wait_finished(seeded + 1);
     common::tick_until_snapshot(&session);
     assert_eq!(probe.started(), seeded + 1, "the return asks for one read");
+}
+
+/// Puts a window of the listed app on screen at `frame`, rests the pointer on it, and returns
+/// the events of the tick that resolves the rest.
+fn rest_on(
+    probe: &Probe,
+    session: &MacOsAxSession<MockAxClient>,
+    clock: &FakeClock,
+    frame: Rect,
+) -> Vec<BackendEvent> {
+    probe.inner.set_screen_windows(vec![ScreenWindow {
+        pid: common::window(1, frame).pid.expect("a pid"),
+        frame,
+    }]);
+    probe.inner.set_pointer(false, frame.x() + 5, frame.y() + 5);
+    session.tick().expect("the pointer moved");
+    clock.advance(Duration::from_millis(100));
+    session.tick().expect("the pointer rests").events
+}
+
+fn assert_no_read_on_this_thread(probe: &Probe, seeded: usize) {
+    let caller = thread::current().id();
+    assert!(
+        probe.counts.lock().expect("counts").threads[seeded..]
+            .iter()
+            .all(|thread| *thread != caller),
+        "the ticking thread enumerated the windows"
+    );
+}
+
+fn hover_session(probe: &Probe) -> (MacOsAxSession<MockAxClient>, FakeClock) {
+    let clock = FakeClock::new();
+    let session =
+        MacOsAxSession::with_clock(Arc::new(probe.inner.clone()), Arc::new(clock.clone()));
+    session.tick().expect("seed");
+    (session, clock)
+}
+
+#[test]
+fn a_resting_pointer_enters_a_listed_window_without_a_read_of_its_own() {
+    let probe = Probe::new();
+    let (session, clock) = hover_session(&probe);
+    let seeded = probe.started();
+
+    let frame = Rect::new(0, 0, 800, 600).expect("rect");
+    let entered = rest_on(&probe, &session, &clock, frame);
+    assert_eq!(entered, [BackendEvent::PointerEntered(WindowId::new(1))]);
+    assert_no_read_on_this_thread(&probe, seeded);
+}
+
+#[test]
+fn a_resting_pointer_enters_an_unlisted_window_after_a_read_of_the_worker() {
+    let probe = Probe::new();
+    let (session, clock) = hover_session(&probe);
+    let seeded = probe.started();
+
+    // A window no notification announced: the last inventory does not list it.
+    let frame = Rect::new(900, 0, 300, 200).expect("rect");
+    probe.inner.add_window(common::window(2, frame));
+    let entered = BackendEvent::PointerEntered(WindowId::new(2));
+    let mut events = rest_on(&probe, &session, &clock, frame);
+    if !events.contains(&entered) {
+        events = common::tick_until(&session, |tick| tick.snapshot.is_some()).events;
+        events.extend(session.tick().expect("after the read").events);
+    }
+    assert_eq!(events, [entered]);
+    assert_no_read_on_this_thread(&probe, seeded);
+}
+
+#[test]
+fn a_pointer_resting_on_an_unmanaged_window_asks_for_one_read() {
+    let probe = Probe::new();
+    let (session, clock) = hover_session(&probe);
+    let seeded = probe.started();
+
+    let frame = Rect::new(900, 0, 300, 200).expect("rect");
+    assert!(rest_on(&probe, &session, &clock, frame).is_empty());
+    for _ in 0..5 {
+        assert!(session.wait_inventory_idle(Instant::now() + Duration::from_secs(5)));
+        assert!(session.tick().expect("still resting").events.is_empty());
+    }
+    assert_eq!(probe.started(), seeded + 1);
 }
