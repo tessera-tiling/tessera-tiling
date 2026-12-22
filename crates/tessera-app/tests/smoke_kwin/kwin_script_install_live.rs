@@ -55,6 +55,11 @@ fn kwin_script_install_live() {
     if !common::test_env::require_profile("kwin_script_install_live", &["kwin-wayland"]) {
         return;
     }
+    assert_eq!(
+        std::env::var("TESSERA_VM_SESSION").as_deref(),
+        Ok("1"),
+        "requires a test VM"
+    );
     let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("kwinrc");
     let package = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
         .join("kwin/scripts")
@@ -108,10 +113,19 @@ fn kwin_script_install_live() {
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )
-        .args(["--autostart", "--tiling-enabled"])
+        .args(["--preferences", "--tiling-enabled"])
         .env("XDG_CURRENT_DESKTOP", "KDE")
         .spawn()
         .unwrap(),
+    );
+    crate::integration_window::expect_window(
+        daemon.0.id(),
+        Duration::from_secs(10),
+        &[
+            "Areas and windows",
+            "The KDE Plasma integration is missing",
+            "Install…",
+        ],
     );
     let bus = futures_lite::future::block_on(zbus::connection::Builder::session().build()).unwrap();
     let until = Instant::now() + Duration::from_secs(30);
@@ -151,6 +165,71 @@ fn kwin_script_install_live() {
         }
         std::thread::sleep(Duration::from_millis(100));
     };
+    assert!(
+        tiled,
+        "new windows were not tiled after Hello in the original daemon"
+    );
+
+    assert!(daemon.alive());
+    assert!(
+        std::process::Command::new("kwriteconfig6")
+            .args([
+                "--file",
+                "kwinrc",
+                "--group",
+                "Plugins",
+                "--key",
+                "tessera-kwin-waylandEnabled",
+                "false"
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    kwin(
+        "/Scripting",
+        "org.kde.kwin.Scripting.unloadScript",
+        &[SCRIPT],
+    );
+    kwin("/KWin", "org.kde.KWin.reconfigure", &[]);
+    let until = Instant::now() + Duration::from_secs(45);
+    while !announced(&bus).is_some_and(|ops| ops.is_empty()) {
+        assert!(
+            daemon.alive() && Instant::now() < until,
+            "script loss was not detected"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    crate::integration_window::expect_window(
+        daemon.0.id(),
+        Duration::from_secs(2),
+        &["The KDE Plasma integration is off", "Turn on…"],
+    );
+    drop(daemon);
+
+    // Only after both the same-process tiling and the loss notification were observed.
+    let start = Instant::now();
+    let menu = Controller(
+        tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &dir.path().join("config"),
+        )
+        .env("XDG_CURRENT_DESKTOP", "KDE")
+        .spawn()
+        .unwrap(),
+    );
+    crate::integration_window::expect_window(
+        menu.0.id(),
+        Duration::from_secs(5),
+        &["Areas and windows", "Waiting for KWin to answer."],
+    );
+    assert!(start.elapsed() < Duration::from_secs(5));
+    crate::integration_window::expect_window(
+        menu.0.id(),
+        Duration::from_secs(12),
+        &["The KDE Plasma integration is off", "Turn on…"],
+    );
     std::fs::write(restore.package.join("contents/code/main.js"), "// old").unwrap();
     assert_eq!(provider.status().state, IntegrationState::Outdated);
     assert_eq!(
@@ -168,8 +247,5 @@ fn kwin_script_install_live() {
             .unwrap_or_default()
             .contains("tessera-kwin-waylandEnabled")
     );
-    assert!(
-        tiled,
-        "new windows were not tiled after Hello in the original daemon"
-    );
+    assert!(!restore.package.exists());
 }

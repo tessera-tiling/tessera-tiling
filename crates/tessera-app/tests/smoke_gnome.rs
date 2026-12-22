@@ -53,3 +53,6 @@ use tessera_app_test_support::harness::adwaita as support;
 #[cfg(target_os = "linux")]
 #[allow(unused_imports)]
 use tessera_app_test_support::harness::shell_control;
+
+#[path = "support/integration_window.rs"]
+mod integration_window;

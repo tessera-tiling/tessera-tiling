@@ -423,6 +423,11 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     ));
     assert!(ok, "install --yes must succeed: {install}");
     assert!(
+        install
+            .contains(&tessera_i18n::Localizer::with_locale("en").text("cli-gnome-ext-next-login")),
+        "{install}"
+    );
+    assert!(
         extension_dir.join("extension.js").is_file()
             && extension_dir.join("metadata.json").is_file(),
         "install left no files in {extension_dir:?}"
@@ -437,6 +442,8 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     let (ok, removed) =
         capture(tessera(&session, &config, &data).args(["gnome-extension", "remove", "--yes"]));
     assert!(ok, "{removed}");
+    assert!(setting("disabled-extensions").contains(SIBLING));
+    assert!(!extension_dir.exists());
     for key in ["enabled-extensions", "disabled-extensions"] {
         assert!(!setting(key).contains(EXTENSION_UUID));
     }

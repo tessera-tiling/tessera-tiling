@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Inspect only the test process's mapped preferences window through AT-SPI.
+
+use std::time::Duration;
+
+pub fn expect_window(pid: u32, within: Duration, words: &[&str]) {
+    let result = std::process::Command::new("timeout")
+        .arg(within.as_secs().to_string())
+        .args([
+            "python3",
+            "-c",
+            r#"
+import gi, sys, time
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi, GLib
+pid = int(sys.argv[1])
+def labels(node, depth=0):
+    if depth > 30:
+        return
+    if node.get_state_set().contains(Atspi.StateType.SHOWING):
+        yield node.get_name() or ''
+    for index in range(node.get_child_count()):
+        child = node.get_child_at_index(index)
+        if child:
+            yield from labels(child, depth + 1)
+desktop = Atspi.get_desktop(0)
+while True:
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            if app and app.get_process_id() == pid:
+                shown = '\n'.join(labels(app))
+                if all(word in shown for word in sys.argv[2:]):
+                    sys.exit(0)
+        except GLib.Error:
+            pass
+    time.sleep(0.05)
+"#,
+        ])
+        .arg(pid.to_string())
+        .args(words)
+        .status()
+        .expect("AT-SPI probe");
+    assert!(
+        result.success(),
+        "window of {pid} did not show {words:?} within {within:?}: {result}"
+    );
+}

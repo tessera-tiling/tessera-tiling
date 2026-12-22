@@ -2,7 +2,7 @@
 //! The real `tessera` binary on a real (headless) GNOME Shell whose Tessera extension has been
 //! removed: the `gnome-wayland` live session runs `<this test binary>`. The preferences window must
 //! open (and stay open) so the reader can install the extension, while the daemon keeps
-//! refusing. Outside that profile the test reports UNRUN.
+//! waiting. Outside that profile the test reports UNRUN.
 //!
 //! The window itself is looked at, not inferred: when `TESSERA_LIVE_SHOT` names a file, a frame
 //! of the compositor's first monitor is saved there by `.github/workflows/containers/gnome-session/screencast.py`.
@@ -105,6 +105,15 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
         .expect("the tessera binary starts"),
     );
     let mut window = window;
+    crate::integration_window::expect_window(
+        window.0.id(),
+        Duration::from_secs(8),
+        &[
+            "Areas and windows",
+            "The GNOME integration is missing",
+            "Install…",
+        ],
+    );
     if let Some(exit) = window.exited_within(Duration::from_secs(8)) {
         let log = std::fs::read_to_string(dir.join("tessera.log")).unwrap_or_default();
         panic!("the preferences process exited ({exit}) instead of opening:\n{log}");

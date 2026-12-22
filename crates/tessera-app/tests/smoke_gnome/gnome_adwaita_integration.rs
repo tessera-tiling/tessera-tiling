@@ -51,7 +51,7 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
 fn real_gnome_integration_in_localized_adwaita_window() {
     if !test_env::require_profile(
         "real_gnome_integration_in_localized_adwaita_window",
-        &["x11-bare", "x11", "all"],
+        &["gnome-wayland", "x11-bare", "x11", "all"],
     ) {
         return;
     }
@@ -104,7 +104,10 @@ fn real_gnome_integration_in_localized_adwaita_window() {
             .filter_map(|w| w.downcast::<gtk4::Stack>().ok())
             .find(|s| s.child_by_name("spacing").is_some())
             .expect("section stack");
-        stack.set_visible_child_name(SectionId::Session.id());
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(SectionId::Session.id())
+        );
         settle();
         let first = stack.child_by_name(SectionId::Session.id()).unwrap();
         button(&first, "debug.integration-install")
@@ -156,7 +159,12 @@ fn real_gnome_integration_in_localized_adwaita_window() {
         });
         assert!(!dir.exists());
         assert!(shell.calls().is_empty());
-        install.emit_clicked();
+        stack.set_visible_child_name(SectionId::Session.id());
+        settle();
+        let first = stack.child_by_name(SectionId::Session.id()).unwrap();
+        button(&first, "debug.integration-install")
+            .unwrap()
+            .emit_clicked();
         settle();
         answer(&window, &localizer.text("ui-integration-confirm-install"));
         settle_until("install result", || {
@@ -173,17 +181,21 @@ fn real_gnome_integration_in_localized_adwaita_window() {
             SHIPPED_METADATA
         );
         assert_eq!(shell.calls(), ["enable"]);
+        stack.set_visible_child_name(SectionId::About.id());
+        settle();
+        let page = stack.child_by_name(SectionId::About.id()).unwrap();
         button(&page, "debug.integration-remove")
             .unwrap()
             .emit_clicked();
         settle();
         answer(&window, &localizer.text("ui-integration-confirm-remove"));
         settle_until("absent state", || {
-            button(&page, "debug.integration-install").is_some()
+            !dir.exists()
+                && texts_of(&page).contains(&localizer.text("ui-integration-state-absent"))
         });
         assert!(!dir.exists(), "removal left extension files on disk");
         assert_eq!(shell.calls(), ["enable", "disable", "forget"]);
-        assert!(texts().contains(&localizer.text("ui-integration-state-absent")));
+        assert!(texts_of(&page).contains(&localizer.text("ui-integration-state-absent")));
         window.close();
     });
 }

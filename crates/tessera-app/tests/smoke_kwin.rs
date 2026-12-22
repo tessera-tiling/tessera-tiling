@@ -33,3 +33,6 @@ mod kwin_debug_windows;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/platform_integrations.rs"]
 mod platform_integrations;
+
+#[path = "support/integration_window.rs"]
+mod integration_window;
