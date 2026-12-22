@@ -35,7 +35,7 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `layouts/` | Parts of the Layouts page: `custom.rs`, `ids.rs`, `gallery.rs`, `detail.rs`, `table.rs`, `behavior.rs` |
 | `rule_editor/` | Parts of the rule editor dialog: `matching.rs`, `reach.rs` |
 | `rules/` | State of the Rules page and its editor (see `rules/AGENTS.md`); page parts `ids.rs`, `rows.rs`, `listing.rs`, `tester.rs`, `sections.rs` |
-| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs` |
+| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs`; `unsaved.rs`: the input a row shows until the session takes it |
 | `shortcuts/` | Anchors, key caps and state of the Shortcuts page (see `shortcuts/AGENTS.md`); page parts `rows.rs`, `bases.rs` |
 
 ## For AI Agents
