@@ -4,7 +4,7 @@ use tessera_core::commands::{Command, CoreError, Direction, Effect};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::bsp::BspTree;
 use tessera_core::layout::{LayoutId, WindowId};
-use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::model::{ArrangementMode, OutputId, Session, WorkspaceId};
 use tessera_core::observed::Window;
 
 fn win(id: u64, output: u32, workspace: u32) -> Window {
@@ -434,4 +434,40 @@ fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
     assert_eq!(apply_command(&mut s, swap(1, 4)), Ok(vec![Effect::Noop]));
     assert_eq!(order(&s, 0), [1, 5, 3].map(WindowId::new));
     assert_eq!(order(&s, 1), [2, 6].map(WindowId::new));
+}
+
+/// The tree of an output that shows another layout still holds the windows that left since.
+#[test]
+fn a_swap_into_a_kept_bsp_tree_leaves_one_leaf_per_window() {
+    let mut s = state();
+    s.update_policy(|policy| policy.arrangement = ArrangementMode::IndependentPerOutput);
+    for id in 1..=3 {
+        add(&mut s, id, 0, 0);
+    }
+    let (here, there) = (OutputId::new(0), OutputId::new(1));
+    let show = |layout| Command::OnOutput {
+        output: here,
+        command: Box::new(Command::SelectLayout(layout)),
+    };
+    let [first, second, third] = [1, 2, 3].map(WindowId::new);
+    let swap = |left, right| Command::SwapWindows { left, right };
+    apply_command(&mut s, swap(first, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Column)).unwrap();
+    let away = Command::MoveWindowToOutput {
+        window: second,
+        output: there,
+    };
+    apply_command(&mut s, away).unwrap();
+
+    apply_command(&mut s, swap(third, second)).unwrap();
+    apply_command(&mut s, show(LayoutId::Bsp)).unwrap();
+
+    assert_eq!(order(&s, 0), [first, second]);
+    let area: u64 = s
+        .placements_for_output(here)
+        .unwrap()
+        .iter()
+        .map(|placed| u64::from(placed.frame.width()) * u64::from(placed.frame.height()))
+        .sum();
+    assert_eq!(area, 800 * 600, "the two tiles fill the output");
 }
