@@ -3,7 +3,7 @@
 
 use crate::extensions::SyncFacts;
 
-use super::{App, ConflictRecord, Files, SyncLink, WAITING_AFTER, entries, to_json, unix_now};
+use super::{App, ConflictRecord, SyncLink, WAITING_AFTER, entries, to_json, unix_now};
 
 impl App {
     /// The conflicts with the value this computer has now, which an answer replaces. A file
@@ -11,9 +11,9 @@ impl App {
     pub(super) fn sync_conflicts(&self) -> Vec<ConflictRecord> {
         let link = self.sync.link.as_ref();
         let mut records = link.map(SyncLink::conflicts).unwrap_or_default();
-        if !records.is_empty()
-            && let Ok(here) = self.local_sync_files()
-            && let Ok(values) = entries(&here.known(&Files::new()), self.store.path())
+        if let Some(base) = link.filter(|_| !records.is_empty()).map(SyncLink::recorded)
+            && let Ok(here) = self.local_sync_files(&base)
+            && let Ok(values) = entries(&here.known(&base.files), self.store.path())
         {
             for record in &mut records {
                 if here.unread(&record.key).is_none() {

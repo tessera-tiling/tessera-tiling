@@ -5,11 +5,11 @@ impl App {
     /// Publishes this machine's files unless its last export or import holds the same
     /// edits. Returns the first file it could not read; that one stays as it was published.
     pub(super) fn sync_export(&mut self) -> Result<Option<PathBuf>, SyncError> {
-        let local = self.local_sync_files()?;
-        let unread = local.first_unread();
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
+        let local = self.local_sync_files(&base)?;
+        let unread = local.first_unread();
         base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
         if base.published && [&base.exported, &base.imported].contains(&&base.edits) {
             return Ok(unread);

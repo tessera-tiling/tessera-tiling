@@ -483,15 +483,16 @@ impl App {
         let record: ConflictRecord =
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
         self.restore_lost()?;
-        if let Some(path) = self.local_sync_files()?.unread(key) {
+        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
+        if let Some(path) = self.local_sync_files(&base)?.unread(key) {
             return Err(SyncError::Unread(path.to_path_buf()));
         }
         if take_remote {
             self.take_remote(&record)?;
         }
-        let here = self.local_sync_files()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
+        let here = self.local_sync_files(&base)?;
         base.commit(&link.machine, &here, self.store.path(), self.store.saved())?;
         // The answer is an edit that includes the two values listed, so a machine that holds
         // another one keeps it and lists a conflict.

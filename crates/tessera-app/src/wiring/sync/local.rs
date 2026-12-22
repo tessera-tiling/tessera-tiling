@@ -11,7 +11,7 @@ pub(super) struct LocalFiles {
     texts: Files,
     /// Where each file or folder (`layouts/`) is that is there and could not be read.
     unread: BTreeMap<String, PathBuf>,
-    /// The folders that do not exist, by prefix.
+    /// The folders that were lost, by prefix.
     missing: Vec<(&'static str, PathBuf)>,
 }
 
@@ -78,10 +78,14 @@ impl App {
         Ok(encode_shared(&keys)?)
     }
 
-    /// The Shared keys and synced files of this machine, as snapshot files.
-    pub(super) fn local_sync_files(&self) -> Result<LocalFiles, SyncError> {
+    /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
+    /// recorded: the settings of a lost file are the recorded ones until they come back, and a
+    /// folder that holds none of its files, of two or more, was lost.
+    pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
+        let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
+        let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
         let mut files = LocalFiles {
-            texts: BTreeMap::from([(SHARED_FILE.to_owned(), self.shared_text()?)]),
+            texts: BTreeMap::from([(SHARED_FILE.to_owned(), shared)]),
             ..LocalFiles::default()
         };
         for (prefix, dir) in self.synced_folders() {
@@ -111,18 +115,44 @@ impl App {
                     Err(_) => drop(files.unread.insert(name, entry.path())),
                 }
             }
+            let recorded: Vec<&str> = base
+                .files
+                .keys()
+                .filter_map(|name| name.strip_prefix(prefix))
+                .collect();
+            let is_there = |stem: &&str| dir.join(stem).symlink_metadata().is_ok();
+            if recorded.len() > 1 && !recorded.iter().any(is_there) {
+                files.missing.push((prefix, dir));
+            }
         }
         Ok(files)
     }
 
+    /// Records the files that the user removed or renamed in Tessera, so that a folder without
+    /// them is not a lost one.
+    pub(in crate::wiring) fn record_removed_files(&self) {
+        let Some(link) = &self.sync.link else { return };
+        let mut base = link.base();
+        if base.files.is_empty() {
+            return;
+        }
+        let recorded = self.local_sync_files(&base).and_then(|local| {
+            base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
+            link.save_base(&base)
+        });
+        if let Err(error) = recorded {
+            tracing::warn!(%error, "a removed file was not recorded for sync");
+        }
+    }
+
     /// Brings back from the record what was lost as a whole: the settings of a configuration
-    /// file that was missing, and the files of a synced folder that does not exist. A setting
-    /// changed since then stays. Returns the first thing brought back.
+    /// file that was missing, and the files of a synced folder. A setting changed since then
+    /// stays. Returns the first thing brought back.
     pub(super) fn restore_lost(&mut self) -> Result<Option<PathBuf>, SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.recorded();
         let mut restored = None;
-        for (prefix, dir) in self.local_sync_files()?.missing {
+        for (prefix, dir) in self.local_sync_files(&base)?.missing {
             for (name, text) in base
                 .files
                 .iter()

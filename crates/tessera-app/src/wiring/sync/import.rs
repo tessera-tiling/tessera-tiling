@@ -167,7 +167,7 @@ impl App {
         let manifest = &candidate.manifest;
         let mut clock = manifest.base.clone();
         clock.insert(manifest.machine.clone(), manifest.generation);
-        let here = self.local_sync_files()?;
+        let here = self.local_sync_files(&base)?;
         let recorded = entries(&base.files, &path)?;
         let edited = base.commit(&link.machine, &here, &path, self.store.saved())?;
         let mut local = Entries {
