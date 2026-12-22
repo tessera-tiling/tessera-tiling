@@ -268,11 +268,18 @@ fn a_monitor_whose_layout_cannot_run_is_named_and_the_others_are_arranged() {
     {
         let mut inventory = fx.shared.inventory.lock().unwrap();
         let inventory = inventory.as_mut().unwrap();
-        // Two windows side by side in one pixel.
-        let sliver = rect(1000, 0, 1, 800);
+        // Two windows and one pixel.
+        let sliver = rect(1000, 0, 1, 1);
         inventory.outputs[1].frame = Some(sliver);
-        inventory.windows[2] = window(3, SCREEN_B, sliver);
-        inventory.windows.push(window(4, SCREEN_B, sliver));
+        fx.shared
+            .work_areas
+            .lock()
+            .unwrap()
+            .insert(SCREEN_B, sliver);
+        inventory.windows[2] = window(4, SCREEN_B, rect(1000, 0, 640, 700));
+        inventory
+            .windows
+            .push(window(5, SCREEN_B, rect(1000, 0, 640, 700)));
     }
 
     let notice = reorganize(&mut fx);
@@ -280,7 +287,7 @@ fn a_monitor_whose_layout_cannot_run_is_named_and_the_others_are_arranged() {
     assert_eq!([1, 2].map(|id| frame_of(&fx, id)), tiles);
     assert_eq!(
         notice,
-        "2 windows in place\nMonitor B: the layout cannot fit the windows in the available area"
+        "2 windows in place\nMonitor B not arranged: area is too small for the requested layout"
     );
 }
 

@@ -173,11 +173,10 @@ fn readmitted(
     window: WindowId,
 ) -> Option<Session> {
     let snapshot = state.window(window)?;
-    let model = &snapshot.model;
-    if !model.floating_by_overflow || model.floating_by_user.is_some() || model.floating_by_rule {
+    if !snapshot.waits_for_space() {
         return None;
     }
-    let refused = model.overflow_refused;
+    let refused = snapshot.model.overflow_refused;
     let mut probe = state.clone();
     if snapshot.output() != output {
         probe.move_window_to_output(window, output).ok()?;

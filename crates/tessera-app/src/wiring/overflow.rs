@@ -363,6 +363,25 @@ impl App {
         }
     }
 
+    /// What a notice calls `window`: its title, or its id when it has none or cannot be read.
+    pub(in crate::wiring) fn window_label(&mut self, window: WindowId) -> String {
+        let title = match self.backend.window_metadata(window) {
+            Ok(Some(metadata)) => metadata.title,
+            Ok(None) => String::new(),
+            Err(error) => {
+                let mut args = tessera_i18n::FluentArgs::new();
+                args.set("id", window.raw().to_string());
+                args.set("error", error.to_string());
+                let detail = self
+                    .localizer
+                    .text_with(crate::message_ids::OBSERVATION_WINDOW_FAILED, &args);
+                self.record_observation_failure(ObservationStage::WindowMetadata, detail);
+                String::new()
+            }
+        };
+        hud_window_label(&title, window)
+    }
+
     /// Announces the applied overflow policy in the HUD.
     ///
     /// The warning is off by default: the policy is visible in the layout
@@ -384,21 +403,7 @@ impl App {
             return;
         }
 
-        let window_label = match self.backend.window_metadata(window) {
-            Ok(Some(metadata)) => metadata.title,
-            Ok(None) => String::new(),
-            Err(error) => {
-                let mut args = tessera_i18n::FluentArgs::new();
-                args.set("id", window.raw().to_string());
-                args.set("error", error.to_string());
-                let detail = self
-                    .localizer
-                    .text_with(crate::message_ids::OBSERVATION_WINDOW_FAILED, &args);
-                self.record_observation_failure(ObservationStage::WindowMetadata, detail);
-                String::new()
-            }
-        };
-        let window_label = hud_window_label(&window_label, window);
+        let window_label = self.window_label(window);
 
         let message = if policy == OverflowPolicy::Float {
             HudMessage::SizeLimitFloated {

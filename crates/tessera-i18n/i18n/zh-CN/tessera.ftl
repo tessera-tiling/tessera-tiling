@@ -908,6 +908,11 @@ ui-overflow-hud-warning-help = 应用此行为时显示提示。
 hud-overflow-applied = 已达到窗口数上限：对 { $window } 应用了{ $policy }
 hud-size-limit-floated = 窗口 { $window } 无法满足其尺寸限制，现已浮动
 hud-resize-clamped = 窗口 { $window } 已达到其尺寸限制
+hud-reorganized = { $count } 个窗口已就位
+hud-reorganized-nothing = 窗口已经就位
+hud-reorganized-returned = 已回到布局：{ $windows }
+hud-reorganized-waiting = 布局中没有空间：{ $windows }
+hud-reorganized-blocked = 显示器 { $output } 未整理：{ $reason }
 
 # --- Window picker: open windows as rule targets ---
 

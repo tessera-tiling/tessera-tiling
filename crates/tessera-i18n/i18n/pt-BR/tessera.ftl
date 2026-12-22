@@ -926,6 +926,15 @@ ui-overflow-hud-warning-help = Mostra um aviso ao aplicar esse comportamento.
 hud-overflow-applied = Limite de janelas atingido: { $policy } aplicado a { $window }
 hud-size-limit-floated = A janela { $window } não cabe nos seus limites de tamanho e agora flutua
 hud-resize-clamped = A janela { $window } atingiu seu limite de tamanho
+hud-reorganized = { $count ->
+    [0] { $count } janelas no lugar
+    [one] { $count } janela no lugar
+   *[other] { $count } janelas no lugar
+}
+hud-reorganized-nothing = As janelas já estão no lugar
+hud-reorganized-returned = De volta ao layout: { $windows }
+hud-reorganized-waiting = Sem espaço no layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } não organizado: { $reason }
 
 # --- Seletor de janelas: janelas abertas como alvo de regras ---
 

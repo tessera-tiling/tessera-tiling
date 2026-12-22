@@ -407,6 +407,14 @@ impl Window {
         }
     }
 
+    /// Whether the window floats only because no layout had room for it, so Tessera may tile it
+    /// again: neither the user nor a rule wants it to float.
+    pub const fn waits_for_space(&self) -> bool {
+        self.model.floating_by_overflow
+            && self.model.floating_by_user.is_none()
+            && !self.model.floating_by_rule
+    }
+
     pub const fn id(&self) -> WindowId {
         self.observed.id
     }

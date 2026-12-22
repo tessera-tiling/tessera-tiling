@@ -313,7 +313,7 @@ mod native {
 
     /// With organization on and off, and with each layout chosen, the attached menu holds
     /// exactly the core's rows (title, enabled, check, submenus) and every enabled row fires
-    /// the core's action. Organization off leaves "Reorganize windows now" usable.
+    /// the core's action. "Reorganize windows now" fires only while organization is on.
     fn menu_mirrors_the_core_tree_in_every_state(backend: &Backend, fired: &Fired) {
         use tessera_ui::toolkit::tray::{tray_items, tray_menu};
         use tessera_ui::tray::TrayMenuModel;
@@ -345,8 +345,8 @@ mod native {
                 if fired_now != core_actions(&items) {
                     fail(name, &format!("tiling {tiling}: fired {fired_now:?}"));
                 }
-                if !tiling && !fired_now.contains(&TrayAction::Reevaluate) {
-                    fail(name, "organization off must leave reorganize-now usable");
+                if fired_now.contains(&TrayAction::Reevaluate) != tiling {
+                    fail(name, "reorganize-now must follow organization");
                 }
             }
         }

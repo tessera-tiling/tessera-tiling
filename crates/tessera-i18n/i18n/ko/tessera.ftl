@@ -908,6 +908,11 @@ ui-overflow-hud-warning-help = 이 동작이 적용될 때 알림을 표시합�
 hud-overflow-applied = 창 개수 제한에 도달했습니다: { $window }에 { $policy } 적용됨
 hud-size-limit-floated = { $window } 창이 크기 제한에 맞지 않아 플로팅 상태가 되었습니다
 hud-resize-clamped = { $window } 창이 크기 제한에 도달했습니다
+hud-reorganized = 창 { $count }개가 제자리에 있습니다
+hud-reorganized-nothing = 창이 이미 제자리에 있습니다
+hud-reorganized-returned = 레이아웃으로 돌아옴: { $windows }
+hud-reorganized-waiting = 레이아웃에 공간 없음: { $windows }
+hud-reorganized-blocked = 디스플레이 { $output } 정리 안 됨: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 

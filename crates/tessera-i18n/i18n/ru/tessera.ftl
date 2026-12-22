@@ -946,6 +946,16 @@ ui-overflow-hud-warning-help = Показывает уведомление пр�
 hud-overflow-applied = Достигнут предел числа окон: { $policy } для окна { $window }
 hud-size-limit-floated = Окно { $window } не помещается в свои пределы размера и теперь плавающее
 hud-resize-clamped = Окно { $window } достигло предела размера
+hud-reorganized = { $count ->
+    [one] { $count } окно на месте
+    [few] { $count } окна на месте
+    [many] { $count } окон на месте
+   *[other] { $count } окна на месте
+}
+hud-reorganized-nothing = Окна уже на своих местах
+hud-reorganized-returned = Снова в раскладке: { $windows }
+hud-reorganized-waiting = Нет места в раскладке: { $windows }
+hud-reorganized-blocked = Дисплей { $output } не упорядочен: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 

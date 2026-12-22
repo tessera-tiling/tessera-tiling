@@ -921,6 +921,14 @@ ui-overflow-hud-warning-help = Mostra un avviso quando viene applicato.
 hud-overflow-applied = Limite di finestre raggiunto: { $policy } applicato a { $window }
 hud-size-limit-floated = La finestra { $window } non rientra nei suoi limiti di dimensione e ora è mobile
 hud-resize-clamped = La finestra { $window } ha raggiunto il suo limite di dimensione
+hud-reorganized = { $count ->
+    [one] { $count } finestra al suo posto
+   *[other] { $count } finestre al loro posto
+}
+hud-reorganized-nothing = Le finestre sono già al loro posto
+hud-reorganized-returned = Di nuovo nel layout: { $windows }
+hud-reorganized-waiting = Nessuno spazio nel layout: { $windows }
+hud-reorganized-blocked = Schermo { $output } non organizzato: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
