@@ -262,3 +262,18 @@ fn policy_is_shared_not_cloned_by_apply_command() {
     );
     assert!(std::sync::Arc::ptr_eq(&before, &state.policy));
 }
+
+#[test]
+fn enabling_tiling_plans_overflow_after_the_switch_and_limit() {
+    for command in [Command::EnableTiling, Command::ToggleTiling] {
+        let mut state = state();
+        apply_command(&mut state, Command::DisableTiling).unwrap();
+        state.update_policy(|policy| policy.window_max_count = 1);
+        let effects = apply_command(&mut state, command).unwrap().effects;
+        assert_eq!(effects[0], Effect::SetTilingEnabled { enabled: true });
+        assert!(matches!(effects[1], Effect::MinimizeWindow { .. }));
+        for output in [A, B] {
+            assert!(effects.contains(&Effect::Retile { output }));
+        }
+    }
+}
