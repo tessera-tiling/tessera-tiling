@@ -57,6 +57,7 @@ impl EventState {
             notification,
             AxNotification::WindowCreated(_)
                 | AxNotification::WindowDestroyed(_)
+                | AxNotification::ApplicationsChanged
                 | AxNotification::SpaceChanged
                 | AxNotification::Awake
                 | AxNotification::SessionActive(_)
@@ -104,6 +105,8 @@ impl EventState {
             AxNotification::WindowMetadataChanged(id) => {
                 self.queue.push(BackendEvent::WindowMetadataChanged(id));
             }
+            // The inventory read the sink asks for reports the windows; there is no event of its own.
+            AxNotification::ApplicationsChanged => {}
             // Spaces have no public API: one virtual workspace, so a Space switch is
             // reported as a change of it, which re-reads and re-tiles what is visible.
             AxNotification::SpaceChanged => {

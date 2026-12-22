@@ -5,9 +5,10 @@
 //!   resized / title changed / miniaturized / deminiaturized, app focus changed), its
 //!   run-loop source installed on a dedicated thread; windows already open at attach
 //!   announce themselves as created;
-//! - `NSWorkspace` launch and terminate notifications, which only ask that thread
+//! - `NSWorkspace` launch and terminate notifications, which ask that thread
 //!   to resync the observed apps (a launched app starts being observed, a
-//!   terminated one reports its windows destroyed); hide and unhide ask it to re-read
+//!   terminated one reports its windows destroyed) and are announced, so the inventory is
+//!   read at once; hide and unhide ask it to re-read
 //!   every window's state; an active Space change resyncs and is announced; an app
 //!   activation (Cmd-Tab, a click) announces that app's focused window, which no
 //!   `AXFocusedWindowChanged` reports;
@@ -19,7 +20,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 
 use block2::RcBlock;
@@ -35,8 +36,8 @@ use objc2_app_kit::{
 };
 use objc2_application_services::{AXObserver, AXUIElement};
 use objc2_core_foundation::{
-    CFRetained, CFRunLoop, CFRunLoopRunResult, CFRunLoopSource, CFString, CFType, Type,
-    kCFRunLoopDefaultMode,
+    CFRetained, CFRunLoop, CFRunLoopRunResult, CFRunLoopSource, CFRunLoopSourceContext, CFString,
+    CFType, Type, kCFRunLoopDefaultMode,
 };
 use objc2_core_graphics::{
     CGDirectDisplayID, CGDisplayChangeSummaryFlags, CGDisplayRegisterReconfigurationCallback,
@@ -145,8 +146,8 @@ impl AppObserver {
                 observer.add_notification(&app, &CFString::from_str(kind.name()), ctx.refcon())
             };
             // An app whose AX is not ready answers `CannotComplete`: drop the observer so the
-            // next resync attaches again (`sync_apps` inserts only on `Ok`). `NotificationUnsupported`
-            // is retried a bounded number of times (`RetryBudget`).
+            // a retry attaches again (`sync_apps` inserts only on `Ok`), after the backoff of
+            // `RetryBudget`, which bounds the retries of `NotificationUnsupported`.
             if kind == Kind::Created
                 && let Err(error) = AxError::from_code(code.0)
                 && !error.registration_settled()
@@ -186,11 +187,14 @@ impl AppObserver {
 
 /// Brings the observed apps in line with the running regular apps. Windows of attached apps
 /// are subscribed when the session's inventory read registers them (`track_registered`).
+/// `announce` reports each app attached now: its windows may have opened before the subscription.
 fn sync_apps(
     apps: &mut HashMap<i32, AppObserver>,
     retries: &mut RetryBudget<i32>,
     registry: &Arc<Mutex<TrackedWindows<Element>>>,
     sink: &AxSink,
+    clock: &dyn Clock,
+    announce: bool,
 ) {
     let running: HashMap<i32, String> = NSWorkspace::sharedWorkspace()
         .runningApplications()
@@ -223,17 +227,20 @@ fn sync_apps(
         if apps.contains_key(&pid) {
             continue;
         }
-        if !retries.should_try(&pid) {
+        if !retries.should_try(&pid, clock.now()) {
             continue;
         }
         match AppObserver::attach(pid, app_id, registry, sink) {
             Ok(app) => {
                 apps.insert(pid, app);
+                retries.record_success(&pid);
+                if announce {
+                    sink(AxNotification::ApplicationsChanged);
+                }
             }
             Err(error) => {
-                if matches!(error, AxError::NotificationUnsupported) {
-                    retries.record_failure(pid);
-                }
+                let refused = matches!(error, AxError::NotificationUnsupported);
+                retries.record_failure(pid, refused, clock.now());
             }
         }
     }
@@ -270,9 +277,63 @@ fn announce_frontmost(apps: &HashMap<i32, AppObserver>) {
     }
 }
 
+/// Ends the wait of the observer thread from any thread.
+struct Waker {
+    source: CFRetained<CFRunLoopSource>,
+    run_loop: OnceLock<CFRetained<CFRunLoop>>,
+}
+
+// SAFETY: `CFRunLoopSourceSignal` and `CFRunLoopWakeUp`, the only calls made off the observer
+// thread, may be called from any thread; retain counts are atomic.
+unsafe impl Send for Waker {}
+// SAFETY: as for `Send` above; `OnceLock` guards the one write.
+unsafe impl Sync for Waker {}
+
+impl Waker {
+    fn new() -> Option<Self> {
+        unsafe extern "C-unwind" fn perform(_: *mut c_void) {}
+        let mut context = CFRunLoopSourceContext {
+            version: 0,
+            info: std::ptr::null_mut(),
+            retain: None,
+            release: None,
+            copyDescription: None,
+            equal: None,
+            hash: None,
+            schedule: None,
+            cancel: None,
+            perform: Some(perform),
+        };
+        // SAFETY: a version 0 context without `info`, copied by the call.
+        let source = unsafe { CFRunLoopSource::new(None, 0, &mut context) }?;
+        Some(Self {
+            source,
+            run_loop: OnceLock::new(),
+        })
+    }
+
+    /// Makes the calling thread's run loop the one [`wake`](Self::wake) ends the wait of.
+    fn install(&self) {
+        if let Some(run_loop) = CFRunLoop::current() {
+            // SAFETY: reading an immutable CF constant.
+            run_loop.add_source(Some(&self.source), unsafe { kCFRunLoopDefaultMode });
+            let _ = self.run_loop.set(run_loop);
+        }
+    }
+
+    /// The signal stays set until the run loop handles it, so a wake before the wait counts.
+    fn wake(&self) {
+        self.source.signal();
+        if let Some(run_loop) = self.run_loop.get() {
+            run_loop.wake_up();
+        }
+    }
+}
+
 /// The requests the main thread leaves for the observer thread; each is taken once per pass.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Wakeups {
+    waker: Arc<Waker>,
     resync: Arc<AtomicBool>,
     refresh: Arc<AtomicBool>,
     activated: Arc<AtomicBool>,
@@ -280,9 +341,22 @@ struct Wakeups {
 }
 
 impl Wakeups {
-    fn raise(flag: &Arc<AtomicBool>) -> impl Fn() + use<> {
-        let flag = flag.clone();
-        move || flag.store(true, Ordering::Release)
+    fn new(inventory: Arc<AtomicBool>) -> Option<Self> {
+        Some(Self {
+            waker: Arc::new(Waker::new()?),
+            resync: Arc::default(),
+            refresh: Arc::default(),
+            activated: Arc::default(),
+            inventory,
+        })
+    }
+
+    fn raise(&self, flag: &Arc<AtomicBool>) -> impl Fn() + use<> {
+        let (flag, waker) = (flag.clone(), self.waker.clone());
+        move || {
+            flag.store(true, Ordering::Release);
+            waker.wake();
+        }
     }
 }
 
@@ -300,10 +374,14 @@ fn run(
     let mut apps = HashMap::new();
     let mut retries = RetryBudget::new(UNSUPPORTED_ATTACH_ATTEMPTS);
     let mut heartbeat = Heartbeat::observer();
+    // The first pass attaches the apps whose windows the session's seed read lists.
+    let mut announce = false;
+    wakeups.waker.install();
     while !stop.load(Ordering::Acquire) {
-        let requested = take(&wakeups.resync);
+        let requested = take(&wakeups.resync) || retries.due(clock.now());
         if heartbeat.due(requested, clock) {
-            sync_apps(&mut apps, &mut retries, registry, sink);
+            sync_apps(&mut apps, &mut retries, registry, sink, clock, announce);
+            announce = true;
         }
         if take(&wakeups.refresh) {
             announce_states(registry, sink);
@@ -318,7 +396,7 @@ fn run(
         }
         // SAFETY: reading an immutable CF constant.
         let mode = unsafe { kCFRunLoopDefaultMode };
-        let result = CFRunLoop::run_in_mode(mode, Heartbeat::OBSERVER_SLICE.as_secs_f64(), false);
+        let result = CFRunLoop::run_in_mode(mode, Heartbeat::OBSERVER_SLICE.as_secs_f64(), true);
         if result == CFRunLoopRunResult::Finished {
             std::thread::sleep(Heartbeat::OBSERVER_SLICE);
         }
@@ -350,6 +428,7 @@ unsafe extern "C-unwind" fn on_display_reconfigured(
 /// Every producer; dropping it stops them all.
 struct Observation {
     stop: Arc<AtomicBool>,
+    waker: Arc<Waker>,
     thread: Option<JoinHandle<()>>,
     center: Retained<NSNotificationCenter>,
     tokens: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
@@ -387,6 +466,7 @@ impl Drop for Observation {
             unsafe { NSEvent::removeMonitor(&monitor) };
         }
         self.stop.store(true, Ordering::Release);
+        self.waker.wake();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -401,10 +481,7 @@ pub(super) fn start(
     sink: AxSink,
 ) -> Option<AxObservation> {
     let stop = Arc::new(AtomicBool::new(false));
-    let wakeups = Wakeups {
-        inventory,
-        ..Wakeups::default()
-    };
+    let wakeups = Wakeups::new(inventory)?;
     let thread = {
         let (stop, wakeups, sink) = (stop.clone(), wakeups.clone(), sink.clone());
         std::thread::Builder::new()
@@ -425,6 +502,7 @@ pub(super) fn start(
         .collect();
     let mut observation = Observation {
         stop,
+        waker: wakeups.waker.clone(),
         thread: Some(thread),
         center,
         tokens,
@@ -505,6 +583,71 @@ mod tests {
         );
         assert_eq!(*subscribed.lock().unwrap(), registered);
     }
+    #[test]
+    fn a_started_and_an_ended_app_are_announced_and_wake_the_observer() {
+        let wakeups = Wakeups::new(Arc::default()).expect("a run loop source");
+        let seen: Arc<Mutex<Vec<AxNotification>>> = Arc::default();
+        let sink: AxSink = Arc::new({
+            let seen = seen.clone();
+            move |notification| lock(&seen).push(notification)
+        });
+        // SAFETY: reading immutable `NSWorkspace` notification-name statics.
+        let names = unsafe {
+            [
+                NSWorkspaceDidLaunchApplicationNotification,
+                NSWorkspaceDidTerminateApplicationNotification,
+            ]
+        };
+        let handlers = notifications(&wakeups, &sink);
+        for name in names {
+            let (_, handler) = handlers
+                .iter()
+                .find(|(known, _)| *known == name)
+                .expect("observed");
+            // SAFETY: a valid name and no sender.
+            let posted = unsafe { NSNotification::notificationWithName_object(name, None) };
+            handler.call((NonNull::from(&*posted),));
+            assert!(take(&wakeups.resync), "the observer resyncs its apps");
+        }
+        assert_eq!(*lock(&seen), [AxNotification::ApplicationsChanged; 2]);
+    }
+
+    #[test]
+    fn a_wake_ends_the_wait_of_the_run_loop_also_when_it_comes_first() {
+        use std::time::{Duration, Instant};
+
+        const WAIT: Duration = Duration::from_secs(20);
+        let waker = Arc::new(Waker::new().expect("a run loop source"));
+        waker.wake();
+        let (ready, installed) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn({
+            let waker = waker.clone();
+            move || {
+                let wait = || {
+                    // SAFETY: reading an immutable CF constant.
+                    let mode = unsafe { kCFRunLoopDefaultMode };
+                    CFRunLoop::run_in_mode(mode, WAIT.as_secs_f64(), true)
+                };
+                waker.install();
+                let first = wait();
+                ready.send(()).expect("the test waits");
+                (first, wait())
+            }
+        });
+        let start = Instant::now();
+        installed.recv().expect("the first wait ended");
+        waker.wake();
+        let ended = thread.join().expect("the waiting thread");
+        assert_eq!(
+            ended,
+            (
+                CFRunLoopRunResult::HandledSource,
+                CFRunLoopRunResult::HandledSource
+            )
+        );
+        assert!(start.elapsed() < WAIT);
+    }
+
     #[test]
     fn observer_heartbeat_follows_injected_clock() {
         use std::time::Duration;

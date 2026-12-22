@@ -171,6 +171,24 @@ fn a_list_read_before_a_window_went_is_never_published() {
 }
 
 #[test]
+fn a_started_app_is_listed_without_a_window_notification_or_the_idle_interval() {
+    let probe = Probe::new();
+    // The clock never moves: the idle read never comes due.
+    let session =
+        MacOsAxSession::with_clock(Arc::new(probe.inner.clone()), Arc::new(FakeClock::new()));
+    session.tick().expect("seed");
+    let frame = Rect::new(10, 10, 300, 200).expect("rect");
+    probe.inner.add_window(common::window(2, frame));
+    let idle = session.tick().expect("idle tick");
+    assert!(idle.snapshot.is_none(), "nothing announced the window yet");
+
+    probe.inner.emit(AxNotification::ApplicationsChanged);
+    let listed = common::tick_until_snapshot(&session);
+    let windows = listed.snapshot.expect("snapshot").windows;
+    assert!(windows.iter().any(|w| w.window == WindowId::new(2)));
+}
+
+#[test]
 fn an_inactive_session_reads_no_inventory_until_it_is_active_again() {
     let probe = Probe::new();
     let session =

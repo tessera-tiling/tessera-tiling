@@ -80,6 +80,10 @@ pub const STALE_HOLD_LIMIT: Duration = Duration::from_secs(10);
 /// unsupported, before it stops trying that app.
 pub const UNSUPPORTED_ATTACH_ATTEMPTS: u32 = 3;
 
+/// First delay before an observer attaches again to an app that was not ready; it doubles
+/// per further failure, up to [`RESYNC_PERIOD`].
+pub const ATTACH_RETRY_BASE: Duration = Duration::from_millis(250);
+
 #[cfg(test)]
 mod tests {
     use super::*;
