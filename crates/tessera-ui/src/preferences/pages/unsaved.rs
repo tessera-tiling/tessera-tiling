@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The input a control shows until the session takes it: what the user gave, never what the
-//! change would do to the model, so a new setting needs no rule here.
+//! The input a control shows until the session takes it, and the model the rest of its page
+//! follows meanwhile.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use tessera_i18n::Localizer;
 
 use crate::preferences::PreferencesChange;
+use crate::preferences::capture;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
@@ -129,6 +131,16 @@ impl UnsavedInputs {
     /// The values the session could not write are gone from the controls whose setting `changed`.
     pub(super) fn give_way(&mut self, changed: impl Fn(&NodeId) -> bool) {
         self.0.retain(|node, kept| !kept.failed() || !changed(node));
+    }
+
+    /// `saved` with the values the session could not write: what the page shows, so every control
+    /// that depends on another one follows the value the reader sees.
+    pub(super) fn over<'a>(&self, saved: &'a PreferencesDraft) -> Cow<'a, PreferencesDraft> {
+        let mut shown = Cow::Borrowed(saved);
+        for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
+            capture::keep(&mut shown.to_mut().model.preferences, change);
+        }
+        shown
     }
 
     /// Each input goes on the control it was given to; the other radios of that row go off. A

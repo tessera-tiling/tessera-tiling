@@ -370,10 +370,10 @@ pub fn find(name: &str) -> Option<&'static State> {
     STATES.iter().find(|state| state.name == name)
 }
 
-/// The edits a run that confirms them ([`Mode::Accept`]) keeps in memory, so the page shows the
-/// state the user chose: the mouse options, the notices, the margins, the layout arrangement, the
-/// floating rules, the tray icon, autostart and the AI-agent switch. Any other edit is only
-/// confirmed. It serves the previews only: a page keeps the input of its control, not this.
+/// The model as it is once `change` is saved: for a preview that confirms the edits
+/// ([`Mode::Accept`]), and for a page that shows a value the file could not take, whose other
+/// controls follow that value. A change that moves no other control of its page may be missing:
+/// the page keeps the input of the control itself.
 pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
     use PreferencesChange as C;
     match change {
@@ -435,6 +435,37 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
             };
         }
         C::SetArrangement(arrangement) => model.arrangement = *arrangement,
+        C::SetAccentFollow(on) => model.general.accent_follow = *on,
+        C::SetPerWorkspaceLayouts(on) => model.per_workspace_layouts = *on,
+        C::SetWorkspaceLayout { workspace, layout } => {
+            for row in &mut model.workspace_layout_rows {
+                if row.workspace == *workspace {
+                    row.layout = *layout;
+                }
+            }
+            // The areas that follow the active one stay behind: the model does not name them.
+            if *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
+        C::SetWorkspaceOutputLayout {
+            workspace,
+            output,
+            layout,
+        } => {
+            let of_cell = |(area, name, _): &(u32, String, _)| area == workspace && name == output;
+            model.workspace_output_layouts.retain(|cell| !of_cell(cell));
+            model
+                .workspace_output_layouts
+                .push((*workspace, output.clone(), *layout));
+            let shown = model
+                .monitors
+                .iter()
+                .any(|(id, name)| Some(*id) == model.layout_output && name == output);
+            if shown && *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
         C::SetRestoreLayoutsOnLaunch(on) => model.general.restore_layouts_on_launch = *on,
         C::SetFloatingIsBlacklist(on) => model.floating.is_blacklist = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
