@@ -267,7 +267,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::Group { title: content, .. }
         | Widget::CycleRow(content)
         | Widget::TitleBar { title: content, .. } => {
-            let label = text(content.as_str()).size(item.style.size.unwrap_or(BODY));
+            let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
             if item.style.bold {
                 label = label.font(iced::Font {
@@ -312,7 +312,6 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .size(RADIO_SIDE)
             .spacing(RADIO_GAP)
             .text_size(BODY)
-            // Shaped as `measure` shapes it, or a kerned label wraps in its own width.
             .text_shaping(text::Shaping::Advanced)
             .into()
         }
@@ -340,7 +339,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 slider(low..=high, *value as f32, move |value| {
                     Msg(id.clone(), IcedInput::Number(value.round() as u32))
                 }),
-                text(value.to_string()).size(BODY),
+                words(value.to_string()).size(BODY),
             ]
             .spacing(8)
             .align_y(iced::Alignment::Center)
@@ -384,7 +383,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
             button(
-                text(label.as_str())
+                words(label.as_str())
                     .size(BODY)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .align_y(iced::alignment::Vertical::Center)
@@ -414,9 +413,9 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row: values,
         } => button(
             row(icon
-                .map(|glyph| text(glyph).size(BODY).into())
+                .map(|glyph| words(glyph).size(BODY).into())
                 .into_iter()
-                .chain([text(label.as_str())
+                .chain([words(label.as_str())
                     .size(BODY)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .into()]))
@@ -465,7 +464,7 @@ fn keycap<'a>(
     cap: tessera_ui::toolkit::drawn::KeycapValues,
     dark: bool,
 ) -> Element<'a, Msg> {
-    let label = text(content)
+    let label = words(content)
         .size(BODY * cap.text_percent as f32 / 100.0)
         .color(role(cap.ink, dark))
         .font(iced::Font {
@@ -491,10 +490,15 @@ fn keycap<'a>(
     .into()
 }
 
+/// A text shaped as `measure` shapes it: without the kerning it can wrap in its own width.
+fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
+    text(content).shaping(text::Shaping::Advanced)
+}
+
 /// The height the items need: the lowest bottom edge.
-pub(crate) fn content_height(items: &[Item]) -> u32 {
+pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u32 {
     items
-        .iter()
+        .into_iter()
         .map(|item| item.frame.1 + item.frame.3)
         .max()
         .unwrap_or(0)
@@ -515,21 +519,15 @@ pub(crate) fn element<'a>(
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
         .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
-    let bottom = |items: &[&Item]| {
-        items
-            .iter()
-            .map(|item| item.frame.1 + item.frame.3)
-            .max()
-            .unwrap_or(0) as f32
-    };
     let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
     // The nodes around the footer are as tall as the window: they are no content to scroll.
-    let content: Vec<&Item> = scrolled
-        .iter()
-        .copied()
-        .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id)))
-        .collect();
-    let (height, foot_height) = (bottom(&content), bottom(&pinned) - foot_top as f32);
+    let height = content_height(
+        scrolled
+            .iter()
+            .copied()
+            .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
+    ) as f32;
+    let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
     // The margin under the footer is the one at its side.
     let margin = pinned.iter().map(|item| item.frame.0).min().unwrap_or(0) as f32;
     let place = move |item: &'a Item, top: u32| {
@@ -572,12 +570,22 @@ pub(crate) fn element<'a>(
     if pinned.is_empty() {
         return form.into();
     }
-    column![
-        form.height(Length::Fill),
-        stack(pinned.into_iter().map(|item| place(item, foot_top)))
-            .width(Length::Fill)
-            .height(foot_height + margin),
+    let foot_height = foot_height + margin;
+    // The footer has a layer and a ground of its own: the text of a field at the edge of the
+    // scroller is not clipped with it.
+    let foot = container(stack(pinned.into_iter().map(|item| place(item, foot_top))))
+        .width(Length::Fill)
+        .height(foot_height)
+        .style(|theme: &Theme| container::background(theme.palette().background));
+    stack![
+        column![
+            form.height(Length::Fill),
+            iced::widget::space().height(foot_height),
+        ],
+        column![iced::widget::space().height(Length::Fill), foot],
     ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 

@@ -224,6 +224,27 @@ fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
     }
 }
 
+/// A text is drawn on one line in the width it is measured with, kerned pairs included.
+#[test]
+fn a_label_fits_the_width_it_is_measured_with() {
+    let text = "To Title Type AV Tab Work";
+    let bare = super::measure::shaped(text, f32::INFINITY, crate::surface_draw::BODY, false);
+    let (width, height) = (bare.width.ceil() as u32, bare.height.ceil() as u32);
+    let item = Item {
+        id: window_id().child("label"),
+        frame: (0, 0, width, height),
+        widget: Widget::Label(text.into()),
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    };
+    let pixels = render(&[item], (width, height), false);
+    let last_word = (0..height)
+        .flat_map(|y| (width - 12..width).map(move |x| ((y * width + x) * 4) as usize))
+        .any(|at| pixels[at..][..3].iter().any(|channel| *channel < 128));
+    assert!(last_word, "the last word wraps");
+}
+
 /// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
 /// form that scrolls paints nothing in its place.
 #[test]
