@@ -452,6 +452,10 @@ impl PreferencesHost for IcedRuntime {
                         shell::PaneEvent::Drop { node, onto } => {
                             host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                         }
+                        shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
+                        shell::PaneEvent::Undo => host.handle_input(
+                            tessera_ui::preferences::window_controller::WindowInput::Undo,
+                        ),
                         shell::PaneEvent::Escape => host.escape(),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),

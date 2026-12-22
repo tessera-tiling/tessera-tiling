@@ -34,6 +34,8 @@ impl WindowController {
 
     pub(super) fn dispatch(&mut self, input: WindowInput, host: &mut dyn WindowHost) {
         match input {
+            WindowInput::Undo => self.undo(host),
+            WindowInput::ToastHeld { toast, held } => self.hold_window_toast(&toast, held, host),
             WindowInput::Open { page } => self.open(page.as_deref(), host),
             WindowInput::Closed => self.closed(),
             WindowInput::Edit(node, edit) => self.edit(&node, edit, host),
@@ -82,6 +84,7 @@ impl WindowController {
             }
             WindowInput::Submit(change) => {
                 let id = self.next_timer();
+                self.capture(id, &change);
                 self.waiting.push((id, change.clone()));
                 if let Some(node) = &self.editing {
                     self.edited.push((change.clone(), node.clone()));
@@ -94,9 +97,11 @@ impl WindowController {
                     self.expired.remove(at);
                     return;
                 }
-                if let Some(at) = self.waiting.iter().position(|(_, sent)| *sent == change) {
-                    self.waiting.remove(at);
-                }
+                let answered = self
+                    .waiting
+                    .iter()
+                    .position(|(_, sent)| *sent == change)
+                    .map(|at| self.waiting.remove(at).0);
                 self.notices
                     .borrow_mut()
                     .record(&change, &outcome, self.terms);
@@ -116,6 +121,9 @@ impl WindowController {
                     .map(|at| self.edited.remove(at).1);
                 let effects = self.with_page(|page| page.change_answered(&change, &outcome));
                 self.run(effects, host);
+                if let Some(id) = answered {
+                    self.accept(id, &change, outcome.is_ok(), host);
+                }
                 host.apply(WindowCommand::Render);
                 // The tree holds the confirmed value already, so drawing it changes nothing on
                 // the control the reader moved: the control shows that value again.

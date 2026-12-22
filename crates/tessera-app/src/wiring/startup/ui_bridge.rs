@@ -177,7 +177,8 @@ pub fn preferences_on_change(
         let saves_before = active_session.store.successful_saves();
         let shortcut = matches!(
             change,
-            PreferencesChange::SetShortcut { .. }
+            PreferencesChange::SetBindings(_)
+                | PreferencesChange::SetShortcut { .. }
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );

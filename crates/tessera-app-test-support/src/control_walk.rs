@@ -162,6 +162,11 @@ fn try_control(
     bench.asked.clear();
 
     bench.edit(step);
+    let restores_size = node.id.key("question") == Some("restore-page")
+        && bench
+            .sent
+            .iter()
+            .any(|(c, _)| matches!(c, PreferencesChange::SetRules(_)));
     let redrawn = *bench.tree() != before.0;
     // The other arrangement has a walk of its own.
     let rearranged = matches!(
@@ -228,7 +233,18 @@ fn try_control(
     let policy = Arc::clone(&bench.app.borrow().state().policy);
     drop(bench);
 
-    let mut later = Bench::open(&running, section);
+    // The default threshold can lie between the natural and tiled dimensions.
+    // Size rules classify on the first observed (untiled) frame. Start the
+    // second session with the same input, not the first session’s tiled output.
+    let restart;
+    let running = if restores_size {
+        restart = desk.set_up();
+        std::fs::copy(&running.config, &restart.config).unwrap();
+        &restart
+    } else {
+        &running
+    };
+    let mut later = Bench::open(running, section);
     later.settle();
     if running.engine() != changed || later.app.borrow().state().policy != policy {
         fault(Fault::NotInForce);
@@ -239,4 +255,102 @@ fn try_control(
     }
     *found.moved.entry(control).or_default() |= changed.0 != before.2;
     led_on
+}
+
+/// Each edit starts with its own file. A fresh bench reads back the inverse
+/// from that file, independently of the page that submitted it.
+pub fn undo_every_control(desk: Desk) -> BTreeSet<String> {
+    let mut checked = BTreeSet::new();
+    for &section in SectionId::all() {
+        let fixture = desk.set_up();
+        let sample = Bench::open(&fixture, section);
+        for node in sample.tree().nodes().filter(|n| n.enabled) {
+            let Some(k) = node.id.key("row").and_then(ControlId::parse) else {
+                continue;
+            };
+            for (edit, wanted) in inputs(node) {
+                if wanted.is_none() || wanted == shown(node) {
+                    continue;
+                }
+                let running = desk.set_up();
+                let mut b = Bench::open(&running, section);
+                let before = b.shown(&node.id);
+                b.edit(&(node.id.clone(), edit));
+                if b.sent.is_empty()
+                    || b.sent
+                        .iter()
+                        .any(|(c, r)| r.is_err() || leaves_the_process(c))
+                    || b.shown(&node.id) == before
+                {
+                    continue;
+                }
+                assert!(b.window.can_undo(), "{} lacks undo: {:?}", k.id(), b.sent);
+                b.input(WindowInput::Undo);
+                b.settle();
+                assert_eq!(b.shown(&node.id), before, "{} model: {:?}", k.id(), b.sent);
+                drop(b);
+                let reloaded = Bench::open(&running, section);
+                assert_eq!(reloaded.shown(&node.id), before, "{} file", k.id());
+                checked.insert(k.id().to_owned());
+            }
+        }
+    }
+    checked
+}
+
+/// A restored desktop must survive a session restart.
+pub fn restore_desk(desk: Desk) {
+    for &section in SectionId::all() {
+        let running = desk.set_up();
+        let mut b = Bench::open(&running, section);
+        let Some(button) = b
+            .tree()
+            .nodes()
+            .find(|n| n.enabled && n.id.to_string().ends_with("/restore-page"))
+            .map(|n| n.id.clone())
+        else {
+            continue;
+        };
+        b.edit(&(button, Edit::Press));
+        let confirm = b
+            .tree()
+            .nodes()
+            .find(|n| n.id.to_string().ends_with("restore-page/confirm"))
+            .unwrap()
+            .id
+            .clone();
+        b.edit(&(confirm, Edit::Press));
+        b.settle();
+        let engine = running.engine();
+        let policy = Arc::clone(&b.app.borrow().state().policy);
+        let sent = format!("{:?}", b.sent);
+        drop(b);
+        let restarted = desk.set_up();
+        std::fs::copy(&running.config, &restarted.config).unwrap();
+        let mut later = Bench::open(&restarted, section);
+        later.settle();
+        assert_eq!(engine.0, restarted.engine().0, "{section:?} {sent}");
+        assert_eq!(engine.1, restarted.engine().1, "{section:?} {sent}");
+        assert_eq!(
+            policy,
+            later.app.borrow().state().policy,
+            "{section:?} {sent}"
+        );
+    }
+}
+
+/// An editor can change the file before the session has received its reload.
+pub fn undo_preserves_unread_edit(desk: Desk) {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Mouse);
+    let edit = PreferencesChange::SetFocusFollowsMouse(true);
+    b.input(WindowInput::Submit(edit));
+    b.settle();
+    assert!(b.window.can_undo());
+    let external = "focus-follows-mouse: false\n# edited after the window saved\n";
+    std::fs::write(&running.config, external).unwrap();
+    b.sent.clear();
+    b.input(WindowInput::Undo);
+    assert!(b.sent.is_empty());
+    assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
 }

@@ -313,6 +313,10 @@ impl PreferencesWindow {
             .chain(floating);
         drop(notices);
         for toast in notice {
+            let enter = toast.id.clone();
+            let exit = enter.clone();
+            let focus = enter.clone();
+            let blur = enter.clone();
             children.push(KeyedView::new(
                 toast.id.to_string(),
                 Border::new()
@@ -320,6 +324,18 @@ impl PreferencesWindow {
                     .horizontal_alignment(HorizontalAlignment::Center)
                     .vertical_alignment(VerticalAlignment::Bottom)
                     .margin(Thickness::new(0.0, 0.0, 0.0, edge_gap))
+                    .on_pointer_entered(
+                        context.callback(move |_| Message::Hold(enter.clone(), true, true)),
+                    )
+                    .on_pointer_exited(
+                        context.callback(move |_| Message::Hold(exit.clone(), true, false)),
+                    )
+                    .on_got_focus(
+                        context.callback(move |_| Message::Hold(focus.clone(), false, true)),
+                    )
+                    .on_lost_focus(
+                        context.callback(move |_| Message::Hold(blur.clone(), false, false)),
+                    )
                     .content(render(&toast, &localizer, context, compact)),
             ));
         }
@@ -396,14 +412,31 @@ impl PreferencesWindow {
                 ),
             ));
         }
-        Grid::new()
+        let grid = Grid::new()
             .rows([
                 GridLength::Auto,
                 GridLength::Auto,
                 GridLength::Star(1.0),
                 GridLength::Auto,
             ])
-            .keyed_children(children)
+            .keyed_children(children);
+        let blocked = self.field_focus
+            || self
+                .app
+                .page_tree()
+                .as_ref()
+                .and_then(recording_recorder)
+                .is_some();
+        let sender = context.sender();
+        Border::new()
+            .content(grid)
+            .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
+                if !blocked && info.key.0 == 0x5a && info.modifiers == InputModifiers::CONTROL {
+                    sender.send(Message::Undo)
+                } else {
+                    false
+                }
+            }))
             .into()
     }
 
@@ -425,7 +458,13 @@ impl PreferencesWindow {
             .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())));
         // shortcut: the capsule is only shown, the reactor has no accelerator for the K key,
         // upgrade when it has.
-        let mut children = vec![KeyedView::new("field", field)];
+        let mut children = vec![KeyedView::new(
+            "field",
+            Border::new()
+                .content(field)
+                .on_got_focus(context.callback(|_| Message::FieldFocus(true)))
+                .on_lost_focus(context.callback(|_| Message::FieldFocus(false))),
+        )];
         let Some(shortcut) = self.app.search_shortcut_hint() else {
             return Grid::new().keyed_children(children).into();
         };

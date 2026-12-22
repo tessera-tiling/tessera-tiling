@@ -1834,3 +1834,24 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-setting-on = attivo
+ui-setting-off = disattivo
+ui-setting-changed = Modifica · { $label }: { $old } → { $value }
+ui-setting-undone = Annullato{ $page }: { $label } → { $value }.
+ui-setting-empty = Niente da annullare.
+ui-restore-page = Ripristina questa pagina…
+ui-restore-confirm = Ripristina ({ $count })
+ui-restore-standard = Tutte le impostazioni sono predefinite.
+ui-restore-count = Impostazioni modificate: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Cambiano solo queste impostazioni:
+ui-restore-rules = Le regole restano invariate.
+ui-restore-done = { $page } — Valori predefiniti ripristinati ({ $count }).
+ui-setting-stale = Una modifica successiva è stata mantenuta.
+ui-restore-unreadable = Verifica le scorciatoie illeggibili nel file.
+ui-setting-unbound = Nessuna scorciatoia
+ui-setting-cycle = Il tuo ciclo
+ui-restore-safe = Nessuna regola, disposizione, sessione o profilo verrà eliminato.
+ui-setting-cycle-removed = «{ $name }» è stato rimosso dal ciclo.
+ui-setting-cycle-added = «{ $name }» è stato aggiunto al ciclo.
+ui-setting-cycle-moved = «{ $name }» è passato alla posizione { $position } del ciclo.

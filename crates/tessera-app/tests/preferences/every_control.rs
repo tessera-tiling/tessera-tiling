@@ -60,3 +60,25 @@ fn every_control_has_the_effect_it_shows(
     let expected = WITHOUT_A_ROW.iter().chain(without_a_row);
     assert_eq!(missing, expected.map(|setting| setting.id()).collect());
 }
+
+#[test]
+fn undo_every_control_in_a_temporary_home() {
+    let checked = tessera_app_test_support::control_walk::undo_every_control(Desk::public(
+        DESK,
+        Platform::Linux,
+    ));
+    assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");
+}
+
+#[test]
+fn restore_desk() {
+    tessera_app_test_support::control_walk::restore_desk(Desk::public(DESK, Platform::Linux));
+}
+
+#[test]
+fn undo_preserves_unread_edit() {
+    tessera_app_test_support::control_walk::undo_preserves_unread_edit(Desk::public(
+        DESK,
+        Platform::Linux,
+    ));
+}

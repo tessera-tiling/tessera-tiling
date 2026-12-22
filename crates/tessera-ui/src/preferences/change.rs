@@ -145,6 +145,8 @@ pub enum PreferencesChange {
         modifiers: Vec<String>,
     },
     SetMouseFollowsFocus(bool),
+    /// Changes the shortcut table with one save and one registration.
+    SetBindings(Box<tessera_settings::shortcuts::Bindings>),
     SetFocusFollowsMouse(bool),
     SetMouseSwapsWindows(bool),
     SetMouseResizesWindows(bool),
@@ -378,7 +380,7 @@ impl PreferencesChange {
             | Self::SetRuleEnabled { .. }
             | Self::SetShortcut { .. }
             | Self::SetCommandShortcut { .. }
-            | Self::SetModifierGroup { .. }
+            | Self::SetBindings(_) | Self::SetModifierGroup { .. }
             | Self::SetMouseFollowsFocus(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetMouseSwapsWindows(_)

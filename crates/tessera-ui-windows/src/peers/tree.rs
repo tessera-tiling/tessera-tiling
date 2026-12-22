@@ -268,6 +268,16 @@ impl Painter<'_, '_> {
     /// inner view; this border adds none.
     fn node(&self, node: &TreeNode) -> View {
         let mut view = self.inner(node);
+        if matches!(
+            node.kind,
+            NodeKind::Entry | NodeKind::Number | NodeKind::Search
+        ) {
+            view = Border::new()
+                .content(view)
+                .on_got_focus(self.context.callback(|_| Message::FieldFocus(true)))
+                .on_lost_focus(self.context.callback(|_| Message::FieldFocus(false)))
+                .into();
+        }
         // A form row pads itself inside the card, which leaves its rows flush (`.list.form`).
         if node.kind == NodeKind::ListRow
             && matches!(node.look, Look::FormRow)

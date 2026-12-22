@@ -1793,3 +1793,24 @@ error-session-partial = セッション { $name } は一部だけ復元されま
 
 error-access-store-unavailable = このコンピューターではシートの資格情報を読み込むことも保存することもできません。
 ui-preferences-license-deactivate = このコンピューターの認証を解除
+
+ui-setting-on = オン
+ui-setting-off = オフ
+ui-setting-changed = 変更 · { $label }: { $old } → { $value }
+ui-setting-undone = 元に戻しました{ $page }: { $label } → { $value }.
+ui-setting-empty = 元に戻す変更はありません。
+ui-restore-page = このページをリセット…
+ui-restore-confirm = リセット ({ $count })
+ui-restore-standard = すべて初期値です。
+ui-restore-count = 変更された設定: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 変更される設定:
+ui-restore-rules = ルールは対象外です。
+ui-restore-done = { $page } — 初期値に戻しました ({ $count }).
+ui-setting-stale = 後の変更を保持しました。
+ui-restore-unreadable = 設定ファイルのショートカットを確認してください。
+ui-setting-unbound = なし
+ui-setting-cycle = サイクル
+ui-restore-safe = ルール、レイアウト、セッション、プロファイルは削除されません。
+ui-setting-cycle-removed = 「{ $name }」をサイクルから削除しました。
+ui-setting-cycle-added = 「{ $name }」をサイクルに追加しました。
+ui-setting-cycle-moved = 「{ $name }」をサイクルの { $position } 番目に移動しました。

@@ -331,3 +331,8 @@ fn the_reorder_hint_draws_the_core_keycaps() {
         });
     });
 }
+
+#[test]
+fn undo_notice_keyboard_and_long_question() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<GtkProfile>();
+}

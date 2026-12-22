@@ -160,6 +160,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);

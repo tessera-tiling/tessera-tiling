@@ -1793,3 +1793,24 @@ error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
 
 error-access-store-unavailable = 이 컴퓨터에서 좌석 자격 증명을 읽거나 저장할 수 없습니다.
 ui-preferences-license-deactivate = 이 컴퓨터 비활성화
+
+ui-setting-on = 켬
+ui-setting-off = 끔
+ui-setting-changed = 변경 · { $label }: { $old } → { $value }
+ui-setting-undone = 실행 취소{ $page }: { $label } → { $value }.
+ui-setting-empty = 취소할 변경 사항이 없습니다.
+ui-restore-page = 이 페이지 초기화…
+ui-restore-confirm = 초기화 ({ $count })
+ui-restore-standard = 모두 기본값입니다.
+ui-restore-count = 변경된 설정: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 이 설정만 변경됩니다:
+ui-restore-rules = 규칙은 초기화하지 않습니다.
+ui-restore-done = { $page } — 기본값으로 복원됨 ({ $count }).
+ui-setting-stale = 이후 변경 사항을 유지했습니다.
+ui-restore-unreadable = 설정 파일의 단축키를 확인하세요.
+ui-setting-unbound = 없음
+ui-setting-cycle = 순환
+ui-restore-safe = 규칙, 레이아웃, 세션 및 프로필은 삭제되지 않습니다.
+ui-setting-cycle-removed = 순환 목록에서 ‘{ $name }’을 제거했습니다.
+ui-setting-cycle-added = 순환 목록에 ‘{ $name }’을 추가했습니다.
+ui-setting-cycle-moved = 순환 목록에서 ‘{ $name }’을 { $position }번째로 옮겼습니다.

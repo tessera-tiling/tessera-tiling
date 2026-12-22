@@ -55,6 +55,10 @@ mod values {
     };
 
     support::qt_tests! {
+        fn undo_notice_keyboard_and_long_question() {
+            tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
+        }
+
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();

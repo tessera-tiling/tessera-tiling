@@ -40,7 +40,7 @@ pub struct NoticesState {
     saved_toast: bool,
     permissions_page: bool,
     /// The toast on the window, with the number that keys it: each toast is a new node.
-    floating: Option<(u64, Level, TextRef)>,
+    floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
@@ -194,18 +194,22 @@ impl NoticesState {
     /// ([`TextRef::verbatim`]); never a raw string of a library.
     pub fn say(&mut self, level: Level, text: TextRef) {
         self.toasts += 1;
-        self.floating = Some((self.toasts, level, text));
+        self.floating = Some((self.toasts, level, text, false));
+    }
+    pub(crate) fn offer_undo(&mut self, text: TextRef) {
+        self.toasts += 1;
+        self.floating = Some((self.toasts, Level::Info, text, true));
     }
 
     /// The toast on the window, a child of `window`; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
-        let (key, level, text) = self.floating.as_ref()?;
+        let (key, level, text, undo) = self.floating.as_ref()?;
         Some(toast(
             &self.window,
             &key.to_string(),
             *level,
             text.clone(),
-            None,
+            undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
         ))
     }
 

@@ -5,6 +5,9 @@ use super::*;
 
 impl WindowController {
     pub(super) fn edit(&mut self, node: &NodeId, edit: Edit, host: &mut dyn WindowHost) {
+        if edit == Edit::Press && self.history_press(node, host) {
+            return;
+        }
         if self.shell.on_edit(node, edit.clone()) {
             self.show_current(host);
             return;
@@ -93,7 +96,7 @@ impl WindowController {
     /// A button of the notices was pressed.
     pub(super) fn notice(&mut self, request: NoticesRequest, host: &mut dyn WindowHost) {
         match request {
-            NoticesRequest::Resend(change) => self.dispatch(WindowInput::Submit(change), host),
+            NoticesRequest::Resend(change) => self.retry_history(change, host),
             NoticesRequest::OpenPermissions => {
                 self.shell.open_page(PERMISSIONS_PAGE);
                 self.show_current(host);
@@ -159,6 +162,7 @@ impl WindowController {
         };
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
+            DialogResult::RestorePage => self.begin_restore(host),
             DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.

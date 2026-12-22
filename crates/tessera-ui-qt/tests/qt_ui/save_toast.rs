@@ -62,7 +62,7 @@ pub mod saves {
                     .expect("the toast node carries its text")
                     .resolve(&localizer);
                 assert_eq!(open.text("toast-message", "text"), tree_text, "{locale}");
-                assert_eq!(tree_text, localizer.text("ui-feedback-retry-saved"), "{locale}");
+                if node.children.is_empty() {assert_eq!(tree_text, localizer.text("ui-feedback-retry-saved"), "{locale}");} else { assert!(tree_text.contains("→"));assert_eq!(open.text("toast-undo","text"),localizer.text("ui-toast-undo")); }
                 assert_eq!(open.text("toast", "error"), "false", "{locale}");
                 shown.push(tree_text);
             }

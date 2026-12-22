@@ -50,7 +50,14 @@ Kirigami.PromptDialog {
     // Escape closes the question only when the node names a button for it (`dialog.escape`).
     closePolicy: question?.dialog?.escape ? QQC2.Popup.CloseOnEscape : QQC2.Popup.NoAutoClose
     title: Ui.text(question)
-    subtitle: Ui.text(Ui.part(question, "body"))
+    readonly property var bodyNode: Ui.part(question, "body")
+    subtitle: bodyNode?.scrolls ? "" : Ui.text(bodyNode)
+    QQC2.ScrollView {
+        visible: !!prompt.bodyNode?.scrolls
+        implicitHeight: visible ? Math.min(contentHeight, prompt.bodyNode.maxHeight) : 0
+        contentWidth: availableWidth
+        QQC2.Label { width: parent.width; wrapMode: Text.Wrap; text: Ui.text(prompt.bodyNode) }
+    }
     // The width the core wraps the body at (`wrapAt` of the body node, in characters): the body's
     // own width, so the dialog is that wide plus its padding. Zero when the node declares none.
     readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.values.measureCharPx

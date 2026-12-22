@@ -225,8 +225,15 @@ impl Host {
             && let Some(text) = toast.text.as_ref()
         {
             items.push(Item {
-                id: toast.id,
-                frame: (0, self.size.1.saturating_sub(40), self.size.0, 32),
+                id: toast.id.clone(),
+                frame: (
+                    0,
+                    self.size.1.saturating_sub(52),
+                    self.size
+                        .0
+                        .saturating_sub(if toast.children.is_empty() { 0 } else { 120 }),
+                    48,
+                ),
                 semantics: surface_draw::Semantics {
                     role: Some(toast.role),
                     name: toast
@@ -240,7 +247,30 @@ impl Host {
                 enabled: true,
                 style: surface_draw::Style::default(),
             });
+            if let Some(action) = toast.children.first()
+                && let Some(label) = action.text.as_ref()
+            {
+                let label = label.resolve(&localizer);
+                items.push(Item {
+                    id: action.id.clone(),
+                    frame: (
+                        self.size.0.saturating_sub(116),
+                        self.size.1.saturating_sub(46),
+                        112,
+                        40,
+                    ),
+                    semantics: surface_draw::Semantics {
+                        role: Some(action.role),
+                        name: label.clone(),
+                        live: action.live,
+                    },
+                    widget: Widget::Button(label),
+                    enabled: true,
+                    style: surface_draw::Style::default(),
+                });
+            }
         }
+
         (self.paint)(items, self.size, self.dark.get());
     }
 
@@ -305,6 +335,12 @@ impl Host {
             return;
         }
         self.handle_input(WindowInput::Edit(node, input));
+    }
+
+    pub(crate) fn hover(&mut self, node: &tessera_ui::toolkit::id::NodeId, held: bool) {
+        if let Some(input) = self.controller.hold_action(node, held) {
+            self.handle_input(input);
+        }
     }
 
     /// Hands `input` to the controller and carries out what it answers.

@@ -51,5 +51,13 @@ pub(crate) fn paint_tree(
         |node, width| crate::preferences::measure(node, width, localizer),
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
-    surface_draw::plan(store, Surface::Preferences)
+    let mut items = surface_draw::plan(store, Surface::Preferences);
+    for item in &mut items {
+        if let Some(node) = tree.get(&item.id)
+            && node.layout.scrolls
+        {
+            item.style.scrolls = true;
+        }
+    }
+    items
 }

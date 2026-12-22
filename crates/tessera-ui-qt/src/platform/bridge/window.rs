@@ -152,6 +152,67 @@ pub(super) fn no_window_localizer() -> tessera_i18n::Localizer {
 }
 
 impl qobject::Bus {
+    pub fn history(&self, action: &QString, id: &QString, held: bool) -> QString {
+        let Some(app) = app() else {
+            return QString::default();
+        };
+        if matches!(action.to_string().as_str(), "footer" | "restore") {
+            let Some((button, help)) = (|| {
+                let controller = app.controller();
+                let tree = controller.page()?.tree();
+                let page = tree.root();
+                let button = tree.get(&page.id.child("restore-page"))?.clone();
+                let help = tree
+                    .get(&page.id.child("restore-help"))?
+                    .text
+                    .as_ref()?
+                    .resolve(&app.localizer());
+                Some((button, help))
+            })() else {
+                return QString::default();
+            };
+            if action.to_string() == "restore" {
+                if button.enabled && id.to_string() == button.id.to_string() {
+                    app.post(WindowInput::Edit(
+                        button.id,
+                        tessera_ui::preferences::edit::Edit::Press,
+                    ));
+                }
+                return QString::default();
+            }
+            return QString::from(
+                serde_json::json!({
+                    "label":button.text.map(|t|t.resolve(&app.localizer())), "help":help,
+                    "enabled":button.enabled, "node":button.id.to_string()
+                })
+                .to_string(),
+            );
+        }
+        if action.to_string() == "undo" {
+            app.post(WindowInput::Undo);
+            return QString::default();
+        }
+        let toast = app.controller().notices().toast();
+        if let Some(t) = toast
+            && let Some(b) = t.children.first()
+        {
+            if action.to_string() == "read" {
+                return QString::from(serde_json::json!({"undo":b.text.as_ref().map(|x|x.resolve(&app.localizer())),"undoId":b.id.to_string()}).to_string());
+            }
+            if b.id.to_string() == id.to_string() {
+                if action.to_string() == "press" {
+                    app.post(WindowInput::Edit(
+                        b.id.clone(),
+                        tessera_ui::preferences::edit::Edit::Press,
+                    ));
+                } else {
+                    app.post(WindowInput::ToastHeld { toast: t.id, held });
+                }
+            }
+        }
+        QString::default()
+    }
+
     /// Hands this bus to the runtime.
     pub fn attach(self: Pin<&mut Self>) {
         let thread = self.qt_thread();

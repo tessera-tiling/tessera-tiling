@@ -105,6 +105,12 @@ pub struct PreferencesModel {
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
     pub shortcuts: ShortcutsPaneModel,
+    /// Only complete, readable tables may participate in restore and undo.
+    pub bindings: Option<tessera_settings::shortcuts::Bindings>,
+    /// Controls whose effective values come from outside the editable file.
+    pub overridden: Vec<String>,
+    /// An external writer changed the document since the last session snapshot.
+    pub pending_reload: bool,
     pub floating: FloatingPaneModel,
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
@@ -545,6 +551,15 @@ impl PreferencesModel {
             application: ApplicationPaneModel::default(),
             general,
             layouts,
+            overridden: vec![],
+            pending_reload: false,
+            bindings: (!config.undecodable.iter().any(|x| {
+                matches!(
+                    x,
+                    UndecodableSection::Bindings | UndecodableSection::Command
+                )
+            }))
+            .then_some(config.bindings),
             shortcuts,
             floating,
             mouse,
@@ -557,7 +572,13 @@ impl PreferencesModel {
             tiling_enabled: config.tiling_enabled,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
-            selected_layout: config.layouts.first().copied().unwrap_or(LayoutId::DEFAULT),
+            selected_layout: config
+                .layouts
+                .iter()
+                .find(|layout| layout.key() == prefs.active_layout)
+                .or_else(|| config.layouts.first())
+                .copied()
+                .unwrap_or(LayoutId::DEFAULT),
             outputs: Vec::new(),
             monitor_move_targets: Vec::new(),
             monitors: Vec::new(),
@@ -566,7 +587,11 @@ impl PreferencesModel {
             focused_output: None,
             layout_output: None,
             scope: ScopeChoice::AllOutputs,
-            arrangement: ArrangementChoice::Shared,
+            arrangement: if prefs.independent_layouts_per_output {
+                ArrangementChoice::IndependentPerOutput
+            } else {
+                ArrangementChoice::Shared
+            },
             main_pane_count: 1,
             main_pane_ratio_percent: 50,
             per_workspace_layouts: prefs.per_workspace_layouts,

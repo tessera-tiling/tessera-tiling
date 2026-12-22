@@ -99,6 +99,7 @@ pub fn headed(
         first.layout.lead = Some(Spacing::Head);
     }
     page.children.insert(0, head);
+    super::super::window_controller::restore::foot(&mut page, section, model);
     page
 }
 

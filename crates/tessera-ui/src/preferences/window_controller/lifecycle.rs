@@ -34,6 +34,9 @@ impl WindowController {
 
     pub(super) fn closed(&mut self) {
         self.open = false;
+        self.history = history::History::default();
+        self.waiting.clear();
+        self.edited.clear();
         self.page_sheet = false;
         self.questions.clear();
         self.dismiss_dialog();

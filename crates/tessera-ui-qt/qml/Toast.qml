@@ -130,10 +130,13 @@ QQC2.Control {
     // The notice stays while the reader is on its Undo (focused or hovered): the core holds its
     // expiry and counts it again once they leave, so it never closes under a Tab that is on its
     // way to the button. A new page notice while the Undo is held is held too.
-    readonly property bool held: root.visible && root.pageId >= 0 && (undoButton.activeFocus || undoButton.hovered)
-    onHeldChanged: Bus.pageToastHeld(root.pageId, root.held)
+    readonly property bool held: root.visible && root.undoText !== "" && (undoButton.activeFocus || undoButton.hovered)
+    onHeldChanged: {
+        if (root.pageId >= 0) Bus.pageToastHeld(root.pageId, root.held)
+        else if (root.notice?.undoId) Bus.history("hold", root.notice.undoId, root.held)
+    }
     onPageIdChanged: {
-        if (root.held)
+        if (root.held && root.pageId >= 0)
             Bus.pageToastHeld(root.pageId, true);
     }
 }

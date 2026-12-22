@@ -434,7 +434,9 @@ QQC2.ApplicationWindow {
         target: Bus
 
         function onToast(message, error) {
-            window.say({ text: message, undo: "", failure: error, undoId: "" }, null);
+            const info = JSON.parse(Bus.history("read", "", false) || "{}");
+ window.say({ text: message, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
+            () => Bus.history("press", info.undoId, false));
         }
 
         // The controller's timer ended: the window's own toast goes.
@@ -461,6 +463,12 @@ QQC2.ApplicationWindow {
         tilingState.text = ShellActions.tilingStateText();
     }
 
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: !(window.activeFocusItem instanceof TextInput) && !(window.activeFocusItem instanceof TextEdit)
+                 && !window.activeFocusItem?.recording && !window.activeFocusItem?.helper?.isRecording
+        onActivated: Bus.history("undo", "", false)
+    }
     // Ctrl+K takes the reader to the search field, as in the other providers.
     Shortcut {
         objectName: "search-shortcut"
@@ -669,6 +677,29 @@ QQC2.ApplicationWindow {
                     visible: active
                     sourceComponent: window.panel === "rules" ? rulesPanel : window.panel === "layouts" ? layoutsPanel : window.panel === "about" ? aboutPanel : window.panel === "areas" ? areasPanel : window.panel === "shortcuts" ? shortcutsPanel : window.panel === "settings" ? settingsPanel : null
                     onLoaded: item.objectName = "panel"
+                }
+                RowLayout {
+                    readonly property var foot: {
+                        Bus.revision;
+                        return JSON.parse(Bus.history("footer", "", false) || "{}");
+                    }
+                    id: restoreFooter
+                    visible: panelHost.active && !window.treeDrawn && !!foot.node
+                    Layout.fillWidth: true
+                    Layout.leftMargin: window.pageInset
+                    Layout.rightMargin: window.pageInset
+                    Layout.bottomMargin: window.pageInset
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: restoreFooter.foot.help || ""
+                    }
+                    QQC2.Button {
+                        objectName: "restore-page"
+                        text: restoreFooter.foot.label || ""
+                        enabled: !!restoreFooter.foot.enabled
+                        onClicked: Bus.history("restore", restoreFooter.foot.node, false)
+                    }
                 }
                 // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom
                 // margin. A page drawn from its tree has a Flickable of its own, which keeps it.

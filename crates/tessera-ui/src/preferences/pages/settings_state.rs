@@ -185,6 +185,7 @@ impl<P: Profile> SettingsState<P> {
     /// could not write gives way when its setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        self.sides |= edit::sides_start_on(&self.draft.model.preferences);
         self.unsaved
             .follow(self.section, &self.localizer, &before, &self.draft);
         self.rebuild()

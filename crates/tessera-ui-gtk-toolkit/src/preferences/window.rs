@@ -457,10 +457,19 @@ fn escape_key(window: &gtk4::ApplicationWindow, post: &Post) -> gtk4::EventContr
     escape_controller.connect_key_pressed({
         let window = window.downgrade();
         let post = Rc::clone(post);
-        move |_, keyval, _, _| {
+        move |_, keyval, _, modifiers| {
             let Some(window) = window.upgrade() else {
                 return gtk4::glib::Propagation::Proceed;
             };
+            if keyval == gtk4::gdk::Key::z
+                && modifiers == gtk4::gdk::ModifierType::CONTROL_MASK
+                && !gtk4::prelude::GtkWindowExt::focus(&window)
+                    .is_some_and(|w| w.is::<gtk4::Editable>() || w.is::<gtk4::TextView>())
+                && open_layer(window.upcast_ref()).is_none()
+            {
+                post(WindowInput::Undo);
+                return gtk4::glib::Propagation::Stop;
+            }
             if keyval == gtk4::gdk::Key::Escape {
                 if !crate::peers::factory::cancel_row_drag()
                     && open_layer(window.upcast_ref()).is_none()
