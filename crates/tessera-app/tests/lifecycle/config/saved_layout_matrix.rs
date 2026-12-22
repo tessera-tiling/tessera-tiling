@@ -750,6 +750,11 @@ fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
     let again = restart(&fx);
     assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
     assert_eq!(shown(&again).0, Wide);
+    // The other desktop has no window at this start, which is no fault of the file.
+    *fx.shared.inventory.lock().unwrap() = Some(keyed(desk(&[1], 1, 1), &["a"]));
+    let debug = tessera_app::wiring::preferences_model(&restart(&fx)).debug;
+    let warnings = debug.diagnostic_summary.unwrap().workspace_layout_warnings;
+    assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 /// The new session counts from the start again, so it needs the numbers as well.
@@ -766,10 +771,14 @@ fn a_named_desktop_keeps_its_number_when_the_backend_is_opened_again() {
 }
 
 /// One old entry and one desktop belong together; the entry is moved, not copied.
-#[test]
-fn the_only_entry_of_an_old_file_goes_to_the_only_desktop() {
-    let old = "tessera-workspace-layouts:\n  \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
-    let mut fx = opened_by_name(old, keyed(desk(&[2], 2, 2), &["a"]));
+#[rstest]
+#[case::alone("")]
+#[case::beside_the_layout_from_before_the_first_inventory("  \"0\": tall\n")]
+fn the_only_entry_of_an_old_file_goes_to_the_only_desktop(#[case] no_desktop: &str) {
+    let old = format!(
+        "tessera-workspace-layouts:\n{no_desktop}  \"1\": {{ layout: wide, main-pane-ratio: 0.62 }}\n"
+    );
+    let mut fx = opened_by_name(&old, keyed(desk(&[2], 2, 2), &["a"]));
     assert_eq!(restored(&fx), (vec![], 2));
     assert_eq!(shown(&fx.session), (Wide, 0.62));
     fx.write_scheduled_save();

@@ -815,6 +815,17 @@ fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     assert_eq!(session.get_or_register_desktop(guids[1]), ids[1]);
 }
 
+#[test]
+fn the_text_of_a_desktop_has_the_order_of_its_bytes_and_reads_back() {
+    let desktop = DesktopGuid::new(std::array::from_fn(|at| at as u8));
+    let text = "00010203-0405-0607-0809-0a0b0c0d0e0f";
+    assert_eq!(desktop.to_string(), text);
+    assert_eq!(DesktopGuid::from_text(text), Some(desktop));
+    for wrong in ["", "00010203", "zz010203-0405-0607-0809-0a0b0c0d0e0f"] {
+        assert_eq!(DesktopGuid::from_text(wrong), None, "{wrong}");
+    }
+}
+
 /// The next session starts while another desktop is in front: each desktop has its number again.
 #[test]
 fn a_desktop_has_the_same_id_after_a_restart_whatever_desktop_is_in_front() {
