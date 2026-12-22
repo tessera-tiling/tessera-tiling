@@ -194,13 +194,12 @@ impl App {
 
     /// The space `window` must not be offered again after it refused the frame `requested`.
     fn refused_slot(&self, window: WindowId, requested: Rect) -> LearnedMinimum {
-        if self.custom_layout().is_some() {
+        let output = self.state.window(window).map(Window::output);
+        if self.custom_layout_of(output).is_some() {
             // The readmission judges by the native layout and a custom one gives other frames:
             // what counts as larger later is the native slot of today.
-            return self
-                .state
-                .window(window)
-                .and_then(|snapshot| slot_size(&self.state, snapshot.output(), window))
+            return output
+                .and_then(|output| slot_size(&self.state, output, window))
                 .unwrap_or_default();
         }
         let floor = self.state.minimum_floor(window);
