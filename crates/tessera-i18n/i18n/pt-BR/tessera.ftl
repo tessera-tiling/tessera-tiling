@@ -1058,7 +1058,6 @@ log-warning-decorations-restore-failed = não foi possível restaurar as decora�
 log-warning-decorations-restore-no-frame = nenhuma moldura apareceu em uma janela a tempo. As informações salvas ficam para uma restauração posterior
 log-warning-preferences-create-dir-failed = não foi possível criar a pasta de layouts
 log-warning-preferences-open-folder-failed = não foi possível abrir a pasta no gerenciador de arquivos
-log-warning-config-store-persist-layouts-failed = não foi possível salvar os layouts memorizados
 log-warning-diagnostics-observation-failed = a observação falhou
 log-warning-effects-transient-tiling-failed = o efeito transitório da organização falhou
 log-warning-events-shortcut-names-no-command = o atalho não indica nenhum comando

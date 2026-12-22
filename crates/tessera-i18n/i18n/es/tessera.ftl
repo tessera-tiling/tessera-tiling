@@ -1051,7 +1051,6 @@ log-warning-decorations-restore-failed = no se pudieron restaurar las decoracion
 log-warning-decorations-restore-no-frame = no apareció ningún marco en una ventana a tiempo; las indicaciones guardadas quedan para una restauración posterior
 log-warning-preferences-create-dir-failed = no se pudo crear la carpeta de disposiciones
 log-warning-preferences-open-folder-failed = no se pudo abrir la carpeta en el gestor de archivos
-log-warning-config-store-persist-layouts-failed = no se pudieron guardar las disposiciones recordadas
 log-warning-diagnostics-observation-failed = falló la observación
 log-warning-effects-transient-tiling-failed = falló el efecto transitorio de organización
 log-warning-events-shortcut-names-no-command = el atajo no indica ningún comando
