@@ -118,6 +118,54 @@ crate::support::qt_tests! {
         keep_both_schemes(window.root, "layouts-suggestion");
     }
 
+    /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
+    /// keeps the width beside it.
+    fn a_monitor_row_ends_with_the_tag_of_its_shape() {
+        let window = open_with_a_suggestion();
+        let page = window.state.pages().iter().position(|shown| shown.section == SectionId::Layouts).expect("the page is open");
+        let rows = window.state.rows_of(page);
+        let row = rows.iter().find(|row| row.node.key("output") == Some("DP-2"));
+        let row = format!("row-{}", row.expect("the list holds the monitor").position);
+        let shown = |name: &str| window.text(&format!("{row}-{name}"), "text");
+        assert_eq!(shown("tag"), window.state.text("ui-layouts-suggestion-class-portrait"));
+        assert!(shown("text").contains("340"), "{}", shown("text"));
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(&format!("{row}-{name}"))
+                .unwrap_or_else(|| panic!("the row draws no {name}"))
+        };
+        let (width, tag) = (rect("text"), rect("tag"));
+        assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
+        assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+    }
+
+    /// The resize step stands in the card of the layout shown, under the sizes of the main pane,
+    /// and no longer in the list under the cycle.
+    fn the_resize_step_stands_in_the_card_of_the_layout_shown() {
+        for (width, name) in [(1400, "wide"), (430, "narrow")] {
+            let window = open_gallery(gallery_model(), width, 900, width < 600);
+            let rect = |name: &str| {
+                window
+                    .root
+                    .item_rect(name)
+                    .unwrap_or_else(|| panic!("the page draws no {name}"))
+            };
+            let (card, step) = (rect("layouts-detail"), rect("layout-knob-layouts.resize-interval"));
+            assert!(
+                step[0] >= card[0]
+                    && step[1] >= card[1]
+                    && step[0] + step[2] <= card[0] + card[2]
+                    && step[1] + step[3] <= card[1] + card[3],
+                "{name}: {step:?} stands in {card:?}"
+            );
+            let presets = rect("layout-ratio-presets");
+            assert!(presets[1] + presets[3] <= step[1], "{name}: {step:?} is under {presets:?}");
+            assert!(rect("layout-detail-actions")[1] >= step[1] + step[3], "{name}: the actions close the card");
+            keep_both_schemes(window.root, &format!("layouts-step-{name}"));
+        }
+    }
+
     /// Each button of the band answers for the monitor of the suggestion, and the band goes.
     fn a_button_of_the_layout_suggestion_band_answers_and_the_band_goes() {
         let output = || "DP-2".to_owned();
@@ -284,12 +332,12 @@ crate::support::qt_tests! {
         assert_eq!(window.text("layout-sample-value", "value"), "2");
         assert_ne!(window.text("layout-detail-preview", "source"), picture);
 
-        let step = window.row("layouts.resize-interval");
-        assert!(window.root.set_text(&step, "value", "12"), "the resize step is drawn as {step}");
-        assert!(window.root.emit(&step, "valueModified"));
+        let step = "layout-knob-layouts.resize-interval";
+        assert!(window.root.set_text(step, "value", "12"), "the resize step is drawn as {step}");
+        assert!(window.root.emit(step, "valueModified"));
         support::settle();
         assert_eq!(window.held.borrow().layouts.window_resize_step, 12.0);
-        assert_eq!(window.text(&step, "value"), "12");
+        assert_eq!(window.text(step, "value"), "12");
 
         assert!(window.root.emit_int("layout-move", "activated", 0));
         support::settle();
