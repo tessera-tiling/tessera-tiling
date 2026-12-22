@@ -18,9 +18,8 @@ use crate::support::{settle_for, wait_until};
 #[test]
 #[ignore = "needs x11-bare: the badge is painted on a GTK display"]
 fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
-    // Greybird is the Xfce theme: the X11 sessions carry it, a GNOME session does not.
     const TEST: &str = "the_conflict_badge_text_holds_aa_contrast_in_light_and_dark";
-    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all"])
+    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all", "gnome-wayland"])
         || !support::libadwaita_or_unrun(TEST)
     {
         return;
@@ -52,6 +51,7 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
             .and_downcast::<gtk4::Label>()
             .expect("the row ends in its badge");
         let mut low = Vec::new();
+        // The names only pick the scheme libadwaita is forced to: neither theme is loaded.
         for (theme, scheme) in [
             ("Greybird", ColorScheme::Light),
             ("Greybird-dark", ColorScheme::Dark),
