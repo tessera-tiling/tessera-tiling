@@ -28,7 +28,6 @@ use tessera_ui::preferences::{
     ShortcutCollisionRow,
 };
 use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Tree, TreeNode};
-use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Compact, Span};
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_windows::ChangeResponse;
@@ -111,14 +110,17 @@ impl TestRig {
     }
 }
 
-fn follow_switch(rig: &TestRig) -> NodeId {
-    Tree::new(rig.app.page_tree().expect("page rendered"))
-        .expect("the page is a tree")
+fn toggle_follow(rig: &TestRig) {
+    let tree = Tree::new(rig.app.page_tree().expect("page rendered")).expect("the page is a tree");
+    let switch = tree
         .nodes()
         .find(|node| node.kind == NodeKind::Switch && follow_control(&node.id).is_some())
-        .expect("the Areas page offers the follow switch")
-        .id
-        .clone()
+        .expect("the Areas page offers the follow switch");
+    let NodeState::Checked(on) = switch.state else {
+        panic!("the follow switch reports its value");
+    };
+    rig.app
+        .post(WindowInput::Edit(switch.id.clone(), Edit::Toggle(!on)));
 }
 
 #[test]
@@ -128,8 +130,7 @@ fn a_setting_saved_on_the_areas_page_reaches_the_windows_toast() {
     rig.open(SectionId::Session);
     assert!(rig.app.notices().toast().is_none(), "no toast yet");
 
-    let switch = follow_switch(&rig);
-    rig.app.post(WindowInput::Edit(switch, Edit::Toggle(true)));
+    toggle_follow(&rig);
     assert_eq!(rig.pending_replies.borrow().len(), 1);
     assert!(
         rig.timers
@@ -158,8 +159,7 @@ fn a_setting_the_configuration_cannot_write_puts_the_band_on_the_page_and_its_bu
     };
     let rig = TestRig::new(model.clone());
     rig.open(SectionId::Session);
-    let switch = follow_switch(&rig);
-    rig.app.post(WindowInput::Edit(switch, Edit::Toggle(true)));
+    toggle_follow(&rig);
     let first = rig.answer_all(&model, Err(failure));
 
     let localizer = rig.app.localizer();
