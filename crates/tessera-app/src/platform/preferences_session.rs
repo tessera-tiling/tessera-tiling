@@ -155,22 +155,6 @@ impl PreferencesHub {
         heard
     }
 
-    /// Makes the page that waits for a window `age` older.
-    #[cfg(test)]
-    fn age_awaited(&self, age: Duration) {
-        if let Some((asked, _)) = &mut self.subscribers.lock().expect("no panic").awaited {
-            *asked = asked.checked_sub(age).expect("the clock runs long enough");
-        }
-    }
-
-    /// Whether a window is connected and subscribed.
-    #[cfg(test)]
-    pub(crate) fn has_window(&self) -> bool {
-        self.subscribers
-            .lock()
-            .is_ok_and(|windows| !windows.subscribed.is_empty())
-    }
-
     fn push(&self, line: &str) {
         if let Ok(mut windows) = self.subscribers.lock() {
             windows.push(line);
@@ -394,6 +378,22 @@ mod tests {
 
     use super::*;
 
+    impl PreferencesHub {
+        /// Makes the page that waits for a window `age` older.
+        fn age_awaited(&self, age: Duration) {
+            if let Some((asked, _)) = &mut self.subscribers.lock().expect("no panic").awaited {
+                *asked = asked.checked_sub(age).expect("the clock runs long enough");
+            }
+        }
+
+        /// Whether a window is connected and subscribed.
+        fn has_window(&self) -> bool {
+            self.subscribers
+                .lock()
+                .is_ok_and(|windows| !windows.subscribed.is_empty())
+        }
+    }
+
     struct Controller {
         model: Rc<RefCell<PreferencesModel>>,
         service: PreferencesService,
@@ -523,11 +523,10 @@ mod tests {
         let (told, heard) = channel();
         let window = window(&controller, move |mut session| {
             session.subscribe().expect("subscribes");
-            for _ in 0..40 {
-                for push in session.poll().expect("the link holds") {
-                    told.send(push).expect("the test listens");
-                }
-                std::thread::sleep(Duration::from_millis(5));
+            // The answer to a request comes after everything that was pushed before it.
+            session.subscribe().expect("subscribes again");
+            for push in session.poll().expect("the link holds") {
+                told.send(push).expect("the test listens");
             }
         });
         serve(&controller, window);
