@@ -117,7 +117,7 @@ impl Panel {
         let rows = describe_command_shortcuts(l, model);
         let mut groups = vec![vec![], vec![], vec![], vec![]];
         for row in &rows {
-            if row.accelerator.is_empty() {
+            if row.accelerator.is_empty() || row.conflict.is_some() {
                 continue;
             }
             let mut keys =
