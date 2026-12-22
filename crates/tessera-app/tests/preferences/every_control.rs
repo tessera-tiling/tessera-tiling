@@ -21,10 +21,6 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         )],
     ),
     (
-        "fix-areas-card-layout-ignored-per-output",
-        &[("page:session/board/card:0/layout", Fault::IdlePerMonitor)],
-    ),
-    (
         "fix-rule-editor-open-fullscreen-has-no-effect",
         &[(
             "preferences/window/dialog:rule-editor/then/open-fullscreen",
@@ -55,6 +51,13 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
                 Fault::NotInForce,
             ),
         ],
+    ),
+    (
+        "fix-start-moves-the-windows-of-a-floating-area",
+        &[(
+            "per monitor: page:session/board/card:0/layout",
+            Fault::NotInForce,
+        )],
     ),
 ];
 

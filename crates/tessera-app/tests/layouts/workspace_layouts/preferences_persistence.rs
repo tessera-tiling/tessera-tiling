@@ -71,60 +71,145 @@ fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
     assert!(!fx.session.config().workspace_layouts().contains_key(&0));
 }
 
+/// With a layout for each monitor, the layout of a workspace is the one of all its monitors.
+/// The main pane of each stays, and so do the layouts of the other workspaces.
 #[test]
-fn a_workspace_layout_edit_preserves_its_output_overrides_and_options() {
+fn a_workspace_layout_edit_reaches_its_monitors_and_no_other_workspace() {
     use tessera_core::{ArrangementMode, WorkspaceId, commands::Command};
     let mut fx = fixture("");
-    fx.handle(tessera_app::wiring::Input::Command(
+    for command in [
         Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
-    ))
-    .map(drop)
-    .unwrap();
-    fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
-        LayoutId::Wide,
-    )))
-    .map(drop)
-    .unwrap();
-    fx.handle(tessera_app::wiring::Input::Command(
+        Command::SelectLayout(LayoutId::Wide),
         Command::SetMainPaneRatio(0.7),
-    ))
-    .map(drop)
-    .unwrap();
-    let overrides = per_output_layouts(fx.session.state());
-    // Editing the active workspace means its shared layout, irrespective of focus.
-    apply_change(
-        &mut fx.session,
-        PreferencesChange::SetWorkspaceLayout {
-            workspace: 0,
-            layout: LayoutId::Maximized,
-        },
-    )
-    .unwrap();
+    ] {
+        fx.handle(Input::Command(command)).map(drop).unwrap();
+    }
+    let on = |fx: &Fixture, workspace| {
+        fx.session
+            .state()
+            .workspace_layout(WorkspaceId::new(workspace))
+            .map(|saved| saved.per_output)
+            .unwrap_or_default()
+    };
+    let before = on(&fx, 0);
+    let pick = |fx: &mut Fixture, workspace, layout| {
+        apply_change(
+            &mut fx.session,
+            PreferencesChange::SetWorkspaceLayout { workspace, layout },
+        )
+        .unwrap();
+    };
+    let with = |layout| {
+        let mut expected = before.clone();
+        expected.values_mut().for_each(|one| one.layout = layout);
+        expected
+    };
+
+    pick(&mut fx, 0, LayoutId::Grid);
+    assert_eq!(per_output_layouts(fx.session.state()), with(LayoutId::Grid));
+
+    // A workspace that was never shown takes the choice on every monitor.
+    pick(&mut fx, 1, LayoutId::Column);
     assert_eq!(
-        fx.session.state().shared_layout().layout,
-        LayoutId::Maximized
+        on(&fx, 0),
+        with(LayoutId::Grid),
+        "workspace 0 is not touched"
     );
-    assert_eq!(per_output_layouts(fx.session.state()), overrides);
     execute_confirmed(
         &mut fx.session,
         &fx.shared,
         Command::SelectWorkspace(WorkspaceId::new(1)),
     );
+    let shown = per_output_layouts(fx.session.state());
+    assert_eq!(shown.len(), 2);
+    assert!(shown.values().all(|one| one.layout == LayoutId::Column));
+
+    let restarted = reopen(&fx.config, &fx.shared);
+    let kept = restarted
+        .state()
+        .workspace_layout(WorkspaceId::new(0))
+        .expect("workspace 0 is remembered");
+    assert!(
+        kept.per_output
+            .values()
+            .all(|one| one.layout == LayoutId::Grid)
+    );
+}
+
+/// While one layout covers every monitor, the hidden layouts of the monitors stay.
+#[test]
+fn a_workspace_layout_edit_in_the_shared_arrangement_keeps_the_monitor_layouts() {
+    use tessera_core::{ArrangementMode, commands::Command};
+    let mut fx = fixture("");
+    for command in [
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+        Command::SelectLayout(LayoutId::Wide),
+    ] {
+        fx.handle(Input::Command(command)).map(drop).unwrap();
+    }
+    let before = per_output_layouts(fx.session.state());
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::Shared,
+    )))
+    .map(drop)
+    .unwrap();
     apply_change(
         &mut fx.session,
         PreferencesChange::SetWorkspaceLayout {
             workspace: 0,
-            layout: LayoutId::Tall,
+            layout: LayoutId::Grid,
         },
     )
     .unwrap();
-    execute_confirmed(
+    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Grid);
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .map(drop)
+    .unwrap();
+    assert_eq!(per_output_layouts(fx.session.state()), before);
+}
+
+/// A monitor's layout on a workspace that is not shown is there when the workspace is, and the
+/// other monitor keeps the layout of that workspace.
+#[test]
+fn a_monitor_layout_for_another_workspace_shows_once_the_workspace_does() {
+    use tessera_core::{WorkspaceId, commands::Command};
+    let mut fx = fixture("tessera-workspace-layouts:\n  \"1\": grid\n");
+    apply_change(
         &mut fx.session,
-        &fx.shared,
-        Command::SelectWorkspace(WorkspaceId::new(0)),
+        PreferencesChange::SetWorkspaceOutputLayout {
+            workspace: 1,
+            output: "B".to_owned(),
+            layout: LayoutId::Column,
+        },
+    )
+    .unwrap();
+    let layouts = |session: &App| {
+        ["A", "B"].map(|name| {
+            let output = output_id(session, name);
+            session.state().output_layout(output).unwrap().layout
+        })
+    };
+    let first = layouts(&fx.session);
+    assert_eq!(
+        first[0], first[1],
+        "the workspace on screen keeps its layout"
     );
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
-    assert_eq!(per_output_layouts(fx.session.state()), overrides);
+    let mut restarted = reopen(&fx.config, &fx.shared);
+    for session in [&mut fx.session, &mut restarted] {
+        execute_confirmed(
+            session,
+            &fx.shared,
+            Command::SelectWorkspace(WorkspaceId::new(1)),
+        );
+        assert_eq!(layouts(session), [LayoutId::Grid, LayoutId::Column]);
+        execute_confirmed(
+            session,
+            &fx.shared,
+            Command::SelectWorkspace(WorkspaceId::new(0)),
+        );
+    }
 }
 
 #[test]

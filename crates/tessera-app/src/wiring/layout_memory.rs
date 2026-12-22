@@ -269,7 +269,7 @@ impl App {
     /// Fills the runtime layout memory from the saved entries.
     ///
     /// `apply_active` says what happens to the active workspace: at startup its
-    /// saved entry is applied; when the preference is turned on at runtime the
+    /// saved entry fills the slot on screen; when the preference is turned on at runtime the
     /// workspace is left out, so the layout on screen stays.
     fn seed_layouts_from_config(&mut self, apply_active: bool) -> Result<(), AppError> {
         self.diagnostics.clear_workspace_layout_warnings();
@@ -335,24 +335,6 @@ impl App {
                     choice: LayoutChoice::Native,
                     options,
                 },
-            })?;
-        }
-        let current = self.state.shared_layout();
-        if apply_active
-            && let Some(saved) = self
-                .state
-                .workspace_layout(self.state.workspace)
-                .map(|layouts| layouts.shared)
-            && (current.layout != saved.layout || current.options != saved.options)
-        {
-            let slot = self.state.layout_slot(None);
-            self.apply(Command::RestoreSlotOptions {
-                slot,
-                options: saved.options,
-            })?;
-            self.apply(Command::SetWorkspaceLayout {
-                workspace: self.state.workspace,
-                layout: saved.layout,
             })?;
         }
         Ok(())

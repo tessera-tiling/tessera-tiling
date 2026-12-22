@@ -240,9 +240,8 @@ pub enum Command {
         layout: LayoutId,
     },
     /// Sets the layout one monitor shows for a workspace, leaving the other
-    /// monitors alone. The active workspace follows with an independent
-    /// arrangement; another workspace only has its monitor entry updated, when
-    /// it has one.
+    /// monitors alone. Each monitor then has a layout of its own, on whichever
+    /// workspace the choice is made.
     SetWorkspaceOutputLayout {
         workspace: WorkspaceId,
         output: OutputId,
