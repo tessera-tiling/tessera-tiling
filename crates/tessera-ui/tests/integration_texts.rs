@@ -122,6 +122,21 @@ fn the_removal_question_names_tessera_before_the_path() {
     none(&faults);
 }
 
+/// The installed copy can also be the one of a newer Tessera, so the title claims no age.
+#[test]
+fn a_copy_that_differs_is_said_to_differ_from_this_version() {
+    let mut faults = vec![];
+    for (locale, ..) in LOCALES {
+        for id in ["ui-integration-script-old", "ui-integration-shell-old"] {
+            let title = text(locale, id);
+            if !title.contains("Tessera") {
+                faults.push(format!("{locale} {id}: {title}"));
+            }
+        }
+    }
+    none(&faults);
+}
+
 /// A finished change is a sentence, not the label of the button with a mark.
 #[test]
 fn each_result_is_a_sentence_about_the_desktop_of_the_person() {

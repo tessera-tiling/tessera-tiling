@@ -247,6 +247,8 @@ pub(super) fn feedback_band(
                 Some((id.child("close"), m::UI_BUTTON_CLOSE)),
             ),
             Ok(IntegrationOutcome::NextLogin) => (Level::Info, vec![message], None),
+            // It answers after all, so there is nothing to try again.
+            _ if handle.status().state == IntegrationState::Connected => return,
             _ => (
                 if result.is_ok() {
                     Level::Warning
@@ -399,5 +401,33 @@ mod tests {
                 assert!(band.children[1].enabled);
             }
         }
+    }
+
+    #[test]
+    fn a_failed_change_leaves_no_retry_once_the_integration_answers() {
+        let mut model = crate::view_model::UiModel::for_locale("en").preferences;
+        crate::preferences::capture::missing_integration(&mut model);
+        let bands = |model: &crate::preferences::PreferencesModel| {
+            let mut page = TreeNode::new(
+                NodeId::root(crate::toolkit::id::Surface::Preferences),
+                NodeKind::Group,
+            );
+            let mut change = Change::default();
+            change.finish(&Ok(crate::IntegrationOutcome::NotEnabled("late".into())));
+            feedback_band(&mut page, model, &change);
+            page.children.len()
+        };
+        assert_eq!(bands(&model), 1);
+        let status = IntegrationStatus {
+            state: IntegrationState::Connected,
+            ..model.debug.integration.as_ref().unwrap().status().clone()
+        };
+        model.debug.integration = Some(crate::IntegrationHandle::with_status(
+            std::sync::Arc::new(crate::integration::wire::Detached {
+                status: status.clone(),
+            }),
+            status,
+        ));
+        assert_eq!(bands(&model), 0);
     }
 }
