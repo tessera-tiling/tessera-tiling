@@ -23,6 +23,9 @@ mod config_saved_unsynced;
 #[path = "config/dual_look_edit_and_reject.rs"]
 mod dual_look_edit_and_reject;
 #[cfg(unix)]
+#[path = "config/floating_area_at_start.rs"]
+mod floating_area_at_start;
+#[cfg(unix)]
 #[path = "config/global_layout_sizes.rs"]
 mod global_layout_sizes;
 #[cfg(unix)]
