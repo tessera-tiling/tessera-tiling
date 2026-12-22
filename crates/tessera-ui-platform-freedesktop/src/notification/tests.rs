@@ -184,7 +184,8 @@ fn post_fails_inside_the_failure_window_without_the_bus() {
     assert!(matches!(
         backend.post(
             &notification_of("Tessera", "Layout: Wide"),
-            &Localizer::with_locale("en")
+            &Localizer::with_locale("en"),
+            std::sync::Arc::new(|_| {})
         ),
         Err(NotificationError::ServerSilent)
     ));
@@ -247,7 +248,8 @@ mod factory {
         }
         assert!(matches!(
             tessera_ui_test_support::conformance::notification_refuses(&*spawn_notifier(
-                &DrawnValues::DEFAULT
+                &DrawnValues::DEFAULT,
+                std::sync::Arc::new(|_| {})
             )),
             NotificationError::DeliveryFailed(_)
         ));

@@ -11,7 +11,7 @@ use crate::preferences::widgets::window_level;
 use crate::preferences::widgets::{decorative, pin_all, weighted_font};
 use crate::thumbnail;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
     NSBackingStoreType, NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView,
@@ -59,10 +59,29 @@ impl tessera_ui::Timers for RunLoopTimers {
     }
 }
 
+objc2::define_class!(
+    // SAFETY: main-thread-only view with no custom destruction.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name="TesseraNoticeTarget"]
+    #[ivars=RefCell<tessera_ui::hud::HudPress>]
+    struct NoticeTarget;
+    impl NoticeTarget {
+        // SAFETY: signatures match NSView and NSResponder.
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn first_mouse(&self,_event:Option<&objc2_app_kit::NSEvent>)->bool{true}
+        #[unsafe(method(mouseDown:))]
+        fn press(&self,_event:&objc2_app_kit::NSEvent){
+            if self.ivars().borrow().activate() && let Some(window)=self.window(){window.orderOut(None);}
+        }
+    }
+);
+
 /// The panel and what it keeps between two notices.
 pub struct NativeHud {
     mtm: MainThreadMarker,
     panel: Retained<NSPanel>,
+    target: Retained<NoticeTarget>,
     /// The panel's content view: the material and the card's content side by side.
     root: Retained<NSView>,
     /// The node of the HUD: its thumbnail and lines are placed in it.
@@ -99,6 +118,7 @@ impl NativeHud {
         // The core declares where the HUD stacks; the library only maps that value.
         panel.setLevel(window_level(Surface::Hud));
         panel.setIgnoresMouseEvents(true);
+        panel.setBecomesKeyOnlyIfNeeded(true);
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         // The window's shadow follows the card's rounded mask.
@@ -145,10 +165,17 @@ impl NativeHud {
         pin_all(&card, &root);
         pin_all(&background, &root);
         pin_all(&content, &root);
+        let target = NoticeTarget::alloc(mtm).set_ivars(RefCell::default());
+        // SAFETY: initialized through the designated initializer of NSView.
+        let target: Retained<NoticeTarget> =
+            unsafe { objc2::msg_send![super(target),initWithFrame:rect] };
+        pin_all(&target, &root);
+        target.setHidden(true);
         panel.setContentView(Some(&root));
         let hud = Self {
             mtm,
             panel,
+            target,
             root,
             content,
             background,
@@ -433,7 +460,12 @@ impl Realized {
     }
 
     /// Realizes `tree` in the card, then shows the panel.
-    pub fn present(&self, tree: &Tree) {
+    pub fn present(&self, tree: &Tree, press: tessera_ui::hud::HudPress) {
+        self.driver.with_layer(|native| {
+            native.panel.setIgnoresMouseEvents(!press.enabled());
+            native.target.setHidden(!press.enabled());
+            native.target.ivars().replace(press);
+        });
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
