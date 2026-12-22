@@ -165,6 +165,7 @@ impl App {
             if before.arrangement != policy.arrangement {
                 self.restore_monitors_after(before.arrangement)
                     .map_err(EffectFailure::Transient)?;
+                self.resume_custom_layouts();
                 self.persist_arrangement();
             }
             if before.window_max_count != policy.window_max_count {

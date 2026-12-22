@@ -133,3 +133,23 @@ fn review_the_built_in_layout_under_the_custom_one_is_restored(#[case] input: In
     fx.handle(Input::Shutdown).unwrap();
     assert_eq!(key_in_force(&restart(&fx, SPIRAL, pro())), None);
 }
+
+#[test]
+fn review_a_custom_layout_of_a_monitor_is_in_force_when_the_arrangement_returns() {
+    use tessera_core::{ArrangementMode, Command};
+    let mut fx = saved_with_spiral("independent-layouts-per-output: true\n");
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::Shared,
+    )))
+    .unwrap();
+    fx.handle(Input::Shutdown).unwrap();
+    let mut restarted = restart(&fx, SPIRAL, pro());
+    restarted
+        .handle(Input::Command(Command::SelectArrangement(
+            ArrangementMode::IndependentPerOutput,
+        )))
+        .result
+        .unwrap();
+    assert_eq!(restarted.stored_custom_key().as_deref(), Some("spiral"));
+    assert_eq!(key_in_force(&restarted), Some("spiral"));
+}
