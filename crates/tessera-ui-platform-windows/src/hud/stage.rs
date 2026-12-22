@@ -105,8 +105,8 @@ impl Stage {
     /// on the work area at the origin.
     fn corner(&self, frame: Rect) -> Point {
         Point::new(
-            self.work.x() + scale_dpi(frame.x(), self.dpi),
-            self.work.y() + scale_dpi(frame.y(), self.dpi),
+            self.work.x() + scale_dpi(frame.x().unsigned_abs(), self.dpi),
+            self.work.y() + scale_dpi(frame.y().unsigned_abs(), self.dpi),
         )
     }
 
