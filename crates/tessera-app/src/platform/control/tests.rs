@@ -172,6 +172,31 @@ fn a_client_that_never_reads_its_answer_blocks_nobody() {
     );
 }
 
+/// A byte now and then does not buy more time: the limit counts from the connection.
+#[test]
+fn a_client_that_sends_byte_by_byte_is_closed_at_the_time_limit() {
+    use std::io::{ErrorKind, Read, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let _port = ControlPort::start_in(dir.path(), waker);
+    let connected = std::time::Instant::now();
+    let mut slow = client(dir.path(), "{");
+    slow.set_read_timeout(Some(super::CONTROL_TIMEOUT / 20))
+        .expect("a bounded read");
+
+    // The read ends at its timeout while the port waits, and at once when the port closed.
+    while slow.write_all(b" ").is_ok()
+        && slow
+            .read(&mut [0])
+            .is_err_and(|error| matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
+    {
+        assert!(
+            connected.elapsed() < super::CONTROL_TIMEOUT * 2,
+            "every byte bought the client more time"
+        );
+    }
+}
+
 /// A request without an end is dropped at the size limit, not kept in memory.
 #[test]
 fn a_request_without_an_end_is_dropped_at_the_limit() {
