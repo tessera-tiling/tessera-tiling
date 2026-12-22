@@ -93,7 +93,10 @@ fn a_built_in_layout_picked_later_is_the_one_restored() {
 fn a_script_that_is_gone_leaves_the_built_in_layout_and_is_named_once() {
     let fx = saved_with_spiral("");
     let mut restarted = restart(&fx, &[], pro());
-    assert_eq!(restarted.stored_custom_key(), None);
+    assert_eq!(
+        restarted.stored_custom_key(restarted.state().command_output()),
+        None
+    );
     let notices = notices(&mut restarted);
     assert_eq!(notices.len(), 1, "{notices:?}");
     assert!(notices[0].contains("spiral"), "{notices:?}");
@@ -111,7 +114,10 @@ fn a_script_that_is_gone_at_a_reload_leaves_no_name_behind() {
         .result
         .expect("the reload runs");
     assert!(session.state().policy.custom_layouts, "Pro is still on");
-    assert_eq!(session.stored_custom_key(), None);
+    assert_eq!(
+        session.stored_custom_key(session.state().command_output()),
+        None
+    );
     assert!(session.state().custom_layout_keys().is_empty());
 }
 

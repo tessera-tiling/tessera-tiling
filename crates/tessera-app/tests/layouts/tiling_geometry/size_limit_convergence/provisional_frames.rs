@@ -100,7 +100,12 @@ fn a_suspended_custom_layout_follows_the_normal_rule() {
             .is_none(),
         "the setup"
     );
-    assert!(fx.session.stored_custom_key().is_some(), "the setup");
+    assert!(
+        fx.session
+            .stored_custom_key(fx.session.state().command_output())
+            .is_some(),
+        "the setup"
+    );
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
 }

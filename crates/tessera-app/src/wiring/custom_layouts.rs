@@ -212,9 +212,9 @@ impl App {
             .collect()
     }
 
-    /// The custom layout named by the slot layout commands change, suspended or not.
-    pub fn stored_custom_key(&self) -> Option<String> {
-        match self.state.layout_choice(self.state.command_output()) {
+    /// The custom layout named by the slot of `output`, suspended or not.
+    pub fn stored_custom_key(&self, output: Option<OutputId>) -> Option<String> {
+        match self.state.layout_choice(output) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }

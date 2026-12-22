@@ -92,13 +92,20 @@ fn a_built_in_layout_picked_in_preferences_replaces_the_custom_layout(
     apply_change(&mut fx.session, change).expect("the layout applies");
     fx.handle(Input::Tick).expect("the tick runs");
 
-    assert_eq!(fx.session.stored_custom_key(), None);
+    assert_eq!(
+        fx.session
+            .stored_custom_key(fx.session.state().command_output()),
+        None
+    );
     let moved = moved(&fx);
     assert!(moved.contains(&1) && moved.contains(&2), "{moved:?}");
 
     fx.handle(Input::Shutdown).expect("the session ends");
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.stored_custom_key(), None);
+    assert_eq!(
+        restarted.stored_custom_key(restarted.state().command_output()),
+        None
+    );
 }
 
 /// The card of an area that is not shown ends the custom layout of that area too.
@@ -130,7 +137,11 @@ fn a_built_in_layout_picked_for_a_hidden_area_replaces_its_custom_layout() {
     .expect("the layout applies");
 
     select(&mut fx, 0);
-    assert_eq!(fx.session.stored_custom_key(), None);
+    assert_eq!(
+        fx.session
+            .stored_custom_key(fx.session.state().command_output()),
+        None
+    );
     assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
 }
 
