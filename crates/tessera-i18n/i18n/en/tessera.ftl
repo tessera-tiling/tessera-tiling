@@ -1853,3 +1853,18 @@ error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-section-application-updates = Updates
+ui-label-notify-new-version = Tell me about new versions
+ui-help-notify-new-version = Once a day, Tessera reads the public list of versions. It sends no identifier; the server sees your internet address, as with any website.
+ui-label-running-version = Version { $version }
+ui-button-check-new-version = Check now
+ui-new-version-never = Not checked yet.
+ui-new-version-reading = Checking…
+ui-new-version-none = You have the latest version.
+ui-new-version-failed = Could not read the list of versions. Check your internet connection and try again.
+ui-new-version-available = Tessera { $version } is available
+ui-new-version-card = You use { $version }. The page with the changes opens in your browser.
+ui-button-new-version-notes = See what is new
+hud-new-version = You use { $version }. Tessera does not download or install anything. See About & Diagnostics.
+ui-unavailable-new-version-flatpak = The Tessera Flatpak has no network access, so it does not look for new versions.

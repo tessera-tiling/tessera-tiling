@@ -24,6 +24,14 @@ preferences/window/content/group:ui-section-application-startup-tray Group ui-se
     preferences/window/content/group:ui-section-application-startup-tray/card/row:application.show-tray-icon ListRow ui-label-show-tray-icon
       preferences/window/content/group:ui-section-application-startup-tray/card/row:application.show-tray-icon/description Note ui-tooltip-show-tray-icon
       preferences/window/content/group:ui-section-application-startup-tray/card/row:application.show-tray-icon/control Switch ui-label-show-tray-icon = Checked(true)
+preferences/window/content/group:ui-section-application-updates Group ui-section-application-updates
+  preferences/window/content/group:ui-section-application-updates/card Card 
+    preferences/window/content/group:ui-section-application-updates/card/row:application.notify-new-version ListRow ui-label-notify-new-version
+      preferences/window/content/group:ui-section-application-updates/card/row:application.notify-new-version/description Note ui-help-notify-new-version
+      preferences/window/content/group:ui-section-application-updates/card/row:application.notify-new-version/control Switch ui-label-notify-new-version = Checked(false)
+    preferences/window/content/group:ui-section-application-updates/card/row:application.check-new-version ListRow ui-label-running-version
+      preferences/window/content/group:ui-section-application-updates/card/row:application.check-new-version/description Note ui-new-version-never
+      preferences/window/content/group:ui-section-application-updates/card/row:application.check-new-version/control Button ui-button-check-new-version
 preferences/window/content/group:ui-section-application-notifications Group ui-section-application-notifications
   preferences/window/content/group:ui-section-application-notifications/card Card 
     preferences/window/content/group:ui-section-application-notifications/card/row:application.notification-style ListRow 

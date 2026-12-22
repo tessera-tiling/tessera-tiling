@@ -98,6 +98,18 @@ mod imp {
         rx.recv_timeout(QUERY_TIMEOUT).ok()
     }
 
+    pub fn request_access() {
+        if !has_bundle() {
+            return;
+        }
+        let answer = RcBlock::new(|_: Bool, _: *mut NSError| {});
+        UNUserNotificationCenter::currentNotificationCenter()
+            .requestAuthorizationWithOptions_completionHandler(
+                UNAuthorizationOptions::Alert,
+                &answer,
+            );
+    }
+
     pub fn post(title: &str, body: &str) -> Result<(), NotificationError> {
         if !has_bundle() {
             return Err(NotificationError::NoAppBundle);
@@ -288,6 +300,10 @@ impl tessera_ui::toolkit::peers::Peer for UserNotificationCenterBackend {
 }
 
 impl NativeNotificationBackend for UserNotificationCenterBackend {
+    #[cfg(target_os = "macos")]
+    fn request_access(&self) {
+        imp::request_access()
+    }
     fn availability(&self) -> NotificationAvailability {
         if !cfg!(target_os = "macos") {
             return NotificationAvailability::Unavailable {

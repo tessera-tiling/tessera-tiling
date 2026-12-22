@@ -86,6 +86,22 @@ impl HudNotice {
     /// Renders `message` and keeps the layout it names.
     pub fn new(message: HudMessage<'_>, localizer: &Localizer) -> Self {
         let summary = message_text(message);
+        if let HudMessage::NewVersion { version, running } = message {
+            use crate::preferences::updates::version_text;
+            let title = version_text(tessera_i18n::ids::UI_NEW_VERSION_AVAILABLE, version);
+            let detail = version_text(tessera_i18n::ids::HUD_NEW_VERSION, running);
+            return Self {
+                text: summary.resolve(localizer),
+                title: Some(title.resolve(localizer)),
+                detail: Some(detail.resolve(localizer)),
+                layout: None,
+                refs: NoticeRefs {
+                    summary,
+                    title: Some(title),
+                    detail: Some(detail),
+                },
+            };
+        }
         Self {
             text: summary.resolve(localizer),
             title: None,

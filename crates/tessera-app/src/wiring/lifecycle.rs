@@ -26,6 +26,8 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub releases: Option<super::ReleaseReader>,
+    pub update_state: Option<PathBuf>,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
     /// The operation trace the harness asked for, if any.
@@ -54,6 +56,8 @@ impl StartupEnv {
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
+            releases: None,
+            update_state: None,
             sync_state: None,
             sessions_dir: None,
             launcher: std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher),
@@ -279,6 +283,7 @@ impl App {
             super::layout_suggestions::stored_dismissals(&store.config),
         );
         let mut session = Self {
+            updates: super::new_version::Check::new(env.releases, env.update_state),
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,

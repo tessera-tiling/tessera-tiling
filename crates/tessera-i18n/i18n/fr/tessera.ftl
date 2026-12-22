@@ -1846,3 +1846,18 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-section-application-updates = Mises à jour
+ui-label-notify-new-version = Me prévenir des nouvelles versions
+ui-help-notify-new-version = Tessera consulte la liste publique des versions une fois par jour. Aucun identifiant n’est envoyé. Comme sur tout site web, le serveur voit votre adresse internet.
+ui-label-running-version = Version installée { $version }
+ui-button-check-new-version = Vérifier maintenant
+ui-new-version-never = Aucune vérification effectuée.
+ui-new-version-reading = Vérification…
+ui-new-version-none = Vous avez la dernière version.
+ui-new-version-failed = Impossible de lire la liste des versions. Vérifiez votre connexion internet et réessayez.
+ui-new-version-available = Tessera { $version } est disponible
+ui-new-version-card = Vous utilisez la version { $version }. La page des nouveautés s’ouvre dans votre navigateur.
+ui-button-new-version-notes = Voir les nouveautés
+hud-new-version = Vous utilisez la version { $version }. Tessera ne télécharge et n’installe rien. Consultez À propos et diagnostic.
+ui-unavailable-new-version-flatpak = Le Flatpak de Tessera n’a pas accès au réseau et ne recherche donc pas de nouvelles versions.

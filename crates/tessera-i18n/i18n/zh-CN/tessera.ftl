@@ -1802,3 +1802,18 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+ui-section-application-updates = 更新
+ui-label-notify-new-version = 有新版本时通知我
+ui-help-notify-new-version = Tessera 每天读取一次公开的版本列表，不发送任何标识符。与访问其他网站一样，服务器能看到你的互联网地址。
+ui-label-running-version = 版本 { $version }
+ui-button-check-new-version = 立即检查
+ui-new-version-never = 尚未检查。
+ui-new-version-reading = 正在检查…
+ui-new-version-none = 你使用的是最新版本。
+ui-new-version-failed = 无法读取版本列表。请检查网络连接后重试。
+ui-new-version-available = Tessera { $version } 已发布
+ui-new-version-card = 你使用的是 { $version }。更新内容页面将在浏览器中打开。
+ui-button-new-version-notes = 查看更新内容
+hud-new-version = 你使用的是 { $version }。Tessera 不会下载或安装任何内容。请查看“关于和诊断”。
+ui-unavailable-new-version-flatpak = Tessera 的 Flatpak 版本无法访问网络，因此不会检查新版本。

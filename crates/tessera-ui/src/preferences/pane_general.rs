@@ -76,6 +76,8 @@ impl Default for ApplicationPaneModel {
 /// Structured model for the General preferences pane.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GeneralPaneModel {
+    #[serde(default)]
+    pub updates: super::Updates,
     pub window_margins: bool,
     pub smart_window_margins: bool,
     pub window_margin_size: u32,
@@ -481,6 +483,7 @@ impl Default for GeneralPaneModel {
             hud: HudOptions::default(),
             hide_menu_bar_icon: false,
             ignore_menu_bar: false,
+            updates: Default::default(),
             notification_style: tessera_settings::NotificationStyle::default(),
             ui_style: tessera_settings::UiStyle::default(),
             theme: tessera_settings::ThemePreference::default(),

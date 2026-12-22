@@ -131,6 +131,7 @@ impl NotificationGate {
 ///
 /// [`ToolkitFactory`]: crate::toolkit::factory::ToolkitFactory
 pub trait NativeNotificationBackend {
+    fn request_access(&self) {}
     /// Checks authorization status / availability of the notification platform.
     fn availability(&self) -> NotificationAvailability;
 

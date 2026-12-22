@@ -302,7 +302,7 @@ impl WindowController {
                 host.apply(WindowCommand::About(action));
             }
             AboutAction::Copy => host.apply(WindowCommand::About(action)),
-            AboutAction::Install | AboutAction::Remove => {}
+            AboutAction::NewVersionNotes | AboutAction::Install | AboutAction::Remove => {}
         }
     }
 

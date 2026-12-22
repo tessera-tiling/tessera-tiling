@@ -459,6 +459,10 @@ impl PreferencesModel {
             },
             hide_menu_bar_icon: prefs.hide_menu_bar_icon,
             ignore_menu_bar: prefs.ignore_menu_bar,
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
             notification_style: prefs.notification_style,
             ui_style: prefs.ui_style.clone(),
             theme: prefs.theme,

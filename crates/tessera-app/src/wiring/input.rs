@@ -18,7 +18,7 @@ type TickStep = fn(&mut App) -> Result<(), AppError>;
 
 /// The tick's steps in order. Every step runs even when an earlier one
 /// failed; the tick returns the first failure.
-const TICK: [TickStep; 7] = [
+const TICK: [TickStep; 8] = [
     |app| app.reconcile_backend_events().map(drop),
     |app| {
         app.diagnostics.expire_geometry_pending();
@@ -29,6 +29,10 @@ const TICK: [TickStep; 7] = [
         Ok(())
     },
     App::follow_sync,
+    |app| {
+        app.check_versions(false);
+        Ok(())
+    },
     App::follow_profiles,
     |app| {
         app.advance_restore();

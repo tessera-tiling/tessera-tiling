@@ -188,6 +188,7 @@ pub struct App {
     /// Most recently observed connected monitor topology key.
     current_topology_key: Option<tessera_core::model::TopologyKey>,
     /// Folder sync: export, poll, merge and conflict records.
+    updates: new_version::Check,
     sync: sync::SyncFollower,
     /// The layout offered for each output and what keeps new offers away.
     layout_suggestions: layout_suggestions::LayoutSuggestions,
@@ -556,3 +557,5 @@ mod tests {
         );
     }
 }
+mod new_version;
+pub use new_version::ReleaseReader;

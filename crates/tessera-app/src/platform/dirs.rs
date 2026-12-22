@@ -201,6 +201,10 @@ impl PlatformDirs {
             .ok_or(PlatformDirError::Unsupported("state"))
     }
     /// The folder of saved window sessions, one file per session, beside the state file.
+    pub fn update_state(&self) -> Option<PathBuf> {
+        self.state.as_ref().map(|dir| dir.join("update-check.json"))
+    }
+
     pub fn sessions_dir(&self) -> Result<PathBuf, PlatformDirError> {
         self.state
             .as_ref()

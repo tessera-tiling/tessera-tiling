@@ -265,6 +265,7 @@ fn hud_model_and_hud_messages_localize_without_raw_key_leaks_in_en_and_pt_br() {
     for &hud_id in HUD_IDS {
         let mut args = FluentArgs::new();
         args.set("name", "Tall");
+        args.set("version", "1.0.0");
         args.set("requested", "1000x800+0+0");
         args.set("effective", "960x780+0+20");
         args.set("layout", "Tall");

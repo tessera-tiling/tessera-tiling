@@ -1843,3 +1843,18 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-section-application-updates = Aggiornamenti
+ui-label-notify-new-version = Avvisami delle nuove versioni
+ui-help-notify-new-version = Una volta al giorno Tessera legge l’elenco pubblico delle versioni. Non invia identificatori. Il server vede il tuo indirizzo internet come su qualsiasi sito.
+ui-label-running-version = Versione { $version }
+ui-button-check-new-version = Verifica ora
+ui-new-version-never = Nessuna verifica effettuata.
+ui-new-version-reading = Verifica in corso…
+ui-new-version-none = Hai già la versione più recente.
+ui-new-version-failed = Impossibile leggere l’elenco delle versioni. Controlla la connessione a internet e riprova.
+ui-new-version-available = È disponibile Tessera { $version }
+ui-new-version-card = Usi la versione { $version }. La pagina delle novità si apre nel browser.
+ui-button-new-version-notes = Vedi novità
+hud-new-version = Usi la versione { $version }. Tessera non scarica né installa nulla. Vedi Informazioni e diagnostica.
+ui-unavailable-new-version-flatpak = Il Flatpak di Tessera non ha accesso alla rete e non cerca nuove versioni.
