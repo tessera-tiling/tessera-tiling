@@ -249,20 +249,22 @@ fn each_delivery_failure_maps_to_its_own_catalog_message() {
 }
 
 #[test]
-fn a_notice_that_does_not_ask_uses_only_an_authorized_channel() {
-    use super::NotificationAccess::*;
-    let l = Localizer::with_locale("en");
-    for (access, expected) in [(NotDetermined, (0, 1)), (Granted, (1, 0))] {
-        let mut system = FakeStrategy::new(true);
-        Rc::get_mut(&mut system).unwrap().access = access;
-        let hud = FakeStrategy::new(true);
-        let notice = HudNotice::new(
-            crate::hud::HudMessage::FirstArrangement { key: "Alt+Shift+/" },
-            &l,
-        );
-        Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
-            .try_notify_content("Tessera", &notice, &l)
-            .unwrap();
-        assert_eq!((system.calls(), hud.calls()), expected);
+fn welcome_press_uses_only_an_authorized_channel() {
+    for message in [
+        crate::hud::HudMessage::TilingLeftOff,
+        crate::hud::HudMessage::FirstArrangement { key: "Alt+Shift+/" },
+    ] {
+        use super::NotificationAccess::*;
+        let l = Localizer::with_locale("en");
+        for (access, expected) in [(NotDetermined, (0, 1)), (Granted, (1, 0))] {
+            let mut system = FakeStrategy::new(true);
+            Rc::get_mut(&mut system).unwrap().access = access;
+            let hud = FakeStrategy::new(true);
+            let notice = HudNotice::new(message.clone(), &l);
+            Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
+                .try_notify_content("Tessera", &notice, &l)
+                .unwrap();
+            assert_eq!((system.calls(), hud.calls()), expected);
+        }
     }
 }
