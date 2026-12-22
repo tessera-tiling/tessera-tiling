@@ -185,15 +185,6 @@ impl Session {
             .filter(|output| areas.contains_key(output))
     }
 
-    /// The output a layout command acts on: the one holding the pointer while
-    /// focus follows the mouse and the pointer is known, else the focused one.
-    pub fn layout_command_output(&self, pointer: Option<Point>) -> Option<OutputId> {
-        let under_pointer = pointer
-            .filter(|_| self.policy.focus_follows_mouse)
-            .and_then(|point| self.output_at(point));
-        under_pointer.or_else(|| self.focused_output())
-    }
-
     /// The connected output whose frame holds `point`.
     pub fn output_at(&self, point: Point) -> Option<OutputId> {
         self.outputs
@@ -204,15 +195,6 @@ impl Session {
                     .is_some_and(|frame| frame.contains_point(point))
             })
             .map(|output| output.id)
-    }
-
-    /// The layout and options in force where the user is: the focused
-    /// output's, or the shared ones when no output is focused.
-    pub fn focused_layout(&self) -> OutputLayout {
-        self.focused_output().map_or_else(
-            || self.shared_layout(),
-            |output| self.output_layout(output).unwrap_or_default(),
-        )
     }
 
     /// The options that apply to `output`, with the screen padding resolved.

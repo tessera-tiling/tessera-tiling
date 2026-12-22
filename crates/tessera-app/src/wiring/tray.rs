@@ -94,7 +94,7 @@ pub fn tray_tree(
 fn layout_place(session: &App) -> Option<TrayLayoutPlace> {
     let state = session.state();
     let monitor = state
-        .focused_output()
+        .command_output()
         .and_then(|output| session.translator.output_names().get(&output));
     tessera_core::geometry::layout_place(
         session
@@ -153,15 +153,15 @@ fn layout_shortcuts(
 /// The layout the menu shows as the active one.
 ///
 /// The menu is a projection of what the user sees on the output they are
-/// looking at. When the outputs choose their layout independently, the
-/// focused output owns the layout the user sees, so the menu marks that one
-/// as active; the shared layout is only the fallback for a session with no
-/// focused output, and for the shared arrangement itself.
+/// looking at. When the outputs choose their layout independently, the menu
+/// marks the layout of the output an activation changes; the shared layout is
+/// only the fallback for a session with no such output, and for the shared
+/// arrangement itself.
 ///
 /// Reading the layout changes nothing: the global layout stays as it is, and
-/// a menu activation still selects the layout for the focused output.
+/// a menu activation still selects the layout for that output.
 fn displayed_layout(session: &App) -> LayoutId {
-    session.state().focused_layout().layout
+    session.state().command_layout().layout
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";

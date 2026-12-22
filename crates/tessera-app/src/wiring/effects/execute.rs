@@ -241,7 +241,7 @@ impl App {
             } => self.forward_to_custom_layout(command, output, workspace)?,
             Effect::ShowLayoutHud => {
                 self.push_feedback(
-                    self.layout_notice(self.state.focused_layout().layout, &self.localizer),
+                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
                 );
             }
             Effect::MinimizeWindow { window } => {
@@ -454,7 +454,7 @@ impl App {
 
     /// The card that announces `layout`: under its name, the area it applies
     /// to when `enables-layout-hud-on-space-change` is on (the active
-    /// workspace, or the focused monitor where the backend lists no workspace),
+    /// workspace, or the monitor layout commands act on where the backend lists no workspace),
     /// and the managed-window count when `enables-window-count-hud` is on.
     pub(crate) fn layout_notice(&self, layout: LayoutId, localizer: &Localizer) -> HudNotice {
         let state = &self.state;
@@ -476,7 +476,7 @@ impl App {
             ))
         } else {
             state
-                .focused_output()
+                .command_output()
                 .and_then(|output| self.translator.output_names().get(&output).cloned())
         };
         let windows = state

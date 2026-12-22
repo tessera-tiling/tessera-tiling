@@ -233,7 +233,7 @@ impl ArrangementSnapshot {
     /// Captures the current arrangement fields from `session` and `custom_layout_key`.
     #[must_use]
     pub fn capture(session: &Session, custom_layout_key: Option<String>) -> Self {
-        let in_force = session.focused_layout();
+        let in_force = session.command_layout();
         Self {
             layout: in_force.layout,
             custom_layout_key,
