@@ -73,11 +73,6 @@ pub fn permission_missing(backend: tessera_backend::BackendSlug) -> bool {
     permission_missing_status(status)
 }
 
-/// Whether the backend this session selects first runs without a permission it needs.
-pub fn session_permission_missing() -> bool {
-    backend_registry().is_ok_and(|registry| permission_missing_status(registry.permission_status()))
-}
-
 fn permission_missing_status(status: tessera_backend::PermissionStatus) -> bool {
     status == tessera_backend::PermissionStatus::Missing
 }

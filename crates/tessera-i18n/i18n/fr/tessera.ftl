@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Organisation active
 ui-tray-state-off = Organisation désactivée
 ui-tray-organize = Organiser les fenêtres
+ui-tray-give-permission = Donner l’autorisation…
 ui-tray-layout = Disposition : { $layout }
 ui-tray-layout-in = Disposition sur { $where }
 ui-tray-profile = Profil
@@ -711,6 +712,9 @@ ui-permission-state-granted = Accordée
 ui-permission-state-denied = Non accordée
 ui-permission-state-revoked = Révoquée
 ui-permission-state-unknown = Inconnue
+ui-permission-granted = Autorisation accordée
+ui-permission-granted-tiling-on = Tessera organise vos fenêtres.
+ui-permission-granted-tiling-off = L’organisation des fenêtres est désactivée. Pour l’activer, utilisez l’interrupteur de la barre de titre.
 ui-permission-revoked-hint = L’accès a été retiré dans Réglages Système. La gestion des fenêtres est suspendue jusqu’à ce qu’il soit de nouveau accordé.
 ui-permission-denied-hint = Si vous avez déjà autorisé Tessera et que l’accès n’est toujours pas accordé, dans Confidentialité et sécurité > Accessibilité, retirez Tessera puis ajoutez-le de nouveau.
 ui-permission-denied-hint-override = Si vous avez déjà autorisé Tessera et que l’accès n’est toujours pas accordé, dans Confidentialité et sécurité > Ignorer les protections du système et des apps, retirez Tessera puis ajoutez-le de nouveau.
@@ -1366,10 +1370,12 @@ ui-integration-error-interrupted = La modification a été interrompue avant la 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Fenêtres organisées
 ui-header-tiling-off = Fenêtres non organisées
+ui-header-tiling-paused = Organisation en pause
 ui-header-window-lists-unreadable = Fenêtres illisibles
 ui-header-window-lists-unreadable-hint = Tessera a accès à l’Accessibilité mais n’a pu lire les fenêtres d’aucune autre app : rien n’est organisé. Retirez Tessera dans Réglages Système > Confidentialité et sécurité > Accessibilité, rouvrez Tessera et accordez de nouveau l’accès.
 ui-header-window-lists-unreadable-hint-override = Tessera a accès à l’Accessibilité mais n’a pu lire les fenêtres d’aucune autre app : rien n’est organisé. Retirez Tessera dans Réglages Système > Confidentialité et sécurité > Ignorer les protections du système et des apps, rouvrez Tessera et accordez de nouveau l’accès.
 ui-header-tiling-switch = Organiser les fenêtres
+ui-header-tiling-switch-permission = Organiser les fenêtres : autorisation d’accessibilité manquante
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Espace de travail

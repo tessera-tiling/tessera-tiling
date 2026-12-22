@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = 窗口整理已开启
 ui-tray-state-off = 窗口整理已关闭
 ui-tray-organize = 整理窗口
+ui-tray-give-permission = 授予权限…
 ui-tray-layout = 布局：{ $layout }
 ui-tray-layout-in = { $where } 上的布局
 ui-tray-profile = 配置文件
@@ -702,6 +703,9 @@ ui-permission-state-granted = 已授权
 ui-permission-state-denied = 未授权
 ui-permission-state-revoked = 已撤销
 ui-permission-state-unknown = 未知
+ui-permission-granted = 已授予权限
+ui-permission-granted-tiling-on = Tessera 正在整理您的窗口。
+ui-permission-granted-tiling-off = 窗口整理已关闭。要开启，请使用标题栏中的开关。
 ui-permission-revoked-hint = 权限已在系统设置中被撤销。在重新授权之前，窗口管理将暂停。
 ui-permission-denied-hint = 如果您已允许 Tessera，但仍显示未授权，请在“隐私与安全性”>“辅助功能”中移除 Tessera 后重新添加。
 ui-permission-denied-hint-override = 如果您已允许 Tessera，但仍显示未授权，请在“隐私与安全性”>“系统与App保护覆盖”中移除 Tessera 后重新添加。
@@ -1345,10 +1349,12 @@ ui-integration-error-interrupted = 更改在完成前被中断。请查看此处
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = 窗口已整理
 ui-header-tiling-off = 窗口未整理
+ui-header-tiling-paused = 窗口整理已暂停
 ui-header-window-lists-unreadable = 无法读取窗口
 ui-header-window-lists-unreadable-hint = Tessera 已获得辅助功能权限，但无法读取任何其他 App 的窗口，因此没有整理任何窗口。请在系统设置的“隐私与安全性”>“辅助功能”中移除 Tessera，重新打开 Tessera 并再次授权。
 ui-header-window-lists-unreadable-hint-override = Tessera 已获得辅助功能权限，但无法读取任何其他 App 的窗口，因此没有整理任何窗口。请在系统设置的“隐私与安全性”>“系统与App保护覆盖”中移除 Tessera，重新打开 Tessera 并再次授权。
 ui-header-tiling-switch = 整理窗口
+ui-header-tiling-switch-permission = 整理窗口：缺少辅助功能权限
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = 工作区

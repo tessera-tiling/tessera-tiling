@@ -773,8 +773,7 @@ impl FailureBand {
                 },
             },
         );
-        host.controller
-            .set_permission_listed(true, &mut Vec::<WindowCommand>::new());
+        host.controller.set_permission_listed(true);
         host.handle_input(WindowInput::Open { page: None });
         host.open(SectionId::Spacing);
         host.handle_input(WindowInput::Submit(Self::CHANGE));
