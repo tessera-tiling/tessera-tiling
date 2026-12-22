@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use tessera_core::layout::bsp::{DEFAULT_SPLIT_RATIO, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO};
-use tessera_core::layout::{MAX_WEIGHT, MIN_WEIGHT, weights_are_usable};
+use tessera_core::layout::{LayoutId, MAX_WEIGHT, MIN_WEIGHT, weights_are_usable};
 
 use super::encode::{promoted_field, workspace_entry_mut};
 use super::{ENTRY_BSP_SPLITS_FIELD, MalformedExtension, WORKSPACE_LAYOUTS_MALFORMED};
@@ -111,30 +111,41 @@ impl AppConfig {
         let Some((current, layout)) = workspace_entry_mut(&mut self.extra, workspace)? else {
             return Ok(false);
         };
-        if let RawValue::Mapping(fields) = &*current
-            && let Some(RawValue::Mapping(outputs)) = fields.get(ENTRY_BSP_SPLITS_FIELD)
-            && outputs
-                .get(output)
-                .is_some_and(|value| raw_split_ratios(output, value).is_none())
-        {
-            return Err(WORKSPACE_LAYOUTS_MALFORMED);
-        }
-        if ratios.iter().all(|milli| *milli == DEFAULT_SPLIT_RATIO) {
-            return forget_splits(current, output);
-        }
-        let value = RawValue::Sequence(
-            ratios
-                .iter()
-                .map(|milli| RawValue::Integer(i64::from(*milli)))
-                .collect(),
-        );
-        let outputs = promoted_field(current, layout, ENTRY_BSP_SPLITS_FIELD)?;
-        if outputs.get(output) == Some(&value) {
-            return Ok(false);
-        }
-        outputs.insert(output.to_owned(), value);
-        Ok(true)
+        store_splits(current, layout, output, ratios)
     }
+}
+
+/// Writes `ratios` under `output` in the splits of the entry `current`, whose layout is `layout`:
+/// the rules of [`AppConfig::set_bsp_splits`].
+pub(super) fn store_splits(
+    current: &mut RawValue,
+    layout: LayoutId,
+    output: &str,
+    ratios: &[u16],
+) -> Result<bool, MalformedExtension> {
+    if let RawValue::Mapping(fields) = &*current
+        && let Some(RawValue::Mapping(outputs)) = fields.get(ENTRY_BSP_SPLITS_FIELD)
+        && outputs
+            .get(output)
+            .is_some_and(|value| raw_split_ratios(output, value).is_none())
+    {
+        return Err(WORKSPACE_LAYOUTS_MALFORMED);
+    }
+    if ratios.iter().all(|milli| *milli == DEFAULT_SPLIT_RATIO) {
+        return forget_splits(current, output);
+    }
+    let value = RawValue::Sequence(
+        ratios
+            .iter()
+            .map(|milli| RawValue::Integer(i64::from(*milli)))
+            .collect(),
+    );
+    let outputs = promoted_field(current, layout, ENTRY_BSP_SPLITS_FIELD)?;
+    if outputs.get(output) == Some(&value) {
+        return Ok(false);
+    }
+    outputs.insert(output.to_owned(), value);
+    Ok(true)
 }
 
 /// Nothing to remember for `output`: only forgets what is stored.

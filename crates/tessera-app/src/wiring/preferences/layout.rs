@@ -47,6 +47,8 @@ pub(super) fn apply(
                 .store
                 .update_prefs(|p| p.per_workspace_layouts = val)?;
             session.sync_layout_memory()?;
+            // Turned off, the layout on screen is the one of every area from here on.
+            session.persist_workspace_layouts();
             Ok(None)
         }
         // A one-shot recovery, the window's equivalent of the tray's "Restore layouts from
