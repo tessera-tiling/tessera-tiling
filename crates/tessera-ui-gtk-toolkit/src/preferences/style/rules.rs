@@ -336,7 +336,7 @@ pub fn xfce_rules() -> String {
 {window} switch {{ min-width: {XFCE_SWITCH_WIDTH}; min-height: {XFCE_SWITCH_HEIGHT}; }}
 {window} switch > slider {{ min-width: {XFCE_SWITCH_SLIDER_SIZE}; min-height: {XFCE_SWITCH_SLIDER_SIZE}; }}
 {window} button:not(.tessera-icon-button), {window} button.text-button:not(.tessera-icon-button) {{ min-height: {btn_height}; padding: {XFCE_BUTTON_PADDING}; border-radius: {radius}; font-size: {body_px}; }}
-{window} button.tessera-drawn-chip {{ border-radius: {chip_radius}px; }}
+{window} button.tessera-drawn-chip:not(.tessera-icon-button) {{ border-radius: {chip_radius}px; }}
 {window} .tessera-mon-nodes button.tessera-drawn-chip {{ border-radius: {radius}; }}
 {window} .tessera-stepper {{ border: {hairline} solid {line}; border-radius: {radius}; background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
 {window} .tessera-stepper > button.tessera-stepper-button {{ border: none; border-radius: {SQUARE_RADIUS}; background: none; box-shadow: none; }}

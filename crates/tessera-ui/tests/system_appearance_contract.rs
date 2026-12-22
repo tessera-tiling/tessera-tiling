@@ -10,7 +10,8 @@ use std::rc::Rc;
 use tessera_ui::accent::{accent_in_force, painted_accent, swatch_hex, to_hex};
 use tessera_ui::plugin::{connect_accent_changed, notify_accent};
 use tessera_ui::system_appearance::{
-    AppearanceWatch, follow_system_appearance, stop_following_system_appearance,
+    AppearanceWatch, SystemAppearanceSource, follow_system_appearance,
+    stop_following_system_appearance,
 };
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
 use tessera_ui_test_support::assert_eq;
@@ -37,6 +38,48 @@ fn following_a_source_puts_its_accent_in_force() {
     assert_eq!(accent_in_force(false), Some(painted_accent(BLUE, false)));
     assert_eq!(accent_in_force(true), Some(painted_accent(BLUE, true)));
     assert_eq!(swatch_hex(true, ""), to_hex(BLUE));
+}
+
+/// A platform that fills a control with a shade of its accent, as Fluent does.
+struct Shaded;
+
+impl SystemAppearanceSource for Shaded {
+    fn accent(&self) -> Option<[u8; 3]> {
+        Some(BLUE)
+    }
+
+    fn accent_shades(&self) -> Option<[[u8; 3]; 2]> {
+        Some([TEAL, ORANGE])
+    }
+
+    fn watch(&self, _changed: Rc<dyn Fn()>) -> AppearanceWatch {
+        AppearanceWatch::Unsupported
+    }
+}
+
+#[test]
+fn the_accent_in_force_is_the_shade_the_platform_reports_for_the_scheme() {
+    follow_system_appearance(Rc::new(Shaded));
+    assert_eq!(accent_in_force(false), Some(painted_accent(TEAL, false)));
+    assert_eq!(accent_in_force(true), Some(painted_accent(ORANGE, true)));
+    assert_eq!(
+        swatch_hex(true, ""),
+        to_hex(BLUE),
+        "the swatch shows the accent itself"
+    );
+    notify_accent(Some(BLUE));
+    assert_eq!(
+        accent_in_force(false),
+        Some(painted_accent(BLUE, false)),
+        "a user accent has no platform shade"
+    );
+    notify_accent(None);
+    follow_system_appearance(FakeSystemAppearance::watching(Some(BLUE)));
+    assert_eq!(
+        accent_in_force(false),
+        Some(painted_accent(BLUE, false)),
+        "the shades leave with the source that reported them"
+    );
 }
 
 #[test]
