@@ -785,7 +785,7 @@ pub fn scroll_to_end(
 
 /// Scrolls the page through its extent until `probe` answers: an element outside the view has no
 /// geometry, and how much of a page shows depends on the height of the screen.
-pub fn scroll_until<T>(
+pub fn scroll_until<T: PartialEq>(
     window: HWND,
     deadline: Duration,
     mut probe: impl FnMut(&IUIAutomation, &IUIAutomationElement) -> windows::core::Result<T>,
@@ -810,7 +810,18 @@ pub fn scroll_until<T>(
             })
             .filter(|arrived| *arrived)
         })?;
-        with_uia(window, &mut probe)
+        // The view reports its new position before the page has stopped moving: the target is at
+        // rest when two frames in a row show it at the same place.
+        let mut last = with_uia(window, &mut probe)?;
+        wait_until(Duration::from_secs(1), || {
+            // SAFETY: takes no argument; waits for the frame that is being composed.
+            let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
+            let now = with_uia(window, &mut probe)?;
+            let still = now == last;
+            last = now;
+            still.then_some(())
+        })?;
+        Some(last)
     })
 }
 
