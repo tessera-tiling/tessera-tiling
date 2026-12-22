@@ -137,7 +137,6 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
             // The prototype keeps the link on the line of the keycaps at any width.
             compact: Compact::Keep,
             ..LayoutSpec::of(NodeKind::ListRow)
