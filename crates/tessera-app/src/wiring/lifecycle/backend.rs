@@ -92,12 +92,15 @@ impl App {
         }
     }
 
+    pub(in crate::wiring) fn may_tile(&self) -> bool {
+        !self.first_question && self.missing_tiling_operations().is_empty()
+    }
+
     /// Tiling follows the configured value where the backend can place windows, and is off
     /// where it cannot. The configured value holds the user's last choice: every switch of
     /// tiling writes it.
     pub(in crate::wiring) fn tile_as_the_backend_allows(&mut self) {
-        let tiling_enabled =
-            self.store.config.tiling_enabled && self.missing_tiling_operations().is_empty();
+        let tiling_enabled = self.store.config.tiling_enabled && self.may_tile();
         self.state
             .update_policy(|policy| policy.tiling_enabled = tiling_enabled);
     }

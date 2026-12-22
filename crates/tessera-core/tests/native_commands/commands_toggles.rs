@@ -186,18 +186,11 @@ fn toggle_tiling_off_stops_placing_and_on_restores_the_same_layout() {
     assert_eq!(
         effects.len(),
         3,
-        "SetTilingEnabled + one ApplyFrames per output: {effects:?}"
+        "SetTilingEnabled + one Retile per output: {effects:?}"
     );
     assert_eq!(effects[0], Effect::SetTilingEnabled { enabled: true });
-    for effect in &effects[1..] {
-        match effect {
-            Effect::ApplyFrames { output, placements } => {
-                let ids: Vec<WindowId> = placements.iter().map(|p| p.window).collect();
-                let expected = if *output == A { &tiled_a } else { &tiled_b };
-                assert_eq!(&ids, expected);
-            }
-            other => panic!("unexpected effect {other:?}"),
-        }
+    for output in [A, B] {
+        assert!(effects.contains(&Effect::Retile { output }));
     }
     assert_eq!(placements(&state, A), tiled_a);
     assert_eq!(placements(&state, B), tiled_b);
@@ -217,7 +210,7 @@ fn enable_and_disable_tiling_are_idempotent_and_agree_with_the_toggle() {
         .unwrap()
         .effects;
     assert!(state.policy.tiling_enabled);
-    assert_eq!(effects.len(), 3); // SetTilingEnabled + 2 ApplyFrames
+    assert_eq!(effects.len(), 3); // SetTilingEnabled + 2 Retiles
 }
 
 #[test]

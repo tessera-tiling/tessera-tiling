@@ -202,7 +202,16 @@ impl App {
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
+            Effect::SetTilingEnabled { enabled } => {
+                self.first_question = false;
+                self.store.config.tiling_enabled = enabled;
+                let saved = self.save();
+                if saved.is_ok() {
+                    super::super::startup::first_start::answered(self.store.path());
+                }
+                self.report_failed_save(saved);
+            }
+            Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {

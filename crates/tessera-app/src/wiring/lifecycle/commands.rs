@@ -180,11 +180,6 @@ impl App {
                     u32::try_from(policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
             }
-            if before.tiling_enabled != policy.tiling_enabled {
-                self.store.config.tiling_enabled = policy.tiling_enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
             if (before.focus_follows_mouse != policy.focus_follows_mouse
                 || before.new_windows_to_main != policy.new_windows_to_main)
                 && self.store.config.preferences().is_ok()

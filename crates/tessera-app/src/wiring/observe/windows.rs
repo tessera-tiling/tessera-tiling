@@ -120,7 +120,7 @@ impl App {
                 if let Some(previous) = previous {
                     state.model.carry_over(&previous.model);
                 }
-                if self.observed_once && !known.contains(&state.id()) {
+                if self.may_tile() && self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
                     {
