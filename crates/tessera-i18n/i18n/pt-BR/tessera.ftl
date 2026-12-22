@@ -1798,6 +1798,7 @@ error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar de
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
 error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
+error-sync-session-invalid = um arquivo de sessão na pasta de sincronização não é uma sessão salva válida, por isso não foi usado
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…

@@ -1792,6 +1792,7 @@ error-sync-folder-inside-tessera = the sync folder cannot be inside Tessera's ow
 error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
 error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
+error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…

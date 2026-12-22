@@ -1785,6 +1785,7 @@ error-sync-folder-inside-tessera = le dossier de synchronisation ne peut pas se 
 error-sync-folder-unwritable = le dossier de synchronisation ne peut être ni lu ni écrit
 error-sync-symlink = le dossier de synchronisation contient un lien symbolique à la place d’un fichier de l’instantané ; il n’est jamais suivi
 error-sync-file-too-large = un fichier du dossier de synchronisation est trop volumineux pour être lu ; cet ordinateur n’est donc pas synchronisé
+error-sync-session-invalid = un fichier de session du dossier de synchronisation n’est pas une session enregistrée valide ; il n’a donc pas été repris
 error-sync-conflict-not-found = aucun conflit n’est enregistré pour cette clé
 
 ui-folder-chooser-title = Choisir un dossier…

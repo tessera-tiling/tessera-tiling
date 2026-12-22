@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Folder sync on the controller: export after a synced save, poll the other
-//! machines' snapshots, merge them entry by entry, apply, reload once, and record
+//! machines' snapshots, merge the Shared keys, layout scripts and window sessions
+//! entry by entry, apply, reload once, and record
 //! what both sides changed for the user.
 //!
 //! What this machine recorded is one JSON file, `<state>/sync/base/snapshot.json`:
@@ -13,9 +14,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tessera_config::RawValue;
 use tessera_config::sync::{apply_shared, decode_shared, encode_shared, is_shared, shared_keys};
 use tessera_config::sync_state::{SyncSettings, SyncState};
+use tessera_config::{RawValue, check_session};
 use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge};
 use tessera_core::sync::snapshot::{
@@ -34,6 +35,8 @@ pub(super) const POLL_INTERVAL: Duration = Duration::from_secs(60);
 /// waiting for its sync client.
 const WAITING_AFTER: u32 = 3;
 const BASE_FILE: &str = "snapshot.json";
+const LAYOUTS: &str = "layouts/";
+const SESSIONS: &str = "sessions/";
 
 mod error;
 mod pane;
@@ -41,7 +44,7 @@ pub use error::SyncError;
 use error::file_error;
 
 type Files = BTreeMap<String, String>;
-/// The edits the value of each Shared key and layout file includes.
+/// The edits the value of each Shared key and synced file includes.
 type Edits = BTreeMap<String, Clock>;
 
 /// What this machine recorded at its last export or import.
@@ -80,16 +83,21 @@ impl Base {
     }
 }
 
-/// The Shared keys and the layout files of a snapshot in one map. No key holds a `/`.
+/// Whether the entry `name` is a file of a synced folder, not a Shared key.
+fn is_synced_file(name: &str) -> bool {
+    [LAYOUTS, SESSIONS]
+        .iter()
+        .any(|folder| name.starts_with(folder))
+}
+
+/// The Shared keys and the synced files of a snapshot in one map. No key holds a `/`.
 fn entries(files: &Files, path: &Path) -> Result<BTreeMap<String, RawValue>, SyncError> {
     let mut entries = match files.get(SHARED_FILE) {
         Some(text) => decode_shared(text, path)?,
         None => BTreeMap::new(),
     };
-    let layouts = files
-        .iter()
-        .filter(|(name, _)| name.starts_with("layouts/"));
-    entries.extend(layouts.map(|(name, text)| (name.clone(), RawValue::String(text.clone()))));
+    let synced = files.iter().filter(|(name, _)| is_synced_file(name));
+    entries.extend(synced.map(|(name, text)| (name.clone(), RawValue::String(text.clone()))));
     Ok(entries)
 }
 
@@ -124,6 +132,8 @@ pub(super) struct SyncFollower {
     next_poll: Option<Instant>,
     saves_seen: u64,
     incomplete: BTreeMap<String, u32>,
+    /// The file that is not a session in the last snapshot imported of each machine.
+    invalid: BTreeMap<String, String>,
     last_error: Option<String>,
     /// The catalog id of `last_error` and the file it refused, for the preferences window.
     last_error_shown: Option<(tessera_i18n::Message, Option<String>)>,
@@ -361,24 +371,47 @@ impl App {
         });
     }
 
-    /// The Shared keys and layout files of this machine, as snapshot files.
+    /// Each folder whose files are synced: its prefix in a snapshot, and where it is on
+    /// this machine when it has one.
+    fn synced_folders(&self) -> [(&'static str, Option<PathBuf>); 2] {
+        [
+            (LAYOUTS, self.custom_layouts_directory()),
+            (SESSIONS, self.sessions_dir().ok().map(Path::to_path_buf)),
+        ]
+    }
+
+    /// Writes the synced file `name`, or removes it without a `text`. A machine without
+    /// its folder keeps neither.
+    fn put_synced_file(&self, name: &str, text: Option<&str>) -> Result<(), SyncError> {
+        for (prefix, dir) in self.synced_folders() {
+            if let (Some(stem), Some(dir)) = (name.strip_prefix(prefix), dir) {
+                let file = dir.join(stem);
+                return match text {
+                    Some(text) => write_atomic(&file, text.as_bytes()),
+                    None => remove_file(&file),
+                };
+            }
+        }
+        Ok(())
+    }
+
+    /// The Shared keys and synced files of this machine, as snapshot files.
     fn local_sync_files(&self) -> Result<Files, SyncError> {
         let keys = shared_keys(self.store.path(), &self.store.config)?;
         let mut files = BTreeMap::from([(SHARED_FILE.to_owned(), encode_shared(&keys)?)]);
-        let Some(dir) = self.custom_layouts_directory() else {
-            return Ok(files);
-        };
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return Ok(files);
-        };
-        for entry in entries.flatten() {
-            let name = format!("layouts/{}", entry.file_name().to_string_lossy());
-            let Some(cap) = cap_of(&name) else { continue };
-            // A file over its cap or not UTF-8 stays on this machine.
-            if let Ok(text) = std::fs::read_to_string(entry.path())
-                && text.len() as u64 <= cap
-            {
-                files.insert(name, text);
+        for (prefix, dir) in self.synced_folders() {
+            let Some(Ok(entries)) = dir.map(std::fs::read_dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+                let Some(cap) = cap_of(&name) else { continue };
+                // A file over its cap or not UTF-8 stays on this machine.
+                if let Ok(text) = std::fs::read_to_string(entry.path())
+                    && text.len() as u64 <= cap
+                {
+                    files.insert(name, text);
+                }
             }
         }
         Ok(files)
@@ -496,7 +529,16 @@ impl App {
             self.sync_import(base, candidate)?;
         }
         self.sync_export()?;
-        refused.map_or(Ok(()), |error| Err(error.into()))
+        if let Some(error) = refused {
+            return Err(error.into());
+        }
+        match self.sync.invalid.first_key_value() {
+            Some((machine, path)) => Err(SyncError::InvalidSession {
+                machine: machine.clone(),
+                path: path.clone(),
+            }),
+            None => Ok(()),
+        }
     }
 
     fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
@@ -516,8 +558,43 @@ impl App {
         };
         remote
             .edits
-            .retain(|name, _| is_shared(name) || name.starts_with("layouts/"));
-        if manifest.edits.is_none() {
+            .retain(|name, _| is_shared(name) || is_synced_file(name));
+        let invalid: Vec<&String> = candidate
+            .files
+            .iter()
+            .filter(|(name, text)| {
+                name.starts_with(SESSIONS) && check_session(Path::new(name), text).is_err()
+            })
+            .map(|(name, _)| name)
+            .collect();
+        // Nothing to merge: a file that is no session, and every session when the other
+        // machine has a version that does not sync them.
+        let older = manifest.edits.is_none();
+        let unsaid: Vec<String> = local
+            .values
+            .keys()
+            .filter(|name| older && name.starts_with(SESSIONS))
+            .chain(invalid.iter().copied())
+            .cloned()
+            .collect();
+        for name in unsaid {
+            match local.values.get(&name) {
+                Some(value) => remote.values.insert(name.clone(), value.clone()),
+                None => remote.values.remove(&name),
+            };
+            match local.edits.get(&name) {
+                Some(edits) => remote.edits.insert(name, edits.clone()),
+                None => remote.edits.remove(&name),
+            };
+        }
+        match invalid.first() {
+            Some(name) => self
+                .sync
+                .invalid
+                .insert(manifest.machine.clone(), (*name).clone()),
+            None => self.sync.invalid.remove(&manifest.machine),
+        };
+        if older {
             infer_edits(
                 &mut local,
                 &mut remote,
@@ -539,20 +616,18 @@ impl App {
         let (files, keys): (BTreeMap<_, _>, BTreeMap<_, _>) = merged
             .apply
             .into_iter()
-            .partition(|(name, _)| name.starts_with("layouts/"));
+            .partition(|(name, _)| is_synced_file(name));
         if !keys.is_empty() {
             let previous = self.store.config.clone();
             self.store.config = apply_shared(&path, &previous, &keys)?;
             self.store.save_or_restore(previous)?;
         }
-        if let Some(dir) = self.custom_layouts_directory() {
-            for (name, text) in &files {
-                let file = dir.join(name.trim_start_matches("layouts/"));
-                match text {
-                    Some(RawValue::String(text)) => write_atomic(&file, text.as_bytes())?,
-                    _ => remove_file(&file)?,
-                }
-            }
+        for (name, text) in &files {
+            let text = match text {
+                Some(RawValue::String(text)) => Some(text.as_str()),
+                _ => None,
+            };
+            self.put_synced_file(name, text)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         for Conflict { key, local, remote } in merged.conflicts {
@@ -602,6 +677,7 @@ impl App {
         link.state.save_settings(&link.settings)?;
         link.connect();
         self.sync.incomplete.clear();
+        self.sync.invalid.clear();
         match self.sync_now() {
             Err(SyncError::Off) => Err(SyncError::Off),
             _ => Ok(()),
@@ -616,6 +692,7 @@ impl App {
         link.connect();
         self.sync.export_due = None;
         self.sync.incomplete.clear();
+        self.sync.invalid.clear();
         Ok(())
     }
 
@@ -666,15 +743,9 @@ impl App {
     }
 
     fn take_remote(&mut self, record: &ConflictRecord) -> Result<(), SyncError> {
-        if let Some(name) = record.key.strip_prefix("layouts/") {
-            let Some(dir) = self.custom_layouts_directory() else {
-                return Ok(());
-            };
-            let file = dir.join(name);
-            match record.remote.as_ref().and_then(serde_json::Value::as_str) {
-                Some(text) => write_atomic(&file, text.as_bytes())?,
-                None => remove_file(&file)?,
-            }
+        if is_synced_file(&record.key) {
+            let text = record.remote.as_ref().and_then(serde_json::Value::as_str);
+            self.put_synced_file(&record.key, text)?;
         } else {
             let value = record
                 .remote

@@ -1744,6 +1744,7 @@ error-sync-folder-inside-tessera = 동기화 폴더는 Tessera의 설정 폴더�
 error-sync-folder-unwritable = 동기화 폴더를 읽거나 쓸 수 없습니다
 error-sync-symlink = 동기화 폴더에서 스냅샷 파일 자리에 심볼릭 링크가 있습니다. 링크는 따라가지 않습니다
 error-sync-file-too-large = 동기화 폴더의 파일이 너무 커서 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
+error-sync-session-invalid = 동기화 폴더의 세션 파일이 저장된 세션으로 읽히지 않아 가져오지 않았습니다
 error-sync-conflict-not-found = 해당 키에 기록된 충돌이 없습니다
 
 ui-folder-chooser-title = 폴더 선택…
