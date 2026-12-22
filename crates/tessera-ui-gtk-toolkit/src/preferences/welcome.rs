@@ -177,51 +177,47 @@ impl Host {
                 .map(|t| t.resolve(&words))
                 .unwrap_or_default()
         };
-        let dialog = gtk4::Dialog::builder()
+        let dialog = gtk4::AlertDialog::builder()
             .modal(true)
-            .destroy_with_parent(true)
-            .transient_for(parent)
-            .title(title(&tree))
+            .message(title(&tree))
+            .detail(title(&tree.children[0]))
+            .buttons([title(&tree.children[1]), title(&tree.children[2])])
+            .default_button(0)
+            .cancel_button(0)
             .build();
-        let body = gtk4::Label::new(Some(&title(&tree.children[0])));
-        body.set_wrap(true);
-        body.set_max_width_chars(55);
-        dialog.content_area().append(&body);
-        let cancel = dialog.add_button(&title(&tree.children[1]), gtk4::ResponseType::Cancel);
-        dialog.add_button(&title(&tree.children[2]), gtk4::ResponseType::Accept);
-        dialog.set_default_response(gtk4::ResponseType::Cancel);
         let owner = Rc::downgrade(self);
         let services = services.clone();
         let look = look.clone();
-        dialog.connect_response(move |dialog, answer| {
-            dialog.destroy();
-            let Some(this) = owner.upgrade() else {
-                return;
-            };
-            if !this
-                .install
-                .borrow_mut()
-                .answer(&services.current(), answer == gtk4::ResponseType::Accept)
-            {
-                return;
-            }
-            this.show(&services, &look, false);
-            let owner = owner.clone();
-            let services = services.clone();
-            let look = look.clone();
-            glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+        dialog.choose(
+            Some(parent),
+            None::<&gtk4::gio::Cancellable>,
+            move |answer| {
                 let Some(this) = owner.upgrade() else {
-                    return glib::ControlFlow::Break;
+                    return;
                 };
-                if !this.install.borrow_mut().poll() {
-                    return glib::ControlFlow::Continue;
+                if !this
+                    .install
+                    .borrow_mut()
+                    .answer(&services.current(), matches!(answer, Ok(1)))
+                {
+                    return;
                 }
                 this.show(&services, &look, false);
-                glib::ControlFlow::Break
-            });
-        });
-        dialog.present();
-        cancel.grab_focus();
+                let owner = owner.clone();
+                let services = services.clone();
+                let look = look.clone();
+                glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+                    let Some(this) = owner.upgrade() else {
+                        return glib::ControlFlow::Break;
+                    };
+                    if !this.install.borrow_mut().poll() {
+                        return glib::ControlFlow::Continue;
+                    }
+                    this.show(&services, &look, false);
+                    glib::ControlFlow::Break
+                });
+            },
+        );
         true
     }
 }
