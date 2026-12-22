@@ -92,6 +92,9 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
 
 /// The sentence that names the state, with the location the state names.
 fn state_text(status: &IntegrationStatus) -> TextRef {
+    if status.state == IntegrationState::Waiting {
+        return TextRef::new(status.reason());
+    }
     with_location(TextRef::new(status.state.message_id()), status)
 }
 
@@ -110,5 +113,128 @@ fn name_of(action: IntegrationAction) -> &'static str {
     match action {
         IntegrationAction::Install => "install",
         IntegrationAction::Remove => "remove",
+    }
+}
+
+pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) -> Option<TreeNode> {
+    use crate::toolkit::component::Level;
+    if reached {
+        return None;
+    }
+    let title = status.reason();
+    let action = IntegrationAction::Install;
+    let available = status.state.actions().contains(&action);
+    let mut lines = vec![TextRef::new(title)];
+    if available {
+        lines.push(TextRef::new(tessera_i18n::ids::UI_INTEGRATION_UNAVAILABLE));
+    }
+    let mut band = super::notices::banner_row(
+        group_id(page),
+        if available {
+            Level::Warning
+        } else {
+            Level::Info
+        },
+        lines,
+        available.then(|| TextRef::new(action_label_id(action, &status.state))),
+    );
+    if available {
+        band.children[1].id = action_id(page, action);
+        band.children[1].anchor = Some(crate::integration::action_anchor(action).to_owned());
+    }
+    super::notices::band_shape(&mut band, true);
+    Some(band)
+}
+
+pub(super) fn ask(
+    model: &crate::preferences::PreferencesModel,
+    action: IntegrationAction,
+    running: bool,
+) -> Vec<super::driver::PageEffect> {
+    let Some(handle) = model.debug.integration.as_ref() else {
+        return Vec::new();
+    };
+    let status = handle.status();
+    if running || !status.state.actions().contains(&action) {
+        return Vec::new();
+    }
+    vec![super::driver::PageEffect::Ask(
+        super::dialogs::DialogRequest::Consent {
+            action,
+            status: status.clone(),
+        },
+    )]
+}
+
+pub(super) fn feedback_band(
+    page: &mut TreeNode,
+    model: &crate::preferences::PreferencesModel,
+    running: bool,
+    result: Option<&crate::IntegrationResult>,
+) {
+    use crate::IntegrationOutcome;
+    use crate::toolkit::component::Level;
+    use tessera_i18n::ids as m;
+    if model.debug.integration.is_none() {
+        return;
+    }
+    let id = group_id(&page.id);
+    let (level, text, button) = if running {
+        (Level::Info, TextRef::new(m::UI_INTEGRATION_WORKING), None)
+    } else if let Some(result) = result {
+        let (_, message) = crate::view_model::integration_outcome(result, &model.localizer());
+        let (level, button) = match result {
+            Ok(IntegrationOutcome::Removed { .. }) => return,
+            Ok(IntegrationOutcome::Enabled) if !model.debug.window_manager_reachable() => return,
+            Ok(IntegrationOutcome::Enabled) => (
+                Level::Success,
+                Some((id.child("close"), m::UI_BUTTON_CLOSE)),
+            ),
+            Ok(IntegrationOutcome::Installed {
+                enable_failure: None,
+            }) => (Level::Info, None),
+            _ => (
+                Level::Failure,
+                Some((
+                    action_id(&page.id, IntegrationAction::Install),
+                    m::UI_INTEGRATION_RETRY,
+                )),
+            ),
+        };
+        (level, TextRef::verbatim(message), button)
+    } else {
+        return;
+    };
+    let mut band = super::notices::banner_row(
+        id.clone(),
+        level,
+        [text],
+        button.as_ref().map(|(_, label)| TextRef::new(*label)),
+    );
+    if let Some((node, _)) = button {
+        band.children[1].id = node;
+    }
+    super::notices::band_shape(&mut band, false);
+    page.children.retain(|child| child.id != id);
+    page.children.insert(0, band);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn integration_band_only_offers_a_change_when_unreachable() {
+        let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        let status = IntegrationStatus {
+            kind: crate::IntegrationKind::script(),
+            state: IntegrationState::Absent,
+            location: "/test".to_owned(),
+        };
+        let band = offer(&page, &status, false).unwrap();
+        assert_eq!(
+            band.children.last().unwrap().id,
+            action_id(&page, IntegrationAction::Install)
+        );
+        assert!(offer(&page, &status, true).is_none());
     }
 }

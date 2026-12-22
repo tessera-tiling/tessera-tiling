@@ -127,6 +127,13 @@ pub fn page(
             gap: None,
             ..LayoutSpec::of(NodeKind::Group)
         })
+        .with_children(model.debug.integration.as_ref().and_then(|handle| {
+            super::integration::offer(
+                &page,
+                handle.status(),
+                model.debug.window_manager_reachable(),
+            )
+        }))
         .with_children(monitor_selector(&page, tabs, model))
         // The prototype has no empty board: with no area to show nothing stands in its place.
         .with_children(

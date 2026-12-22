@@ -210,14 +210,34 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             other => AppError::backend_start(other),
         })?;
     let _ = PROCESS.served_kwin.set(connection);
-    // The script retries its `Hello` after `HELLO_BACKOFF_MIN_MS`; wait through that retry but
-    // stay below systemd's startup timeout.
-    wait_for_hello(&PROCESS.kwin, HELLO_GRACE);
+    if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
+        begin_wait(true);
+    }
     Ok(())
 }
 
-/// Waits (bounded) for the script's `Hello` where the script is installed: with no install no
-/// `Hello` can arrive, so selection reports `KWinScriptAbsent` at once.
+static HELLO_START: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
+pub(super) fn begin_wait(script: bool) {
+    *HELLO_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), script));
+}
+pub(super) fn waiting() -> bool {
+    let start = *HELLO_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    start.is_some_and(|(when, script)| {
+        when.elapsed() < HELLO_GRACE && (!script || !PROCESS.kwin.hello_refused())
+    })
+}
+pub(super) fn reset_refusal() {
+    PROCESS.kwin.reset_refusal();
+}
+pub(crate) fn wait_for_integrations() {
+    if PROCESS.served_kwin.get().is_some() {
+        wait_for_hello(&PROCESS.kwin, HELLO_GRACE);
+    }
+}
 fn wait_for_hello(adapter: &KWinWaylandAdapter, grace: Duration) {
     let Some(home) = data_home() else {
         return;
@@ -227,7 +247,7 @@ fn wait_for_hello(adapter: &KWinWaylandAdapter, grace: Duration) {
     }
     let deadline = Instant::now() + grace;
     while Instant::now() < deadline {
-        if adapter.probe().is_available() {
+        if adapter.probe().is_available() || adapter.hello_refused() {
             return;
         }
         let Some(wake_fd) = adapter.wake_fd() else {
@@ -281,6 +301,15 @@ impl NativePlatform for Native {
     /// Wayland session (the one the adapter serves) whose user data directory is known. It reads
     /// "connected" from the adapter's probe: the files match and the handshake succeeded.
     fn integration(facts: SessionFacts<'_>) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
+        if super::in_flatpak_sandbox() {
+            return None;
+        }
+        if PROCESS.kwin.serves(&facts) {
+            return Some(Arc::new(crate::platform::gnome::GnomeIntegration::new(
+                kwin_script(data_home()?),
+                Box::new(|| PROCESS.kwin.probe().is_available()),
+            )));
+        }
         if !PROCESS.gnome.serves(&facts) {
             return None;
         }

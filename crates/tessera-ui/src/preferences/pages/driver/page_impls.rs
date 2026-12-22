@@ -131,6 +131,16 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
 }
 
 impl PreferencesPage for AreasPageState {
+    fn integration_started(&mut self) -> Vec<PageEffect> {
+        self.running = true;
+        self.result = None;
+        PreferencesPage::session_changed(self)
+    }
+    fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
+        self.running = false;
+        self.result = Some(result.clone());
+        PreferencesPage::session_changed(self)
+    }
     fn section(&self) -> SectionId {
         SectionId::Session
     }

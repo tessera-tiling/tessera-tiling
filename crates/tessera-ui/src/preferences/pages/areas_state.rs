@@ -34,6 +34,8 @@ pub enum AreasRequest {
 
 /// The "Areas and windows" page under `parent`, with the state it shows.
 pub struct AreasPageState {
+    pub(super) running: bool,
+    pub(super) result: Option<crate::IntegrationResult>,
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
@@ -61,6 +63,8 @@ impl AreasPageState {
         let (state, tabs) = load(&model, &rows_of(windows));
         let tree = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
         Self {
+            running: false,
+            result: None,
             parent,
             awaiting: Awaiting::default(),
             snapshot,
@@ -149,6 +153,17 @@ impl AreasPageState {
     /// as the request to open its editor.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.focus_return = None;
+        let page = areas::page_id(&self.parent);
+        if input == Edit::Press && self.tree.get(node).is_some() {
+            if *node == super::integration::group_id(&page).child("close") {
+                self.result = None;
+                self.rebuild();
+                return vec![PageEffect::Realize];
+            }
+            if let Some(action) = super::integration::action_of(&page, node) {
+                return super::integration::ask(&self.model, action, self.running);
+            }
+        }
         let asked = self.dispatch(node, input);
         self.rebuild();
         let mut effects = vec![PageEffect::Realize];
@@ -462,7 +477,7 @@ impl AreasPageState {
     }
 
     fn rebuild(&mut self) {
-        self.tree = build(
+        let mut page = areas::page(
             &self.parent,
             &self.state,
             &self.model,
@@ -470,6 +485,13 @@ impl AreasPageState {
             self.unavailable.clone(),
             self.moved.as_ref(),
         );
+        super::integration::feedback_band(
+            &mut page,
+            &self.model,
+            self.running,
+            self.result.as_ref(),
+        );
+        self.tree = Tree::new(page).expect("unique area nodes");
     }
 }
 

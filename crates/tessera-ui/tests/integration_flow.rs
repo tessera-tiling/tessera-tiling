@@ -7,14 +7,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tessera_i18n::Localizer;
-use tessera_ui::integration::{
-    ANCHOR_INSTALL, ANCHOR_REMOVE, consent_prompt, error_text, outcome_text, present,
-};
+use tessera_ui::integration::{error_text, outcome_text};
 use tessera_ui::preferences::pages::integration;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::{
     FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
-    IntegrationHandle, IntegrationKind, IntegrationOutcome, IntegrationState, IntegrationStatus,
+    IntegrationHandle, IntegrationKind, IntegrationOutcome, IntegrationState,
 };
 use tessera_ui_test_support::test_support::FakeIntegration as Recorder;
 
@@ -81,7 +79,8 @@ fn error_text_words_every_integration_fault_without_unresolved_arguments() {
 fn each_state_offers_only_the_changes_that_make_sense() {
     use IntegrationAction::{Install, Remove};
     assert_eq!(IntegrationState::Absent.actions(), &[Install]);
-    assert_eq!(IntegrationState::Installed.actions(), &[Remove]);
+    assert_eq!(IntegrationState::Installed.actions(), &[Install, Remove]);
+    assert_eq!(IntegrationState::Waiting.actions(), &[Remove]);
     assert_eq!(IntegrationState::Connected.actions(), &[Remove]);
     assert_eq!(IntegrationState::Outdated.actions(), &[Install, Remove]);
     assert_eq!(
@@ -227,69 +226,6 @@ fn the_install_outcome_tells_the_person_to_log_out_and_back_in() {
 }
 
 #[test]
-fn the_row_names_the_state_and_offers_its_actions_with_stable_anchors() {
-    let en = Localizer::with_locale("en");
-    let status = |state| IntegrationStatus {
-        kind: IntegrationKind::new(
-            tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
-            tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-            tessera_i18n::ids::UI_SECTION_INTEGRATION,
-        ),
-        state,
-        location: "/x".to_owned(),
-    };
-
-    let absent = present(&status(IntegrationState::Absent), &en);
-    assert_eq!(absent.title, "GNOME Shell extension");
-    assert_eq!(absent.state, "Not installed.");
-    assert_eq!(absent.actions.len(), 1);
-    assert_eq!(absent.actions[0].anchor, ANCHOR_INSTALL);
-    assert_eq!(absent.actions[0].label, "Install extension…");
-
-    let outdated = present(&status(IntegrationState::Outdated), &en);
-    assert_eq!(outdated.actions[0].label, "Update extension…");
-    assert_eq!(outdated.actions[1].anchor, ANCHOR_REMOVE);
-
-    let installed = present(&status(IntegrationState::Installed), &en);
-    assert!(
-        installed.state.contains("Log out and back in"),
-        "{}",
-        installed.state
-    );
-
-    let unreadable = present(
-        &status(IntegrationState::Unreadable("EACCES".to_owned())),
-        &en,
-    );
-    assert!(unreadable.state.contains("EACCES"), "{}", unreadable.state);
-}
-
-#[test]
-fn the_consent_prompt_names_where_the_files_go() {
-    let en = Localizer::with_locale("en");
-    let status = IntegrationStatus {
-        kind: IntegrationKind::new(
-            tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
-            tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-            tessera_i18n::ids::UI_SECTION_INTEGRATION,
-        ),
-        state: IntegrationState::Absent,
-        location: "/home/me/.local/share/gnome-shell/extensions/tessera".to_owned(),
-    };
-    let install = consent_prompt(IntegrationAction::Install, &status, &en);
-    assert!(
-        install.body.contains("/home/me/.local/share"),
-        "{}",
-        install.body
-    );
-    assert_eq!(install.confirm, "Install");
-    assert_eq!(install.cancel, "Cancel");
-    let remove = consent_prompt(IntegrationAction::Remove, &status, &en);
-    assert!(remove.body.contains("delete"), "{}", remove.body);
-    assert_eq!(remove.confirm, "Remove");
-}
-
-#[test]
 fn the_core_labels_any_integration_by_the_ids_its_kind_carries() {
     let en = Localizer::with_locale("en");
     let kind = IntegrationKind::new(
@@ -310,16 +246,8 @@ fn the_core_labels_any_integration_by_the_ids_its_kind_carries() {
         tessera_i18n::ids::UI_TAB_ABOUT_DIAGNOSTICS,
         tessera_i18n::ids::UI_SECTION_INTEGRATION,
     );
-    let row = present(
-        &IntegrationStatus {
-            kind: other,
-            state: IntegrationState::Absent,
-            location: "/x".to_owned(),
-        },
-        &en,
-    );
     assert_eq!(
-        row.title,
+        other.title_id().text(&en),
         tessera_i18n::ids::UI_TAB_ABOUT_DIAGNOSTICS.text(&en)
     );
 }

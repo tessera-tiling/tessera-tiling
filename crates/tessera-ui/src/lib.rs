@@ -76,9 +76,8 @@ pub use hud::{
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
-    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome,
-    IntegrationPresentation, IntegrationProvider, IntegrationResult, IntegrationState,
-    IntegrationStatus,
+    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome, IntegrationProvider,
+    IntegrationResult, IntegrationState, IntegrationStatus,
 };
 #[cfg(test)]
 pub use notification::InMemoryNotificationBackend;

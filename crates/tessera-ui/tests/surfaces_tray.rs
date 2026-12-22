@@ -430,3 +430,20 @@ fn the_core_menu_has_no_restore_session_submenu() {
         "no restore session submenu"
     );
 }
+
+#[test]
+fn integration_band_tray_reports_the_reason_and_disables_layouts() {
+    let mut tray = model();
+    let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
+    tessera_ui::preferences::capture::missing_integration(&mut ui.preferences);
+    let status = ui.preferences.debug.integration.unwrap().status().clone();
+    let reason = TextRef::new(status.reason());
+    tray.integration = Some(status);
+    let tree = tray_menu(&tray);
+    let root = &tree.root().id;
+    assert_eq!(
+        tree.get(&root.child("state")).unwrap().text.as_ref(),
+        Some(&reason)
+    );
+    assert!(!tree.get(&root.child("reevaluate")).unwrap().enabled);
+}

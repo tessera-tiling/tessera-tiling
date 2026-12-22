@@ -73,6 +73,12 @@ impl KWinWaylandAdapter {
     }
 
     /// Drains the wakeup pipe.
+    pub fn reset_refusal(&self) {
+        self.client.reset_refusal();
+    }
+    pub fn hello_refused(&self) -> bool {
+        self.client.last_refused_hello().is_some()
+    }
     pub fn drain_wake(&self) {
         self.client.drain_wake();
     }

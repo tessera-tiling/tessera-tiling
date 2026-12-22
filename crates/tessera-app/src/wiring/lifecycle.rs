@@ -243,6 +243,7 @@ impl App {
             diagnostics: Diagnostics::default(),
             observed_once: false,
             workspace_layouts_unseeded: false,
+            output_layouts_unseeded: false,
             space_change_announcement_owed: false,
             translator: observe::ObservationTranslator::default(),
             preferences_changes: SessionChanges::default(),

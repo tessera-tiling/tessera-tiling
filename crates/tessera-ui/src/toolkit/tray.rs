@@ -76,6 +76,9 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 fn status_line(model: &TrayMenuModel) -> TextRef {
+    if let Some(status) = &model.integration {
+        return TextRef::new(status.reason());
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
     } else {
@@ -171,7 +174,8 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         });
 
     entry(id.clone(), text)
-        .with_enabled(!model.permission_missing)
+        .with_enabled(!model.permission_missing && model.integration.is_none())
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason())))
         .with_choices(options.chain(customs))
         .with_children(pro_route)
 }
@@ -253,7 +257,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let id = NodeId::root(Surface::Tray).child("menu");
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
     // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
-    let arranging = model.tiling_enabled && !model.permission_missing;
+    let arranging =
+        model.tiling_enabled && !model.permission_missing && model.integration.is_none();
     // The layout in force, built once here: the panel indicator draws its thumbnail from the
     // menu root, and the entry that stands for the layout shows the same one.
     let thumbnail = Miniature {
@@ -275,7 +280,17 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
         },
     )
     .with_state(NodeState::Checked(arranging));
-    let organize = if model.permission_missing {
+    let organize = if let Some(status) = &model.integration {
+        acting(
+            id.child("organize"),
+            TextRef::new(crate::integration::action_label_id(
+                crate::IntegrationAction::Install,
+                &status.state,
+            )),
+            TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session),
+        )
+        .with_attention(TextRef::new(status.reason()))
+    } else if model.permission_missing {
         organize
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning)
@@ -288,7 +303,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             TextRef::new(tessera_i18n::ids::UI_COMMAND_REEVALUATE_WINDOWS),
             TrayAction::Reevaluate,
         )
-        .with_enabled(arranging),
+        .with_enabled(arranging)
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason()))),
         model.reevaluate_shortcut.as_ref(),
     );
 

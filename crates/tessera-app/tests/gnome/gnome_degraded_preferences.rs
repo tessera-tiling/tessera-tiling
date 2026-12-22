@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A GNOME Wayland session without the Shell extension: the daemon still refuses to start,
-//! but the preferences window opens on an unreachable session (no operation, no tiling) so
-//! the reader can install the extension. Nothing the unreachable session reports is a success.
+//! A waiting session offers integration setup without claiming any operation.
 // linux-only: the GNOME backend is only served on Linux (macOS: error-app-platform-unsupported-backend)
 
 #[allow(unused_imports)]
@@ -283,4 +281,23 @@ fn a_refused_selection_is_asked_once_not_on_every_tick() {
         after_first,
         "a refusal that did not change was probed again"
     );
+}
+
+#[test]
+fn integration_provider_follows_wayland_desktop() {
+    for (desktop, protocol, offered) in [
+        ("GNOME", "wayland", true),
+        ("KDE", "wayland", true),
+        ("XFCE", "x11", false),
+        ("KDE", "x11", false),
+    ] {
+        let facts = SessionFacts::default()
+            .with_desktop(Some(desktop))
+            .with_session_type(Some(protocol));
+        assert_eq!(
+            tessera_app::platform::integration_for(facts).is_some(),
+            offered,
+            "{desktop} {protocol}"
+        );
+    }
 }

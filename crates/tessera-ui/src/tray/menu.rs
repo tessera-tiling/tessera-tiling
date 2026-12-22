@@ -238,6 +238,7 @@ impl TrayMenuItem {
 /// Model encapsulating the runtime state necessary to generate the tray menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayMenuModel {
+    pub integration: Option<crate::IntegrationStatus>,
     /// Whether global tiling is currently enabled.
     pub tiling_enabled: bool,
     /// The currently active layout on the focused output.
@@ -315,6 +316,7 @@ impl TrayMenuModel {
             layout_cycle.push(active_layout);
         }
         Self {
+            integration: None,
             tiling_enabled,
             active_layout,
             layout_cycle,

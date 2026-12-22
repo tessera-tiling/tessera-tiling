@@ -272,12 +272,12 @@ pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationS
     let (title, body, confirm) = match action {
         IntegrationAction::Install => (
             action_label_id(action, &status.state),
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
+            status.kind.texts().install,
             tessera_i18n::ids::UI_INTEGRATION_CONFIRM_INSTALL,
         ),
         IntegrationAction::Remove => (
             tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
+            status.kind.texts().remove,
             tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
         ),
     };

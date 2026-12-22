@@ -118,6 +118,7 @@ fn a_window_in_system_full_screen_is_listed_full_screen_live() {
     admit_live_peer();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("the session integrations");
+    tessera_app::platform::wait_for_integrations();
     let registry = tessera_app::platform::backend_registry().expect("a backend for this session");
     let dir = tempfile::tempdir().expect("temporary directory");
     let config = dir.path().join("tessera.yml");

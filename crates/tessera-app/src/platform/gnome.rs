@@ -82,16 +82,21 @@ impl IntegrationProvider for GnomeIntegration {
         let state = match self.extension.state() {
             Installed::Absent => IntegrationState::Absent,
             Installed::Current if (self.connected)() => IntegrationState::Connected,
+            Installed::Current if super::native::waiting() => IntegrationState::Waiting,
             Installed::Current => IntegrationState::Installed,
             Installed::Drifted => IntegrationState::Outdated,
             Installed::Unreadable(cause) => IntegrationState::Unreadable(cause),
         };
         IntegrationStatus {
-            kind: IntegrationKind::new(
-                tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
-                tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-                tessera_i18n::ids::UI_SECTION_INTEGRATION,
-            ),
+            kind: if self.extension.kind() == tessera_backend::IntegrationKind::CompositorScript {
+                IntegrationKind::script()
+            } else {
+                IntegrationKind::new(
+                    tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
+                    tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+                    tessera_i18n::ids::UI_SECTION_INTEGRATION,
+                )
+            },
             state,
             location: self.extension.location().display().to_string(),
         }
@@ -104,7 +109,16 @@ impl IntegrationProvider for GnomeIntegration {
         };
         match confirmed.action() {
             IntegrationAction::Install => {
+                let script =
+                    self.extension.kind() == tessera_backend::IntegrationKind::CompositorScript;
+                if script {
+                    super::native::reset_refusal();
+                }
                 let report = self.extension.install().map_err(files)?;
+                if !report.next_login && report.enable_failure.is_none() {
+                    super::native::begin_wait(script);
+                    return Ok(IntegrationOutcome::Enabled);
+                }
                 Ok(IntegrationOutcome::Installed {
                     enable_failure: report.enable_failure,
                 })

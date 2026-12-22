@@ -209,6 +209,7 @@ impl KWinService {
             // unproven; any other bus peer is refused without touching the status.
             if from_owner {
                 state.last_refused_hello = Some(HelloRefusal::Unverified(full_reason.clone()));
+                self.shared.wake();
             }
             return refused(full_reason);
         }
@@ -222,6 +223,7 @@ impl KWinService {
                 self.shared
                     .notify_hello_refusal(&peer, HelloRefusal::Incompatible(reason.clone()));
                 state.last_refused_hello = Some(HelloRefusal::Incompatible(reason.clone()));
+                self.shared.wake();
                 return refused(reason);
             }
         };
@@ -236,6 +238,7 @@ impl KWinService {
             self.shared
                 .notify_hello_refusal(&peer, HelloRefusal::Incompatible(detail.clone()));
             state.last_refused_hello = Some(HelloRefusal::Incompatible(detail.clone()));
+            self.shared.wake();
             return refused(format!("incompatible peer: {detail}"));
         }
         close_session(&mut state);

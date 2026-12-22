@@ -154,6 +154,7 @@ pub fn paused_resume_id() -> NodeId {
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
     pub permission: Option<bool>,
@@ -177,6 +178,7 @@ pub struct ShellOptions<'a> {
 impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
+            integration_reason: None,
             permission: None,
             search: None,
             unreadable: false,
@@ -307,13 +309,25 @@ pub fn shell_with(
             tiling
                 .map(|tiling| {
                     [
-                        organization_line(&header, tiling, options.unreadable),
+                        if options.integration_reason.is_some() {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_INTEGRATION_PAUSED,
+                            )
+                        } else {
+                            organization_line(&header, tiling, options.unreadable)
+                        },
                         node(
                             &header.keyed("row", ControlId::Tiling.id()),
                             NodeKind::Switch,
                             tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
                         )
-                        .with_state(NodeState::Checked(tiling))
+                        .with_enabled(options.integration_reason.is_none())
+                        .with_disabled_reason(options.integration_reason.map(TextRef::new))
+                        .with_state(NodeState::Checked(
+                            tiling && options.integration_reason.is_none(),
+                        ))
                         .with_anchor(ControlId::Tiling.id())
                         .with_layout(LayoutSpec {
                             text_align: options.switch_align,
@@ -447,23 +461,24 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner = (tiling == Some(false)).then(|| {
-        let mut banner = super::notices::banner(
-            &content,
-            "paused",
-            Level::Warning,
-            [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
-            Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
-        );
-        if let Some(action) = banner
-            .children
-            .iter_mut()
-            .find(|child| child.kind == NodeKind::Button)
-        {
-            action.anchor = Some(ControlId::Tiling.id().to_owned());
-        }
-        banner
-    });
+    let paused_banner =
+        (tiling == Some(false) && options.integration_reason.is_none()).then(|| {
+            let mut banner = super::notices::banner(
+                &content,
+                "paused",
+                Level::Warning,
+                [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
+                Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
+            );
+            if let Some(action) = banner
+                .children
+                .iter_mut()
+                .find(|child| child.kind == NodeKind::Button)
+            {
+                action.anchor = Some(ControlId::Tiling.id().to_owned());
+            }
+            banner
+        });
     let content_node = TreeNode::new(content.clone(), NodeKind::Page)
         .with_layout(LayoutSpec {
             max_width: Some(Measure::PageColumnMaxWidth),

@@ -76,6 +76,8 @@ struct McpFacts {
 
 /// The session's values an open preferences window shows.
 struct PreferencesSeen {
+    reached: bool,
+    waiting: bool,
     workspace: CoreWorkspaceId,
     policy: Arc<tessera_core::Policy>,
     layouts: BTreeMap<tessera_core::model::LayoutSlot, tessera_core::model::SlotLayout>,
@@ -114,6 +116,7 @@ pub struct App {
     /// The saved workspace layouts wait for a workspace count: the start read none (a
     /// compositor script that connects after the daemon).
     workspace_layouts_unseeded: bool,
+    output_layouts_unseeded: bool,
     /// A Space switch the backend reported as a change of its one workspace (macOS): its
     /// layout announcement waits for the inventory read after it, which says whether the
     /// focused window went fullscreen.
