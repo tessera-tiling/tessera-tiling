@@ -61,7 +61,7 @@ fn shown(notice: &HudNotice) -> Shown {
     let en = Arc::new(Localizer::with_locale("en"));
     let adapter = Win32RuntimeAdapter::new();
     let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
-    hud.place_within(crate::hud_area::primary_work_area());
+    hud.place_within(crate::common::work_area::primary_work_area());
     hud.show(&Hud::tree(notice));
     let failures = adapter.take_failures();
     assert!(failures.is_empty(), "the card was shown: {failures:?}");
@@ -178,7 +178,7 @@ fn the_card_never_takes_the_focus() {
     let en = Arc::new(Localizer::with_locale("en"));
     let adapter = Win32RuntimeAdapter::new();
     let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
-    hud.place_within(crate::hud_area::primary_work_area());
+    hud.place_within(crate::common::work_area::primary_work_area());
     // SAFETY: plain query of the foreground window.
     let before = unsafe { GetForegroundWindow() };
     hud.show(&Hud::tree(&HudNotice::from("layout".to_owned())));
@@ -205,7 +205,7 @@ fn a_second_notice_before_the_first_hides_restarts_the_hide_deadline() {
     let en = Arc::new(Localizer::with_locale("en"));
     let adapter = Win32RuntimeAdapter::new();
     let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
-    hud.place_within(crate::hud_area::primary_work_area());
+    hud.place_within(crate::common::work_area::primary_work_area());
     hud.set_timeout(Duration::from_millis(3_000));
     hud.show(&Hud::tree(&HudNotice::from("first".to_owned())));
     crate::hud_area::find_hud();
@@ -241,7 +241,7 @@ fn a_second_notice_before_the_first_hides_takes_its_own_size() {
         Arc::clone(&en),
         DrawnValues::DEFAULT,
     );
-    hud.place_within(crate::hud_area::primary_work_area());
+    hud.place_within(crate::common::work_area::primary_work_area());
     let width = |window| {
         let mut at = RECT::default();
         // SAFETY: `window` is a live card window and `at` is a valid out-pointer.

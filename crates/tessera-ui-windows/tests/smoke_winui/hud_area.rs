@@ -1,57 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The work area the composition root hands to `HudSurface::place_within`: the HUD picks no
-//! screen of its own, so a test that shows a card says where first.
+//! Finds the HUD card windows of this process, and says how long a test card stays up.
 
 use std::time::Duration;
 
-use tessera_core::geometry::Rect;
 use tessera_settings::HUD_DURATION_MS_MAX;
-use tessera_ui_platform_windows::util::to_logical;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Foundation::LPARAM;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
-};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsWindowVisible,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 use windows::core::BOOL;
-
-/// The work area of the primary monitor in the logical units of the shared desktop, whose
-/// origin is the primary monitor's top-left: its physical edges taken to 96-dpi lengths.
-pub fn primary_work_area() -> Rect {
-    // SAFETY: takes no pointer input beyond the by-value point.
-    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: `info` is a valid out-pointer with `cbSize` set.
-    unsafe { GetMonitorInfoW(monitor, &raw mut info) }
-        .ok()
-        .expect("the primary monitor has info");
-    let (mut dpi, mut unused) = (0, 0);
-    // SAFETY: both are valid out-pointers.
-    unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut unused) }
-        .expect("the primary monitor has a dpi");
-    let logical = |device: i32| i64::from(to_logical(u32::try_from(device).unwrap_or(0), dpi));
-    let (monitor, work) = (info.rcMonitor, info.rcWork);
-    Rect::new(
-        i32::try_from(logical(work.left - monitor.left)).expect("fits"),
-        i32::try_from(logical(work.top - monitor.top)).expect("fits"),
-        logical(work.right - work.left)
-            .try_into()
-            .expect("a positive width"),
-        logical(work.bottom - work.top)
-            .try_into()
-            .expect("a positive height"),
-    )
-    .expect("a non-empty work area")
-}
 
 /// How long a test card stays up: the longest the preference allows.
 pub const HUD_DURATION: Duration = Duration::from_millis(HUD_DURATION_MS_MAX as u64);
