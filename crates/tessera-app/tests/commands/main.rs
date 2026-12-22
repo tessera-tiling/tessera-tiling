@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Commands, focus, window rules and the session's response to its own operations, driven through the public session entry.
 
+mod agent_undo;
 mod commands_and_focus;
 mod commands_dispatch;
 mod control_jobs;
