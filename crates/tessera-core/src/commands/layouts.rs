@@ -85,8 +85,7 @@ pub(super) fn switch_layout(
     });
     let entry = state.ensure_slot(&scope);
     entry.options = options;
-    entry.layout = layout;
-    entry.choice = crate::model::LayoutChoice::Native;
+    entry.pick(layout);
     Ok(Target::InScope(match output {
         None => state.tiled_outputs(),
         Some(output) => vec![output],

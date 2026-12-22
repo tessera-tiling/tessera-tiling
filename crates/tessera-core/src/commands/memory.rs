@@ -104,14 +104,13 @@ pub(super) fn set_workspace_layout(
         ensure_output_slots(state, owner);
         for (slot, entry) in &mut state.layouts {
             if slot.workspace == owner && slot.output.is_some() {
-                entry.layout = layout;
-                entry.choice = crate::model::LayoutChoice::Native;
+                entry.pick(layout);
             }
         }
     }
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
-        state.ensure_slot(&scope).layout = layout;
+        state.ensure_slot(&scope).pick(layout);
         Ok(state
             .tiled_outputs()
             .into_iter()
@@ -125,8 +124,7 @@ pub(super) fn set_workspace_layout(
             },
             reach: crate::model::ScopeReach::ThisSlot,
         };
-        let entry = state.ensure_slot(&scope);
-        entry.layout = layout;
+        state.ensure_slot(&scope).pick(layout);
         Ok(Vec::new())
     } else {
         Ok(Vec::new())
@@ -144,17 +142,7 @@ pub(super) fn set_workspace_output_layout(
     let remembered = state.policy.layout_memory == LayoutMemory::PerWorkspace;
     if workspace == state.workspace || !remembered {
         select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
-        let options = state.shared_layout().options;
-        let slot = state.layout_slot(Some(output));
-        state
-            .layouts
-            .entry(slot)
-            .or_insert_with(|| crate::model::SlotLayout {
-                layout,
-                choice: crate::model::LayoutChoice::Native,
-                options,
-            })
-            .layout = layout;
+        state.set_output_layout(output, layout);
         return Ok(vec![Effect::Retile { output }]);
     }
     let effects = select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
@@ -164,8 +152,7 @@ pub(super) fn set_workspace_output_layout(
         output: Some(output),
     };
     if let Some(entry) = state.layouts.get_mut(&slot) {
-        entry.layout = layout;
-        entry.choice = crate::model::LayoutChoice::Native;
+        entry.pick(layout);
     }
     Ok(effects)
 }

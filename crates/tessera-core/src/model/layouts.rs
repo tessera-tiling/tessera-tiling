@@ -248,10 +248,10 @@ impl Session {
         options
     }
 
-    /// Stores a layout for `output`, honoring the current arrangement mode.
+    /// Picks the built-in layout of `output`, honoring the current arrangement mode.
     pub fn set_output_layout(&mut self, output: OutputId, layout: LayoutId) {
         let scope = self.slot_scope(Some(output));
-        self.ensure_slot(&scope).layout = layout;
+        self.ensure_slot(&scope).pick(layout);
     }
 
     /// Stores options for `output`, honoring the current arrangement mode.
