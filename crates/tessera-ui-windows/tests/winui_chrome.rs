@@ -89,8 +89,25 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
         switch.bottom <= item.top,
         "the switch is in the title bar, above the navigation: switch={switch:?} item={item:?}"
     );
-    let brand = rect_of(window, &localizer.text("ui-nav-brand"))
-        .expect("the title bar names the application");
+    // The title bar control has the same name, and it is as wide as the window: read its text.
+    let name = localizer.text("ui-nav-brand");
+    let brand = with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let named = root.FindAll(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, &name)?,
+            )?;
+            for index in 0..named.Length()? {
+                let element = named.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_TextControlTypeId {
+                    return element.CurrentBoundingRectangle();
+                }
+            }
+        }
+        Err(windows::core::Error::empty())
+    })
+    .expect("the title bar names the application");
     assert!(
         brand.bottom <= item.top && brand.right <= switch.left,
         "the name of the application is in the title bar: brand={brand:?} item={item:?}"
