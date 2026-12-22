@@ -56,7 +56,6 @@ pub struct Refusals {
     pub gallery: Option<TextRef>,
     pub table: Option<TextRef>,
     pub folder: Option<TextRef>,
-    pub custom_layout_error: Option<TextRef>,
     pub cli_command: CustomCliCommand,
 }
 
@@ -136,12 +135,12 @@ pub fn page(
         })
         .collect();
     let children = [
-        refusals.custom_layout_error.clone().map(|reason| {
+        failed_scripts(model).map(|failures| {
             super::notices::banner(
                 &id,
                 "custom-layout-error",
                 Level::Failure,
-                [reason],
+                failures,
                 Some(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 )),
