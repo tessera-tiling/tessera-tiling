@@ -17,6 +17,7 @@ mod areas;
 pub use areas::*;
 pub mod atspi;
 pub mod audit;
+pub mod badge_contrast;
 pub mod behavior;
 pub mod conformance;
 pub mod contributed;
