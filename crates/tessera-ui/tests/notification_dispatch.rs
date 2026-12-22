@@ -11,6 +11,12 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
 use tessera_ui::hud::HudNotice;
+use tessera_ui::notification::{
+    NativeNotificationBackend, NativeNotificationProvider, NotificationAccess,
+    NotificationAvailability,
+};
+use tessera_ui::toolkit::component::Tree;
+use tessera_ui::tray::TrayActionCallback;
 use tessera_ui::{NotificationError, NotificationStrategy, Notifier};
 
 /// A strategy with a fixed outcome that counts every attempt it receives.
@@ -310,4 +316,52 @@ fn problem_notice_does_not_prompt() {
         .try_notify_content("", &content, &Localizer::with_locale("en"))
         .unwrap();
     assert_eq!(&*hud.0.borrow(), &["problem"]);
+}
+
+/// Only a notice that nobody asked for stays off the system channel, and only while the system
+/// would answer it with the question about the permission.
+#[rstest::rstest]
+#[case::problem_before_the_question(NotificationAccess::NotDetermined, true, 0)]
+#[case::answer_before_the_question(NotificationAccess::NotDetermined, false, 1)]
+#[case::problem_once_granted(NotificationAccess::Granted, true, 1)]
+fn the_system_takes_a_problem_notice_only_once_it_may_show_it(
+    #[case] access: NotificationAccess,
+    #[case] unasked: bool,
+    #[case] posts: usize,
+) {
+    /// A native backend with a fixed access that counts its posts.
+    struct Backend(
+        NotificationAccess,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    );
+    impl NativeNotificationBackend for Backend {
+        fn availability(&self) -> NotificationAvailability {
+            NotificationAvailability::Available
+        }
+        fn access(&self) -> NotificationAccess {
+            self.0
+        }
+        fn post(
+            &self,
+            _: &Tree,
+            _: &Localizer,
+            _: TrayActionCallback,
+        ) -> Result<(), NotificationError> {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+    }
+    let posted = std::sync::Arc::default();
+    let backend = Backend(access, std::sync::Arc::clone(&posted));
+    let system = NativeNotificationProvider::with_backend(std::sync::Arc::new(backend));
+    assert_eq!(system.access(), access);
+    let card = Rc::new(SummaryRecorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::System, Rc::new(system), card.clone());
+    let mut notice = HudNotice::from("words");
+    notice.unasked = unasked;
+    assert_eq!(notifier.try_notify_content("App", &notice, &en()), Ok(None));
+    assert_eq!(posted.load(std::sync::atomic::Ordering::SeqCst), posts);
+    let shown: &[&str] = if posts == 0 { &["words"] } else { &[] };
+    assert_eq!(*card.0.borrow(), shown);
 }

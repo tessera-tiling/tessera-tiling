@@ -152,7 +152,28 @@ fn problem_log_folder_is_first_in_help() {
     model.debug.log_folder = Some("test logs".into());
     let page = built(&model);
     let help = card_of(page.children.last().unwrap());
-    assert_eq!(help.children[0].text.as_ref().unwrap().id, "ui-problem-log");
+    let row = &help.children[0];
+    assert_eq!(row.text.as_ref().unwrap().id, "ui-problem-log");
+    let folder = NodeState::Text("test logs".to_owned());
+    assert!(nodes(row).iter().any(|node| node.state == folder));
+
+    use tessera_ui::preferences::pages::about_state::AboutPageState;
+    use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+    use tessera_ui::preferences::{PreferencesChange, edit::Edit};
+    let mut state = AboutPageState::new(window(), Rc::new(move || model.clone()), english());
+    let page = state.tree().root().clone();
+    let help = card_of(find(&page, &page.id.child("help")));
+    let button = nodes(&help.children[0])
+        .into_iter()
+        .find(|node| node.kind == NodeKind::Button)
+        .expect("the row opens the folder")
+        .id
+        .clone();
+    let asked = state.handle_event(&button, Edit::Press);
+    assert!(matches!(
+        asked.as_slice(),
+        [PageEffect::Submit(PreferencesChange::OpenLogFolder)]
+    ));
 }
 
 #[test]
