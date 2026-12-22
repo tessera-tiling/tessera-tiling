@@ -488,3 +488,41 @@ fn an_open_page_follows_the_focus_to_another_monitor() {
         LayoutId::Wide
     );
 }
+
+/// The focus goes to monitor B after the page was drawn for monitor A, and the page did not
+/// read the session again yet: each control still changes A, the monitor the page names.
+#[rstest]
+#[case::layout(LayoutId::Tall, use_button(), Edit::Press)]
+#[case::count(LayoutId::Column, control(ControlId::MainPaneCount), Edit::Number(2))]
+#[case::size(LayoutId::Column, control(ControlId::MainPaneRatio), Edit::Number(40))]
+#[case::preset(LayoutId::Column, preset(60), Edit::Press)]
+fn a_control_changes_the_monitor_the_page_shows_when_the_focus_has_moved(
+    #[case] shown: LayoutId,
+    #[case] node: NodeId,
+    #[case] input: Edit,
+) {
+    let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
+    window.act(&card(shown), Edit::Press);
+    let monitor_b = |window: &Window| {
+        let fx = window.fx.borrow();
+        let state = fx.session.state();
+        state.output_layout(output_id(&fx.session, "B"))
+    };
+    let (a, b) = (window.in_force(), monitor_b(&window));
+    {
+        let mut fx = window.fx.borrow_mut();
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_mut()
+            .expect("an inventory")
+            .active_window = Some(tessera_backend::WindowId::new(9));
+        fx.handle(Input::Tick).expect("the focus is observed");
+    }
+
+    window.act(&node, input);
+
+    assert_ne!(window.in_force(), a);
+    assert_eq!(monitor_b(&window), b);
+}

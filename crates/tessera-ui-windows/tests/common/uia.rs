@@ -841,6 +841,34 @@ pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
     })
 }
 
+/// Sets the number control named `name` through its range-value pattern, as assistive technology
+/// does; `false` when it is missing or disabled.
+pub fn set_named_number(window: HWND, name: &str, value: f64) -> bool {
+    with_uia(window, |automation, root| {
+        let available = true_variant();
+        // SAFETY: plain reads and one value set on a live element of the UIA tree.
+        unsafe {
+            let condition = automation.CreateAndCondition(
+                &named_condition(automation, name)?,
+                &automation.CreatePropertyCondition(
+                    UIA_IsRangeValuePatternAvailablePropertyId,
+                    &available,
+                )?,
+            )?;
+            let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+            if !element.CurrentIsEnabled()?.as_bool() {
+                return Ok(false);
+            }
+            element
+                .GetCurrentPattern(UIA_RangeValuePatternId)?
+                .cast::<IUIAutomationRangeValuePattern>()?
+                .SetValue(value)?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
+}
+
 /// Toggles the switch named `name` through its UI Automation toggle pattern.
 pub fn toggle_named_switch(window: HWND, name: &str) -> bool {
     with_uia(window, |automation, root| {

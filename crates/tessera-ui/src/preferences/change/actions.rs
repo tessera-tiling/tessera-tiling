@@ -14,6 +14,7 @@ pub fn preference_control_id(
 ) -> tessera_i18n::Message {
     match change {
         PreferencesChange::OpenPreferences => tessera_i18n::ids::UI_PREFERENCES_TITLE,
+        PreferencesChange::OnOutput { change, .. } => preference_control_id(change, terms),
         PreferencesChange::SelectLayout(_) | PreferencesChange::SetLayoutCycle(_) => {
             tessera_i18n::ids::UI_LABEL_INITIAL_LAYOUT
         }
