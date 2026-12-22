@@ -471,18 +471,17 @@ impl PreferencesWindow {
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
         let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
-        let return_ref: ElementRef = ElementRef::new();
         let host = self.app.host();
         let focus_button = if let Some(target) = host.focused()
             && contains_node(tree, target)
         {
             let seq = host.focus_seq();
-            let effect_ref = return_ref.clone();
+            let effect_ref = self.page_item.clone();
             context.use_effect("dialog-focus-return", seq, move || {
                 let _ = effect_ref.request_focus();
                 None
             });
-            Some((target.clone(), &return_ref))
+            Some((target.clone(), &self.page_item))
         } else {
             None
         };
