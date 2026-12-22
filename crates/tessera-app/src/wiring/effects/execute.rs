@@ -32,17 +32,21 @@ impl App {
 
     fn flush_effects_classified_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         if self.state.validity.resync_required() {
-            // The frames wait for a validated snapshot. A command the user gave must
-            // say so, or nothing would tell why no window moved.
-            if !self.effects.is_empty() {
+            // The frames wait for a validated snapshot; what needs no window still runs.
+            let queued = self.effects.len();
+            self.effects.retain(|effect| !effect.needs_windows());
+            let dropped = self.effects.len() < queued;
+            let ran = self.drain_effects_at(now);
+            // A command the user gave must say so, or nothing would tell why no window moved.
+            // It comes last: a card of the command itself must not cover it.
+            if dropped {
                 let notice = self
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
                 tracing::warn!("{notice}");
                 self.push_feedback(notice);
             }
-            self.effects.clear();
-            return Ok(());
+            return ran;
         }
         self.run_effects_at(now)?;
         self.conciliate(now)?;
@@ -63,6 +67,10 @@ impl App {
     fn run_effects_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         // Decorations follow the tiling the reducer settled.
         self.apply_window_decorations();
+        self.drain_effects_at(now)
+    }
+
+    fn drain_effects_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         // Effects may queue follow-up effects (re-evaluation, custom layouts),
         // so drain until the queue settles.
         while !self.effects.is_empty() {
