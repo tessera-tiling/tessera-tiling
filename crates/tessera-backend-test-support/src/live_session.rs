@@ -77,6 +77,11 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
 
 /// A test that needs `tool` (or a service) the host lacks: prints the `UNRUN` line and exits 3, never returns.
 pub fn unrun(test: &str, tool: &str, reason: &str) {
+    exit_unrun(test, tool, reason);
+}
+
+/// Like [`unrun`], usable in a match arm that must not return.
+pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
     skip(test, &format!("{reason} (needs {tool})"));
     std::process::exit(EXIT_UNRUN);
 }
@@ -167,5 +172,40 @@ mod tests {
         assert!(tool_listed(Some("python, zsh"), "zsh"));
         assert!(!tool_listed(Some("python3"), "python"));
         assert!(!tool_listed(None, "python"));
+    }
+}
+
+/// Start the exact Nextest case on its own bus before it opens any connections.
+/// Re-entering avoids changing the environment of a multithreaded Rust process.
+/// The supervisor owns the daemon and stops it even when the case panics.
+#[cfg(target_os = "linux")]
+pub fn private_session_bus(test: &str) {
+    use std::{env, process};
+
+    const OUTER: &str = "TESSERA_OUTER_SESSION_BUS";
+    let address = env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    if let Some(outer) = env::var_os(OUTER) {
+        if address.is_empty() || address == outer {
+            unrun(test, "dbus-run-session", "no fresh bus address");
+        }
+        return;
+    }
+    if env::var_os("NEXTEST").is_none() || !env::args_os().any(|arg| arg == "--exact") {
+        unrun(test, "nextest", "private bus requires one exact test");
+    }
+    let status = env::current_exe().and_then(|exe| {
+        process::Command::new("dbus-run-session")
+            .arg("--")
+            .arg(exe)
+            .args(env::args_os().skip(1))
+            .env(OUTER, address)
+            .status()
+    });
+    match status {
+        Ok(status) if status.code() == Some(127) => {
+            unrun(test, "dbus-run-session", "session startup failed");
+        }
+        Ok(status) => process::exit(status.code().unwrap_or(1)),
+        Err(error) => unrun(test, "dbus-run-session", &error.to_string()),
     }
 }
