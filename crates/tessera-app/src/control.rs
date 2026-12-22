@@ -379,15 +379,7 @@ impl PendingOps {
         for command in &commands {
             let was_tiling = scratch.policy.tiling_enabled;
             if let Err(error) = session.admit(command) {
-                let detail = Some(error.render(session.localizer()));
-                return send_outcome(
-                    session,
-                    reply,
-                    Outcome::Rejected {
-                        code: RejectCode::Unavailable,
-                        detail,
-                    },
-                );
+                return send_outcome(session, reply, refused(session, &error));
             }
             let effects = match session.try_command(&mut scratch, command.clone()) {
                 Ok(effects) => effects,
