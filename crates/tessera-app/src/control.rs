@@ -26,7 +26,8 @@ mod facts;
 mod replies;
 use facts::missing_operation;
 use replies::{
-    failure, rejected, send_outcome, session_answer, session_name, sync_reply, sync_result,
+    failure, known_outputs, one_layout_for_all, rejected, send_outcome, session_answer,
+    session_name, sync_reply, sync_result,
 };
 
 /// One request crossing from a listener thread to the GLib thread.
@@ -325,6 +326,9 @@ impl PendingOps {
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
         for command in &commands {
+            if let Some(refusal) = one_layout_for_all(session, command) {
+                return send_outcome(session, reply, refusal);
+            }
             let was_tiling = scratch.policy.tiling_enabled;
             if let Err(error) = session.admit(command) {
                 let detail = Some(error.render(session.localizer()));
@@ -340,7 +344,11 @@ impl PendingOps {
             let effects = match session.run_command(&mut scratch, command.clone()) {
                 Ok(effects) => effects,
                 Err(error) => {
-                    return send_outcome(session, reply, rejected(reject_code(&error)));
+                    let outcome = Outcome::Rejected {
+                        code: reject_code(&error),
+                        detail: known_outputs(session, &error),
+                    };
+                    return send_outcome(session, reply, outcome);
                 }
             };
             let turns_tiling_on = scratch.policy.tiling_enabled && !was_tiling;

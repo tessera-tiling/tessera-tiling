@@ -10,14 +10,19 @@ use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
 use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::harness::{CONFIG, fixture_with, snapshot};
+use tessera_app_test_support::harness::{CONFIG, Fixture, SCREEN_A, fixture_with, snapshot};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
 use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_core::model::{ArrangementMode, OutputId};
 use tessera_settings::McpMode;
 use tessera_ui::preferences::PreferencesChange;
 use tokio::sync::oneshot;
+
+/// The two outputs of the fake inventory, by position.
+const A: OutputId = OutputId::new(0);
+const B: OutputId = OutputId::new(1);
 
 fn run(permits: &dyn Fn(&str) -> bool) -> Response {
     run_request(
@@ -333,4 +338,76 @@ fn denied_batch_never_applies_its_first_command() {
     );
     assert!(denied(&receiver.try_recv().unwrap()));
     assert_eq!(fx.session.state(), &before);
+}
+
+/// A session with two monitors, the second without a window, and what `select_layout` answers
+/// for the one it names; `None` while the change waits for its observation.
+fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, Option<Response>) {
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .retain(|window| window.output == Some(SCREEN_A));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.session
+        .handle(Input::Command(Command::SelectArrangement(arrangement)))
+        .result
+        .unwrap();
+    let (reply, mut receiver) = oneshot::channel();
+    PendingOps::default().submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "select_layout",
+                command: Command::OnOutput {
+                    output,
+                    command: Box::new(Command::SelectLayout(LayoutId::Wide)),
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    (fx, receiver.try_recv().ok())
+}
+
+fn layouts(fx: &Fixture) -> [Option<LayoutId>; 2] {
+    let state = fx.session.state();
+    [A, B].map(|output| state.output_layout(output).map(|slot| slot.layout))
+}
+
+#[test]
+fn an_agent_changes_the_monitor_it_names_and_no_other() {
+    let (fx, answer) = select_wide_on(ArrangementMode::IndependentPerOutput, B);
+    assert_eq!(answer, None);
+    let [focused, named] = layouts(&fx);
+    assert_eq!(named, Some(LayoutId::Wide));
+    assert_ne!(focused, Some(LayoutId::Wide));
+}
+
+#[rstest::rstest]
+#[case::absent_monitor(
+    ArrangementMode::IndependentPerOutput,
+    OutputId::new(99),
+    RejectCode::UnknownOutput
+)]
+#[case::one_layout_for_all(ArrangementMode::Shared, B, RejectCode::InvalidArgument)]
+fn a_monitor_that_cannot_change_alone_is_refused_with_the_reason(
+    #[case] arrangement: ArrangementMode,
+    #[case] output: OutputId,
+    #[case] expected: RejectCode,
+) {
+    let (fx, answer) = select_wide_on(arrangement, output);
+    let Some(Response::Mutation(Outcome::Rejected { code, detail }, _)) = answer else {
+        panic!("{answer:?}");
+    };
+    assert_eq!(code, expected);
+    let detail = detail.expect("the reason");
+    if expected == RejectCode::UnknownOutput {
+        for known in [A, B] {
+            assert!(detail.contains(&known.raw().to_string()), "{detail}");
+        }
+    }
+    assert!(!layouts(&fx).contains(&Some(LayoutId::Wide)));
 }

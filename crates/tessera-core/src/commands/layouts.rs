@@ -24,7 +24,7 @@ pub(super) fn toggle_layout(
     requested: LayoutId,
     target: Option<OutputId>,
 ) -> Result<Target, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
+    if let Some(output) = excluded_target(state, target)? {
         return Ok(Target::OutOfScope(output));
     }
 
@@ -65,7 +65,7 @@ pub(super) fn switch_layout(
     layout: LayoutId,
     target: Option<OutputId>,
 ) -> Result<Target, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
+    if let Some(output) = excluded_target(state, target)? {
         return Ok(Target::OutOfScope(output));
     }
 
@@ -137,12 +137,16 @@ where
     target_effects(state, target, false)
 }
 
-pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effect>, CoreError> {
+pub(super) fn resize_main(
+    state: &mut Session,
+    expand: bool,
+    on: Option<OutputId>,
+) -> Result<Vec<Effect>, CoreError> {
     let step = state.policy.resize_step;
     if !crate::model::resize_step_in_bounds(step) {
         return Err(CoreError::InvalidResizeStep);
     }
-    let mut effects = option_effects(state, None, |options| {
+    let mut effects = option_effects(state, on, |options| {
         options.main_pane_ratio = (options.main_pane_ratio + if expand { step } else { -step })
             .clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO);
         Ok(())
@@ -156,6 +160,7 @@ pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effec
             MainPaneCommand::ShrinkMain
         }
         .into(),
+        on,
     )?;
     Ok(effects)
 }
@@ -190,6 +195,7 @@ pub(super) fn main_pane_count(
             MainPaneCommand::DecreaseMain
         }
         .into(),
+        None,
     )?;
     Ok(effects)
 }
@@ -202,6 +208,7 @@ fn delegate_to_custom_layout(
     state: &Session,
     effects: &mut Vec<Effect>,
     command: ForwardedCommand,
+    on: Option<OutputId>,
 ) -> Result<(), CoreError> {
     if effects
         .iter()
@@ -209,7 +216,7 @@ fn delegate_to_custom_layout(
     {
         return Ok(());
     }
-    if let Some(effect) = custom_layout_forward(state, command)? {
+    if let Some(effect) = custom_layout_forward(state, command, on)? {
         effects.push(effect);
     }
     Ok(())
@@ -219,9 +226,8 @@ fn delegate_to_custom_layout(
 ///
 /// In shared mode the single option set is mutated once and every in-scope
 /// output is retiled; in independent mode only the focused output's options
-/// change, acting on the focused screen. A focus parked on
-/// an output outside the scope writes nothing in either mode. A command that names its
-/// output acts on that one, wherever the focus is.
+/// change, acting on the focused screen. A command that names its output acts on that
+/// one, wherever the focus is. An output outside the scope gets nothing in either mode.
 pub(super) fn mutate_options<F>(
     state: &mut Session,
     on: Option<OutputId>,
@@ -230,9 +236,7 @@ pub(super) fn mutate_options<F>(
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
-    if on.is_none()
-        && let Some(output) = excluded_focus(state)?
-    {
+    if let Some(output) = excluded_target(state, on)? {
         return Ok(Target::OutOfScope(output));
     }
 
@@ -271,17 +275,18 @@ pub(super) fn custom_layout_command(
 /// layout currently owns the arrangement: the adapter ignores the effect when
 /// no custom layout is active, exactly as it does for `command1`–`command4`.
 ///
-/// An out-of-scope focus or a state without any resolvable output returns
+/// An output outside the scope or a state without any resolvable output returns
 /// `None`; the native command already produced its own effects and nothing is
 /// delegated.
 pub(super) fn custom_layout_forward(
     state: &Session,
     command: ForwardedCommand,
+    on: Option<OutputId>,
 ) -> Result<Option<Effect>, CoreError> {
-    if excluded_focus(state)?.is_some() {
+    if excluded_target(state, on)?.is_some() {
         return Ok(None);
     }
-    let Some(output) = state.focused_output() else {
+    let Some(output) = on.or_else(|| state.focused_output()) else {
         return Ok(None);
     };
     Ok(Some(Effect::ForwardToCustomLayout {

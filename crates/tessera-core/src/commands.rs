@@ -62,8 +62,8 @@ pub use routing::{
 use screens::*;
 use session::*;
 use targets::{
-    Target, active_window, excluded_focus, frame_effects, leave_if_excluded, target_effects,
-    wrap_step,
+    Target, active_window, excluded_focus, excluded_target, frame_effects, leave_if_excluded,
+    target_effects, wrap_step,
 };
 use transfer::*;
 use windows::*;
@@ -151,8 +151,9 @@ pub enum Command {
     },
     /// Runs a layout command ([`Command::SelectLayout`],
     /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) or a main pane
-    /// value ([`Command::SetMainPaneRatio`], [`Command::SetMainPaneCount`]) on
-    /// `output` instead of the focused output; any other command runs unchanged.
+    /// value ([`Command::SetMainPaneRatio`], [`Command::SetMainPaneCount`],
+    /// [`Command::ExpandMain`], [`Command::ShrinkMain`]) on `output` instead of the
+    /// focused output; any other command runs unchanged.
     OnOutput {
         output: OutputId,
         command: Box<Command>,
@@ -494,6 +495,9 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             target_effects(state, target, true)
         }
         Command::CycleLayout { forward } => cycle_layout(state, forward, None),
+        Command::OnOutput { output, .. } if state.output(output).is_none() => {
+            Err(CoreError::UnknownOutput(output))
+        }
         Command::OnOutput { output, command } => match *command {
             Command::SelectLayout(layout) => {
                 let target = switch_layout(state, layout, Some(output))?;
@@ -506,6 +510,8 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
             Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, Some(output)),
             Command::SetMainPaneCount(count) => set_main_pane_count(state, count, Some(output)),
+            Command::ExpandMain => resize_main(state, true, Some(output)),
+            Command::ShrinkMain => resize_main(state, false, Some(output)),
             other => reduce(state, other),
         },
         Command::SwapFocused { direction } => swap_focused(state, direction),
@@ -530,8 +536,8 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             frame_effects(state, &state.tiled_outputs())
         }
         Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
-        Command::ShrinkMain => resize_main(state, false),
-        Command::ExpandMain => resize_main(state, true),
+        Command::ShrinkMain => resize_main(state, false, None),
+        Command::ExpandMain => resize_main(state, true, None),
         Command::IncreaseMainPaneCount => main_pane_count(state, true),
         Command::DecreaseMainPaneCount => main_pane_count(state, false),
         Command::ToggleFloat => toggle_float(state),

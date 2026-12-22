@@ -49,6 +49,18 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
     Ok(out_of_scope(state, output))
 }
 
+/// The output a layout command acts on when the tiling scope excludes it: the one the command
+/// names, else the focused window's.
+pub(super) fn excluded_target(
+    state: &Session,
+    named: Option<OutputId>,
+) -> Result<Option<OutputId>, CoreError> {
+    match named {
+        Some(output) => Ok(out_of_scope(state, output)),
+        None => excluded_focus(state),
+    }
+}
+
 /// Effects for a [`Target`], optionally announcing the layout HUD.
 ///
 /// The layout HUD is only *requested* when the user asked for it: the
