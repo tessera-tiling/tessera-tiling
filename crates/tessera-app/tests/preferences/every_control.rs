@@ -12,35 +12,36 @@ const DESK: &str = include_str!("every_control/desk.yml");
 
 /// The faults that are known, under the change that removes them. The fix of a fault removes its
 /// lines from here; a fault that is not here fails the walk.
-const KNOWN: &[(&str, &[(&str, Fault)])] = &[(
-    "fix-number-ends-that-tessera-does-not-apply",
-    &[
-        (
-            "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
-            Fault::NotShown,
-        ),
-        (
-            "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
-            Fault::NotShownAgain,
-        ),
-        (
-            "page:layouts/split/detail/main-area/row:session.main-pane-ratio",
-            Fault::NotSaved,
-        ),
-        (
-            "page:rules/others/card/small-windows/threshold",
-            Fault::NotShownAgain,
-        ),
-        (
-            "page:rules/others/card/small-windows/threshold",
-            Fault::NotSaved,
-        ),
-        (
-            "page:rules/others/card/small-windows/threshold",
+const KNOWN: &[(&str, &[(&str, Fault)])] = &[
+    (
+        "fix-sizes-lost-at-restart-with-one-layout-for-every-area",
+        &[
+            (
+                "page:layouts/where/table/row:tiling.layout/line:all/cell",
+                Fault::NotInForce,
+            ),
+            (
+                "per monitor: page:layouts/where/form/row:workspaces.per-workspace-layouts/control",
+                Fault::NotInForce,
+            ),
+            (
+                "per monitor: page:layouts/where/table/row:tiling.layout/line:A/cell",
+                Fault::NotInForce,
+            ),
+            (
+                "per monitor: page:layouts/where/table/row:tiling.layout/line:B/cell",
+                Fault::NotInForce,
+            ),
+        ],
+    ),
+    (
+        "fix-start-moves-the-windows-of-a-floating-area",
+        &[(
+            "per monitor: page:session/board/card:0/layout",
             Fault::NotInForce,
-        ),
-    ],
-)];
+        )],
+    ),
+];
 
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
 /// the walk drives them there; the desk of the walk does not offer the others.

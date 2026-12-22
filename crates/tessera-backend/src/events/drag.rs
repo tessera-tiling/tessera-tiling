@@ -16,7 +16,9 @@ use tessera_core::observed::ParentRelation;
 use crate::events::{BackendEvent, DropTarget};
 use crate::facets::WindowState;
 
-use tessera_core::ops::{GRAB_MARGIN, LATE_MOVE_GRACE, MOVE_MIN_DELTA, RESIZE_MIN_DELTA};
+use tessera_core::ops::{
+    GRAB_MARGIN, LATE_MOVE_GRACE, MOVE_MIN_DELTA, RESIZE_CORNER, RESIZE_MIN_DELTA,
+};
 
 pub use tessera_core::ops::DRAG_POLL;
 
@@ -45,6 +47,9 @@ struct Press {
     /// Windows whose frame (plus margin) held the pointer at the press; `None` when the pointer
     /// was unreadable, which excludes no window.
     over: Option<Vec<WindowId>>,
+    /// The windows in `over` pressed away from their edges: the pointer can move them, never
+    /// resize them. Empty for a polled press, which is seen late and can be any button.
+    inside: Vec<WindowId>,
     released_at: Option<Instant>,
     /// `Some` for a press heard from the mouse-down notification, `Some(true)` once the
     /// mouse-up notification came: such a press ends there, not on a polled button state.
@@ -84,6 +89,20 @@ fn windows_at(frames: &HashMap<WindowId, Rect>, (x, y): (i32, i32)) -> Vec<Windo
         .collect()
 }
 
+/// Whether `(x, y)`, a point of [`windows_at`] for `frame`, is where a press resizes the window:
+/// within [`GRAB_MARGIN`] of an edge, or within [`RESIZE_CORNER`] of both edges of a corner.
+fn on_resize_band(frame: Rect, (x, y): (i32, i32)) -> bool {
+    let depth = |at: i32, start: i32, length: u32| {
+        let from_start = i64::from(at) - i64::from(start);
+        from_start.min(i64::from(length) - 1 - from_start)
+    };
+    let (across, down) = (
+        depth(x, frame.x(), frame.width()),
+        depth(y, frame.y(), frame.height()),
+    );
+    across.min(down) < i64::from(GRAB_MARGIN) || across.max(down) < i64::from(RESIZE_CORNER)
+}
+
 impl DragTracker {
     /// The window the pointer is dragging, if one is held.
     pub fn held_window(&self) -> Option<WindowId> {
@@ -94,9 +113,20 @@ impl DragTracker {
     /// windows last had.
     pub fn press(&mut self, point: Option<(i32, i32)>, frames: &HashMap<WindowId, Rect>) {
         let over = point.map(|point| windows_at(frames, point));
-        tracing::debug!(?point, ?over, "drag: press seen by mouse-down notification");
+        let inside = point.map_or_else(Vec::new, |point| {
+            let mut inside = windows_at(frames, point);
+            inside.retain(|window| !on_resize_band(frames[window], point));
+            inside
+        });
+        tracing::debug!(
+            ?point,
+            ?over,
+            ?inside,
+            "drag: press seen by mouse-down notification"
+        );
         self.press = Some(Press {
             over,
+            inside,
             released_at: None,
             notified_up: Some(false),
         });
@@ -115,11 +145,12 @@ impl DragTracker {
     }
 
     /// `window` changed from `previous` (`None` when never seen) to `frame`, and no request of
-    /// the adapter explains it: a candidate for what the pointer drags.
+    /// the adapter explains it: a candidate for what the pointer drags. A size change of a
+    /// window pressed away from its edges is not (a zoom, an app that resizes itself).
     pub fn external_change(&mut self, window: WindowId, previous: Option<Rect>, frame: Rect) {
         let kept_size =
             previous.is_none_or(|p| p.width() == frame.width() && p.height() == frame.height());
-        if !self.could_be_dragged(window) {
+        if !self.could_be_dragged(window) || (!kept_size && self.pressed_inside(window)) {
             return;
         }
         // A resize followed by a same-size move in one batch is still a resize: a change that
@@ -148,6 +179,7 @@ impl DragTracker {
             tracing::debug!(?point, ?over, "drag: press seen by polling");
             self.press = Some(Press {
                 over,
+                inside: Vec::new(),
                 released_at: None,
                 notified_up: None,
             });
@@ -218,6 +250,12 @@ impl DragTracker {
             .as_ref()
             .and_then(|press| press.over.as_ref())
             .is_none_or(|over| over.contains(&window))
+    }
+
+    fn pressed_inside(&self, window: WindowId) -> bool {
+        self.press
+            .as_ref()
+            .is_some_and(|press| press.inside.contains(&window))
     }
 
     /// Holds the window of the latest candidate change.

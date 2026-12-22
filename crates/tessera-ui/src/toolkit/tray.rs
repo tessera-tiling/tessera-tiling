@@ -251,8 +251,8 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
 /// windows, in the order given.
 pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContribution>]) -> Tree {
     let id = NodeId::root(Surface::Tray).child("menu");
-    // Organizing off only unchecks "Arrange windows": the other entries stay usable. A missing
-    // grant stops the layout entries, and "Arrange windows" never reads as on without it.
+    // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
+    // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
     let arranging = model.tiling_enabled && !model.permission_missing;
     // The layout in force, built once here: the panel indicator draws its thumbnail from the
     // menu root, and the entry that stands for the layout shows the same one.
@@ -288,7 +288,7 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             TextRef::new(tessera_i18n::ids::UI_COMMAND_REEVALUATE_WINDOWS),
             TrayAction::Reevaluate,
         )
-        .with_enabled(!model.permission_missing),
+        .with_enabled(arranging),
         model.reevaluate_shortcut.as_ref(),
     );
 
@@ -356,11 +356,16 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
             .arg("requested", TextArg::Data(requested.to_owned()))
             .arg("effective", TextArg::Data(effective.to_owned())),
         HudMessage::GeometryRejected { layout } => text.arg("layout", layout_name(layout)),
-        HudMessage::WindowCount(count) | HudMessage::McpAgentsChanged(count) => text.arg(
+        HudMessage::WindowCount(count)
+        | HudMessage::Reorganized(count)
+        | HudMessage::McpAgentsChanged(count)
+        | HudMessage::WindowMaximumChanged(count) => text.arg(
             "count",
             TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
         ),
-        HudMessage::WindowNotPlaced { app } => text.arg("app", TextArg::Data(app.to_owned())),
+        HudMessage::WindowNotPlaced { app }
+        | HudMessage::RuleSaved { app }
+        | HudMessage::ScratchpadAssigned { app } => text.arg("app", TextArg::Data(app.to_owned())),
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
@@ -376,14 +381,31 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::SizeLimitFloated { window } | HudMessage::ResizeClamped { window } => {
             text.arg("window", TextArg::Data(window.to_owned()))
         }
+        HudMessage::ReorganizedReturned { windows }
+        | HudMessage::ReorganizedWaiting { windows } => {
+            text.arg("windows", TextArg::Data(windows.to_owned()))
+        }
+        HudMessage::WindowsDoNotFit { output } | HudMessage::MinimumSizeDoesNotFit { output } => {
+            text.arg("output", TextArg::Data(output.to_owned()))
+        }
+        HudMessage::ReorganizedBlocked { output, reason } => text
+            .arg("output", TextArg::Data(output.to_owned()))
+            .arg("reason", TextArg::Data(reason.to_owned())),
         HudMessage::ProfileSwitched(Some(profile)) => {
             text.arg("profile", TextArg::Data(profile.to_owned()))
         }
         HudMessage::CardLayout
+        | HudMessage::ReorganizedNothing
         | HudMessage::ProfileSwitched(None)
         | HudMessage::PermissionRevoked
         | HudMessage::PermissionGranted
         | HudMessage::FocusFollowsMouseChanged(_)
+        | HudMessage::TilingSwitched(_)
+        | HudMessage::NewWindowsToMainChanged(_)
+        | HudMessage::PresentationModeChanged(_)
+        | HudMessage::RuleNotSaved
+        | HudMessage::MonitorOutsideScope
+        | HudMessage::ScratchpadEmpty
         | HudMessage::ZoomToggled(_) => text,
     }
 }

@@ -12,7 +12,8 @@ use crate::error::CoreError;
 use crate::geometry::Rect;
 use crate::layout::{LayoutError, WindowId};
 use crate::model::{OutputId, Session};
-use crate::observed::Window;
+use crate::observed::{FloatCause, OverflowFloat, Window};
+use crate::window_limit::windows_to_minimize_for_output;
 
 /// Minimum size learned from the window manager for a single window.
 ///
@@ -66,64 +67,20 @@ pub enum OverflowPolicy {
     Minimize,
 }
 
-/// The other outputs, and the width each one could offer this window.
+/// Whether the layout of `output` still runs with one more window of `minimum` size next to
+/// the windows it already tiles.
 ///
-/// Each offer is the widest window the output's layout still holds next to the
-/// windows it already tiles. The layout decides, so a stacked column adds no
-/// width while a new side-by-side column adds its full floor.
+/// The layout decides, so a stacked column adds no width while a new side-by-side column adds
+/// its full floor. An output whose padding leaves no area cannot tile anything.
 #[must_use]
-pub fn overflow_candidates(state: &Session, source: OutputId) -> Vec<(OutputId, u32)> {
-    state
-        .ordered_outputs()
-        .into_iter()
-        .filter(|output| *output != source)
-        .filter_map(|output| {
-            let area = state.output_work_area(output)?;
-            Some((output, widest_offer(state, output, area.width())))
-        })
-        .collect()
-}
-
-/// The widest floor a new window tiled on `output` would still fit there.
-///
-/// Each probe runs the real layout on a copy of the state. The floors only grow
-/// with the width, so a binary search finds the largest width that still fits.
-///
-/// A probe fits only when the layout runs. An output whose padding leaves no
-/// area cannot tile anything, so it offers nothing instead of its full width.
-fn widest_offer(state: &Session, output: OutputId, max: u32) -> u32 {
-    let probe_id = WindowId::new(
-        state
-            .windows
-            .keys()
-            .map(|id| id.raw())
-            .max()
-            .map_or(0, |id| id.saturating_add(1)),
-    );
-    let fits = |width: u32| {
-        let mut probe = state.clone();
-        probe
-            .windows
-            .insert(probe_id, Window::new(probe_id, output, state.workspace));
-        probe.record_learned_minimum(probe_id, LearnedMinimum { width, height: 0 });
-        probe.placements_for_output(output).is_ok()
-    };
-    if !fits(0) {
-        return 0;
-    }
-    if fits(max) {
-        return max;
-    }
-    let (mut low, mut high) = (0, max);
-    while high - low > 1 {
-        let middle = low + (high - low) / 2;
-        if fits(middle) {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    low
+pub fn holds_another(state: &Session, output: OutputId, minimum: LearnedMinimum) -> bool {
+    let last = state.windows.keys().map(|id| id.raw()).max();
+    let probe_id = WindowId::new(last.map_or(0, |id| id.saturating_add(1)));
+    let mut probe = state.clone();
+    let window = Window::new(probe_id, output, state.workspace);
+    probe.windows.insert(probe_id, window);
+    probe.record_learned_minimum(probe_id, minimum);
+    probe.placements_for_output(output).is_ok()
 }
 
 /// Whether the layout of `output` holds the learned minimums of its windows.
@@ -141,63 +98,67 @@ pub fn floors_fit(state: &Session, output: OutputId) -> bool {
     )
 }
 
-/// Readmits overflow-floated windows in area order when their floors fit.
+/// Returns to the tiling of `output` the windows that wait for space there, and names them.
 ///
-/// Each candidate is tried independently: a rejected candidate remains
-/// floating, while an accepted one frees only the room its own floor needs.
-pub fn reclaim_overflow_windows(state: &mut Session, output: OutputId) -> Vec<WindowId> {
-    reclaim_overflow_windows_for_policy(state, output, OverflowPolicy::ShrinkNeighbors)
+/// Every layout pass of `output` calls it first: the decision reads the state, never the
+/// event that led to the pass. The windows of `output` come first in tiling order, then,
+/// under [`OverflowPolicy::MoveToOutput`], those that wait on the other outputs in scope.
+/// Each one is tried alone, so a window that still does not fit stops no other. A window
+/// the user or a rule floats never returns.
+pub fn readmit(state: &mut Session, output: OutputId, policy: OverflowPolicy) -> Vec<WindowId> {
+    let mut candidates = state.area_members(state.workspace, output);
+    if policy == OverflowPolicy::MoveToOutput {
+        let others = state.tiled_outputs().into_iter().filter(|o| *o != output);
+        candidates.extend(others.flat_map(|other| state.area_members(state.workspace, other)));
+    }
+    candidates.retain(|window| {
+        let Some(readmitted) = readmitted(state, output, policy, *window) else {
+            return false;
+        };
+        *state = readmitted;
+        true
+    });
+    candidates
 }
 
-/// Readmits overflow-floated windows in area order under `policy`.
-///
-/// Under [`OverflowPolicy::Float`], neighbours are not shrunk to make room, so
-/// the candidate's natural slot without its own floor must also fit its floor.
-pub fn reclaim_overflow_windows_for_policy(
-    state: &mut Session,
+/// The state with `window` tiled on `output`, when it waits for space and finds it there.
+fn readmitted(
+    state: &Session,
     output: OutputId,
     policy: OverflowPolicy,
-) -> Vec<WindowId> {
-    let candidates = state.area_members(state.workspace, output);
-    let mut reclaimed = Vec::new();
-
-    for window in candidates {
-        let Some(snapshot) = state.window(window) else {
-            continue;
-        };
-        if !snapshot.model.floating_by_overflow
-            || snapshot.model.floating_by_user.is_some()
-            || snapshot.model.floating_by_rule
-        {
-            continue;
-        }
-
-        state
-            .window_mut(window)
-            .expect("candidate came from the session")
-            .model
-            .floating_by_overflow = false;
-        let fits_policy =
-            policy != OverflowPolicy::Float || natural_slot_fits_floor(state, output, window);
-        if state
-            .window(window)
-            .is_some_and(|snapshot| state.window_placement(snapshot).is_tiled())
-            && floors_fit(state, output)
-            && fits_policy
-        {
-            reclaimed.push(window);
-        } else {
-            state
-                .window_mut(window)
-                .expect("candidate came from the session")
-                .model
-                .floating_by_overflow = true;
-        }
+    window: WindowId,
+) -> Option<Session> {
+    let snapshot = state.window(window)?;
+    let Some(FloatCause::Overflow(OverflowFloat { refused })) = snapshot.float_cause() else {
+        return None;
+    };
+    let mut probe = state.clone();
+    if snapshot.output() != output {
+        probe.move_window_to_output(window, output).ok()?;
     }
+    probe.window_mut(window)?.model.set_overflow_float(None);
 
-    reclaimed
+    let slot = slot_size(&probe, output, window)?;
+    // The window manager already refused this much space, so asking again would loop.
+    let larger = slot.width > refused.width || slot.height > refused.height;
+    let fits = larger
+        && windows_to_minimize_for_output(&probe, output).is_empty()
+        && (policy != OverflowPolicy::Float || natural_slot_fits_floor(&probe, output, window));
+    fits.then_some(probe)
 }
 
+/// The size of the slot the layout of `output` gives `window`, if it gives one.
+#[must_use]
+pub fn slot_size(state: &Session, output: OutputId, window: WindowId) -> Option<LearnedMinimum> {
+    let placements = state.placements_for_output(output).ok()?;
+    let placement = placements.iter().find(|p| p.window == window)?;
+    Some(LearnedMinimum {
+        width: placement.frame.width(),
+        height: placement.frame.height(),
+    })
+}
+
+/// Whether `window` fits the slot it gets when no neighbour shrinks for it.
 fn natural_slot_fits_floor(state: &Session, output: OutputId, window: WindowId) -> bool {
     let floor = state.minimum_floor(window);
     if floor.is_unknown() {
@@ -208,14 +169,8 @@ fn natural_slot_fits_floor(state: &Session, output: OutputId, window: WindowId) 
         target.model.learned_minimum = None;
         target.model.declared_minimum = None;
     }
-    let Ok(placements) = probe.placements_for_output(output) else {
-        return false;
-    };
-    placements.into_iter().any(|placement| {
-        placement.window == window
-            && placement.frame.width() >= floor.width
-            && placement.frame.height() >= floor.height
-    })
+    slot_size(&probe, output, window)
+        .is_some_and(|slot| slot.width >= floor.width && slot.height >= floor.height)
 }
 
 /// Which windows wait for the retile a refusal scheduled, and which ones the
@@ -236,9 +191,10 @@ pub struct OverflowDrain {
     pending: HashSet<WindowId>,
     handled: HashSet<WindowId>,
     floated: HashSet<WindowId>,
-    reclaim_armed: bool,
     /// The frame order and budget generation each refused window was last seen with.
     budgets: HashMap<WindowId, (Rect, u64)>,
+    /// The outputs whose windows do not fit and none can leave.
+    stuck: HashSet<OutputId>,
     retiles: u64,
 }
 
@@ -287,6 +243,17 @@ impl OverflowDrain {
         self.handled.contains(&window)
     }
 
+    /// Notes whether the windows of `output` are stuck: they do not fit and none can leave
+    /// the layout. Returns whether they just became so, which is when the user is told.
+    pub fn note_stuck(&mut self, output: OutputId, stuck: bool) -> bool {
+        if stuck {
+            self.stuck.insert(output)
+        } else {
+            self.stuck.remove(&output);
+            false
+        }
+    }
+
     /// Counts a re-tile the overflow handling scheduled.
     pub fn record_retile(&mut self) {
         self.retiles = self.retiles.saturating_add(1);
@@ -314,33 +281,68 @@ impl OverflowDrain {
     }
 
     /// Retires pending retiles of overflow-floated windows that returned to tiling.
-    pub fn sync_reclaimed(&mut self, state: &Session) {
+    pub fn sync_readmitted(&mut self, state: &Session) {
         self.floated.retain(|window| {
             let still_floating = state
                 .window(*window)
-                .is_some_and(|snapshot| snapshot.model.floating_by_overflow);
+                .is_some_and(|snapshot| snapshot.model.overflow_float().is_some());
             if !still_floating {
                 self.pending.remove(window);
             }
             still_floating
         });
     }
+}
 
-    /// Arms overflow readmission for the next space-freeing topology retile.
-    pub fn arm_reclaim(&mut self) {
-        self.reclaim_armed = true;
+/// The tiled window of `output` that leaves the layout when its windows do not fit: the one
+/// with the largest minimum in the dimension that fails, the lowest id winning a tie. A window
+/// the user set to tiled keeps its tile. `None` when no other window has such a minimum.
+///
+/// Only the heights fail when the layout runs without them. An area too small for the layout
+/// itself fails in no dimension, so there the width decides and then the height.
+#[must_use]
+pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId> {
+    let Err(CoreError::Layout(error)) = state.placements_for_output(output) else {
+        return None;
+    };
+    let mut without_heights = state.clone();
+    for window in without_heights.windows.values_mut() {
+        let minimums = [
+            &mut window.model.declared_minimum,
+            &mut window.model.learned_minimum,
+        ];
+        for minimum in minimums.into_iter().flatten() {
+            minimum.height = 0;
+        }
     }
+    let by_height = floors_fit(&without_heights, output);
+    let demand = |id| {
+        let LearnedMinimum { width, height } = state.minimum_floor(id);
+        match error {
+            _ if by_height => (height, 0),
+            LayoutError::FloorsExceedArea => (width, 0),
+            _ => (width, height),
+        }
+    };
+    state
+        .tiled_window_ids(output)
+        .into_iter()
+        .filter(|id| {
+            state
+                .window(*id)
+                .is_some_and(|window| window.model.user_float().is_none())
+        })
+        .filter(|id| demand(*id) != (0, 0))
+        .max_by_key(|id| (demand(*id), std::cmp::Reverse(id.raw())))
+}
 
-    /// Clears the armed readmission flag after a retile pass.
-    pub fn disarm_reclaim(&mut self) {
-        self.reclaim_armed = false;
-    }
-
-    /// Whether a space-freeing topology change armed readmission.
-    #[must_use]
-    pub const fn is_reclaim_armed(&self) -> bool {
-        self.reclaim_armed
-    }
+/// Whether the minimum window size of the preferences is what keeps the windows of `output`
+/// from fitting, which no window can solve by leaving.
+#[must_use]
+pub fn configured_minimum_exceeds(state: &Session, output: OutputId) -> bool {
+    let mut probe = state.clone();
+    probe.update_policy(|policy| policy.window_minimum_size = Default::default());
+    !floors_fit(state, output) && floors_fit(&probe, output)
 }
 
 /// What the session must change for a window the layout cannot fit.
@@ -359,15 +361,13 @@ pub enum OverflowAction {
 
 /// Decides what happens to a window that does not fit its slot.
 ///
-/// `required_width` is the width the window really needs. The policy is the
-/// user's choice; the default moves the window to another output and floats it
-/// when no output has room.
+/// The policy is the user's choice; the default moves the window to the first other output
+/// that holds its minimum size and floats it when none does.
 #[must_use]
 pub fn resolve_for_window(
     state: &Session,
     window: WindowId,
     policy: OverflowPolicy,
-    required_width: u32,
 ) -> OverflowAction {
     let Some(snapshot) = state.window(window) else {
         return OverflowAction::Retile;
@@ -377,52 +377,26 @@ pub fn resolve_for_window(
     match policy {
         OverflowPolicy::Minimize => OverflowAction::Minimize,
         OverflowPolicy::Float => OverflowAction::Float,
-        OverflowPolicy::ShrinkNeighbors => {
-            if floors_fit(state, source) {
-                // The neighbours give up the space the window needs.
-                OverflowAction::Retile
-            } else {
-                OverflowAction::Float
-            }
+        // The window grows into its own slot first and its neighbours give up the space: it
+        // only leaves an output that cannot hold every window at its minimum size.
+        OverflowPolicy::ShrinkNeighbors | OverflowPolicy::MoveToOutput
+            if floors_fit(state, source) =>
+        {
+            OverflowAction::Retile
         }
+        OverflowPolicy::ShrinkNeighbors => OverflowAction::Float,
         OverflowPolicy::MoveToOutput => {
-            if required_width == 0 {
+            let minimum = state.minimum_floor(window);
+            if minimum.is_unknown() {
                 // Nothing is known about the window's real size, so there is
                 // no room to look for: the window stays where it is.
                 return OverflowAction::Retile;
             }
-            // The window grows into its own column first: moving it to
-            // another output is only worth it when the output it is on cannot
-            // hold every window at its minimum size.
-            if floors_fit(state, source) {
-                return OverflowAction::Retile;
-            }
-            let candidates = overflow_candidates(state, source);
-            resolve_overflow(policy, required_width, &candidates)
+            state
+                .ordered_outputs()
+                .into_iter()
+                .find(|output| *output != source && holds_another(state, *output, minimum))
+                .map_or(OverflowAction::Float, OverflowAction::MoveToOutput)
         }
-    }
-}
-
-/// Picks the action for a window that does not fit once the floors did not.
-///
-/// `candidates` lists the other outputs and the width each one can offer. The
-/// first candidate wide enough for the window wins; the order decides the
-/// tie-break.
-pub fn resolve_overflow(
-    policy: OverflowPolicy,
-    required_width: u32,
-    candidates: &[(OutputId, u32)],
-) -> OverflowAction {
-    match policy {
-        OverflowPolicy::MoveToOutput => candidates
-            .iter()
-            .find(|(_, width)| *width >= required_width)
-            .map_or(OverflowAction::Float, |(output, _)| {
-                OverflowAction::MoveToOutput(*output)
-            }),
-        // The caller only asks when the floors did not fit, so shrinking the
-        // neighbours is no longer possible.
-        OverflowPolicy::Float | OverflowPolicy::ShrinkNeighbors => OverflowAction::Float,
-        OverflowPolicy::Minimize => OverflowAction::Minimize,
     }
 }

@@ -26,7 +26,11 @@ mod native_layout_switch {
         };
         w.observed.identity.instance = format!("app-{}", id).into();
         w.observed.identity.class = format!("App{}", id).into();
-        w.model.floating_by_rule = floating;
+        w.model.set_rule_float(if floating {
+            tessera_core::rules::FloatReason::ConfiguredFloating
+        } else {
+            tessera_core::rules::FloatReason::NotFloating
+        });
         w.observed.client = Rect::new(0, 0, 400, 300);
         w
     }

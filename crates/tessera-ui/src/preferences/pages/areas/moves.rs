@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Moving windows between areas: the selection bar, the move and its toast.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The bar of the selection: how many windows are selected, where to move them, and the
@@ -127,6 +128,7 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
         })
         .with_child(
             TreeNode::new(row.clone(), NodeKind::ListRow)
+                .with_layout(LINE_ROW)
                 .with_text(title.clone())
                 .with_child(
                     TreeNode::new(row.child("description"), NodeKind::Note).with_text(
@@ -148,6 +150,7 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
         let back_on = general.workspace_auto_back_and_forth;
         node = node.with_child(
             TreeNode::new(back_row.clone(), NodeKind::ListRow)
+                .with_layout(LINE_ROW)
                 .with_text(back_title.clone())
                 .with_child(
                     TreeNode::new(back_row.child("description"), NodeKind::Note).with_text(

@@ -174,14 +174,25 @@ impl App {
         });
         match action {
             OutputAction::Native => match self.state.placements_for_output(output) {
-                Ok(placements) => Ok(Some(placements)),
-                // The learned minimums do not fit the area at all. The policy
+                Ok(placements) => {
+                    self.overflow.note_stuck(output, false);
+                    Ok(Some(placements))
+                }
+                // The windows do not fit the area at all. The policy
                 // decides what happens to the window that cannot be tiled;
                 // an overlap is never an option. Nothing is placed here: the
                 // output keeps its orders, so the frames stay corrected and
                 // reported instead of silently dropped, and the retile the
                 // policy queues replaces them.
-                Err(CoreError::Layout(LayoutError::FloorsExceedArea)) => {
+                Err(CoreError::Layout(error)) if error.is_refusal() => {
+                    tracing::debug!(
+                        event = "LayoutRefused",
+                        %error,
+                        ?output,
+                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        windows = self.state.tiled_window_ids(output).len(),
+                        area = ?self.state.output_work_area(output),
+                    );
                     self.apply_overflow_policy_for_output(output)?;
                     Ok(None)
                 }

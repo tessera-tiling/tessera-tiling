@@ -175,23 +175,11 @@ pub(crate) fn run_mode_with_ui_config(
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::clone(&hud),
         Rc::clone(&app_notifier),
         Rc::clone(&active_locale),
         crate::platform::locale_env(),
     );
-    // The notice time reaches the live HUD as soon as the edit is saved.
-    let on_change = {
-        let session = Rc::clone(&session);
-        let hud = Rc::clone(&hud);
-        move |change: PreferencesChange| {
-            let hud_duration = matches!(change, PreferencesChange::SetHudDuration(_));
-            let result = on_change(change);
-            if hud_duration && result.is_ok() {
-                super::language::apply_hud_timeout(&session, &hud);
-            }
-            result
-        }
-    };
 
     configure_preferences(
         &application,
@@ -262,7 +250,7 @@ pub(crate) fn run_mode_with_ui_config(
     poller::install(poller::PollContext {
         session: Rc::clone(&session),
         app_notifier: Rc::clone(&app_notifier),
-        hud: Some(Rc::clone(&hud)),
+        hud: Rc::clone(&hud),
         application: application.clone(),
         relaunch_flag: Rc::clone(&relaunch_flag),
         terminal_backend_error: Rc::clone(&terminal_backend_error),

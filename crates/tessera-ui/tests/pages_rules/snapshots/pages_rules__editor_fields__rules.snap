@@ -114,7 +114,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/others/card Card Info
           preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
-            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
             preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
             preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
@@ -222,7 +222,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/others/card Card Info
           preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
-            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
             preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
             preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
@@ -299,7 +299,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/others/card Card Info
           preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
-            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
             preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
             preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
@@ -422,7 +422,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/others/card Card Info
           preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
-            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
             preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
             preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
@@ -531,7 +531,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/others/card Card Info
           preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
             preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
-            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 0, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
             preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=Related ui-unit-pixels
             preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=Related ui-label-float-small-windows [Checked(true)]
           preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
