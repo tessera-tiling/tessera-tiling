@@ -895,3 +895,46 @@ fn a_monitor_without_workspaces_keeps_its_script_when_another_workspace_gets_a_l
     fx.write_scheduled_save();
     assert_eq!(on_b(&restart(&fx)), before, "after a restart");
 }
+
+/// The desktop removes the first workspace once it is empty. B shows the same windows before and
+/// after, so it keeps its layout, although the workspace that is the first one now has another.
+fn first_workspace_goes(mut fx: Fixture) {
+    let desk = keyed(beside_b(&fx, 1, true), &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    let before = "B: column 0.700 x1";
+    assert_eq!(seen(&fx.session)[3], before);
+    let mut desk = beside_b(&fx, 0, true);
+    desk.workspaces.pop();
+    desk.workspace_names.pop();
+    plug(&mut fx, keyed(desk, &["b", "c"]));
+    assert_eq!(seen(&fx.session)[3], before);
+    fx.write_scheduled_save();
+    assert_eq!(seen(&restart(&fx))[3], before, "after a restart");
+}
+
+#[test]
+fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
+    let mut fx = started(&base(true, true), 0, false);
+    for (workspace, layout, ratio) in [(0, Column, 0.7), (1, Wide, 0.62)] {
+        let desk = beside_b(&fx, workspace, false);
+        plug(&mut fx, desk);
+        let output = output_id(&fx.session, "B");
+        for command in [
+            Command::SelectLayout(layout),
+            Command::SetMainPaneRatio(ratio),
+        ] {
+            let command = Box::new(command);
+            fx.handle(Input::Command(Command::OnOutput { output, command }))
+                .unwrap();
+        }
+    }
+    first_workspace_goes(fx);
+}
+
+#[test]
+fn a_monitor_without_workspaces_keeps_the_shared_layout_when_the_first_one_goes() {
+    let saved = "tessera-workspace-layouts:
+  \"0\": { layout: column, main-pane-ratio: 0.7 }
+  \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
+    first_workspace_goes(started(&(base(true, true) + saved), 1, true));
+}

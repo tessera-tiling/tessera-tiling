@@ -944,3 +944,28 @@ fn an_output_that_gets_workspaces_shows_the_last_layout_chosen_for_the_active_on
     session.observe(on_three_workspaces(1, false));
     assert_eq!(session.effective(Some(output)).layout(), LayoutId::Column);
 }
+
+/// The first workspace goes and each other one takes the number before its own.
+#[test]
+fn an_output_without_workspaces_keeps_its_lines_when_the_first_workspace_goes() {
+    let (own, spanning) = (OutputId::new(1), OutputId::new(2));
+    let id = WorkspaceId::new;
+    let mut session = session_with(
+        LayoutMemory::PerWorkspace,
+        ArrangementMode::IndependentPerOutput,
+    );
+    session.observe(on_three_workspaces(1, true));
+    for (workspace, weight) in [(0, 300), (1, 400), (2, 500)] {
+        for output in [own, spanning] {
+            let area = session.areas.entry((id(workspace), output)).or_default();
+            area.weights.insert(LayoutId::Column, vec![weight]);
+        }
+    }
+    session.renumber_workspaces(&[(id(1), id(0)), (id(2), id(1))].into());
+    let lines = |workspace, output| session.areas[&(id(workspace), output)].weights.clone();
+    let of = |weight: u16| [(LayoutId::Column, vec![weight])].into();
+    assert_eq!(lines(0, own), of(400));
+    assert_eq!(lines(1, own), of(500));
+    assert_eq!(lines(0, spanning), of(300), "it shows the same windows");
+    assert_eq!(lines(1, spanning), of(500));
+}
