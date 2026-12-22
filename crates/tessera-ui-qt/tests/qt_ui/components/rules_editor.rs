@@ -44,7 +44,7 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The core declares `open-in-main` and `sticky` after the area line, unconditionally: the
+    /// The core declares three switches after the area line, unconditionally: the
     /// editor draws them in that order, and what the reader sets is what the rule saves.
     fn the_effects_after_the_area_are_drawn_in_order_and_saved() {
         let page = Session::with(&[]).open();
@@ -53,11 +53,14 @@ crate::support::qt_tests! {
         assert!(page.visible("rules-area-line"), "areas are listed");
         assert!(y("rules-area-line") < y("rules-open-in-main"));
         assert!(y("rules-open-in-main") < y("rules-sticky"));
+        assert!(y("rules-sticky") < y("rules-open-fullscreen"));
         assert_eq!(page.text("rules-open-in-main", "checked"), "false");
         page.set("rules-open-in-main", "checked", "true");
         page.set("rules-sticky", "checked", "true");
+        page.set("rules-open-fullscreen", "checked", "true");
         assert_eq!(page.text("rules-open-in-main", "checked"), "true");
         assert_eq!(page.text("rules-sticky", "checked"), "true");
+        assert_eq!(page.text("rules-open-fullscreen", "checked"), "true");
         page.set("rules-app", "text", "org.mozilla.firefox");
         page.set("rules-float", "checked", "true");
         page.click("rules-save");
@@ -67,6 +70,7 @@ crate::support::qt_tests! {
                 tessera_ui::preferences::PreferencesChange::AddRule {
                     open_in_main: true,
                     sticky: true,
+                    open_fullscreen: true,
                     ..
                 }
             )),

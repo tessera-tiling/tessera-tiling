@@ -801,6 +801,11 @@
       },
       "description": "Increase the number of windows placed in the main pane."
     },
+    "independent-layouts-per-output": {
+      "default": false,
+      "description": "Whether each output has a layout of its own; false shows one layout on every output.",
+      "type": "boolean"
+    },
     "language": {
       "default": "auto",
       "description": "Interface language: TESSERA_LANG, then the language preference, then the system's preferred languages, then English; an unknown preference is reported, kept, and read as auto.",

@@ -102,7 +102,7 @@ jobs:
           set -o pipefail
           xvfb-run -a dbus-run-session -- cargo nextest run --profile tier3 --workspace --all-targets --locked 2>&1 | tee "$RUNNER_TEMP/test.log"
           xvfb-run -a dbus-run-session -- cargo test --workspace --doc --locked 2>&1 | tee -a "$RUNNER_TEMP/test.log"
-          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
           # nextest drops the output of passing tests from its report; the JUnit file keeps it.
           { grep '^ *UNRUN:' "$RUNNER_TEMP/test.log"; grep -ho 'UNRUN:[^<]*' target/nextest/tier3/junit.xml; } >> "$GITHUB_STEP_SUMMARY" || true
 
@@ -154,7 +154,7 @@ jobs:
         run: |
           set -o pipefail
           env -u LANGUAGE -u TESSERA_LANG cargo nextest run --profile tier3 --workspace --all-targets --locked --target aarch64-apple-darwin 2>&1 | tee "$RUNNER_TEMP/test.log"
-          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
 
       # Native route, not a tier: the `harness = false` binaries of `tessera-ui-macos` own the
       # main thread, which nextest's one process per test does not give them. It stays an
@@ -259,7 +259,7 @@ jobs:
           pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
           cargo nextest run --profile tier3 "${pkgs[@]}" --all-targets --locked --target x86_64-pc-windows-msvc 2>&1 | tee "$RUNNER_TEMP/test.log"
           cargo test "${pkgs[@]}" --doc --locked --target x86_64-pc-windows-msvc 2>&1 | tee -a "$RUNNER_TEMP/test.log"
-          grep -q 'PASS .* version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
 
       # The product tests are the gate; the package below must not hide their result.
       - name: Install WiX

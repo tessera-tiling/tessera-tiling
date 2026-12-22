@@ -12,6 +12,7 @@ pub(super) fn apply(
 ) -> Result<Option<Announcement>, AppError> {
     match change {
         PreferencesChange::SelectLayout(layout) => select(session, layout),
+        PreferencesChange::OnOutput { output, change } => on_output(session, output, *change),
         PreferencesChange::CycleLayout { forward } => cycle(session, forward),
         PreferencesChange::SelectScope(choice) => select_scope(session, choice),
         PreferencesChange::SetArrangement(choice) => set_arrangement(session, choice),
@@ -32,8 +33,7 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetMainPaneRatio(percent) => {
-            let ratio = (f64::from(percent) / 100.0).clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO);
-            dispatch(session, Command::SetMainPaneRatio(ratio))?;
+            dispatch(session, main_pane_ratio(percent))?;
             Ok(None)
         }
         PreferencesChange::SetRestoreLayoutsOnLaunch(val) => {
@@ -105,6 +105,43 @@ pub(super) fn apply(
     }
 }
 
+fn main_pane_ratio(percent: u32) -> Command {
+    Command::SetMainPaneRatio((f64::from(percent) / 100.0).clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO))
+}
+
+/// Applies `change` to the monitor the page showed. A monitor that is gone is refused: the
+/// change never goes to another one.
+fn on_output(
+    session: &mut App,
+    output: u32,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    let output = OutputId::new(output);
+    if session.state.output(output).is_none() {
+        return Err(unsupported("output"));
+    }
+    let (command, selected) = match change {
+        PreferencesChange::SelectLayout(layout) => (Command::SelectLayout(layout), Some(layout)),
+        PreferencesChange::SetMainPaneCount(count) => {
+            (Command::SetMainPaneCount(count as usize), None)
+        }
+        PreferencesChange::SetMainPaneRatio(percent) => (main_pane_ratio(percent), None),
+        _ => return Err(misrouted()),
+    };
+    dispatch(
+        session,
+        Command::OnOutput {
+            output,
+            command: Box::new(command),
+        },
+    )?;
+    let Some(layout) = selected else {
+        return Ok(None);
+    };
+    persist_layout_selection(session, layout)?;
+    Ok(layout_announcement(session, layout))
+}
+
 fn select(session: &mut App, layout: LayoutId) -> Result<Option<Announcement>, AppError> {
     dispatch(session, Command::SelectLayout(layout))?;
     persist_layout_selection(session, layout)?;
@@ -113,7 +150,7 @@ fn select(session: &mut App, layout: LayoutId) -> Result<Option<Announcement>, A
 
 fn cycle(session: &mut App, forward: bool) -> Result<Option<Announcement>, AppError> {
     dispatch(session, Command::CycleLayout { forward })?;
-    let layout = session.state.shared_layout().layout;
+    let layout = session.state.command_layout().layout;
     persist_layout_selection(session, layout)?;
     Ok(layout_announcement(session, layout))
 }

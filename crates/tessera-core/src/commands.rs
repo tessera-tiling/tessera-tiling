@@ -150,8 +150,9 @@ pub enum Command {
         forward: bool,
     },
     /// Runs a layout command ([`Command::SelectLayout`],
-    /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) on `output`
-    /// instead of the focused output; any other command runs unchanged.
+    /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) or a main pane
+    /// value ([`Command::SetMainPaneRatio`], [`Command::SetMainPaneCount`]) on
+    /// `output` instead of the focused output; any other command runs unchanged.
     OnOutput {
         output: OutputId,
         command: Box<Command>,
@@ -239,9 +240,8 @@ pub enum Command {
         layout: LayoutId,
     },
     /// Sets the layout one monitor shows for a workspace, leaving the other
-    /// monitors alone. The active workspace follows with an independent
-    /// arrangement; another workspace only has its monitor entry updated, when
-    /// it has one.
+    /// monitors alone. Each monitor then has a layout of its own, on whichever
+    /// workspace the choice is made.
     SetWorkspaceOutputLayout {
         workspace: WorkspaceId,
         output: OutputId,
@@ -440,7 +440,10 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
-const fn command_may_free_space(command: &Command) -> bool {
+fn command_may_free_space(command: &Command) -> bool {
+    if let Command::OnOutput { command, .. } = command {
+        return command_may_free_space(command);
+    }
     matches!(
         command,
         Command::MoveWindowToOutput { .. }
@@ -501,6 +504,8 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
                 target_effects(state, target, true)
             }
             Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
+            Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, Some(output)),
+            Command::SetMainPaneCount(count) => set_main_pane_count(state, count, Some(output)),
             other => reduce(state, other),
         },
         Command::SwapFocused { direction } => swap_focused(state, direction),
@@ -524,10 +529,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             swap_window_order(state, left, right)?;
             frame_effects(state, &state.tiled_outputs())
         }
-        Command::SetMainPaneRatio(ratio) => option_effects(state, |options| {
-            options.main_pane_ratio = clamp_main_ratio(ratio);
-            Ok(())
-        }),
+        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
         Command::ShrinkMain => resize_main(state, false),
         Command::ExpandMain => resize_main(state, true),
         Command::IncreaseMainPaneCount => main_pane_count(state, true),
@@ -578,7 +580,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::DeletePreset(name) => delete_preset(state, &name),
         Command::EqualizeSplits => equalize_splits(state),
         Command::FlipBspSplit => flip_bsp_split(state),
-        Command::SetMainPaneCount(count) => set_main_pane_count(state, count),
+        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, None),
         Command::FocusMruBack => focus_mru_back(state),
         Command::FocusNextSameApp { forward } => focus_next_same_app(state, forward),
         Command::SaveFocusedWindowRule => save_focused_window_rule(state),

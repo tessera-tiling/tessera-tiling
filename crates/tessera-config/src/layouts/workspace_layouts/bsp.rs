@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use tessera_core::layout::bsp::{DEFAULT_SPLIT_RATIO, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO};
-use tessera_core::layout::{MAX_WEIGHT, MIN_WEIGHT};
+use tessera_core::layout::{MAX_WEIGHT, MIN_WEIGHT, weights_are_usable};
 
 use super::encode::{promoted_field, workspace_entry_mut};
 use super::{ENTRY_BSP_SPLITS_FIELD, MalformedExtension, WORKSPACE_LAYOUTS_MALFORMED};
-use crate::{AppConfig, RawValue};
+use crate::{AppConfig, RawValue, WORKSPACE_LAYOUTS_KEY};
 
 /// The range a stored list may hold. Entries are keyed by output name for BSP
 /// split positions (thousandths) and by `output:layout` for the line weights
@@ -43,6 +43,32 @@ fn raw_split_ratio(value: &RawValue, range: &RangeInclusive<u16>) -> Option<u16>
         _ => return None,
     };
     range.contains(&milli).then_some(milli)
+}
+
+/// Forgets the stored line weights that leave a line a strip. An earlier
+/// version stored them when a window took the whole screen, and no drag gives
+/// them, so the lines start equal and the next save takes the list out of the
+/// file. Unreadable lists stay, as the load reports them.
+pub(crate) fn drop_strip_weights(raw: &mut BTreeMap<String, RawValue>) {
+    let Some(RawValue::Mapping(workspaces)) = raw.get_mut(WORKSPACE_LAYOUTS_KEY) else {
+        return;
+    };
+    for entry in workspaces.values_mut() {
+        let RawValue::Mapping(fields) = entry else {
+            continue;
+        };
+        let Some(RawValue::Mapping(outputs)) = fields.get_mut(ENTRY_BSP_SPLITS_FIELD) else {
+            continue;
+        };
+        let stored = outputs.len();
+        outputs.retain(|key, value| {
+            !key.contains(':')
+                || raw_split_ratios(key, value).is_none_or(|weights| weights_are_usable(&weights))
+        });
+        if outputs.is_empty() && stored > 0 {
+            fields.remove(ENTRY_BSP_SPLITS_FIELD);
+        }
+    }
 }
 
 impl AppConfig {

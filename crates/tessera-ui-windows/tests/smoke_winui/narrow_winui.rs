@@ -14,11 +14,10 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ButtonControlTypeId,
     UIA_EditControlTypeId, UIA_TextControlTypeId,
 };
-use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GW_OWNER, GetWindow, GetWindowRect, GetWindowThreadProcessId,
-    IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, SPI_GETWORKAREA, SPI_SETWORKAREA,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, TranslateMessage,
+    IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
 };
 use windows::core::BOOL;
 
@@ -62,7 +61,7 @@ fn compact_navigation_selector_can_receive_keyboard_focus() {
         None,
         Rc::new(|_| Ok(())),
     );
-    let _narrow = NarrowWorkArea::new(430);
+    let _narrow = common::work_area::narrow_work_area();
     adapter.activate_action(PREFERENCES_ACTION);
     let window = wait_until(process_window).expect("preferences window appears");
     // SAFETY: `window` is the live window created by this test.
@@ -113,7 +112,7 @@ fn compact_rows_stretch_their_combo_and_keep_the_accent_title_on_one_line() {
         None,
         Rc::new(|_| Ok(())),
     );
-    let _narrow = NarrowWorkArea::new(430);
+    let _narrow = common::work_area::narrow_work_area();
     adapter.activate_action(&preferences_page_action(SectionId::Application));
     let window = wait_until(process_window).expect("preferences window appears");
     let language = localizer.text("ui-label-language");
@@ -190,7 +189,7 @@ fn picking_a_page_in_the_section_selector_shows_it() {
         None,
         Rc::new(|_| Ok(())),
     );
-    let _narrow = NarrowWorkArea::new(430);
+    let _narrow = common::work_area::narrow_work_area();
     adapter.activate_action(&preferences_page_action(SectionId::Application));
     let window = wait_until(process_window).expect("preferences window appears");
     let section = localizer.text("ui-nav-section");
@@ -372,53 +371,6 @@ unsafe extern "system" fn collect_window(hwnd: HWND, param: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-/// Shrinks the primary work area to `logical` px before the window opens; restores it on drop.
-struct NarrowWorkArea(RECT);
-
-impl NarrowWorkArea {
-    fn new(logical: i32) -> Self {
-        let mut old = RECT::default();
-        // SAFETY: `old` is a valid RECT out-pointer for SPI_GETWORKAREA.
-        unsafe {
-            SystemParametersInfoW(
-                SPI_GETWORKAREA,
-                0,
-                Some((&raw mut old).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-        }
-        .expect("work area is readable");
-        let mut narrow = old;
-        // SAFETY: plain system query.
-        narrow.right = old.left + logical * unsafe { GetDpiForSystem() } as i32 / 96;
-        // SAFETY: `narrow` is a valid RECT; no SPIF_UPDATEINIFILE, so nothing persists.
-        unsafe {
-            SystemParametersInfoW(
-                SPI_SETWORKAREA,
-                0,
-                Some((&raw mut narrow).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-        }
-        .expect("work area is writable");
-        Self(old)
-    }
-}
-
-impl Drop for NarrowWorkArea {
-    fn drop(&mut self) {
-        // SAFETY: restores the RECT read in `new`.
-        let _ = unsafe {
-            SystemParametersInfoW(
-                SPI_SETWORKAREA,
-                0,
-                Some((&raw mut self.0).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-        };
-    }
-}
-
 /// In the narrow window the title bar keeps its own content clear of the caption buttons: the
 /// organization line and its switch end left of the minimize button, which the system draws.
 #[test]
@@ -440,7 +392,7 @@ fn the_narrow_title_bar_keeps_the_organization_switch_left_of_the_caption_button
         None,
         Rc::new(|_| Ok(())),
     );
-    let _narrow = NarrowWorkArea::new(430);
+    let _narrow = common::work_area::narrow_work_area();
     adapter.activate_action(PREFERENCES_ACTION);
     let window = wait_until(process_window).expect("preferences window appears");
     let switch = localizer.text("ui-header-tiling-switch");

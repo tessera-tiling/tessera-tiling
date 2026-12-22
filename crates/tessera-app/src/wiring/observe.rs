@@ -261,7 +261,12 @@ impl App {
             .iter()
             .map(|(id, window)| (*id, window.observed.output))
             .collect();
+        let target_before = self.state.resolve_scope(None).ok();
         let delta = self.state.observe(change);
+        // An open Layouts page shows the layout its controls change, which follows the focus.
+        if self.state.resolve_scope(None).ok() != target_before {
+            self.record_preferences_change(SessionChange::Values);
+        }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
         }

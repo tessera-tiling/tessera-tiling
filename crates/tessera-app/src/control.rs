@@ -16,9 +16,9 @@ use crate::extensions::Feature;
 use tessera_control::{
     ArrangementSnapshot, Expectation, MAX_MUTATE_BATCH, Request, Response, read_response,
 };
+use tessera_core::Session;
 use tessera_core::commands::{Command, Effect};
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
-use tessera_core::{Session, apply_command};
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
@@ -100,10 +100,15 @@ impl PendingOps {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
             Request::Mutate(command) => self.mutate(session, command, deadline, now, reply),
-            Request::MutateBatch(_) if grant.is_none_or(|grant| !permits(grant)) => {
+            // The grant of the batch does not grant the tools in it.
+            Request::MutateBatch(steps)
+                if grant.is_none_or(|grant| !permits(grant))
+                    || steps.iter().any(|(tool, _)| !permits(tool)) =>
+            {
                 send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
             }
-            Request::MutateBatch(commands) => {
+            Request::MutateBatch(steps) => {
+                let commands = steps.into_iter().map(|(_, command)| command).collect();
                 self.mutate_batch(session, commands, deadline, now, reply)
             }
             Request::Reload => {
@@ -293,8 +298,19 @@ impl PendingOps {
         }
         // A dry run on a copy: the core is pure, so it names the typed error
         // and the effects before anything reaches the backend.
+        if let Err(error) = session.admit(&command) {
+            let detail = Some(error.render(session.localizer()));
+            return send_outcome(
+                session,
+                reply,
+                Outcome::Rejected {
+                    code: RejectCode::Unavailable,
+                    detail,
+                },
+            );
+        }
         let mut scratch: Session = session.state().clone();
-        let effects = match apply_command(&mut scratch, command.clone()) {
+        let effects = match session.try_command(&mut scratch, command.clone()) {
             Ok(effects) => effects,
             Err(error) => {
                 return send_outcome(session, reply, rejected(reject_code(&error)));
@@ -311,9 +327,11 @@ impl PendingOps {
             let facet = operation.as_str().to_owned();
             return send_outcome(session, reply, Outcome::Unsupported { facet });
         }
-        if effects
-            .iter()
-            .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+        // A saved preset or a layout chosen with tiling off moves no window but changes the session.
+        if scratch == *session.state()
+            && effects
+                .iter()
+                .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
         {
             return send_outcome(session, reply, Outcome::NoChange);
         }
@@ -368,7 +386,18 @@ impl PendingOps {
         let mut all_effects = Vec::new();
         for command in &commands {
             let was_tiling = scratch.policy.tiling_enabled;
-            let effects = match apply_command(&mut scratch, command.clone()) {
+            if let Err(error) = session.admit(command) {
+                let detail = Some(error.render(session.localizer()));
+                return send_outcome(
+                    session,
+                    reply,
+                    Outcome::Rejected {
+                        code: RejectCode::Unavailable,
+                        detail,
+                    },
+                );
+            }
+            let effects = match session.try_command(&mut scratch, command.clone()) {
                 Ok(effects) => effects,
                 Err(error) => {
                     return send_outcome(session, reply, rejected(reject_code(&error)));
@@ -384,9 +413,10 @@ impl PendingOps {
             }
             all_effects.extend(effects);
         }
-        if all_effects
-            .iter()
-            .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
+        if scratch == *session.state()
+            && all_effects
+                .iter()
+                .all(|effect| matches!(effect, Effect::Noop | Effect::LeaveUntouched { .. }))
         {
             return send_outcome(session, reply, Outcome::NoChange);
         }

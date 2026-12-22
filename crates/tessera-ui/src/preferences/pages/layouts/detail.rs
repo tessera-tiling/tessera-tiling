@@ -183,6 +183,7 @@ pub(super) fn detail(
             &model.drawn,
             Some(previews::layout_spacing_of(model)),
             state.sample_windows(),
+            Some(gallery::main_pane_of(layout, model).layout_options()),
         ))
         .with_child(stepper)
         .with_child(head)

@@ -88,7 +88,7 @@ fn picture_reads_clock_from_picture_plan_and_resolves_settled_and_animated_times
         let root = NodeId::root(Surface::Preferences);
         let drawn = DrawnValues::DEFAULT;
 
-        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4);
+        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4, None);
         let layout_node = resolve_preview(&layout_tree);
         let frame = layout_node.preview.as_ref().expect("preview frame");
         let (width, height) = extent(frame, &drawn);
@@ -134,7 +134,7 @@ fn picture_schedules_and_stops_timer_from_clock_for_mapped_preview() {
 
         let root = NodeId::root(Surface::Preferences);
         let drawn = DrawnValues::DEFAULT;
-        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4);
+        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4, None);
         let layout_node = resolve_preview(&layout_tree);
 
         picture.held.borrow_mut().animations = true;

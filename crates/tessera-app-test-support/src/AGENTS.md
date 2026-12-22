@@ -12,6 +12,7 @@ The library sources of the application test support crate.
 | `lib.rs` | `pub use pretty_assertions::{assert_eq, assert_ne}` and the shared fakes |
 | `harness.rs` | The shared `tessera-app` test harness, imported by a test binary as `use tessera_app_test_support::harness as common;` |
 | `harness/` | Drivers, decorators, fixtures, CLI and log capture; `harness/unix/` holds the Unix and live-session helpers (X11, GNOME, UI plugins) |
+| `control_walk.rs` | `walk`: drives every control of the Preferences window and names the faults; `control_walk/` holds the `Desk` it runs on, the window over the session, and what the reader can do to a control |
 | `context_profiles.rs` | `FakeContextProfiles`: a `ContextProfilePort` over the core selector and a `FakeWallClock`, without a network source; a time boundary is looked at again whole minutes later |
 | `mcp_listener.rs` | `FakeMcpListener`: an `McpListenerPort` that tells the session one listener state and records the calls of the loop |
 | `launcher.rs` | `FakeLauncher` and `assert_launcher_contract`, the contract every `Launcher` keeps |

@@ -2,6 +2,8 @@
 //! The searches behind the resize solvers: the ratio plateau, the pointer drag and
 //! the distance a candidate frame is from the dragged target.
 
+use std::ops::RangeInclusive;
+
 use super::{MAX_RATIO_MILLI, MIN_RATIO_MILLI, RESIZE_TOLERANCE};
 use crate::geometry::Rect;
 
@@ -139,41 +141,115 @@ pub(super) fn frame_distance(frame: Rect, target: Rect, width: bool, height: boo
     error
 }
 
-/// The value, among `values` (one per entry of `frames`), that brings the
-/// dragged frame closest to `target`, with how much closer than `current` it
-/// gets; `None` when no value gains more than the tolerance.
+/// Pixels an edge may end from the pointer and still count as following it, in
+/// `work_area`: a parameter moves an edge in steps of about a thousandth of it.
+pub(super) fn landing_slack(work_area: Rect) -> i64 {
+    RESIZE_TOLERANCE.max(i64::from(work_area.width().max(work_area.height())) / 500) + 1
+}
+
+/// Whether every edge that differs between `current` and `reached` ends within
+/// `slack` of `target`. An edge the change leaves alone says nothing: a client
+/// that rounds its size never fills its tile.
+pub(super) fn moved_edges_land(current: Rect, reached: Rect, target: Rect, slack: i64) -> bool {
+    [(false, false), (true, false), (false, true), (true, true)]
+        .into_iter()
+        .all(|(far, vertical)| {
+            let edge = |frame: Rect| frame_edge(frame, far, vertical);
+            edge(reached) == edge(current) || (edge(reached) - edge(target)).abs() <= slack
+        })
+}
+
+/// Steps one pass of [`best_value`] takes across its range.
+const SEARCH_STEPS: u16 = 32;
+
+/// The value of `range` whose frame, as `frame_at` computes it, is closest to
+/// `target`, with how much closer than `current` it gets; `None` when no value
+/// gains more than the tolerance, or when the closest one still leaves an edge
+/// it moves more than `slack` from `target`: the nearest value to a frame the
+/// layout cannot give is a limit, not a drag.
 ///
-/// Only the axes the parameter can move say how good a value is, and the
-/// midpoint of the best plateau keeps the position stable across rounds.
+/// A drag asks at every step and each frame is a whole layout, so the values
+/// are not all tried: an edge follows the value one way, so each pass samples
+/// the range and the next one looks closer around the nearest sample, down to
+/// whole values. Only the axes the parameter can move say how good a value is,
+/// and the midpoint of the best plateau keeps the position stable across
+/// rounds.
 pub(super) fn best_value(
-    values: impl Iterator<Item = u16>,
-    frames: &[Option<Rect>],
+    range: RangeInclusive<u16>,
+    frame_at: impl Fn(u16) -> Option<Rect>,
     current: Rect,
     target: Rect,
+    slack: i64,
 ) -> Option<(i64, u16)> {
-    let first_frame = frames.iter().flatten().next().copied()?;
-    let width = frames
-        .iter()
-        .flatten()
-        .any(|frame| frame.width() != first_frame.width() || frame.x() != first_frame.x());
-    let height = frames
-        .iter()
-        .flatten()
-        .any(|frame| frame.height() != first_frame.height() || frame.y() != first_frame.y());
-    let mut lowest = i64::MAX;
-    let mut plateau: Option<(u16, u16)> = None;
-    for (value, frame) in values.zip(frames) {
-        let Some(frame) = *frame else {
-            continue;
-        };
-        let error = frame_distance(frame, target, width, height);
-        if error < lowest {
-            (lowest, plateau) = (error, Some((value, value)));
-        } else if error == lowest {
-            plateau = plateau.map(|(first, _)| (first, value));
+    let (mut low, mut high) = range.into_inner();
+    let mut axes = None;
+    loop {
+        let step = (high.checked_sub(low)? / SEARCH_STEPS).max(1);
+        let samples: Vec<(u16, Rect)> = (low..=high)
+            .step_by(usize::from(step))
+            .chain([high])
+            .filter_map(|value| Some((value, frame_at(value)?)))
+            .collect();
+        let (width, height) = *axes.get_or_insert_with(|| {
+            let differs = |edge: fn(Rect) -> (i32, u32)| {
+                samples
+                    .windows(2)
+                    .any(|pair| edge(pair[0].1) != edge(pair[1].1))
+            };
+            (
+                differs(|frame| (frame.x(), frame.width())),
+                differs(|frame| (frame.y(), frame.height())),
+            )
+        });
+        let error = |frame: Rect| frame_distance(frame, target, width, height);
+        let lowest = samples.iter().map(|(_, frame)| error(*frame)).min()?;
+        let mut plateau = samples.iter().filter(|(_, frame)| error(*frame) == lowest);
+        let &(first, nearest) = plateau.next()?;
+        let last = plateau.next_back().map_or(first, |(value, _)| *value);
+        let middle = u16::midpoint(first, last);
+        if step == 1 {
+            let gain = frame_distance(current, target, width, height) - lowest;
+            return (gain > RESIZE_TOLERANCE && moved_edges_land(current, nearest, target, slack))
+                .then_some((gain, middle));
+        }
+        low = low.max(middle.saturating_sub(step));
+        high = high.min(middle.saturating_add(step));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    /// A drag runs the search for every slot at every step, so what it costs must not follow
+    /// the size of the weights.
+    #[test]
+    fn the_search_lands_on_the_pixel_with_few_layouts_whatever_the_range() {
+        for high in [900_u16, 10_000, 19_900] {
+            let layouts = Cell::new(0);
+            let width_at = |value: u16| u32::from(value) * 3000 / u32::from(high);
+            let frame = |width: u32| Rect::new(0, 0, width, 1000).unwrap();
+            for target in (400..2900).step_by(7) {
+                layouts.set(0);
+                let (_, value) = best_value(
+                    100..=high,
+                    |value| {
+                        layouts.set(layouts.get() + 1);
+                        Some(frame(width_at(value)))
+                    },
+                    frame(3000),
+                    frame(target),
+                    7,
+                )
+                .unwrap();
+                let nearest = (100..=high)
+                    .map(|value| width_at(value).abs_diff(target))
+                    .min();
+                assert_eq!(Some(width_at(value).abs_diff(target)), nearest, "{target}");
+                assert!(layouts.get() <= 130, "{} layouts for {high}", layouts.get());
+            }
         }
     }
-    let (first, last) = plateau?;
-    let gain = frame_distance(current, target, width, height) - lowest;
-    (gain > RESIZE_TOLERANCE).then(|| (gain, u16::midpoint(first, last)))
 }

@@ -25,8 +25,8 @@ use super::rows::refusal;
 
 use super::{cards, previews};
 use crate::toolkit::component::{
-    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, Symbol, TagTone,
-    TextArg, TextRef, TreeNode,
+    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, PreviewSpacing,
+    Symbol, TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Columns, Compact, LayoutSpec, SizeRule, Span, Weight};

@@ -196,7 +196,7 @@ QQC2.ApplicationWindow {
             "spacingPage", "spacingSection", "spacingRelated", "spacingTight",
             "spacingComfortable", "spacingGutter", "spacingNone", "spacingHairline",
             "spacingBand", "spacingHead", "spacingBanner", "spacingGroup",
-            "spacingHeading", "spacingRow", "spacingHelp", "spacingHeadingIndent",
+            "spacingHeading", "spacingRow", "spacingRowCompact", "spacingHelp", "spacingHeadingIndent",
             "spacingRowPadH", "spacingRowPadV", "spacingRuleRowPadH", "spacingCompactIndent",
             "spacingControlPadV", "spacingControlPadH", "spacingSymbol", "spacingPanelInset",
             "spacingTextInset", "spacingFloat", "spacingNavBand", "spacingListRowGap",

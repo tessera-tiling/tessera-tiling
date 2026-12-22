@@ -24,6 +24,7 @@ mod validate;
 use crate::error::shown;
 use crate::{ConfigDiagnostic, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KEY};
 
+pub(crate) use bsp::drop_strip_weights;
 pub use entries::WorkspaceLayoutEntry;
 pub(crate) use validate::{unsupported_fields, validate};
 

@@ -78,6 +78,7 @@ fn a_layout_preview_declares_its_clock_and_the_frame_it_shows_without_animation(
         &DRAWN,
         None,
         4,
+        None,
     );
     let frame = node.preview.expect("a frame");
     assert_eq!(
@@ -445,6 +446,7 @@ fn a_preview_frame_declares_its_extent_from_its_cap_and_aspect() {
         spacing,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
     // A layout picture takes the width of its area, the cap only narrows it.
     assert_eq!(extent(&frame(None, None), &DRAWN), (width, width * 0.5));
@@ -541,6 +543,7 @@ fn a_layout_preview_spaces_its_windows_at_min_gap_30_over_5_plus_1() {
         spacing: None,
         layout_spacing,
         windows: None,
+        options: None,
     };
     let plain = picture_plan_settled(&frame(None), &DRAWN, width, height).expect("a plan");
     let wide = LayoutSpacing {

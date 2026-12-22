@@ -40,7 +40,10 @@ fn state(config: &AppConfig, layout: LayoutId, windows: Vec<Window>) -> Session 
         },
     )
     .unwrap();
-    state.update_policy(|policy| policy.window_frame_margins = config.window_frame_margins());
+    state.update_policy(|policy| {
+        policy.window_frame_margins = config.window_frame_margins();
+        policy.screen_padding.insets = config.screen_padding();
+    });
     state
         .set_configured_layouts(config.layouts.clone())
         .expect("layouts present");
