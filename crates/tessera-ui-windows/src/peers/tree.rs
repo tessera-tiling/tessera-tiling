@@ -24,6 +24,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
+use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, SizeRule, Span, TranslationTable, Weight,
@@ -118,6 +119,7 @@ pub(crate) fn render_inspectable(
         focus_button: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
+        root: node,
     }
     .node(node)
 }
@@ -143,6 +145,7 @@ pub(crate) fn render_with_focus(
         focus_button,
         room: Cell::new(room),
         expose_ids: false,
+        root: node,
     }
     .node(node)
 }
@@ -204,6 +207,8 @@ struct Painter<'a, 'ctx> {
     room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.
     expose_ids: bool,
+    /// The node the drawing starts at: the notes that describe a control are under it.
+    root: &'a TreeNode,
 }
 
 impl Painter<'_, '_> {
