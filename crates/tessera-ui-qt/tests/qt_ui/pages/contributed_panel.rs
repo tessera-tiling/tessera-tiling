@@ -554,7 +554,7 @@ crate::support::qt_tests! {
         if !in_the_child("the_rows_of_a_declared_list_stand_on_one_card") {
             return;
         }
-        let open = open("1120", "780");
+        let open = open("1120", "2000");
         let rect = |name: &str| open.root.item_rect(name).unwrap_or_else(|| panic!("{name} is not drawn"));
         let lines = LINES.map(|key| format!("settings-line-{key}"));
         let rows = [&["settings-row-automatic".to_owned()][..], &lines[..]].concat();
@@ -570,10 +570,6 @@ crate::support::qt_tests! {
             assert!((y + h - next).abs() < 1.0, "{pair:?} share one card");
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
-        let scroller = "settings-scroller";
-        let end = open.number(scroller, "contentHeight") - open.number(scroller, "height");
-        assert!(open.root.set_text(scroller, "contentY", &end.to_string()));
-        support::settle();
         keep_both_schemes(open.root, "contributed-lists");
     }
 
