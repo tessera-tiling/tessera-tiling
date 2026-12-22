@@ -52,20 +52,27 @@ fn a_job_on_the_output_asks_for_a_retile_before_anything_else() {
 }
 
 #[test]
-fn changes_wait_for_the_stateful_job_of_another_output() {
-    let s = OutputState {
-        stateful_job_in_flight: true,
-        ..state()
-    };
-    assert_eq!(arbitrate_output(s), OutputAction::Defer);
+fn windows_wait_for_the_stateful_job_of_another_output() {
+    for has_changes in [false, true] {
+        let s = OutputState {
+            stateful_job_in_flight: true,
+            has_changes,
+            ..state()
+        };
+        assert_eq!(
+            arbitrate_output(s),
+            OutputAction::Defer,
+            "changes={has_changes}"
+        );
+    }
 }
 
 #[test]
-fn no_changes_or_no_windows_never_defer_and_never_deliver() {
-    for (has_windows, has_changes) in [(true, false), (false, true), (false, false)] {
+fn an_output_without_windows_never_defers_and_never_delivers() {
+    for has_changes in [false, true] {
         for stateful in [false, true] {
             let s = OutputState {
-                has_windows,
+                has_windows: false,
                 has_changes,
                 stateful_job_in_flight: stateful,
                 ..state()
@@ -73,10 +80,19 @@ fn no_changes_or_no_windows_never_defer_and_never_deliver() {
             assert_eq!(
                 arbitrate_output(s),
                 OutputAction::Start { deliver: false },
-                "windows={has_windows} changes={has_changes} stateful={stateful}"
+                "changes={has_changes} stateful={stateful}"
             );
         }
     }
+}
+
+#[test]
+fn windows_without_changes_start_and_deliver_nothing() {
+    let s = OutputState {
+        has_changes: false,
+        ..state()
+    };
+    assert_eq!(arbitrate_output(s), OutputAction::Start { deliver: false });
 }
 
 #[test]
