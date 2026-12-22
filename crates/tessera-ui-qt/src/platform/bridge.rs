@@ -315,6 +315,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "tilingEnabled"]
         fn tiling_enabled(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "tilingReason"]
+        fn tiling_reason(self: &ShellActions) -> QString;
         /// The line beside the header's switch, in the shell's wording.
         #[qinvokable]
         #[cxx_name = "tilingStateText"]

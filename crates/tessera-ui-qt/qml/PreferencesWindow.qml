@@ -510,7 +510,10 @@ QQC2.ApplicationWindow {
 
     // Reads the session's organization state into the switch of the title bar and its line.
     function readTiling() {
-        tiling.checked = ShellActions.tilingEnabled();
+        const reason = ShellActions.tilingReason();
+        tiling.enabled = reason.length === 0;
+        tiling.checked = tiling.enabled && ShellActions.tilingEnabled();
+        tiling.Accessible.description = reason;
         tilingState.text = ShellActions.tilingStateText();
     }
 

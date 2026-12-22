@@ -123,6 +123,22 @@ QQC2.ScrollView {
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
 
+        Kirigami.InlineMessage {
+            readonly property var band: root.part(root.page, "integration")
+            readonly property var button: band && band.children.length > 1 ? band.children[1] : null
+            Layout.fillWidth: true
+            visible: !!band
+            text: band ? band.children[0].children.map(line => line.text).join("\n") : ""
+            actions: [
+                Kirigami.Action {
+                    visible: !!parentBand.button
+                    text: parentBand.button ? parentBand.button.text : ""
+                    onTriggered: root.press(parentBand.button.id)
+                }
+            ]
+            id: parentBand
+        }
+
         // The map of monitors (`.mon-scope`): the nodes centred, each sized from its screen, and
         // under them the band that names the scope. The selector is the only monitor control; its
         // nodes report the selected monitor to the controller.
