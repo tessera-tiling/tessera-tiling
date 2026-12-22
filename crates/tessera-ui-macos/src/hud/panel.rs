@@ -23,6 +23,12 @@ define_class!(
  #[ivars=Input]
  struct Window;
  impl Window {
+ #[unsafe(method(flagsChanged:))]
+ fn modifiers(&self,event:&objc2_app_kit::NSEvent){
+ use objc2_app_kit::NSEventModifierFlags as M;
+ let flags=event.modifierFlags();
+ self.ivars().0.set(Some(PanelEvent::Held(tessera_ui::panel::Held{ctrl:flags.contains(M::Control),alt:flags.contains(M::Option),shift:flags.contains(M::Shift),meta:flags.contains(M::Command)})));
+ }
  #[unsafe(method(canBecomeKeyWindow))]
  fn can_key(&self)->bool{true}
  #[unsafe(method(cancelOperation:))]

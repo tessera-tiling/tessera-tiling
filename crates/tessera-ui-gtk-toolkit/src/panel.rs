@@ -21,11 +21,10 @@ impl Guide {
         window.connect_is_active_notify(move |w| {
             if !w.is_active() && w.is_visible() {
                 w.set_visible(false);
-                if out.take().is_none() {
-                    out.set(Some(PanelEvent::Closed))
-                } else {
-                    out.set(Some(PanelEvent::Change))
-                }
+                out.set(Some(match out.take() {
+                    Some(PanelEvent::Change) => PanelEvent::Change,
+                    _ => PanelEvent::Closed,
+                }));
             }
         });
         let keys = gtk::EventControllerKey::new();
@@ -38,6 +37,18 @@ impl Guide {
                 }
                 return gtk::glib::Propagation::Stop;
             }
+            gtk::glib::Propagation::Proceed
+        });
+        let out = event.clone();
+        keys.connect_modifiers(move |_, mods| {
+            use gtk::gdk::ModifierType as M;
+            let held = tessera_ui::panel::Held {
+                ctrl: mods.contains(M::CONTROL_MASK),
+                alt: mods.contains(M::ALT_MASK),
+                shift: mods.contains(M::SHIFT_MASK),
+                meta: mods.contains(M::SUPER_MASK),
+            };
+            out.set(Some(PanelEvent::Held(held)));
             gtk::glib::Propagation::Proceed
         });
         window.add_controller(keys);

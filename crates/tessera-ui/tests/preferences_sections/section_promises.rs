@@ -474,3 +474,53 @@ fn shortcuts_panel_tracks_bindings_and_session() {
     );
     assert!(items.any(|i| i.keys == ["1", "…", "3"]));
 }
+
+#[test]
+fn shortcuts_panel_shared_scene_preserves_names_sizes_and_held_keys() {
+    use tessera_ui::panel::Panel;
+    let l = english();
+    let mut model = PreferencesModel::new(&l);
+    model.shortcuts.command_accelerators.insert(
+        "show-shortcuts".into(),
+        "<Control><Shift><Alt><Super>Page_Down".into(),
+    );
+    let mut panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+    let idle = panel.scene(&[]);
+    let first = panel
+        .bands
+        .iter()
+        .find(|b| !b.modifiers.is_empty())
+        .unwrap();
+    panel.held = first.chord;
+    let held = panel.scene(&[]);
+    assert_ne!(held, idle);
+    assert_eq!(held.cells.iter().filter(|c| c.edit).count(), 1);
+    assert!(held.cells.iter().any(|c| c.edit && c.name == panel.change));
+    for item in panel
+        .bands
+        .iter()
+        .flat_map(|b| b.cards.iter().chain(b.columns.iter().flatten()))
+    {
+        assert!(!item.accessible.is_empty());
+        assert!(
+            held.cells
+                .iter()
+                .any(|c| c.name == item.accessible && c.text == item.label)
+        );
+    }
+    for cell in &held.cells {
+        assert!(
+            cell.width > 0
+                && cell.height > 0
+                && cell.x >= 0
+                && cell.y >= 0
+                && cell.x + cell.width <= held.width
+                && cell.y + cell.height <= held.height,
+            "{cell:?}"
+        );
+        if cell.fill == Some(panel.accent) && !cell.text.is_empty() {
+            assert!(cell.radius > 0);
+            assert_eq!(cell.ink, panel.ink);
+        }
+    }
+}

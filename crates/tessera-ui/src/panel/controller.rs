@@ -5,6 +5,7 @@ use super::{Panel, PanelEvent, PanelSurface};
 pub struct Controller {
     surface: Option<Box<dyn PanelSurface>>,
     last: Option<Panel>,
+    held: super::Held,
 }
 impl Controller {
     pub fn update(
@@ -21,11 +22,16 @@ impl Controller {
             self.surface = create();
         }
         let surface = self.surface.as_mut()?;
-        if let Some(event @ (PanelEvent::Closed | PanelEvent::Change)) = surface.event() {
-            self.close();
-            return Some(event);
+        match surface.event() {
+            Some(PanelEvent::Held(keys)) => self.held = keys,
+            Some(event) => {
+                self.close();
+                return Some(event);
+            }
+            None => {}
         }
-        let panel = model();
+        let mut panel = model();
+        panel.held = self.held;
         if self.last.as_ref() != Some(&panel) {
             surface.show(&panel);
             self.last = Some(panel);
@@ -37,6 +43,7 @@ impl Controller {
             surface.close();
         }
         self.last = None;
+        self.held = super::Held::default();
     }
 }
 impl Drop for Controller {

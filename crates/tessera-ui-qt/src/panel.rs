@@ -36,7 +36,15 @@ impl PanelSurface for Guide {
         match self.0?.text_of("guide", "answer")?.as_str() {
             "change" => Some(PanelEvent::Change),
             "close" => Some(PanelEvent::Closed),
-            _ => None,
+            _ => {
+                let f = self.0?.text_of("guide", "held")?.parse::<u8>().ok()?;
+                Some(PanelEvent::Held(tessera_ui::panel::Held {
+                    ctrl: f & 1 != 0,
+                    alt: f & 2 != 0,
+                    shift: f & 4 != 0,
+                    meta: f & 8 != 0,
+                }))
+            }
         }
     }
     fn close(&mut self) {

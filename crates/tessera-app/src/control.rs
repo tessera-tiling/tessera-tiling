@@ -554,3 +554,20 @@ impl PendingOps {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_local_command_opens_without_a_window_operation() {
+    let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+    let (reply, mut result) = oneshot::channel();
+    let job = ControlJob {
+        request: Request::Local(tessera_control::LocalRequest::RunAction(
+            "show-shortcuts".into(),
+        )),
+        deadline: Duration::from_secs(1),
+        reply,
+    };
+    PendingOps::default().submit(&mut app, &|_| true, job, Instant::now());
+    assert!(matches!(result.try_recv(), Ok(Response::Json(value)) if value["ok"] == true));
+    assert!(app.panel_requested());
+}

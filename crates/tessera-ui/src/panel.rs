@@ -16,6 +16,7 @@ pub struct Item {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Band {
+    pub chord: Held,
     pub modifiers: Vec<String>,
     pub cards: Vec<Item>,
     pub columns: [Vec<Item>; 3],
@@ -23,6 +24,7 @@ pub struct Band {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Panel {
+    pub held: Held,
     pub title: String,
     pub toggle: Vec<String>,
     pub toggle_hint: String,
@@ -38,10 +40,17 @@ pub struct Panel {
 
 mod controller;
 pub use controller::Controller;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub meta: bool,
+}
 pub enum PanelEvent {
     Closed,
     Change,
-    Held(Vec<String>),
+    Held(Held),
 }
 
 pub trait PanelSurface {
@@ -83,6 +92,7 @@ impl Panel {
     ) -> Self {
         let (accent, ink) = colors(accent);
         let mut panel = Self {
+            held: Held::default(),
             title: l.text("ui-panel-title"),
             toggle: vec![],
             toggle_hint: l.text("ui-panel-toggle"),
@@ -135,6 +145,15 @@ impl Panel {
         for (mods, key, row) in groups.into_iter().flatten() {
             let Some(band) = panel.bands.iter_mut().find(|b| b.modifiers == mods) else {
                 panel.bands.push(Band {
+                    chord: crate::tray::TrayShortcut::parse(&row.accelerator).map_or_else(
+                        Held::default,
+                        |s| Held {
+                            ctrl: s.control,
+                            alt: s.alt,
+                            shift: s.shift,
+                            meta: s.super_key,
+                        },
+                    ),
                     modifiers: mods,
                     cards: vec![],
                     columns: Default::default(),

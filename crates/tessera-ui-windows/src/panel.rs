@@ -7,6 +7,12 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
+use windows::Win32::UI::{
+    Input::KeyboardAndMouse::{
+        GetActiveWindow, GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    },
+    WindowsAndMessaging::GetForegroundWindow,
+};
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
     RoutedCallback, ScrollViewer, TextBlock, View, ViewContext, WindowVisuals,
@@ -53,13 +59,23 @@ impl PanelSurface for Guide {
         match self.0.load(Ordering::Acquire) {
             1 => Some(PanelEvent::Closed),
             2 => Some(PanelEvent::Change),
-            _ => None,
+            _ => {
+                // SAFETY: Each constant is a valid virtual key. Read only the high (down) bit.
+                let down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
+                Some(PanelEvent::Held(tessera_ui::panel::Held {
+                    ctrl: down(VK_CONTROL.0),
+                    alt: down(VK_MENU.0),
+                    shift: down(VK_SHIFT.0),
+                    meta: down(VK_LWIN.0) || down(VK_RWIN.0),
+                }))
+            }
         }
     }
 }
 struct Window {
     result: Arc<AtomicU8>,
     timer: ComponentTimer,
+    active: Option<isize>,
 }
 impl Drop for Window {
     fn drop(&mut self) {
@@ -82,6 +98,7 @@ impl Component for Window {
     fn create(input: &Input, ctx: &ComponentContext<Self>) -> Self {
         Self {
             result: input.result.clone(),
+            active: None,
             timer: ctx.set_timeout(Duration::from_millis(32), Message::Check),
         }
     }
@@ -92,7 +109,18 @@ impl Component for Window {
         match message {
             Message::Change => self.result.store(2, Ordering::Release),
             Message::Close => self.result.store(1, Ordering::Release),
-            Message::Check => {}
+            Message::Check => {
+                // SAFETY: These accessors return borrowed handles. Compare only their identities
+                // on the window thread and never close or dereference them.
+                let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
+                if let Some(active) = self.active {
+                    if active != foreground.0 as isize {
+                        self.result.store(1, Ordering::Release);
+                    }
+                } else if !current.0.is_null() && current == foreground {
+                    self.active = Some(current.0 as isize);
+                }
+            }
         }
         if self.result.load(Ordering::Acquire) != 0 {
             let _ = ctx.close_window();

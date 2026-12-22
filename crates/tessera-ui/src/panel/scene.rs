@@ -73,7 +73,8 @@ impl Panel {
         let mut y = 62;
         let mut heads = true;
         for b in &self.bands {
-            let down = held == b.modifiers;
+            let down = held == b.modifiers
+                || (self.held != super::Held::default() && self.held == b.chord);
             let mut x = 18;
             for key in &b.modifiers {
                 x += s.cap(

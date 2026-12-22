@@ -99,6 +99,7 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
+    Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
     Press(window::Id, tessera_ui::hud::HudPress),
@@ -305,6 +306,7 @@ fn subscription(state: &State) -> Subscription<Message> {
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
         iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
             iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
@@ -325,6 +327,19 @@ fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Held(m) = message
+        && state.guide.is_some()
+    {
+        let held = tessera_ui::panel::Held {
+            ctrl: m.control(),
+            alt: m.alt(),
+            shift: m.shift(),
+            meta: m.logo(),
+        };
+        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        return Task::none();
+    }
+
     if let Some(g) = &state.guide {
         if matches!(message,Message::Opened(id) if id==g.id) {
             return Task::none();
@@ -489,60 +504,8 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     }
 }
 
-fn apply_pane(panes: &mut Panes, command: PaneCommand, shared: &Arc<Shared>) -> Task<Message> {
-    match command {
-        PaneCommand::Show {
-            key,
-            parent,
-            size,
-            dark,
-            items,
-        } => {
-            let size = iced::Size::new(size.0 as f32, size.1 as f32);
-            let tree = a11y::tree(&items, PANE_TITLE, parent.is_some());
-            // A repaint never resizes the window: the reader owns its size, and a stale size
-            // here fights the reader's drag.
-            if let Some(window) = panes.show(key, parent, size, dark, items) {
-                a11y::adapter::update(window, tree);
-                return Task::none();
-            }
-            let position = panes
-                .origin_for(key)
-                .map_or(window::Position::Centered, window::Position::Specific);
-            // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
-            // window that was ever visible, the macOS one a view anything observed.
-            let (window, task) = window::open(window::Settings {
-                size,
-                position,
-                visible: false,
-                ..window::Settings::default()
-            });
-            panes.opened(key, window);
-            let shared = Arc::clone(shared);
-            task.then(move |window| {
-                let (tree, shared) = (tree.clone(), Arc::clone(&shared));
-                window::run(window, move |handle| {
-                    a11y::adapter::attach(handle, window, tree, shared);
-                })
-                .then(move |()| window::set_mode(window, window::Mode::Windowed))
-                // Where it landed, for a dialog that opens over it later.
-                .chain(window::position(window).map(move |origin| {
-                    origin.map_or(Message::Sink, |at| Message::Moved(window, at))
-                }))
-            })
-        }
-        PaneCommand::Copy(text) => iced::clipboard::write(text),
-        PaneCommand::Close(key) => panes.close(key).map_or_else(Task::none, close),
-        PaneCommand::CloseAll => Task::batch(panes.close_all().into_iter().map(close)),
-    }
-}
-
-/// Closes a pane window, its accessibility adapter first.
-fn close(window: window::Id) -> Task<Message> {
-    a11y::adapter::detach(window);
-    window::close(window)
-}
-
+mod pane;
+use pane::apply_pane;
 /// Opens or moves the card's window to the rectangle the card fits in.
 fn place(state: &mut State, id: u64) -> Task<Message> {
     let Some(slot) = state.slots.get(&id) else {

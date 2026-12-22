@@ -34,6 +34,7 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
+    Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Escape,
     Blur(window::Id),
@@ -71,6 +72,7 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         Subscription::batch([
             time::every(TICK).map(|_| Message::Tick),
             iced::keyboard::listen().filter_map(|event| match event {
+                iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
                 iced::keyboard::Event::KeyPressed {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                     ..
@@ -119,6 +121,19 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Held(m) = message
+        && state.guide.is_some()
+    {
+        let held = tessera_ui::panel::Held {
+            ctrl: m.control(),
+            alt: m.alt(),
+            shift: m.shift(),
+            meta: m.logo(),
+        };
+        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        return Task::none();
+    }
+
     if let Some(g) = &state.guide
         && (matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message,Message::Blur(id) if id==g.id))

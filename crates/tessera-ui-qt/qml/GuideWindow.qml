@@ -10,6 +10,11 @@ Window {
     property string payload: "{}"
     readonly property var scene: JSON.parse(payload)
     property string answer: ""
+    property string held: "0"
+    function modifiers(flags) {
+        held = String((flags & Qt.ControlModifier ? 1 : 0) + (flags & Qt.AltModifier ? 2 : 0)
+                    + (flags & Qt.ShiftModifier ? 4 : 0) + (flags & Qt.MetaModifier ? 8 : 0))
+    }
     title: scene.title || ""
     width: Math.min(scene.w || 1, screen.width - 32)
     height: Math.min(scene.h || 1, screen.height - 64)
@@ -28,6 +33,8 @@ Window {
         clip: true
         Accessible.role: Accessible.Dialog
         Accessible.name: guide.title
+        Keys.onPressed: event => guide.modifiers(event.modifiers)
+        Keys.onReleased: event => guide.modifiers(event.modifiers)
         Keys.onEscapePressed: guide.finish("close")
         ScrollBar.vertical: ScrollBar {}
         ScrollBar.horizontal: ScrollBar {}
