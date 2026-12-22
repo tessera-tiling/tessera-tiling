@@ -104,6 +104,42 @@ fn a_captured_layout_preset_applies_again_and_names_belong_to_an_extension() {
 }
 
 #[test]
+fn flip_bsp_follows_the_focused_window_when_the_pointer_is_elsewhere() {
+    let mut s = seeded_session();
+    let out = OutputId::new(0);
+    let ws = WorkspaceId::new(0);
+    apply_command(
+        &mut s,
+        Command::AddWindow(Box::new(make_window(1, "A", out, ws))),
+    )
+    .unwrap();
+    apply_command(
+        &mut s,
+        Command::AddWindow(Box::new(make_window(2, "B", out, ws))),
+    )
+    .unwrap();
+    s.record_focus(Some(WindowId::new(1))).unwrap();
+    apply_command(&mut s, Command::SelectLayout(LayoutId::Bsp)).unwrap();
+    apply_command(&mut s, Command::SetMainPaneRatio(0.7)).unwrap();
+
+    let other = OutputId::new(1);
+    let mut monitor = s.outputs[0].clone();
+    monitor.id = other;
+    monitor.key = OutputKey::new("DP-2");
+    s.outputs.push(monitor);
+    s.update_policy(|policy| policy.focus_follows_mouse = true);
+    use tessera_core::observed::{Observed, ObservedChange};
+    s.observe(ObservedChange::PointerOutput(Observed::Known(other)));
+    assert_eq!(s.command_output(), Some(other));
+    let effects = apply_command(&mut s, Command::FlipBspSplit)
+        .unwrap()
+        .effects;
+    assert!(
+        matches!(effects.as_slice(), [Effect::ApplyFrames { output, .. }, ..] if *output == out)
+    );
+}
+
+#[test]
 fn equalize_splits_flip_bsp_and_set_main_pane_count() {
     let mut s = seeded_session();
     let out = OutputId::new(0);

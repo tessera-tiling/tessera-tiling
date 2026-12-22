@@ -554,6 +554,12 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
     if explicit.is_some() && !layout_command {
         return Err(CoreError::Unhandled);
     }
+    // A BSP split belongs to the focused window even when the pointer has moved.
+    let explicit = if matches!(command, Command::FlipBspSplit) {
+        explicit.or_else(|| state.focused_output())
+    } else {
+        explicit
+    };
     let target = CommandTarget::resolve(state, explicit)?;
     if layout_command && let Some(effects) = target.excluded(state) {
         return Ok(effects);
