@@ -11,7 +11,7 @@ use std::str::FromStr;
 use tessera_core::sync::{ConfigKey as SyncKey, is_synced};
 
 use crate::bindings::is_binding_key;
-use crate::codec::{decode_config, encode_config, parse_raw};
+use crate::codec::{decode_config, parse_raw};
 use crate::{AppConfig, ConfigError, RawValue};
 
 /// The Local list of Shared keys this machine neither exports nor imports.
@@ -38,10 +38,6 @@ fn pinned(config: &AppConfig) -> Vec<SyncKey> {
     }
 }
 
-fn document(path: &Path, config: &AppConfig) -> Result<BTreeMap<String, RawValue>, ConfigError> {
-    parse_raw(&encode_config(path, config)?, path)
-}
-
 /// The keys of `config` this machine exports, by YAML name. `path` only names
 /// the file in errors.
 ///
@@ -52,7 +48,7 @@ pub fn shared_keys(
     config: &AppConfig,
 ) -> Result<BTreeMap<String, RawValue>, ConfigError> {
     let pinned = pinned(config);
-    let mut keys = document(path, config)?;
+    let mut keys = config.document(path)?;
     keys.retain(|name, _| is_synced(sync_key(name), &pinned));
     Ok(keys)
 }
@@ -89,7 +85,7 @@ pub fn apply_shared(
     changes: &BTreeMap<String, Option<RawValue>>,
 ) -> Result<AppConfig, ConfigError> {
     let pinned = pinned(config);
-    let mut keys = document(path, config)?;
+    let mut keys = config.document(path)?;
     for (name, value) in changes {
         if !is_synced(sync_key(name), &pinned) {
             continue;
