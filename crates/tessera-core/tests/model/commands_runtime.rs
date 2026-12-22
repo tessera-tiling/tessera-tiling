@@ -475,7 +475,7 @@ fn resize_step_is_configurable_validated_and_layout_options_survive_switching() 
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
-    for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.0] {
+    for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.01] {
         assert_eq!(
             state.set_resize_step(step),
             Err(CoreError::InvalidResizeStep)

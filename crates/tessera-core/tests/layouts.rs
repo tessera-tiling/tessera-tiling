@@ -31,14 +31,16 @@ mod main_pane_splits;
 mod suggest;
 
 #[test]
-fn set_resize_step_rejects_steps_outside_the_open_unit_interval() {
+fn set_resize_step_accepts_steps_up_to_the_whole_area() {
     let mut state = tessera_core::model::Session::default();
-    for step in [0.0, 1.0, -0.1, 1.2] {
+    for step in [0.0, -0.1, 1.01, 1.2] {
         assert_eq!(
             state.set_resize_step(step),
             Err(tessera_core::CoreError::InvalidResizeStep),
             "step {step}"
         );
     }
-    assert!(state.set_resize_step(0.05).is_ok());
+    for step in [0.01, 0.05, 1.0] {
+        assert!(state.set_resize_step(step).is_ok(), "step {step}");
+    }
 }

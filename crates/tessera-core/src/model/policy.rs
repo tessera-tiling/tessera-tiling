@@ -126,9 +126,9 @@ impl Policy {
         Ok(())
     }
 
-    /// Configures the resize increment as a fraction (5% = 0.05).
+    /// Configures the resize increment as a fraction (5% = 0.05), at most the whole area (1.0).
     pub fn set_resize_step(&mut self, step: f64) -> Result<(), CoreError> {
-        if !step.is_finite() || step <= 0.0 || step >= 1.0 {
+        if !step.is_finite() || step <= 0.0 || step > 1.0 {
             return Err(CoreError::InvalidResizeStep);
         }
         self.resize_step = step;

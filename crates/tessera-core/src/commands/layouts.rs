@@ -146,7 +146,7 @@ where
 
 pub(super) fn resize_main(state: &mut Session, expand: bool) -> Result<Vec<Effect>, CoreError> {
     let step = state.policy.resize_step;
-    if !step.is_finite() || step <= 0.0 || step >= 1.0 {
+    if !step.is_finite() || step <= 0.0 || step > 1.0 {
         return Err(CoreError::InvalidResizeStep);
     }
     let mut effects = option_effects(state, None, |options| {
