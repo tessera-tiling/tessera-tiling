@@ -15,7 +15,7 @@ use tessera_core::layout::LayoutId;
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
 use tessera_core::rules::WindowPlacementClass;
 
-const DESK: &str = "\
+pub(super) const DESK: &str = "\
 per-workspace-layouts: false
 layouts: [column, grid, tall, wide]
 independent-layouts-per-output: true
@@ -24,15 +24,15 @@ tessera-output-layouts: { A: column, B: grid }
 
 /// The window of A that finds no room: 500 + 480 + 700 is more than the 1280 of A, and a
 /// fifth window in the grid of B gets a third column 480 wide.
-const WAITING: u64 = 3;
-const NEIGHBOUR: u64 = 2;
+pub(super) const WAITING: u64 = 3;
+pub(super) const NEIGHBOUR: u64 = 2;
 
 fn frame_on(output: tessera_backend::OutputId) -> Rect {
     let x = if output == SCREEN_A { 0 } else { AREA as i32 };
     rect(x, 0, AREA, 800)
 }
 
-fn desk() -> Snapshot {
+pub(super) fn desk() -> Snapshot {
     let mut inventory = snapshot();
     inventory.screen = rect(0, 0, 2 * AREA, 800);
     inventory.outputs[0].frame = Some(frame_on(SCREEN_A));
@@ -47,7 +47,7 @@ fn desk() -> Snapshot {
     inventory
 }
 
-const MINIMUMS: [(u64, u32); 7] = [
+pub(super) const MINIMUMS: [(u64, u32); 7] = [
     (1, 500),
     (NEIGHBOUR, 480),
     (WAITING, 700),
@@ -58,7 +58,7 @@ const MINIMUMS: [(u64, u32); 7] = [
 ];
 
 /// The desk of the module, settled, with window 3 floating for lack of space.
-fn crowded(config: &str, inventory: Snapshot) -> Fixture {
+pub(super) fn crowded(config: &str, inventory: Snapshot) -> Fixture {
     crowded_with(config, inventory, &MINIMUMS)
 }
 
@@ -85,7 +85,7 @@ fn listed(fx: &Fixture, id: u64) -> bool {
 }
 
 /// The name of the monitor that tiles window `id`.
-fn tiled_on(fx: &Fixture, id: u64) -> Option<&'static str> {
+pub(super) fn tiled_on(fx: &Fixture, id: u64) -> Option<&'static str> {
     let state = fx.session.state();
     let window = state.window(WindowId::new(id))?;
     (state.placement_class(window.id()) == Some(WindowPlacementClass::Tiled)).then(|| {
@@ -116,7 +116,7 @@ fn assert_returned(fx: &Fixture, monitor: &str) {
     );
 }
 
-fn edit(fx: &Fixture, change: impl FnOnce(&mut Snapshot)) {
+pub(super) fn edit(fx: &Fixture, change: impl FnOnce(&mut Snapshot)) {
     change(fx.shared.inventory.lock().unwrap().as_mut().unwrap());
 }
 

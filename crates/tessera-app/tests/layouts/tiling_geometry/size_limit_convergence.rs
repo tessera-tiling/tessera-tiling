@@ -15,6 +15,8 @@ use tessera_core::geometry::Rect;
 
 #[path = "size_limit_convergence/readmission.rs"]
 mod readmission;
+#[path = "size_limit_convergence/user_tiled.rs"]
+mod user_tiled;
 
 const AREA: u32 = 1280;
 const SETTINGS: u64 = 2;
