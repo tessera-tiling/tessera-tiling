@@ -1870,23 +1870,33 @@ ui-arrange-again = Organizar de novo
 hud-arrange-tray = Na bandeja, escolha “{ $entry }”.
 
 error-config-paused = Corrija o arquivo para mudar ajustes
-error-window-stopped = O Tessera parou de organizar porque perdeu contato com o sistema de janelas
-ui-config-back = Configuração lida. A organização voltou.
-ui-config-off = Configuração lida. A organização continua desativada.
+error-window-stopped = O Tessera parou de organizar: perdeu contato com o sistema de janelas
+ui-config-back = Configuração lida: a organização voltou. O Tessera leu o arquivo corrigido, sem reiniciar.
+ui-config-off = Configuração lida. A organização continua desativada: o arquivo pede “tiling-enabled: false”.
 ui-config-paused = Organização pausada
 ui-config-line = O arquivo de configuração tem um erro na linha { $line }
-ui-config-setting = Valor inválido em { $setting }
+ui-config-setting = O arquivo de configuração tem um valor inválido em { $setting }
 ui-config-read = O Tessera não consegue ler o arquivo de configuração
 ui-config-paused-detail = A organização está pausada.
 ui-config-unchanged = O Tessera não alterou o arquivo.
 ui-config-open = Abrir o arquivo
 ui-config-preferences = Abrir as Preferências
 ui-config-unmoved = Nenhuma janela foi movida. O Tessera não alterou o arquivo.
-ui-config-tray = Organização pausada. Erro na linha { $line }
+ui-config-tray = Organização pausada: erro na linha { $line }
 ui-config-resumed = O Tessera voltou a organizar
 ui-config-restarted = O Tessera reiniciou
 ui-config-still = As janelas ficam onde estão.
-ui-config-retry = O arquivo ainda tem um erro.
+ui-config-retry = O arquivo foi lido de novo e ainda tem um erro.
+ui-config-retry-line = O arquivo foi lido de novo. O erro da linha { $line } continua.
+ui-config-detail = O Tessera não entende esta linha: { $detail }
+ui-config-lost = Sem contato com o sistema de janelas: a organização está parada. Reinicie o Tessera.
+ui-config-no-contact = Sem contato
+ui-config-state-paused = Pausada
+ui-config-stopped = Organização parada
+ui-config-tray-stopped = Organização parada: sem contato com o sistema de janelas
+ui-config-login-read = Organização pausada: o Tessera não consegue ler a configuração
+ui-config-login-setting = Organização pausada: valor inválido em { $setting }
+ui-config-login-line = Organização pausada: erro na linha { $line } da configuração
 
 
 hud-problem-sizes = Não foi possível guardar os tamanhos das janelas.
@@ -1918,4 +1928,5 @@ ui-problem-failed = Ainda não foi possível guardar.
 ui-problem-registered = Atalhos registrados.
 ui-problem-read = Arquivo lido de novo, sem erros.
 ui-problem-arranged = Janelas organizadas.
+ui-problem-no-answer = Uma janela não respondeu a tempo. As janelas ficaram onde estavam.
 

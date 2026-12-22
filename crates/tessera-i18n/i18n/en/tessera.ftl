@@ -1863,23 +1863,33 @@ ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
 
 error-config-paused = Fix the file to change settings
-error-window-stopped = Tessera stopped arranging because it lost contact with the window system
-ui-config-back = Configuration read. Tiling is back.
-ui-config-off = Configuration read. Tiling stays off.
+error-window-stopped = Tessera stopped arranging: it lost contact with the window system
+ui-config-back = Configuration read: tiling is back. Tessera read the corrected file, with no restart.
+ui-config-off = Configuration read. Tiling stays off: the file has “tiling-enabled: false”.
 ui-config-paused = Organization paused
 ui-config-line = The configuration file has an error on line { $line }
-ui-config-setting = Invalid configuration value in { $setting }
+ui-config-setting = The configuration file has a value that is not valid in { $setting }
 ui-config-read = Tessera cannot read the configuration file
 ui-config-paused-detail = Tiling is paused.
 ui-config-unchanged = Tessera has not changed the file.
 ui-config-open = Open the file
 ui-config-preferences = Open Preferences
 ui-config-unmoved = No window was moved. Tessera has not changed the file.
-ui-config-tray = Tiling paused. Error on line { $line }
+ui-config-tray = Tiling paused: error on line { $line }
 ui-config-resumed = Tessera is arranging again
 ui-config-restarted = Tessera restarted
 ui-config-still = The windows stay where they are.
-ui-config-retry = The file still has an error.
+ui-config-retry = The file was read again and still has an error.
+ui-config-retry-line = The file was read again. The error on line { $line } is still there.
+ui-config-detail = Tessera does not understand this line: { $detail }
+ui-config-lost = No contact with the window system: Tiling is stopped. Restart Tessera.
+ui-config-no-contact = No contact
+ui-config-state-paused = Paused
+ui-config-stopped = Organization stopped
+ui-config-tray-stopped = Tiling stopped: no contact with the window system
+ui-config-login-read = Tiling paused: Tessera cannot read the configuration
+ui-config-login-setting = Tiling paused: a value that is not valid in { $setting }
+ui-config-login-line = Tiling paused: error on line { $line } of the configuration
 
 
 hud-problem-sizes = Could not save the window sizes.
@@ -1911,4 +1921,5 @@ ui-problem-failed = Still could not save.
 ui-problem-registered = Shortcuts registered.
 ui-problem-read = File read again, no errors.
 ui-problem-arranged = Windows arranged.
+ui-problem-no-answer = A window did not respond in time. The windows stayed where they were.
 

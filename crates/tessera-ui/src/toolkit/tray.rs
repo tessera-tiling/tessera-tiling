@@ -80,7 +80,7 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 fn status_line(model: &TrayMenuModel) -> TextRef {
     if model.stopped {
-        return TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
     }
     if !model.permission_missing
         && let Some(text) = &model.configuration_broken
@@ -97,7 +97,7 @@ fn status_line(model: &TrayMenuModel) -> TextRef {
 /// The text of the tray icon itself, which the menu hangs from.
 fn tooltip(model: &TrayMenuModel) -> TextRef {
     if model.stopped {
-        return TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
     }
     if !model.permission_missing
         && let Some(text) = &model.configuration_broken
@@ -577,7 +577,7 @@ fn broken_configuration_tray_and_stopped_with_or_without_permission() {
                     stopped || permission || broken
                 );
                 if stopped {
-                    assert_eq!(items[0].label, l.text("error-window-stopped"));
+                    assert_eq!(items[0].label, l.text("ui-config-tray-stopped"));
                     assert!(
                         tree.nodes()
                             .any(|n| n.action == Some(TrayAction::Relaunch) && n.enabled)

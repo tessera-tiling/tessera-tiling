@@ -230,12 +230,12 @@ pub(super) fn health_strip(
         _ if model.stopped => (
             Level::Failure,
             Symbol::Warning,
-            tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+            tessera_i18n::ids::UI_CONFIG_NO_CONTACT,
         ),
         _ if model.configuration_fault.is_some() => (
             Level::Warning,
             Symbol::Warning,
-            tessera_i18n::ids::UI_CONFIG_PAUSED,
+            tessera_i18n::ids::UI_CONFIG_STATE_PAUSED,
         ),
         Some(summary)
             if summary.divergences.is_empty() && area_rules_without_effect(model) == 0 =>

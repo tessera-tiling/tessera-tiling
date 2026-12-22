@@ -5,6 +5,7 @@
 //! for the tray. A menu activation is an [`Input::Tray`] for
 //! [`App::handle`].
 
+use super::config_store::fault::Place;
 use super::language::relocalize_tray;
 use super::*;
 use crate::extensions::Feature;
@@ -46,7 +47,7 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
             .store
             .fault
             .as_ref()
-            .map(|f| f.title(session.localizer(), true)),
+            .map(|f| f.title(session.localizer(), Place::Tray)),
         session.store.stopped,
     )
     .with_custom_layouts(

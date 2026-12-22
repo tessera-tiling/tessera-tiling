@@ -31,9 +31,16 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::RetryConfiguration => {
-            session
-                .reload_config()
-                .map_err(|_| AppError::new(tessera_i18n::ids::UI_CONFIG_RETRY))?;
+            session.reload_config().map_err(|_| {
+                let line = session.store.fault.as_ref().and_then(|fault| fault.line);
+                match line {
+                    Some(line) => AppError::with_args(
+                        tessera_i18n::ids::UI_CONFIG_RETRY_LINE,
+                        vec![("line", crate::error::ErrorArg::Text(line.to_string()))],
+                    ),
+                    None => AppError::new(tessera_i18n::ids::UI_CONFIG_RETRY),
+                }
+            })?;
             Ok(None)
         }
         PreferencesChange::OpenLogFolder => {

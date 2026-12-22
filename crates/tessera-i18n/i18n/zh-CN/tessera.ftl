@@ -1812,23 +1812,33 @@ ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
 
 error-config-paused = 修复文件后才能更改设置
-error-window-stopped = Tessera 与窗口系统失去了连接
-ui-config-back = 已读取配置并恢复平铺。
-ui-config-off = 已读取配置。平铺仍关闭。
+error-window-stopped = Tessera 已停止排列窗口：与窗口系统失去了联系
+ui-config-back = 已读取配置：平铺已恢复。Tessera 读取了修正后的文件，无需重新启动。
+ui-config-off = 已读取配置。平铺仍关闭：文件中有“tiling-enabled: false”。
 ui-config-paused = 已暂停平铺
 ui-config-line = 配置文件第 { $line } 行有误
-ui-config-setting = { $setting } 的值无效
+ui-config-setting = 配置文件中 { $setting } 的值无效
 ui-config-read = 无法读取配置文件
 ui-config-paused-detail = 已暂停平铺。
 ui-config-unchanged = Tessera 未更改文件。
 ui-config-open = 打开文件
 ui-config-preferences = 打开偏好设置
 ui-config-unmoved = 未移动窗口，也未更改文件。
-ui-config-tray = 已暂停平铺。第 { $line } 行有误
+ui-config-tray = 已暂停平铺：第 { $line } 行有误
 ui-config-resumed = Tessera 已恢复平铺
 ui-config-restarted = Tessera 已重新启动
 ui-config-still = 窗口保持原位。
-ui-config-retry = 文件仍有错误。
+ui-config-retry = 已重新读取文件，但仍有错误。
+ui-config-retry-line = 已重新读取文件。第 { $line } 行的错误仍然存在。
+ui-config-detail = Tessera 无法理解此行：{ $detail }
+ui-config-lost = 与窗口系统失去联系：平铺已停止。请重新启动 Tessera。
+ui-config-no-contact = 失去联系
+ui-config-state-paused = 已暂停
+ui-config-stopped = 平铺已停止
+ui-config-tray-stopped = 平铺已停止：与窗口系统失去联系
+ui-config-login-read = 已暂停平铺：Tessera 无法读取配置文件
+ui-config-login-setting = 已暂停平铺：{ $setting } 的值无效
+ui-config-login-line = 已暂停平铺：配置文件第 { $line } 行有误
 
 
 hud-problem-sizes = 无法保存窗口大小。
@@ -1854,4 +1864,5 @@ ui-problem-failed = 仍无法保存。
 ui-problem-registered = 已注册快捷键。
 ui-problem-read = 已重新读取文件，没有错误。
 ui-problem-arranged = 已排列窗口。
+ui-problem-no-answer = 有窗口未及时响应。所有窗口保持原位。
 

@@ -432,7 +432,7 @@ fn broken_configuration_and_stopped_on_every_page() {
                         .filter_map(|n| n.text.as_ref().map(|t| t.resolve(&l)))
                         .collect();
                     if stopped {
-                        assert!(rows.contains(&status), "{rows:?}");
+                        assert!(rows.contains(&l.text("ui-config-lost")), "{rows:?}");
                     }
                     if !title.is_empty() {
                         assert!(
@@ -440,10 +440,15 @@ fn broken_configuration_and_stopped_on_every_page() {
                             "{rows:?}"
                         );
                     }
+                    let health = l.text(if stopped {
+                        "ui-config-no-contact"
+                    } else {
+                        "ui-config-state-paused"
+                    });
                     assert!(
                         tree.nodes()
                             .any(|n| n.id.key("card") == Some("reconciliation")
-                                && n.text.as_ref().is_some_and(|t| t.resolve(&l) == status))
+                                && n.text.as_ref().is_some_and(|t| t.resolve(&l) == health))
                     );
                 }
             }

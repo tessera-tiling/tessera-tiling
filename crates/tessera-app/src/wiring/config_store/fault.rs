@@ -10,12 +10,30 @@ pub(in crate::wiring) struct Fault {
     pub(in crate::wiring) setting: Option<String>,
     pub(in crate::wiring) source: Option<String>,
     pub(in crate::wiring) error: AppError,
+    /// What the parser said about `line`, without the path of the file.
+    parser: Option<String>,
     text: Option<String>,
 }
+
+/// Where the title of a fault stands: the band of Preferences names the file, the notice at
+/// login and the tray say first that tiling is paused.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::wiring) enum Place {
+    Band,
+    Login,
+    Tray,
+}
+
+/// The sentence `id` with its one argument.
+fn worded(l: &Localizer, id: tessera_i18n::Message, name: &'static str, value: String) -> String {
+    use tessera_ui::toolkit::component::{TextArg, TextRef};
+    TextRef::new(id).arg(name, TextArg::Data(value)).resolve(l)
+}
+
 fn failure(error: ConfigError, text: Option<String>) -> Fault {
-    let line = match &error {
-        ConfigError::Parse { line, .. } => *line,
-        _ => None,
+    let (line, parser) = match &error {
+        ConfigError::Parse { line, message, .. } => (*line, line.map(|_| message.clone())),
+        _ => (None, None),
     };
     let setting = match &error {
         ConfigError::Invalid { field, .. } => Some(field.clone()),
@@ -29,6 +47,7 @@ fn failure(error: ConfigError, text: Option<String>) -> Fault {
         setting,
         source,
         error: AppError::config_error(&error),
+        parser,
         text,
     }
 }
@@ -161,19 +180,29 @@ impl App {
 }
 
 impl Fault {
-    pub(in crate::wiring) fn title(&self, l: &Localizer, tray: bool) -> String {
+    /// What is wrong with the file, in the words of `place`.
+    pub(in crate::wiring) fn title(&self, l: &Localizer, place: Place) -> String {
         use tessera_i18n::ids::*;
-        use tessera_ui::toolkit::component::{TextArg, TextRef};
         if let Some(line) = self.line {
-            TextRef::new(if tray { UI_CONFIG_TRAY } else { UI_CONFIG_LINE })
-                .arg("line", TextArg::Data(line.to_string()))
-                .resolve(l)
-        } else if let Some(setting) = &self.setting {
-            TextRef::new(UI_CONFIG_SETTING)
-                .arg("setting", TextArg::Data(setting.clone()))
-                .resolve(l)
-        } else {
-            l.text(UI_CONFIG_READ)
+            let id = match place {
+                Place::Band => UI_CONFIG_LINE,
+                Place::Login => UI_CONFIG_LOGIN_LINE,
+                Place::Tray => UI_CONFIG_TRAY,
+            };
+            return worded(l, id, "line", line.to_string());
+        }
+        let band = place == Place::Band;
+        match &self.setting {
+            Some(setting) => {
+                let id = if band {
+                    UI_CONFIG_SETTING
+                } else {
+                    UI_CONFIG_LOGIN_SETTING
+                };
+                worded(l, id, "setting", setting.clone())
+            }
+            None if band => l.text(UI_CONFIG_READ),
+            None => l.text(UI_CONFIG_LOGIN_READ),
         }
     }
     pub(in crate::wiring) fn view(
@@ -181,12 +210,18 @@ impl Fault {
         l: &Localizer,
     ) -> tessera_ui::preferences::ConfigurationFault {
         tessera_ui::preferences::ConfigurationFault {
-            title: self.title(l, false),
+            title: self.title(l, Place::Band),
             code: self
                 .line
                 .zip(self.source.as_ref())
                 .map(|(n, s)| format!("{n}  {s}")),
-            reason: self.error.render(l),
+            reason: match &self.parser {
+                Some(said) => {
+                    let id = tessera_i18n::ids::UI_CONFIG_DETAIL;
+                    worded(l, id, "detail", said.clone())
+                }
+                None => self.error.render(l),
+            },
         }
     }
     pub(in crate::wiring) fn notice(&self, l: &Localizer) -> tessera_ui::hud::HudNotice {
@@ -198,7 +233,7 @@ impl Fault {
         };
         HudNotice::from(format!(
             "{}\n{}",
-            self.title(l, true),
+            self.title(l, Place::Login),
             l.text(UI_CONFIG_UNMOVED)
         ))
         .with_actions(
@@ -262,4 +297,45 @@ fn broken_configuration_names_the_setting_rejected_by_projection() {
     let error = checked_policy(&Default::default(), &settings).unwrap_err();
     let fault = failure(error, None);
     assert_eq!(fault.setting.as_deref(), Some("window-resize-step"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The band names the file; the notice at login and the tray say that tiling is paused.
+    #[rstest::rstest]
+    #[case::line(
+        ConfigError::Parse { line: Some(14), path: "/home/me/t.yml".into(), message: "unclosed bracket".into() },
+        ["The configuration file has an error on line 14",
+         "Tiling paused: error on line 14 of the configuration",
+         "Tiling paused: error on line 14",
+         "Tessera does not understand this line: unclosed bracket"]
+    )]
+    #[case::setting(
+        ConfigError::Invalid { field: "padding".into(), path: "".into(), reason: tessera_config::InvalidReason::ChordEmpty },
+        ["The configuration file has a value that is not valid in padding",
+         "Tiling paused: a value that is not valid in padding",
+         "Tiling paused: a value that is not valid in padding",
+         ""]
+    )]
+    #[case::unreadable(
+        ConfigError::Read { path: "/t.yml".into(), source: std::io::Error::other("denied") },
+        ["Tessera cannot read the configuration file",
+         "Tiling paused: Tessera cannot read the configuration",
+         "Tiling paused: Tessera cannot read the configuration",
+         "denied"]
+    )]
+    fn each_place_has_its_words(#[case] error: ConfigError, #[case] words: [&str; 4]) {
+        let l = Localizer::with_locale("en");
+        let fault = failure(error, None);
+        let [band, login, tray, reason] = words;
+        assert_eq!(fault.view(&l).title, band);
+        assert!(fault.view(&l).reason.contains(reason));
+        assert_eq!(
+            fault.notice(&l).text,
+            format!("{login}\nNo window was moved. Tessera has not changed the file.")
+        );
+        assert_eq!(fault.title(&l, Place::Tray), tray);
+    }
 }

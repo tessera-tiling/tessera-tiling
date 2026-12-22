@@ -483,3 +483,27 @@ fn problem_notice_leaves_a_missing_permission_or_integration_to_the_health_card(
         assert_eq!(app.problems.first_failure, None, "{error:?}");
     }
 }
+
+/// A window that did not answer at the start is named in words, not as a request that timed out.
+#[test]
+fn a_first_arrangement_without_an_answer_says_that_the_windows_stayed() {
+    let (_home, mut app) = session_with_config("");
+    let id = crate::message_ids::OPERATION_CONFIRMATION_TIMEOUT;
+    app.record_first_failure(&crate::AppError::new(id));
+    assert_eq!(
+        app.problems.first_failure.as_deref(),
+        Some("A window did not respond in time. The windows stayed where they were.")
+    );
+}
+
+/// "Try again" on a file that is still broken names the line that is wrong now.
+#[test]
+fn trying_a_broken_file_again_names_the_line() {
+    let (_home, mut app) = session_with_config("window-max-count: ]\n");
+    let change = PreferencesChange::RetryConfiguration;
+    let error = app.handle(Input::Preferences(change)).result.unwrap_err();
+    assert_eq!(
+        error.render(app.localizer()),
+        "The file was read again. The error on line 3 is still there."
+    );
+}

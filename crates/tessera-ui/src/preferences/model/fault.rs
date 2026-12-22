@@ -15,7 +15,7 @@ impl PreferencesModel {
     /// Status to display in place of the ordinary header text.
     pub fn organization_warning(&self) -> Option<tessera_i18n::Message> {
         if self.stopped {
-            Some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
+            Some(tessera_i18n::ids::UI_CONFIG_STOPPED)
         } else {
             self.configuration_fault
                 .as_ref()

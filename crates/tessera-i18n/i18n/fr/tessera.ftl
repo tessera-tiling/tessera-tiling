@@ -1856,23 +1856,33 @@ ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
 
 error-config-paused = Corrigez le fichier pour modifier les réglages
-error-window-stopped = Tessera a perdu le contact avec le système de fenêtres
-ui-config-back = Configuration lue. La disposition reprend.
-ui-config-off = Configuration lue. La disposition reste désactivée.
+error-window-stopped = Tessera a arrêté la disposition : il a perdu le contact avec le système de fenêtres
+ui-config-back = Configuration lue : la disposition reprend. Tessera a lu le fichier corrigé, sans redémarrer.
+ui-config-off = Configuration lue. La disposition reste désactivée : le fichier contient « tiling-enabled: false ».
 ui-config-paused = Disposition en pause
 ui-config-line = Erreur de configuration à la ligne { $line }
-ui-config-setting = Valeur incorrecte pour { $setting }
+ui-config-setting = Le fichier de configuration contient une valeur incorrecte pour { $setting }
 ui-config-read = Tessera ne peut pas lire la configuration
 ui-config-paused-detail = Disposition en pause.
 ui-config-unchanged = Tessera n’a pas modifié le fichier.
 ui-config-open = Ouvrir le fichier
 ui-config-preferences = Ouvrir les préférences
 ui-config-unmoved = Aucune fenêtre déplacée. Le fichier est intact.
-ui-config-tray = Disposition en pause. Erreur à la ligne { $line }
+ui-config-tray = Disposition en pause : erreur à la ligne { $line }
 ui-config-resumed = Tessera dispose à nouveau les fenêtres
 ui-config-restarted = Tessera a redémarré
 ui-config-still = Les fenêtres restent en place.
-ui-config-retry = Le fichier contient encore une erreur.
+ui-config-retry = Le fichier a été relu et contient encore une erreur.
+ui-config-retry-line = Le fichier a été relu. L’erreur de la ligne { $line } est toujours là.
+ui-config-detail = Tessera ne comprend pas cette ligne : { $detail }
+ui-config-lost = Aucun contact avec le système de fenêtres : la disposition est arrêtée. Relancez Tessera.
+ui-config-no-contact = Aucun contact
+ui-config-state-paused = En pause
+ui-config-stopped = Disposition arrêtée
+ui-config-tray-stopped = Disposition arrêtée : aucun contact avec le système de fenêtres
+ui-config-login-read = Disposition en pause : Tessera ne peut pas lire la configuration
+ui-config-login-setting = Disposition en pause : valeur incorrecte pour { $setting }
+ui-config-login-line = Disposition en pause : erreur à la ligne { $line } de la configuration
 
 
 hud-problem-sizes = Impossible d’enregistrer la taille des fenêtres.
@@ -1904,4 +1914,5 @@ ui-problem-failed = Échec de l’enregistrement.
 ui-problem-registered = Raccourcis enregistrés.
 ui-problem-read = Fichier relu sans erreur.
 ui-problem-arranged = Fenêtres organisées.
+ui-problem-no-answer = Une fenêtre n’a pas répondu à temps. Les fenêtres sont restées en place.
 

@@ -13,6 +13,8 @@ pub(super) fn paused_line(header: &NodeId, reason: tessera_i18n::Message) -> Tre
         NodeKind::Info,
         if reason == tessera_i18n::ids::ERROR_CONFIG_PAUSED {
             tessera_i18n::ids::UI_CONFIG_PAUSED
+        } else if reason == tessera_i18n::ids::ERROR_WINDOW_STOPPED {
+            tessera_i18n::ids::UI_CONFIG_STOPPED
         } else {
             reason
         },

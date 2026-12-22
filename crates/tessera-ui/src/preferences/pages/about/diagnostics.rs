@@ -128,7 +128,7 @@ pub(super) fn problems(model: &PreferencesModel) -> Option<Vec<TextRef>> {
     Some(
         model
             .stopped
-            .then(|| TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED))
+            .then(|| TextRef::new(tessera_i18n::ids::UI_CONFIG_LOST))
             .into_iter()
             .chain(
                 model

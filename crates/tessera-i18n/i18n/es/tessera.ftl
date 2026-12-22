@@ -1853,23 +1853,33 @@ ui-arrange-again = Organizar de nuevo
 hud-arrange-tray = En la bandeja, elige «{ $entry }».
 
 error-config-paused = Corrige el archivo para cambiar los ajustes
-error-window-stopped = Tessera perdió la conexión con el sistema de ventanas
-ui-config-back = Configuración leída. Se reanuda la organización.
-ui-config-off = Configuración leída. La organización sigue desactivada.
+error-window-stopped = Tessera dejó de organizar: perdió el contacto con el sistema de ventanas
+ui-config-back = Configuración leída: se reanuda la organización. Tessera leyó el archivo corregido, sin reiniciarse.
+ui-config-off = Configuración leída. La organización sigue desactivada: el archivo contiene «tiling-enabled: false».
 ui-config-paused = Organización en pausa
 ui-config-line = Error de configuración en la línea { $line }
-ui-config-setting = Valor no válido en { $setting }
+ui-config-setting = El archivo de configuración tiene un valor no válido en { $setting }
 ui-config-read = Tessera no puede leer la configuración
 ui-config-paused-detail = La organización está en pausa.
 ui-config-unchanged = Tessera no modificó el archivo.
 ui-config-open = Abrir el archivo
 ui-config-preferences = Abrir Preferencias
 ui-config-unmoved = No se movió ninguna ventana ni se modificó el archivo.
-ui-config-tray = Organización en pausa. Error en la línea { $line }
+ui-config-tray = Organización en pausa: error en la línea { $line }
 ui-config-resumed = Tessera vuelve a organizar
 ui-config-restarted = Tessera se reinició
 ui-config-still = Las ventanas permanecen en su sitio.
-ui-config-retry = El archivo aún contiene un error.
+ui-config-retry = El archivo se leyó de nuevo y aún contiene un error.
+ui-config-retry-line = El archivo se leyó de nuevo. El error de la línea { $line } sigue ahí.
+ui-config-detail = Tessera no entiende esta línea: { $detail }
+ui-config-lost = Sin contacto con el sistema de ventanas: la organización está detenida. Reinicia Tessera.
+ui-config-no-contact = Sin contacto
+ui-config-state-paused = En pausa
+ui-config-stopped = Organización detenida
+ui-config-tray-stopped = Organización detenida: sin contacto con el sistema de ventanas
+ui-config-login-read = Organización en pausa: Tessera no puede leer la configuración
+ui-config-login-setting = Organización en pausa: valor no válido en { $setting }
+ui-config-login-line = Organización en pausa: error en la línea { $line } de la configuración
 
 
 hud-problem-sizes = No se pudieron guardar los tamaños de las ventanas.
@@ -1901,4 +1911,5 @@ ui-problem-failed = Aún no se pudo guardar.
 ui-problem-registered = Atajos registrados.
 ui-problem-read = Archivo leído sin errores.
 ui-problem-arranged = Ventanas organizadas.
+ui-problem-no-answer = Una ventana no respondió a tiempo. Las ventanas se quedaron donde estaban.
 

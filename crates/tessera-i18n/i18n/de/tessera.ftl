@@ -1847,23 +1847,33 @@ ui-arrange-again = Erneut anordnen
 hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
 
 error-config-paused = Zum Ändern der Einstellungen die Datei korrigieren
-error-window-stopped = Tessera hat den Kontakt zum Fenstersystem verloren
-ui-config-back = Konfiguration gelesen. Anordnung fortgesetzt.
-ui-config-off = Konfiguration gelesen. Anordnung bleibt aus.
+error-window-stopped = Tessera ordnet nicht mehr an: Der Kontakt zum Fenstersystem ging verloren
+ui-config-back = Konfiguration gelesen: Anordnung fortgesetzt. Tessera hat die korrigierte Datei ohne Neustart gelesen.
+ui-config-off = Konfiguration gelesen. Anordnung bleibt aus: Die Datei enthält „tiling-enabled: false“.
 ui-config-paused = Anordnung pausiert
 ui-config-line = Konfigurationsfehler in Zeile { $line }
-ui-config-setting = Ungültiger Wert für { $setting }
+ui-config-setting = Die Konfigurationsdatei enthält einen ungültigen Wert für { $setting }
 ui-config-read = Tessera kann die Konfiguration nicht lesen
 ui-config-paused-detail = Anordnung pausiert.
 ui-config-unchanged = Tessera hat die Datei nicht geändert.
 ui-config-open = Datei öffnen
 ui-config-preferences = Einstellungen öffnen
 ui-config-unmoved = Kein Fenster verschoben. Datei unverändert.
-ui-config-tray = Anordnung pausiert. Fehler in Zeile { $line }
+ui-config-tray = Anordnung pausiert: Fehler in Zeile { $line }
 ui-config-resumed = Tessera ordnet wieder an
 ui-config-restarted = Tessera wurde neu gestartet
 ui-config-still = Die Fenster bleiben an ihrem Platz.
-ui-config-retry = Die Datei enthält noch einen Fehler.
+ui-config-retry = Die Datei wurde erneut gelesen und enthält noch einen Fehler.
+ui-config-retry-line = Die Datei wurde erneut gelesen. Der Fehler in Zeile { $line } besteht weiterhin.
+ui-config-detail = Tessera versteht diese Zeile nicht: { $detail }
+ui-config-lost = Kein Kontakt zum Fenstersystem: Die Anordnung ist angehalten. Starten Sie Tessera neu.
+ui-config-no-contact = Kein Kontakt
+ui-config-state-paused = Pausiert
+ui-config-stopped = Anordnung angehalten
+ui-config-tray-stopped = Anordnung angehalten: kein Kontakt zum Fenstersystem
+ui-config-login-read = Anordnung pausiert: Tessera kann die Konfiguration nicht lesen
+ui-config-login-setting = Anordnung pausiert: ungültiger Wert für { $setting }
+ui-config-login-line = Anordnung pausiert: Fehler in Zeile { $line } der Konfiguration
 
 
 hud-problem-sizes = Fenstergrößen konnten nicht gespeichert werden.
@@ -1895,4 +1905,5 @@ ui-problem-failed = Speichern weiterhin nicht möglich.
 ui-problem-registered = Tastenkürzel registriert.
 ui-problem-read = Datei fehlerfrei eingelesen.
 ui-problem-arranged = Fenster angeordnet.
+ui-problem-no-answer = Ein Fenster hat nicht rechtzeitig geantwortet. Die Fenster blieben an ihrem Platz.
 

@@ -39,7 +39,12 @@ impl App {
     pub(super) fn record_first_failure(&mut self, error: &AppError) {
         if !self.accessibility_withheld() && error.permission_notice(&self.localizer).is_none() {
             self.record_preferences_change(tessera_ui::SessionChange::Values);
-            self.problems.first_failure = Some(self.localizer.text(error.message_id()));
+            let id = if error.message_id() == crate::message_ids::OPERATION_CONFIRMATION_TIMEOUT {
+                tessera_i18n::ids::UI_PROBLEM_NO_ANSWER
+            } else {
+                error.message_id()
+            };
+            self.problems.first_failure = Some(self.localizer.text(id));
         }
     }
     /// Says that the corrected file is in force, once its arrangement is done. The other

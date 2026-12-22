@@ -1922,23 +1922,33 @@ ui-arrange-again = Расположить снова
 hud-arrange-tray = В трее выберите «{ $entry }».
 
 error-config-paused = Исправьте файл, чтобы изменить настройки
-error-window-stopped = Tessera потеряла связь с оконной системой
-ui-config-back = Настройки прочитаны. Раскладка возобновлена.
-ui-config-off = Настройки прочитаны. Раскладка отключена.
+error-window-stopped = Tessera прекратила раскладку: потеряна связь с оконной системой
+ui-config-back = Конфигурация прочитана: раскладка возобновлена. Tessera прочитала исправленный файл без перезапуска.
+ui-config-off = Конфигурация прочитана. Раскладка остаётся отключённой: в файле указано «tiling-enabled: false».
 ui-config-paused = Раскладка приостановлена
 ui-config-line = Ошибка конфигурации в строке { $line }
-ui-config-setting = Недопустимое значение { $setting }
+ui-config-setting = В файле конфигурации недопустимое значение { $setting }
 ui-config-read = Tessera не может прочитать настройки
 ui-config-paused-detail = Раскладка приостановлена.
 ui-config-unchanged = Файл не изменён.
 ui-config-open = Открыть файл
 ui-config-preferences = Открыть настройки
 ui-config-unmoved = Окна не перемещены. Файл не изменён.
-ui-config-tray = Раскладка приостановлена. Ошибка в строке { $line }
+ui-config-tray = Раскладка приостановлена: ошибка в строке { $line }
 ui-config-resumed = Tessera снова размещает окна
 ui-config-restarted = Tessera перезапущена
 ui-config-still = Окна остаются на месте.
-ui-config-retry = В файле всё ещё есть ошибка.
+ui-config-retry = Файл прочитан снова, в нём всё ещё есть ошибка.
+ui-config-retry-line = Файл прочитан снова. Ошибка в строке { $line } осталась.
+ui-config-detail = Tessera не понимает эту строку: { $detail }
+ui-config-lost = Нет связи с оконной системой: раскладка остановлена. Перезапустите Tessera.
+ui-config-no-contact = Нет связи
+ui-config-state-paused = Приостановлена
+ui-config-stopped = Раскладка остановлена
+ui-config-tray-stopped = Раскладка остановлена: нет связи с оконной системой
+ui-config-login-read = Раскладка приостановлена: Tessera не может прочитать конфигурацию
+ui-config-login-setting = Раскладка приостановлена: недопустимое значение { $setting }
+ui-config-login-line = Раскладка приостановлена: ошибка в строке { $line } конфигурации
 
 
 hud-problem-sizes = Не удалось сохранить размеры окон.
@@ -1964,4 +1974,5 @@ ui-problem-failed = Сохранить по-прежнему не удалось
 ui-problem-registered = Сочетания зарегистрированы.
 ui-problem-read = Файл прочитан без ошибок.
 ui-problem-arranged = Окна расположены.
+ui-problem-no-answer = Окно не ответило вовремя. Окна остались на своих местах.
 

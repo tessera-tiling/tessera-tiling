@@ -1812,23 +1812,33 @@ ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
 
 error-config-paused = 設定を変更するにはファイルを修正してください
-error-window-stopped = ウィンドウシステムとの接続が切れました
-ui-config-back = 設定を読み込み、配置を再開しました。
-ui-config-off = 設定を読み込みました。配置はオフです。
+error-window-stopped = Tessera は配置を停止しました: ウィンドウシステムとの接続が切れました
+ui-config-back = 設定を読み込み、配置を再開しました。Tessera は再起動せずに修正後のファイルを読み込みました。
+ui-config-off = 設定を読み込みました。配置はオフのままです。ファイルに「tiling-enabled: false」があります。
 ui-config-paused = 配置を一時停止中
 ui-config-line = 設定ファイルの { $line } 行目にエラーがあります
-ui-config-setting = { $setting } の値が無効です
+ui-config-setting = 設定ファイルの { $setting } の値が無効です
 ui-config-read = 設定ファイルを読み込めません
 ui-config-paused-detail = 配置を一時停止しました。
 ui-config-unchanged = ファイルは変更していません。
 ui-config-open = ファイルを開く
 ui-config-preferences = 設定を開く
 ui-config-unmoved = ウィンドウは移動していません。ファイルは変更していません。
-ui-config-tray = 配置を一時停止中。{ $line } 行目にエラーがあります
+ui-config-tray = 配置を一時停止中: { $line } 行目にエラーがあります
 ui-config-resumed = 配置を再開しました
 ui-config-restarted = Tessera を再起動しました
 ui-config-still = ウィンドウの位置は変わりません。
-ui-config-retry = ファイルにまだエラーがあります。
+ui-config-retry = ファイルを再度読み込みましたが、まだエラーがあります。
+ui-config-retry-line = ファイルを再度読み込みました。{ $line } 行目のエラーが残っています。
+ui-config-detail = Tessera はこの行を理解できません: { $detail }
+ui-config-lost = ウィンドウシステムに接続できません: 配置は停止しています。Tessera を再起動してください。
+ui-config-no-contact = 接続なし
+ui-config-state-paused = 一時停止中
+ui-config-stopped = 配置を停止しました
+ui-config-tray-stopped = 配置を停止しました: ウィンドウシステムに接続できません
+ui-config-login-read = 配置を一時停止中: Tessera は設定ファイルを読み込めません
+ui-config-login-setting = 配置を一時停止中: { $setting } の値が無効です
+ui-config-login-line = 配置を一時停止中: 設定ファイルの { $line } 行目にエラーがあります
 
 
 hud-problem-sizes = ウィンドウサイズを保存できませんでした。
@@ -1854,4 +1864,5 @@ ui-problem-failed = まだ保存できません。
 ui-problem-registered = ショートカットを登録しました。
 ui-problem-read = エラーなく再読み込みしました。
 ui-problem-arranged = ウィンドウを配置しました。
+ui-problem-no-answer = 応答が間に合わないウィンドウがありました。ウィンドウの位置は変わっていません。
 

@@ -1812,23 +1812,33 @@ ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
 
 error-config-paused = 설정을 변경하려면 파일을 수정하세요
-error-window-stopped = 창 시스템과의 연결이 끊겼습니다
-ui-config-back = 설정을 읽고 배치를 다시 시작했습니다.
-ui-config-off = 설정을 읽었습니다. 배치는 꺼져 있습니다.
+error-window-stopped = Tessera가 배치를 중지했습니다: 창 시스템과의 연결이 끊겼습니다
+ui-config-back = 설정을 읽고 배치를 다시 시작했습니다. Tessera가 다시 시작하지 않고 수정된 파일을 읽었습니다.
+ui-config-off = 설정을 읽었습니다. 배치는 꺼져 있습니다. 파일에 “tiling-enabled: false”가 있습니다.
 ui-config-paused = 배치 일시 중지
 ui-config-line = 설정 파일 { $line }번째 줄에 오류가 있습니다
-ui-config-setting = { $setting } 값이 올바르지 않습니다
+ui-config-setting = 설정 파일의 { $setting } 값이 올바르지 않습니다
 ui-config-read = 설정 파일을 읽을 수 없습니다
 ui-config-paused-detail = 배치를 일시 중지했습니다.
 ui-config-unchanged = 파일을 변경하지 않았습니다.
 ui-config-open = 파일 열기
 ui-config-preferences = 설정 열기
 ui-config-unmoved = 창을 이동하거나 파일을 변경하지 않았습니다.
-ui-config-tray = 배치 일시 중지. { $line }번째 줄 오류
+ui-config-tray = 배치 일시 중지: { $line }번째 줄 오류
 ui-config-resumed = 창을 다시 배치합니다
 ui-config-restarted = Tessera가 다시 시작되었습니다
 ui-config-still = 창은 현재 위치에 유지됩니다.
-ui-config-retry = 파일에 여전히 오류가 있습니다.
+ui-config-retry = 파일을 다시 읽었지만 여전히 오류가 있습니다.
+ui-config-retry-line = 파일을 다시 읽었습니다. { $line }번째 줄의 오류가 남아 있습니다.
+ui-config-detail = Tessera가 이 줄을 이해하지 못합니다: { $detail }
+ui-config-lost = 창 시스템과 연결되지 않아 배치가 중지되었습니다. Tessera를 다시 시작하세요.
+ui-config-no-contact = 연결 없음
+ui-config-state-paused = 일시 중지됨
+ui-config-stopped = 배치 중지됨
+ui-config-tray-stopped = 배치 중지됨: 창 시스템과 연결되지 않음
+ui-config-login-read = 배치 일시 중지: Tessera가 설정 파일을 읽을 수 없습니다
+ui-config-login-setting = 배치 일시 중지: { $setting } 값이 올바르지 않습니다
+ui-config-login-line = 배치 일시 중지: 설정 파일 { $line }번째 줄에 오류가 있습니다
 
 
 hud-problem-sizes = 창 크기를 저장할 수 없습니다.
@@ -1854,4 +1864,5 @@ ui-problem-failed = 여전히 저장할 수 없습니다.
 ui-problem-registered = 단축키를 등록했습니다.
 ui-problem-read = 오류 없이 파일을 다시 읽었습니다.
 ui-problem-arranged = 창을 배치했습니다.
+ui-problem-no-answer = 창 하나가 제때 응답하지 않았습니다. 창은 원래 위치에 있습니다.
 
