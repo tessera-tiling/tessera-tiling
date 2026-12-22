@@ -27,7 +27,7 @@ impl PreferencesWindow {
             None
         });
         let sender = context.sender();
-        Grid::new()
+        let grid = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
             .keyed_children(vec![
                 KeyedView::new(
@@ -37,7 +37,9 @@ impl PreferencesWindow {
                         .content(ScrollViewer::new().content(content)),
                 ),
                 KeyedView::new("actions", Border::new().grid_row(1).content(buttons)),
-            ])
+            ]);
+        Border::new()
+            .content(grid)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
                 info.key.0 == 27 && sender.send(Message::Remote(RemoteEvent::Closed))
             }))
