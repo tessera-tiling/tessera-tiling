@@ -56,6 +56,16 @@ max-threads = 1
 filter = 'binary(/^smoke_/)'
 test-group = 'live-desktop'
 
+# The contract tests of the KWin adapter own the names of Tessera and of KWin on the one session bus
+# of their profile. Each test runs in its own process, so the lock in `fake_script` cannot make them
+# take turns: side by side, a test that loses the name too often fails with "already owned".
+[test-groups.kwin-bus]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'package(tessera-backend-kwin) and kind(test)'
+test-group = 'kwin-bus'
+
 # Both tests of this binary set the one desktop work area, and each runs in its own process, so
 # the in-process lock of `common::work_area` cannot keep one from reading the other's narrowed area.
 [[profile.default.overrides]]
