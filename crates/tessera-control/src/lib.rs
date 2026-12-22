@@ -6,11 +6,10 @@
 //! The outcome vocabulary (`Outcome`, `RejectCode`) is the core's: the backend
 //! delivers it classified and this crate only puts it on the wire. The wire
 //! shapes live in `view`, a mutation's pre-check and confirmation in
-//! `confirm`, and the peer check of a local socket in `peer`.
+//! `confirm`, the undo of an agent action in `arrangement`, and the peer check of a local socket in `peer`.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #![deny(unsafe_code)] // one audited exception: `peer::peer_credentials` off Linux
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -21,14 +20,16 @@ use tessera_core::conciliation::{
 };
 use tessera_core::geometry::Rect;
 use tessera_core::mcp::{Outcome, RejectCode};
-use tessera_core::model::{LayoutAddress, OutputId, Session, SlotLayout};
+use tessera_core::model::{OutputId, Session};
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
+mod arrangement;
 mod confirm;
 #[cfg(unix)]
 pub mod peer;
 mod view;
 
+pub use arrangement::ArrangementSnapshot;
 pub use confirm::{EffectNeed, Expectation, required_operation};
 pub use view::{
     FloatingRuleView, Frame, OutputLayoutView, PresetView, REDACTED, RulesView, StateView,
@@ -222,121 +223,6 @@ pub enum LocalRequest {
     DeleteSession { name: String, force: bool },
     /// Rename the window session `from` to `to`.
     RenameSession { from: String, to: String },
-}
-
-/// What one agent action changed in the arrangement: the values before it and the ones it left.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ArrangementSnapshot {
-    /// The layout entries the action changed, each on its workspace and monitor: as they were
-    /// before the action and as it left them.
-    pub entries: BTreeMap<LayoutAddress, (SlotLayout, SlotLayout)>,
-    /// The tiling switch, when the action changed it.
-    pub tiling_enabled: Option<bool>,
-}
-
-impl ArrangementSnapshot {
-    /// What differs between `before` and `after` an action.
-    #[must_use]
-    pub fn of_change(before: Session, after: &Session) -> Self {
-        let entries = after
-            .layouts()
-            .iter()
-            .filter(|(slot, entry)| before.layouts().get(slot) != Some(entry))
-            .map(|(slot, entry)| (*slot, entry.clone()))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|(slot, left)| {
-                // A slot the action created showed the shared layout until then.
-                let previous = before
-                    .layouts()
-                    .get(&slot)
-                    .cloned()
-                    .unwrap_or_else(|| before.effective(slot.output));
-                (slot, (previous, left))
-            })
-            .collect();
-        let was_tiling = before.policy.tiling_enabled;
-        Self {
-            entries,
-            tiling_enabled: (was_tiling != after.policy.tiling_enabled).then_some(was_tiling),
-        }
-    }
-
-    /// Save hidden monitors separately so ordinary restore commands still require
-    /// an addressable slot. Both the preview and the commit use this partition.
-    pub fn restore_hidden(&self, state: &mut Session) {
-        if state.policy.arrangement == tessera_core::ArrangementMode::Shared {
-            let undone: Vec<_> = self.undone(state).collect();
-            for (slot, entry) in undone {
-                if slot.output.is_some() {
-                    state.store_layout(slot.workspace, slot.output, entry);
-                }
-            }
-        }
-    }
-
-    /// The entries the undo puts in `now`: a value that somebody changed after the action stays.
-    pub fn undone(&self, now: &Session) -> impl Iterator<Item = (LayoutAddress, SlotLayout)> {
-        self.entries.iter().filter_map(|(slot, (before, left))| {
-            Some((*slot, undone(now.layouts().get(slot)?, before, left)))
-        })
-    }
-
-    /// The commands that undo the visible part of the action in `now`.
-    #[must_use]
-    pub fn commands(&self, now: &Session) -> Vec<Command> {
-        let entries = self
-            .undone(now)
-            .filter(|(slot, _)| {
-                slot.output.is_none()
-                    || now.policy.arrangement != tessera_core::ArrangementMode::Shared
-            })
-            .map(|(slot, entry)| Command::RestoreSlot {
-                workspace: slot.workspace,
-                output: slot.output,
-                entry,
-            });
-        let tiling = self.tiling_enabled.map(|enabled| {
-            if enabled {
-                Command::EnableTiling
-            } else {
-                Command::DisableTiling
-            }
-        });
-        entries.chain(tiling).collect()
-    }
-}
-
-/// `now` without what an action changed: every value that still is as the action `left` it gets
-/// back the one from `before`.
-fn undone(now: &SlotLayout, before: &SlotLayout, left: &SlotLayout) -> SlotLayout {
-    // One pick sets the layout and the custom choice, so they go back together.
-    let picked_since = (now.layout(), now.custom_key()) != (left.layout(), left.custom_key());
-    let mut entry = if picked_since { now } else { before }.clone();
-    entry.options = now.options;
-    let (options, before, set) = (&mut entry.options, before.options, left.options);
-    // Each layout has its own ratio: under another layout this is not the action's.
-    if now.layout() == left.layout() {
-        put_back(
-            &mut options.main_pane_ratio,
-            before.main_pane_ratio,
-            set.main_pane_ratio,
-        );
-    }
-    put_back(
-        &mut options.main_pane_count,
-        before.main_pane_count,
-        set.main_pane_count,
-    );
-    put_back(&mut options.margins, before.margins, set.margins);
-    entry
-}
-
-/// Sets `value` back to `before` when it still is as the action `left` it.
-fn put_back<T: PartialEq>(value: &mut T, before: T, left: T) {
-    if *value == left {
-        *value = before;
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
