@@ -56,51 +56,6 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
             ),
         ],
     ),
-    (
-        "fix-spacing-screen-padding-ignored-per-output",
-        &[
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-bottom/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-left/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-right/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-top/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "page:spacing/group:ui-section-spacing-screen-edges/card/row:tiling.padding/control",
-                Fault::IdlePerMonitor,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-bottom/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:bottom-left/row:spacing.padding-left/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-right/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:padding-each-side/group:padding-sides/group:top-right/row:spacing.padding-top/control",
-                Fault::NotInForce,
-            ),
-            (
-                "per monitor: page:spacing/group:ui-section-spacing-screen-edges/card/row:tiling.padding/control",
-                Fault::NotInForce,
-            ),
-        ],
-    ),
 ];
 
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and

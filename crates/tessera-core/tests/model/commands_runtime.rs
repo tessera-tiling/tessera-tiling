@@ -570,26 +570,14 @@ fn margins_on_negative_origin_outputs_survive_throw_and_layout_switch() {
     use tessera_core::layout::WindowFrameMargins;
     let mut state = state();
     state.set_work_area(OutputId::new(1), Rect::new(-1201, -101, 1201, 901).unwrap());
-    let slot = state.layout_slot(None);
-    {
-        let mut options = state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = Insets {
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             left: 11,
             top: 3,
             right: 17,
             bottom: 5,
         };
-        tessera_core::commands::apply_command(
-            &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
     state.update_policy(|policy| {
         policy.window_frame_margins = WindowFrameMargins {
             enabled: true,
@@ -609,7 +597,7 @@ fn margins_on_negative_origin_outputs_survive_throw_and_layout_switch() {
             let area = state
                 .output_work_area(OutputId::new(1))
                 .unwrap()
-                .inset(state.shared_layout().options.margins)
+                .inset(state.policy.screen_padding.insets)
                 .unwrap();
             assert_eq!(area.intersection(placement.frame), Some(placement.frame));
         }

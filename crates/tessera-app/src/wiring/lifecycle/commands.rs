@@ -308,8 +308,8 @@ impl App {
         Ok(())
     }
 
-    /// The preference-change steps of [`App::project`]: the policy and the
-    /// screen padding follow the file. The layout in use, the main pane the
+    /// The preference-change steps of [`App::project`]: the policy follows
+    /// the file. The layout in use, the main pane the
     /// user set at runtime and the runtime tiling switch stay as they are.
     fn project_preferences(&mut self) -> Result<(), AppError> {
         let settings = self
@@ -323,19 +323,6 @@ impl App {
             self.state.policy = std::sync::Arc::new(policy);
         }
         self.state.presets = settings.presets;
-        let slot = self.state.layout_slot(None);
-        let mut options = self
-            .state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        if options.margins != settings.options.margins {
-            options.margins = settings.options.margins;
-            self.apply(Command::RestoreSlotOptions { slot, options })?;
-            self.flush_effects()?;
-        }
         Ok(())
     }
 
