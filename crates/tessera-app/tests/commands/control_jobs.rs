@@ -8,13 +8,15 @@ use std::time::Instant;
 
 use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
-use tessera_app::wiring::preferences_model;
+use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::{CONFIG, fixture_with, snapshot};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_core::commands::Command;
 use tessera_core::layout::LayoutId;
 use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_settings::McpMode;
+use tessera_ui::preferences::PreferencesChange;
 use tokio::sync::oneshot;
 
 fn run(permits: &dyn Fn(&str) -> bool) -> Response {
@@ -114,6 +116,50 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
     assert!(ops.last_arrangement_snapshot().is_some());
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
     ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+}
+
+/// Taking the control away from agents is the first reaction to a bad change: it leaves the
+/// change undoable, and the undo runs without any grant.
+#[test]
+fn stopping_agents_keeps_the_undo_of_their_last_change() {
+    let mut fx = fixture_with(
+        &format!("mcp-enabled: true\nmcp-mode: control\ntiling-enabled: false\n{CONFIG}"),
+        Some(snapshot()),
+    );
+    let mut ops = PendingOps::default();
+    let count = |session: &App| session.state().shared_layout().options.main_pane_count;
+    let before = count(&fx.session);
+    let (reply, _receiver) = oneshot::channel();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "set_main_pane_count",
+                command: Command::SetMainPaneCount(before + 1),
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        Instant::now(),
+    );
+    assert_eq!(count(&fx.session), before + 1);
+
+    for change in [
+        PreferencesChange::SetMcpMode(McpMode::ReadOnly),
+        PreferencesChange::SetMcpEnabled(false),
+        PreferencesChange::UndoLastAgentAction,
+    ] {
+        assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+        fx.session
+            .handle(Input::Preferences(change))
+            .result
+            .unwrap();
+    }
+    assert!(fx.session.take_undo_agent_request());
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(count(&fx.session), before);
     assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
 }
 
