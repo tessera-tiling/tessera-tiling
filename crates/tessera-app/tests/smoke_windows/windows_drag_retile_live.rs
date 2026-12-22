@@ -22,7 +22,11 @@ pub(super) fn run(test: &'static str, mode: &str) {
     }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("drag.ps1");
-    std::fs::write(&script, SCRIPT).unwrap();
+    std::fs::write(
+        &script,
+        SCRIPT.replace("# FIRST_START_SCENARIO", include_str!("first_start.ps1")),
+    )
+    .unwrap();
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
@@ -113,23 +117,7 @@ try {
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     if ($Fixture -eq 'welcome') {
-        $env:XDG_CONFIG_HOME = $env:APPDATA
-        $marker = Join-Path $env:APPDATA 'tessera\welcome-pending'
-        Start-Sleep -Seconds 1
-        $firstA = (Frame $a) -join ','
-        $firstB = (Frame $b) -join ','
-        $daemon = Start-Process $App -PassThru
-        $deadline = [DateTime]::UtcNow.AddSeconds(30)
-        while (!(Test-Path $marker)) {
-            if ($daemon.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'No welcome marker' }
-            Start-Sleep -Milliseconds 100
-        }
-        foreach ($sample in 1..50) {
-            if ($daemon.HasExited -or ((Frame $a) -join ',') -ne $firstA -or ((Frame $b) -join ',') -ne $firstB) { throw 'Moved before answer' }
-            Start-Sleep -Milliseconds 100
-        }
-        & $App do disable-tiling
-        if ($LASTEXITCODE -ne 0 -or (Test-Path $marker)) { throw 'Decision did not persist' }
+        # FIRST_START_SCENARIO
         return
     }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"

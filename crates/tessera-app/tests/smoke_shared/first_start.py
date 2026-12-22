@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Operate only the welcome window of the controller started by this test."""
+import sys
+import time
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+pid, step = sys.argv[1:]
+Atspi.init()
+
+
+def children(node):
+    for index in range(node.get_child_count()):
+        child = node.get_child_at_index(index)
+        if child:
+            yield child
+
+
+def descendants(node):
+    yield node
+    for child in children(node):
+        yield from descendants(child)
+
+
+def click(node):
+    actions = node.get_action_iface()
+    assert actions and actions.get_n_actions(), node.get_name()
+    assert actions.do_action(0), node.get_name()
+
+
+def check():
+    windows = [
+        window
+        for app in children(Atspi.get_desktop(0))
+        if app.get_process_id() == int(pid)
+        for window in children(app)
+        if window.get_state_set().contains(Atspi.StateType.SHOWING)
+    ]
+    welcome = [w for w in windows if w.get_name() == "Welcome to Tessera"]
+    if step == "absent":
+        return not welcome
+    assert len(welcome) <= 1
+    if not welcome:
+        return False
+    assert not any("Preferences" in w.get_name() for w in windows)
+    controls = {node.get_name(): node for node in descendants(welcome[0]) if node.get_name()}
+    if not all(name in controls for name in ("Open Tessera when I log in", "Not now", "Arrange my windows")):
+        return False
+    if step == "show":
+        for label in ("Cycle layout forward", "Focus next window", "Swap with main window",
+                      "Float or organize the window", "Enable or disable window organization"):
+            if not any(name.startswith(label) and name[len(label):].strip() for name in controls):
+                return False
+        return True
+    toggle = controls["Open Tessera when I log in"]
+    if step in ("off", "on"):
+        if toggle.get_state_set().contains(Atspi.StateType.CHECKED) != (step == "on"):
+            click(toggle)
+            time.sleep(0.25)
+            return False
+    else:
+        click(controls[step])
+    return True
+
+
+deadline = time.monotonic() + 20
+while not check():
+    assert time.monotonic() < deadline, step
+    time.sleep(0.1)
