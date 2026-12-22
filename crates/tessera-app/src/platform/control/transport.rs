@@ -27,7 +27,7 @@ const CONTROL_TCP_FILE: &str = "tessera-control.port";
 /// The connections that may wait at once without having said what they want.
 const WAITING: usize = 8;
 /// The commands the port answers at once, and the preferences sessions it serves at once.
-const COMMANDS: usize = 32;
+pub(super) const COMMANDS: usize = 32;
 const SESSIONS: usize = 16;
 /// The pause after the system refused to hand over a connection (no file handle left).
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
@@ -238,15 +238,18 @@ impl Port {
             self.serve_preferences(stream);
             return;
         }
-        let reply = match place(&self.commands, COMMANDS) {
-            Some(_place) => handle_client_line(
+        // Held until the answer is out: a client that never reads it still takes a place.
+        let place = place(&self.commands, COMMANDS);
+        let reply = if place.is_some() {
+            handle_client_line(
                 &line,
                 self.token.as_deref(),
                 &self.sender,
                 &self.waker,
                 &self.preferences,
-            ),
-            None => ControlReply::busy(),
+            )
+        } else {
+            ControlReply::busy()
         };
         answer(stream, &reply);
     }

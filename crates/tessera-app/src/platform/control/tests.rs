@@ -172,6 +172,39 @@ fn a_client_that_never_reads_its_answer_blocks_nobody() {
     );
 }
 
+/// A client that never reads keeps its place until its time is over, so such clients cannot pile
+/// up beyond the commands the port answers at once.
+#[test]
+fn clients_that_never_read_count_among_the_commands_in_progress() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::start_in(dir.path(), waker);
+    let jobs = port.receiver.as_ref().expect("the port listens");
+    let (_, token) = super::transport::connect(dir.path()).expect("the port listens");
+    let line = WireCommand::ReadProfiles.to_json_line(token.as_deref());
+    let more_than_a_socket_holds = "x".repeat(4 * 1024 * 1024);
+    let _deaf: Vec<_> = (0..super::transport::COMMANDS)
+        .map(|_| {
+            let deaf = client(dir.path(), &format!("{line}\n"));
+            let job = jobs
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("the request reaches the session");
+            job.reply
+                .send(Response::Json(serde_json::json!({
+                    "ok": true,
+                    "profiles": more_than_a_socket_holds,
+                })))
+                .expect("the connection waits");
+            deaf
+        })
+        .collect();
+
+    let reply = send_wire_command(dir.path(), WireCommand::OpenPreferences)
+        .expect("the control port answers");
+
+    assert_eq!(reply.error.as_deref(), Some("daemon busy"));
+}
+
 /// A byte now and then does not buy more time: the limit counts from the connection.
 #[test]
 fn a_client_that_sends_byte_by_byte_is_closed_at_the_time_limit() {
