@@ -30,6 +30,8 @@ DelegateChooser {
     // bold title with its help and the control at the end, and draw no card of their own.
     property bool inCard: false
     readonly property bool cards: pictures > 0 || inCard
+    // The rows are Plasma form rows even inside a group's card (the Layouts page).
+    property bool formRows: false
     // The folds of the page by the group they hide, as the tree declares them (the page that
     // draws folds sets them): the heading of a group in `folds` is its fold's header, which
     // reports its press. A group the page does not fold keeps a plain heading.
@@ -128,9 +130,12 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            card: chooser.cards || (rowInFold && !formRow)
+            formRow: chooser.formRows
+            sideHelp: formRow
+            compact: formRow
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
@@ -194,9 +199,10 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             textRole: "text"
             model: rowOptions.map(option => ({ text: option }))
             Accessible.name: rowTitle
@@ -273,9 +279,10 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
@@ -322,9 +329,10 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowDescription
             value: rowValue
@@ -360,10 +368,11 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
             plain: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             from: rowFrom
             to: rowTo
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
@@ -421,10 +430,11 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            card: chooser.cards || (rowInFold && !formRow)
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.spacingSection : 0)
             topPadding: verticalPadding + gap
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 

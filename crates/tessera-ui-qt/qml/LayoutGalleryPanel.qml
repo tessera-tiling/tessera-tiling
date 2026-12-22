@@ -1317,6 +1317,7 @@ QQC2.ScrollView {
 
                 delegate: RowDelegate {
                     rowsModel: root.rowsModel
+                    formRows: true
                     folds: root.folds
                     onFoldPressed: id => root.press(id)
                 }
@@ -1344,22 +1345,6 @@ QQC2.ScrollView {
             Layout.fillWidth: true
             visible: root.customFold !== null
 
-            ButtonRow {
-                objectName: "layouts-custom-folder"
-                readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
-                readonly property var folderButton: Ui.part(folderRow, "control")
-                Layout.fillWidth: true
-                drawn: root.drawn
-                card: true
-                label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
-                description: Ui.text(Ui.part(folderRow, "description"))
-                buttonText: Ui.text(folderButton)
-                text: buttonText
-                Accessible.name: label
-                Accessible.description: description
-                onClicked: root.press(folderButton.id)
-            }
-
             // The reader's own layouts in the folder, one row each: the file's name over the
             // error it fails with, or its state.
             Repeater {
@@ -1370,6 +1355,7 @@ QQC2.ScrollView {
                     readonly property var statusNode: Ui.part(modelData, "status")
                     objectName: "layouts-custom-script-" + (modelData.key ?? "")
                     Layout.fillWidth: true
+                    formRow: true
                     enabled: modelData.enabled
                     text: Ui.text(modelData)
                     body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
@@ -1378,6 +1364,22 @@ QQC2.ScrollView {
                     Accessible.name: text
                     Accessible.description: body
                 }
+            }
+
+            ButtonRow {
+                objectName: "layouts-custom-folder"
+                readonly property var folderRow: Ui.part(Ui.part(root.customFold, "card"), "row")
+                readonly property var folderButton: Ui.part(folderRow, "control")
+                Layout.fillWidth: true
+                drawn: root.drawn
+                formRow: true
+                label: Ui.text(folderRow) || TextCatalog.tr("ui-layouts-folder-label")
+                description: Ui.text(Ui.part(folderRow, "description"))
+                buttonText: Ui.text(folderButton)
+                text: buttonText
+                Accessible.name: label
+                Accessible.description: description
+                onClicked: root.press(folderButton.id)
             }
 
             // The JS Studio helper: its title and line, the segmented tabs of the command, then
@@ -1392,7 +1394,7 @@ QQC2.ScrollView {
                 objectName: "layouts-cli"
                 visible: cli !== null
                 Layout.fillWidth: true
-                card: true
+                formRow: true
                 stacked: true
                 fillField: true
                 label: Ui.text(cli)

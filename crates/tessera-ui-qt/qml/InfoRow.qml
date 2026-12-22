@@ -21,7 +21,7 @@ FieldRow {
     background: null
     focusPolicy: Qt.NoFocus
     Accessible.role: Accessible.StaticText
-    implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureInfoRowMinHeight)
+    implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.measureInfoRowMinHeight)
 
     QQC2.Label {
         objectName: root.objectName + "-text"
