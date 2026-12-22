@@ -135,14 +135,26 @@ impl Prefs {
             .map(|&(_, index)| index)
     }
 
-    /// The organization switch and its line follow the model.
+    /// The organization switch, its line and the line of the granted permissions page follow the
+    /// model and the grant.
     pub(super) fn follow_model(&self, words: &Localizer, model: &PreferencesModel) {
-        if let Some((switch, state)) = &self.parts._header {
-            set_toggled(switch.view(), model.tiling_enabled);
+        if self
+            .permission
+            .borrow_mut()
+            .set_tiling(model.tiling_enabled)
+        {
+            self.permission_page.render(self.permission.borrow().page());
+        }
+        let missing = self.permission.borrow().listed();
+        if let Some((switch, state)) = &self.parts._header
+            && let Some(header) = header_switch(words, model.tiling_enabled, missing)
+        {
+            organization_switch(switch.view(), &header);
             organization_state(
                 state,
                 words,
                 model.tiling_enabled,
+                missing,
                 model.window_lists_unreadable,
                 model.permission_pane,
             );
@@ -421,11 +433,10 @@ impl App {
     fn render(&self) {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
-            let controller = self.controller.borrow();
-            let Some(page) = controller.page() else {
-                return;
-            };
-            if let Some(mounted) = prefs.mounted.borrow_mut().as_mut() {
+            // The permissions page is none of the controller's pages: it has no peers here.
+            if let Some(page) = self.controller.borrow().page()
+                && let Some(mounted) = prefs.mounted.borrow_mut().as_mut()
+            {
                 let _ = mounted.view.render_page(page);
             }
             // The organization switch of the title bar follows what the session holds.

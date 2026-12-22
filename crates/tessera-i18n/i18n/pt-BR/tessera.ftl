@@ -12,6 +12,7 @@ language-direction = ltr
 ui-tray-state-on = Organização ativa
 ui-tray-state-off = Organização desativada
 ui-tray-organize = Organizar janelas
+ui-tray-give-permission = Dar permissão…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout em { $where }
 ui-tray-profile = Perfil
@@ -714,6 +715,9 @@ ui-permission-state-granted = Concedida
 ui-permission-state-denied = Não concedida
 ui-permission-state-revoked = Revogada
 ui-permission-state-unknown = Desconhecida
+ui-permission-granted = Permissão concedida
+ui-permission-granted-tiling-on = O Tessera está organizando suas janelas.
+ui-permission-granted-tiling-off = A organização de janelas está desativada. Para ativar, use a chave na barra de título.
 ui-permission-revoked-hint = O acesso foi retirado em Ajustes do Sistema. O gerenciamento de janelas fica pausado até ser concedido de novo.
 ui-permission-denied-hint = Se você já permitiu o Tessera e o acesso continua não concedido, remova o Tessera em Privacidade e Segurança > Acessibilidade e adicione-o de novo.
 ui-permission-denied-hint-override = Se você já permitiu o Tessera e o acesso continua não concedido, remova o Tessera em Privacidade e Segurança > Ignorar Proteção do Sistema e dos Apps e adicione-o de novo.
@@ -1372,10 +1376,12 @@ ui-integration-error-interrupted = A alteração foi interrompida antes de termi
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organização ativa
 ui-header-tiling-off = Organização desativada
+ui-header-tiling-paused = Organização pausada
 ui-header-window-lists-unreadable = Janelas ilegíveis
 ui-header-window-lists-unreadable-hint = O Tessera tem acesso a Acessibilidade, mas não conseguiu ler as janelas de nenhum outro app, então nada é organizado. Remova o Tessera em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade, reabra o Tessera e conceda o acesso de novo.
 ui-header-window-lists-unreadable-hint-override = O Tessera tem acesso a Acessibilidade, mas não conseguiu ler as janelas de nenhum outro app, então nada é organizado. Remova o Tessera em Ajustes do Sistema > Privacidade e Segurança > Ignorar Proteção do Sistema e dos Apps, reabra o Tessera e conceda o acesso de novo.
 ui-header-tiling-switch = Organizar janelas
+ui-header-tiling-switch-permission = Organizar janelas: falta a permissão de Acessibilidade
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Área

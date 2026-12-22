@@ -10,7 +10,7 @@
 
 #[cfg(target_os = "macos")]
 mod native {
-    use crate::common::{first_of, spin_for};
+    use crate::common::{Given, TWO_READS, first_of, spin_for};
     use crate::narrow_form::{COMPACT, Case, close, open, run};
 
     use std::cell::Cell;
@@ -205,21 +205,6 @@ mod native {
         spin_for(0.3);
         broken
     }
-
-    /// A grant the test gives while the window is open.
-    struct Given(Cell<bool>);
-
-    impl PermissionProbe for Given {
-        fn is_trusted(&self) -> bool {
-            self.0.get()
-        }
-        fn is_trusted_prompting(&self) -> bool {
-            unreachable!("no case presses the request button")
-        }
-    }
-
-    /// Longer than two reads of the grant.
-    const TWO_READS: f64 = 2.5;
 
     /// The grant arrives under the permissions page: the page stays through the reads that
     /// follow, and its sidebar row goes once the reader opens a section.

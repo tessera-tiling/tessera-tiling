@@ -265,16 +265,19 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     };
     // Without the grant the entry only opens the page that gives it: it shows the reason and no
     // shortcut, which would toggle nothing.
-    let organize = acting(
-        id.child("organize"),
-        TextRef::new(tessera_i18n::ids::UI_TRAY_ORGANIZE),
-        if model.permission_missing {
-            TrayAction::OpenPermissions
-        } else {
-            TrayAction::ToggleTiling
-        },
-    )
-    .with_state(NodeState::Checked(arranging));
+    let (text, action) = if model.permission_missing {
+        (
+            tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
+            TrayAction::OpenPermissions,
+        )
+    } else {
+        (
+            tessera_i18n::ids::UI_TRAY_ORGANIZE,
+            TrayAction::ToggleTiling,
+        )
+    };
+    let organize = acting(id.child("organize"), TextRef::new(text), action)
+        .with_state(NodeState::Checked(arranging));
     let organize = if model.permission_missing {
         organize
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))

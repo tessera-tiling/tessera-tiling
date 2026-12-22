@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Fensterorganisation aktiv
 ui-tray-state-off = Fensterorganisation deaktiviert
 ui-tray-organize = Fenster anordnen
+ui-tray-give-permission = Berechtigung erteilen…
 ui-tray-layout = Anordnung: { $layout }
 ui-tray-layout-in = Anordnung auf { $where }
 ui-tray-profile = Profil
@@ -709,6 +710,9 @@ ui-permission-state-granted = Erteilt
 ui-permission-state-denied = Nicht erteilt
 ui-permission-state-revoked = Widerrufen
 ui-permission-state-unknown = Unbekannt
+ui-permission-granted = Berechtigung erteilt
+ui-permission-granted-tiling-on = Tessera ordnet Ihre Fenster an.
+ui-permission-granted-tiling-off = Die Fensteranordnung ist ausgeschaltet. Zum Einschalten verwenden Sie den Schalter in der Titelleiste.
 ui-permission-revoked-hint = Der Zugriff wurde in den Systemeinstellungen entzogen. Die Fensterverwaltung pausiert, bis er erneut erteilt wird.
 ui-permission-denied-hint = Wenn Sie Tessera bereits erlaubt haben und der Zugriff weiterhin nicht erteilt ist, entfernen Sie Tessera unter Datenschutz & Sicherheit > Bedienungshilfen und fügen Sie es erneut hinzu.
 ui-permission-denied-hint-override = Wenn Sie Tessera bereits erlaubt haben und der Zugriff weiterhin nicht erteilt ist, entfernen Sie Tessera unter Datenschutz & Sicherheit > Umgehen von Schutzfunktionen für System und Apps und fügen Sie es erneut hinzu.
@@ -1355,10 +1359,12 @@ ui-integration-error-interrupted = Die Änderung wurde vor dem Abschluss unterbr
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Fenster werden angeordnet
 ui-header-tiling-off = Fenster werden nicht angeordnet
+ui-header-tiling-paused = Fensteranordnung pausiert
 ui-header-window-lists-unreadable = Fenster nicht lesbar
 ui-header-window-lists-unreadable-hint = Tessera hat Zugriff auf die Bedienungshilfen, konnte aber die Fenster keiner anderen App lesen, daher wird nichts angeordnet. Entfernen Sie Tessera unter Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen, öffnen Sie Tessera erneut und erteilen Sie den Zugriff noch einmal.
 ui-header-window-lists-unreadable-hint-override = Tessera hat Zugriff auf die Bedienungshilfen, konnte aber die Fenster keiner anderen App lesen, daher wird nichts angeordnet. Entfernen Sie Tessera unter Systemeinstellungen > Datenschutz & Sicherheit > Umgehen von Schutzfunktionen für System und Apps, öffnen Sie Tessera erneut und erteilen Sie den Zugriff noch einmal.
 ui-header-tiling-switch = Fenster anordnen
+ui-header-tiling-switch-permission = Fenster anordnen: Bedienungshilfen-Berechtigung fehlt
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Arbeitsfläche
