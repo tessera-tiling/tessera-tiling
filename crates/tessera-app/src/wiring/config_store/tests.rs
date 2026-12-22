@@ -65,17 +65,9 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
     let mut mismatches = 0;
     let mut absent = 0;
-    let mut reads = 0;
-    while reads - absent < 2000 && reads < 1_000_000 {
-        reads += 1;
+    for _ in 0..2000 {
         // A full tick slot means the editor is still on its last tick; skip it.
         let _ = ticks.try_send(());
-        // A replace in flight can make the file briefly absent on Windows
-        // (MoveFileExW unlinks the target before it links the new one); an
-        // absent file reads as the defaults, still one read for both halves.
-        // Writer versions are never the defaults, so absence is counted and
-        // counted: a silent fallback to defaults would never yield a present read.
-        absent += usize::from(store.file_text.is_none());
         let consistent = match &store.file_text {
             Some(text) => {
                 tessera_config::persistence::decode_config(text, &path)
@@ -83,7 +75,11 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
                     .0
                     == store.file_config
             }
-            None => store.file_config == tessera_config::AppConfig::default(),
+            // The file is never deleted: reading it as absent puts the defaults in force.
+            None => {
+                absent += 1;
+                true
+            }
         };
         mismatches += usize::from(!consistent);
         store.reload().unwrap();
@@ -93,13 +89,7 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     store.reload().unwrap();
 
     assert_eq!(mismatches, 0);
-    eprintln!("absent reads: {absent}");
-    // Absence comes in bursts on Windows (up to ~half the reads), so the proof
-    // is that 2000 present reads arrived within the cap, not a small share.
-    assert!(
-        reads - absent >= 2000,
-        "file read as absent {absent} of {reads} times"
-    );
+    assert_eq!(absent, 0, "a replaced file was read as absent");
     assert!(store.file_text.is_some());
     assert_eq!(store.file_config.window_max_count, last);
 }
