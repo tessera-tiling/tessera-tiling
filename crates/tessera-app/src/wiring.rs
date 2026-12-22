@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutError, LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, Placement, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -176,6 +176,8 @@ pub struct App {
     resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
+    /// The window the pointer drags and the output it was on when the drag began.
+    drag_origin: Option<(WindowId, OutputId)>,
     /// Saved arrangement profiles keyed by connected monitor topology.
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.

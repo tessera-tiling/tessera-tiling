@@ -920,7 +920,17 @@ ui-overflow-policy-help = Qué hacer con las ventanas sobrantes.
 ui-overflow-hud-warning-help = Muestra un aviso al aplicar este comportamiento.
 hud-overflow-applied = Límite de ventanas alcanzado: { $policy } aplicado a { $window }
 hud-size-limit-floated = La ventana { $window } no cabe en sus límites de tamaño y ahora flota
+hud-windows-do-not-fit = Las ventanas de la pantalla { $output } no caben
+hud-minimum-size-does-not-fit = El tamaño mínimo de ventana de las preferencias no cabe en la pantalla { $output }
 hud-resize-clamped = La ventana { $window } alcanzó su límite de tamaño
+hud-reorganized = { $count ->
+    [one] { $count } ventana en su lugar
+   *[other] { $count } ventanas en su lugar
+}
+hud-reorganized-nothing = Las ventanas ya están en su lugar
+hud-reorganized-returned = De vuelta en la disposición: { $windows }
+hud-reorganized-waiting = Sin espacio en la disposición: { $windows }
+hud-reorganized-blocked = Pantalla { $output } sin organizar: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 

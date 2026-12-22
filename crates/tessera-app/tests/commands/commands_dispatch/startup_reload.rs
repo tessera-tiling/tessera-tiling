@@ -728,30 +728,16 @@ fn the_float_policy_takes_the_window_that_does_not_fit_out_of_the_tiling() {
         "the overflow-floated window returns to tiling when area grows"
     );
 }
+/// The window manager refused a slot and taught no minimum: that much space is never offered
+/// again, whatever asks for the layout pass, and a larger slot is.
 #[test]
-fn an_unrelated_retile_after_overflow_refusal_keeps_the_window_floating() {
+fn a_refused_slot_is_not_tried_twice_and_a_larger_one_is() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
-
-    // Refusal without a learned minimum (origin also differed): floor is None.
-    fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 500, 800),
-        rect(10, 0, 500, 800),
-        GeometryStatus::Rejected,
-    )));
+    refuse(&fx, rect(0, 0, 500, 800));
     fx.session.handle(Input::Tick).result.unwrap();
+    assert!(overflow_window_floats(&fx), "the refused window floats");
+    fx.shared.take();
 
-    assert!(
-        fx.session
-            .state()
-            .window(OVERFLOW_WINDOW)
-            .unwrap()
-            .is_floating(),
-        "rejected overflow window must remain floating after overflow retile"
-    );
-
-    // Unrelated retiles (frame change event and ReevaluateWindows) do not free
-    // space, so they must never pull the overflow-floated window back in.
     fx.push_event(BackendEvent::WindowFrameChanged {
         window: OVERFLOW_WINDOW,
         frame: rect(10, 0, 500, 800),
@@ -760,19 +746,87 @@ fn an_unrelated_retile_after_overflow_refusal_keeps_the_window_floating() {
     fx.handle(tessera_app::wiring::Input::Command(
         Command::ReevaluateWindows,
     ))
-    .map(drop)
     .unwrap();
     fx.session.handle(Input::Tick).result.unwrap();
 
-    assert!(
-        fx.session
-            .state()
-            .window(OVERFLOW_WINDOW)
-            .unwrap()
-            .is_floating(),
-        "unrelated retiles must not oscillate the overflow-floated window"
-    );
+    assert!(overflow_window_floats(&fx), "the same space is not tried");
     assert_eq!(fx.session.overflow_retiles(), 1);
+    let asked = requested_frames(&fx.shared.take());
+    assert!(
+        asked.iter().all(|(id, ..)| *id != OVERFLOW_WINDOW.raw()),
+        "{asked:?}"
+    );
+
+    let mut inventory = snapshot();
+    inventory.outputs[0].frame = Some(rect(0, 0, 1100, 800));
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    assert!(!overflow_window_floats(&fx), "550 is larger than 500");
+}
+
+/// A declared minimum that the refused slot already held explains nothing, so it does not
+/// bring the window back to that slot.
+#[test]
+fn a_window_with_a_minimum_that_refuses_a_large_enough_slot_does_not_flap() {
+    let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    fx.shared.metadata.lock().unwrap().insert(
+        OVERFLOW_WINDOW,
+        tessera_backend::facets::WindowMetadata {
+            minimum_size: Some(tessera_backend::MinimumClientSize {
+                width: 100,
+                height: 100,
+            }),
+            ..Default::default()
+        },
+    );
+    fx.session.handle(Input::Tick).result.unwrap();
+    refuse(&fx, rect(0, 0, 500, 800));
+    for _ in 0..3 {
+        fx.session.handle(Input::Tick).result.unwrap();
+        fx.handle(tessera_app::wiring::Input::Command(
+            Command::ReevaluateWindows,
+        ))
+        .unwrap();
+        assert!(overflow_window_floats(&fx));
+    }
+}
+
+/// A custom layout may give less than the native one, which the readmission reads: the native
+/// slot of the day of the refusal is the space that is not offered twice.
+#[test]
+fn a_window_refused_under_a_custom_layout_does_not_flap() {
+    let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    fx.session.install_custom_layouts(Box::new(
+        tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")]),
+    ));
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    assert!(fx.session.custom_layout().is_some());
+    refuse(&fx, rect(0, 0, 300, 800));
+    for _ in 0..3 {
+        fx.session.handle(Input::Tick).result.unwrap();
+        fx.handle(tessera_app::wiring::Input::Command(
+            Command::ReevaluateWindows,
+        ))
+        .unwrap();
+        assert!(overflow_window_floats(&fx));
+    }
+}
+
+/// The manager refuses `requested` for its origin, which teaches no minimum size.
+fn refuse(fx: &Fixture, requested: Rect) {
+    fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
+        OVERFLOW_WINDOW,
+        requested,
+        rect(10, 0, requested.width(), requested.height()),
+        GeometryStatus::Rejected,
+    )));
+}
+
+fn overflow_window_floats(fx: &Fixture) -> bool {
+    let window = fx.session.state().window(OVERFLOW_WINDOW).unwrap();
+    window.is_floating()
 }
 
 #[test]

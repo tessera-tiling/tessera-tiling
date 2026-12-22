@@ -23,7 +23,7 @@ mod timeline;
 
 pub use card::{HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
-pub use notice::{HudNotice, HudPlacement, NativeWindow};
+pub use notice::{HudNotice, HudPlacement, NativeWindow, Reorganized};
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
 pub use timeline::{
     HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
@@ -49,7 +49,14 @@ pub const HUD_IDS: &[&str] = &[
     "hud-mcp-agent-changed",
     "hud-overflow-applied",
     "hud-size-limit-floated",
+    "hud-windows-do-not-fit",
+    "hud-minimum-size-does-not-fit",
     "hud-resize-clamped",
+    "hud-reorganized",
+    "hud-reorganized-nothing",
+    "hud-reorganized-returned",
+    "hud-reorganized-waiting",
+    "hud-reorganized-blocked",
     "hud-permission-revoked",
     "hud-permission-granted",
     "hud-shortcut-needs-accessibility",

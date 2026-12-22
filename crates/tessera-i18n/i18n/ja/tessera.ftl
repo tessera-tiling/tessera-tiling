@@ -907,7 +907,14 @@ ui-overflow-policy-help = 余ったウィンドウの扱い。
 ui-overflow-hud-warning-help = この動作の適用時に通知を表示します。
 hud-overflow-applied = ウィンドウ数の上限に達しました：{ $window } に { $policy } を適用しました
 hud-size-limit-floated = ウィンドウ { $window } はサイズ制限に収まらないためフローティングになりました
+hud-windows-do-not-fit = ディスプレイ { $output } のウィンドウが収まりません
+hud-minimum-size-does-not-fit = 環境設定の最小ウィンドウサイズがディスプレイ { $output } に収まりません
 hud-resize-clamped = ウィンドウ { $window } がサイズ制限に達しました
+hud-reorganized = ウィンドウ { $count } 個を配置しました
+hud-reorganized-nothing = ウィンドウはすでに整理されています
+hud-reorganized-returned = レイアウトに戻りました：{ $windows }
+hud-reorganized-waiting = レイアウトに空きがありません：{ $windows }
+hud-reorganized-blocked = ディスプレイ { $output } を整理できません：{ $reason }
 
 # --- Window picker: open windows as rule targets ---
 

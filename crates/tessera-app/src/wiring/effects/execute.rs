@@ -2,6 +2,7 @@
 //! Running the queued effects against the backend facets.
 
 use super::*;
+use tessera_ui::hud::Reorganized;
 
 impl App {
     /// Executes the effects produced since the previous drain against the
@@ -94,11 +95,12 @@ impl App {
     fn execute_effect(&mut self, effect: Effect, now: Instant) -> Result<(), EffectFailure> {
         match effect {
             Effect::ApplyFrames { output, placements } => {
-                self.record_membership();
-                if placements.len() == 1
+                let scratchpad = placements.len() == 1
                     && self.state.scratchpad_window == Some(placements[0].window)
-                    && self.state.scratchpad_visible
-                {
+                    && self.state.scratchpad_visible;
+                let stale = !scratchpad && self.readmit_windows(output);
+                self.record_membership();
+                if scratchpad {
                     let placement = placements[0];
                     self.frames
                         .conciliator
@@ -106,7 +108,7 @@ impl App {
                     self.frames
                         .conciliator
                         .order_frame(placement.window, placement.frame);
-                } else if self.custom_layout().is_some() {
+                } else if stale || self.custom_layout().is_some() {
                     // A native placement list is stale while a JavaScript layout
                     // owns the arrangement: ask the layout for the geometry
                     // instead of overwriting its frames.
@@ -118,6 +120,7 @@ impl App {
                 }
             }
             Effect::Retile { output } => {
+                self.readmit_windows(output);
                 self.record_membership();
                 if let Some(placements) = self.output_placements(output)? {
                     self.plan_output_frames(output, placements)?;
@@ -211,13 +214,15 @@ impl App {
                 self.flush_scheduled_save(true);
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
+            Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
+                self.push_feedback(
+                    self.localizer
+                        .text(tessera_i18n::ids::UI_SHELL_TILING_PAUSED),
+                );
+            }
             Effect::ReevaluateWindows => {
-                self.observe_backend()?;
-                // The user asked for it: frames given up on get a fresh budget.
-                self.frames.conciliator.renew_frames();
-                for output in self.state.tiled_outputs() {
-                    self.push_retile(output, RelayoutCause::ReevaluateWindows);
-                }
+                let outcome = self.reorganize_windows(now)?;
+                self.push_feedback(HudNotice::reorganized(&outcome, &self.localizer));
             }
             Effect::ForwardToCustomLayout {
                 command,
@@ -252,6 +257,75 @@ impl App {
         }
 
         Ok(())
+    }
+
+    /// Reads the windows again and arranges every output in scope, as the user asked, and
+    /// tells what came of it once the frames are requested.
+    fn reorganize_windows(&mut self, now: Instant) -> Result<Reorganized, EffectFailure> {
+        self.observe_backend()?;
+        // The user asked for it: frames given up on get a fresh budget.
+        self.frames.conciliator.renew_frames();
+        let before = self.windows_without_room();
+        let native = self.custom_layout().is_none();
+        for output in self.state.tiled_outputs() {
+            // An output whose layout cannot run would end the pass for the ones after it.
+            let runs = !matches!(
+                self.state.placements_for_output(output),
+                Err(CoreError::Layout(error)) if !error.is_refusal()
+            );
+            if runs || !native {
+                if native {
+                    // The result names a monitor that stays refused: no second notice does.
+                    // A layout that runs clears the mark.
+                    self.overflow.note_stuck(output, true);
+                }
+                self.push_retile(output, RelayoutCause::ReevaluateWindows);
+            }
+        }
+        self.run_effects_at(now)?;
+        self.conciliate(now)?;
+
+        let requested = self
+            .frames
+            .reconciliation()
+            .corrections
+            .iter()
+            .any(|correction| matches!(correction, Correction::RequestFrame { .. }));
+        let waiting = self.windows_without_room();
+        let mut outcome = Reorganized::default();
+        for output in self.state.tiled_outputs() {
+            match self.state.placements_for_output(output) {
+                Err(CoreError::Layout(error)) if native => {
+                    let names = self.translator.output_names();
+                    let name = names.get(&output).cloned().unwrap_or_default();
+                    let reason = self.localizer.text(tessera_i18n::layout_error_id(&error));
+                    outcome.blocked.push((name, reason));
+                }
+                _ => outcome.tiled += self.state.tiled_window_ids(output).len(),
+            }
+        }
+        let returned = before.iter().filter(|window| !waiting.contains(window));
+        outcome.returned = returned.map(|window| self.window_label(*window)).collect();
+        outcome.waiting = waiting
+            .iter()
+            .map(|window| self.window_label(*window))
+            .collect();
+        // A custom layout answers later: what it moves is not known yet.
+        outcome.moved = requested || !native || !outcome.returned.is_empty();
+        Ok(outcome)
+    }
+
+    /// The windows on the outputs in scope that float only because no layout had room.
+    fn windows_without_room(&self) -> Vec<WindowId> {
+        let outputs = self.state.tiled_outputs().into_iter();
+        outputs
+            .flat_map(|output| self.state.area_members(self.state.workspace, output))
+            .filter(|window| {
+                self.state
+                    .window(*window)
+                    .is_some_and(Window::waits_for_space)
+            })
+            .collect()
     }
 
     /// Moves a window the user threw to another workspace.

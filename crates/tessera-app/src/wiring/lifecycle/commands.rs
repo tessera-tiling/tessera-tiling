@@ -71,11 +71,28 @@ impl App {
             RelayoutReason::WorkspaceChanged => RelayoutCause::WorkspaceChanged,
             RelayoutReason::WorkspaceLayout => RelayoutCause::WorkspaceLayout,
         });
+        let retiled = match &command {
+            Command::SetWindowFloating { window, .. } => Some(*window),
+            Command::ToggleFloat => self.state.active_window(),
+            _ => None,
+        };
         let arrangement = self.state.policy.arrangement;
         let ran = self.extensions.run_command(&mut self.state, command);
+        if let Err(CoreError::Layout(error)) = &ran
+            && error.is_refusal()
+            && let Some(output) = retiled
+                .and_then(|window| self.state.window(window))
+                .map(Window::output)
+        {
+            self.announce_windows_do_not_fit(output);
+        }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
             match error {
+                // The windows do not fit what the user asked for: the state is unchanged.
+                CoreError::Layout(error) if error.is_refusal() => {
+                    EffectFailure::Transient(app_error)
+                }
                 // Stale or absent target: the window/output vanished or nothing is focused.
                 CoreError::UnknownWindow(_)
                 | CoreError::UnknownOutput(_)

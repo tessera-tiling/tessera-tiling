@@ -47,8 +47,22 @@ pub enum HudMessage<'a> {
     /// A window's size limits cannot fit the area, so it left the tiling and floats;
     /// `window` is already localized (its title, or its id when it has none).
     SizeLimitFloated { window: &'a str },
+    /// The windows of the monitor `output` do not fit, and none of them can leave the layout.
+    WindowsDoNotFit { output: &'a str },
+    /// The minimum window size of the preferences does not fit the monitor `output`.
+    MinimumSizeDoesNotFit { output: &'a str },
     /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
     ResizeClamped { window: &'a str },
+    /// "Reorganize windows now" arranged this many windows.
+    Reorganized(usize),
+    /// "Reorganize windows now" found every window on its tile.
+    ReorganizedNothing,
+    /// The windows it brought back from a float for lack of space (localized, listed).
+    ReorganizedReturned { windows: &'a str },
+    /// The windows that still float because no layout has room for them (localized, listed).
+    ReorganizedWaiting { windows: &'a str },
+    /// The monitor `output` whose layout cannot run, and the localized reason.
+    ReorganizedBlocked { output: &'a str, reason: &'a str },
     /// The Accessibility permission was withdrawn; tiling stops until it returns.
     PermissionRevoked,
     /// The Accessibility permission was granted again; tiling resumes.
@@ -85,7 +99,14 @@ impl HudMessage<'_> {
             Self::McpAgentsChanged(_) => tessera_i18n::ids::HUD_MCP_AGENT_CHANGED,
             Self::OverflowApplied { .. } => tessera_i18n::ids::HUD_OVERFLOW_APPLIED,
             Self::SizeLimitFloated { .. } => tessera_i18n::ids::HUD_SIZE_LIMIT_FLOATED,
+            Self::WindowsDoNotFit { .. } => tessera_i18n::ids::HUD_WINDOWS_DO_NOT_FIT,
+            Self::MinimumSizeDoesNotFit { .. } => tessera_i18n::ids::HUD_MINIMUM_SIZE_DOES_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
+            Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
+            Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
+            Self::ReorganizedReturned { .. } => tessera_i18n::ids::HUD_REORGANIZED_RETURNED,
+            Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
+            Self::ReorganizedBlocked { .. } => tessera_i18n::ids::HUD_REORGANIZED_BLOCKED,
             Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
             Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
             Self::ShortcutNeedsAccessibility { .. } => {
@@ -118,7 +139,14 @@ impl HudMessage<'_> {
             | Self::McpAgentsChanged(_)
             | Self::OverflowApplied { .. }
             | Self::SizeLimitFloated { .. }
+            | Self::WindowsDoNotFit { .. }
+            | Self::MinimumSizeDoesNotFit { .. }
             | Self::ResizeClamped { .. }
+            | Self::Reorganized(_)
+            | Self::ReorganizedNothing
+            | Self::ReorganizedReturned { .. }
+            | Self::ReorganizedWaiting { .. }
+            | Self::ReorganizedBlocked { .. }
             | Self::PermissionRevoked
             | Self::PermissionGranted
             | Self::ShortcutNeedsAccessibility { .. }

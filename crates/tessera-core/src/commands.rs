@@ -179,7 +179,8 @@ pub enum Command {
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
-    /// Swaps the position of two specific windows.
+    /// Swaps the position of two specific windows. Two tiled windows of different outputs trade
+    /// their outputs too.
     SwapWindows {
         left: WindowId,
         right: WindowId,
@@ -346,10 +347,7 @@ impl AsRef<str> for ForwardedCommand {
 /// On [`Err`] the state is unchanged.
 pub fn apply_command(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
     let mut candidate = state.clone();
-    let mut effects = reduce(&mut candidate, command.clone())?;
-    if command_may_free_space(&command) {
-        reclaim_effect_outputs(&mut candidate, &mut effects)?;
-    }
+    let effects = reduce(&mut candidate, command)?;
     *state = candidate;
     Ok(effects)
 }
@@ -440,45 +438,6 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
-fn command_may_free_space(command: &Command) -> bool {
-    if let Command::OnOutput { command, .. } = command {
-        return command_may_free_space(command);
-    }
-    matches!(
-        command,
-        Command::MoveWindowToOutput { .. }
-            | Command::MoveWindowToWorkspace { .. }
-            | Command::ThrowScreen(_)
-            | Command::ThrowWorkspace(_)
-            | Command::SetWorkspaceLayout { .. }
-            | Command::SetWorkspaceOutputLayout { .. }
-            | Command::SetMainPaneCount(_)
-            | Command::EqualizeSplits
-            | Command::FlipBspSplit
-            | Command::IncreaseWindowMaxCount
-            | Command::DecreaseWindowMaxCount
-            | Command::ToggleZoomFocused
-            | Command::AssignScratchpad
-    )
-}
-
-fn reclaim_effect_outputs(state: &mut Session, effects: &mut [Effect]) -> Result<(), CoreError> {
-    for effect in effects.iter_mut() {
-        match effect {
-            Effect::ApplyFrames { output, placements } => {
-                if !crate::overflow::reclaim_overflow_windows(state, *output).is_empty() {
-                    *placements = state.placements_for_output(*output)?;
-                }
-            }
-            Effect::Retile { output } => {
-                crate::overflow::reclaim_overflow_windows(state, *output);
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
     match command {
         Command::AddWindow(window) => add_window(state, *window),
@@ -525,10 +484,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             Effect::ShowLayoutHud,
         )),
         Command::CustomLayoutCommand(command) => custom_layout_command(state, command),
-        Command::SwapWindows { left, right } => {
-            swap_window_order(state, left, right)?;
-            frame_effects(state, &state.tiled_outputs())
-        }
+        Command::SwapWindows { left, right } => swap_windows(state, left, right),
         Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, None),
         Command::ShrinkMain => resize_main(state, false),
         Command::ExpandMain => resize_main(state, true),

@@ -44,7 +44,7 @@ pub(super) fn assign_scratchpad(state: &mut Session) -> Result<Vec<Effect>, Core
         .window_mut(window)
         .ok_or(CoreError::UnknownWindow(window))?
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     state.scratchpad_window = Some(window);
     state.scratchpad_visible = true;
     frame_effects(state, &[output])

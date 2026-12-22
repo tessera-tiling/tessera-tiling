@@ -122,7 +122,17 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             path: "System Settings",
         },
         HudMessage::SizeLimitFloated { window: "Settings" },
+        HudMessage::WindowsDoNotFit { output: "DP-1" },
+        HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
         HudMessage::ResizeClamped { window: "Settings" },
+        HudMessage::Reorganized(3),
+        HudMessage::ReorganizedNothing,
+        HudMessage::ReorganizedReturned { windows: "Editor" },
+        HudMessage::ReorganizedWaiting { windows: "Editor" },
+        HudMessage::ReorganizedBlocked {
+            output: "DP-1",
+            reason: "too small",
+        },
         HudMessage::PermissionRevoked,
         HudMessage::PermissionGranted,
         HudMessage::FocusFollowsMouseChanged(true),
@@ -151,7 +161,14 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::McpAgentsChanged(_)
             | HudMessage::OverflowApplied { .. }
             | HudMessage::SizeLimitFloated { .. }
+            | HudMessage::WindowsDoNotFit { .. }
+            | HudMessage::MinimumSizeDoesNotFit { .. }
             | HudMessage::ResizeClamped { .. }
+            | HudMessage::Reorganized(_)
+            | HudMessage::ReorganizedNothing
+            | HudMessage::ReorganizedReturned { .. }
+            | HudMessage::ReorganizedWaiting { .. }
+            | HudMessage::ReorganizedBlocked { .. }
             | HudMessage::PermissionRevoked
             | HudMessage::PermissionGranted
             | HudMessage::ShortcutNeedsAccessibility { .. }
@@ -189,7 +206,28 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
 /// locale: an argument bound to the wrong or an empty value is missing here.
 #[test]
 fn every_message_formats_its_arguments_in_both_locales() {
-    let cases: [(HudMessage<'_>, &[&str]); 12] = [
+    let cases: [(HudMessage<'_>, &[&str]); 18] = [
+        (HudMessage::Reorganized(7), &["7"]),
+        (
+            HudMessage::ReorganizedReturned { windows: "Editor" },
+            &["Editor"],
+        ),
+        (
+            HudMessage::ReorganizedWaiting { windows: "Editor" },
+            &["Editor"],
+        ),
+        (HudMessage::WindowsDoNotFit { output: "DP-1" }, &["DP-1"]),
+        (
+            HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
+            &["DP-1"],
+        ),
+        (
+            HudMessage::ReorganizedBlocked {
+                output: "DP-1",
+                reason: "too small",
+            },
+            &["DP-1", "too small"],
+        ),
         (
             HudMessage::LayoutChangedIn {
                 layout: LayoutId::Tall,

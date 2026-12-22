@@ -51,6 +51,21 @@ pub(crate) struct NoticeRefs {
     pub detail: Option<TextRef>,
 }
 
+/// What "Reorganize windows now" did; [`HudNotice::reorganized`] words it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Reorganized {
+    /// How many windows hold a tile now.
+    pub tiled: usize,
+    /// Whether a window had to move or return.
+    pub moved: bool,
+    /// The names of the windows that returned from a float for lack of space.
+    pub returned: Vec<String>,
+    /// The names of the windows that still float for lack of space.
+    pub waiting: Vec<String>,
+    /// The monitors whose layout cannot run: each name with the localized reason.
+    pub blocked: Vec<(String, String)>,
+}
+
 /// One rendered announcement, owned until the HUD shows it. [`HudNotice::new`]
 /// takes the layout from the message itself, so no caller has to pass it. The
 /// strings are the texts of `refs` rendered once, in the language of the
@@ -127,14 +142,45 @@ impl HudNotice {
         }
     }
 
-    /// This notice with `refusal`, the reason the system channel failed, under
+    /// The one card that answers "Reorganize windows now": what it arranged, then a line for
+    /// the windows that returned, the ones without room and each monitor it could not arrange.
+    pub fn reorganized(outcome: &Reorganized, localizer: &Localizer) -> Self {
+        let first = if outcome.moved || !outcome.blocked.is_empty() {
+            HudMessage::Reorganized(outcome.tiled)
+        } else {
+            HudMessage::ReorganizedNothing
+        };
+        let returned = outcome.returned.join(", ");
+        let waiting = outcome.waiting.join(", ");
+        let named = [
+            HudMessage::ReorganizedReturned { windows: &returned },
+            HudMessage::ReorganizedWaiting { windows: &waiting },
+        ];
+        let named = named
+            .into_iter()
+            .zip([&returned, &waiting])
+            .filter(|(_, windows)| !windows.is_empty())
+            .map(|(message, _)| message);
+        let blocked = outcome
+            .blocked
+            .iter()
+            .map(|(output, reason)| HudMessage::ReorganizedBlocked { output, reason });
+        named
+            .chain(blocked)
+            .map(|message| message_text(message).resolve(localizer))
+            .fold(Self::new(first, localizer), |notice, line| {
+                notice.with_line(&line)
+            })
+    }
+
+    /// This notice with `line` (the reason the system channel failed, say) under
     /// the card's second line and the whole line alike. It is a finished string
     /// in the language it was worded in, so it is carried verbatim.
-    pub fn refused(&self, refusal: &str) -> Self {
-        let text = format!("{}\n{refusal}", self.text);
+    pub fn with_line(&self, line: &str) -> Self {
+        let text = format!("{}\n{line}", self.text);
         let detail = match &self.detail {
-            Some(detail) => format!("{detail}\n{refusal}"),
-            None => refusal.to_owned(),
+            Some(detail) => format!("{detail}\n{line}"),
+            None => line.to_owned(),
         };
         Self {
             refs: NoticeRefs {

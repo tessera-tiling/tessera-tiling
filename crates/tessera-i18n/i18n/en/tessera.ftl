@@ -922,7 +922,17 @@ ui-overflow-policy-help = What to do with extra windows.
 ui-overflow-hud-warning-help = Shows a notice when this behavior is applied.
 hud-overflow-applied = Window limit reached: { $policy } applied to { $window }
 hud-size-limit-floated = Window { $window } cannot fit its size limits and now floats
+hud-windows-do-not-fit = The windows of monitor { $output } do not fit
+hud-minimum-size-does-not-fit = The minimum window size in the preferences does not fit monitor { $output }
 hud-resize-clamped = Window { $window } reached its size limit
+hud-reorganized = { $count ->
+    [one] { $count } window in place
+   *[other] { $count } windows in place
+}
+hud-reorganized-nothing = The windows are already in place
+hud-reorganized-returned = Back in the layout: { $windows }
+hud-reorganized-waiting = No room in the layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } not arranged: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
