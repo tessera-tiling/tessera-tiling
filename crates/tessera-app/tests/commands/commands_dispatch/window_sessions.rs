@@ -8,8 +8,8 @@ use tessera_app::wiring::Clock;
 use tessera_app_test_support::launcher::FakeLauncher;
 use tessera_core::model::IdentityField;
 use tessera_core::saved_session::{
-    APP_WINDOW_TIMEOUT, AppKey, LaunchHandle, RESTORE_TIMEOUT, RestoreOutcome, SavedSession,
-    SessionEntry, SessionName, SlotPlacement,
+    APP_WINDOW_TIMEOUT, AppKey, LaunchError, LaunchHandle, RESTORE_TIMEOUT, RestoreOutcome,
+    SavedSession, SessionEntry, SessionName, SlotPlacement,
 };
 use tessera_i18n::ids as message_ids;
 
@@ -98,7 +98,30 @@ fn a_missing_application_is_not_launched_when_launching_is_off() {
         .unwrap();
 
     assert!(launcher.launched().is_empty());
-    assert_eq!(outcomes(&fx)[3], RestoreOutcome::NotLaunchable);
+    assert_eq!(outcomes(&fx)[3], RestoreOutcome::NotRunning);
+}
+
+#[rstest::rstest]
+#[case::refused(
+    LaunchError::Failed(std::io::ErrorKind::PermissionDenied),
+    RestoreOutcome::Failed { error: "error-session-launch-failed PermissionDenied".into() }
+)]
+#[case::missing(LaunchError::NotFound, RestoreOutcome::NotLaunchable)]
+#[case::unsupported(LaunchError::Unsupported, RestoreOutcome::NotLaunchable)]
+fn a_launch_that_fails_is_reported_for_what_it_is(
+    #[case] error: LaunchError,
+    #[case] outcome: RestoreOutcome,
+) {
+    let mut fx = named();
+    let launcher = FakeLauncher::default()
+        .with_app(key("Gimp"), gimp())
+        .failing_with(error);
+
+    fx.session
+        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .unwrap();
+
+    assert_eq!(outcomes(&fx)[3], outcome);
 }
 
 #[test]
