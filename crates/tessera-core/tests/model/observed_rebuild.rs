@@ -716,3 +716,23 @@ fn loses_its_workspaces_for_a_while(memory: LayoutMemory, arrangement: Arrangeme
     }
     assert_eq!(kept(&session), before, "{memory:?} {arrangement:?}");
 }
+
+/// The desktop does not move a window of such an output to a workspace, so its tile stays.
+#[test]
+fn a_window_without_workspaces_sent_to_one_keeps_its_place() {
+    let mut session = Session::default();
+    session.observe(beside_an_output_without_workspaces(0));
+    let output = OutputId::new(2);
+    let before = session.tiled_window_ids(output);
+    session
+        .move_window_to_workspace(before[1], WorkspaceId::new(1))
+        .unwrap();
+    assert_eq!(
+        session.tiled_window_ids(output),
+        before,
+        "while it is pending"
+    );
+    session.drop_intent(before[1], tessera_core::WindowIntentKind::Workspace);
+    session.observe(beside_an_output_without_workspaces(0));
+    assert_eq!(session.tiled_window_ids(output), before);
+}

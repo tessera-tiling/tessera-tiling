@@ -54,6 +54,7 @@ impl Session {
         }
         if let Some(intent) = window.intent.workspace
             && !window.observed.membership.is_sticky()
+            && !self.outputs_on_every_workspace.contains(&window.output())
         {
             return WindowMembership::One(intent.value);
         }
@@ -283,11 +284,6 @@ impl Session {
             .get(&window)
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
-        let old_ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&self.area_key(old_ws, output)) {
-            area.rank.retain(|id| *id != window);
-        }
-        let mut target_rank = self.area_members(workspace, output);
         let snapshot = self.windows.get_mut(&window).unwrap();
         if !snapshot.is_sticky() {
             snapshot.intent.workspace = Some(Intent {
@@ -295,12 +291,19 @@ impl Session {
                 issued_after: seq,
             });
         }
+        let old = self.area_key(self.workspace, output);
+        let new = self.area_key(workspace, output);
+        // An output that shows the same windows on every workspace keeps the window where it is.
+        if old == new {
+            return Ok(());
+        }
+        if let Some(area) = self.areas.get_mut(&old) {
+            area.rank.retain(|id| *id != window);
+        }
+        let mut target_rank = self.area_members(workspace, output);
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
-        self.areas
-            .entry(self.area_key(workspace, output))
-            .or_default()
-            .rank = target_rank;
+        self.areas.entry(new).or_default().rank = target_rank;
         Ok(())
     }
 }
