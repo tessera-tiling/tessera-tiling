@@ -54,15 +54,16 @@ type Connection = (u64, Sender<String>);
 type Subscribers = Arc<Mutex<Vec<Connection>>>;
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Takes the session `id` off the subscribed windows.
-fn forget(subscribers: &Subscribers, id: u64) {
-    if let Ok(mut subscribers) = subscribers.lock() {
-        subscribers.retain(|(subscribed, _)| *subscribed != id);
+/// Takes the session `id` off `sessions`.
+fn forget<T>(sessions: &Mutex<Vec<(u64, T)>>, id: u64) {
+    if let Ok(mut sessions) = sessions.lock() {
+        sessions.retain(|(session, _)| *session != id);
     }
 }
 
-/// What closes one connection from outside its reading thread.
-type Closers = Arc<Mutex<Vec<Box<dyn Fn() + Send>>>>;
+/// What closes each running connection from outside its reading thread. A closer holds the
+/// socket open, so it leaves the list when its session ends.
+type Closers = Arc<Mutex<Vec<(u64, Box<dyn Fn() + Send>)>>>;
 
 /// The side the connection threads share with the main loop.
 #[derive(Clone)]
@@ -84,7 +85,7 @@ impl Drop for PreferencesHub {
     /// A controller that stops closes every window's connection, so the windows end with it.
     fn drop(&mut self) {
         if let Ok(mut closers) = self.closers.lock() {
-            for close in closers.drain(..) {
+            for (_, close) in closers.drain(..) {
                 close();
             }
         }
@@ -219,8 +220,9 @@ pub(crate) fn serve_session(
     close: impl Fn() + Send + 'static,
     feed: &PreferencesFeed,
 ) {
+    let id = NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut closers) = feed.closers.lock() {
-        closers.push(Box::new(close));
+        closers.push((id, Box::new(close)));
     }
     let (out, lines) = channel::<String>();
     let writing = std::thread::spawn(move || {
@@ -234,7 +236,6 @@ pub(crate) fn serve_session(
             }
         }
     });
-    let id = NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let connection: Connection = (id, out);
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
@@ -268,6 +269,7 @@ pub(crate) fn serve_session(
     forget(&feed.subscribers, id);
     drop(connection);
     let _ = writing.join();
+    forget(&feed.closers, id);
 }
 
 /// The window's end of the connection: sends requests, keeps what the controller pushes.
@@ -559,6 +561,29 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         server.join().expect("the server ends");
+    }
+
+    /// The window learns that its session ended, and the controller keeps no socket of it.
+    #[test]
+    fn a_session_that_ended_closes_its_socket() {
+        let controller = controller();
+        let (mut near, far) = UnixStream::pair().expect("a connection");
+        near.set_read_timeout(Some(Duration::from_millis(500)))
+            .expect("a bounded read");
+        let feed = controller.feed.clone();
+        let reading = far.try_clone().expect("a second handle");
+        let closing = far.try_clone().expect("a third handle");
+        let close = move || {
+            let _ = closing.shutdown(std::net::Shutdown::Both);
+        };
+        let server = std::thread::spawn(move || serve_session(reading, far, close, &feed));
+        writeln!(near, "nope").expect("writes");
+        while !server.is_finished() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        server.join().expect("the server ends");
+        assert_eq!(near.read(&mut [0]).ok(), Some(0));
     }
 
     /// A window that exited is no window: the next open must start one, not wake a dead one.
