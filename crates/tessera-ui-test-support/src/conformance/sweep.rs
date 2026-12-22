@@ -22,8 +22,9 @@ use crate::preferences::pages::shell::shell;
 use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
 use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
-    PreferencesModel, RulesState, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    AboutState, ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
+    PreferencesChange, PreferencesModel, RulesState, SessionTerms, WindowPlacement,
+    WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
@@ -51,6 +52,8 @@ const SWEPT_HEIGHT: u32 = 800;
 pub enum SessionState {
     /// Paused on a malformed line.
     BrokenConfiguration,
+    /// Stopped after the window system went away, with a change that could not be saved: two bands.
+    StoppedUnsaved,
     /// A fresh session with no open window.
     Fresh,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
@@ -72,7 +75,9 @@ impl SessionState {
     /// Shortcuts page with its base combinations open.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
-            SectionId::Application => &[Self::Fresh, Self::BrokenConfiguration],
+            SectionId::Application => {
+                &[Self::Fresh, Self::BrokenConfiguration, Self::StoppedUnsaved]
+            }
             SectionId::Session => &[
                 Self::Fresh,
                 Self::Populated,
@@ -235,6 +240,7 @@ fn populated_session(
             );
         }
         SessionState::BrokenConfiguration
+        | SessionState::StoppedUnsaved
         | SessionState::Fresh
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen => {}
@@ -291,6 +297,11 @@ fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec
                 code: Some("14  window-margin-size: 8px".into()),
                 reason: "Use a whole number.".into(),
             });
+            (model, Vec::new())
+        }
+        SessionState::StoppedUnsaved => {
+            let mut model = session(platform);
+            model.stopped = true;
             (model, Vec::new())
         }
         SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
@@ -379,6 +390,17 @@ fn window_tree<P: Profile>(
         false,
     );
     notices.follow_configuration(&session.0);
+    if state == SessionState::StoppedUnsaved {
+        let unsaved = ChangeFailure::NotSaved {
+            message: localizer.text("ui-feedback-not-saved"),
+            detail: "disk full".to_owned(),
+        };
+        notices.record(
+            &PreferencesChange::SetFocusFollowsMouse(true),
+            &Err(unsaved),
+            SessionTerms::default(),
+        );
+    }
     let page = page_tree::<P>(section, state, session, &localizer);
     let page = tessera_ui::preferences::pages::notices::with_band(&page, &notices);
     let content = NodeId::root(Surface::Preferences)

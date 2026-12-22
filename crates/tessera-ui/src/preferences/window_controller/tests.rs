@@ -526,6 +526,49 @@ mod with_pages {
             .keyed("group", "warnings");
         assert_eq!(host.last(), Some(&WindowCommand::Focus(heading)));
     }
+    /// "Try again" of a failed save that fails again: the page answers beside its row, and the
+    /// window adds no band and no toast.
+    #[test]
+    fn a_save_that_fails_again_is_said_once() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.last_write_failure = Some("disk full".into());
+        let mut window =
+            controller_with_snapshot(Rc::clone(&localizer), Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        let page = Some(SectionId::About.id().into());
+        window.handle(WindowInput::Open { page }, &mut host);
+        use crate::preferences::pages::about::{Action, action_of};
+        let tree = window.page().unwrap().tree();
+        let button = tree
+            .nodes()
+            .find(|node| action_of(&tree.root().id, &node.id) == Some(Action::SaveNow))
+            .expect("the row has its button")
+            .id
+            .clone();
+        host.clear();
+        window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
+        assert!(host.contains(&WindowCommand::Submit(PreferencesChange::SaveNow)));
+
+        let refused = Err(ChangeFailure::NotSaved {
+            message: localizer.text("ui-feedback-not-saved"),
+            detail: "disk full".to_owned(),
+        });
+        window.handle(
+            WindowInput::ChangeAnswered(PreferencesChange::SaveNow, refused),
+            &mut host,
+        );
+        assert!(window.notices().band().is_none());
+        assert!(window.notices().toast().is_none());
+        let tree = window.page().unwrap().tree();
+        let answers = tree
+            .nodes()
+            .filter_map(|node| node.text.as_ref())
+            .filter(|text| text.resolve(&localizer) == localizer.text("ui-problem-failed"))
+            .count();
+        assert_eq!(answers, 1);
+    }
+
     fn opened_on(section: SectionId) -> (WindowController, Vec<WindowCommand>) {
         let mut window = controller();
         let mut host = Vec::new();
