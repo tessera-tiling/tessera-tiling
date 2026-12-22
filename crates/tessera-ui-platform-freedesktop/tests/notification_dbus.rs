@@ -264,8 +264,6 @@ fn system_notifications_reach_an_in_test_daemon() {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 let key = summaries.lock().unwrap()[id as usize - 1].clone();
-                // notify-rust starts listening after Notify returns.
-                std::thread::sleep(Duration::from_millis(100));
                 if key == "closed" {
                     signal(&server, "NotificationClosed", &(id, 2u32));
                     std::thread::sleep(Duration::from_millis(50));
@@ -327,7 +325,6 @@ fn post() -> Receiver<TrayAction> {
         }))
         .try_deliver("Tessera", &notice_with_buttons())
         .expect("the server takes the notice");
-    std::thread::sleep(Duration::from_millis(200));
     rx
 }
 
@@ -371,17 +368,37 @@ fn a_program_that_is_not_the_server_starts_and_ends_nothing() {
             let rx = post();
             let other = block_on(zbus::connection::Builder::address(address).build())
                 .expect("another program on the bus");
-            press(&other, 1, "default");
-            signal(&other, "NotificationClosed", &(1u32, 2u32));
-            let owner = server.unique_name().expect("the server has a name");
-            block_on(other.emit_signal(
-                None::<&str>,
+            let owner = server
+                .unique_name()
+                .expect("the server has a name")
+                .to_string();
+            let names: Vec<String> = block_on(other.call_method(
+                Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
-                "org.freedesktop.DBus",
-                "NameOwnerChanged",
-                &(NAME, owner.as_str(), ""),
+                Some("org.freedesktop.DBus"),
+                "ListNames",
+                &(),
             ))
-            .expect("the signal is sent");
+            .and_then(|reply| reply.body().deserialize())
+            .expect("the bus lists its programs");
+            // To everyone, then to each program by name: the bus filters only the first.
+            let targets = names.iter().filter(|name| name.starts_with(':'));
+            for to in std::iter::once(None).chain(targets.map(|name| Some(name.as_str()))) {
+                block_on(async {
+                    other
+                        .emit_signal(to, PATH, NAME, "ActionInvoked", &(1u32, "default"))
+                        .await?;
+                    other
+                        .emit_signal(to, PATH, NAME, "NotificationClosed", &(1u32, 2u32))
+                        .await?;
+                    let bus = "org.freedesktop.DBus";
+                    let gone = (NAME, owner.as_str(), "");
+                    other
+                        .emit_signal(to, "/org/freedesktop/DBus", bus, "NameOwnerChanged", &gone)
+                        .await
+                })
+                .expect("the signals are sent");
+            }
             assert_eq!(
                 rx.recv_timeout(NOTHING),
                 Err(RecvTimeoutError::Timeout),

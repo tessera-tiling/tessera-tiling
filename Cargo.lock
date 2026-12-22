@@ -5580,6 +5580,7 @@ dependencies = [
 name = "tessera-ui-platform-freedesktop"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "dbus",
  "freedesktop-desktop-entry",
  "futures-lite",
  "ksni",
