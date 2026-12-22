@@ -336,6 +336,23 @@ FocusScope {
                         restoreMode: Binding.RestoreNone
                     }
                 }
+                QQC2.CheckBox {
+                    objectName: "rules-open-fullscreen"
+                    readonly property var control: Ui.part(dialog.thenGroup, "open-fullscreen")
+                    visible: control !== null
+                    enabled: control ? control.enabled !== false : false
+                    text: Ui.text(control)
+                    Accessible.name: text
+                    onCheckedChanged: {
+                        if (control && checked !== (control.checked === true))
+                            dialog.controller.toggle(control.id, checked);
+                        checked = Qt.binding(() => control && control.checked === true);
+                    }
+                    Binding on checked {
+                        value: Ui.part(dialog.thenGroup, "open-fullscreen") ? Ui.part(dialog.thenGroup, "open-fullscreen").checked === true : false
+                        restoreMode: Binding.RestoreNone
+                    }
+                }
             }
 
             // The windows the rule reaches now.

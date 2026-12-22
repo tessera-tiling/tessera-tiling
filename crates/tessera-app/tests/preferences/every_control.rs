@@ -38,13 +38,6 @@ const KNOWN: &[(&str, &[(&str, Fault)])] = &[
         ],
     ),
     (
-        "fix-rule-editor-open-fullscreen-has-no-effect",
-        &[(
-            "preferences/window/dialog:rule-editor/then/open-fullscreen",
-            Fault::Dead,
-        )],
-    ),
-    (
         "fix-shortcuts-cheat-sheet-never-opens",
         &[("page:shortcuts/page-head/line/cheat-sheet", Fault::Dead)],
     ),
