@@ -217,7 +217,10 @@ impl AboutState {
                 .change
                 .result
                 .as_ref()
-                .map(|result| integration_outcome(result, &self.localizer)),
+                .zip(self.model.debug.integration.as_ref())
+                .map(|(result, handle)| {
+                    integration_outcome(handle.status().kind, result, &self.localizer)
+                }),
         }
     }
 

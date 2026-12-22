@@ -232,7 +232,11 @@ pub(super) fn feedback_band(
             Some((action, working)),
         )
     } else if let Some(result) = &change.result {
-        let (_, message) = crate::view_model::integration_outcome(result, &model.localizer());
+        let (_, message) = crate::view_model::integration_outcome(
+            handle.status().kind,
+            result,
+            &model.localizer(),
+        );
         let message = TextRef::verbatim(message);
         match result {
             Ok(IntegrationOutcome::Removed { .. }) => return,

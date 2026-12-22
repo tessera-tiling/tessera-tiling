@@ -203,11 +203,19 @@ fn a_failed_change_reports_the_mapped_error_and_frees_the_flow() {
 #[test]
 fn the_install_outcome_tells_the_person_to_log_out_and_back_in() {
     let en = Localizer::with_locale("en");
-    let installed = outcome_text(&IntegrationOutcome::NextLogin, &en);
-    assert!(installed.contains("Log out and back in"), "{installed}");
+    let kind = IntegrationKind::new(
+        tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
+        tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+        tessera_i18n::ids::UI_SECTION_INTEGRATION,
+    );
+    let installed = outcome_text(kind, &IntegrationOutcome::NextLogin, &en);
+    assert!(installed.contains("Log out and in again"), "{installed}");
     let pt = Localizer::with_locale("pt-BR");
-    let installed = outcome_text(&IntegrationOutcome::NextLogin, &pt);
-    assert!(installed.contains("Saia e entre de novo"), "{installed}");
+    let installed = outcome_text(kind, &IntegrationOutcome::NextLogin, &pt);
+    assert!(
+        installed.contains("Saia da sessão e entre de novo"),
+        "{installed}"
+    );
 }
 
 #[test]

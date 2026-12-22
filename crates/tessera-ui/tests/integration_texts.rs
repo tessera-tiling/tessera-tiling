@@ -1,71 +1,161 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use tessera_i18n::{FluentArgs, Localizer};
+//! What the integration asks and reports, in the ten languages.
+use tessera_i18n::{Localizer, ids};
+use tessera_ui::integration::outcome_text;
+use tessera_ui::{IntegrationKind, IntegrationOutcome};
 
-const LOCALES: [&str; 10] = [
-    "de", "en", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-CN",
+/// Each language with its verbs for focus, move and resize, and the names of the page of
+/// System Settings that lists the scripts of KWin.
+const LOCALES: [(&str, [&str; 3], &str); 10] = [
+    (
+        "de",
+        ["fokussieren", "verschieben", "Größe"],
+        "KWin-Skripte",
+    ),
+    ("en", ["focus", "move", "resize"], "KWin Scripts"),
+    (
+        "es",
+        ["enfoque", "mueva", "redimensione"],
+        "Guiones de KWin",
+    ),
+    (
+        "fr",
+        ["activer", "déplacer", "redimensionner"],
+        "Scripts KWin",
+    ),
+    (
+        "it",
+        ["mettere a fuoco", "spostare", "ridimensionare"],
+        "Script di KWin",
+    ),
+    (
+        "ja",
+        ["フォーカス", "移動", "サイズ変更"],
+        "KWin スクリプト",
+    ),
+    ("ko", ["포커스", "이동", "크기"], "KWin 스크립트"),
+    (
+        "pt-BR",
+        ["focar", "mover", "redimensionar"],
+        "Scripts do KWin",
+    ),
+    (
+        "ru",
+        ["фокусировать", "перемещать", "размер"],
+        "Сценарии KWin",
+    ),
+    ("zh-CN", ["聚焦", "移动", "大小"], "KWin 脚本"),
 ];
 
+const GNOME: IntegrationKind = IntegrationKind::new(
+    ids::UI_INTEGRATION_GNOME_TITLE,
+    ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+    ids::UI_SECTION_INTEGRATION,
+);
+
 fn text(locale: &str, id: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("path", "/PATH");
-    args.set("detail", "DETAIL");
-    Localizer::with_locale(locale)
-        .text_with(id, &args)
-        .replace(['\u{2068}', '\u{2069}'], "")
+    Localizer::with_locale(locale).text_with_pairs(
+        id,
+        &[
+            ("path", "/PATH".to_owned()),
+            ("detail", "DETAIL".to_owned()),
+        ],
+    )
 }
 
-/// The spec: the question names "what the integration does".
+fn results(kind: IntegrationKind, locale: &str) -> [String; 4] {
+    let l = Localizer::with_locale(locale);
+    [
+        IntegrationOutcome::Enabled,
+        IntegrationOutcome::NotEnabled("DETAIL".to_owned()),
+        IntegrationOutcome::Removed {
+            cleanup_failures: vec![],
+        },
+        IntegrationOutcome::Removed {
+            cleanup_failures: vec!["DETAIL".to_owned()],
+        },
+    ]
+    .map(|outcome| outcome_text(kind, &outcome, &l))
+}
+
+fn none(faults: &[String]) {
+    assert!(faults.is_empty(), "\n{}", faults.join("\n"));
+}
+
 #[test]
-fn the_install_question_says_what_the_integration_does() {
+fn the_install_question_says_what_the_integration_does_and_what_it_changes() {
     let mut faults = vec![];
-    for (locale, verbs) in [
-        ("en", ["focus", "move", "resize"]),
-        ("pt-BR", ["focar", "mover", "redimensionar"]),
-    ] {
-        for id in [
-            "ui-integration-consent-install",
-            "ui-integration-script-consent-install",
+    for (locale, verbs, _) in LOCALES {
+        for (id, setting) in [
+            ("ui-integration-consent-install", "enabled-extensions"),
+            ("cli-gnome-ext-consent-install", "enabled-extensions"),
+            ("ui-integration-script-consent-install", "kwinrc"),
+            ("cli-kwin-script-consent-install", "kwinrc"),
         ] {
             let question = text(locale, id);
-            if !verbs.iter().all(|verb| question.contains(verb)) {
+            for part in verbs.into_iter().chain([setting, "/PATH"]) {
+                if !question.contains(part) {
+                    faults.push(format!("{locale} {id} has no {part:?}: {question}"));
+                }
+            }
+        }
+    }
+    none(&faults);
+}
+
+/// The question to remove is about the integration of Tessera, not about KWin.
+#[test]
+fn the_removal_question_names_tessera_before_the_path() {
+    let mut faults = vec![];
+    for (locale, ..) in LOCALES {
+        for id in [
+            "ui-integration-consent-remove",
+            "ui-integration-script-consent-remove",
+        ] {
+            let question = text(locale, id);
+            let object = question.split("/PATH").next().unwrap_or_default();
+            if !object.contains("Tessera") {
                 faults.push(format!("{locale} {id}: {question}"));
             }
         }
     }
-    assert!(faults.is_empty(), "\n{}", faults.join("\n"));
+    none(&faults);
 }
 
-/// The question to remove is about the script of Tessera, not about KWin.
+/// A finished change is a sentence, not the label of the button with a mark.
 #[test]
-fn the_removal_question_on_plasma_does_not_ask_to_remove_kwin() {
+fn each_result_is_a_sentence_about_the_desktop_of_the_person() {
     let mut faults = vec![];
-    for locale in LOCALES {
-        let question = text(locale, "ui-integration-script-consent-remove");
-        let object = question.split("/PATH").next().unwrap_or_default();
-        if !object.contains("Tessera") {
-            faults.push(format!("{locale}: {question}"));
+    for (locale, ..) in LOCALES {
+        for (kind, other) in [
+            (GNOME, ["KWin", "KDE"]),
+            (IntegrationKind::script(), ["GNOME", "extension"]),
+        ] {
+            for result in results(kind, locale) {
+                if result.contains('✓') || other.iter().any(|name| result.contains(name)) {
+                    faults.push(format!("{locale}: {result}"));
+                }
+            }
         }
     }
-    assert!(faults.is_empty(), "\n{}", faults.join("\n"));
+    none(&faults);
 }
 
-/// A finished removal is a sentence, not the label of the button with a mark.
-#[test]
-fn the_result_of_a_removal_is_a_sentence() {
-    let mut faults = vec![];
-    for locale in LOCALES {
-        let result = text(locale, "ui-integration-result-removed");
-        if result.contains('✓') {
-            faults.push(format!("{locale}: {result}"));
-        }
-    }
-    assert!(faults.is_empty(), "\n{}", faults.join("\n"));
-}
-
-/// The spec: "Tessera gives the reason and names the page \"KWin Scripts\" of System Settings".
 #[test]
 fn a_script_that_kwin_did_not_turn_on_names_the_page_of_system_settings() {
-    let result = text("en", "ui-integration-result-installed-unenabled");
-    assert!(result.contains("Installed"), "{result}");
-    assert!(result.contains("KWin Scripts"), "{result}");
+    let mut faults = vec![];
+    for (locale, _, page) in LOCALES {
+        let [_, off, _, warning] = results(IntegrationKind::script(), locale);
+        for text in [
+            off,
+            warning,
+            text(locale, "cli-kwin-script-enable-failed"),
+            text(locale, "cli-kwin-script-cleanup-warning"),
+        ] {
+            if !(text.contains(page) && text.contains("DETAIL")) {
+                faults.push(format!("{locale}: {text}"));
+            }
+        }
+    }
+    none(&faults);
 }

@@ -36,6 +36,9 @@ pub(crate) struct IntegrationTexts {
     pub waiting: tessera_i18n::Message,
     pub install: tessera_i18n::Message,
     pub remove: tessera_i18n::Message,
+    pub not_enabled: tessera_i18n::Message,
+    pub removed: tessera_i18n::Message,
+    pub removed_warning: tessera_i18n::Message,
 }
 impl IntegrationKind {
     pub(crate) const fn texts(self) -> IntegrationTexts {
@@ -48,6 +51,9 @@ impl IntegrationKind {
                 waiting: m::UI_INTEGRATION_SCRIPT_WAITING,
                 install: m::UI_INTEGRATION_SCRIPT_CONSENT_INSTALL,
                 remove: m::UI_INTEGRATION_SCRIPT_CONSENT_REMOVE,
+                not_enabled: m::UI_INTEGRATION_SCRIPT_RESULT_UNENABLED,
+                removed: m::UI_INTEGRATION_SCRIPT_RESULT_REMOVED,
+                removed_warning: m::UI_INTEGRATION_SCRIPT_RESULT_REMOVED_WARNING,
             }
         } else {
             IntegrationTexts {
@@ -56,7 +62,10 @@ impl IntegrationKind {
                 off: tessera_i18n::ids::UI_INTEGRATION_SHELL_OFF,
                 waiting: tessera_i18n::ids::UI_INTEGRATION_SHELL_WAITING,
                 install: tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
-                remove: tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
+                remove: m::UI_INTEGRATION_CONSENT_REMOVE,
+                not_enabled: m::UI_INTEGRATION_RESULT_INSTALLED_UNENABLED,
+                removed: m::UI_INTEGRATION_RESULT_REMOVED,
+                removed_warning: m::UI_INTEGRATION_RESULT_REMOVED_WARNING,
             }
         }
     }
@@ -545,21 +554,25 @@ pub const fn action_anchor(action: IntegrationAction) -> &'static str {
     }
 }
 
-/// The sentence that reports a finished change, including the log-out-and-in advice
-/// the shell needs before it loads or unloads the extension.
-pub fn outcome_text(outcome: &IntegrationOutcome, localizer: &Localizer) -> String {
+/// The sentence that reports a finished change of an integration of `kind`, including the
+/// log-out-and-in advice the shell needs before it loads or unloads the extension.
+pub fn outcome_text(
+    kind: IntegrationKind,
+    outcome: &IntegrationOutcome,
+    localizer: &Localizer,
+) -> String {
     match outcome {
         IntegrationOutcome::Enabled => localizer.text("ui-integration-result-on"),
         IntegrationOutcome::NextLogin => localizer.text("ui-integration-result-installed"),
         IntegrationOutcome::NotEnabled(detail) => localizer.text_with_pairs(
-            tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED_UNENABLED.as_str(),
+            kind.texts().not_enabled.as_str(),
             &[("detail", detail.clone())],
         ),
         IntegrationOutcome::Removed { cleanup_failures } if cleanup_failures.is_empty() => {
-            localizer.text("ui-integration-result-removed")
+            kind.texts().removed.text(localizer)
         }
         IntegrationOutcome::Removed { cleanup_failures } => localizer.text_with_pairs(
-            tessera_i18n::ids::UI_INTEGRATION_RESULT_REMOVED_WARNING.as_str(),
+            kind.texts().removed_warning.as_str(),
             &[("detail", cleanup_failures.join("; "))],
         ),
     }
