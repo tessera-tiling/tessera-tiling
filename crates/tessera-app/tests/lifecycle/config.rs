@@ -37,6 +37,8 @@ mod prefs_monitor_layout_scope;
 #[cfg(unix)]
 #[path = "config/reset_layouts_reread.rs"]
 mod reset_layouts_reread;
+#[path = "config/resize_step.rs"]
+mod resize_step;
 #[cfg(target_os = "linux")]
 #[path = "config/rule_enabled_switch.rs"]
 mod rule_enabled_switch;
