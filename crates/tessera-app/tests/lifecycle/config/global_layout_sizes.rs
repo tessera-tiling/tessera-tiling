@@ -159,11 +159,54 @@ fn a_file_with_only_the_names_of_the_layouts_starts_on_the_default_main_pane() {
     );
 }
 
+fn review_ratio(session: &App, name: &str) -> f64 {
+    let output = output_id(session, name);
+    session
+        .state()
+        .effective(Some(output))
+        .options
+        .main_pane_ratio
+}
+
 fn review_layouts(session: &App) -> [LayoutId; 2] {
     ["A", "B"].map(|name| {
         let output = output_id(session, name);
         session.state().effective(Some(output)).layout()
     })
+}
+
+#[rstest]
+#[case::per_workspace("true")]
+#[case::global("false")]
+fn review_a_layout_picked_for_one_monitor_keeps_the_main_pane(#[case] per_workspace: &str) {
+    let mut fx = fixture_with(
+        &format!(
+            "per-workspace-layouts: {per_workspace}\nlayouts: [tall, wide]\nfloat-small-windows: false\n"
+        ),
+        Some(snapshot()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    run(&mut fx, Command::SetMainPaneRatio(0.7));
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetWorkspaceOutputLayout {
+            workspace: 0,
+            output: "B".to_owned(),
+            layout: LayoutId::Wide,
+        },
+    )
+    .expect("the pick applies");
+    assert_eq!(
+        review_layouts(&fx.session),
+        [LayoutId::Tall, LayoutId::Wide]
+    );
+    assert_eq!(
+        (
+            review_ratio(&fx.session, "A"),
+            review_ratio(&fx.session, "B")
+        ),
+        (0.7, 0.7)
+    );
 }
 
 #[test]

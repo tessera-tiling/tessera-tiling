@@ -247,6 +247,12 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         .output_keys()
         .get(&id)
         .map_or_else(|| output.to_owned(), |key| key.key.clone());
+    if session.state.policy.arrangement == tessera_core::ArrangementMode::Shared {
+        dispatch(
+            session,
+            Command::SelectArrangement(tessera_core::ArrangementMode::IndependentPerOutput),
+        )?;
+    }
     let saved = if session.per_workspace_layouts_enabled() {
         let entry = tessera_config::WorkspaceLayoutEntry::plain(layout);
         let area = CoreWorkspaceId::new(workspace);
@@ -290,12 +296,6 @@ pub(in crate::wiring) fn set_workspace_output_layout(
     // pick as the global `active-layout` would reach the other monitors too.
     let area = CoreWorkspaceId::new(workspace);
     let follows = session.state.workspace == area || !session.per_workspace_layouts_enabled();
-    if session.state.policy.arrangement == tessera_core::ArrangementMode::Shared {
-        dispatch(
-            session,
-            Command::SelectArrangement(tessera_core::ArrangementMode::IndependentPerOutput),
-        )?;
-    }
     dispatch(
         session,
         Command::SetWorkspaceOutputLayout {
