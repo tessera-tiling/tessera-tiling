@@ -629,3 +629,118 @@ fn a_system_accent_change_repaints_the_open_page() {
         move || platform.change(Some([0xff, 0x80, 0x00])),
     );
 }
+
+/// The window after the session answered a change with `failure`, so the failure band is on the
+/// page. The session takes the next change. Every change sent and every timer armed is recorded.
+struct FailureBand {
+    host: Host,
+    sink: Rc<RefCell<Vec<Item>>>,
+    sent: Rc<RefCell<Vec<PreferencesChange>>>,
+    timers: Rc<RefCell<Vec<std::time::Duration>>>,
+}
+
+impl FailureBand {
+    const CHANGE: PreferencesChange = PreferencesChange::SetTilingEnabled(false);
+
+    fn after(failure: tessera_ui::ChangeFailure) -> Self {
+        let sink = Rc::new(RefCell::new(Vec::new()));
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let timers = Rc::new(RefCell::new(Vec::new()));
+        let localizer = Localizer::with_locale("en");
+        let model = PreferencesModel::new(&localizer);
+        let answers = RefCell::new(vec![failure]);
+        let session = WindowSession::new(
+            Rc::new(localizer),
+            {
+                let sent = Rc::clone(&sent);
+                Rc::new(move |change| {
+                    sent.borrow_mut().push(change);
+                    answers.borrow_mut().pop().map_or(Ok(()), Err)
+                })
+            },
+            Rc::new(move || model.clone()),
+            NoticesState::new(window_id(), content_id(), true, true),
+        );
+        let mut host = Host::new(
+            session,
+            DrawnValues::DEFAULT,
+            {
+                let sink = Rc::clone(&sink);
+                Box::new(move |items, _, _| *sink.borrow_mut() = items)
+            },
+            Box::new(|| {}),
+            Services {
+                copy: Box::new(|_| {}),
+                run: Box::new(|_| {}),
+                paint_dialog: Rc::new(|_, _| {}),
+                after: {
+                    let timers = Rc::clone(&timers);
+                    Box::new(move |after, _| timers.borrow_mut().push(after))
+                },
+            },
+        );
+        host.controller
+            .set_permission_listed(true, &mut Vec::<WindowCommand>::new());
+        host.handle_input(WindowInput::Open { page: None });
+        host.open(SectionId::Spacing);
+        host.handle_input(WindowInput::Submit(Self::CHANGE));
+        timers.borrow_mut().clear();
+        Self {
+            host,
+            sink,
+            sent,
+            timers,
+        }
+    }
+
+    /// The band's only button, as the window paints it.
+    fn button(&self) -> Option<NodeId> {
+        let items = self.sink.borrow();
+        items
+            .iter()
+            .find(|item| {
+                item.id.key("banner") == Some("save-failed")
+                    && matches!(item.widget, Widget::Button { .. })
+            })
+            .map(|item| item.id.clone())
+    }
+
+    fn press(&mut self) {
+        let node = self.button().expect("the band paints its button");
+        self.host.event(UiEvent::Control {
+            node,
+            input: Edit::Press,
+        });
+    }
+}
+
+#[test]
+fn failure_band_try_again_sends_the_change_and_waits_for_its_answer() {
+    use tessera_ui::preferences::change_port::ANSWER_TIMEOUT;
+    let mut band = FailureBand::after(tessera_ui::ChangeFailure::NotSaved {
+        message: "The file is read-only".into(),
+        detail: String::new(),
+    });
+    band.press();
+    assert_eq!(
+        *band.sent.borrow(),
+        [FailureBand::CHANGE, FailureBand::CHANGE]
+    );
+    assert!(
+        band.timers.borrow().contains(&ANSWER_TIMEOUT),
+        "the wait is not timed: {:?}",
+        band.timers.borrow()
+    );
+    assert_eq!(band.button(), None, "the saved change takes the band away");
+}
+
+#[test]
+fn failure_band_permissions_button_opens_the_permissions_page() {
+    let mut band = FailureBand::after(tessera_ui::ChangeFailure::NeedsPermission(
+        "Tessera has no access".into(),
+    ));
+    assert_eq!(band.host.state.section(), Some(SectionId::Spacing));
+    band.press();
+    assert_eq!(band.host.state.section(), None);
+    assert_eq!(*band.sent.borrow(), [FailureBand::CHANGE]);
+}

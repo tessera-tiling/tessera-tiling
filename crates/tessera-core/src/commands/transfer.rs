@@ -30,7 +30,7 @@ pub(super) fn move_window(
         .output();
 
     if previous == output {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
 
     state.move_window_to_output(window, output)?;
@@ -57,7 +57,7 @@ pub(super) fn move_window_to_output(
     output: OutputId,
 ) -> Result<Vec<Effect>, CoreError> {
     let mut effects = move_window(state, window, output)?;
-    if state.policy.follow_monitor_thrown_windows && !matches!(effects.as_slice(), [Effect::Noop]) {
+    if state.policy.follow_monitor_thrown_windows && !effects.is_empty() {
         effects.extend(super::windows::focus_window(state, window)?);
     }
     Ok(effects)
@@ -79,7 +79,7 @@ pub(super) fn throw_screen(
         .window(window)
         .is_some_and(|window| window.output() == output)
     {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let effects = move_window(state, window, output)?;
     state.forget_window_focus(window);
@@ -108,18 +108,18 @@ pub(super) fn throw_workspace(
         WorkspaceTarget::Index(index) => index,
         WorkspaceTarget::Left => match source.checked_sub(1) {
             Some(index) => index,
-            None => return Ok(vec![Effect::Noop]),
+            None => return Ok(Vec::new()),
         },
         WorkspaceTarget::Right => match source.checked_add(1) {
             Some(index) if index < count => index,
-            _ => return Ok(vec![Effect::Noop]),
+            _ => return Ok(Vec::new()),
         },
     };
     if index >= count {
         return Err(CoreError::InvalidWorkspace(index));
     }
     if index == source {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     relocate_to_workspace(state, window, WorkspaceId::new(index))
 }
@@ -141,7 +141,7 @@ pub(super) fn move_window_to_workspace(
     check_workspace(count, source)?;
     check_workspace(count, workspace.raw())?;
     if workspace.raw() == source {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     relocate_to_workspace(state, window, workspace)
 }

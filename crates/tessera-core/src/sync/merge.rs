@@ -1,91 +1,102 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Three-way merge of Shared keys and snapshot files against the last common
-//! base. A conflict keeps the local value and records the remote one, so no
+//! Merge of the Shared keys and snapshot files of two machines. Each entry carries
+//! the edits its value includes, so the merge knows which value is newer without a
+//! common base. A conflict keeps the local value and records the remote one, so no
 //! edit is dropped silently.
 
 use std::collections::BTreeMap;
 
-/// What to do with one key or file after a three-way merge.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Outcome<T> {
-    /// The local value stays: nothing changed remotely, or both sides agree.
-    KeepLocal,
-    /// Only the remote side changed; `None` removes the key or file.
-    TakeRemote(Option<T>),
-    /// Both sides changed differently; the local value stays.
-    Conflict {
-        /// The remote value; `None` when the remote side removed it.
-        remote: Option<T>,
-    },
+/// The last generation included of each machine.
+pub type Clock = BTreeMap<String, u64>;
+
+/// Whether `clock` includes every generation of `other`.
+#[must_use]
+pub fn includes(clock: &Clock, other: &Clock) -> bool {
+    other
+        .iter()
+        .all(|(machine, generation)| clock.get(machine) >= Some(generation))
 }
 
-/// Merges one key or file; `None` is absent on that side.
-#[must_use]
-pub fn merge3<T: Clone + PartialEq>(
-    base: Option<&T>,
-    local: Option<&T>,
-    remote: Option<&T>,
-) -> Outcome<T> {
-    if local == remote || remote == base {
-        Outcome::KeepLocal
-    } else if local == base {
-        Outcome::TakeRemote(remote.cloned())
-    } else {
-        Outcome::Conflict {
-            remote: remote.cloned(),
-        }
+/// Adds the generations of `other` to `clock`.
+pub fn include(clock: &mut Clock, other: &Clock) {
+    for (machine, generation) in other {
+        let seen = clock.entry(machine.clone()).or_default();
+        *seen = (*seen).max(*generation);
     }
+}
+
+/// The keys and files of one machine.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Entries<V> {
+    /// The value of each key or relative file path.
+    pub values: BTreeMap<String, V>,
+    /// The edits the value of each key includes. A key with edits and no value was
+    /// removed; a key without edits was not edited since sync began.
+    pub edits: BTreeMap<String, Clock>,
 }
 
 /// A key or file both machines changed differently.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Conflict<K, V> {
+pub struct Conflict<V> {
     /// The key or relative file path.
-    pub key: K,
+    pub key: String,
     /// The value kept on this machine; `None` when removed locally.
     pub local: Option<V>,
     /// The other machine's value; `None` when removed there.
     pub remote: Option<V>,
 }
 
-/// The result of merging a whole key set or file set.
+/// The result of merging the entries of another machine.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Merged<K, V> {
+pub struct Merged<V> {
     /// Remote changes to apply locally; `None` removes the key or file.
-    pub apply: BTreeMap<K, Option<V>>,
+    pub apply: BTreeMap<String, Option<V>>,
     /// Keys and files left local, with both values.
-    pub conflicts: Vec<Conflict<K, V>>,
+    pub conflicts: Vec<Conflict<V>>,
+    /// Keys and files on which the other machine's edits brought agreement.
+    pub settled: Vec<String>,
+    /// The edits each entry includes after the merge.
+    pub edits: BTreeMap<String, Clock>,
 }
 
-/// Merges every key present on any side with [`merge3`].
+/// Merges `remote` into `local`, entry by entry: the value that includes the edits of
+/// the other one wins; two values that do not are a conflict.
 #[must_use]
-pub fn merge_maps<K: Clone + Ord, V: Clone + PartialEq>(
-    base: &BTreeMap<K, V>,
-    local: &BTreeMap<K, V>,
-    remote: &BTreeMap<K, V>,
-) -> Merged<K, V> {
-    let mut keys: Vec<&K> = base
-        .keys()
-        .chain(local.keys())
-        .chain(remote.keys())
-        .collect();
-    keys.sort_unstable();
-    keys.dedup();
+pub fn merge<V: Clone + PartialEq>(local: &Entries<V>, remote: &Entries<V>) -> Merged<V> {
     let mut merged = Merged {
         apply: BTreeMap::new(),
         conflicts: Vec::new(),
+        settled: Vec::new(),
+        edits: local.edits.clone(),
     };
+    let mut keys: Vec<&String> = local
+        .values
+        .keys()
+        .chain(remote.values.keys())
+        .chain(remote.edits.keys())
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let none = Clock::new();
     for key in keys {
-        match merge3(base.get(key), local.get(key), remote.get(key)) {
-            Outcome::KeepLocal => {}
-            Outcome::TakeRemote(value) => {
-                merged.apply.insert(key.clone(), value);
+        let (mine, theirs) = (local.values.get(key), remote.values.get(key));
+        let my_edits = local.edits.get(key).unwrap_or(&none);
+        let their_edits = remote.edits.get(key).unwrap_or(&none);
+        let newer = !includes(my_edits, their_edits);
+        if mine == theirs || (newer && includes(their_edits, my_edits)) {
+            if newer {
+                include(merged.edits.entry(key.clone()).or_default(), their_edits);
+                merged.settled.push(key.clone());
             }
-            Outcome::Conflict { remote } => merged.conflicts.push(Conflict {
+            if mine != theirs {
+                merged.apply.insert(key.clone(), theirs.cloned());
+            }
+        } else if newer || (my_edits.is_empty() && their_edits.is_empty()) {
+            merged.conflicts.push(Conflict {
                 key: key.clone(),
-                local: local.get(key).cloned(),
-                remote,
-            }),
+                local: mine.cloned(),
+                remote: theirs.cloned(),
+            });
         }
     }
     merged

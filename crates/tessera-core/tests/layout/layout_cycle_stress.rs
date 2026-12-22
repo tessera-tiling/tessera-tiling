@@ -512,7 +512,7 @@ fn window_movement_between_outputs_and_workspaces() {
         },
     )
     .unwrap();
-    assert_eq!(noop_effects, vec![Effect::Noop]);
+    assert_eq!(noop_effects, Vec::<Effect>::new());
 
     // Atomic rejection: moving an unknown window returns UnknownWindow.
     let err_win = apply_command(

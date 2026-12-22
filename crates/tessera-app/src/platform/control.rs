@@ -343,32 +343,51 @@ fn handle_client_line(
                 ..ControlReply::default()
             };
         }
-        WireCommand::Reload => Request::Reload,
-        WireCommand::RunAction { action } => Request::RunAction(action),
-        WireCommand::ReadSync => Request::ReadSync,
-        WireCommand::SetSyncFolder { folder } => Request::SetSyncFolder(folder),
-        WireCommand::DisableSync => Request::DisableSync,
-        WireCommand::SyncNow => Request::SyncNow,
-        WireCommand::ResolveSyncConflict { key, take_remote } => {
-            Request::ResolveSyncConflict { key, take_remote }
+        WireCommand::Reload => Request::Local(tessera_control::LocalRequest::Reload),
+        WireCommand::RunAction { action } => {
+            Request::Local(tessera_control::LocalRequest::RunAction(action))
         }
-        WireCommand::ReadLayoutSuggestions => Request::ReadLayoutSuggestions,
-        WireCommand::ApplyLayoutSuggestion { output } => Request::ApplyLayoutSuggestion(output),
-        WireCommand::ReadProfiles => Request::ReadProfiles,
-        WireCommand::UseProfile { name } => Request::UseProfile(name),
-        WireCommand::ReloadAccess => Request::ReloadAccess,
-        WireCommand::SaveSession { name, replace } => Request::SaveSession { name, replace },
-        WireCommand::RestoreSession { name, launch } => Request::RestoreSession { name, launch },
-        WireCommand::ReadSessions => Request::ReadSessions,
-        WireCommand::ReadReconciliation => Request::ReadReconciliation,
-        WireCommand::DeleteSession { name, force } => Request::DeleteSession { name, force },
-        WireCommand::RenameSession { from, to } => Request::RenameSession { from, to },
+        WireCommand::ReadSync => Request::Local(tessera_control::LocalRequest::ReadSync),
+        WireCommand::SetSyncFolder { folder } => {
+            Request::Local(tessera_control::LocalRequest::SetSyncFolder(folder))
+        }
+        WireCommand::DisableSync => Request::Local(tessera_control::LocalRequest::DisableSync),
+        WireCommand::SyncNow => Request::Local(tessera_control::LocalRequest::SyncNow),
+        WireCommand::ResolveSyncConflict { key, take_remote } => {
+            Request::Local(tessera_control::LocalRequest::ResolveSyncConflict { key, take_remote })
+        }
+        WireCommand::ReadLayoutSuggestions => {
+            Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions)
+        }
+        WireCommand::ApplyLayoutSuggestion { output } => {
+            Request::Local(tessera_control::LocalRequest::ApplyLayoutSuggestion(output))
+        }
+        WireCommand::ReadProfiles => Request::Local(tessera_control::LocalRequest::ReadProfiles),
+        WireCommand::UseProfile { name } => {
+            Request::Local(tessera_control::LocalRequest::UseProfile(name))
+        }
+        WireCommand::ReloadAccess => Request::Local(tessera_control::LocalRequest::ReloadAccess),
+        WireCommand::SaveSession { name, replace } => {
+            Request::Local(tessera_control::LocalRequest::SaveSession { name, replace })
+        }
+        WireCommand::RestoreSession { name, launch } => {
+            Request::Local(tessera_control::LocalRequest::RestoreSession { name, launch })
+        }
+        WireCommand::ReadSessions => Request::Local(tessera_control::LocalRequest::ReadSessions),
+        WireCommand::ReadReconciliation => {
+            Request::Read(tessera_control::ReadRequest::ReadReconciliation)
+        }
+        WireCommand::DeleteSession { name, force } => {
+            Request::Local(tessera_control::LocalRequest::DeleteSession { name, force })
+        }
+        WireCommand::RenameSession { from, to } => {
+            Request::Local(tessera_control::LocalRequest::RenameSession { from, to })
+        }
     };
     let (reply_tx, reply_rx) = oneshot::channel();
     if sender
         .try_send(ControlJob {
             request,
-            grant: None,
             deadline: CONTROL_TIMEOUT,
             reply: reply_tx,
         })
@@ -406,26 +425,46 @@ pub fn send_control_request_in(
     request: Request,
 ) -> Result<ControlReply, AppError> {
     let command = match request {
-        Request::Reload => WireCommand::Reload,
-        Request::RunAction(action) => WireCommand::RunAction { action },
-        Request::ReadSync => WireCommand::ReadSync,
-        Request::SetSyncFolder(folder) => WireCommand::SetSyncFolder { folder },
-        Request::DisableSync => WireCommand::DisableSync,
-        Request::SyncNow => WireCommand::SyncNow,
-        Request::ResolveSyncConflict { key, take_remote } => {
+        Request::Local(tessera_control::LocalRequest::Reload) => WireCommand::Reload,
+        Request::Local(tessera_control::LocalRequest::RunAction(action)) => {
+            WireCommand::RunAction { action }
+        }
+        Request::Local(tessera_control::LocalRequest::ReadSync) => WireCommand::ReadSync,
+        Request::Local(tessera_control::LocalRequest::SetSyncFolder(folder)) => {
+            WireCommand::SetSyncFolder { folder }
+        }
+        Request::Local(tessera_control::LocalRequest::DisableSync) => WireCommand::DisableSync,
+        Request::Local(tessera_control::LocalRequest::SyncNow) => WireCommand::SyncNow,
+        Request::Local(tessera_control::LocalRequest::ResolveSyncConflict { key, take_remote }) => {
             WireCommand::ResolveSyncConflict { key, take_remote }
         }
-        Request::ReadLayoutSuggestions => WireCommand::ReadLayoutSuggestions,
-        Request::ApplyLayoutSuggestion(output) => WireCommand::ApplyLayoutSuggestion { output },
-        Request::ReadProfiles => WireCommand::ReadProfiles,
-        Request::UseProfile(name) => WireCommand::UseProfile { name },
-        Request::ReloadAccess => WireCommand::ReloadAccess,
-        Request::SaveSession { name, replace } => WireCommand::SaveSession { name, replace },
-        Request::RestoreSession { name, launch } => WireCommand::RestoreSession { name, launch },
-        Request::ReadSessions => WireCommand::ReadSessions,
-        Request::ReadReconciliation => WireCommand::ReadReconciliation,
-        Request::DeleteSession { name, force } => WireCommand::DeleteSession { name, force },
-        Request::RenameSession { from, to } => WireCommand::RenameSession { from, to },
+        Request::Local(tessera_control::LocalRequest::ReadLayoutSuggestions) => {
+            WireCommand::ReadLayoutSuggestions
+        }
+        Request::Local(tessera_control::LocalRequest::ApplyLayoutSuggestion(output)) => {
+            WireCommand::ApplyLayoutSuggestion { output }
+        }
+        Request::Local(tessera_control::LocalRequest::ReadProfiles) => WireCommand::ReadProfiles,
+        Request::Local(tessera_control::LocalRequest::UseProfile(name)) => {
+            WireCommand::UseProfile { name }
+        }
+        Request::Local(tessera_control::LocalRequest::ReloadAccess) => WireCommand::ReloadAccess,
+        Request::Local(tessera_control::LocalRequest::SaveSession { name, replace }) => {
+            WireCommand::SaveSession { name, replace }
+        }
+        Request::Local(tessera_control::LocalRequest::RestoreSession { name, launch }) => {
+            WireCommand::RestoreSession { name, launch }
+        }
+        Request::Local(tessera_control::LocalRequest::ReadSessions) => WireCommand::ReadSessions,
+        Request::Read(tessera_control::ReadRequest::ReadReconciliation) => {
+            WireCommand::ReadReconciliation
+        }
+        Request::Local(tessera_control::LocalRequest::DeleteSession { name, force }) => {
+            WireCommand::DeleteSession { name, force }
+        }
+        Request::Local(tessera_control::LocalRequest::RenameSession { from, to }) => {
+            WireCommand::RenameSession { from, to }
+        }
         _ => {
             return Err(AppError::with_detail(
                 message_ids::COMMAND,

@@ -49,8 +49,7 @@ pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
         | Effect::Relaunch
         | Effect::ReevaluateWindows
         | Effect::ForwardToCustomLayout { .. }
-        | Effect::SaveFocusedWindowRule { .. }
-        | Effect::Noop => None,
+        | Effect::SaveFocusedWindowRule { .. } => None,
     }
 }
 
@@ -111,8 +110,7 @@ impl Expectation {
             | Effect::Relaunch
             | Effect::ReevaluateWindows
             | Effect::ForwardToCustomLayout { .. }
-            | Effect::SaveFocusedWindowRule { .. }
-            | Effect::Noop => None,
+            | Effect::SaveFocusedWindowRule { .. } => None,
         }
     }
 
@@ -217,7 +215,6 @@ mod tests {
                 },
                 None,
             ),
-            (Effect::Noop, None),
         ];
         for (effect, expected) in &table {
             assert_eq!(required_operation(effect), *expected, "{effect:?}");
