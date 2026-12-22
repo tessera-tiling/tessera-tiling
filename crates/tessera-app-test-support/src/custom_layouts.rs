@@ -2,7 +2,7 @@
 //! A state-based double of the custom-layout port: fixed scripts, evaluations
 //! that start and never finish.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -118,17 +118,17 @@ impl CustomLayoutPort for FakeCustomLayouts {
         self.in_flight.contains(&output)
     }
 
-    fn has_stateful_job(&self) -> bool {
+    fn has_stateful_job(&self, _key: &str) -> bool {
         false
     }
 
-    fn has_changes(&self) -> bool {
+    fn has_changes(&self, _key: &str) -> bool {
         false
     }
 
     fn retile_again(&mut self, _output: OutputId) {}
 
-    fn defer(&mut self, _output: Option<OutputId>, _effect: Effect) {}
+    fn defer(&mut self, _key: &str, _output: Option<OutputId>, _effect: Effect) {}
 
     fn window_ids(&self, _session: &Session, _output: OutputId) -> Result<Vec<String>, AppError> {
         Ok(Vec::new())
@@ -164,5 +164,5 @@ impl CustomLayoutPort for FakeCustomLayouts {
         None
     }
 
-    fn queue_changes(&mut self, _custom_active: bool, _events: &[BackendEvent]) {}
+    fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
 }

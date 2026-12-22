@@ -118,8 +118,8 @@ impl App {
             failure.get_or_insert(error);
         }
 
-        let custom_active = self.custom_layout().is_some();
-        self.layouts.queue_changes(custom_active, &events);
+        let scripts = self.custom_layouts_in_use();
+        self.layouts.queue_changes(&scripts, &events);
 
         let latest_resizes: HashMap<WindowId, Rect> = events
             .iter()

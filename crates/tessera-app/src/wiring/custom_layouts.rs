@@ -62,9 +62,9 @@ impl App {
         self.layouts.keys()
     }
 
-    /// Activates the discovered custom layout `key` and tiles every output
-    /// with it. An unknown key or an unreadable script is refused and leaves the
-    /// current arrangement untouched.
+    /// Activates the discovered custom layout `key` on the focused output and
+    /// tiles every output again. An unknown key or an unreadable script is
+    /// refused and leaves the current arrangement untouched.
     pub(crate) fn select_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
@@ -104,12 +104,13 @@ impl App {
     }
 
     /// Drops the custom layout of `output`, or of the focused output when `None`.
+    /// An evaluation of it still running is discarded when it ends
+    /// ([`Self::complete_custom_job`]), so the other outputs keep theirs.
     pub(crate) fn clear_custom_layout(&mut self, output: Option<OutputId>) {
         self.state.set_layout_choice(
             output.or_else(|| self.state.focused_output()),
             tessera_core::model::LayoutChoice::Native,
         );
-        self.layouts.clear_pending();
     }
 
     /// How many custom-layout evaluations the sidecar is still answering.
@@ -117,16 +118,30 @@ impl App {
         self.layouts.pending_jobs()
     }
 
-    /// The active custom layout, if any. A choice kept while the session may
-    /// not use custom layouts is suspended and reads as none.
+    /// The custom layout of the focused output, if any.
     pub fn custom_layout(&self) -> Option<&ActiveCustomLayout> {
+        self.custom_layout_of(self.state.focused_output())
+    }
+
+    /// The custom layout that arranges `output`, if any. A choice kept while the
+    /// session may not use custom layouts is suspended and reads as none.
+    pub(super) fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
-        match self.state.layout_choice(self.state.focused_output()) {
+        match self.state.layout_choice(output) {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => self.layouts.layout(key),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }
+    }
+
+    /// Keys of the custom layouts that arrange an output.
+    pub(super) fn custom_layouts_in_use(&self) -> std::collections::BTreeSet<String> {
+        self.state
+            .tiled_outputs()
+            .into_iter()
+            .filter_map(|output| Some(self.custom_layout_of(Some(output))?.key.clone()))
+            .collect()
     }
 
     /// The custom layout the focused output's slot names, suspended or not.
@@ -135,17 +150,6 @@ impl App {
             Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
             Some(tessera_core::model::LayoutChoice::Native) | None => None,
         }
-    }
-
-    fn custom_layout_mut(&mut self) -> Option<&mut ActiveCustomLayout> {
-        if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
-            return None;
-        }
-        let key = match self.state.layout_choice(self.state.focused_output()) {
-            Some(tessera_core::model::LayoutChoice::Custom(key)) => key.clone(),
-            Some(tessera_core::model::LayoutChoice::Native) | None => return None,
-        };
-        self.layouts.layout_mut(&key)
     }
 
     /// Native placements for `output`, or the custom layout's geometry when one
@@ -158,19 +162,23 @@ impl App {
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
         let job_in_flight = self.layouts.job_in_flight(output);
         // A job in flight needs no window set: the retile waits for it.
-        let layout_active = self.custom_layout().is_some();
-        let window_ids = if layout_active && self.state.policy.tiling_enabled && !job_in_flight {
+        let layout = self.custom_layout_of(Some(output)).cloned();
+        let window_ids = if layout.is_some() && self.state.policy.tiling_enabled && !job_in_flight {
             Some(self.layouts.window_ids(&self.state, output)?)
         } else {
             None
         };
         let action = arbitrate_output(OutputState {
-            layout_active,
+            layout_active: layout.is_some(),
             tiling: self.state.policy.tiling_enabled,
             job_in_flight,
-            stateful_job_in_flight: self.layouts.has_stateful_job(),
+            stateful_job_in_flight: layout
+                .as_ref()
+                .is_some_and(|layout| self.layouts.has_stateful_job(&layout.key)),
             has_windows: window_ids.as_ref().is_some_and(|ids| !ids.is_empty()),
-            has_changes: self.layouts.has_changes(),
+            has_changes: layout
+                .as_ref()
+                .is_some_and(|layout| self.layouts.has_changes(&layout.key)),
         });
         match action {
             OutputAction::Native => match self.state.placements_for_output(output) {
@@ -201,11 +209,13 @@ impl App {
                     output,
                     RelayoutCause::CustomLayout,
                 );
-                self.layouts.defer(None, Effect::Retile { output });
+                let layout = layout.expect("deferred for an active layout");
+                self.layouts
+                    .defer(&layout.key, None, Effect::Retile { output });
                 Ok(None)
             }
             OutputAction::Start { deliver } => {
-                let layout = self.custom_layout().cloned().expect("checked above");
+                let layout = layout.expect("started for an active layout");
                 self.layouts
                     .start_geometry(layout, output, &self.state, deliver)?;
                 Ok(None)
@@ -259,9 +269,13 @@ impl App {
             result,
         } = job;
 
+        // The output may have another layout by now, whose geometry this is not.
+        let still_chosen = self
+            .custom_layout_of(Some(output))
+            .is_some_and(|current| current.key == layout.key);
         // `extends` depends only on the source: later evaluations skip
         // `Describe` once one reported it.
-        if let Some(current) = self.custom_layout_mut() {
+        if let Some(current) = self.layouts.layout_mut(&layout.key) {
             current.adopt_description(&layout);
         }
         // The output may have been unplugged while the sidecar answered. Its
@@ -272,12 +286,13 @@ impl App {
         let mut outcome = None;
         match result {
             // A failure never falls back to a native layout.
-            LayoutResult::Failed { feedback } => self.push_feedback(feedback),
+            LayoutResult::Failed { feedback } if still_chosen => self.push_feedback(feedback),
+            LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => outcome = Some(done),
         }
         // Windows that changed while the sidecar answered make its
         // placements describe a window set that no longer exists.
-        let windows_unchanged = if ok && output_present {
+        let windows_unchanged = if ok && output_present && still_chosen {
             self.layouts.window_ids(&self.state, output)? == window_ids
         } else {
             false
@@ -297,9 +312,9 @@ impl App {
             match step {
                 Next::StoreState => {
                     if let Some(done) = &outcome
-                        && let Some(layout) = self.custom_layout_mut()
+                        && let Some(stored) = self.layouts.layout_mut(&layout.key)
                     {
-                        layout.state = done.state.clone();
+                        stored.state = done.state.clone();
                     }
                 }
                 Next::Plan => {
@@ -336,10 +351,13 @@ impl App {
         output: OutputId,
         workspace: CoreWorkspaceId,
     ) -> Result<(), EffectFailure> {
+        let layout = self.custom_layout_of(Some(output)).cloned();
         let route = command_route(
-            self.custom_layout().is_some(),
+            layout.is_some(),
             self.layouts.job_in_flight(output),
-            self.layouts.has_stateful_job(),
+            layout
+                .as_ref()
+                .is_some_and(|layout| self.layouts.has_stateful_job(&layout.key)),
         );
         let effect = Effect::ForwardToCustomLayout {
             command,
@@ -351,13 +369,14 @@ impl App {
             // A command writes the layout state back: it waits for the job
             // that will write it first, whichever output that job belongs to.
             CommandRoute::Defer => {
-                self.layouts.defer(Some(output), effect);
+                let layout = layout.expect("routed as active");
+                self.layouts.defer(&layout.key, Some(output), effect);
             }
             CommandRoute::Start => {
                 let Effect::ForwardToCustomLayout { command, .. } = effect else {
                     unreachable!("built above");
                 };
-                let layout = self.custom_layout().cloned().expect("routed as active");
+                let layout = layout.expect("routed as active");
                 self.layouts
                     .start_command(layout, output, command.as_ref(), &self.state)?;
             }
