@@ -63,6 +63,7 @@ fn atoms() -> Atoms {
         net_wm_state_maximized_vert: 29,
         wm_protocols: 30,
         wm_delete_window: 31,
+        wm_take_focus: 33,
         wm_change_state: 32,
         motif_wm_hints: 34,
         tessera_saved_motif_wm_hints: 35,
