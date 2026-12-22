@@ -174,6 +174,11 @@ fn review_a_custom_layout_of_a_monitor_is_in_force_when_the_arrangement_returns(
         )))
         .result
         .unwrap();
-    assert_eq!(restarted.stored_custom_key().as_deref(), Some("spiral"));
+    assert_eq!(
+        restarted
+            .stored_custom_key(restarted.state().command_output())
+            .as_deref(),
+        Some("spiral")
+    );
     assert_eq!(key_in_force(&restarted), Some("spiral"));
 }
