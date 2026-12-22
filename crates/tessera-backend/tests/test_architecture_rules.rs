@@ -111,6 +111,19 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
         serde_json::from_slice(&result.stdout).expect("metadata JSON");
     for package in metadata["packages"].as_array().expect("packages") {
         let name = package["name"].as_str().expect("package name");
+        // Cargo lists integration targets (including explicit targets) on every triple.
+        // Count each package once. An absent allowance means zero programs.
+        if triple == TRIPLES[0] {
+            let programs = package["targets"]
+                .as_array()
+                .expect("package targets")
+                .iter()
+                .filter(|target| target["kind"][0] == "test")
+                .count();
+            if programs > 0 {
+                out.insert(format!("programs:{name}"), programs);
+            }
+        }
         if !name.starts_with("tessera-") {
             continue;
         }
