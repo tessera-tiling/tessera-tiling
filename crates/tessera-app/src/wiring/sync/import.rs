@@ -2,7 +2,6 @@
 //! Snapshot selection, validation and application.
 use super::super::config_store::ConfigStore;
 use super::*;
-use std::collections::BTreeSet;
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 /// The complete snapshot to import: the newest unseen one, by generation then
@@ -129,12 +128,9 @@ impl App {
         if let Some(candidate) = candidate {
             self.sync_import(base, candidate)?;
         }
-        let unread = self.sync_export()?;
-        if let Some(error) = refused {
+        let refused_here = self.sync_export()?;
+        if let Some(error) = refused.or(refused_here) {
             return Err(error);
-        }
-        if let Some(path) = unread {
-            return Err(SyncError::Unread(path));
         }
         if let Some(path) = restored {
             return Err(SyncError::Restored(path));
@@ -286,16 +282,19 @@ impl App {
             base.files
                 .insert(SHARED_FILE.to_owned(), self.shared_text()?);
         }
-        for (name, text) in files {
-            match text {
-                Some(RawValue::String(text)) => {
-                    self.put_synced_file(&name, Some(&text))?;
-                    base.files.insert(name, text);
-                }
-                _ => {
-                    self.put_synced_file(&name, None)?;
-                    base.files.remove(&name);
-                }
+        // A rename that changes only the case of a name is a removal and a new file: the new one
+        // has no place before the old one is gone.
+        let (new, removed): (BTreeMap<_, _>, BTreeMap<_, _>) = files
+            .into_iter()
+            .partition(|(_, text)| matches!(text, Some(RawValue::String(_))));
+        for name in removed.keys() {
+            self.put_synced_file(name, None)?;
+            base.files.remove(name);
+            base.displaced.remove(name);
+        }
+        for (name, text) in new {
+            if let Some(RawValue::String(text)) = text {
+                self.keep_file(&mut base, name, text)?;
             }
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;

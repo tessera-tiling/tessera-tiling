@@ -30,6 +30,10 @@ pub(super) struct Base {
     /// come back from `files`.
     #[serde(default)]
     pub(super) lost: bool,
+    /// The files that this machine has no place for: one that differs only in upper and lower
+    /// case has the name. The user never saw them here, so their absence is no edit.
+    #[serde(default)]
+    pub(super) displaced: BTreeSet<String>,
     #[serde(skip)]
     pub(super) published: bool,
 }
@@ -70,6 +74,8 @@ impl Base {
         }
         self.edits.retain(|key, _| is_followed(key, config));
         self.files = files;
+        self.displaced
+            .retain(|name| self.files.contains_key(name) && !local.holds(name));
         Ok(edited)
     }
 }

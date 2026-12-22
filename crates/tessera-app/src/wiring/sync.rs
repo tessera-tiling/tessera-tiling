@@ -9,7 +9,7 @@
 //! machine. A conflict is one file under `<state>/sync/conflicts/`.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -484,8 +484,8 @@ impl App {
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
         self.restore_lost()?;
         let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
-        if let Some(path) = self.local_sync_files(&base)?.unread(key) {
-            return Err(SyncError::Unread(path.to_path_buf()));
+        if let Some(error) = self.local_sync_files(&base)?.refusal(key) {
+            return Err(error);
         }
         if take_remote {
             self.take_remote(&record)?;
@@ -516,7 +516,9 @@ impl App {
     fn take_remote(&mut self, record: &ConflictRecord) -> Result<(), SyncError> {
         if is_synced_file(&record.key) {
             let text = record.remote.as_ref().and_then(serde_json::Value::as_str);
-            self.put_synced_file(&record.key, text)?;
+            if let Some(path) = self.put_synced_file(&record.key, text)? {
+                return Err(SyncError::NameTaken(path));
+            }
         } else {
             let value = record
                 .remote

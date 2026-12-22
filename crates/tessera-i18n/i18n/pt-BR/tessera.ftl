@@ -1835,6 +1835,7 @@ error-sync-file-too-large = um arquivo na pasta de sincronização é grande dem
 error-sync-session-invalid = um arquivo de sessão na pasta de sincronização não é uma sessão salva válida, por isso não foi usado
 error-sync-snapshot-invalid = um computador na pasta de sincronização tem configurações que não podem ser lidas, por isso ele não é sincronizado
 error-sync-file-unread = este arquivo ou esta pasta não pode ser lido, é grande demais ou não é texto, por isso não é sincronizado e os outros computadores mantêm a versão deles
+error-sync-file-name-taken = outro arquivo aqui tem este nome com maiúsculas ou minúsculas diferentes, por isso este só existe nos outros computadores
 error-sync-file-restored = este arquivo ou esta pasta não existia mais, por isso o Tessera trouxe de volta o que sincronizou por último
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 

@@ -32,6 +32,22 @@ pub fn open_regular_file(path: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
+/// Whether the directory of `file` lists exactly that name. macOS and Windows also find a file
+/// under a name that differs in upper and lower case.
+pub fn is_listed(file: &Path) -> std::io::Result<bool> {
+    let directory = file.parent().unwrap_or(Path::new("."));
+    let entries = match std::fs::read_dir(directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        if Some(entry?.file_name().as_os_str()) == file.file_name() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Flushes the directory holding a file, which holds its rename.
 ///
 /// Only Unix has a directory handle to flush. Windows cannot open a

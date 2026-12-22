@@ -3,16 +3,16 @@
 use super::*;
 impl App {
     /// Publishes this machine's files unless its last export or import holds the same
-    /// edits. Returns the first file it could not read; that one stays as it was published.
-    pub(super) fn sync_export(&mut self) -> Result<Option<PathBuf>, SyncError> {
+    /// edits. Returns why the first file that it left as it was published is not synced.
+    pub(super) fn sync_export(&mut self) -> Result<Option<SyncError>, SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
         let local = self.local_sync_files(&base)?;
-        let unread = local.first_unread();
+        let refused = local.first_refusal();
         base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
         if base.published && [&base.exported, &base.imported].contains(&&base.edits) {
-            return Ok(unread);
+            return Ok(refused);
         }
         let generation = next_generation(base.seen.values().copied());
         let mut merged_from = base.seen.clone();
@@ -45,6 +45,6 @@ impl App {
         base.exported = base.edits.clone();
         link.save_base(&base)?;
         self.sync.last_export = Some(unix_now());
-        Ok(unread)
+        Ok(refused)
     }
 }
