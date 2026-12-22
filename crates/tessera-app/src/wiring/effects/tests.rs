@@ -215,6 +215,7 @@ fn reconcile_emits_structured_divergence_correction_and_give_up_diagnostics() {
         workspace: tessera_core::WorkspaceId::new(0),
         workspaces: vec![tessera_core::WorkspaceId::new(0)],
         workspace_names: vec!["1".into()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     };
 

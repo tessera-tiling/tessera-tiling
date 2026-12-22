@@ -287,6 +287,7 @@ fn a_reply_to_our_own_command_does_not_wake_the_wake_fd() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();

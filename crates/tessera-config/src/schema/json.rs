@@ -273,6 +273,7 @@ fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     let additional = match key.key {
         "tessera-workspace-layouts" => workspace_layouts_entry(),
         "tessera-output-layouts" => output_layouts_entry(),
+        "tessera-desktops" => json!({ "type": "integer", "minimum": 0 }),
         "tessera-layout-suggestions" => json!({
             "type": "array",
             "items": {

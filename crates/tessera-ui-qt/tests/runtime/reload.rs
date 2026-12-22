@@ -6,7 +6,7 @@
 //! also switches the language rebuilds once.
 
 use crate::support;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_core::layout::LayoutId;
 use tessera_ui::color_scheme::SchemeChoice;
@@ -409,7 +409,7 @@ fn published_scheme(face: &str, highlight: &str, since: std::time::SystemTime) -
                 .expect("scheme metadata")
                 .modified()
                 .expect("scheme mtime");
-            if modified >= since && newest.as_ref().map_or(true, |(mtime, _)| modified > *mtime) {
+            if modified >= since && newest.as_ref().is_none_or(|(mtime, _)| modified > *mtime) {
                 newest = Some((modified, entry.path()));
             }
         }
