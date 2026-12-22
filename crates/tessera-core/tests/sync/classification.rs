@@ -38,6 +38,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("layout-suggestions", Shared),
     ("centered-max-width-percent", Shared),
     ("adaptive-column-min-width-mm", Shared),
+    ("independent-layouts-per-output", Local),
     ("active-layout", Local),
     ("new-windows-to-main", Shared),
     ("follow-space-thrown-windows", Shared),

@@ -59,6 +59,7 @@ pub enum ConfigKey {
     LayoutSuggestions,
     CenteredMaxWidthPercent,
     AdaptiveColumnMinWidthMm,
+    IndependentLayoutsPerOutput,
     ActiveLayout,
     NewWindowsToMain,
     FollowSpaceThrownWindows,
@@ -150,6 +151,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::Binding => SyncClass::Shared,
         K::DebugLayoutInfo
         | K::RestoreLayoutsOnLaunch
+        | K::IndependentLayoutsPerOutput
         | K::ActiveLayout
         | K::DisablePaddingOnBuiltinDisplay
         | K::HideMenuBarIcon
