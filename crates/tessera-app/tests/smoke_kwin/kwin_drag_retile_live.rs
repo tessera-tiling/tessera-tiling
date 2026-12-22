@@ -164,6 +164,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
             .env("XDG_SESSION_TYPE", "wayland")
             .env("RUST_LOG", "debug")
             .env("XDG_CONFIG_HOME", dir.path().join("config"))
+            .env("XDG_STATE_HOME", dir.path().join("state"))
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
             .spawn()

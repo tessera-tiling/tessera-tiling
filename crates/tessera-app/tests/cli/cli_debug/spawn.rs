@@ -14,6 +14,10 @@ fn tessera(args: &[&str], envs: &[(&str, &str)]) -> Output {
     command
         .args(args)
         .env_remove("RUST_LOG")
+        .env(
+            "XDG_STATE_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/state"),
+        )
         .env("TESSERA_LANG", "en");
     for (key, value) in envs {
         command.env(key, value);

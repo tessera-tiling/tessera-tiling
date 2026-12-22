@@ -195,6 +195,7 @@ fn the_iced_daemon_spawns_reuses_respawns_and_reaps_its_preferences_window() {
         .env("XDG_CURRENT_DESKTOP", "KDE")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CONFIG_HOME", &config_home)
+        .env("XDG_STATE_HOME", config_home.join("state"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("WAYLAND_DISPLAY", &wayland)
         .env("RUST_LOG", "debug")
