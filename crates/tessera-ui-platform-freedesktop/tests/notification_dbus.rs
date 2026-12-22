@@ -49,8 +49,13 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
     )
 }
 
+/// The server of Xfce: each action is a button, and a click on the text only closes the notice.
+const XFCE: &str = "Xfce Notify Daemon";
+
 /// The Notify calls an in-test `org.freedesktop.Notifications` server got.
 struct FakeDaemon {
+    /// The product name it gives.
+    name: &'static str,
     actions: bool,
     summaries: Arc<Mutex<Vec<String>>>,
     /// The time each Notify call asked for, in milliseconds.
@@ -83,7 +88,12 @@ impl FakeDaemon {
         if summary != "via-fake" {
             assert_eq!(_body, "Content");
             if self.actions {
-                assert_eq!(_actions, ["default", "", "0", "Open", "1", "Copy"]);
+                let sent = if self.name == XFCE {
+                    &["0", "Open", "1", "Copy"][..]
+                } else {
+                    &["default", "", "0", "Open", "1", "Copy"]
+                };
+                assert_eq!(_actions, sent);
             } else {
                 assert!(_actions.is_empty());
             }
@@ -96,12 +106,7 @@ impl FakeDaemon {
     fn close_notification(&self, _id: u32) {}
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        (
-            "tessera-test".into(),
-            "tessera".into(),
-            "0".into(),
-            "1.2".into(),
-        )
+        (self.name.into(), "tessera".into(), "0".into(), "1.2".into())
     }
 }
 
@@ -243,6 +248,7 @@ fn system_notifications_reach_an_in_test_daemon() {
         let server = server(
             &bus.address,
             FakeDaemon {
+                name: "tessera-test",
                 actions,
                 summaries: Arc::clone(&summaries),
                 times: Arc::clone(&times),
@@ -306,9 +312,14 @@ fn on_a_private_bus(test: &str, case: impl FnOnce(&str)) {
 }
 
 fn server_with_actions(address: &str) -> zbus::Connection {
+    server_named("tessera-test", address)
+}
+
+fn server_named(name: &'static str, address: &str) -> zbus::Connection {
     server(
         address,
         FakeDaemon {
+            name,
             actions: true,
             summaries: Arc::default(),
             times: Arc::default(),
@@ -430,4 +441,15 @@ fn only_the_number_of_the_notice_starts_its_action_once() {
             );
         },
     );
+}
+
+/// The fake server refuses a notice with an action that has no label.
+#[test]
+fn xfce_gets_no_button_without_a_label() {
+    on_a_private_bus("xfce_gets_no_button_without_a_label", |address| {
+        let server = server_named(XFCE, address);
+        let rx = post();
+        press(&server, 1, "0");
+        assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::OpenPreferences));
+    });
 }
