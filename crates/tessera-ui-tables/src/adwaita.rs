@@ -48,6 +48,9 @@ impl TranslationTable for Libadwaita {
             Measure::HeaderGap => 0,
             Measure::SliderNarrowWidth => 96,
             Measure::SwatchWidth => GnomeHig.metric(Measure::SwatchWidth),
+            Measure::EntryMinWidth => GnomeHig.metric(Measure::EntryMinWidth),
+            // The width of the spin button in an AdwSpinRow.
+            Measure::NumberBoxWidth => 76,
             Measure::GroupTitleBand => 22,
             Measure::NavRowHeight => 34,
             Measure::NavIconSize => 16,

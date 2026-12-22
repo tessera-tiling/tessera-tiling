@@ -212,7 +212,7 @@ pub(super) fn custom(
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
-            gap: Some(Spacing::Tight),
+            gap: Some(Spacing::Stacked),
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE))

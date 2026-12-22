@@ -84,7 +84,10 @@ impl Host {
         if let Some(flow) = self.slots.flow() {
             // A group that wraps in the compact form lays its children on lines.
             if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
-                inline_flow::InlineFlow::ensure_row(flow, 0);
+                inline_flow::InlineFlow::ensure_row(
+                    flow,
+                    hint.line_gap.map_or(0, |gap| px(table.spacing(gap))),
+                );
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);
@@ -294,6 +297,14 @@ impl Host {
             return;
         };
         if matches!(slot, Slot::Overlay | Slot::Below | Slot::UnderTitle) {
+            // The help under a title that names where it wraps is as wide as those characters.
+            if entry
+                .widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| slot == Slot::UnderTitle && label.max_width_chars() > 0)
+            {
+                entry.widget.set_halign(gtk4::Align::Start);
+            }
             return;
         }
         // The core draws the rule a row declares only after a sibling (`.list > .row + .row`)

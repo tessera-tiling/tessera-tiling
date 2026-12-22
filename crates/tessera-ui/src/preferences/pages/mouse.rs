@@ -98,6 +98,7 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         align: Align::Center,
         // The keys of the combination stand the key cap gap apart (`.keys`).
         gap: Some(Spacing::Keycap),
+        line_gap: Some(Spacing::Stacked),
         wrap: true,
         size: SizeRule::Fill,
         ..LayoutSpec::of(NodeKind::Group)

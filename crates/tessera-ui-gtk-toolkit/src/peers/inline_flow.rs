@@ -32,6 +32,8 @@ mod imp {
         /// wears [`FLOWING`]; a child that expands takes what its line leaves (`flex: 1`) and
         /// gives way to the others down to its least width.
         pub row: std::cell::Cell<bool>,
+        /// Between the lines of such a row: a box has no spacing of its own to hold it.
+        pub line_gap: std::cell::Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -55,6 +57,7 @@ mod imp {
             for_size: i32,
         ) -> (i32, i32, i32, i32) {
             let (children, column, row) = read(widget);
+            let row = row + self.line_gap.get();
             if orientation == gtk4::Orientation::Horizontal {
                 let gaps = column * i32::try_from(children.len().saturating_sub(1)).unwrap_or(0);
                 let natural = children.iter().map(|child| child.natural).sum::<i32>() + gaps;
@@ -76,6 +79,7 @@ mod imp {
 
         fn allocate(&self, widget: &gtk4::Widget, width: i32, _height: i32, _baseline: i32) {
             let (children, column, row) = read(widget);
+            let row = row + self.line_gap.get();
             let mut top = 0;
             for line in self.arrange(widget, &children, width, column) {
                 let mut start = 0;
@@ -231,13 +235,16 @@ impl InlineFlow {
         flow.set_layout_manager(Some(glib::Object::new::<Self>()));
     }
 
-    /// [`Self::apply_row`] unless `line` already has this layout.
-    pub fn ensure_row(line: &gtk4::Box, _gap: i32) {
+    /// [`Self::apply_row`] unless `line` already has this layout, with `gap` between its lines.
+    pub fn ensure_row(line: &gtk4::Box, gap: i32) {
         if !line
             .layout_manager()
             .is_some_and(|manager| manager.is::<Self>())
         {
             Self::apply_row(line);
+        }
+        if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
+            manager.imp().line_gap.set(gap);
         }
     }
 
