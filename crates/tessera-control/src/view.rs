@@ -28,8 +28,8 @@ impl StateView {
     /// Builds a [`StateView`] from the core [`Session`], including the active
     /// native or custom layout choice.
     pub fn new(state: &Session) -> Self {
-        let in_force = state.focused_layout();
-        let layout = match state.layout_choice(state.focused_output()) {
+        let in_force = state.command_layout();
+        let layout = match state.layout_choice(state.command_output()) {
             Some(LayoutChoice::Custom(key)) => key.as_str(),
             Some(LayoutChoice::Native) | None => in_force.layout.key(),
         };

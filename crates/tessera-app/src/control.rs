@@ -586,7 +586,7 @@ mod tests {
     fn arrangement_snapshot_captures_layout_and_tiling_state() {
         let session = Session::default();
         let snap = ArrangementSnapshot::capture(&session, None);
-        assert_eq!(snap.layout, session.focused_layout().layout);
+        assert_eq!(snap.layout, session.command_layout().layout);
         assert_eq!(snap.custom_layout_key, None);
         assert_eq!(snap.tiling_enabled, session.policy.tiling_enabled);
 

@@ -293,7 +293,7 @@ impl App {
                 && !silenced
             {
                 self.push_feedback(
-                    self.layout_notice(self.state.focused_layout().layout, &self.localizer),
+                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
                 );
             }
         }
