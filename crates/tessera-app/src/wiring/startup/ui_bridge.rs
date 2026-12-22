@@ -127,30 +127,10 @@ fn change_failure(
         };
         return ChangeFailure::Rejected(reason.unwrap_or_else(|| error.render(localizer)));
     }
-    // `CONFIG_SAVE` carries the system error as its detail; the other write
-    // failures carry the reason in their id, so the report needs the rendered
-    // sentence (reason and detail, when there is one), not an empty detail.
-    let detail = if error.message_id() == message_ids::CONFIG_SAVE {
-        error.detail().unwrap_or_default().to_owned()
-    } else {
-        error.render(localizer)
-    };
-    session.borrow_mut().last_write_failure = Some(detail.clone());
-
+    let detail = session.borrow_mut().report_write_failure(error);
     ChangeFailure::NotSaved {
         message: localizer.text(message_ids::CHANGE_NOT_SAVED),
         detail,
-    }
-}
-
-/// Drops the kept system error of a failed save once a change really wrote the
-/// configuration since `saves_before`. A change that writes nothing (the
-/// session-only rows) answers `Ok` without saying anything about the file, so
-/// it leaves the failure for the diagnostic report.
-fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) {
-    let mut session = session.borrow_mut();
-    if session.store.successful_saves() != saves_before {
-        session.last_write_failure = None;
     }
 }
 
@@ -177,24 +157,27 @@ pub fn preferences_on_change(
         // A language choice saves first and then switches the running
         // language, outside the session borrow taken below.
         if let PreferencesChange::SetLanguage(choice) = change {
-            let saves_before = session.borrow().store.successful_saves();
             let Handled { result, feedback } = apply_language(&session, choice, &links);
             // The switch changed the language in force: its feedback speaks it.
             let switched = Localizer::with_locale(active_locale.get());
             show_feedback(&notifier.borrow(), &switched, feedback);
             return match result {
-                Ok(_) => {
-                    forget_write_failure_if_saved(&session, saves_before);
-                    Ok(())
-                }
+                Ok(_) => Ok(()),
                 Err(error) => {
-                    report(&localizer, &error);
-                    Err(change_failure(&session, &localizer, &error, false))
+                    if !error.is_config_save() {
+                        report(&localizer, &error);
+                    }
+                    let failure = change_failure(&session, &localizer, &error, false);
+                    show_feedback(
+                        &notifier.borrow(),
+                        &localizer,
+                        std::mem::take(&mut session.borrow_mut().feedback),
+                    );
+                    Err(failure)
                 }
             };
         }
         let mut active_session = session.borrow_mut();
-        let saves_before = active_session.store.successful_saves();
         let shortcut = matches!(
             change,
             PreferencesChange::SetShortcut { .. }
@@ -213,14 +196,18 @@ pub fn preferences_on_change(
             ),
             Ok(_) => {}
             Err(error) => {
-                report(&localizer, &error);
-                show_feedback(&notifier.borrow(), &localizer, feedback);
-                return Err(change_failure(&session, &localizer, &error, shortcut));
+                if !error.is_config_save() {
+                    report(&localizer, &error);
+                }
+                let failure = change_failure(&session, &localizer, &error, shortcut);
+                let mut messages = feedback;
+                messages.append(&mut session.borrow_mut().feedback);
+                show_feedback(&notifier.borrow(), &localizer, messages);
+                return Err(failure);
             }
         }
         // A new notification style already shows the queued messages.
         apply_live_settings(&session, &hud, &notifier);
-        forget_write_failure_if_saved(&session, saves_before);
         show_feedback(&notifier.borrow(), &localizer, feedback);
         Ok(())
     }

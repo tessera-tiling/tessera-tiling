@@ -165,10 +165,6 @@ pub struct App {
     access: crate::extensions::LicenseState,
     /// What the extensions of this build add to the core.
     extensions: crate::Extensions,
-    /// The technical reason the last preferences change could not be
-    /// written; cleared by the next change that is written. Only the
-    /// diagnostic report may carry it, never the feedback line.
-    last_write_failure: Option<String>,
     /// The window whose pointer resize last ran into a size limit, and when the
     /// drag last reported: events within one second of each other are one gesture.
     resize_notice: Option<(WindowId, std::time::Instant)>,

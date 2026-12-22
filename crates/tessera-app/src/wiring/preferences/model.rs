@@ -206,7 +206,7 @@ fn preferences_model_with(
     // The choice the session started with, as `--debug-info` reports it.
     model.debug.ui_provider = session.ui.choice.clone();
     model.debug.runtime = runtime_facts(session);
-    model.debug.last_write_failure = session.last_write_failure.clone();
+    model.debug.last_write_failure = session.store.last_write_failure.clone();
     // Read again on every build: the state is what is on disk now, not what the window opened with.
     model.debug.integration = session
         .ui

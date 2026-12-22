@@ -199,8 +199,8 @@ impl App {
     /// `now` is true (shutdown, reload); see
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
-        self.store
-            .flush_scheduled_save(self.clock.now(), now, &self.localizer);
+        let saved = self.store.flush_scheduled_save(self.clock.now(), now);
+        self.report_failed_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.

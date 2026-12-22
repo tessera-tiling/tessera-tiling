@@ -134,3 +134,34 @@ fn a_save_over_a_broken_external_edit_is_refused() {
     );
     assert_eq!(fs::read_to_string(&config).unwrap(), "layouts: [tall\n");
 }
+
+#[test]
+fn write_failure_reports_once_across_shortcut_and_scheduled_saves() {
+    let (_dir, path, mut app) = session(PER_WORKSPACE);
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let toggle = Input::Command(Command::ToggleTiling);
+    let handled = app.handle(toggle);
+    handled.result.unwrap();
+    let reason = |app: &App| {
+        crate::wiring::preferences_model(app)
+            .debug
+            .last_write_failure
+    };
+    assert!(reason(&app).is_some());
+    assert_eq!(handled.feedback.len(), 1);
+
+    app.schedule_save();
+    app.flush_scheduled_save(true);
+    assert!(app.feedback.is_empty());
+    fs::remove_dir(&path).unwrap();
+    app.save().unwrap();
+    assert_eq!(reason(&app), None);
+
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    app.schedule_save();
+    app.flush_scheduled_save(true);
+    assert!(reason(&app).is_some());
+    assert_eq!(app.feedback.len(), 1);
+}

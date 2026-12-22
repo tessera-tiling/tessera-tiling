@@ -415,9 +415,27 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            report(&self.localizer, &error);
-            self.push_feedback(error.render(&self.localizer));
+            self.report_write_failure(&error);
         }
+    }
+
+    /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
+        report(&self.localizer, error);
+        let detail = if error.message_id() == message_ids::CONFIG_SAVE {
+            error.detail().unwrap_or_default().to_owned()
+        } else {
+            error.render(&self.localizer)
+        };
+        if self
+            .store
+            .last_write_failure
+            .replace(detail.clone())
+            .is_none()
+        {
+            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
+        }
+        detail
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
