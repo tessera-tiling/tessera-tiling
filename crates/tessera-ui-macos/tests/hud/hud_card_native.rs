@@ -258,12 +258,13 @@ mod native {
             assert_eq!(panels, 1, "one HUD panel, not one per notice");
             assert_eq!(
                 card.subviews().len(),
-                3,
-                "the card holds the material, the background and the one HUD node's stack"
+                4,
+                "the card holds the material, the background, the one HUD node's stack and the \
+                 target of a press"
             );
             assert_eq!(
                 panel.contentView().expect("content").subviews().len(),
-                3,
+                4,
                 "no second card in the panel"
             );
             let mut shown_lines: Vec<String> = visible::<NSTextField>(&card)
