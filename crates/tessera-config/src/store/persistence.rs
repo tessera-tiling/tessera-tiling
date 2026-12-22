@@ -15,7 +15,7 @@ use serde::Deserialize;
 use crate::codec::encode_config;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
 
-pub use super::config_text::read_config_text;
+pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
 pub use crate::codec::decode_config;
 pub use crate::raw::RawValue;

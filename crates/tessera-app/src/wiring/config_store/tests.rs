@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use super::{ConfigStore, ProfileName};
-use tessera_config::ConfigOverrides;
+use tessera_config::{AppConfig, ConfigOverrides};
 
 #[test]
 fn failed_save_preserves_parent_file_bytes_and_leaves_no_temporary_file() {
@@ -278,4 +278,63 @@ fn an_import_writes_under_the_active_profile_and_never_over_an_edit() {
         "window-margin-size: 9\n"
     );
     assert_eq!(store.saved().window_margin_size, 20);
+}
+
+const OF_THE_USER: &str =
+    "# mine\nwindow-max-count: 7\nwindow-margin-size: 9\nlayouts:\n  - wide\nfuture: kept\n";
+
+/// `act` on a session whose file another program takes away, and puts back in the third pause.
+fn while_the_file_is_away(act: impl FnOnce(&mut ConfigStore)) -> (ConfigStore, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let (pauses, back) = (std::cell::Cell::new(0), path.clone());
+    store.pause = Box::new(move |_| {
+        pauses.set(pauses.get() + 1);
+        if pauses.get() == 3 {
+            std::fs::write(&back, OF_THE_USER).unwrap();
+        }
+    });
+    act(&mut store);
+    (store, std::fs::read_to_string(&path).unwrap())
+}
+
+#[test]
+fn a_reload_while_the_file_is_away_keeps_the_settings() {
+    let (store, _) = while_the_file_is_away(|store| {
+        store.reload().unwrap();
+    });
+    assert_eq!(store.config.window_max_count, 7);
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_save_while_the_file_is_away_keeps_the_settings_of_the_user() {
+    let (_, text) = while_the_file_is_away(|store| {
+        store.config.window_max_count = 3;
+        store.save().unwrap();
+    });
+    assert_eq!(text, OF_THE_USER.replace("count: 7", "count: 3"));
+}
+
+#[test]
+fn a_look_for_edits_while_the_file_is_away_still_knows_the_file() {
+    let (store, _) = while_the_file_is_away(|store| {
+        assert!(!store.edited_outside().unwrap());
+    });
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_file_that_stays_away_was_removed_by_the_user() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    store.pause = Box::new(|_| {});
+    store.reload().unwrap();
+    assert_eq!(store.config, AppConfig::default());
 }

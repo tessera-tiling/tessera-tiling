@@ -4,6 +4,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::time::Duration;
 
 /// The largest configuration file Tessera reads: 1 MiB.
 ///
@@ -14,7 +15,7 @@ const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 /// How often a read is tried while the file looks refused or absent, and the pause between tries.
 const READ_ATTEMPTS: u32 = 5;
-const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(2);
+const READ_PAUSE: Duration = Duration::from_millis(2);
 
 /// Reads the configuration file at `path`, refusing one past
 /// `MAX_CONFIG_BYTES` (1 MiB) with [`ErrorKind::InvalidData`] after reading at most
@@ -41,6 +42,51 @@ fn read_settled(mut read: impl FnMut() -> std::io::Result<String>) -> std::io::R
         }
     }
     read()
+}
+
+/// How often a file that was there is asked for before it counts as removed, and the pause
+/// between: one second together.
+const REMOVED_ATTEMPTS: u32 = 50;
+const REMOVED_PAUSE: Duration = Duration::from_millis(20);
+
+/// The text of the configuration file, `None` when there is none.
+///
+/// A file that is away while `known` (the session read it before), or while its folder holds the
+/// file of a replace, is asked for again for one second, with `pause` between: only then did
+/// somebody remove it. The session waits so once for a removed file, then it is not known any more.
+pub fn read_present_config_text(
+    path: &Path,
+    known: bool,
+    pause: &dyn Fn(Duration),
+) -> std::io::Result<Option<String>> {
+    for attempt in 0.. {
+        match read_config_text(path) {
+            Ok(text) => return Ok(Some(text)),
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            Err(_) => {}
+        }
+        if attempt == REMOVED_ATTEMPTS || !(known || replace_in_progress(path)) {
+            break;
+        }
+        pause(REMOVED_PAUSE);
+    }
+    Ok(None)
+}
+
+/// Whether the folder of `path` holds a file that a program writes before it renames it to
+/// `path`: a temporary one, or one named after it, as `tessera.yml.new` or `.tessera.yml.swp`.
+fn replace_in_progress(path: &Path) -> bool {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let entry = entry.file_name();
+            let entry = entry.to_string_lossy();
+            entry != name && (entry.starts_with(".tmp") || entry.contains(&*name))
+        })
+    })
 }
 
 fn read_once(path: &Path) -> std::io::Result<String> {
@@ -97,5 +143,40 @@ mod tests {
         let (read, tries) = read_after(u32::MAX, ErrorKind::InvalidData);
         assert_eq!(read.unwrap_err().kind(), ErrorKind::InvalidData);
         assert_eq!(tries, 1);
+    }
+
+    /// Reads a file that is away, and that `pause` number `back` puts in place, in a folder that
+    /// holds `sibling`: the text and the number of pauses.
+    fn read_away(known: bool, sibling: &str, back: u32) -> (Option<String>, u32) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("tessera.yml");
+        std::fs::write(folder.path().join(sibling), "layouts: []\n").unwrap();
+        let pauses = std::cell::Cell::new(0);
+        let text = super::read_present_config_text(&path, known, &|_| {
+            pauses.set(pauses.get() + 1);
+            if pauses.get() == back {
+                std::fs::rename(folder.path().join(sibling), &path).unwrap();
+            }
+        });
+        (text.unwrap(), pauses.get())
+    }
+
+    #[test]
+    fn a_known_file_is_waited_for_until_it_counts_as_removed() {
+        let text = Some("layouts: []\n".to_owned());
+        assert_eq!(read_away(true, "other", 10), (text, 10));
+        assert_eq!(
+            read_away(true, "other", u32::MAX),
+            (None, super::REMOVED_ATTEMPTS)
+        );
+    }
+
+    #[test]
+    fn a_start_waits_only_while_the_folder_holds_a_replace() {
+        let text = Some("layouts: []\n".to_owned());
+        assert_eq!(read_away(false, "other", 10), (None, 0));
+        for sibling in ["tessera.yml.new", ".tessera.yml.swp", ".tmpAb12"] {
+            assert_eq!(read_away(false, sibling, 10), (text.clone(), 10));
+        }
     }
 }
