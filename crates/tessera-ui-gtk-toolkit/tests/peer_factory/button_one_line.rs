@@ -36,3 +36,35 @@ fn a_button_beside_a_tall_text_keeps_its_label_on_one_line() {
         assert_eq!(tall, one_line, "the height of the row wraps nothing");
     });
 }
+
+/// A command that may wrap gives way to the button beside it; a tag never wraps.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn only_a_command_that_may_wrap_takes_several_lines() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    use tessera_ui::toolkit::layout::LayoutSpec;
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = application();
+        let wraps = |look, wrap| {
+            let id = NodeId::root(Surface::Preferences).child("words");
+            let tree = Tree::new(
+                TreeNode::new(id.clone(), NodeKind::Info)
+                    .with_look(look)
+                    .with_text(TextRef::verbatim("tessera layout new my-layout"))
+                    .with_layout(LayoutSpec {
+                        wrap,
+                        ..LayoutSpec::of(NodeKind::Info)
+                    }),
+            )
+            .expect("the id is unique");
+            let mut realizer = realizer(&app);
+            realize(&mut realizer, &tree, "en");
+            let widget = realizer.factory().native(&id).expect("the words");
+            widget.downcast::<gtk4::Label>().expect("a label").wraps()
+        };
+        assert!(wraps(Look::Command, true));
+        assert!(!wraps(Look::Command, false));
+        assert!(!wraps(Look::Tag(TagTone::Muted), true));
+    });
+}

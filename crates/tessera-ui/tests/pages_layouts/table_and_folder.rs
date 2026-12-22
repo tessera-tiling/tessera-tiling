@@ -119,6 +119,16 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
         Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_HINT))
     );
     assert!(tree.get(&custom.child("error")).is_none());
+    // The command gives way down to its least width, so the copy button stays on its line.
+    let command = tree
+        .nodes()
+        .find(|node| node.look == Look::Command)
+        .expect("the command of the CLI helper");
+    assert_eq!(
+        command.layout.size,
+        SizeRule::AtLeast(Measure::AgentCommandMinWidth)
+    );
+    assert!(command.layout.wrap);
 
     let reasons = Refusals {
         folder: Some(

@@ -446,4 +446,12 @@ mod tests {
         assert_ne!(english, error.to_string());
         assert_ne!(english, german, "the text follows the locale");
     }
+
+    /// `.copy>p { margin-top: 2px }`: the help line does not touch its title.
+    #[test]
+    fn the_help_line_of_a_form_row_stands_apart_from_its_title() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let row = form_row(id, [], []);
+        assert_eq!(row.children[0].layout.gap, Some(Spacing::RowDescription));
+    }
 }
