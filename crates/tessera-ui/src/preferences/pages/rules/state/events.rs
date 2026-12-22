@@ -231,6 +231,9 @@ impl RulesPageState {
             Edit::Toggle(on) if *node == then.child("sticky") => {
                 editor.form.sticky = on;
             }
+            Edit::Toggle(on) if *node == then.child("open-fullscreen") => {
+                editor.form.open_fullscreen = on;
+            }
             Edit::Toggle(on) if *node == area.child("switch") => {
                 editor.form.area = on.then_some(0);
             }
