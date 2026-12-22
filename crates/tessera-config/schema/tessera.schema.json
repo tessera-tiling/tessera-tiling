@@ -1726,7 +1726,7 @@
         },
         "type": "array"
       },
-      "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+      "description": "Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself.",
       "type": "object"
     },
     "tessera-output-layouts": {

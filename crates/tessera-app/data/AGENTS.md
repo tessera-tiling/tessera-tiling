@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Files the package ships next to the binary: desktop entries, AppStream metadata, the systemd user unit, the Windows manifest, the manpage and shell completions.
+Files the package ships next to the binary: desktop entries, AppStream metadata, the systemd user unit, the Windows manifest, the manpage and shell completions. `wiki/` is the exception: no package ships it.
 
 ## Key Files
 | File | Description |
@@ -20,11 +20,13 @@ Files the package ships next to the binary: desktop entries, AppStream metadata,
 | Directory | Purpose |
 |---|---|
 | `completions/` | Generated Bash, Zsh and Fish completions (see `completions/AGENTS.md`) |
+| `wiki/` | The generated reference pages of the wiki: `shortcuts-reference.md`, `settings-reference.md` and `commands-reference.md`. The wiki holds copies. |
 
 ## For AI Agents
 
 ### Working In This Directory
 - `tessera.1` and `completions/` are generated from `src/cli.rs`; do not edit them by hand. Regenerate with `cargo run -p tessera-app --example generate_cli_assets`.
+- The pages of `wiki/` are generated from the action table, the key registry, the English catalog, the CLI grammar and the descriptions in `../build/cli_assets.rs`; do not edit them by hand, correct the source. Write them again with `UPDATE_WIKI=1 cargo nextest run --locked -p tessera-app --test cli -E 'test(wiki_reference_pages_match_the_code)'`. The same test compares a generated file with its source, as `build.rs` does for the man page; it does not judge documentation text.
 - Changing the release version in `app.tesseratiling.Tessera.metainfo.xml` and in Cargo must stay in step or `build.rs` fails.
 - Keep the shape of the `ExecStart` line in `tessera.service`: the service command rewrites it.
 

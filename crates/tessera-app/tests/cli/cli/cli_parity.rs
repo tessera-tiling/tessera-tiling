@@ -42,21 +42,35 @@ fn the_core_grammar_has_no_mcp_subcommand() {
     assert!(CliArgs::command().find_subcommand("mcp").is_none());
 }
 
-/// Commands the core grammar declares but the core build refuses; the extension that runs
-/// them documents them.
-const REFUSED_BY_THE_CORE_BUILD: [&str; 3] = ["profile", "session", "sync"];
+/// Commands and groups the core grammar declares but the core build refuses; the extension
+/// that runs them documents them in `cli-help`.
+const REFUSED_BY_THE_CORE_BUILD: [&str; 6] = [
+    "layout check",
+    "layout new",
+    "layout watch",
+    "profile",
+    "session",
+    "sync",
+];
+
+/// Whether the core build refuses `command`, for example `session list`.
+pub fn is_refused_by_the_core_build(command: &str) -> bool {
+    REFUSED_BY_THE_CORE_BUILD.iter().any(|refused| {
+        command
+            .strip_prefix(refused)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    })
+}
 
 /// Every command the grammar declares, with each of its actions, is on a line of the English
 /// `cli-help` text that starts with the command, so a new subcommand cannot ship undocumented.
-/// The `layout` actions the core build refuses (`new`, `check`, `watch`) are documented by the
-/// extension that runs them.
 #[test]
 fn the_help_text_lists_every_subcommand_and_action_of_the_grammar() {
     let help = tessera_i18n::Localizer::with_locale("en").text("cli-help");
     let mut missing = Vec::new();
     for command in CliArgs::command().get_subcommands() {
         let name = command.get_name();
-        if REFUSED_BY_THE_CORE_BUILD.contains(&name) {
+        if is_refused_by_the_core_build(name) {
             continue;
         }
         let lines: Vec<Vec<&str>> = help
@@ -68,7 +82,7 @@ fn the_help_text_lists_every_subcommand_and_action_of_the_grammar() {
             missing.push(name.to_owned());
         }
         for action in command.get_subcommands().map(clap::Command::get_name) {
-            if name == "layout" && ["new", "check", "watch"].contains(&action) {
+            if is_refused_by_the_core_build(&format!("{name} {action}")) {
                 continue;
             }
             if !lines.iter().any(|words| words.contains(&action)) {

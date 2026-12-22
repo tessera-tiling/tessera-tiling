@@ -286,7 +286,7 @@ pub fn command_usages(grammar: &clap::Command) -> Vec<CommandUsage> {
 }
 
 /// `<file>`, `[--force]`, `[--output <key>]` or `--take local|remote`.
-fn argument_usage(arg: &clap::Arg) -> String {
+pub fn argument_usage(arg: &clap::Arg) -> String {
     let choices: Vec<_> = arg
         .get_possible_values()
         .iter()

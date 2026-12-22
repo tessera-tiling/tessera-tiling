@@ -1,6 +1,6 @@
 # Tessera: repository guidance
 
-`CLAUDE.md` is a symlink to this file. Edit only `AGENTS.md`. User documentation lives in the wiki of the public repository `tessera-tiling`; it is not checked out here.
+`CLAUDE.md` is a symlink to this file. Edit only `AGENTS.md`. The guides for users live in the wiki of the public repository `tessera-tiling`; it is not checked out here. The three reference pages of the wiki are made here, in `crates/tessera-app/data/wiki/` (see `crates/tessera-app/data/AGENTS.md`).
 
 ## What Tessera is
 

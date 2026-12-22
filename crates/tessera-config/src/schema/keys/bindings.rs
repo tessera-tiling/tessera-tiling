@@ -24,7 +24,7 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         kind: KeyKind::Layout,
         value: ValueType::Map,
         default: None,
-        doc: "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+        doc: "Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself.",
     },
     ConfigKey {
         key: "workspace-assignments",
