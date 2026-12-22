@@ -845,9 +845,7 @@ fn one_layout_for_every_workspace_keeps_the_main_pane_of_an_output_without_works
                 output.id = first;
             }
         }
-        for output in &mut snapshot.outputs_on_every_workspace {
-            *output = first;
-        }
+        snapshot.outputs_on_every_workspace.fill(first);
         snapshot.windows.truncate(2);
         session.observe(ObservedChange::Rebuild(snapshot));
         for command in [
