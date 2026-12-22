@@ -31,7 +31,6 @@ QQC2.ScrollView {
     readonly property var drawn: model.drawn
     readonly property var pageHead: Ui.part(page, "page-head")
     readonly property var pageHeadLine: Ui.part(pageHead, "line")
-    readonly property var cheatSheet: Ui.part(pageHeadLine, "cheat-sheet")
     // The title row's slot the guide button moves into (set by the window).
     property Item headerSlot: null
     readonly property var filterRow: Ui.part(page, "filter-row")
@@ -538,30 +537,42 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        // The guide of the head line (`.btn`): right of the title in the wide window, where the
-        // title row's slot holds it; the compact window keeps it under the description.
-        QQC2.Button {
-            id: cheatSheetButton
-            objectName: "shortcuts-cheat-sheet"
-            readonly property string nodeId: root.cheatSheet ? root.cheatSheet.id : ""
+        // The buttons of the head line (`.btn`): right of the title in the wide window, where the
+        // title row's slot holds them; the compact window keeps them under the description, where
+        // they wrap.
+        Flow {
+            Layout.fillWidth: root.compact
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
             // `.page-head` leaves 16px under the description: the window's band gap and this.
             Layout.topMargin: root.compact ? Translation.spacingRelated : 0
-            Layout.preferredHeight: Translation.measureControlHeight
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
-            visible: root.cheatSheet !== null
-            text: root.cheatSheet ? Ui.text(root.cheatSheet) : ""
-            leftPadding: Translation.spacingControlPadH
-            rightPadding: Translation.spacingControlPadH
-            font.weight: Font.Medium
-            background: Rectangle {
-                radius: Translation.measureControlRadius
-                color: cheatSheetButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                border.width: cheatSheetButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
-                border.color: cheatSheetButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+            spacing: Translation.spacingRelated
+
+            Repeater {
+                model: ["cheat-sheet", "copy-markdown"]
+
+                delegate: QQC2.Button {
+                    id: headButton
+                    required property string modelData
+                    objectName: "shortcuts-" + modelData
+                    readonly property var node: Ui.part(root.pageHeadLine, modelData)
+                    readonly property string nodeId: node ? node.id : ""
+                    height: Translation.measureControlHeight
+                    visible: node !== null
+                    text: node ? Ui.text(node) : ""
+                    leftPadding: Translation.spacingControlPadH
+                    rightPadding: Translation.spacingControlPadH
+                    font.weight: Font.Medium
+                    background: Rectangle {
+                        radius: Translation.measureControlRadius
+                        color: headButton.down ? Ui.hoverColor : Ui.surfaceBackground
+                        border.width: headButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                        border.color: headButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+                    }
+                    Accessible.name: text
+                    onClicked: root.press(nodeId)
+                }
             }
-            Accessible.name: text
-            onClicked: root.press(root.cheatSheet.id)
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
