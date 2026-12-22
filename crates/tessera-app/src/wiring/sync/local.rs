@@ -270,6 +270,8 @@ impl App {
                 .collect();
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
+            }
+            if !self.store.file_is_missing() {
                 restored.insert(path.display().to_string());
             }
             // A key without a record was pinned in the lost file: its built-in value is no edit.
@@ -281,6 +283,10 @@ impl App {
             base.lost = false;
             let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
             link.save_base(&base)?;
+        }
+        // A first start writes the file too, but then nothing was synced before.
+        if self.store.take_brought_back() && base.files.contains_key(SHARED_FILE) {
+            restored.insert(self.store.path().display().to_string());
         }
         if !restored.is_empty() {
             base.restored.extend(restored);
