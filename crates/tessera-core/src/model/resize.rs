@@ -16,7 +16,9 @@ use crate::layout::{
 use super::{OutputId, Session};
 use crate::observed::Window;
 mod search;
-use search::{Drag, best_ratio_plateau, best_value, frame_distance, landing_slack};
+use search::{
+    Drag, best_ratio_plateau, best_value, frame_distance, landing_slack, moved_edges_land,
+};
 
 /// Smallest and largest main-pane ratio tried, in thousandths.
 const MIN_RATIO_MILLI: u32 = (crate::commands::MIN_MAIN_RATIO * 1000.0 + 0.5) as u32;
@@ -78,6 +80,22 @@ impl Session {
             .map(|p| p.window)
             .filter(|id| *id != window)
             .find(|id| pinned(*id))
+    }
+
+    /// Whether a pointer resize that stored nothing is lost: an edge the pointer moved is not
+    /// where the layout puts it, so the window goes back. `false` when the layout already gives
+    /// the frame, as for the release that repeats the last step of a drag.
+    #[must_use]
+    pub fn resize_is_lost(&self, window: WindowId, target: Rect) -> bool {
+        self.resizable_window(window)
+            .and_then(|(snapshot, output)| {
+                let slack = landing_slack(self.output_work_area(output)?);
+                let placements = self.placements_for_output(output).ok()?;
+                let placed = placements.iter().find(|p| p.window == window)?.frame;
+                let previous = snapshot.observed.frame.unwrap_or(placed);
+                Some(!moved_edges_land(previous, target, placed, slack))
+            })
+            .unwrap_or(false)
     }
 
     /// Moves the BSP split a pointer resize dragged, and keeps it there.

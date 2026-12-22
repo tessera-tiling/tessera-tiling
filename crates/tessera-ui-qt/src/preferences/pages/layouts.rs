@@ -29,7 +29,7 @@ pub(crate) fn picture(
             let frame = app.controller().page().filter(|_| big).and_then(|page| {
                 page.tree()
                     .nodes()
-                    .filter_map(|node| node.preview.clone())
+                    .filter_map(|node| node.preview)
                     .find(|frame| frame.windows.is_some())
             });
             if let Some(options) = frame.as_ref().and_then(|frame| frame.options) {
