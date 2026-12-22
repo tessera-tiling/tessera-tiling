@@ -3,11 +3,12 @@
 //! core build has none, an installed one is offered, gated and polled.
 
 use tessera_app::wiring::Clock;
-use tessera_app_test_support::FakeCustomLayouts;
+use tessera_app::{EvaluationOutcome, LayoutResult};
+use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
 use tessera_backend::MinimumClientSize;
 use tessera_backend::facets::WindowMetadata;
 use tessera_core::timing::POLL_INTERVAL;
-use tessera_ui::preferences::CustomLayoutStatus;
+use tessera_ui::preferences::CustomLayoutStatus::{self, Fails, Loads};
 
 use super::*;
 
@@ -190,4 +191,122 @@ fn a_running_load_check_without_a_waker_asks_for_the_fixed_poll() {
     assert!(deadline <= clock.now() + POLL_INTERVAL);
     fx.handle(Input::Tick).unwrap();
     assert_eq!(fx.session.next_deadline(), None);
+}
+
+/// `spiral` on monitor A and `on_b` on monitor B, both loaded, with the answers the engine gives.
+fn a_script_on_each_monitor(on_b: &str) -> (Fixture, LayoutAnswers) {
+    let answers = LayoutAnswers::default();
+    let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    let scripts = FakeCustomLayouts::with_scripts(&[("rows", "y"), ("spiral", "x")]);
+    fx.session
+        .install_custom_layouts(Box::new(scripts.answering(&answers)));
+    fx.session.with_feature_access(pro());
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .unwrap();
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = Some(WindowId::new(3));
+    fx.handle(Input::Tick).unwrap();
+    fx.handle(Input::Action(format!("select-custom-{on_b}")))
+        .unwrap();
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(marks(&fx), [Loads, Loads]);
+    (fx, answers)
+}
+
+fn marks(fx: &Fixture) -> Vec<CustomLayoutStatus> {
+    statuses(fx).into_iter().map(|(_, status)| status).collect()
+}
+
+/// The engine ends the evaluation of `script` on `monitor`, with the feedback when it failed.
+fn evaluated(
+    fx: &mut Fixture,
+    answers: &LayoutAnswers,
+    (script, monitor): (&str, &str),
+    failure: Option<&str>,
+) {
+    let result = match failure {
+        Some(feedback) => LayoutResult::Failed {
+            feedback: feedback.to_owned(),
+        },
+        None => LayoutResult::Done(EvaluationOutcome {
+            placements: Vec::new(),
+            state: None,
+        }),
+    };
+    let output = output_id(&fx.session, monitor);
+    answers
+        .borrow_mut()
+        .push((output, script.to_owned(), result));
+    fx.handle(Input::Tick).unwrap();
+}
+
+/// A script that loads and fails later is marked, an open page hears of it, and the script of the
+/// other monitor keeps its own state.
+#[test]
+fn a_script_that_fails_while_it_runs_is_marked_until_it_works_again() {
+    let (mut fx, answers) = a_script_on_each_monitor("rows");
+    let failed = || Fails("too slow".into());
+
+    fx.session.take_preferences_changes();
+    evaluated(&mut fx, &answers, ("spiral", "A"), Some("too slow"));
+    assert_eq!(marks(&fx), [Loads, failed()]);
+    assert!(!fx.session.take_preferences_changes().is_empty());
+
+    evaluated(&mut fx, &answers, ("rows", "B"), None);
+    assert_eq!(
+        marks(&fx),
+        [Loads, failed()],
+        "the good script is another one"
+    );
+
+    evaluated(&mut fx, &answers, ("spiral", "A"), None);
+    assert_eq!(marks(&fx), [Loads, Loads]);
+    assert!(!fx.session.take_preferences_changes().is_empty());
+}
+
+/// The same script fails on one monitor and works on the other: it stays marked.
+#[test]
+fn a_script_that_fails_on_one_of_its_monitors_stays_marked() {
+    let (mut fx, answers) = a_script_on_each_monitor("spiral");
+    evaluated(&mut fx, &answers, ("spiral", "A"), Some("too slow"));
+    evaluated(&mut fx, &answers, ("spiral", "B"), None);
+    assert_eq!(marks(&fx), [Loads, Fails("too slow".into())]);
+}
+
+#[test]
+fn a_removed_script_takes_its_mark_with_it() {
+    let (mut fx, answers) = a_script_on_each_monitor("rows");
+    evaluated(&mut fx, &answers, ("spiral", "A"), Some("too slow"));
+    assert_eq!(marks(&fx), [Loads, Fails("too slow".into())]);
+
+    let without = FakeCustomLayouts::with_scripts(&[("rows", "y")]);
+    fx.session.install_custom_layouts(Box::new(without));
+    fx.handle(Input::Tick).unwrap();
+
+    assert_eq!(statuses(&fx), [("rows.js".into(), Loads)]);
+}
+
+/// The load check answers after the script failed on a monitor: the failure stays.
+#[test]
+fn a_late_load_check_keeps_the_mark_of_a_failure() {
+    let answers = LayoutAnswers::default();
+    let mut fx = session_with(
+        FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+            .answering(&answers)
+            .checking_last(),
+    );
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    evaluated(&mut fx, &answers, ("spiral", "A"), Some("too slow"));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(marks(&fx), [Fails("too slow".into())]);
 }
