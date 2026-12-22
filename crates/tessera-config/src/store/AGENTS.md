@@ -10,7 +10,8 @@ Reading and writing the configuration file: load, save atomically, merge with an
 | File | Description |
 |---|---|
 | `../store.rs` | Module root and `merge_config`: three-way merge of a configuration with an outside edit. |
-| `persistence.rs` | `load_config`, `read_config_text`, `save_config`, `save_with`, `SaveRequest`, `SessionSave`, `SavedSession`. |
+| `persistence.rs` | `load_config`, `save_config`, `save_with`, `SaveRequest`, `SessionSave`, `SavedSession`. |
+| `config_text.rs` | `read_config_text`: the text of the file, asked again for a few milliseconds while another program replaces it. |
 | `paths.rs` | Loading of the file at the path the caller resolved. |
 | `preserve.rs` | Module root of the comment-preserving edit. |
 
