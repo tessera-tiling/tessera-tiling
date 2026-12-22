@@ -87,7 +87,7 @@ impl Shown {
             let (name, old, _new) = message.read3::<&str, &str, &str>().ok()?;
             return (name == NAME && old == self.server).then_some(None);
         }
-        if *sender != *self.server || message.interface()?.to_string() != NAME {
+        if *sender != *self.server || *message.interface()? != *NAME {
             return None;
         }
         match &*member {
