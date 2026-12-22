@@ -5,7 +5,8 @@
 use super::Effect;
 use crate::error::CoreError;
 use crate::layout::WindowId;
-use crate::model::{OutputId, Session};
+use crate::model::{LayoutChoice, OutputId, Session};
+use crate::overflow::floors_fit;
 use crate::window_limit::windows_to_minimize_for_output;
 
 /// Where a focused-output command is allowed to write.
@@ -49,7 +50,46 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
     Ok(out_of_scope(state, output))
 }
 
+/// The output whose room decides whether a size or layout command is refused: `on`, else the
+/// one that commands act on. A custom layout makes its own frames, so it is never refused.
+fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
+    let own = on.or_else(|| state.command_output())?;
+    let custom = matches!(
+        state.layout_choice(Some(own)),
+        Some(LayoutChoice::Custom(_))
+    );
+    (state.policy.tiling_enabled && !custom).then_some(own)
+}
+
+/// The output of a size command when its windows have no room even before the command.
+pub(super) fn crowded_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
+    judged_output(state, on).filter(|own| !floors_fit(state, *own))
+}
+
+/// Effects of a size command, where `crowded` is what [`crowded_output`] gave before it.
+///
+/// On a crowded output one step can help and not be enough, so it is not refused. The windows
+/// there keep their frames until they fit: a retile would let the overflow policy take one out.
+pub(super) fn size_effects(
+    state: &mut Session,
+    mut target: Target,
+    on: Option<OutputId>,
+    crowded: Option<OutputId>,
+) -> Result<Vec<Effect>, CoreError> {
+    if let Target::InScope(outputs) = &mut target
+        && let Some(own) = crowded
+        && !floors_fit(state, own)
+    {
+        outputs.retain(|output| *output != own);
+    }
+    target_effects(state, target, on, false)
+}
+
 /// Effects for a [`Target`], optionally announcing the layout HUD.
+///
+/// A command the user gives to one output, `on` or the one that commands act on, is refused
+/// when that output has no room for what it asks: no window leaves an output for a key press.
+/// Another output that refuses its windows is left to the overflow policy.
 ///
 /// The layout HUD is only *requested* when the user asked for it: the
 /// runtime flag is the projection of `enables-layout-hud`, and the adapter
@@ -57,10 +97,16 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
 pub(super) fn target_effects(
     state: &mut Session,
     target: Target,
+    on: Option<OutputId>,
     layout_hud: bool,
 ) -> Result<Vec<Effect>, CoreError> {
     match target {
         Target::InScope(outputs) => {
+            if let Some(own) = judged_output(state, on)
+                && outputs.contains(&own)
+            {
+                state.placements_for_output(own)?;
+            }
             let mut effects = frame_effects(state, &outputs)?;
             if layout_hud && state.policy.layout_hud && !state.layout_hud_silenced() {
                 effects.push(Effect::ShowLayoutHud);

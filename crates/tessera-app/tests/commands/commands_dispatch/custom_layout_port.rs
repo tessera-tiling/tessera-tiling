@@ -4,6 +4,8 @@
 
 use tessera_app::wiring::Clock;
 use tessera_app_test_support::FakeCustomLayouts;
+use tessera_backend::MinimumClientSize;
+use tessera_backend::facets::WindowMetadata;
 use tessera_core::timing::POLL_INTERVAL;
 
 use super::*;
@@ -66,6 +68,34 @@ fn without_pro_selecting_a_custom_layout_is_refused() {
             .is_err()
     );
     assert!(fx.session.custom_layout().is_none());
+}
+
+#[test]
+fn a_refused_native_layout_leaves_the_custom_layout_in_force() {
+    let mut fx = session_with(FakeCustomLayouts::with_scripts(&[("spiral", "x")]));
+    fx.session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap();
+    for id in 1..=2 {
+        let minimum_size = Some(MinimumClientSize {
+            width: 5000,
+            height: 100,
+        });
+        let known = WindowMetadata {
+            minimum_size,
+            ..WindowMetadata::default()
+        };
+        let mut metadata = fx.shared.metadata.lock().unwrap();
+        metadata.insert(WindowId::new(id), known);
+    }
+    fx.tick();
+    let refused = Command::SelectLayout(tessera_core::layout::LayoutId::Column);
+    assert!(fx.session.handle(Input::Command(refused)).result.is_err());
+    assert_eq!(
+        fx.session.custom_layout().map(|layout| layout.key.as_str()),
+        Some("spiral")
+    );
 }
 
 /// Without a waker nothing announces a finished evaluation: the session

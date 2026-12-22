@@ -62,8 +62,8 @@ pub use routing::{
 use screens::*;
 use session::*;
 use targets::{
-    Target, active_window, excluded_focus, frame_effects, leave_if_excluded, target_effects,
-    wrap_step,
+    Target, active_window, crowded_output, excluded_focus, frame_effects, leave_if_excluded,
+    size_effects, target_effects, wrap_step,
 };
 use transfer::*;
 use windows::*;
@@ -449,21 +449,21 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::SelectLayout(layout) => {
             // Setting a layout neither toggles back nor records a previous one.
             let target = switch_layout(state, layout, None)?;
-            target_effects(state, target, true)
+            target_effects(state, target, None, true)
         }
         Command::ToggleLayout(layout) => {
             let target = toggle_layout(state, layout, None)?;
-            target_effects(state, target, true)
+            target_effects(state, target, None, true)
         }
         Command::CycleLayout { forward } => cycle_layout(state, forward, None),
         Command::OnOutput { output, command } => match *command {
             Command::SelectLayout(layout) => {
                 let target = switch_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
+                target_effects(state, target, Some(output), true)
             }
             Command::ToggleLayout(layout) => {
                 let target = toggle_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
+                target_effects(state, target, Some(output), true)
             }
             Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
             Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, Some(output)),

@@ -179,8 +179,8 @@ pub struct App {
     resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
-    /// The window the pointer drags and the output it was on when the drag began.
-    drag_origin: Option<(WindowId, OutputId)>,
+    /// The window the pointer drags and its place when the drag began.
+    drag_origin: Option<tessera_core::model::DragOrigin>,
     /// Saved arrangement profiles keyed by connected monitor topology.
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.

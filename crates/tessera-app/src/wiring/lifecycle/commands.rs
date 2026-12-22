@@ -90,7 +90,9 @@ impl App {
             ClearsCustom::Always => true,
             ClearsCustom::WhenWorkspaceActive(workspace) => workspace == self.state.workspace,
         };
+        let mut replaced = None;
         if clears_custom {
+            replaced = self.state.layout_choice(target).cloned();
             self.clear_custom_layout(target);
         }
 
@@ -105,11 +107,17 @@ impl App {
         };
         let arrangement = self.state.policy.arrangement;
         let ran = self.extensions.run_command(&mut self.state, command);
+        if ran.is_err()
+            && let Some(choice) = replaced
+        {
+            self.state.set_layout_choice(target, choice);
+        }
         if let Err(CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
                 .map(Window::output)
+                .or(target)
         {
             self.announce_windows_do_not_fit(output);
         }
@@ -386,24 +394,17 @@ impl App {
         self.sync_layout_memory()?;
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
-        let (selected, deferred) = apply_config(
-            &mut self.state,
-            &self.store.config,
-            can_tile,
-            ProjectionCause::Start,
-        )?;
-        if deferred {
-            let message = self.localizer.text("error-layout-floors-exceed-area");
-            tracing::warn!("{message}");
-            self.push_feedback(message);
-        }
+        apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement()?;
         self.refresh_custom_layouts();
         self.resume_custom_layouts();
-        if deferred {
-            self.effects.extend(selected);
+        let refuses = |output| !tessera_core::overflow::floors_fit(&self.state, output);
+        if self.state.tiled_outputs().into_iter().any(refuses) {
+            let message = self.localizer.text("error-layout-floors-exceed-area");
+            tracing::warn!("{message}");
+            self.push_feedback(message);
             return self.flush_effects();
         }
         // The windows follow the layouts stored for the areas, not the selection before them.
@@ -561,19 +562,13 @@ impl App {
     /// the file may ask for tiling, but the backend cannot place windows, so
     /// startup, reload and layout reset all leave it off.
     ///
-    /// The selection may not be the layout an output keeps, so its effects are dropped: the
-    /// relayout that ends the projection plans the frames.
+    /// The selection may not be the layout an output keeps, so it plans no frame: the relayout
+    /// that ends the projection does.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.missing_tiling_operations().is_empty();
-        apply_config(
-            &mut self.state,
-            &self.store.config,
-            can_tile,
-            ProjectionCause::Reload,
-        )
-        .map(drop)
+        apply_config(&mut self.state, &self.store.config, can_tile)
     }
 
     /// Puts the active workspace back on `layout` and `options` after a
