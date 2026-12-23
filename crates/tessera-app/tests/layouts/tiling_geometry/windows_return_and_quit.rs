@@ -4,6 +4,8 @@ use super::common::*;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
+#[path = "windows_return_and_quit/reused_number.rs"]
+mod reused_number;
 
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
