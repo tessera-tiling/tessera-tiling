@@ -5,7 +5,7 @@
 //! comes back from the record.
 use super::*;
 use crate::platform::{directory_identity, is_listed, open_regular_file};
-use tessera_config::{PRESETS_KEY, PROFILES_KEY};
+use tessera_config::{Bindings, PRESETS_KEY, PROFILES_KEY};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -318,6 +318,11 @@ impl App {
             self.flush_scheduled_save(true);
             let path = self.store.path().to_path_buf();
             let defaults = shared_keys(&path, &AppConfig::default())?;
+            // A shortcut or modifier group that the user chose since the loss wrote all the others
+            // into the file, with their built-in keys. Those are no choice.
+            let mut with_shortcuts = AppConfig::default();
+            with_shortcuts.set_bindings(&Bindings::default())?;
+            let with_shortcuts = shared_keys(&path, &with_shortcuts)?;
             let now = shared_keys(&path, self.store.saved())?;
             let mut known = base
                 .files
@@ -326,8 +331,9 @@ impl App {
             let back: BTreeMap<_, _> = known
                 .iter()
                 .filter_map(|(key, value)| {
-                    let (now, built_in) = (now.get(key), defaults.get(key));
-                    let value = if now == built_in {
+                    let now = now.get(key);
+                    let built_in = now == defaults.get(key) || now == with_shortcuts.get(key);
+                    let value = if built_in {
                         value.clone()
                     } else {
                         with_recorded(key, now?, value)?
