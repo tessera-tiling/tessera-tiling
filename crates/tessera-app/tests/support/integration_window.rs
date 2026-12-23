@@ -10,7 +10,7 @@ pub fn expect_window(pid: u32, within: Duration, words: &[&str]) {
             "python3",
             "-c",
             r#"
-import gi, sys, time
+import gi, sys
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi, GLib
 pid = int(sys.argv[1])
@@ -24,17 +24,21 @@ def labels(node, depth=0):
         if child:
             yield from labels(child, depth + 1)
 desktop = Atspi.get_desktop(0)
-while True:
+def check():
     for index in range(desktop.get_child_count()):
         try:
             app = desktop.get_child_at_index(index)
             if app and app.get_process_id() == pid:
                 shown = '\n'.join(labels(app))
                 if all(word in shown for word in sys.argv[2:]):
-                    sys.exit(0)
+                    loop.quit()
+                    return False
         except GLib.Error:
             pass
-    time.sleep(0.05)
+    return True
+loop = GLib.MainLoop()
+GLib.timeout_add(50, check)
+loop.run()
 "#,
         ])
         .arg(pid.to_string())

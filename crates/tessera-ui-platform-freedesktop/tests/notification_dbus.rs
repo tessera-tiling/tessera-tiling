@@ -50,6 +50,7 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 struct FakeDaemon {
     actions: bool,
     summaries: Arc<Mutex<Vec<String>>>,
+    delivered: std::sync::mpsc::Sender<String>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -84,6 +85,7 @@ impl FakeDaemon {
         }
         let mut summaries = self.summaries.lock().expect("summaries lock");
         summaries.push(summary.to_owned());
+        self.delivered.send(summary.to_owned()).unwrap();
         summaries.len() as u32
     }
 
@@ -183,6 +185,7 @@ fn system_notifications_reach_an_in_test_daemon() {
         let address = address.trim().to_owned();
 
         let summaries = Arc::new(Mutex::new(Vec::new()));
+        let (delivered, received) = std::sync::mpsc::channel();
         let _server = futures_lite::future::block_on(
             zbus::connection::Builder::address(address.as_str())
                 .name("org.freedesktop.Notifications")
@@ -190,6 +193,7 @@ fn system_notifications_reach_an_in_test_daemon() {
                     "/org/freedesktop/Notifications",
                     FakeDaemon {
                         actions,
+                        delivered,
                         summaries: Arc::clone(&summaries),
                     },
                 )
@@ -204,16 +208,10 @@ fn system_notifications_reach_an_in_test_daemon() {
             .spawn()
             .expect("the test binary runs its own case");
         if actions {
+            let mut key = received
+                .recv_timeout(std::time::Duration::from_secs(3))
+                .unwrap();
             for id in 1..=4u32 {
-                for _ in 0..200 {
-                    if summaries.lock().unwrap().len() >= id as usize {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-                let key = summaries.lock().unwrap()[id as usize - 1].clone();
-                // notify-rust starts listening after Notify returns.
-                std::thread::sleep(std::time::Duration::from_millis(100));
                 let signal = |name: &'static str, value: &str| {
                     futures_lite::future::block_on(_server.emit_signal(
                         None::<&str>,
@@ -224,20 +222,36 @@ fn system_notifications_reach_an_in_test_daemon() {
                     ))
                     .unwrap()
                 };
-                if key == "closed" {
-                    futures_lite::future::block_on(_server.emit_signal(
-                        None::<&str>,
-                        "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications",
-                        "NotificationClosed",
-                        &(id, 2u32),
-                    ))
-                    .unwrap();
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    signal("ActionInvoked", "1");
-                } else {
-                    signal("ActionInvoked", &key);
-                    signal("ActionInvoked", &key);
+                // The listener subscribes after Notify returns. Retry until the
+                // next delivery acknowledges the action or the child exits.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                loop {
+                    if key == "closed" {
+                        futures_lite::future::block_on(_server.emit_signal(
+                            None::<&str>,
+                            "/org/freedesktop/Notifications",
+                            "org.freedesktop.Notifications",
+                            "NotificationClosed",
+                            &(id, 2u32),
+                        ))
+                        .unwrap();
+
+                        signal("ActionInvoked", "1");
+                    } else {
+                        signal("ActionInvoked", &key);
+                        signal("ActionInvoked", &key);
+                    }
+                    match received.recv_timeout(std::time::Duration::from_millis(30)) {
+                        Ok(next) => {
+                            key = next;
+                            break;
+                        }
+                        Err(_) if child.try_wait().unwrap().is_some() => {
+                            assert_eq!(id, 4);
+                            break;
+                        }
+                        Err(_) => assert!(std::time::Instant::now() < deadline, "no reply to {id}"),
+                    }
                 }
             }
         }
