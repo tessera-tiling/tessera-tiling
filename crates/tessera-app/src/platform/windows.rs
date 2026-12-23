@@ -105,10 +105,6 @@ const RESTART_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 /// honours: graceful, new process, old one exits). If that exact process outlives the wait
 /// it is terminated, and only when it belongs to this session; with none running, one starts.
 fn restart_gui() -> Result<(), AppError> {
-    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
-    let failed = |error: std::io::Error| {
-        AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
-    };
     let asked = super::send_control_request(tessera_control::Request::Local(
         tessera_control::LocalRequest::RunAction(
             tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
@@ -116,18 +112,47 @@ fn restart_gui() -> Result<(), AppError> {
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));
+    finish_restart(
+        asked,
+        process_alive,
+        || std::thread::sleep(RESTART_POLL),
+        |pid| {
+            terminate_in_session(pid);
+            true
+        },
+        start_gui,
+    )
+}
+
+fn finish_restart(
+    asked: Option<(bool, Option<u32>)>,
+    alive: impl Fn(u32) -> bool,
+    pause: impl FnMut(),
+    terminate: impl FnOnce(u32) -> bool,
+    start: impl FnOnce() -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
     let forced = match restart_plan(asked) {
         RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
             RESTART_POLLS,
-            || process_alive(pid),
-            || std::thread::sleep(RESTART_POLL),
-            || terminate_in_session(pid),
+            || alive(pid),
+            pause,
+            || {
+                let _ = terminate(pid);
+            },
         ),
         RestartPlan::StartFresh => true,
     };
     if !forced {
         return Ok(());
     }
+    start()
+}
+
+fn start_gui() -> Result<(), AppError> {
+    let failed = |error: std::io::Error| {
+        AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
+    };
     let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
     std::process::Command::new(target)
         .env(super::relaunch::RELAUNCH_ENV, "1")
@@ -212,6 +237,30 @@ mod tests {
 
     use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::WaitForSingleObject;
+
+    #[test]
+    fn restart_refuses_to_start_while_another_installation_still_runs() {
+        let mut started = false;
+        let mut attempts = 0;
+        let result = super::finish_restart(
+            Some((true, Some(42))),
+            |pid| pid == 42,
+            || {},
+            |pid| {
+                assert_eq!(pid, 42);
+                attempts += 1;
+                false
+            },
+            || {
+                started = true;
+                Ok(())
+            },
+        );
+
+        assert_eq!(attempts, 1);
+        assert!(!started);
+        assert!(result.is_err());
+    }
 
     /// The process id comes from an answer on the control port: a restart ends only Tessera.
     #[rstest::rstest]
