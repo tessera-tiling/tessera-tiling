@@ -1647,3 +1647,92 @@ fn public_tray_hides_the_stored_script_and_profile() {
     assert!(tray.profiles.is_none());
     assert!(tray.entries.is_empty());
 }
+
+fn workspace_choices(app: &mut App, shared: &Shared) -> [[LayoutId; 2]; 3] {
+    [2, 0, 1].map(|workspace| {
+        if app.state().workspace != WorkspaceId::new(workspace) {
+            go(app, shared, workspace);
+        }
+        ["A", "B"].map(|name| app.state().effective(Some(output_id(app, name))).layout())
+    })
+}
+
+fn choices_across_restart(fx: &mut Fixture) -> [[LayoutId; 2]; 3] {
+    fx.write_scheduled_save();
+    // Restart before any visit can add the missing workspaces to the file.
+    let mut again = restart(fx);
+    let after = workspace_choices(&mut again, &fx.shared);
+    drop(again);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .workspace = fx.session.state().workspace;
+    let before = workspace_choices(&mut fx.session, &fx.shared);
+    assert_eq!(after, before);
+    before
+}
+
+#[rstest]
+fn unvisited_workspaces_keep_the_shared_layout(#[values(false, true)] independent: bool) {
+    let mut fx = opened(&base(false, independent), desk(&[0, 1, 2], 2, 2));
+    let choice = if independent {
+        // SelectLayout targets only the focused monitor in this arrangement.
+        P::SetWorkspaceLayout {
+            workspace: 2,
+            layout: Wide,
+        }
+    } else {
+        P::SelectLayout(Wide)
+    };
+    fx.handle(Input::Preferences(choice)).unwrap();
+    fx.handle(Input::Preferences(P::SetPerWorkspaceLayouts(true)))
+        .unwrap();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.active_layout(), Some(Wide));
+    assert_eq!(choices_across_restart(&mut fx), [[Wide; 2]; 3]);
+}
+
+#[test]
+fn an_old_file_without_active_layout_keeps_the_cycle_default_and_saved_workspace() {
+    let yaml = format!(
+        "{}tessera-workspace-layouts:\n  \"1\": column\n",
+        base(true, false)
+    );
+    let mut fx = opened(&yaml, desk(&[0, 1, 2], 2, 2));
+    assert_eq!(
+        choices_across_restart(&mut fx),
+        [[Tall; 2], [Tall; 2], [Column; 2]]
+    );
+}
+
+#[rstest]
+fn workspace_choices_survive_returning_to_independent_monitors(
+    #[values(false, true)] independent: bool,
+) {
+    let mut fx = opened(&base(false, independent), desk(&[0, 1, 2], 2, 2));
+    for change in [
+        P::SetArrangement(ArrangementChoice::Shared),
+        P::SetPerWorkspaceLayouts(true),
+        P::SetWorkspaceLayout {
+            workspace: 2,
+            layout: Wide,
+        },
+        P::SetWorkspaceLayout {
+            workspace: 0,
+            layout: Column,
+        },
+        P::SetArrangement(ArrangementChoice::IndependentPerOutput),
+    ] {
+        fx.handle(Input::Preferences(change)).unwrap();
+    }
+    assert_eq!(
+        fx.session.state().policy.arrangement,
+        ArrangementMode::IndependentPerOutput
+    );
+    // Existing independent entries can take precedence over the shared choices.
+    assert_eq!(shown(&fx.session).0, Wide);
+    choices_across_restart(&mut fx);
+}
