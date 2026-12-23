@@ -21,12 +21,21 @@ impl AppConfig {
         spanning: &[&str],
     ) -> bool {
         let mut changed = false;
+        let shown = self.active_layout().or(self.layouts.first().copied());
         for entries in self.workspace_maps_mut() {
             let before = entries.clone();
             *entries = renumber(&before, moved, first, spanning);
             let first = first.to_string();
             if let Some(entry) = entries.get_mut(&first) {
                 keep_spanning(entry, before.get(&first), spanning);
+            } else if let Some(layout) = shown {
+                // Nothing is stored for the workspace that is the first one now: it gets the layout
+                // it shows, and only as the place of what an output keeps.
+                let mut entry = RawValue::String(layout.key().to_owned());
+                keep_spanning(&mut entry, before.get(&first), spanning);
+                if matches!(entry, RawValue::Mapping(_)) {
+                    entries.insert(first, entry);
+                }
             }
             changed |= *entries != before;
         }
