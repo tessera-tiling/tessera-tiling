@@ -183,3 +183,62 @@ impl Scene {
         msg.map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface_draw::{Semantics, Style};
+    use tessera_ui::toolkit::{component::Role, id::Surface};
+    use tessera_ui_test_support::assert_eq;
+
+    fn choice(name: &'static str, options: &[&str], selected: Option<usize>) -> Item {
+        Item {
+            id: NodeId::root(Surface::Preferences).child(name),
+            frame: (0, 0, 80, 32),
+            widget: Widget::Choice {
+                options: options.iter().map(|option| (*option).to_owned()).collect(),
+                selected,
+            },
+            enabled: true,
+            style: Style::default(),
+            semantics: Semantics {
+                order: None,
+                expanded: None,
+                selected: None,
+                role: Some(if selected.is_some() {
+                    Role::ComboBox
+                } else {
+                    Role::Button
+                }),
+                name: name.into(),
+                description: None,
+                live: None,
+            },
+        }
+    }
+
+    #[test]
+    fn arrows_leave_shortcuts_more_and_layouts_move_closed() {
+        for menu in [
+            choice("more", &["Restore", "Disable"], None),
+            choice("move", &["Up", "Down"], None),
+        ] {
+            let items = std::slice::from_ref(&menu);
+            assert_eq!(next_focus(items, None, false), Some(menu.id.clone()));
+            for backwards in [false, true] {
+                assert_eq!(adjust(items, &menu.id, backwards), None);
+            }
+        }
+    }
+
+    #[test]
+    fn arrows_cycle_a_selected_value_in_both_directions() {
+        let item = choice("theme", &["System", "Light", "Dark"], Some(0));
+        for (backwards, index) in [(false, 1), (true, 2)] {
+            assert_eq!(
+                adjust(std::slice::from_ref(&item), &item.id, backwards),
+                Some(Msg(item.id.clone(), IcedInput::Choice(index)))
+            );
+        }
+    }
+}
