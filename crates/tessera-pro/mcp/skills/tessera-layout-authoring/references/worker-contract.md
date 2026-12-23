@@ -1,6 +1,6 @@
 # Layout worker contract
 
-Source of truth: `crates/tessera-worker/src/engine/sandbox.rs` (the prelude) and `crates/tessera-worker/src/engine.rs`..
+Source of truth: `crates/tessera-pro/worker/src/engine/sandbox.rs` (the prelude) and `crates/tessera-pro/worker/src/engine.rs`..
 
 ## The script
 

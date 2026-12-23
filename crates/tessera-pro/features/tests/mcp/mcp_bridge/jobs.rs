@@ -353,7 +353,7 @@ fn select_custom_layout_is_refused_without_pro() {
     );
 }
 
-#[path = "../../../tessera-mcp/tests/common/sample_arguments.rs"]
+#[path = "../../../../mcp/tests/common/sample_arguments.rs"]
 mod sample_arguments;
 
 /// A backend that shows nothing after a request confirms nothing, whichever tool asked.

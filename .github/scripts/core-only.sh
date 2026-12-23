@@ -15,13 +15,8 @@ python3 - "$dest" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1]) / "Cargo.toml"
 s = p.read_text()
-pattern = ', "crates/tessera-pro/tessera-*"'
-assert s.count(pattern) == 1
-s = s.replace(pattern, "")
-# Unused workspace dependencies survive lock pruning. Drop their absent paths too.
-s = "".join(line for line in s.splitlines(keepends=True)
-            if 'path = "crates/tessera-pro' not in line)
-assert "crates/tessera-pro" not in s
+# Each line that names the folder is about it alone: a member, the exclusion or a workspace dependency.
+s = "".join(line for line in s.splitlines(keepends=True) if "crates/tessera-pro" not in line)
 p.write_text(s)
 PY
 (

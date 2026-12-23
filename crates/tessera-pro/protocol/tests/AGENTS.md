@@ -1,4 +1,4 @@
-# crates/tessera-pro/tessera-protocol/tests
+# crates/tessera-pro/protocol/tests
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

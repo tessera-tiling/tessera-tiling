@@ -1,4 +1,4 @@
-# crates/tessera-pro/src/custom_layout
+# crates/tessera-pro/features/src/custom_layout
 
 **Parent context:** `../../../../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

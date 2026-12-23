@@ -1,6 +1,6 @@
 # tessera-pro
 
-**Parent context:** `../../AGENTS.md`
+**Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-17 · **Updated:** 2026-12-18
 
 ## Responsibility
@@ -42,6 +42,4 @@ Each gated item cannot compile elsewhere; the reason is the platform, not an app
 
 ## Testing
 
-- `cargo nextest run --locked -p tessera-pro` from the Pro root. The `mcp` target holds the `tessera mcp` subcommand, bridge, listener and connection-audit suites; `tests/mcp/mcp_wire.rs` is its MCP client over the socket. The `session_launcher` target holds the launcher contract on Linux and macOS and, on Linux, `window_sessions_live`: an `#[ignore]`d live restore that launches `xterm` (or Text Editor on GNOME Shell) through a desktop entry and waits for the restore to place it. `smoke_macos_live_restore` (`harness = false`, `test = false`) runs the same scenario on macOS from its own `main`, through `core/.github/workflows/packages/macos/smoke-test-runner.sh`: AppKit reads displays only on the main thread. The `licensing` target also holds configuration sync: the follower, the control requests and the Pro gate against folders on disk (`session.rs` builds their sessions), the `SyncFolder` contract of `FolderSync` and the fake, and the `sync` subcommand against a fake daemon socket.
-
-All seven packages share the root lock. Keep Pro dependencies within this folder.
+- `cargo nextest run --locked -p tessera-pro` from the repository root. The `mcp` target holds the `tessera mcp` subcommand, bridge, listener and connection-audit suites; `tests/mcp/mcp_wire.rs` is its MCP client over the socket. The `session_launcher` target holds the launcher contract on Linux and macOS and, on Linux, `window_sessions_live`: an `#[ignore]`d live restore that launches `xterm` (or Text Editor on GNOME Shell) through a desktop entry and waits for the restore to place it. `smoke_macos_live_restore` (`harness = false`, `test = false`) runs the same scenario on macOS from its own `main`, through `.github/workflows/packages/macos/smoke-test-runner.sh`: AppKit reads displays only on the main thread. The `licensing` target also holds configuration sync: the follower, the control requests and the Pro gate against folders on disk (`session.rs` builds their sessions), the `SyncFolder` contract of `FolderSync` and the fake, and the `sync` subcommand against a fake daemon socket.

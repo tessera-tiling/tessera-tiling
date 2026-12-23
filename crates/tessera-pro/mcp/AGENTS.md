@@ -9,7 +9,7 @@
 
 ## Main files
 
-Paths are relative to `crates/tessera-pro/tessera-mcp/`.
+Paths are relative to `crates/tessera-pro/mcp/`.
 
 | File | Responsibility |
 |---|---|
@@ -81,18 +81,18 @@ Paths are relative to `crates/tessera-pro/tessera-mcp/`.
 
 | Change | Target location |
 |---|---|
-| MCP tool definition, JSON schema, or argument parser | `crates/tessera-pro/tessera-mcp/src/tools.rs` and `crates/tessera-pro/tessera-mcp/src/tools/registry.rs` |
-| Read-only MCP resource or title redaction rule | `crates/tessera-pro/tessera-mcp/src/resources.rs` |
-| Bundled agent skill (`skill://`) or frontmatter check | `crates/tessera-pro/tessera-mcp/src/skills.rs` and `crates/tessera-pro/tessera-mcp/skills/` |
-| JSON-RPC handler, audit log, or idle timeout | `crates/tessera-pro/tessera-mcp/src/server.rs` |
-| Unix socket bind, permissions, or endpoint check | `crates/tessera-pro/tessera-mcp/src/ipc.rs` and `crates/tessera-pro/tessera-mcp/src/bridge.rs` |
+| MCP tool definition, JSON schema, or argument parser | `crates/tessera-pro/mcp/src/tools.rs` and `crates/tessera-pro/mcp/src/tools/registry.rs` |
+| Read-only MCP resource or title redaction rule | `crates/tessera-pro/mcp/src/resources.rs` |
+| Bundled agent skill (`skill://`) or frontmatter check | `crates/tessera-pro/mcp/src/skills.rs` and `crates/tessera-pro/mcp/skills/` |
+| JSON-RPC handler, audit log, or idle timeout | `crates/tessera-pro/mcp/src/server.rs` |
+| Unix socket bind, permissions, or endpoint check | `crates/tessera-pro/mcp/src/ipc.rs` and `crates/tessera-pro/mcp/src/bridge.rs` |
 | Control request, answer, session view, mutation confirmation or peer UID check | `crates/tessera-control/` |
 | Pure `Mode`, `ToolClass`, `TokenBucket`, or `RejectCode` rule | `crates/tessera-core/src/mcp.rs` |
-| Daemon job queue and backend session wiring | `crates/tessera-app/src/control.rs` and `crates/tessera-pro/src/mcp/listener.rs` |
+| Daemon job queue and backend session wiring | `crates/tessera-app/src/control.rs` and `crates/tessera-pro/features/src/mcp/listener.rs` |
 
 ## Testing and focal command
 
-- Write behavioural tests in `crates/tessera-pro/tessera-mcp/tests/` using in-memory duplex streams, fake `ControlPort` implementations, and temporary socket directories to verify tool dispatch, schema-parser parity, policy admission, rate budgets, title redaction, and peer UID rejection.
+- Write behavioural tests in `crates/tessera-pro/mcp/tests/` using in-memory duplex streams, fake `ControlPort` implementations, and temporary socket directories to verify tool dispatch, schema-parser parity, policy admission, rate budgets, title redaction, and peer UID rejection.
 - Never write tests that parse `Cargo.toml` text, grep Markdown documentation, or make external network calls.
 - **Focal command:** `cargo nextest run --locked -p tessera-mcp` (or `cargo nextest run --locked -p tessera-mcp --test <target>`).
 

@@ -59,15 +59,15 @@
 
 | Change | Target location |
 |---|---|
-| New worker request or response DTO field | `crates/tessera-pro/tessera-protocol/src/request.rs` or `src/response.rs` (bump `PROTOCOL_VERSION` if breaking) |
-| Length-prefixed byte framing rule | `crates/tessera-frame/src/lib.rs`; sidecar limits in `crates/tessera-pro/tessera-protocol/src/frame.rs` |
-| Conversion between wire DTOs and `tessera-core` types | `crates/tessera-pro/tessera-worker/src/mapping.rs` and `crates/tessera-pro/tessera-worker/src/geometry.rs` |
-| Validation of script outputs against domain bounds | `crates/tessera-pro/tessera-worker/src/engine/validate.rs` |
+| New worker request or response DTO field | `crates/tessera-pro/protocol/src/request.rs` or `src/response.rs` (bump `PROTOCOL_VERSION` if breaking) |
+| Length-prefixed byte framing rule | `crates/tessera-frame/src/lib.rs`; sidecar limits in `crates/tessera-pro/protocol/src/frame.rs` |
+| Conversion between wire DTOs and `tessera-core` types | `crates/tessera-pro/worker/src/mapping.rs` and `crates/tessera-pro/worker/src/geometry.rs` |
+| Validation of script outputs against domain bounds | `crates/tessera-pro/worker/src/engine/validate.rs` |
 | Tiling layout math or window rules | `crates/tessera-core` |
 
 ## 6. Testing & Focal Command
 
-- Write wire contract tests in `crates/tessera-pro/tessera-protocol/tests/` covering JSON serialization round-trips, `deny_unknown_fields` rejection, missing required fields, Wire tests live in `tests/wire/{request,response,change,identity}.rs` (one file per subject, shared helpers in `tests/wire/main.rs`); sidecar framing tests live in `tests/frame.rs`. Keep one test per (type, rule) pair.
+- Write wire contract tests in `crates/tessera-pro/protocol/tests/` covering JSON serialization round-trips, `deny_unknown_fields` rejection, missing required fields, Wire tests live in `tests/wire/{request,response,change,identity}.rs` (one file per subject, shared helpers in `tests/wire/main.rs`); sidecar framing tests live in `tests/frame.rs`. Keep one test per (type, rule) pair.
 - Do not write tautology tests that assert `PROTOCOL_VERSION == 3` or echo serde derive macros without testing wire rules.
 - Test only Tessera application behaviour. Never touch the filesystem, spawn processes, or check host OS state.
 - **Focal command:** `cargo nextest run --locked -p tessera-protocol`.

@@ -1,4 +1,4 @@
-# crates/tessera-pro/tests/mcp/mcp_bridge
+# crates/tessera-pro/features/tests/mcp/mcp_bridge
 
 **Parent context:** `../../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
@@ -18,7 +18,7 @@ The daemon side of the MCP control port: jobs run on the session, and a mutation
 Test-only directory. Add a file here and register it in the target file named under Testing Requirements.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-pro --test mcp -E 'test(/^mcp_bridge::/)'` from the Pro root.
+`cargo nextest run --locked -p tessera-pro --test mcp -E 'test(/^mcp_bridge::/)'` from the repository root.
 
 ## Dependencies
 

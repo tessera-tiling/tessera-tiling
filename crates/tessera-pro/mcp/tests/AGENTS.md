@@ -1,4 +1,4 @@
-# crates/tessera-pro/tessera-mcp/tests
+# crates/tessera-pro/mcp/tests
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11

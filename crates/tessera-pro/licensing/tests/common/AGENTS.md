@@ -1,4 +1,4 @@
-# crates/tessera-pro/tessera-license/tests/common
+# crates/tessera-pro/licensing/tests/common
 
 **Parent context:** `../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-13

@@ -11,7 +11,7 @@ It does no I/O, reads no clock and no environment, and makes no network request.
 
 ## Main files
 
-Paths are relative to `crates/tessera-pro/tessera-license/`.
+Paths are relative to `crates/tessera-pro/licensing/`.
 
 | File | Responsibility |
 |---|---|

@@ -42,7 +42,7 @@ fn metadata() -> serde_json::Value {
             "--no-deps",
             "--manifest-path",
         ])
-        .arg(format!("{manifest_dir}/../../Cargo.toml"))
+        .arg(format!("{manifest_dir}/../../../Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
     assert!(

@@ -3,7 +3,7 @@
 // Contract: `layout()` custom-layout contract (upstream tag v0.24.3)
 // (tag v0.24.3, commit 0bc5f6a37db84963baffd0b78815831421980735),
 // shipped through Tessera protocol version 1 (`PROTOCOL_VERSION` in
-// `crates/tessera-protocol`).
+// `crates/tessera-pro/protocol`).
 //
 // Behaviour:
 //   * 0 windows -> empty assignment map.
