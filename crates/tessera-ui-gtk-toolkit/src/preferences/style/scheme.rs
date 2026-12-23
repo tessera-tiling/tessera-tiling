@@ -181,6 +181,15 @@ impl EnvironmentAppearance for GtkEnvironmentAppearance {
         settings
             .gtk_theme_name()
             .is_some_and(|name| name.to_ascii_lowercase().contains("highcontrast"))
+            || settings
+                .find_property(super::contrast::CONTRAST)
+                .and_then(|_| {
+                    gtk4::glib::EnumValue::from_value(
+                        &settings.property_value(super::contrast::CONTRAST),
+                    )
+                    .map(|(_, value)| value.nick() == "more")
+                })
+                .unwrap_or(false)
     }
 }
 
@@ -292,6 +301,7 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
     }
     window.add_css_class(WINDOW_CLASS);
     super::install_user_accent();
+    super::contrast::install(&settings);
     let sync_badge = super::badge_ink::install(window.upcast_ref(), drawn);
     let sync = {
         let weak = window.upcast_ref::<gtk4::Widget>().downgrade();
