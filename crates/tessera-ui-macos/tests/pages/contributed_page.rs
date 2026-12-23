@@ -342,6 +342,16 @@ mod native {
         window.close();
     }
 
+    /// The views under `view` that can take the keyboard focus.
+    fn stops(view: &NSView, found: &mut Vec<Retained<NSView>>) {
+        for child in view.subviews() {
+            if child.canBecomeKeyView() {
+                found.push(child.clone());
+            }
+            stops(&child, found);
+        }
+    }
+
     /// Walks the key views as Tab does. The window never becomes the key window, so AppKit gets
     /// no key press: the test asks the window for the step that Tab asks for.
     pub fn tab_walk() {
@@ -377,6 +387,8 @@ mod native {
             // AppKit builds the loop when a window becomes key, which this one never does.
             window.recalculateKeyViewLoop();
             assert!(window.makeFirstResponder(Some(&nav)));
+            let mut wanted = Vec::new();
+            stops(&page, &mut wanted);
             for reverse in [false, true] {
                 let mut seen = Vec::new();
                 let mut entered = false;
@@ -399,6 +411,11 @@ mod native {
                     .unwrap_or(focused);
                     if *view == *nav {
                         assert!(entered, "{section:?} skipped page");
+                        let missed: Vec<_> = wanted.iter().filter(|v| !seen.contains(*v)).collect();
+                        assert!(
+                            missed.is_empty(),
+                            "{section:?} reverse={reverse} skipped {missed:?}"
+                        );
                         println!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
                         break;
                     }
