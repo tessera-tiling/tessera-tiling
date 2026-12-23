@@ -3,7 +3,7 @@
 
 use tessera_backend::facets::OutputInfo;
 use tessera_backend::facets::normalize::physical_size_from_report;
-use tessera_backend::{BackendError, BackendOperation};
+use tessera_backend::{BackendError, BackendOperation, EdidIdentity};
 use tessera_core::geometry::{
     Edges, Insets, MonitorBounds, Rect, monitor_for, monitor_for_observed,
 };
@@ -146,12 +146,9 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 }
 
 pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
+    let edid = p.monitor.edid.as_ref();
+    let identity = edid.and_then(|edid| tessera_backend::parse_edid(&edid.0));
     OutputInfo {
-        identity: p
-            .monitor
-            .edid
-            .as_ref()
-            .and_then(|edid| tessera_backend::parse_edid(&edid.0)),
         physical_size: match (p.monitor.size_mm, p.logical_frame(), p.monitor.scale()) {
             (Some((width_mm, height_mm)), Ok(frame), Ok(scale)) => {
                 physical_size_from_report(frame, scale, width_mm, height_mm)
@@ -161,12 +158,12 @@ pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
         output: p.output,
         // The Windows monitor API exposes no physical connector.
         connector: None,
-        // The display's own name; a monitor without one goes by its device name.
-        name: p
-            .monitor
-            .friendly_name
-            .clone()
-            .unwrap_or_else(|| p.monitor.name.trim_start_matches(r"\\.\").to_owned()),
+        // The display's own name; a monitor without a name and an EDID goes by its device name.
+        name: p.monitor.friendly_name.clone().unwrap_or_else(|| {
+            let device = p.monitor.name.trim_start_matches(r"\\.\");
+            EdidIdentity::name_on_screen(identity.as_ref(), device)
+        }),
+        identity,
         frame: p.logical_frame().ok(),
         primary: p.monitor.is_primary,
         connected: true,

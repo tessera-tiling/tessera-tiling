@@ -260,7 +260,6 @@ fn two_outputs() -> Vec<KWinOutputDto> {
 
 fn output(id: u64, name: &str, x: i32) -> KWinOutputDto {
     KWinOutputDto {
-        identity: None,
         id,
         name: name.to_owned(),
         geometry: Some(WireRect::new(x, 0, 1920, 1080)),
@@ -387,7 +386,6 @@ impl ConformanceHarness for KwinHarness {
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let outputs = self.outputs_after(vec![
             KWinOutputDto {
-                identity: None,
                 work_area: Some(WireRect::new(0, 0, 1920, 1036)),
                 ..output(1, "DP-1", 0)
             },

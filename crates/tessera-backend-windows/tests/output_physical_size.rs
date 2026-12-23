@@ -88,6 +88,7 @@ fn monitor_identity_and_physical_size_are_independent() {
 
     let outputs = session.outputs().expect("outputs");
     assert_eq!(outputs[0].identity.as_ref(), Some(&identity));
+    assert_eq!(outputs[0].name, identity.label());
     assert_eq!(
         outputs[0].physical_size,
         PhysicalSize::Unknown(PhysicalUnknown::NotProvided)

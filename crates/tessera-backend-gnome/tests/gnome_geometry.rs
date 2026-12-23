@@ -36,7 +36,6 @@ use tessera_core::{PhysicalSize, PhysicalUnknown};
 fn two_monitors() -> Vec<GnomeOutputDto> {
     vec![
         GnomeOutputDto {
-            identity: None,
             connector: "DP-1".into(),
             geometry: WireRect::new(0, 0, 1920, 1080),
             work_area: WireRect::new(0, 32, 1920, 1048),
@@ -46,7 +45,6 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             size_mm: Some([597, 336]),
         },
         GnomeOutputDto {
-            identity: None,
             connector: "HDMI-1".into(),
             geometry: WireRect::new(1920, 0, 1280, 720),
             work_area: WireRect::new(1920, 0, 1280, 720),
@@ -299,7 +297,6 @@ fn snapshot_without_valid_monitors_is_refused_as_malformed() {
 #[test]
 fn snapshot_with_only_invalid_monitor_frames_is_refused() {
     let invalid = vec![GnomeOutputDto {
-        identity: None,
         connector: "DP-1".into(),
         geometry: WireRect::new(0, 0, 0, 0),
         work_area: WireRect::new(0, 0, 0, 0),

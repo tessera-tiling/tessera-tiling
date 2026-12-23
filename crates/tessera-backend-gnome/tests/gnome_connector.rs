@@ -311,11 +311,11 @@ fn previous_protocol_reconnects_with_authenticated_fallback_and_gives_the_same_m
         let (mut old, _) = listener.accept().unwrap();
         let epoch = ack_hello(&mut old);
         read_frame(&mut old).unwrap();
-        write_frame(
-            &mut old,
-            &serde_json::to_vec(&one_window_page(epoch, 10)).unwrap(),
-        )
-        .unwrap();
+        let mut page = serde_json::to_value(one_window_page(epoch, 10)).unwrap();
+        page["payload"]["windows"][0]["output"] = "DP-1".into();
+        // An extension of an earlier build says it, and this one does not read it.
+        page["payload"]["outputs"][0]["identity"] = serde_json::json!(["Other", "Other", "1"]);
+        write_frame(&mut old, &serde_json::to_vec(&page).unwrap()).unwrap();
     });
     let ports = tempfile::tempdir().expect("a folder");
     let dell = monitor_cases().remove(0);
@@ -327,6 +327,10 @@ fn previous_protocol_reconnects_with_authenticated_fallback_and_gives_the_same_m
     };
     let identity = snapshot.outputs[0].identity.as_ref().expect("an EDID");
     assert_eq!(identity.key(), "del-a0b1-0012ab34");
+    // The name on the screen is the one of the monitor; the window finds its output by the port.
+    assert_eq!(snapshot.outputs[0].name, identity.label());
+    assert_eq!(snapshot.outputs[0].connector.as_deref(), Some("DP-1"));
+    assert_eq!(snapshot.windows[0].output, Some(snapshot.outputs[0].output));
     assert_eq!(snapshot.windows.len(), 1);
     server.join().unwrap();
     // The files may be new already: the Shell runs the old ones until the next login.

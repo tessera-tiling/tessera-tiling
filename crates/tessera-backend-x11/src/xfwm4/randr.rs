@@ -31,38 +31,14 @@ impl From<Rect> for MonitorGeometry {
     }
 }
 
-/// What tells one monitor from another within a session; never a key in a file.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum OutputIdentity {
-    Edid {
-        monitor_name: String,
-        connector: String,
-        edid: EdidIdentity,
-    },
-    Connector(String),
-}
-
-impl OutputIdentity {
-    pub fn stable_key(&self) -> OutputKey {
-        match self {
-            Self::Edid {
-                monitor_name, edid, ..
-            } => OutputKey::new(format!("monitor:{monitor_name}:edid:{}", edid.key())),
-            Self::Connector(name) => OutputKey::from_connector(name),
-        }
-    }
-
-    pub fn id(&self) -> OutputId {
-        OutputId::from_stable_key(self.stable_key().as_str())
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ObservedMonitor {
-    pub identity: OutputIdentity,
+    /// The name of the RandR monitor, which follows the port.
     pub name: String,
+    pub edid: Option<EdidIdentity>,
     pub primary: bool,
     pub geometry: MonitorGeometry,
+    /// The outputs that drive it; its own name when RandR lists none.
     pub connectors: Vec<String>,
     /// The width and height in millimetres the server reports; `(0, 0)`
     /// when it reports none.
@@ -70,6 +46,11 @@ pub struct ObservedMonitor {
 }
 
 impl ObservedMonitor {
+    /// The same for every monitor on this port.
+    pub fn id(&self) -> OutputId {
+        OutputId::from_stable_key(&self.name)
+    }
+
     /// Whether this monitor is the display built into the machine.
     ///
     /// The embedded panel is recognized by its RandR connector, never by the
@@ -94,28 +75,19 @@ impl ObservedMonitor {
     pub fn is_builtin(&self) -> bool {
         self.connectors
             .iter()
-            .map(String::as_str)
-            .chain(self.identity_connectors())
-            .any(is_builtin_name)
-    }
-
-    /// The connector the identity of this monitor names.
-    pub(crate) fn identity_connectors(&self) -> impl Iterator<Item = &str> {
-        let (OutputIdentity::Connector(connector) | OutputIdentity::Edid { connector, .. }) =
-            &self.identity;
-        std::iter::once(connector.as_str())
+            .any(|connector| is_builtin_name(connector))
     }
 }
 
 /// The output that drives the built-in display, when one is connected.
 ///
-/// The answer comes from the RandR identity of the outputs, not from the
+/// The answer comes from the RandR connectors of the outputs, not from the
 /// enumeration index, so it stays the same when the outputs are re-ordered.
 pub fn builtin_output(monitors: &[ObservedMonitor]) -> Option<OutputId> {
     monitors
         .iter()
         .find(|monitor| monitor.is_builtin())
-        .map(|monitor| monitor.identity.id())
+        .map(ObservedMonitor::id)
 }
 
 /// Maps an X11 RandR CRTC rotation bitmask to [`Rotation`].
@@ -278,11 +250,11 @@ pub fn observe_monitors<R: MonitorReads>(
     Ok(observed)
 }
 
-/// One RandR 1.5 monitor with its names and EDID identity.
+/// One RandR 1.5 monitor with its names and the facts of its EDID.
 ///
 /// Any failed sub-read fails the whole read instead of yielding a degraded
-/// name or identity: the result is cached until the next output event, so a
-/// degraded `OutputId` would otherwise stick. A monitor without outputs takes
+/// name or EDID: the result is cached until the next output event, so a
+/// degraded monitor would otherwise stick. A monitor without outputs takes
 /// its own name as the connector, and an output without EDID has none; those
 /// are answers, not failures.
 pub fn observe_monitor<R: MonitorReads>(
@@ -291,20 +263,21 @@ pub fn observe_monitor<R: MonitorReads>(
     config_timestamp: u32,
 ) -> Result<ObservedMonitor, R::Error> {
     let name = reads.atom_name(monitor.name)?;
-    let connectors = monitor
+    let mut connectors = monitor
         .outputs
         .iter()
         .map(|output| reads.output_name(*output, config_timestamp))
         .collect::<Result<Vec<_>, _>>()?;
-    let connector = connectors.first().cloned().unwrap_or_else(|| name.clone());
+    if connectors.is_empty() {
+        connectors.push(name.clone());
+    }
     let edid = match monitor.outputs.first() {
         Some(output) => reads.edid(*output)?,
         None => None,
     };
-    let identity = identity_for_output(&name, &connector, edid.as_deref());
     Ok(ObservedMonitor {
-        identity,
         name,
+        edid: edid.as_deref().and_then(parse_edid),
         primary: monitor.primary,
         geometry: MonitorGeometry {
             x: i32::from(monitor.x),
@@ -318,10 +291,6 @@ pub fn observe_monitor<R: MonitorReads>(
 }
 
 /// The degraded monitor of one connected output on a RandR 1.2–1.4 server.
-///
-/// Its identity keeps the output's EDID, exactly like the `OutputId` the
-/// output was given, so a serial-bearing panel keeps one identity whatever
-/// RandR version reports it.
 pub fn monitor_for_output(
     connector: &str,
     edid: Option<&[u8]>,
@@ -331,28 +300,13 @@ pub fn monitor_for_output(
 ) -> Option<ObservedMonitor> {
     let frame = frame?;
     Some(ObservedMonitor {
-        identity: identity_for_output(connector, connector, edid),
         name: connector.to_owned(),
+        edid: edid.and_then(parse_edid),
         primary,
         geometry: MonitorGeometry::from(frame),
-        connectors: vec![],
+        connectors: vec![connector.to_owned()],
         size_mm,
     })
-}
-
-pub fn identity_for_output(
-    monitor_name: &str,
-    connector: &str,
-    edid: Option<&[u8]>,
-) -> OutputIdentity {
-    match edid.and_then(parse_edid) {
-        Some(edid) => OutputIdentity::Edid {
-            monitor_name: monitor_name.to_owned(),
-            connector: connector.to_owned(),
-            edid,
-        },
-        None => OutputIdentity::Connector(connector.to_owned()),
-    }
 }
 
 pub fn order_monitors(monitors: &mut [ObservedMonitor]) {
@@ -360,7 +314,7 @@ pub fn order_monitors(monitors: &mut [ObservedMonitor]) {
         OutputOrderKey::new(
             monitor.geometry.x,
             monitor.geometry.y,
-            monitor.identity.stable_key(),
+            OutputKey::new(&*monitor.name),
         )
     });
 }
@@ -368,79 +322,6 @@ pub fn order_monitors(monitors: &mut [ObservedMonitor]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn edid(manufacturer: &str, product: u16, serial: u32) -> Vec<u8> {
-        let mut result = vec![0; 128];
-        result[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
-        let bytes = manufacturer.as_bytes();
-        let code = (u16::from(bytes[0] - b'A' + 1) << 10)
-            | (u16::from(bytes[1] - b'A' + 1) << 5)
-            | u16::from(bytes[2] - b'A' + 1);
-        result[8..10].copy_from_slice(&code.to_be_bytes());
-        result[10..12].copy_from_slice(&product.to_le_bytes());
-        result[12..16].copy_from_slice(&serial.to_le_bytes());
-        result
-    }
-
-    #[test]
-    fn identity_uses_monitor_name_and_edid_and_falls_back_to_connector() {
-        let with_serial = edid("DEL", 42, 7);
-        let first = identity_for_output("Panel A", "DP-1", Some(&with_serial));
-        let renamed = identity_for_output("Panel B", "DP-1", Some(&with_serial));
-        assert_ne!(first.stable_key(), renamed.stable_key());
-        assert_ne!(
-            first.stable_key(),
-            identity_for_output("Panel A", "DP-1", Some(&edid("DEL", 43, 7))).stable_key()
-        );
-
-        let without_serial = edid("DEL", 42, 0);
-        let no_serial = identity_for_output("Panel A", "DP-1", Some(&without_serial));
-        assert!(matches!(no_serial, OutputIdentity::Edid { .. }));
-        assert_ne!(
-            no_serial.stable_key(),
-            identity_for_output("Panel B", "DP-1", Some(&without_serial)).stable_key()
-        );
-        assert_eq!(
-            identity_for_output("unused", "DP-2", None),
-            OutputIdentity::Connector("DP-2".into())
-        );
-        assert_ne!(
-            identity_for_output("unused", "DP-1", None).stable_key(),
-            identity_for_output("unused", "DP-2", None).stable_key()
-        );
-    }
-
-    #[test]
-    fn output_ids_follow_edid_identity_across_connector_changes_reordering_and_hotplug() {
-        let display_edid = edid("DEL", 42, 7);
-        let original = identity_for_output("Panel A", "DP-1", Some(&display_edid));
-        let moved = identity_for_output("Panel A", "HDMI-2", Some(&display_edid));
-
-        // A serial-bearing EDID identifies the physical display, not its current port.
-        assert_eq!(original.id(), moved.id());
-
-        let other_display = identity_for_output("Panel B", "DP-1", Some(&edid("ACM", 9, 12)));
-        let mut initial = [original.clone(), other_display.clone()];
-        let mut reordered = [other_display.clone(), moved.clone()];
-        initial.sort_by_key(|identity| identity.stable_key());
-        reordered.sort_by_key(|identity| identity.stable_key());
-        assert_eq!(
-            initial.iter().map(OutputIdentity::id).collect::<Vec<_>>(),
-            reordered.iter().map(OutputIdentity::id).collect::<Vec<_>>()
-        );
-
-        // Removing and reconnecting an output must not mint a different ID.
-        let after_hotplug = identity_for_output("Panel A", "DP-3", Some(&display_edid));
-        assert_eq!(original.id(), after_hotplug.id());
-
-        // Without a serial, connector is the available discriminator; a hotplug on
-        // another connector therefore represents a different identity.
-        let no_serial = edid("DEL", 42, 0);
-        assert_ne!(
-            identity_for_output("Panel A", "DP-1", Some(&no_serial)).id(),
-            identity_for_output("Panel A", "DP-2", Some(&no_serial)).id()
-        );
-    }
 
     #[test]
     fn randr_rotation_bitmask_maps_orthogonal_and_reflected_orientations() {

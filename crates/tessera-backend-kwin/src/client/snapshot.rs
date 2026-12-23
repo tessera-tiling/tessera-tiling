@@ -231,7 +231,8 @@ fn assemble(
             outputs = Vec::with_capacity(page.outputs.len());
             for output in &page.outputs {
                 // A connector name is unique; a repeated one is told apart by its wire index.
-                let id = if outputs.iter().any(|known| known.name == output.name) {
+                let repeated = |known: &OutputInfo| known.connector.as_ref() == Some(&output.name);
+                let id = if outputs.iter().any(repeated) {
                     OutputId::from_stable_key(&format!("{}#{}", output.name, output.id))
                 } else {
                     OutputId::from_stable_key(&output.name)
@@ -246,12 +247,16 @@ fn assemble(
                         scale,
                     },
                 );
+                let identity = tessera_backend_bridge::kernel_edid(kernel_ports, &output.name);
                 outputs.push(OutputInfo {
-                    identity: tessera_backend_bridge::kernel_edid(kernel_ports, &output.name),
                     output: id,
                     // The connector KWin reports for the output.
                     connector: Some(output.name.clone()),
-                    name: output.name.clone(),
+                    name: tessera_backend::EdidIdentity::name_on_screen(
+                        identity.as_ref(),
+                        &output.name,
+                    ),
+                    identity,
                     frame,
                     physical_size: tessera_core::PhysicalSize::Unknown(
                         tessera_core::PhysicalUnknown::Unsupported,

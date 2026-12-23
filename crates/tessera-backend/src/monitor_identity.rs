@@ -77,6 +77,12 @@ impl EdidIdentity {
             .unwrap_or_else(|| format!("{} {:04X}", self.maker_text(), self.product))
     }
 
+    /// The name on the screen of the monitor on `port`: its label, or the port when no EDID
+    /// describes it.
+    pub fn name_on_screen(identity: Option<&Self>, port: &str) -> String {
+        identity.map_or_else(|| port.to_owned(), Self::label)
+    }
+
     fn maker_text(&self) -> String {
         self.maker.iter().copied().map(char::from).collect()
     }

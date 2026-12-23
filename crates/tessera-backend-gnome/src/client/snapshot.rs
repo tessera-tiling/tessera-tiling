@@ -108,7 +108,7 @@ impl GnomeIpcClient {
                     output: w.output.as_deref().and_then(|connector| {
                         outputs
                             .iter()
-                            .find(|output| output.name == connector)
+                            .find(|output| output.connector.as_deref() == Some(connector))
                             .map(|output| output.output)
                     }),
                 });

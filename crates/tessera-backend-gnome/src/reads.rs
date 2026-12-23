@@ -206,7 +206,6 @@ mod tests {
             height,
         };
         let output = GnomeOutputDto {
-            identity: None,
             connector: "DP-1".into(),
             geometry: rect(1920, 1080),
             work_area: rect(0, 0),

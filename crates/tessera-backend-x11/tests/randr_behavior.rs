@@ -4,12 +4,12 @@
 use tessera_backend::OutputId;
 use tessera_backend_test_support::assert_eq;
 use tessera_backend_x11::xfwm4::randr::{
-    MonitorGeometry, MonitorReads, ObservedMonitor, OutputCache, OutputIdentity, builtin_output,
-    identity_for_output, monitor_for_output, observe_monitor, observe_monitors, order_monitors,
+    MonitorGeometry, MonitorReads, ObservedMonitor, OutputCache, builtin_output,
+    monitor_for_output, observe_monitor, observe_monitors, order_monitors,
 };
 use tessera_core::geometry::{Rect, Rotation};
 use tessera_core::model::topology::BUILTIN_CONNECTOR_PREFIXES;
-use tessera_core::{OutputKey, PhysicalSize, PhysicalUnknown};
+use tessera_core::{PhysicalSize, PhysicalUnknown};
 
 fn edid(manufacturer: &str, product: u16, serial: u32) -> Vec<u8> {
     let mut result = vec![0; 128];
@@ -24,10 +24,10 @@ fn edid(manufacturer: &str, product: u16, serial: u32) -> Vec<u8> {
     result
 }
 
-/// A monitor on `connector`, with the identity the connector alone produces.
+/// A monitor on `connector`, without an EDID.
 fn connector_monitor(connector: &str) -> ObservedMonitor {
     ObservedMonitor {
-        identity: OutputIdentity::Connector(connector.to_owned()),
+        edid: None,
         name: connector.to_owned(),
         primary: false,
         geometry: MonitorGeometry {
@@ -50,11 +50,11 @@ fn the_builtin_output_is_found_by_connector_not_by_enumeration_index() {
         // The external output comes first: the built-in display is still the
         // embedded panel, never the first enumerated one.
         let monitors = vec![external.clone(), builtin.clone()];
-        assert_eq!(builtin_output(&monitors), Some(builtin.identity.id()));
+        assert_eq!(builtin_output(&monitors), Some(builtin.id()));
 
         // Re-ordering the outputs keeps the same answer.
         let reordered = vec![builtin.clone(), external.clone()];
-        assert_eq!(builtin_output(&reordered), Some(builtin.identity.id()));
+        assert_eq!(builtin_output(&reordered), Some(builtin.id()));
     }
 }
 
@@ -73,41 +73,29 @@ fn a_monitor_driven_by_several_connectors_is_builtin_when_one_is_embedded() {
         format!("{}-2", BUILTIN_CONNECTOR_PREFIXES[0]),
     ];
     assert!(monitor.is_builtin());
-    assert_eq!(
-        builtin_output(&[monitor.clone()]),
-        Some(monitor.identity.id())
-    );
+    assert_eq!(builtin_output(&[monitor.clone()]), Some(monitor.id()));
 }
 
 #[test]
-fn a_panel_with_a_serial_bearing_edid_is_not_builtin_without_its_connector() {
-    // The EDID identifies the panel, but nothing says it is the embedded one:
-    // the connector list is what tells the built-in display apart.
-    let mut monitor = connector_monitor("DP-1");
-    monitor.identity = identity_for_output("Panel A", "DP-1", Some(&edid("DEL", 42, 7)));
-    monitor.connectors = vec!["DP-1".to_owned()];
-    assert!(!monitor.is_builtin());
-}
-
-#[test]
-fn missing_edid_falls_back_to_connector_and_serial_zero_includes_connector() {
-    assert_eq!(
-        identity_for_output("Monitor A", "DP-1", None),
-        OutputIdentity::Connector("DP-1".into())
-    );
-    let raw = edid("DEL", 42, 0);
-    assert!(matches!(
-        identity_for_output("Monitor A", "DP-1", Some(&raw)),
-        OutputIdentity::Edid { connector, .. } if connector == "DP-1"
-    ));
+fn another_monitor_on_the_same_port_keeps_the_id_and_reports_its_own_facts() {
+    let read = |bytes| {
+        let reads = FakeReads::new(None, bytes);
+        observe_monitor(&monitor_info(), &reads, 77).expect("read")
+    };
+    let first = read(Some(edid("DEL", 42, 7)));
+    let second = read(Some(edid("ACM", 9, 12)));
+    let none = read(None);
+    assert_eq!([second.id(), none.id()], [first.id(), first.id()]);
+    assert_ne!(first.edid, second.edid);
+    assert_eq!(none.edid, None);
     assert_ne!(
-        identity_for_output("DP-1", "DP-1", Some(&raw)).id(),
-        identity_for_output("DP-2", "DP-2", Some(&raw)).id()
+        connector_monitor("DP-1").id(),
+        connector_monitor("DP-2").id()
     );
 }
 
 #[test]
-fn monitor_order_does_not_change_identity() {
+fn the_order_of_the_monitors_changes_nothing() {
     let geometry = MonitorGeometry {
         x: 0,
         y: 0,
@@ -115,7 +103,7 @@ fn monitor_order_does_not_change_identity() {
         height: 1080,
     };
     let a = ObservedMonitor {
-        identity: OutputIdentity::Connector("DP-1".into()),
+        edid: None,
         name: "A".into(),
         primary: false,
         geometry,
@@ -123,7 +111,7 @@ fn monitor_order_does_not_change_identity() {
         size_mm: (0, 0),
     };
     let b = ObservedMonitor {
-        identity: OutputIdentity::Connector("HDMI-1".into()),
+        edid: None,
         name: "B".into(),
         primary: true,
         geometry,
@@ -139,7 +127,7 @@ fn monitor_order_does_not_change_identity() {
 
 fn monitor(connector: &str, primary: bool, x: i32, y: i32) -> ObservedMonitor {
     ObservedMonitor {
-        identity: OutputIdentity::Connector(connector.into()),
+        edid: None,
         name: connector.into(),
         primary,
         geometry: MonitorGeometry {
@@ -154,7 +142,7 @@ fn monitor(connector: &str, primary: bool, x: i32, y: i32) -> ObservedMonitor {
 }
 
 #[test]
-fn spatial_order_ignores_primary_and_uses_identity_for_exact_position_ties() {
+fn spatial_order_ignores_primary_and_uses_the_name_for_exact_position_ties() {
     let mut monitors = vec![
         monitor("Z", false, 100, 0),
         monitor("A", false, 0, 20),
@@ -163,16 +151,8 @@ fn spatial_order_ignores_primary_and_uses_identity_for_exact_position_ties() {
     ];
     order_monitors(&mut monitors);
     assert_eq!(
-        monitors
-            .iter()
-            .map(|m| m.identity.stable_key())
-            .collect::<Vec<_>>(),
-        vec![
-            OutputKey::from_connector("A"),
-            OutputKey::from_connector("B"),
-            OutputKey::from_connector("P"),
-            OutputKey::from_connector("Z"),
-        ]
+        monitors.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
+        vec!["A", "B", "P", "Z"]
     );
 }
 
@@ -182,7 +162,7 @@ fn adding_monitor_preserves_existing_output_identities_and_spatial_relative_orde
         monitor("right", false, 100, 0),
         monitor("left", false, 0, 0),
     ];
-    let original_ids = original.iter().map(|m| m.identity.id()).collect::<Vec<_>>();
+    let original_ids = original.iter().map(|m| m.id()).collect::<Vec<_>>();
     let mut before = original.clone();
     order_monitors(&mut before);
     let mut after = original;
@@ -190,17 +170,17 @@ fn adding_monitor_preserves_existing_output_identities_and_spatial_relative_orde
     order_monitors(&mut after);
     let existing_after = after
         .iter()
-        .filter(|m| m.identity != OutputIdentity::Connector("middle".into()))
-        .map(|m| m.identity.id())
+        .filter(|m| m.name != "middle")
+        .map(|m| m.id())
         .collect::<Vec<_>>();
     assert_eq!(
-        before.iter().map(|m| m.identity.id()).collect::<Vec<_>>(),
+        before.iter().map(|m| m.id()).collect::<Vec<_>>(),
         existing_after
     );
     assert!(
         original_ids
             .iter()
-            .all(|id| after.iter().any(|m| m.identity.id() == *id))
+            .all(|id| after.iter().any(|m| m.id() == *id))
     );
 }
 
@@ -372,14 +352,14 @@ fn a_failed_monitor_sub_read_fails_the_whole_read() {
 fn a_missing_edid_is_not_a_failure() {
     let reads = FakeReads::new(None, None);
     let observed = observe_monitor(&monitor_info(), &reads, 77).expect("no EDID is fine");
-    assert_eq!(observed.identity, identity_for_output("DP-1", "DP-1", None));
+    assert_eq!(observed.edid, None);
     assert_eq!(observed.connectors, vec!["DP-1".to_owned()]);
 
     let reads = FakeReads::new(None, Some(edid("DEL", 0x4123, 77)));
     let observed = observe_monitor(&monitor_info(), &reads, 77).expect("EDID read");
     assert_eq!(
-        observed.identity,
-        identity_for_output("DP-1", "DP-1", Some(&edid("DEL", 0x4123, 77)))
+        observed.edid,
+        tessera_backend::parse_edid(&edid("DEL", 0x4123, 77))
     );
 }
 
@@ -439,7 +419,7 @@ fn an_uncached_session_reads_the_outputs_every_time() {
 }
 
 #[test]
-fn a_degraded_monitor_keeps_the_edid_identity_of_its_output() {
+fn a_degraded_monitor_keeps_the_edid_of_its_output() {
     let panel = edid("DEL", 0x4123, 77);
     let monitor = monitor_for_output(
         "DP-1",
@@ -450,13 +430,9 @@ fn a_degraded_monitor_keeps_the_edid_identity_of_its_output() {
     )
     .expect("geometry-backed output");
     assert_eq!(
-        monitor.identity,
-        identity_for_output("DP-1", "DP-1", Some(&panel)),
+        monitor.edid,
+        tessera_backend::parse_edid(&panel),
         "the EDID read for the output is not thrown away"
-    );
-    assert_eq!(
-        monitor.identity.id(),
-        identity_for_output("DP-1", "DP-1", Some(&panel)).id()
     );
     assert_eq!(monitor.geometry.width, 1920);
     assert!(monitor.primary);

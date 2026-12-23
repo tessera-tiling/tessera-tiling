@@ -16,7 +16,7 @@ use tessera_backend::facets::normalize::physical_size_from_report;
 use tessera_backend::facets::{OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock, TraceInstant};
 use tessera_backend::timing::IPC_COMMAND_DEADLINE;
-use tessera_backend::{EVENT_QUEUE_LIMIT, EventGate, Intake};
+use tessera_backend::{EVENT_QUEUE_LIMIT, EdidIdentity, EventGate, Intake};
 use tessera_backend_bridge::WireRect;
 use tessera_backend_bridge::{IpcFault, Page, read_pages};
 use tessera_core::SessionEpoch;
@@ -181,12 +181,13 @@ pub(crate) fn output_info(
         );
         return None;
     };
+    let identity = tessera_backend_bridge::kernel_edid(kernel_ports, &kernel_port(&o.connector));
     Some(OutputInfo {
-        identity: tessera_backend_bridge::kernel_edid(kernel_ports, &kernel_port(&o.connector)),
         output: OutputId::from_stable_key(&o.connector),
         // The connector Mutter reports for the output.
         connector: Some(o.connector.clone()),
-        name: o.connector.clone(),
+        name: EdidIdentity::name_on_screen(identity.as_ref(), &o.connector),
+        identity,
         frame: Some(frame),
         physical_size: match (o.size_mm, o.scale.to_scale()) {
             (Some([width_mm, height_mm]), Some(scale)) => {
