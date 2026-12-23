@@ -80,6 +80,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
+    fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -292,6 +293,16 @@ impl Root {
         let name = c_string(object_name);
         // SAFETY: as `emit`.
         unsafe { tessera_qt_activate(self.0, name.as_ptr(), index) != 0 }
+    }
+
+    /// The active item identity and whether it belongs to the section list or page.
+    /// Start a walk by placing keyboard focus on the list.
+    #[must_use]
+    pub fn tab_focus(self, start: bool) -> (usize, bool, bool) {
+        let mut region = 0;
+        // SAFETY: the live root is on the GUI thread and region is writable for the call.
+        let item = unsafe { tessera_qt_tab_focus(self.0, i32::from(start), &mut region) };
+        (item, region == 1, region == 2)
     }
 
     /// Delivers a press of `key` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`) to the

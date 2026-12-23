@@ -19,7 +19,7 @@ pub(super) fn set_workspace_assignments(
         })
         .collect::<Vec<_>>();
     session.store.config.set_window_workspaces(&rules);
-    session.save()?;
+    session.save_or_keep()?;
     Ok(None)
 }
 

@@ -23,14 +23,12 @@ pub(super) fn apply(
         PreferencesChange::SetWindowMinimumWidth(val) => set_minimum_width(session, val),
         PreferencesChange::SetWindowMinimumHeight(val) => set_minimum_height(session, val),
         PreferencesChange::SetDisablePaddingOnBuiltinDisplay(val) => {
-            session
-                .store
-                .update_prefs(|p| p.disable_padding_on_builtin_display = val)?;
+            session.update_prefs(|p| p.disable_padding_on_builtin_display = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetIgnoreMenuBar(val) => {
-            session.store.update_prefs(|p| p.ignore_menu_bar = val)?;
+            session.update_prefs(|p| p.ignore_menu_bar = val)?;
             // The area each output tiles into follows the preference, either way: read it
             // again and re-tile the outputs whose area changed.
             let before = session.state.work_areas().clone();
@@ -96,7 +94,7 @@ fn set_minimum_height(session: &mut App, val: u32) -> Result<Option<Announcement
 
 /// Saves changed margins or padding and projects them; the projection re-tiles.
 fn apply_margins(session: &mut App) -> Result<Option<Announcement>, AppError> {
-    session.save()?;
+    session.save_or_keep()?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
@@ -112,7 +110,7 @@ fn apply_minimum(session: &mut App) -> Result<Option<Announcement>, AppError> {
         .window_minimum_size;
     probe.update_policy(|policy| policy.window_minimum_size = minimum);
     refuse_unsatisfiable_layout(&probe)?;
-    session.save()?;
+    session.save_or_keep()?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }

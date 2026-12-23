@@ -289,8 +289,8 @@ fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
     give(&mut page, ControlId::PaddingLeft, 30);
     assert_eq!(
         session.borrow().config().screen_padding_left,
-        5,
-        "not saved"
+        30,
+        "in force before it is saved"
     );
     fs::remove_dir(&path).unwrap();
     fs::write(&path, file).unwrap();

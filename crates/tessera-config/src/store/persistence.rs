@@ -37,6 +37,12 @@ macro_rules! wire_config {
 }
 scalar_settings!(wire_config);
 
+/// Whether the accepted document explicitly sets tiling, even to its default.
+/// Inspect the same text that was decoded, including quoted and flow mapping keys.
+pub fn names_tiling_enabled(text: &str, path: &Path) -> bool {
+    crate::codec::parse_raw(text, path).is_ok_and(|keys| keys.contains_key("tiling-enabled"))
+}
+
 /// Loads the configuration at `path`.
 ///
 /// A missing file is [`ConfigError::NotFound`]; callers that want to start from

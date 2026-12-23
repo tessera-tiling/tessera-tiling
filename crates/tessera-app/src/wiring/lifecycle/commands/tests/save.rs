@@ -167,6 +167,17 @@ fn write_failure_reports_once_across_shortcut_and_scheduled_saves() {
     assert_eq!(app.handle(Input::Tick).feedback.len(), 1);
 }
 
+/// The one notice of a change that is in force while its save is tried again.
+fn open_notice(session: &App) -> String {
+    format!(
+        "{}\n{}",
+        session
+            .localizer()
+            .text(crate::message_ids::CONFIG_SAVE_OPEN),
+        session.localizer().text("hud-problem-see")
+    )
+}
+
 /// Puts a directory in the place of the file, so no save can replace it.
 fn block(config: &Path) {
     fs::remove_file(config).unwrap();
@@ -189,11 +200,7 @@ fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() 
         let notices = ticked.feedback.into_iter();
         notices.map(|notice| notice.text).collect::<Vec<_>>()
     };
-    let not_saved = [format!(
-        "{}\n{}",
-        session.localizer().text(crate::message_ids::CONFIG_SAVE),
-        session.localizer().text("hud-problem-see")
-    )];
+    let not_saved = [open_notice(&session)];
 
     block(&config);
     assert_eq!(choose(&mut session, LayoutId::Wide), not_saved);
@@ -209,4 +216,182 @@ fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() 
 
     block(&config);
     assert_eq!(choose(&mut session, LayoutId::Tall), not_saved);
+}
+
+/// Makes `change` while no save can work, lets the save fail, and puts the file back as it was.
+fn change_while_no_save_works(
+    config: &Path,
+    session: &mut App,
+    clock: &FakeClock,
+    change: Command,
+) {
+    let text = fs::read_to_string(config).unwrap();
+    block(config);
+    session.handle(Input::Command(change)).result.unwrap();
+    clock.advance(REMEMBERED_LAYOUT_SAVE_DELAY);
+    session.handle(Input::Tick).result.unwrap();
+    assert!(session.store.last_write_failure.is_some());
+    fs::remove_dir(config).unwrap();
+    fs::write(config, text).unwrap();
+}
+
+/// One change of a scheduled save and one that is saved at once.
+#[rstest::rstest]
+#[case::layout(Command::SelectLayout(LayoutId::Wide))]
+#[case::tiling(Command::DisableTiling)]
+fn a_reload_drops_no_change_whose_save_failed(#[case] change: Command) {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    change_while_no_save_works(&config, &mut session, &clock, change.clone());
+
+    session.handle(Input::Reload).result.unwrap();
+
+    let (saved, _) = load_config(&config).unwrap();
+    if change == Command::DisableTiling {
+        assert!(!saved.tiling_enabled && !session.store.config.tiling_enabled);
+    } else {
+        assert_eq!(saved.workspace_layouts().get(&0), Some(&LayoutId::Wide));
+        let model = crate::wiring::preferences_model(&session);
+        assert_eq!(model.selected_layout, LayoutId::Wide);
+    }
+}
+
+#[test]
+fn a_change_whose_save_failed_is_saved_later_without_another_change() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    change_while_no_save_works(&config, &mut session, &clock, Command::DisableTiling);
+
+    clock.advance(std::time::Duration::from_secs(60));
+    session.handle(Input::Tick).result.unwrap();
+
+    assert!(!load_config(&config).unwrap().0.tiling_enabled);
+    assert_eq!(session.store.save_due(), None);
+}
+
+/// The profile changes while no save works, so the change is only in the session.
+#[test]
+fn a_profile_switch_drops_no_change_whose_save_failed() {
+    let (_dir, config, mut session) = session(
+        "window-margin-size: 5\nlayouts:\n  - tall\nprofiles:\n  - name: work\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n",
+    );
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let text = fs::read_to_string(&config).unwrap();
+    block(&config);
+    session
+        .handle(Input::Command(Command::DisableTiling))
+        .result
+        .unwrap();
+    let work = tessera_core::profiles::ProfileName::parse("work").unwrap();
+    session.apply_profile_change(Some(work)).unwrap();
+    assert!(!session.store.config.tiling_enabled);
+    assert_eq!(session.store.config.window_margin_size, 15);
+
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, text).unwrap();
+    clock.advance(std::time::Duration::from_secs(60));
+    session.handle(Input::Tick).result.unwrap();
+    let (saved, _) = load_config(&config).unwrap();
+    assert!(!saved.tiling_enabled);
+    assert_eq!(
+        saved.window_margin_size, 5,
+        "the value of the profile stays out"
+    );
+}
+
+/// The settings window reports the failure, and the session keeps the change, as the notice says.
+/// The user can take it back while no save works.
+#[test]
+fn a_reload_drops_no_change_of_the_window_whose_save_failed() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let text = fs::read_to_string(&config).unwrap();
+    block(&config);
+    let notice = open_notice(&session);
+    for (step, count) in [3, 0, 3].into_iter().enumerate() {
+        let change = tessera_ui::PreferencesChange::SetWindowMaxCount(count);
+        let error = session.handle(Input::Preferences(change)).result;
+        let error = error.expect_err("no save works");
+        session.report_write_failure(&error);
+        assert_eq!(session.store.config.window_max_count, count);
+        assert_eq!(session.state.policy.window_max_count, count as usize);
+        let notices = session.handle(Input::Tick).feedback;
+        let notices: Vec<_> = notices.into_iter().map(|told| told.text).collect();
+        assert_eq!(notices, vec![notice.clone(); usize::from(step == 0)]);
+    }
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, text).unwrap();
+
+    session.handle(Input::Reload).result.unwrap();
+
+    assert_eq!(session.store.config.window_max_count, 3);
+    assert_eq!(load_config(&config).unwrap().0.window_max_count, 3);
+}
+
+/// A settings file that takes no save at all: one notice, and no more tries once the user took the
+/// change back.
+#[test]
+fn a_change_whose_save_failed_for_good_gives_one_notice_and_no_try_without_a_change() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let notices = |session: &mut App, input| {
+        let handled = session.handle(input);
+        handled.result.unwrap();
+        handled.feedback.len()
+    };
+    block(&config);
+
+    let first = notices(&mut session, Input::Command(Command::DisableTiling));
+    assert_eq!(first, 1);
+    for _ in 0..3 {
+        clock.advance(std::time::Duration::from_secs(60));
+        assert_eq!(notices(&mut session, Input::Tick), 0);
+        assert!(session.store.save_due().is_some(), "the change is open");
+    }
+
+    session
+        .handle(Input::Command(Command::EnableTiling))
+        .result
+        .unwrap();
+    clock.advance(std::time::Duration::from_secs(60));
+    assert_eq!(notices(&mut session, Input::Tick), 0);
+    assert_eq!(session.store.save_due(), None, "nothing is open");
+}
+
+/// The layout still waits for its save when the save of the rule fails.
+#[test]
+fn the_notice_of_a_rule_that_went_back_does_not_say_that_it_applies() {
+    let (_dir, config, mut session) = session("layouts: [tall, wide]\nfloating: [one]\n");
+    select(&mut session, LayoutId::Wide);
+    assert!(session.store.save_due().is_some());
+    block(&config);
+    let change = tessera_ui::PreferencesChange::RemoveFloatingRule { index: 0 };
+    let error = session.handle(Input::Preferences(change)).result;
+    session.report_write_failure(&error.expect_err("no save works"));
+    let notices = session.handle(Input::Tick).feedback;
+    let expected = format!(
+        "{}\n{}",
+        session.localizer().text(crate::message_ids::CONFIG_SAVE),
+        session.localizer().text("hud-problem-see")
+    );
+    let notices: Vec<_> = notices.into_iter().map(|told| told.text).collect();
+    assert_eq!(notices, [expected]);
+}
+
+/// A stopped session arranges nothing and has no more ticks, so nothing would try the save again.
+#[test]
+fn a_change_whose_save_failed_in_a_stopped_session_goes_back() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let before = session.store.config.window_max_count;
+    let _ = session.stop_arranging();
+    block(&config);
+    let change = tessera_ui::PreferencesChange::SetWindowMaxCount(3);
+    let answer = session.handle(Input::Preferences(change)).result;
+    answer.expect_err("no save works");
+    assert_eq!(session.store.config.window_max_count, before);
+    assert_eq!(session.store.save_due(), None);
+    assert!(!session.store.failed_change_is_open());
 }

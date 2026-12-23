@@ -32,8 +32,10 @@ impl ProblemNotices {
 impl App {
     pub(super) fn report_scheduled_save(&mut self, result: Result<(), AppError>) {
         if let Err(error) = result {
+            // The retry of another change is not about the window sizes.
+            let other = self.store.last_write_failure.is_some() && !self.store.window_sizes_unsaved;
             self.report_write_failure(&error);
-            self.store.window_sizes_unsaved = error.is_write_refused();
+            self.store.window_sizes_unsaved = !other && error.is_write_refused();
         }
     }
     pub(super) fn record_first_failure(&mut self, error: &AppError) {
@@ -111,6 +113,7 @@ impl App {
             &pending,
             Some(due) == self.problems.start_end,
             held,
+            self.store.failed_change_is_open(),
             &self.localizer,
         );
         for kind in pending {

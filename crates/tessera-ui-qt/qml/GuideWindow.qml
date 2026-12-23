@@ -40,6 +40,28 @@ Window {
     function finish(result) { answer = result; hide() }
     onActiveChanged: if (!active && visible && answer === "") finish("close")
     onClosing: if (answer === "") answer = "close"
+    // Read only instantiated items. Run on demand so the probe never participates in layout.
+    property string observation: ""
+    function observeItems() {
+        function rgb(c) {
+            return c.a === 0 ? null : [c.r, c.g, c.b].map(v => Math.round(v * 255))
+        }
+        const cells = []
+        for (let i = 0; i < tiles.count; ++i) {
+            const tile = tiles.itemAt(i)
+            const label = tile.children[0]
+            cells.push({
+                text: label.text, name: tile.Accessible.name, edit: tile.Accessible.role === Accessible.Button,
+                x: tile.x, y: tile.y, width: tile.width, height: tile.height,
+                size: label.font.pixelSize, ink: rgb(label.color), fill: rgb(tile.color),
+                radius: tile.radius, line: tile.border.width ? [tile.border.width, rgb(tile.border.color)] : null
+            })
+        }
+        observation = JSON.stringify({
+            title: canvas.Accessible.name, role: canvas.Accessible.role === Accessible.Dialog ? "dialog" : "other",
+            width: canvas.contentWidth, height: canvas.contentHeight, cells
+        })
+    }
     Flickable {
         id: canvas
         objectName: "guide-canvas"
@@ -68,6 +90,7 @@ Window {
         ScrollBar.vertical: ScrollBar {}
         ScrollBar.horizontal: ScrollBar {}
         Repeater {
+            id: tiles
             // By number: a new scene paints the cells that stand, so the focus and the scroll stay.
             model: (guide.scene.cells || []).length
             delegate: Rectangle {

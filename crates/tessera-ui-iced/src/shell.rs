@@ -103,6 +103,10 @@ pub(crate) enum Queued {
 enum Message {
     Press(window::Id, tessera_ui::hud::HudPress),
     GuideKey(guide::GuideKey),
+    PaneKey(window::Id, iced::keyboard::key::Named, bool),
+    Focused(window::Id),
+    CheckEntry(window::Id),
+    EntryFocus(window::Id, Option<NodeId>),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
@@ -128,9 +132,13 @@ enum Message {
 mod card_window;
 mod drag;
 mod events;
+mod focus;
+#[cfg(test)]
+pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod shared;
+mod welcome;
 use card_window::place;
 use events::{subscription, undo_target};
 use pane::apply_pane;
@@ -164,6 +172,7 @@ struct Panes {
 }
 
 struct Scene {
+    focus: Option<NodeId>,
     dark: bool,
     items: Vec<Item>,
     window: Option<window::Id>,
@@ -195,6 +204,7 @@ impl Panes {
         self.scenes.insert(
             key,
             Scene {
+                focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
                 window,
@@ -341,6 +351,35 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
     }
+    if let Message::Focused(window) = message {
+        a11y::adapter::window_focus(window, true);
+        return Task::none();
+    }
+    if let Message::Blur(window) = message {
+        a11y::adapter::window_focus(window, false);
+    }
+    if let Message::CheckEntry(window) | Message::EntryFocus(window, _) = &message {
+        if state.guide.is_none()
+            && state.panes.modal_over(*window).is_none()
+            && let Some(scene) = state.panes.scene_of(*window)
+        {
+            if let Message::EntryFocus(_, id) = &message {
+                scene.sync_entry(*window, id.as_ref());
+            } else {
+                return scene.check_entry(*window);
+            }
+        }
+        return Task::none();
+    }
+    if let Message::PaneKey(window, key, shift) = message {
+        if state.guide.is_none()
+            && state.panes.modal_over(window).is_none()
+            && let Some(scene) = state.panes.scene_of(window)
+        {
+            return scene.key(window, key, shift);
+        }
+        return Task::none();
+    }
     if let Message::GuideKey(key) = message {
         return state
             .guide
@@ -450,6 +489,16 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     tasks.push(update(state, Message::ChangeKeys, shared));
                 }
             }
+            Queued::Action(window, request) if request.action == accesskit::Action::Focus => {
+                if request.target_tree == accesskit::TreeId::ROOT
+                    && state.guide.is_none()
+                    && state.panes.modal_over(window).is_none()
+                    && let Some(scene) = state.panes.scene_of(window)
+                    && let Some(id) = a11y::focus_target(&scene.items, request.target_node).cloned()
+                {
+                    tasks.push(window::gain_focus(window).chain(scene.move_focus(window, id)));
+                }
+            }
             Queued::Action(window, request) => {
                 // Replayed as the control a pointer press sends, so the modal rule holds.
                 let msg = state.panes.scene_of(window).and_then(|scene| {
@@ -529,13 +578,17 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     {
         return iced::widget::themer(
             Some(surface_draw::theme(scene.dark)),
-            surface_draw::element(&scene.items, scene.dark, scene.drag.as_ref()).map(
-                move |report| match report {
-                    Report::Hover(node, held) => Message::Hover(node, held),
-                    Report::Control(msg) => Message::Control(window, msg),
-                    Report::Drag(step) => Message::Drag(window, step),
-                },
-            ),
+            surface_draw::element(
+                &scene.items,
+                scene.dark,
+                scene.drag.as_ref(),
+                scene.focus.as_ref(),
+            )
+            .map(move |report| match report {
+                Report::Hover(node, held) => Message::Hover(node, held),
+                Report::Control(msg) => Message::Control(window, msg),
+                Report::Drag(step) => Message::Drag(window, step),
+            }),
         )
         .into();
     }

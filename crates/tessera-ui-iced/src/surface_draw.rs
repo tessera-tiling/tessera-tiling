@@ -120,6 +120,7 @@ pub(crate) struct Item {
 /// fill, which an assistive technology never sees.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Semantics {
+    pub(crate) order: Option<usize>,
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
@@ -128,10 +129,23 @@ pub(crate) struct Semantics {
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
+/// Preserve paint stacking while keeping the core's traversal order.
+pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
+    let order: std::collections::HashMap<_, _> = tree
+        .nodes()
+        .enumerate()
+        .map(|(index, node)| (&node.id, index))
+        .collect();
+    for item in items {
+        item.semantics.order = order.get(&item.id).copied();
+    }
+}
+
 impl Semantics {
     /// The semantics the core resolved for `node`.
     pub(crate) fn of(node: &ResolvedNode) -> Self {
         Self {
+            order: None,
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
@@ -517,18 +531,35 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
         .unwrap_or(0)
 }
 
+pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+
+fn footer_id(items: &[Item]) -> Option<&NodeId> {
+    items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id)
+}
+
+pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
+    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
+        return None;
+    }
+    items
+        .iter()
+        .find(|item| item.id == *focus)
+        .map(|item| item.frame.1)
+}
+
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
 pub(crate) fn element<'a>(
     items: &'a [Item],
     dark: bool,
     drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
     // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
-    let footer = items
-        .iter()
-        .find(|item| item.id.name() == Some(FOOTER_KEY))
-        .map(|item| &item.id);
+    let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
         .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
@@ -562,10 +593,23 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        pin(container(drawn).width(width as f32).height(height as f32))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
+        let cell = container(drawn).width(width as f32).height(height as f32);
+        let mut layers = stack![cell];
+        if Some(&item.id) == focus {
+            let ring = container(iced::widget::space())
+                .width(width as f32)
+                .height(height as f32)
+                .style(move |_| container::Style {
+                    border: iced::Border {
+                        width: 2.,
+                        color: role(Color::Focus, dark),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            layers = layers.push(ring);
+        }
+        pin(layers).x(x as f32).y(y as f32).into()
     };
     let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
@@ -583,8 +627,11 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    let form =
+    let mut form =
         iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if focus.is_some() {
+        form = form.id(WELCOME_SCROLL);
+    }
     if pinned.is_empty() {
         return form.into();
     }
@@ -901,7 +948,7 @@ mod tests {
         );
         assert_eq!(drop_line(&items, &drag(Some("b"))), None);
         assert_eq!(drop_line(&items, &drag(None)), None);
-        let _ = element(&items, false, Some(&drag(Some("c"))));
+        let _ = element(&items, false, Some(&drag(Some("c"))), None);
     }
 
     /// A kind with no widget draws a visible placeholder naming it, not nothing.
@@ -919,7 +966,7 @@ mod tests {
         assert!(
             matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu"))
         );
-        let _ = element(&items, false, None);
+        let _ = element(&items, false, None, None);
     }
 
     /// A surface paints only its own nodes, at the frames solved for them.
@@ -1131,6 +1178,6 @@ mod tests {
             Widget::Picture(Picture::Preview(_), _)
         ));
         assert!(matches!(by("board"), Widget::Container));
-        let _ = element(&items, true, None);
+        let _ = element(&items, true, None, None);
     }
 }
