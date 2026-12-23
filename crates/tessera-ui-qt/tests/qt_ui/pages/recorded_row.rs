@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A form row of a contributed page that records a shortcut of its own: the recorder, the button
-//! that takes a held shortcut away and the refusal of the system. They stand in the controls of
-//! the first row and under the name in the second, as the Window sessions page draws them.
+//! that takes a held shortcut away and the refusal of the system. The controls stand at the end of
+//! the first row and under the name in the second, as the Window sessions page draws them; the
+//! refusal is the last text of both.
 //!
 //! The section is registered for the whole process, so the test runs in a child of its own.
 
@@ -112,30 +113,21 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
     };
-    let line = |id: NodeId| {
-        across(id)
-            .with_child(
-                TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
-                    .with_text(words("Change"))
-                    .with_accessible_name(words("Change"))
-                    .with_state(NodeState::Text(held.to_owned())),
-            )
-            .with_children(remove)
-    };
-    let refused = TreeNode::new(controls.child("refused"), NodeKind::Note)
+    let line = across(controls.clone())
+        .with_child(
+            TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+                .with_text(words("Change"))
+                .with_accessible_name(words("Change"))
+                .with_state(NodeState::Text(held.to_owned())),
+        )
+        .with_children(remove);
+    let refused = TreeNode::new(row.child("copy").child("refused"), NodeKind::Note)
         .with_text(words(REFUSED))
         .with_level(Level::Failure);
     let name = TreeNode::new(row.child("copy").child("name"), NodeKind::Info);
     let name = name.with_text(words("Morning"));
     let mut session = if key == ROWS[0] {
-        let stack = TreeNode::new(controls.clone(), NodeKind::Group).with_layout(LayoutSpec {
-            axis: Axis::Vertical,
-            align: Align::Start,
-            gap: Some(Spacing::OptionColumn),
-            ..LayoutSpec::of(NodeKind::Group)
-        });
-        let stack = stack.with_children([line(controls.child("line")), refused]);
-        form_row(row, [name], [stack])
+        form_row(row, [name, refused], [line])
     } else {
         let buttons = row.child("controls");
         let button = |part: &'static str| {
@@ -143,7 +135,7 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
         };
         let buttons =
             across(buttons.clone()).with_children(["open", "rename", "delete"].map(button));
-        form_row(row, [name, line(controls.clone()), refused], [buttons])
+        form_row(row, [name, line, refused], [buttons])
     };
     session.layout.compact = Compact::Stack;
     session
@@ -285,24 +277,32 @@ crate::support::qt_tests! {
                     rect
                 };
                 let name = format!("settings-row-{row}-name");
-                let parts = [&name, &label, &recorder, &remove, &refused];
+                let mut parts = vec![name, label.clone(), recorder.clone(), remove.clone(), refused.clone()];
+                if row == ROWS[1] {
+                    parts.extend(["open", "rename", "delete"].map(|part| format!("settings-row-{row}-{part}")));
+                }
                 let placed = || {
                     let [_, top, _, high] = bounds(&format!("settings-row-{row}"));
-                    let drawn = parts.map(|part| bounds(part));
+                    let drawn: Vec<_> = parts.iter().map(|part| bounds(part)).collect();
                     let apart = drawn.iter().enumerate().all(|(place, [x, y, w, h])| {
                         drawn[..place].iter().all(|[left, above, wide, tall]| {
                             x + w <= *left || left + wide <= *x || y + h <= *above || above + tall <= *y
                         })
                     });
                     let held = drawn.iter().all(|[_, y, _, h]| *y >= top && y + h <= top + high);
-                    let [.., [_, over, _, tall], [_, below, ..]] = drawn;
-                    apart && held && below >= over + tall
+                    // With the shortcut in the controls the refusal stands under the name, beside them.
+                    let [_, below, ..] = bounds(&refused);
+                    let under = [&recorder, &remove].into_iter().all(|part| {
+                        let [_, above, _, tall] = bounds(part);
+                        below >= above + tall
+                    });
+                    apart && held && (under || row == ROWS[0])
                 };
                 assert!(
                     support::until(placed),
-                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the controls: {:?}",
+                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the recorder and Remove: {:?}",
                     bounds(&format!("settings-row-{row}")),
-                    parts.map(|part| (part, bounds(part)))
+                    parts.iter().map(|part| (part, bounds(part))).collect::<Vec<_>>()
                 );
                 let delete = "settings-row-session-delete".to_owned();
                 for name in [&recorder, &label, &remove, &refused, &delete] {
