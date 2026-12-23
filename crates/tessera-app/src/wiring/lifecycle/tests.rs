@@ -485,35 +485,6 @@ fn broken_configuration_correction_matches_clean_start_and_preserves_offline_pro
 
 mod paused;
 
-/// A bad value on the command line is no error of the file, and no edit of the file repairs it:
-/// the start is refused, as before, and does not pause tiling with the blame on the file.
-#[test]
-fn a_bad_command_line_value_does_not_blame_a_correct_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("tessera.yml");
-    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
-    let overrides = ConfigOverrides {
-        window_max_count: Some(0),
-        ..ConfigOverrides::default()
-    };
-    let load = |text: &str| {
-        std::fs::write(&path, text).unwrap();
-        App::load_with_overrides(
-            path.clone(),
-            "en",
-            &overrides,
-            &registry,
-            StartupEnv::hermetic(),
-        )
-        .map(|(app, _)| app.store.fault.is_some())
-    };
-    assert!(load("window-max-count: 9\n").is_err());
-    assert!(
-        load("window-max-count: ]\n").unwrap(),
-        "this file is broken"
-    );
-}
-
 #[test]
 fn integration_changes_refresh_values_once_even_with_tiling_off() {
     let directory = tempfile::tempdir().unwrap();

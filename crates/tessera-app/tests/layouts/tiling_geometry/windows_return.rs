@@ -171,6 +171,13 @@ fn restart(hidden: Option<tessera_core::observed::Observed<Vec<WindowId>>>) {
 #[test]
 fn a_monitor_that_returns_while_the_file_is_broken_moves_and_records_nothing() {
     let (mut f, clock) = desk("layouts: [tall]\n");
+    // The next run knows a window by its application and its place.
+    for id in 1..=3 {
+        let metadata = app_metadata("app", "App", "private");
+        let mut all = f.shared.metadata.lock().unwrap();
+        all.insert(WindowId::new(id), metadata);
+    }
+    report(&mut f, snapshot());
     let path = f.config.with_file_name("monitor-arrangements.json");
     let text = std::fs::read_to_string(&f.config).unwrap();
     f.session.handle(Input::Shutdown).result.unwrap();
