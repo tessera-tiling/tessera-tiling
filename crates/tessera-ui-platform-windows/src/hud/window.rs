@@ -335,6 +335,17 @@ fn brush(color: HudColor) -> Color {
     Color::argb(alpha as u8, color.red, color.green, color.blue)
 }
 
+fn card_style(style: isize, buttons: bool) -> isize {
+    use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
+    let style = style | WS_EX_NOACTIVATE.0 as isize;
+    let mask = WS_EX_TRANSPARENT.0 as isize;
+    if buttons {
+        style & !mask & !(WS_EX_NOACTIVATE.0 as isize)
+    } else {
+        style | mask
+    }
+}
+
 /// The timer that closes the window when the card's time is up; an empty input has none.
 fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> Option<ComponentTimer> {
     let timeout = input
@@ -401,22 +412,15 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         use windows::Win32::UI::WindowsAndMessaging::{
-                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
-                            WS_EX_TRANSPARENT,
+                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW,
                         };
-                        // SAFETY: the handle belongs to this process's overlay. Allow user activation only after the passive initial map.
+                        // SAFETY: the handle belongs to this process's overlay.
                         unsafe {
-                            let style =
-                                GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize;
-                            let mask = WS_EX_TRANSPARENT.0 as isize;
+                            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                             SetWindowLongPtrW(
                                 hwnd,
                                 GWL_EXSTYLE,
-                                if show.press.enabled() {
-                                    style & !mask & !(WS_EX_NOACTIVATE.0 as isize)
-                                } else {
-                                    style | mask
-                                },
+                                card_style(style, show.press.enabled()),
                             );
                         }
                     }
@@ -532,6 +536,16 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    #[test]
+    fn a_button_only_changes_pointer_transparency() {
+        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
+        let passive = super::card_style(0, false);
+        let active = super::card_style(passive, true);
+        assert_ne!(active & WS_EX_NOACTIVATE.0 as isize, 0);
+        assert_eq!(active & WS_EX_TRANSPARENT.0 as isize, 0);
+        assert_eq!(passive ^ active, WS_EX_TRANSPARENT.0 as isize);
+    }
 
     /// A theme with a white window: its colours stand in no table of Tessera.
     #[test]

@@ -740,6 +740,7 @@ fn working_set_native_buttons_dispatch_once() {
                 .tree(),
             );
             let mut found = vec![];
+            assert!(!hud.window.window.can_focus());
             buttons(hud.window.card.upcast_ref(), &mut found);
             assert_eq!(found.len(), 2);
             assert!(

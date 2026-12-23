@@ -160,6 +160,7 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
     let press = |label: &str| {
         let panel = panel().expect("card");
         assert!(!panel.isKeyWindow());
+        assert!(!panel.canBecomeKeyWindow());
         let button =
             titled(&panel.contentView().expect("card contents"), label).expect("native button");
         // SAFETY: only the test panel's own button is invoked on the main thread.
