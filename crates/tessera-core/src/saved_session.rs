@@ -119,7 +119,9 @@ pub enum SlotPlacement {
     Floating { frame: Option<RelativeRect> },
 }
 
-/// A frame relative to its output's work area, in 1/10000 of the work area.
+/// A frame relative to its output's work area, in 1/10000 of the work area. Each part is rounded to
+/// the nearest unit, and back to the nearest pixel: in a work area of up to 10000 pixels a frame
+/// comes back exactly, and in a larger one it moves at most once.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RelativeRect {
     pub x: i32,
@@ -131,7 +133,8 @@ pub struct RelativeRect {
 impl RelativeRect {
     /// `frame` relative to `area`.
     pub fn of(frame: Rect, area: Rect) -> Self {
-        let scale = |offset: i64, length: u32| offset * RELATIVE_UNITS / i64::from(length.max(1));
+        let scale =
+            |offset: i64, length: u32| nearest(offset * RELATIVE_UNITS, i64::from(length.max(1)));
         let x = scale(i64::from(frame.x()) - i64::from(area.x()), area.width());
         let y = scale(i64::from(frame.y()) - i64::from(area.y()), area.height());
         let width = scale(i64::from(frame.width()), area.width());
@@ -146,7 +149,7 @@ impl RelativeRect {
 
     /// The absolute frame inside `area`, or `None` when it is empty.
     pub fn within(self, area: Rect) -> Option<Rect> {
-        let scale = |part: i64, length: u32| part * i64::from(length) / RELATIVE_UNITS;
+        let scale = |part: i64, length: u32| nearest(part * i64::from(length), RELATIVE_UNITS);
         Rect::new(
             saturate(i64::from(area.x()) + scale(i64::from(self.x), area.width())),
             saturate(i64::from(area.y()) + scale(i64::from(self.y), area.height())),
@@ -154,6 +157,11 @@ impl RelativeRect {
             u32::try_from(scale(i64::from(self.height), area.height())).unwrap_or(u32::MAX),
         )
     }
+}
+
+/// `value / by` as the nearest whole number, for a positive `by`.
+const fn nearest(value: i64, by: i64) -> i64 {
+    (value + value.signum() * (by / 2)) / by
 }
 
 fn saturate(value: i64) -> i32 {

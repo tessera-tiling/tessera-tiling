@@ -23,9 +23,9 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 const TEST: &str = "window_sessions_live_puts_an_open_window_back";
 const WAIT: Duration = Duration::from_secs(60);
-/// The file holds a frame in 1/10000 of the work area: at 200% that is up to two pixels, and the
-/// restored length can lose as much again.
-const ROUNDING: i32 = 4;
+/// Tessera places windows in whole 96-dpi lengths: above 100% an odd pixel can come back as its
+/// neighbour.
+const ROUNDING: i32 = 1;
 
 /// A form in a process of its own, titled with its first argument.
 const FORM: &str = "param($Title)
