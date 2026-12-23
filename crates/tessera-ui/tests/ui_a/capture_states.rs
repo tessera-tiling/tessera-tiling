@@ -530,3 +530,22 @@ fn new_version_captures_represent_one_time_checks_without_daily_consent() {
         }
     );
 }
+
+#[test]
+fn areas_capture_shows_the_missing_integration_and_install_action() {
+    let state = find("areas-sem-integracao").expect("missing integration capture");
+    assert_eq!(state.page, SectionId::Session);
+    let model = prepared(state);
+    assert!(!model.debug.window_manager_reachable());
+    let tree = page_tree(state.page, &model);
+    for id in [
+        "ui-integration-script-missing",
+        "ui-integration-action-install",
+    ] {
+        assert!(
+            tree.nodes()
+                .any(|node| node.text.as_ref().is_some_and(|text| text.id == id)),
+            "missing {id} on Areas and windows"
+        );
+    }
+}
