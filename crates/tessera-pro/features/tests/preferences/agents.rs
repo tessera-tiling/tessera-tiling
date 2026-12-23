@@ -16,6 +16,7 @@ use tessera_core::mcp::Mode;
 use tessera_i18n::{Localizer, ids, shipped_locales};
 use tessera_mcp::policy::Policy;
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+use tessera_pro::i18n::ids as pro_ids;
 use tessera_pro::preferences::agents::{self, SECTION};
 use tessera_pro::preferences::agents_pane::AgentsPaneModel;
 use tessera_pro::preferences::agents_state::AgentsPageState;

@@ -628,7 +628,7 @@ fn a_locked_custom_layout_says_why_to_the_reader_and_gets_no_line() {
             model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
                 id: "mine".to_owned(),
                 name: "Mine".to_owned(),
-                error: None,
+                status: tessera_ui::preferences::CustomLayoutStatus::Loads,
             }];
         });
         let row = ending(&tree, "/script:mine").clone();
