@@ -632,6 +632,7 @@ ui-shortcuts-bases-note = модификаторы, общие для сочет
 ui-shortcut-change-for = Изменить сочетание для «{ $action }»
 ui-shortcut-disable-for = Отключить сочетание для «{ $action }»
 ui-shortcut-restore-default-for = Вернуть сочетание по умолчанию для «{ $action }»
+ui-shortcut-default-again = Снова сочетание по умолчанию, потому что клавиши использует другое действие: { $names }
 ui-shortcut-announce-set = Сочетание для «{ $action }»: { $combination }
 ui-shortcut-announce-disabled = Сочетание для «{ $action }» отключено
 ui-shortcut-collision-occupied = Уже используется: { $owner }.

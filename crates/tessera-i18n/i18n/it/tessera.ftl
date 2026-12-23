@@ -618,6 +618,7 @@ ui-shortcuts-bases-note = i modificatori condivisi dalle scorciatoie
 ui-shortcut-change-for = Cambia la scorciatoia di { $action }
 ui-shortcut-disable-for = Disattiva la scorciatoia di { $action }
 ui-shortcut-restore-default-for = Ripristina la scorciatoia predefinita di { $action }
+ui-shortcut-default-again = Di nuovo la scorciatoia predefinita, perché un'altra azione usa i tasti: { $names }
 ui-shortcut-announce-set = Scorciatoia di { $action }: { $combination }
 ui-shortcut-announce-disabled = Scorciatoia di { $action } disattivata
 ui-shortcut-collision-occupied = Già usata da { $owner }.

@@ -609,6 +609,7 @@ ui-shortcuts-bases-note = 단축키가 공유하는 보조 키
 ui-shortcut-change-for = { $action } 단축키 변경
 ui-shortcut-disable-for = { $action } 단축키 사용 안 함
 ui-shortcut-restore-default-for = { $action }의 기본 단축키로 복원
+ui-shortcut-default-again = 다른 동작이 키를 사용하고 있어 기본 단축키로 되돌렸습니다: { $names }
 ui-shortcut-announce-set = { $action } 단축키: { $combination }
 ui-shortcut-announce-disabled = { $action } 단축키가 사용 안 함으로 설정되었습니다
 ui-shortcut-collision-occupied = 이미 { $owner }에서 사용 중입니다.

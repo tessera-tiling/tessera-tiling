@@ -615,6 +615,7 @@ ui-shortcuts-bases-note = die gemeinsamen Modifikatoren der Kürzel
 ui-shortcut-change-for = Tastenkürzel für { $action } ändern
 ui-shortcut-disable-for = Tastenkürzel für { $action } deaktivieren
 ui-shortcut-restore-default-for = Standard-Tastenkürzel für { $action } wiederherstellen
+ui-shortcut-default-again = Wieder das Standard-Tastenkürzel, weil eine andere Aktion die Tasten verwendet: { $names }
 ui-shortcut-announce-set = Tastenkürzel für { $action }: { $combination }
 ui-shortcut-announce-disabled = Tastenkürzel für { $action } deaktiviert
 ui-shortcut-collision-occupied = Wird bereits von { $owner } verwendet.
