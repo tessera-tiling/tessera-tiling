@@ -209,6 +209,25 @@ pub fn output_storage_keys(outputs: &[(&OutputInfo, OutputHandle)]) -> Vec<Outpu
         .collect()
 }
 
+/// `text` for a log line: each key with a serial number in it loses the number.
+pub fn hide_serial_numbers(text: &str) -> String {
+    let is_key = |part: &[u8]| {
+        part[..3].iter().all(u8::is_ascii_lowercase)
+            && (part[3], part[8]) == (b'-', b'-')
+            && part[4..8]
+                .iter()
+                .chain(&part[9..])
+                .all(u8::is_ascii_hexdigit)
+    };
+    let mut hidden = text.as_bytes().to_vec();
+    for at in 0..hidden.len().saturating_sub(16) {
+        if is_key(&hidden[at..at + 17]) {
+            hidden[at + 9..at + 17].fill(b'*');
+        }
+    }
+    String::from_utf8(hidden).unwrap_or_default()
+}
+
 /// `handle` in the letters of a key: lower case, with one `-` for each run of other characters.
 fn handle_text(handle: &str) -> String {
     let text = handle

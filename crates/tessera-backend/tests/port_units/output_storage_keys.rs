@@ -2,7 +2,8 @@
 use std::collections::BTreeSet;
 
 use tessera_backend::{
-    OutputHandle, OutputId, OutputInfo, OutputStorageKey, output_storage_keys, parse_edid,
+    OutputHandle, OutputId, OutputInfo, OutputStorageKey, hide_serial_numbers, output_storage_keys,
+    parse_edid,
 };
 use tessera_backend_test_support::assert_eq;
 use tessera_backend_test_support::contract::fakes::snapshot;
@@ -195,4 +196,17 @@ fn the_key_of_a_connected_monitor_is_no_name_of_another() {
     let monitors = [output("DP-1", DELL), output("del-a0b1-0012ab34", None)];
     assert_eq!(names(&monitors, 0)[0], "del-a0b1-0012ab34");
     assert_eq!(names(&monitors, 1), ["port-del-a0b1-0012ab34"]);
+}
+
+#[test]
+fn a_log_line_shows_no_serial_number() {
+    let outputs = [output("DP-1", DELL)];
+    assert!(!format!("{:?}", keys(&outputs)).contains("0012ab34"));
+    assert_eq!(
+        hide_serial_numbers("tessera-workspace-layouts[2].outputs.del-a0b1-0012ab34-dp-1: é"),
+        "tessera-workspace-layouts[2].outputs.del-a0b1-********-dp-1: é"
+    );
+    for text in ["", "del-a0b1", "del-a0b1-dp-1", "port-dp-1 and more text"] {
+        assert_eq!(hide_serial_numbers(text), text);
+    }
 }

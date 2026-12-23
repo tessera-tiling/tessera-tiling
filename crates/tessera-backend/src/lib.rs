@@ -23,7 +23,9 @@
 
 pub mod capabilities;
 mod monitor_identity;
-pub use monitor_identity::{EdidIdentity, OutputHandle, Redacted, output_storage_keys, parse_edid};
+pub use monitor_identity::{
+    EdidIdentity, OutputHandle, Redacted, hide_serial_numbers, output_storage_keys, parse_edid,
+};
 mod classify;
 pub mod confirm;
 #[cfg(target_os = "linux")]

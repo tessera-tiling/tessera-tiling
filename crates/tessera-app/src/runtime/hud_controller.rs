@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Presentation, HUD and diagnostic reporting for `tessera-app`.
 
-use tessera_backend::{BindingCollision, BindingOwner};
+use tessera_backend::{BindingCollision, BindingOwner, hide_serial_numbers};
 use tessera_config::ConfigDiagnostic;
 use tessera_i18n::{LocaleChoice, Localizer};
 use tessera_ui::APP_NAME;
@@ -85,14 +85,15 @@ pub fn report_delivery(
     }
 }
 
-/// Logs one localized configuration diagnostic at `warn` level.
+/// Logs one localized configuration diagnostic at `warn` level, without the serial number of a
+/// monitor that its path names.
 pub fn report_diagnostic(localizer: &Localizer, diagnostic: &ConfigDiagnostic) {
     tracing::warn!(
         code = %diagnostic.code,
         field = diagnostic.field.as_deref(),
-        detail = %diagnostic.detail,
+        detail = hide_serial_numbers(&diagnostic.detail),
         "{}",
-        diagnostic.text(localizer)
+        hide_serial_numbers(&diagnostic.text(localizer))
     );
 }
 
