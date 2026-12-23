@@ -191,10 +191,20 @@ fn the_navigation_view_draws_the_navigation_rows_of_the_core() {
 #[test]
 fn the_navigation_lists_a_contributed_section() {
     use tessera_ui::preferences::PreferencesModel;
-    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
+    use tessera_ui_test_support::test_support::extension::{
+        FAKE_SECTION, offer_fake_page, register_fake_extension,
+    };
     let _ = register_fake_extension();
     let localizer = Localizer::with_locale("en");
-    let entries = pages::navigation_entries(&localizer, &PreferencesModel::new(&localizer));
+    let mut model = PreferencesModel::new(&localizer);
+    let listed = |model: &PreferencesModel| {
+        pages::navigation_entries(&localizer, model)
+            .iter()
+            .any(|entry| entry.slug == FAKE_SECTION.id())
+    };
+    assert!(!listed(&model), "a section without its grant is not listed");
+    offer_fake_page(&mut model);
+    let entries = pages::navigation_entries(&localizer, &model);
     let (menu, footer) = pages::navigation_panes(&entries);
     assert!(
         menu.contains(&pages::NavSlot::Caption(FAKE_SECTION.group())),
