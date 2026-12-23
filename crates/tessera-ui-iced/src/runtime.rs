@@ -405,6 +405,10 @@ impl PreferencesHost for IcedRuntime {
                 move || shared.send_pane(shell::PaneCommand::Close(PREFERENCES_PANE))
             }),
             preferences::Services {
+                focus_page: Box::new({
+                    let shared = Arc::clone(&shared);
+                    move |id| shared.send_pane(shell::PaneCommand::Focus(PREFERENCES_PANE, id))
+                }),
                 copy: Box::new({
                     let shared = Arc::clone(&shared);
                     move |text| shared.send_pane(shell::PaneCommand::Copy(text))

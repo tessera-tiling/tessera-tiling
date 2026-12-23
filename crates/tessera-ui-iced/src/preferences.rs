@@ -77,6 +77,7 @@ pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
 /// window of the dialog.
 pub(crate) struct Services {
     pub(crate) copy: Box<dyn Fn(String)>,
+    pub(crate) focus_page: Box<dyn Fn(NodeId)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
     pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
@@ -338,6 +339,8 @@ impl Host {
 
     /// Answers what the call that just ended asked, and shows the rule editor's sheet.
     fn settle(&mut self) {
+        let returning = self.sheet_shown;
+        let mut target = None;
         loop {
             let Some(input) = self.inbox.borrow_mut().pop_front() else {
                 break;
@@ -345,10 +348,19 @@ impl Host {
             let mut commands: Vec<WindowCommand> = Vec::new();
             self.controller.handle(input, &mut commands);
             for command in commands {
+                if returning && let WindowCommand::Focus(id) = &command {
+                    target = Some(id.clone());
+                }
                 self.apply(command);
             }
         }
         self.sync_sheet();
+        // The refreshed page must be painted and the modal pane closed first.
+        if !self.sheet_shown
+            && let Some(id) = target
+        {
+            (self.services.focus_page)(id);
+        }
     }
 
     /// The page owns its sheet: it gets the dialog window while no

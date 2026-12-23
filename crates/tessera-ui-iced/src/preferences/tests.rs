@@ -79,6 +79,7 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
         Services {
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
+            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },
@@ -559,6 +560,7 @@ fn pro_host(sink: Rc<RefCell<Vec<Item>>>, paints: Rc<std::cell::Cell<u32>>, gate
         Services {
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
+            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },
@@ -789,6 +791,7 @@ impl FailureBand {
             Services {
                 copy: Box::new(|_| {}),
                 run: Box::new(|_| {}),
+                focus_page: Box::new(|_| {}),
                 paint_dialog: Rc::new(|_, _| {}),
                 after: {
                     let timers = Rc::clone(&timers);
@@ -914,6 +917,7 @@ fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
         Services {
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
+            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },

@@ -48,6 +48,19 @@ pub(super) fn apply_pane(
                 }))
             })
         }
+        PaneCommand::Focus(key, id) => {
+            if let Some(window) = panes.scenes.get(&key).and_then(|scene| scene.window)
+                && panes.modal_over(window).is_none()
+                && let Some(scene) = panes.scene_of(window)
+                && scene
+                    .items
+                    .iter()
+                    .any(|item| item.id == id && a11y::focusable(item))
+            {
+                return scene.move_focus(window, id);
+            }
+            Task::none()
+        }
         PaneCommand::Copy(text) => iced::clipboard::write(text),
         PaneCommand::Close(key) => panes.close(key).map_or_else(Task::none, close),
         PaneCommand::CloseAll => Task::batch(panes.close_all().into_iter().map(close)),
