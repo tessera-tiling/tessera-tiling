@@ -50,7 +50,11 @@ fn monday(hour: u8) -> Fact<LocalTime> {
 
 /// A Pro session on [`EVENING`] whose wall clock the test moves.
 fn evening_session() -> (tempfile::TempDir, App, Arc<FakeWallClock>) {
-    let (dir, mut session) = session_with_config(EVENING);
+    profile_session(EVENING)
+}
+
+fn profile_session(text: &str) -> (tempfile::TempDir, App, Arc<FakeWallClock>) {
+    let (dir, mut session) = session_with_config(text);
     let clock = Arc::new(FakeWallClock::default());
     clock.set(monday(12));
     session.install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
@@ -323,8 +327,7 @@ fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
 #[test]
 fn a_reset_keeps_an_unsaved_setting_that_the_profile_covers() {
     let text = EVENING.replace("    set:\n", "    set:\n      window-max-count: 3\n");
-    let (dir, mut app) = session_with_config(&text);
-    app.with_feature_access(pro());
+    let (dir, mut app, _) = profile_session(&text);
     let path = dir.path().join("tessera.yml");
     let reset = |app: &mut App| {
         app.handle(Input::Preferences(PreferencesChange::ResetLayouts))
@@ -337,6 +340,7 @@ fn a_reset_keeps_an_unsaved_setting_that_the_profile_covers() {
         .result
         .unwrap_err();
     PageHost::use_profile(&mut app, Some("evening")).unwrap();
+    assert_eq!(app.config().window_margin_size, 12, "the profile is active");
     assert!(reset(&mut app).unwrap_err().is_config_save());
 
     fs::remove_dir(&path).unwrap();
