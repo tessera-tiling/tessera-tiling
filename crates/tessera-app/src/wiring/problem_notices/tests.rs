@@ -313,7 +313,12 @@ fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
     folder(0o500);
     if fs::write(home.path().join("probe"), "").is_ok() {
         folder(0o700);
-        panic!("this user writes into a read-only folder, so the test cannot refuse a save");
+        // The RPM build runs this as root, and root writes into any folder.
+        assert!(
+            rustix::process::geteuid().is_root(),
+            "this user writes into a read-only folder, so the test cannot refuse a save"
+        );
+        return;
     }
     app.schedule_save();
     app.flush_scheduled_save(true);
