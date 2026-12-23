@@ -41,7 +41,7 @@ impl GtkFactory {
             && let Some(glyph) = icon_glyph(node.symbol)
         {
             let area = gtk4::DrawingArea::builder()
-                .accessible_role(gtk4::AccessibleRole::Img)
+                .accessible_role(picture_role(node))
                 .css_classes(["row-diagram"])
                 .build();
             let root = gtk4::Overlay::new();
