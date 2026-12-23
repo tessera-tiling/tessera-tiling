@@ -30,9 +30,6 @@ use super::agents;
 
 /// The catalog id of the message that says the command is on the clipboard.
 const COPIED_MESSAGE: tessera_i18n::Message = crate::i18n::ids::UI_MCP_COMMAND_COPIED;
-/// The catalog id of the refusal of an empty list of tools.
-const TOOLS_EMPTY: tessera_i18n::Message = tessera_i18n::ids::ERROR_UI_PREFERENCES_MCP_TOOLS_EMPTY;
-
 /// The AI agents page of one window.
 pub struct AgentsPageState {
     parent: NodeId,
@@ -45,6 +42,9 @@ pub struct AgentsPageState {
     awaiting: Awaiting<Self>,
     /// Open/closed state of the collapsible tool groups.
     folds: FoldState,
+    removed: std::collections::BTreeSet<String>,
+    refused: bool,
+    undone: bool,
     /// The connection snippet format the page shows.
     connect_format: agents::ConnectFormat,
     /// Whether an integration change runs, so the buttons of its group are off.
@@ -84,6 +84,9 @@ impl AgentsPageState {
             unsaved: UnsavedInputs::default(),
             awaiting: Awaiting::default(),
             folds: FoldState::default(),
+            removed: Default::default(),
+            refused: false,
+            undone: false,
             connect_format: agents::ConnectFormat::default(),
             running: false,
             outcome: None,
@@ -120,6 +123,9 @@ impl AgentsPageState {
     fn read_session(&mut self) {
         let now = (self.snapshot)();
         self.unsaved.follow(&self.saved, &now);
+        if now.general.mcp_undo_count > 0 {
+            self.undone = false;
+        }
         self.saved = now;
         self.model = self.saved.clone();
         self.unsaved.apply(&mut self.model);
@@ -135,17 +141,11 @@ impl AgentsPageState {
             &self.integration(),
             &self.folds,
             self.connect_format,
+            (self.refused, self.undone),
         )?;
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
         place_typed(&mut node, &self.typed);
-        let mut refusals = self.refusals.clone();
-        // A start that failed is the late answer to the switch: its reason stands under the row.
-        if let Some(reason) = &self.model.general.mcp_listener_failure {
-            refusals
-                .entry(ControlId::McpEnabled.id().to_owned())
-                .or_insert_with(|| TextRef::verbatim(reason.clone()));
-        }
-        place_refusals(&mut node, &refusals, &|reason| reason.clone());
+        place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
         self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
         Ok(())
     }
@@ -162,6 +162,12 @@ impl AgentsPageState {
     }
 
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        if self.tree.get(node).is_some()
+            && matches!(input, Edit::Press | Edit::Toggle(_))
+            && let Some(effects) = self.tool_input(node)
+        {
+            return Some(effects);
+        }
         if input != Edit::Press {
             return self.row_input(node, input);
         }
@@ -171,9 +177,7 @@ impl AgentsPageState {
         if *node == agents::command_line_id(&self.parent).child("copy") {
             return Some(self.copy());
         }
-        if let Some(effects) = self.tool_input(node) {
-            return Some(effects);
-        }
+
         if let Some(format) = node.key("format") {
             self.connect_format = match format {
                 "json" => agents::ConnectFormat::Json,
@@ -221,63 +225,50 @@ impl AgentsPageState {
         })])
     }
 
-    /// The tool chips: a press adds the tool to the one list to save when the list does not
-    /// hold it and removes it when it does. The empty list means every tool, so removing the
-    /// last tool is refused, changes nothing and says why under the row of the tools. The next
-    /// valid edit of the tools clears the refusal.
     fn tool_input(&mut self, node: &NodeId) -> Option<Vec<PageEffect>> {
-        let actions = agents::tools_id(&self.parent).child("actions");
-        let list = {
-            let general = &self.model.general;
-            if *node == actions.child("allow-read-only") {
-                let names: Vec<String> = general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .filter(|tool| !tool.mutates)
-                    .map(|tool| tool.name.clone())
-                    .collect();
-                (!names.is_empty()).then_some(names)
-            } else if *node == actions.child("select-all") {
-                let names: Vec<String> = general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .map(|tool| tool.name.clone())
-                    .collect();
-                (!names.is_empty()).then_some(names)
-            } else {
-                let tool = node.key("tool")?;
-                let unknown = agents::unknown_names(general);
-                if !general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .chain(&unknown)
-                    .any(|row| row.name == tool)
-                {
-                    return None;
-                }
-                let allowed = !general.mcp_tool_is_allowed(tool);
-                general.mcp_allowed_with(tool, allowed)
+        use agents::subjects::{LEVELS, actions};
+        use tessera_ui::preferences::mcp_levels::Permissions;
+        if node.name() == Some("retry") {
+            return Some(self.send(PreferencesChange::SetMcpEnabled(true), None, Some(node)));
+        }
+        let subject = node.key("row")?;
+        if node.name() == Some("title") && node.key("group") == Some("ui-mcp-tools-title") {
+            self.folds.toggle(
+                &agents::page_id(&self.parent)
+                    .keyed("group", "ui-mcp-tools-title")
+                    .child("card")
+                    .keyed("row", subject),
+                false,
+            );
+            return Some(vec![]);
+        }
+        let all = actions();
+        let general = &self.model.general;
+        let mut policy = Permissions::new(&all, general.mcp_mode, &general.mcp_allowed_tools);
+        let changed = if let Some(key) = node.key("level") {
+            let level = LEVELS.iter().position(|k| *k == key)?;
+            if level == policy.level(subject) {
+                return Some(vec![]);
             }
+            policy.level_change(subject, level, &self.removed)
+        } else {
+            policy.toggle(
+                node.key("tool").or_else(|| node.key("remove"))?,
+                &mut self.removed,
+            )
         };
-        let row = ControlId::McpToolsScope.id();
-        let Some(list) = list else {
-            self.refusals
-                .insert(row.to_owned(), TextRef::new(TOOLS_EMPTY));
-            return Some(Vec::new());
-        };
-        self.refusals.remove(row);
+        self.refused = !changed;
+        if !changed {
+            return Some(vec![]);
+        }
+        let (mode, tools) = policy.saved();
         Some(self.send(
-            PreferencesChange::SetMcpPermissions {
-                mode: self.model.general.mcp_mode,
-                tools: list,
-            },
-            Some(row),
+            PreferencesChange::SetMcpPermissions { mode, tools },
+            Some(ControlId::McpToolsScope.id()),
             Some(node),
         ))
     }
 
-    /// A row of the page: the shared rule turns the input into the change it asks for, and an
-    /// input the control refuses stays under the row until the next valid one.
     fn row_input(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
             return None;
@@ -330,6 +321,9 @@ impl AgentsPageState {
         node: Option<&NodeId>,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        if matches!(change, PreferencesChange::UndoLastAgentAction) && outcome.is_ok() {
+            self.undone = true;
+        }
         let mut revert = None;
         if let Some(node) = node {
             self.unsaved.answered(node, change, outcome);
