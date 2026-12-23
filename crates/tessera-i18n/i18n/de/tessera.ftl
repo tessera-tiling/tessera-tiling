@@ -188,6 +188,7 @@ error-app-operation-window-not-found = das Fenster existiert nicht mehr
 error-app-operation-workspace-not-found = die Arbeitsfläche existiert nicht
 error-app-lifecycle = der Lebenszyklus der Anwendung konnte nicht abgeschlossen werden
 error-app-decorations-restore = Titelleiste und Rahmen eines Fensters konnten nicht wiederhergestellt werden
+error-app-windows-not-back = noch sind nicht alle Fenster wieder an ihrem Platz. Das Fenster einer langsamen Anwendung kann noch folgen
 error-app-logging-init = die Protokollausgabe konnte nicht gestartet werden
 error-app-command = der angeforderte Organisationsbefehl konnte nicht abgeschlossen werden
 error-command-unavailable = dieser Build von Tessera enthält diesen Befehl nicht
