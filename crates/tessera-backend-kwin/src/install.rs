@@ -330,40 +330,48 @@ mod tests {
 #[cfg(test)]
 mod replacement_tests {
     use super::*;
+    use std::os::unix::fs::symlink;
 
     #[test]
     fn install_restores_both_files_on_each_failed_step() {
-        for fail_at in 1..=6 {
-            let home = tempfile::tempdir().unwrap();
-            let meta = home.path().join("metadata.json");
-            let js = home.path().join("main.js");
-            fs::write(&meta, b"old metadata").unwrap();
-            fs::write(&js, b"old script").unwrap();
-            let step = std::cell::Cell::new(0);
-            let check = || {
-                step.set(step.get() + 1);
-                if step.get() == fail_at {
-                    return Err(std::io::Error::other("injected failure"));
+        for linked in [false, true] {
+            for fail_at in 1..=6 {
+                let home = tempfile::tempdir().unwrap();
+                let meta = home.path().join("metadata.json");
+                let js = home.path().join("main.js");
+                fs::write(&meta, b"old metadata").unwrap();
+                let source = tempfile::NamedTempFile::new().unwrap();
+                if linked {
+                    symlink(source.path(), &js).unwrap();
                 }
-                Ok(())
-            };
-            let result = replace_pair(
-                &meta,
-                &js,
-                |file, path| {
-                    check()?;
-                    publish(file, path)
-                },
-                |path, bytes| {
-                    check()?;
-                    stage(path, bytes)
-                },
-            );
-            assert!(result.is_err());
-            assert_eq!(step.get(), fail_at);
-            assert_eq!(fs::read(&meta).unwrap(), b"old metadata");
-            assert_eq!(fs::read(&js).unwrap(), b"old script");
-            assert_eq!(fs::read_dir(home.path()).unwrap().count(), 2);
+                fs::write(&js, b"old script").unwrap();
+                let step = std::cell::Cell::new(0);
+                let check = || {
+                    step.set(step.get() + 1);
+                    if step.get() == fail_at {
+                        return Err(std::io::Error::other("injected failure"));
+                    }
+                    Ok(())
+                };
+                let result = replace_pair(
+                    &meta,
+                    &js,
+                    |file, path| {
+                        check()?;
+                        publish(file, path)
+                    },
+                    |path, bytes| {
+                        check()?;
+                        stage(path, bytes)
+                    },
+                );
+                assert!(result.is_err());
+                assert_eq!(step.get(), fail_at);
+                assert_eq!(js.is_symlink(), linked);
+                assert_eq!(fs::read(&meta).unwrap(), b"old metadata");
+                assert_eq!(fs::read(&js).unwrap(), b"old script");
+                assert_eq!(fs::read_dir(home.path()).unwrap().count(), 2);
+            }
         }
     }
 
@@ -425,30 +433,49 @@ mod replacement_tests {
     }
 
     #[test]
-    fn install_updates_both_files_and_refuses_links() {
+    fn install_updates_both_files_in_a_linked_kwin_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let dotfiles = tempfile::tempdir().unwrap();
+        let kwin = home.path().join("kwin");
+        symlink(dotfiles.path(), &kwin).unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        let fake = control_tests::Fake::default();
+        script.install_using(&fake).unwrap();
+        let js = installed_main_js(home.path());
+        let meta = script.dir().join("metadata.json");
+        fs::write(&meta, b"previous").unwrap();
+        fs::write(&js, b"original").unwrap();
+        script.install_using(&fake).unwrap();
+        assert!(kwin.is_symlink());
+        assert_eq!(fs::read(meta).unwrap(), package::metadata_json());
+        assert_eq!(fs::read(js).unwrap(), package::main_js());
+        assert_eq!(script.state(), IntegrationState::Current);
+    }
+
+    #[test]
+    fn install_replaces_linked_files_without_writing_to_their_targets() {
         let home = tempfile::tempdir().unwrap();
         let script = KwinScript::new(home.path().to_owned());
         let js = installed_main_js(home.path());
         let meta = script.dir().join("metadata.json");
+        fs::create_dir_all(js.parent().unwrap()).unwrap();
+        let original = home.path().join("original.js");
+        let previous = home.path().join("previous.json");
+        fs::write(&original, b"original").unwrap();
+        fs::write(&previous, b"previous").unwrap();
+        symlink(&original, &js).unwrap();
+        symlink(&previous, &meta).unwrap();
+        assert_eq!(script.state(), IntegrationState::Drifted);
         script
             .install_using(&control_tests::Fake::default())
             .unwrap();
-        fs::write(&meta, b"previous").unwrap();
-        fs::write(&js, b"original").unwrap();
-        script
-            .install_using(&control_tests::Fake::default())
-            .unwrap();
-        assert_eq!(fs::read(&meta).unwrap(), package::metadata_json());
-        assert_eq!(fs::read(&js).unwrap(), package::main_js());
-        fs::remove_file(&js).unwrap();
-        std::os::unix::fs::symlink(&meta, &js).unwrap();
-        assert!(
-            script
-                .install_using(&control_tests::Fake::default())
-                .is_err()
-        );
-        assert!(js.is_symlink());
+        assert!(!js.is_symlink());
+        assert!(!meta.is_symlink());
         assert_eq!(fs::read(meta).unwrap(), package::metadata_json());
+        assert_eq!(fs::read(js).unwrap(), package::main_js());
+        assert_eq!(script.state(), IntegrationState::Current);
+        assert_eq!(fs::read(original).unwrap(), b"original");
+        assert_eq!(fs::read(previous).unwrap(), b"previous");
     }
 }
 #[cfg(test)]
