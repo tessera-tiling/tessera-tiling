@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSScreen, NSWorkspace};
+use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFPreferencesGetAppBooleanValue, CFRetained,
@@ -48,11 +48,13 @@ use crate::registry::{Entry, TrackedWindows};
 use tessera_core::rules::{AppWindowVerdict, is_app_window};
 use tracking::{LastKnown, Settled};
 
+mod apps;
 mod attributes;
 mod ax;
 mod reads;
 mod snapshot;
 mod tracking;
+use apps::read_apps;
 use attributes::*;
 use reads::per_app;
 pub use snapshot::*;
@@ -156,6 +158,18 @@ pub struct SystemAxClient {
     foreign_unreadable: AtomicBool,
     /// Start no observer, so the session falls back to the inventory poll (smoke hook).
     force_poll: bool,
+    /// Read only the other processes of this bundle; `None`, the only value of a shipped
+    /// build, reads every regular app.
+    only_app: Option<&'static str>,
+    #[cfg(feature = "test-doubles")]
+    probe_target: Mutex<Option<ProbeTarget>>,
+}
+
+#[cfg(feature = "test-doubles")]
+#[derive(Clone, Copy)]
+struct ProbeTarget {
+    number: u32,
+    point: (i32, i32),
 }
 
 /// What one scan of the running apps found, before it is merged with the registry.
@@ -221,6 +235,21 @@ impl SystemAxClient {
         self
     }
 
+    /// Supply the host's window number and a synthetic pointer without sampling the desktop.
+    #[cfg(feature = "test-doubles")]
+    pub fn point_at_host(&self, number: u32, point: (i32, i32)) {
+        *lock(&self.probe_target) = Some(ProbeTarget { number, point });
+    }
+
+    /// Reads only the other processes of the bundle `only_app`, regular apps or not: a probe
+    /// measures its own test apps and leaves the windows of the person alone.
+    #[cfg(feature = "test-doubles")]
+    #[must_use]
+    pub fn with_only_app(mut self, only_app: &'static str) -> Self {
+        self.only_app = Some(only_app);
+        self
+    }
+
     #[must_use]
     pub fn new() -> Self {
         // SAFETY: system-wide element is a process-global token; setting the messaging
@@ -246,6 +275,9 @@ impl SystemAxClient {
     /// Writes need the TCC grant. This never prompts: the system prompt belongs to the
     /// Preferences permissions page the user clicks (`tessera-ui-macos`), never to a mutation.
     fn authorize_write(&self) -> Result<(), AxError> {
+        if self.only_app.is_some() {
+            return Err(AxError::ActionUnsupported);
+        }
         if self.is_process_trusted() {
             Ok(())
         } else {
@@ -273,17 +305,9 @@ impl SystemAxClient {
 
     /// Enumerates the running apps' windows from the AX server, never the registry.
     fn scan_apps(&self) -> ScanOutcome {
-        let apps: Vec<(u32, String)> = NSWorkspace::sharedWorkspace()
-            .runningApplications()
-            .to_vec()
-            .iter()
-            .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)
-            .filter_map(|app| {
-                let pid = u32::try_from(app.processIdentifier()).ok()?;
-                let (executable, _) = app_names(app);
-                let bundle_id = app.bundleIdentifier().map(|s| s.to_string());
-                Some((pid, stable_app_id(bundle_id, &executable, pid)))
-            })
+        let apps: Vec<(u32, String)> = read_apps(self.only_app)
+            .into_iter()
+            .filter_map(|(pid, app_id)| Some((u32::try_from(pid).ok()?, app_id)))
             .collect();
         let mut scan = ScanOutcome::default();
         for (pid, app_id, read) in per_app(apps, |(pid, app_id)| (pid, app_id, self.scan_app(pid)))
