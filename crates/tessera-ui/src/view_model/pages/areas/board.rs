@@ -5,7 +5,7 @@ use crate::preferences::{
 use std::collections::BTreeMap;
 
 use super::rows::NO_INITIAL;
-use crate::preferences::{PlacementState, PreferencesModel};
+use crate::preferences::{ArrangementChoice, PlacementState, PreferencesModel};
 
 impl AreasState {
     /// The board: one card per area, or per monitor in monitor mode, in
@@ -16,9 +16,15 @@ impl AreasState {
 
     /// [`Self::cards`] counting, with areas as destinations, only the windows
     /// on monitor `output`; `None` counts them all. Monitor cards ignore it:
-    /// each already is one monitor.
+    /// each already is one monitor. The layout of an area is the one in force on that monitor,
+    /// else on the monitor in use.
     pub fn cards_on(&self, model: &PreferencesModel, output: Option<u32>) -> Vec<AreaCard> {
         let monitors = self.moves_to_monitors();
+        let own_layouts = model.arrangement == ArrangementChoice::IndependentPerOutput;
+        let monitor = output.or(model.focused_output).and_then(|shown| {
+            let mut known = model.monitors.iter();
+            known.find(|(id, _)| *id == shown).map(|(_, name)| name)
+        });
         self.board()
             .iter()
             .map(|(id, name)| {
@@ -39,11 +45,18 @@ impl AreasState {
                         })
                         .map_or(model.selected_layout, |(_, _, layout)| *layout)
                 } else {
-                    model
+                    let base = model
                         .workspace_layout_rows
                         .iter()
                         .find(|row| model.per_workspace_layouts && row.workspace == *id)
-                        .map_or(model.selected_layout, |row| row.layout)
+                        .map_or(model.selected_layout, |row| row.layout);
+                    // The entries of a monitor for another area wait while all share one layout.
+                    model
+                        .workspace_output_layouts
+                        .iter()
+                        .filter(|_| own_layouts || *id == model.active_workspace)
+                        .find(|(workspace, name, _)| workspace == id && Some(name) == monitor)
+                        .map_or(base, |(_, _, layout)| *layout)
                 };
                 AreaCard {
                     area: *id,
