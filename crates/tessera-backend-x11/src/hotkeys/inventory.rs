@@ -30,8 +30,7 @@ pub struct XfconfQueryInventory;
 
 impl ShortcutInventory for XfconfQueryInventory {
     fn read_inventory(&self, clock: &dyn Clock) -> Result<String, BackendError> {
-        let deadline = shortcut_query_deadline(clock.now());
-        let output = run_with_deadline(
+        read_with_deadline(
             "xfconf-query",
             &[
                 "--channel",
@@ -39,17 +38,27 @@ impl ShortcutInventory for XfconfQueryInventory {
                 "--list",
                 "--verbose",
             ],
-            deadline,
+            shortcut_query_deadline(clock.now()),
             clock,
-        )?;
-        if !output.status.success() {
-            return Err(BackendError::protocol(
-                tessera_backend::BackendOperation::GlobalHotkeyRegister,
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            ));
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        )
     }
+}
+
+/// The text `program` prints; an error when it is missing, fails or gives no answer by `deadline`.
+pub fn read_with_deadline(
+    program: &'static str,
+    args: &[&str],
+    deadline: Instant,
+    clock: &dyn Clock,
+) -> Result<String, BackendError> {
+    let output = run_with_deadline(program, args, deadline, clock)?;
+    if !output.status.success() {
+        return Err(BackendError::protocol(
+            tessera_backend::BackendOperation::GlobalHotkeyRegister,
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The deadline's own error: the child had `timeout` and gave no answer.
