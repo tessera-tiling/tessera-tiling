@@ -19,6 +19,7 @@ use crate::session::licensed_session_with_config;
 
 mod format_1;
 mod losses;
+mod lost_files;
 mod mixed_versions;
 
 struct Machine {
