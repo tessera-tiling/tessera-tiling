@@ -78,7 +78,7 @@ impl App {
 
     /// The tiled window `window` swaps with to take position `order` of its area, the
     /// last one when the area has fewer; `None` when `window` already holds it.
-    fn slot_holder(&self, window: WindowId, order: u16) -> Option<WindowId> {
+    pub(super) fn slot_holder(&self, window: WindowId, order: u16) -> Option<WindowId> {
         let observed = self.state.windows.get(&window)?;
         let workspace = observed
             .observed
