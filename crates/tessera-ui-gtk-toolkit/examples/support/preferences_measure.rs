@@ -574,6 +574,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_transparent_group_frame_reports_its_measured_alpha() {
+        gtk4::init().expect("GTK display is available");
+        let frame = gtk4::Frame::new(None);
+        frame.add_css_class("tessera-group-frame");
+        frame.set_child(Some(&gtk4::Label::new(Some("Row"))));
+        let entry = entry_of(
+            ".tessera-group-frame { background: transparent; }",
+            &frame,
+            "tessera-group-frame",
+        );
+        assert!(entry.contains(r#""surface_rgba":[0, 0, 0, 0]"#));
+    }
+
     /// The list draws the ground and the corner once, around the card that holds the rows. A card
     /// on a larger surface shows no face of its own and stays unmeasured.
     #[test]
