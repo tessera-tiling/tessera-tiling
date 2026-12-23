@@ -44,8 +44,8 @@ pub(crate) struct HudShow {
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
     timeout: Duration,
-    /// Tells two cards apart: a window compares inputs by it.
-    seq: u64,
+    /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
+    pub(crate) seq: u64,
     /// The layered alpha of the card's latest frame, applied once the window exists.
     pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
 }
@@ -80,7 +80,6 @@ pub(crate) fn plan_show(
     contrast: Option<ContrastTheme>,
     area: Option<Rect>,
     timeout: Duration,
-    seq: u64,
 ) -> Option<HudShow> {
     let card = drawn.hud;
     let say = |node: &tessera_ui::toolkit::component::TreeNode| {
@@ -143,7 +142,7 @@ pub(crate) fn plan_show(
             frame.bottom - frame.top,
         ),
         timeout,
-        seq,
+        seq: 0,
         press: Default::default(),
         alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
     })

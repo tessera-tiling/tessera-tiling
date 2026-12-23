@@ -104,12 +104,12 @@ impl HudSurface for Win32HudSurface {
                 crate::appearance::contrast_theme(),
                 self.layer.area.get(),
                 self.layer.timeout.get(),
-                seq,
             ) else {
                 shell::hide_hud();
                 return;
             };
             let mut card = card;
+            card.seq = seq;
             card.press = press;
             card.alpha = Arc::clone(&self.layer.alpha);
             if !shell::show_hud(card) {
