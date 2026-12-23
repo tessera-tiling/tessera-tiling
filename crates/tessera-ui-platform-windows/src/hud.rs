@@ -96,12 +96,9 @@ impl HudSurface for Win32HudSurface {
             let Some(card) = plan_show(
                 &parts,
                 (
-                    if tree.root().live.is_some() {
-                        name
-                    } else {
-                        self.layer.localizer.text("hud-window-title")
-                    },
+                    name,
                     press.labels(&self.layer.localizer),
+                    tree.root().live.is_some(),
                 ),
                 &self.layer.localizer,
                 &self

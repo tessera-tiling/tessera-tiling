@@ -22,9 +22,9 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 use windows_reactor::{
-    Border, Button, Color, Component, ComponentContext, ComponentTimer, CornerRadius, EncodedImage,
-    FontWeight, HorizontalAlignment, Image, KeyedView, Orientation, StackPanel, Stretch, TextBlock,
-    Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    AutomationLiveSetting, Border, Button, Color, Component, ComponentContext, ComponentTimer,
+    CornerRadius, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyedView, Orientation,
+    StackPanel, Stretch, TextBlock, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 use super::stage::{Monitor, Stage};
@@ -44,6 +44,7 @@ pub(crate) struct HudShow {
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
     buttons: Vec<String>,
+    speak: bool,
     timeout: Duration,
     /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
     pub(crate) seq: u64,
@@ -75,14 +76,14 @@ fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
 /// area (the surface picks no screen of its own) or the core finds the card does not fit.
 pub(crate) fn plan_show(
     parts: &HudParts<'_>,
-    content: (String, Vec<String>),
+    content: (String, Vec<String>, bool),
     localizer: &Localizer,
     drawn: &DrawnValues,
     contrast: Option<ContrastTheme>,
     area: Option<Rect>,
     timeout: Duration,
 ) -> Option<HudShow> {
-    let (name, buttons) = content;
+    let (name, buttons, speak) = content;
     let card = drawn.hud;
     let say = |node: &tessera_ui::toolkit::component::TreeNode| {
         node.text
@@ -147,6 +148,7 @@ pub(crate) fn plan_show(
         card,
         contrast,
         buttons,
+        speak,
         bounds: (
             frame.left,
             frame.top,
@@ -444,6 +446,11 @@ impl Component for HudWindow {
         let mut lines = vec![KeyedView::new(
             "title",
             TextBlock::new()
+                .automation_live_setting(if show.speak {
+                    AutomationLiveSetting::Polite
+                } else {
+                    AutomationLiveSetting::Off
+                })
                 .text(show.title.clone())
                 .font_size(f64::from(card.title_font_size))
                 .font_weight(
