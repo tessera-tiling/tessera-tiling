@@ -183,6 +183,8 @@ impl PanelSurface for Guide {
             if c.edit {
                 let b = NSButton::initWithFrame(NSButton::alloc(mtm), frame);
                 b.setTitle(&text);
+                b.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
+                b.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
                 // SAFETY: the target owns the button and implements this action.
                 unsafe {
                     b.setTarget(Some(&self.window));
