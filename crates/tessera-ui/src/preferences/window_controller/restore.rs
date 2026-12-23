@@ -51,8 +51,11 @@ fn controls(section: SectionId, m: &Model) -> Vec<Setting> {
         for row in &m.workspace_layout_rows {
             keys.push(Setting::Area(row.workspace, None));
         }
-        for (w, o, _) in &m.workspace_output_layouts {
-            keys.push(Setting::Area(*w, Some(o.clone())));
+        // The shared arrangement shows none of these, and to save one would end it.
+        if m.arrangement == p::ArrangementChoice::IndependentPerOutput {
+            for (w, o, _) in &m.workspace_output_layouts {
+                keys.push(Setting::Area(*w, Some(o.clone())));
+            }
         }
     }
     if section == S::Rules && !keys.contains(&Setting::Control(K::RuleSmallThreshold)) {
