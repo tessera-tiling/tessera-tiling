@@ -141,6 +141,16 @@ impl MonitorReturn {
                 });
             }
         }
+        // The system gives the number of a closed window to a new one, maybe of another application.
+        self.slots.retain(|id, slot| {
+            let (Some(w), Some((name, _))) = (state.windows.get(id), self.data.entries.get(slot))
+            else {
+                return true;
+            };
+            let class: &str = w.observed.identity.class.as_ref();
+            name.is_empty() || class.is_empty() || name == class
+        });
+        self.owners.retain(|id, _| self.slots.contains_key(id));
         for (&id, w) in &state.windows {
             if self.slots.contains_key(&id) {
                 continue;
@@ -189,7 +199,11 @@ impl MonitorReturn {
                 self.slots.insert(id, slot);
                 slot
             };
-            let row = (w.observed.identity.class.to_string(), frame);
+            let class: &str = w.observed.identity.class.as_ref();
+            // A window whose name is not known at the moment keeps the last one.
+            let known = self.data.entries.get(&slot).filter(|_| class.is_empty());
+            let name = known.map_or(class, |(name, _)| name);
+            let row = (name.to_owned(), frame);
             if self.data.entries.get(&slot) != Some(&row) {
                 self.data.entries.insert(slot, row);
                 self.dirty = true;
