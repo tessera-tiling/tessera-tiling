@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK and Adwaita share this guide window.
+use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
     window: gtk::Window,
@@ -79,7 +80,7 @@ fn hex(color: [u8; 3]) -> String {
 }
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
-        let scene = panel.scene(&[]);
+        let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
         if let Some((earlier, styles)) = &mut self.shown
             && scene.recolors(earlier)
         {

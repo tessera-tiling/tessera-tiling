@@ -129,7 +129,7 @@ impl Colors {
             mark: asked.text,
             accent,
             ink,
-            line: None,
+            line: Some((asked.line, asked.text)),
         }
     }
 }
