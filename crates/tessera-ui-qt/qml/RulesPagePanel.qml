@@ -66,7 +66,9 @@ QQC2.ScrollView {
 
     // Follow the search anchors of the rendered tree. The window scrolls the
     // focused control into view once the page has finished laying out.
+    // The core hears the answer first: it lets go of the row of the page in the sidebar.
     function reveal(anchor) {
+        rules.reveal(anchor);
         Qt.callLater(() => {
             const item = root.searchControl(anchor);
             if (item && item.visible && item.enabled)
