@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Drawing the HUD card: its geometry (the two-pass [`fit_card`] the core
 //! defines) and its iced widget tree, thumbnail tiles included.
-//! shortcut: the Qt provider wraps and measures the text exactly; here the
-//! measure is `0.55 × size` per character and `1.25 × size` per line, upgrade
-//! when a card wraps visibly wrong.
 
 use std::time::Duration;
 
@@ -20,11 +17,6 @@ use tessera_ui::toolkit::names::ColorSpec;
 
 use crate::shell::HudView;
 
-/// How wide one character of body text is, as a share of its size.
-const CHAR_ADVANCE: f64 = 0.55;
-/// How tall one line of text is, as a share of its size.
-const LINE_HEIGHT: f64 = 1.25;
-
 /// The measured text block: the widest wrapped line and the stacked height.
 #[derive(Clone, Copy)]
 struct TextMeasure {
@@ -32,23 +24,12 @@ struct TextMeasure {
     height: u32,
 }
 
-fn measure(content: &str, size: u32, room: u32) -> TextMeasure {
-    let size = f64::from(size);
-    let advance = CHAR_ADVANCE * size;
-    let per_line = ((f64::from(room) / advance).floor() as usize).max(1);
-    let mut lines = 0u32;
-    let mut widest = 0f64;
-    for paragraph in content.split('\n') {
-        let chars = paragraph.chars().count().max(1);
-        let paragraph_lines = chars.div_ceil(per_line) as u32;
-        lines += paragraph_lines;
-        widest = widest
-            .min(f64::from(room))
-            .max((chars.min(per_line) as f64 * advance).min(f64::from(room)));
-    }
+/// `content` as the card draws it in a room `room` wide.
+fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
+    let shaped = crate::preferences::shaped_in(font(weight), content, room as f32, size as f32);
     TextMeasure {
-        width: widest.ceil() as u32,
-        height: (f64::from(lines.max(1)) * LINE_HEIGHT * size).ceil() as u32,
+        width: shaped.width.ceil() as u32,
+        height: shaped.height.ceil() as u32,
     }
 }
 
@@ -57,18 +38,36 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let card = &view.card;
     let thumbnail = view.thumbnail.is_some();
     let first = fit_card(card, work, thumbnail, None);
-    let title = measure(&view.title, card.title_font_size, first.text_room);
-    let detail = view
-        .detail
-        .as_deref()
-        .map(|detail| measure(detail, card.detail_font_size, first.text_room));
+    let title = measure(
+        &view.title,
+        card.title_font_size,
+        card.title_font_weight,
+        first.text_room,
+    );
+    let detail = view.detail.as_deref().map(|detail| {
+        measure(
+            detail,
+            card.detail_font_size,
+            card.detail_font_weight,
+            first.text_room,
+        )
+    });
     let width = title.width.max(detail.map_or(0, |detail| detail.width));
     let height = match detail {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(measure(label, card.title_font_size, first.text_room).width + 32)
+        w.max(
+            measure(
+                label,
+                card.title_font_size,
+                Weight::Regular,
+                first.text_room,
+            )
+            .width
+                + 32,
+        )
     });
     let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
     fit_card(card, work, thumbnail, Some((width, height))).card
