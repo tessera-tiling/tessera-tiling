@@ -27,7 +27,9 @@ mod native {
     fn german() -> PreferencesModel {
         let mut model = PreferencesModel {
             locale: "de",
-            custom_layouts: tessera_ui::extension::FeatureGate::Available,
+            features: [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect(),
             ..model()
         };
         model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Glyphs;
