@@ -445,15 +445,17 @@ mod native {
             at = next;
         }
         assert!(reached, "Tab does not reach Undo");
+        let offered = || {
+            let name = Localizer::with_locale("en").text("ui-areas-undo");
+            button(&content, &name).is_some()
+        };
+        // A reader moves the focus without a key or mouse event.
+        assert!(window.makeFirstResponder(Some(&undo)));
         spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
-        assert!(
-            button(
-                &content,
-                &Localizer::with_locale("en").text("ui-areas-undo")
-            )
-            .is_none(),
-            "the undo toast is gone when its lifetime ends"
-        );
+        assert!(offered(), "the toast went while Undo had the focus");
+        assert!(window.makeFirstResponder(None));
+        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        assert!(!offered(), "the undo toast is gone when its lifetime ends");
         window.close();
     }
 
