@@ -82,34 +82,33 @@ pub fn check_cards(width: u32, observed: [f64; 2]) {
     }
 }
 
-#[cfg(test)]
-fn widths(width: u32) -> (u32, u32) {
-    let tree = areas();
-    let frames = solved(&tree, width);
-    let node = |kind| tree.nodes().find(|n| n.kind == kind).expect("shell node");
-    let room = |n: &tessera_ui::toolkit::component::TreeNode| {
-        frames
-            .iter()
-            .find(|f| f.id == n.id)
-            .expect("placed")
-            .rect
-            .width
-    };
-    let board = node(NodeKind::AreaBoard);
-    let card = room(&board.children[0]);
-    assert_eq!(board.children.len(), 2);
-    assert_eq!(card, room(&board.children[1]));
-    println!(
-        "window {width}, sidebar {}, page {}, board {}, card {card}",
-        room(node(NodeKind::Sidebar)),
-        room(node(NodeKind::Page)),
-        room(board)
-    );
-    (room(board), card)
-}
-
 #[test]
 fn monitor_cards_grow_with_the_page() {
+    fn widths(width: u32) -> (u32, u32) {
+        let tree = areas();
+        let frames = solved(&tree, width);
+        let node = |kind| tree.nodes().find(|n| n.kind == kind).expect("shell node");
+        let room = |n: &tessera_ui::toolkit::component::TreeNode| {
+            frames
+                .iter()
+                .find(|f| f.id == n.id)
+                .expect("placed")
+                .rect
+                .width
+        };
+        let board = node(NodeKind::AreaBoard);
+        let card = room(&board.children[0]);
+        assert_eq!(board.children.len(), 2);
+        assert_eq!(card, room(&board.children[1]));
+        println!(
+            "window {width}, sidebar {}, page {}, board {}, card {card}",
+            room(node(NodeKind::Sidebar)),
+            room(node(NodeKind::Page)),
+            room(board)
+        );
+        (room(board), card)
+    }
+
     let opened = widths(OPEN);
     let wider = widths(WIDE);
     assert!(wider.0 > opened.0);

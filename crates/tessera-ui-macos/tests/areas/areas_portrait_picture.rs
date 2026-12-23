@@ -6,23 +6,77 @@
 //! `harness = false`; it needs a macOS session.
 
 #[cfg(target_os = "macos")]
+#[path = "monitor_width.rs"]
+mod monitor_width;
+
+#[cfg(target_os = "macos")]
 mod native {
+    use super::monitor_width::{OPEN, WIDE, check_cards, model};
     use std::rc::Rc;
 
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSImageView, NSView, NSWindow,
+        NSApplication, NSApplicationActivationPolicy, NSImageView, NSLayoutAttribute,
+        NSLayoutRelation, NSView, NSWindow,
     };
     use objc2_foundation::NSSize;
+    use tessera_ui::preferences::OpenWindows;
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::preferences::{OpenWindows, PreferencesModel};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::{ActionBus, PreferencesHost, SESSION_CHANGED_ACTION};
     use tessera_ui_macos::AppKitRuntimeAdapter;
 
-    /// A width of the window that gives the cards less room than the cap of the column does.
-    const NARROW: u32 = 760;
+    // Window::split locks both the window and the split controller's view.
+    // Move both limits in this fixture so the existing peers see a new width.
+    fn widen(window: &NSWindow) {
+        let root = window.contentViewController().expect("split").view();
+        let pins: Vec<_> = root
+            .constraints()
+            .iter()
+            .filter(|c| {
+                c.firstAttribute() == NSLayoutAttribute::Width
+                    && c.secondAttribute() == NSLayoutAttribute::NotAnAttribute
+                    && c.relation() == NSLayoutRelation::Equal
+                    && (c.constant() - f64::from(OPEN)).abs() < 0.5
+                    && c.priority() < 1000.0
+            })
+            .collect();
+        assert_eq!(pins.len(), 1, "one fixed split width");
+        let width = f64::from(WIDE);
+        window.setContentMaxSize(NSSize::new(width, window.contentMaxSize().height));
+        pins[0].setConstant(width);
+        window.setContentSize(NSSize::new(width, root.frame().size.height));
+        crate::common::settle(window);
+        assert!(
+            (root.bounds().size.width - width).abs() <= 1.0,
+            "split must grow"
+        );
+    }
+
+    // The pictures share a board. Its direct children are the two card peers.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn check_board(window: &NSWindow, pictures: &[Retained<NSImageView>]) -> f64 {
+        let mut board = window.contentView().expect("content");
+        while let Some(child) = board
+            .subviews()
+            .iter()
+            .find(|child| pictures.iter().all(|picture| picture.isDescendantOf(child)))
+        {
+            board = child;
+        }
+        let width = board.bounds().size.width;
+        let cards = std::array::from_fn(|i| {
+            let card = board
+                .subviews()
+                .iter()
+                .find(|child| pictures[i].isDescendantOf(child))
+                .expect("monitor card");
+            card.alignmentRectForFrame(card.frame()).size.width
+        });
+        check_cards(width as u32, cards);
+        width
+    }
 
     /// The free space at the left and at the right of what `view` draws, and the size of what it
     /// draws, in points.
@@ -80,7 +134,7 @@ mod native {
         cards
     }
 
-    fn assert_centred(when: &str, window: &NSWindow) -> f64 {
+    fn assert_centred(when: &str, window: &NSWindow) -> (f64, [f64; 2]) {
         let cards = thumbnails(window);
         assert_eq!(cards.len(), 2, "{when}: one picture per card");
         let aspect = DrawnValues::DEFAULT.areas.thumbnail_aspect;
@@ -113,7 +167,10 @@ mod native {
             portrait.left,
             portrait.right
         );
-        cards[1].frame().size.width
+        (
+            check_board(window, &cards),
+            std::array::from_fn(|i| cards[i].frame().size.width),
+        )
     }
 
     pub fn main() {
@@ -121,15 +178,7 @@ mod native {
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
-        let localizer = Rc::new(tessera_i18n::Localizer::with_locale("en"));
-        let mut model = PreferencesModel::new(&localizer);
-        model.monitors = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
-        model.monitor_move_targets = model.monitors.clone();
-        model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
-        model
-            .general
-            .unavailable
-            .insert("workspaces.assignments".to_owned(), "monitors".to_owned());
+        let model = model();
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
         let snapshot = Rc::new(move || model.clone());
@@ -140,21 +189,19 @@ mod native {
             None,
             Rc::new(|_| Ok(())),
         );
-        adapter.set_work_area_width_for_test(Some(NARROW));
+        adapter.set_work_area_width_for_test(Some(OPEN));
         let window = crate::common::present_invisibly(&adapter, mtm, SectionId::Session);
         let opened = assert_centred("on opening", &window);
 
-        let content = window
-            .contentView()
-            .expect("the window has content")
-            .frame();
-        window.setContentSize(NSSize::new(f64::from(NARROW) + 240.0, content.size.height));
-        crate::common::settle(&window);
+        widen(&window);
         let wider = assert_centred("in a wider window", &window);
         assert!(
-            (wider - opened).abs() > 1.0,
-            "the wider window, which shows the sidebar, gives the card another width:              {opened}, {wider}"
+            wider.0 > opened.0 + 1.0,
+            "board must grow: {opened:?}, {wider:?}"
         );
+        for (before, after) in opened.1.into_iter().zip(wider.1) {
+            assert!(after > before + 1.0, "picture must grow: {before}, {after}");
+        }
 
         adapter.activate_action(SESSION_CHANGED_ACTION);
         assert_centred("after the session changed", &window);
