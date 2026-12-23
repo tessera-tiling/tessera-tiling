@@ -70,3 +70,7 @@ for arch in x86_64 aarch64; do
     fi
   done
 done
+
+for archive in "${macos_zip[@]}" "${windows_zip[@]}" artifacts/**/tessera-"$RELEASE_VERSION"-linux-*.tar.gz; do
+  bash "$(dirname "$0")/check-notices.sh" "$archive"
+done

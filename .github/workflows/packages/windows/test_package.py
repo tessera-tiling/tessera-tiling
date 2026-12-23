@@ -58,8 +58,7 @@ class PackageScript(unittest.TestCase):
         (self.root / "THIRD_PARTY_LICENSES.txt").write_text("workspace notices")
         (self.root / "LICENSE-EXCEPTION.md").write_bytes(b"fixture\r\n")
         manifest = HERE.parent / "notices.list"
-        if manifest.exists():
-            shutil.copyfile(manifest, script.parent.parent / manifest.name)
+        shutil.copyfile(manifest, script.parent.parent / manifest.name)
         self.bin = self.dir / "bin"
         self.bin.mkdir()
         for exe in EXES:
@@ -206,7 +205,7 @@ class PinnedRuntime(unittest.TestCase):
         self.assertEqual(len(files), 206, "the pinned runtime has 206 files")
         self.assertIn("version 2.4.0", lock)
         wxs = (HERE / "tessera.wxs").read_text()
-        for notice in ("THIRD_PARTY_LICENSES.txt", "LICENSE-EXCEPTION.md"):
+        for notice in (HERE.parent / "notices.list").read_text().splitlines():
             self.assertIn(f'Name="{notice}"', wxs.split("<?endif?>")[-1])
         for name in files:
             source = "$(var.RuntimeDir)\\" + name.replace("/", "\\") + '"'

@@ -5,16 +5,23 @@
 # The caller sets `script_dir` (this directory) first. Per-target differences
 # (where the binaries come from, how they are signed) stay in the callers.
 
-# bundle_license: the licence file the official app ships: TESSERA_LICENSE_FILE, or the
-# one crates/tessera-pro/packaging.env names.
-bundle_license() {
+# The sourcing scripts use edition and package for building and checking the bundle.
+# shellcheck disable=SC2034
+bundle_settings() {
     local root="$script_dir/../../../.."
-    # shellcheck source=/dev/null
-    (. "$root/crates/tessera-pro/packaging.env" && echo "${TESSERA_LICENSE_FILE:-$root/$TESSERA_OFFICIAL_LICENSE}")
-}
-
-bundle_notices() {
-    echo "$script_dir/../../../../THIRD_PARTY_LICENSES.txt"
+    edition=core
+    binaries=(tessera)
+    package=tessera-app
+    licence=$root/LICENSE
+    if [ -f "$root/crates/tessera-pro/packaging.env" ]; then
+        # shellcheck source=/dev/null
+        . "$root/crates/tessera-pro/packaging.env"
+        edition=official
+        binaries+=(tessera-layout-worker)
+        package=$TESSERA_OFFICIAL_PACKAGE
+        licence=$root/$TESSERA_OFFICIAL_LICENSE
+    fi
+    licence=${TESSERA_LICENSE_FILE:-$licence}
 }
 
 # The executable name the shipped Info.plist declares.
@@ -32,8 +39,11 @@ bundle_install_metadata() {
     cp "$script_dir/Info.plist" "$info"
     chmod u+w "$info"
     cp -R "$script_dir"/*.lproj "$app/Contents/Resources/"
-    cp "$(bundle_license)" "$app/Contents/Resources/LICENSE"
-    cp "$(bundle_notices)" "$app/Contents/Resources/THIRD_PARTY_LICENSES.txt"
+    local name
+    cp "$licence" "$app/Contents/Resources/LICENSE"
+    while read -r name; do
+        cp "$script_dir/../../../../$name" "$app/Contents/Resources/"
+    done < "$script_dir/../notices.list"
     plutil -replace CFBundleShortVersionString -string "${version%%-*}" "$info"
     plutil -replace CFBundleVersion -string "${version%%-*}" "$info"
     plutil -replace CFBundleIconFile -string AppIcon "$info"
