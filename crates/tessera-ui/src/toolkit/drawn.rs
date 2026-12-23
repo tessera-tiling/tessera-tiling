@@ -516,3 +516,23 @@ impl DrawnValues {
         (Color::Card, Color::Accent, Color::OnAccent)
     }
 }
+
+#[test]
+fn nav_badge_contrast() {
+    for &design in Design::ALL {
+        let badge = DrawnValues::for_design(design).nav_badge;
+        for dark in [false, true] {
+            for level in [Level::Info, Level::Success, Level::Warning, Level::Failure] {
+                for background in [Color::Card, Color::Selection] {
+                    let fill = badge.fill(level);
+                    assert_eq!(fill.alpha, 100, "{background:?}");
+                    let (ground, ink) = badge.colors(level, dark);
+                    assert!(
+                        crate::wcag::contrast_ratio(ground.map(f64::from), ink.map(f64::from))
+                            >= 4.5
+                    );
+                }
+            }
+        }
+    }
+}

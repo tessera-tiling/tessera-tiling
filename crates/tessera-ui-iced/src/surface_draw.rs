@@ -150,6 +150,10 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    pub(crate) badge: Option<(
+        tessera_ui::toolkit::drawn::NavBadgeValues,
+        tessera_ui::toolkit::component::Level,
+    )>,
     pub(crate) levels: Option<((Color, Color, Color), bool)>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
@@ -290,6 +294,20 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     weight: iced::font::Weight::Bold,
                     ..FONT
                 });
+            }
+            if let Some((badge, level)) = item.style.badge {
+                let ([r, g, b], [ir, ig, ib]) = badge.colors(level, dark);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style(move |_| {
+                        container::Style::default()
+                            .background(Rgb::from_rgb8(r, g, b))
+                            .border(
+                                iced::Border::default()
+                                    .rounded(f32::from(badge.pill.radius as u16)),
+                            )
+                    })
+                    .into();
             }
             if let Some(ink) = item.style.ink {
                 label = label.color(role(ink, dark));

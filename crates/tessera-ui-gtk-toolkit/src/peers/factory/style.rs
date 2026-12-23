@@ -168,12 +168,16 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     for level in NAV_BADGE_LEVELS {
         let class = nav_badge_class(level);
         css += &shape(class, &drawn.nav_badge.pill, false);
-        css += &ink(
-            class,
-            "transparent",
-            &GnomeHig::spec_theme_css(drawn.nav_badge.fill(level)),
-            &GnomeHig::spec_theme_css(ColorSpec::role(NavBadgeValues::ink(level))),
-        );
+        for (prefix, dark) in [("", false), ("tessera-dark .", true)] {
+            let (fill, text) = drawn.nav_badge.colors(level, dark);
+            let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+            css += &ink(
+                &format!("{prefix}{class}"),
+                "transparent",
+                &hex(fill),
+                &hex(text),
+            );
+        }
     }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
         let accent = ColorSpec::role(Color::Accent);

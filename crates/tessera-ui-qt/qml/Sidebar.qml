@@ -483,7 +483,7 @@ Rectangle {
                         objectName: "section-" + item.index + "-badge-fill"
                         // Qt caps the radius at half the height: the core's 99 draws a full pill.
                         radius: badge.look ? badge.look.radius : 0
-                        color: Qt.alpha(badge.ink, badge.look ? badge.look.fillAlphaPercent / 100 : 0)
+                        color: badge.look ? (Ui.dark ? badge.look.fillDark : badge.look.fillLight) : "transparent"
                         border.width: badge.look ? badge.look.borderWidth : 0
                         border.color: badge.ink
                     }
