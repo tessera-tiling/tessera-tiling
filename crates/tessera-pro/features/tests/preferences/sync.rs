@@ -431,13 +431,13 @@ fn a_conflict_value_says_that_characters_were_removed() {
         let tree = page.tree();
         let sentence = TextRef::new(tessera_pro::i18n::ids::UI_SYNC_REMOVED);
         for (side, marked) in ["here", "there"].into_iter().zip(marked) {
-            let value = tree
-                .nodes()
+            let mut nodes = tree.nodes();
+            nodes
                 .find(|n| n.id.name() == Some(side))
                 .expect("the value is on the page");
-            let under = tree
-                .nodes()
-                .any(|n| n.id.is_child_of(&value.id) && n.text.as_ref() == Some(&sentence));
+            let under = nodes
+                .next()
+                .is_some_and(|n| n.text.as_ref() == Some(&sentence));
             assert_eq!(under, marked, "{side} of {local:?} and {remote:?}");
         }
     }

@@ -404,10 +404,16 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
                 });
             let copy = row.child("copy");
             let mut lines = vec![name];
-            for (side, text, value) in [
-                ("here", TextRef::new(pro_ids::UI_SYNC_HERE), &conflict.local),
+            for (side, below, text, value) in [
+                (
+                    "here",
+                    "here-removed",
+                    TextRef::new(pro_ids::UI_SYNC_HERE),
+                    &conflict.local,
+                ),
                 (
                     "there",
+                    "there-removed",
                     TextRef::new(pro_ids::UI_SYNC_THERE)
                         .arg("label", TextArg::Data(conflict.label.clone())),
                     &conflict.remote,
@@ -423,7 +429,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
                 lines.push(note(copy.child(side), text.arg("value", value)));
                 if removed {
                     lines.push(note(
-                        copy.child(side).child("removed"),
+                        copy.child(below),
                         TextRef::new(pro_ids::UI_SYNC_REMOVED),
                     ));
                 }
