@@ -24,6 +24,17 @@ fn start_binds_the_socket_and_drop_removes_it() {
     assert!(!socket.exists(), "the socket goes with the listener");
 }
 
+/// The first agent keeps its end open: on Windows the new listener must still claim the name.
+#[test]
+fn a_listener_starts_again_while_an_agent_of_the_last_one_holds_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = start(dir.path(), Policy::read_only());
+    let _first = Wire::established(dir.path());
+    drop(host);
+    let _host = start(dir.path(), Policy::read_only());
+    Wire::established(dir.path());
+}
+
 #[test]
 fn read_only_policy_hides_mutating_tools_and_a_reload_widens_it_live() {
     let dir = tempfile::tempdir().unwrap();
