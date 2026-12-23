@@ -17,6 +17,7 @@ use tessera_config::{
     AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, MonitorNames,
     RawValue, overlay_for_monitors,
 };
+use tessera_core::layout::LayoutId;
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
 use tessera_i18n::Localizer;
@@ -51,6 +52,9 @@ pub(super) struct ConfigStore {
     /// their save is due (at most one write per [`SAVE_DELAY`]). While it is set, the
     /// session holds a change that the file lacks, also after a save that failed.
     save_due: Option<Instant>,
+    /// The settings of the user beneath the active profile, while they hold a change that the
+    /// file lacks. The profile can cover that change, so [`Self::config`] alone does not tell it.
+    unsaved_base: Option<AppConfig>,
     /// The command-line overrides. They govern the run and are applied again
     /// on reload, but never written.
     pub(super) overrides: ConfigOverrides,
@@ -144,6 +148,7 @@ impl ConfigStore {
             file_config,
             file_text,
             save_due: None,
+            unsaved_base: None,
             overrides: overrides.clone(),
             malformed_reported: false,
             last_write_failure: None,
@@ -206,6 +211,7 @@ impl ConfigStore {
         self.malformed_reported = false;
         self.floating_undo = None;
         self.save_due = None;
+        self.unsaved_base = None;
         Ok(diagnostics)
     }
 
@@ -245,8 +251,27 @@ impl ConfigStore {
     pub(super) fn profile_base(&self) -> AppConfig {
         self.overlay().map_or_else(
             || self.config.clone(),
-            |overlay| self.config.without_profile(&overlay, &self.base()),
+            |overlay| self.config.without_profile(&overlay, &self.beneath()),
         )
+    }
+    /// The layout that the active profile still gives to each monitor, by its key: the user has
+    /// chosen no other one since the last switch.
+    pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {
+        let Some(overlay) = self.overlay() else {
+            return Vec::new();
+        };
+        let profiled = self
+            .beneath()
+            .with_profile(&overlay)
+            .output_layout_entries();
+        let current = self.config.output_layout_entries();
+        profiled
+            .into_iter()
+            .filter(|(key, entry)| {
+                overlay.output_layouts.contains_key(key) && current.get(key) == Some(entry)
+            })
+            .map(|(key, entry)| (key, entry.layout))
+            .collect()
     }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {
@@ -262,6 +287,7 @@ impl ConfigStore {
         };
         self.profile = profile;
         self.config = self.layered(&base);
+        self.unsaved_base = (self.profile.is_some() && self.save_due.is_some()).then_some(base);
     }
 
     /// The settings the user saved: the file's, without the active profile and the overrides.
@@ -487,6 +513,7 @@ impl ConfigStore {
         self.file_text = Some(saved.text);
         // Everything a scheduled save was waiting to write is in the file now.
         self.save_due = None;
+        self.unsaved_base = None;
         self.successful_saves
             .set(self.successful_saves.get().wrapping_add(1));
     }
