@@ -240,6 +240,87 @@ fn a_press_of_new_rule_right_after_the_dialogs_own_close_opens_a_new_form() {
     });
 }
 
+/// Whether the pointer reaches `button`: no dialog holds the page under it.
+fn pointer_reaches(window: &gtk4::ApplicationWindow, button: &gtk4::Button) -> bool {
+    let area = button
+        .compute_bounds(window)
+        .expect("the button is in the window");
+    window
+        .pick(
+            f64::from(area.x() + area.width() / 2.0),
+            f64::from(area.y() + area.height() / 2.0),
+            gtk4::PickFlags::DEFAULT,
+        )
+        .is_some_and(|hit| hit == *button || hit.is_ancestor(button))
+}
+
+/// An editor closed before its first frame leaves a page the reader can use: the pointer reaches
+/// it, "New rule" opens the editor again, Escape closes that one, and the window still closes.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_editor_closed_before_it_is_drawn_leaves_a_page_that_works() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _page) = open(style, look, false, None);
+            let new: gtk4::Button =
+                support::named(open.window.upcast_ref(), &support::rules_node(&["new"]));
+            new.emit_clicked();
+            gtk4::Window::list_toplevels()
+                .iter()
+                .find_map(|top| support::find_named(top, "rules.editor.cancel"))
+                .and_downcast::<gtk4::Button>()
+                .expect("the editor has its Cancel")
+                .emit_clicked();
+            assert!(
+                support::wait_until(|| pointer_reaches(&open.window, &new)),
+                "{style}: the pointer reaches the page after the early close"
+            );
+
+            let (_new, form) = open_editor(&open.window);
+            assert_new_form(&open.window, style);
+            support::press_keys(&holder(&form), &["Escape"]);
+            assert!(
+                support::wait_until(|| editor_anywhere(&open.window).is_none()),
+                "{style}: Escape closes the editor"
+            );
+            assert!(
+                support::wait_until(|| pointer_reaches(&open.window, &new)),
+                "{style}: the pointer reaches the page again"
+            );
+
+            open.window.close();
+            assert!(
+                support::wait_until(|| !open.window.is_visible()),
+                "{style}: the window closes"
+            );
+        }
+    });
+}
+
+/// "New rule" pressed again before the first frame of an editor that was just closed opens it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_editor_closed_and_opened_again_before_it_is_drawn_stays_open() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _page) = open(style, look, false, None);
+            let new: gtk4::Button =
+                support::named(open.window.upcast_ref(), &support::rules_node(&["new"]));
+            new.emit_clicked();
+            gtk4::Window::list_toplevels()
+                .iter()
+                .find_map(|top| support::find_named(top, "rules.editor.cancel"))
+                .and_downcast::<gtk4::Button>()
+                .expect("the editor has its Cancel")
+                .emit_clicked();
+            new.emit_clicked();
+            settle();
+
+            assert_new_form(&open.window, style);
+        }
+    });
+}
+
 /// The editor is open and empty, and stays so once the main loop has nothing left to do.
 fn assert_new_form(window: &gtk4::ApplicationWindow, style: &str) {
     support::settle_for(25, std::time::Duration::from_millis(20));

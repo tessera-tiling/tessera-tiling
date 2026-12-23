@@ -68,7 +68,7 @@ pub struct AdwDialogHandle {
     adw: Adw,
     dialog: gtk4::Widget,
     title: gtk4::Widget,
-    open: Cell<bool>,
+    open: Rc<Cell<bool>>,
     /// Stops the close-with-window of the presentation that is open.
     release: RefCell<Option<Box<dyn FnOnce()>>>,
     closed: RefCell<Vec<Rc<dyn Fn()>>>,
@@ -201,6 +201,20 @@ impl AdwDialogHandle {
         }
     }
 
+    /// Tells the close of an open dialog to whoever listens.
+    fn report_closed(&self) {
+        // The fade-out can report `closed` again; one report per open.
+        if !self.open.replace(false) {
+            return;
+        }
+        // It stays in the tree while it fades out: no longer a layer of the window.
+        self.dialog.set_widget_name("");
+        if let Some(release) = self.release.take() {
+            release();
+        }
+        self.notify_closed();
+    }
+
     /// The handle of `dialog`, which tells its `closed` to whoever listens, and which keeps
     /// Escape for the core: the native dialog would close itself on it.
     fn wrap(
@@ -214,7 +228,7 @@ impl AdwDialogHandle {
             adw: adw.clone(),
             dialog,
             title,
-            open: Cell::new(false),
+            open: Rc::default(),
             release: RefCell::new(None),
             closed: RefCell::new(Vec::new()),
             escape: RefCell::new(None),
@@ -225,16 +239,8 @@ impl AdwDialogHandle {
         handle.dialog.connect_local("closed", false, {
             let weak = weak.clone();
             move |_| {
-                if let Some(handle) = Weak::upgrade(&weak)
-                    // The fade-out can report `closed` again; one report per open.
-                    && handle.open.replace(false)
-                {
-                    // It stays in the tree while it fades out: no longer a layer of the window.
-                    handle.dialog.set_widget_name("");
-                    if let Some(release) = handle.release.take() {
-                        release();
-                    }
-                    handle.notify_closed();
+                if let Some(handle) = Weak::upgrade(&weak) {
+                    handle.report_closed();
                 }
                 None
             }
@@ -427,10 +433,29 @@ impl AdwDialogHandle {
 
     /// Closes the dialog; a no-op when it is closed.
     pub fn close_now(&self) {
-        if self.open.get() {
+        if !self.open.get() {
+            return;
+        }
+        if is_drawn(&self.dialog) {
             self.adw
                 .close_dialog(self.dialog.upcast_ref::<glib::Object>());
+            return;
         }
+        // An `AdwDialog` closed before it shows its content never shows it again, and the window
+        // under it takes no input the next time: the native close waits for the content, unless
+        // the dialog is opened again first. The tick owns what it needs, as the handle may go.
+        let (adw, open) = (self.adw.clone(), Rc::clone(&self.open));
+        self.dialog.add_tick_callback(move |dialog, _| {
+            if open.get() {
+                return glib::ControlFlow::Break;
+            }
+            if !is_drawn(dialog) {
+                return glib::ControlFlow::Continue;
+            }
+            adw.close_dialog(dialog.upcast_ref::<glib::Object>());
+            glib::ControlFlow::Break
+        });
+        self.report_closed();
     }
 
     /// Whether the dialog is on screen.
@@ -442,6 +467,13 @@ impl AdwDialogHandle {
     pub fn connect_closed_once(&self, closed: Rc<dyn Fn()>) {
         self.closed.borrow_mut().push(closed);
     }
+}
+
+/// Whether `dialog` shows its content, which it does from its second frame on.
+fn is_drawn(dialog: &gtk4::Widget) -> bool {
+    dialog
+        .property::<Option<gtk4::Widget>>("child")
+        .is_some_and(|child| child.is_mapped())
 }
 
 /// The room of a dialog: the monitor area of the window that holds `anchor`, and no more than
