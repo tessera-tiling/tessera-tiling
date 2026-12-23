@@ -276,7 +276,10 @@ fn a_program_on_the_port_of_an_old_file_is_not_believed(#[case] answer: &'static
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let number = taken.local_addr().expect("its number").port();
     std::fs::write(
-        dir.path().join("tessera-control.port"),
+        super::transport::port_path(
+            dir.path(),
+            super::transport::session_scope().expect("session"),
+        ),
         format!("{number}\ntoken\nproof\n"),
     )
     .expect("the old file");
@@ -787,8 +790,13 @@ fn the_reconciliation_read_reaches_the_daemon_and_carries_its_view() {
 fn two_sessions_have_a_port_each_even_after_an_upgrade() {
     let dir = tempfile::tempdir().expect("runtime directory");
     std::fs::write(dir.path().join("tessera-control.port"), "old file").expect("legacy port");
-    let error = super::transport::connect(dir.path()).err().expect("no session file");
-    assert_eq!(error.detail(), Some("Tessera is not running in this Windows session."));
+    let error = super::transport::connect(dir.path())
+        .err()
+        .expect("no session file");
+    assert_eq!(
+        error.detail(),
+        Some("Tessera is not running in this Windows session.")
+    );
 }
 
 #[test]

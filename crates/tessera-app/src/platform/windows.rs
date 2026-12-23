@@ -60,6 +60,10 @@ impl NativePlatform for Native {
 
     /// The `Local\` named mutex: the Win32 UI has no `GApplication` bus name.
     fn claim_single_instance() -> Result<bool, AppError> {
+        // Local already uses this session. Keep the mutex name stable across upgrades.
+        session_scope().map_err(|error| {
+            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
+        })?;
         tessera_ui_platform_windows::claim_single_instance(crate::APPLICATION_ID).map_err(|error| {
             AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
         })
@@ -155,32 +159,38 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 
+pub(super) fn session_scope() -> std::io::Result<u32> {
+    process_session(std::process::id())
+}
+
+#[allow(unsafe_code)]
+fn process_session(pid: u32) -> std::io::Result<u32> {
+    let mut id = 0;
+    // SAFETY: id is writable for the duration of the call.
+    unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(pid, &mut id) }
+        .map_err(std::io::Error::other)?;
+    Ok(id)
+}
+
 /// Ends `pid` only when it is a Tessera of this installation in this process's session (never
 /// another user's, never another program).
 #[allow(unsafe_code)]
 fn terminate_in_session(pid: u32) {
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess,
     };
     use windows::core::PWSTR;
 
     let Ok(current) = std::env::current_exe().and_then(std::fs::canonicalize) else {
         return;
     };
-    let session = |pid| {
-        let mut id = 0;
-        // SAFETY: `id` is a valid out pointer for the call.
-        unsafe { ProcessIdToSessionId(pid, &mut id) }
-            .ok()
-            .map(|()| id)
-    };
     // SAFETY: the opened handle is asked for its image, used for at most one TerminateProcess
     // and closed; `image` is valid for the `length` units that the call may write.
     unsafe {
-        if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
+        if !matches!((process_session(pid), session_scope()), (Ok(target), Ok(current)) if target == current)
+        {
             return;
         }
         let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;

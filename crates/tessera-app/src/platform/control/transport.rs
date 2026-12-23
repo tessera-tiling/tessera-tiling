@@ -22,8 +22,18 @@ use super::{
 
 #[cfg(unix)]
 const CONTROL_SOCKET_NAME: &str = "tessera-control.sock";
-#[cfg(not(unix))]
-const CONTROL_TCP_FILE: &str = "tessera-control.port";
+#[cfg(any(not(unix), test))]
+pub(super) fn port_path(dir: &Path, session: u32) -> std::path::PathBuf {
+    dir.join(format!("tessera-control-{session}.port"))
+}
+
+#[cfg(windows)]
+pub(super) use crate::platform::native::session_scope;
+
+#[cfg(not(any(windows, unix)))]
+pub(super) fn session_scope() -> std::io::Result<u32> {
+    Ok(0)
+}
 
 /// The connections that may wait at once without having said what they want.
 pub(super) const WAITING: usize = 64;
@@ -77,7 +87,21 @@ pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), Ap
 /// before the proof has none: that one still answers after an update, until it restarts.
 #[cfg(not(unix))]
 pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
-    let content = std::fs::read_to_string(runtime_dir.join(CONTROL_TCP_FILE)).map_err(failed)?;
+    connect_tcp(runtime_dir, session_scope().map_err(failed)?)
+}
+
+#[cfg(any(not(unix), test))]
+pub(super) fn connect_tcp(
+    dir: &Path,
+    session: u32,
+) -> Result<(std::net::TcpStream, Secrets), AppError> {
+    let content = std::fs::read_to_string(port_path(dir, session)).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            failed("Tessera is not running in this Windows session.")
+        } else {
+            failed(error)
+        }
+    })?;
     let mut lines = content.lines().map(str::trim);
     let port = lines.next().and_then(|port| port.parse::<u16>().ok());
     let mut secret = || lines.next().filter(|line| !line.is_empty());
@@ -88,7 +112,7 @@ pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), Ap
     let (Some(port), Some(_)) = (port, &secrets.token) else {
         return Err(failed("malformed control port file"));
     };
-    let stream = ControlStream::connect(("127.0.0.1", port)).map_err(failed)?;
+    let stream = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(failed)?;
     Ok((stream, secrets))
 }
 
@@ -142,7 +166,7 @@ pub(super) fn bind_and_spawn(
     let address = listener.local_addr()?;
     let port = address.port();
     let (token, proof) = (secret()?, secret()?);
-    let port_file = runtime_dir.join(CONTROL_TCP_FILE);
+    let port_file = port_path(runtime_dir, session_scope()?);
     std::fs::write(&port_file, format!("{port}\n{token}\n{proof}\n"))?;
     let secrets = Secrets {
         token: Some(token),
