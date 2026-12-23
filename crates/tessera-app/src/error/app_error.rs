@@ -78,6 +78,10 @@ impl ErrorArg {
 pub(super) enum ErrorContext {
     /// Only the id and detail.
     None,
+    Room {
+        output: String,
+        minimum: bool,
+    },
     /// Typed probe refusals of a backend that could not start (never empty).
     BackendReasons(
         Vec<(
@@ -267,6 +271,23 @@ impl AppError {
         }
     }
 
+    pub(crate) fn with_room(mut self, output: String, minimum: bool) -> Self {
+        self.context = ErrorContext::Room { output, minimum };
+        self
+    }
+
+    pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {
+        let ErrorContext::Room { output, minimum } = &self.context else {
+            return None;
+        };
+        let message = if *minimum {
+            tessera_ui::HudMessage::MinimumSizeDoesNotFit { output }
+        } else {
+            tessera_ui::HudMessage::WindowsDoNotFit { output }
+        };
+        Some(tessera_ui::hud::HudNotice::new(message, localizer))
+    }
+
     /// Renders only the underlying cause or diagnostic detail when present,
     /// without the outer message prefix.
     pub fn render_cause(&self, localizer: &Localizer) -> Option<String> {
@@ -286,6 +307,7 @@ impl AppError {
             ErrorContext::Unsupported(operation, reason) => {
                 Some(unsupported_reason_text(localizer, *operation, reason))
             }
+            ErrorContext::Room { .. } => self.room_notice(localizer).map(|notice| notice.text),
             ErrorContext::None | ErrorContext::Args(_) => self.detail.clone(),
         }
     }

@@ -133,7 +133,7 @@ impl App {
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if let Err(CoreError::Layout(error)) = &ran
+        if let Err(refusal @ CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
@@ -145,7 +145,7 @@ impl App {
                 })
                 .or(target)
         {
-            self.announce_windows_do_not_fit(output);
+            return Err(EffectFailure::Transient(self.room_error(output, refusal)));
         }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
@@ -333,6 +333,9 @@ impl App {
         let queued = self.effects.len();
         let previous_focus = self.state.active_window();
         let rearranged = self.apply_classified(command).inspect_err(|error| {
+            if let EffectFailure::Transient(reason) = &error {
+                self.notify_room_error(reason);
+            }
             if let EffectFailure::Transient(reason) = error {
                 let notice = match reason.message_id() {
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW

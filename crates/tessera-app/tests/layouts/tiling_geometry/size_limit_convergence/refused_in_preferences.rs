@@ -169,3 +169,50 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
         assert_eq!(tiled(&fx, "A"), [1, 2, 3], "{width}");
     }
 }
+
+#[rstest]
+#[case::already_full(300, true)]
+#[case::loses_room(1280, false)]
+fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] accepted: bool) {
+    let mut inventory = desk();
+    inventory.outputs[1].frame = Some(rect(AREA as i32, 0, width, 800));
+    for window in &mut inventory.windows[3..] {
+        window.frame = rect(AREA as i32, 0, width, 700);
+    }
+    let mut fx = fixture_with(
+        "layouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 350\nfloat-small-windows: false\n",
+        Some(inventory),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    settle(&mut fx);
+    fx.take_feedback();
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    assert_eq!(tessera_core::floors_fit(fx.session.state(), b), !accepted);
+    let before = frames(&fx);
+    let result = fx.handle(Input::Preferences(PreferencesChange::OnOutput {
+        output: a.raw(),
+        change: Box::new(PreferencesChange::SelectLayout(LayoutId::Column)),
+    }));
+    assert_eq!(result.is_ok(), accepted);
+    settle(&mut fx);
+    let after = frames(&fx);
+    assert_eq!(before[3..], after[3..]);
+    assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7]);
+    if accepted {
+        assert_ne!(before[..3], after[..3]);
+        assert_eq!(
+            fx.session.state().effective(Some(a)).layout(),
+            LayoutId::Column
+        );
+        assert!(fx.take_feedback().is_empty());
+    } else {
+        assert_eq!(before, after);
+        assert!(
+            fx.take_feedback()
+                .iter()
+                .any(|text| text.contains("monitor B"))
+        );
+    }
+}
