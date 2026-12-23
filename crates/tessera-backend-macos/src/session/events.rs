@@ -56,7 +56,6 @@ impl EventState {
         if !matches!(
             notification,
             AxNotification::LeftButtonDown(_)
-                | AxNotification::LeftButtonDownOn(..)
                 | AxNotification::PressTarget(..)
                 | AxNotification::LeftButtonUp
         ) {
@@ -143,9 +142,6 @@ impl EventState {
                 if press == self.press_number {
                     self.drag.confirm_click_target(window, now);
                 }
-            }
-            AxNotification::LeftButtonDownOn(window, point) => {
-                self.drag.press_on(Some(point), &self.last, Some(window));
             }
             AxNotification::LeftButtonUp => self.drag.release(),
         }

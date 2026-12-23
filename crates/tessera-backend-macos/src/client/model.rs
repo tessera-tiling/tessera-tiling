@@ -280,8 +280,6 @@ pub enum AxNotification {
     /// The left mouse button went down; `None` when the pointer could not be read.
     /// `NSEvent` global monitor (no TCC grant).
     LeftButtonDown(Option<(i32, i32)>),
-    /// The native hit test identified a tracked window at the press.
-    LeftButtonDownOn(WindowId, (i32, i32)),
     /// Observer hit for the nth direct left press in this observation, starting at one.
     PressTarget(u64, WindowId),
     /// The left mouse button was released: wakes the loop so the end of a drag is seen at once,
