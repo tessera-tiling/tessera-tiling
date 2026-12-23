@@ -3,7 +3,9 @@ use tessera_ui::preferences::navigation::{navigation_result_count, navigation_re
 use tessera_ui_qt::platform::shim::{self, Politeness};
 
 use crate::support;
-use crate::support::fixtures::{KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, Probe};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, OpenWindow, Probe,
+};
 
 use super::navigation_common::open;
 
@@ -313,7 +315,10 @@ crate::support::qt_tests! {
     }
 
     fn search_return_focuses_the_visible_control_in_settings_and_rules() {
-        let open = open();
+        // The gap size takes the focus only while the gaps are on.
+        let open = OpenWindow::builder()
+            .edit(|model| model.general.window_margins = true)
+            .open();
         assert!(open.root.set_text("preferences", "height", "420"));
         for (query, anchor, control, view) in [
             ("margin", "tiling.outer-margins", "settings-row-tiling.outer-margins", "settings-scroller"),
