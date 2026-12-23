@@ -700,6 +700,27 @@ crate::support::qt_tests! {
         assert_eq!(listed(root), vec![1, 2]);
     }
 
+    /// With one other monitor the arrows of the closed box have nowhere to go: the open list
+    /// takes the window to it.
+    fn the_open_list_of_the_move_box_reaches_the_only_destination() {
+        let probe = keyboard();
+        let (root, changes) = open_at(&probe.url, monitors_model, on_monitors(), &[]);
+        select(root, 1);
+        assert_eq!(options(root, "/selection/move").0.len(), 1);
+        assert!(root.invoke_text("tabTo", "areas-bar-move", 0));
+        assert!(root.invoke("keySpace"));
+        support::settle();
+        assert!(root.invoke("keyReturn"));
+        support::settle();
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [PreferencesChange::MoveWindowToMonitor {
+                window: tessera_core::layout::WindowId::new(1),
+                output: 9
+            }]
+        );
+    }
+
     fn a_session_that_cannot_list_windows_says_so() {
         let (root, _) = open(OpenWindows::Unsupported, &[]);
         assert_eq!(

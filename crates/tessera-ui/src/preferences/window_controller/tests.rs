@@ -1671,6 +1671,14 @@ mod with_pages {
         assert!(host.is_empty(), "a row dropped on itself stays: {host:?}");
 
         window.handle(dropped(&rows, 0, 2), &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
         assert_eq!(
             cycle_rows(&window)[..3],
             [rows[1].clone(), rows[2].clone(), rows[0].clone()]
