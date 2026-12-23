@@ -6,12 +6,12 @@ use crate::preferences::app::QtApp;
 use serde_json::{Map, Value, json};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::action_of;
-use tessera_ui::preferences::pages::driver::Follow;
+use tessera_ui::preferences::pages::driver::{Follow, PreferencesPage};
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::view_model::McpSectionState;
 
-/// The node of the page or of the open question that `id` names.
+/// The node of the page, its editor or the open question that `id` names.
 pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     let controller = app.controller();
     find_in(
@@ -23,10 +23,12 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     )
 }
 
-fn editor_dialog(
-    _page: &dyn tessera_ui::preferences::pages::driver::PreferencesPage,
-) -> Option<&Tree> {
-    None
+fn editor_dialog(page: &dyn PreferencesPage) -> Option<&Tree> {
+    page.dialog()
+}
+
+pub(crate) fn editor_json(app: &QtApp, page: &dyn PreferencesPage) -> Option<Value> {
+    node_json(&app.dialog_factory(), editor_dialog(page)?.root())
 }
 
 fn find_in(page: &Tree, dialog: Option<&Tree>, id: &str) -> Option<NodeId> {
@@ -50,6 +52,8 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     Some(json!({
         "tree": node_json(&factory, tree.root()),
         "dialog": app.question_json(),
+        "editor": editor_json(app, page),
+        "focus": app.heard().focus,
         "drawn": drawn_of(&factory),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
