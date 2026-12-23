@@ -120,6 +120,23 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
             && saved_gap(&self.config) == Some(gap)
     }
 
+    /// What the session knows of the desktop, to tell a lost integration from a rule that
+    /// leaves the windows alone.
+    fn session_state(&self) -> String {
+        let session = self.session.borrow();
+        let state = session.state();
+        let windows: Vec<_> = state
+            .windows
+            .values()
+            .map(|window| (state.placement_class(window.id()), window.observed.frame))
+            .collect();
+        format!(
+            "the session misses {:?}, tiles: {}, and holds {windows:?}",
+            session.missing_tiling_operations(),
+            state.policy.tiling_enabled
+        )
+    }
+
     /// One look; `Ok(true)` ends the scenario.
     fn look(&mut self) -> Result<bool, String> {
         // The borrow ends here: a control calls back into the session.
@@ -170,13 +187,14 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         if self.since.elapsed() > STEP {
             return Err(format!(
                 "{:?} timed out: the control shows {:?}, the file holds {:?}, Undo offered: {}, \
-                 the windows are at {:?} and were at {:?}",
+                 the windows are at {:?} and were at {:?}; {}",
                 self.step,
                 self.page.shown_gap(),
                 saved_gap(&self.config),
                 self.page.offers_undo(),
                 self.last,
-                self.before
+                self.before,
+                self.session_state()
             ));
         }
         Ok(false)
