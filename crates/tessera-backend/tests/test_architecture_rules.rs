@@ -20,14 +20,21 @@ const FORBIDDEN_FEATURES: [&str; 4] = [
 /// Test-authoring crates the workspace rejects: fakes replace `mockall` and removed shared state
 /// replaces `serial_test`. An exception is an allow-list entry with a design note.
 const FORBIDDEN_DEV_DEPENDENCIES: [&str; 2] = ["serial_test", "mockall"];
-/// The macOS calls that send an event to the session or move its pointer. A test that calls one
-/// can act on a window of the person at the computer; it sends its events to its own window.
-const SESSION_EVENTS: [&str; 4] = [
+/// The macOS calls that send an event to the session or move its pointer, and the program that a
+/// script asks to do so. A test that uses one can act on a window of the person at the computer; it
+/// sends its events to its own window.
+const SESSION_EVENTS: [&str; 5] = [
     "CGEvent::post",
     "CGEventPost",
     "CGWarpMouseCursorPosition",
     "CGDisplayMoveCursorToPoint",
+    "System Events",
 ];
+/// The one test that may move the pointer of the session, and the switch that it must ask for.
+const SESSION_EVENT_EXCEPTION: (&str, &str) = (
+    "crates/tessera-backend-macos/tests/smoke_macos_live/macos_fullscreen_live.rs",
+    "std::env::var_os(\"TESSERA_FULLSCREEN_LIVE\").is_none()",
+);
 
 /// The crate directory at run time: Nextest remaps it to the guest checkout, so a
 /// relocated replay reads the guest instead of the build host path.
@@ -212,10 +219,9 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                 }
             }
         }
-        if rel.contains("/tests/") || is_support_crate(&rel) {
-            for _ in lines.iter().filter(|line| sends_session_event(line)) {
-                bump(&mut out, &format!("session-event:{rel}"));
-            }
+        let test_from = first_test_line(&rel, &lines);
+        for _ in 0..session_events(&rel, &text, test_from) {
+            bump(&mut out, &format!("session-event:{rel}"));
         }
         if rel.contains("/tests/") {
             if rel
@@ -247,14 +253,6 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
             && !is_tier4(&rel)
             && !is_support_crate(&rel)
         {
-            let test_from = if rel.ends_with("/tests.rs") || rel.ends_with("_tests.rs") {
-                0
-            } else {
-                lines
-                    .iter()
-                    .position(|line| line.trim() == "#[cfg(test)]")
-                    .unwrap_or(lines.len())
-            };
             for line in &lines[test_from..] {
                 if line.contains("sleep(") || line.contains("sleep ( ") {
                     bump(&mut out, &format!("sleep:{rel}"));
@@ -277,21 +275,65 @@ fn is_support_crate(rel: &str) -> bool {
         .is_some_and(|name| name.ends_with("-test-support"))
 }
 
-/// Whether a line of code, not a comment, calls one of [`SESSION_EVENTS`].
-fn sends_session_event(line: &str) -> bool {
-    !line.trim_start().starts_with("//") && SESSION_EVENTS.iter().any(|call| line.contains(call))
+/// The line where the test code of a file starts.
+fn first_test_line(rel: &str, lines: &[&str]) -> usize {
+    if rel.contains("/tests/")
+        || is_support_crate(rel)
+        || rel.ends_with("/tests.rs")
+        || rel.ends_with("_tests.rs")
+    {
+        return 0;
+    }
+    lines
+        .iter()
+        .position(|line| line.trim() == "#[cfg(test)]")
+        .unwrap_or(lines.len())
+}
+
+/// How many lines of test code, not comments, act on the session: they use one of
+/// [`SESSION_EVENTS`], or they warp the pointer in a file that has the real macOS client.
+fn session_events(rel: &str, text: &str, test_from: usize) -> usize {
+    let (exception, switch) = SESSION_EVENT_EXCEPTION;
+    if rel == exception && text.contains(switch) {
+        return 0;
+    }
+    let real_client = text.contains("SystemAxClient");
+    text.lines()
+        .skip(test_from)
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .filter(|line| {
+            SESSION_EVENTS.iter().any(|call| line.contains(call))
+                || (real_client && line.contains(".warp_pointer("))
+        })
+        .count()
 }
 
 #[test]
 fn a_call_that_sends_an_event_to_the_session_is_found_outside_comments() {
-    assert!(sends_session_event("    CGEvent::post(tap, Some(&event));"));
-    assert!(sends_session_event(
-        "unsafe { CGWarpMouseCursorPosition(at) };"
-    ));
-    assert!(!sends_session_event(
-        "//! `CGEventPost`, which would need a grant"
-    ));
-    assert!(!sends_session_event("window.sendEvent(&event);"));
+    let found = |rel: &str, text: &str| {
+        let lines: Vec<_> = text.lines().collect();
+        session_events(rel, text, first_test_line(rel, &lines))
+    };
+    let test = "crates/a/tests/a.rs";
+    assert_eq!(found(test, "    CGEvent::post(tap, Some(&event));"), 1);
+    assert_eq!(found(test, "unsafe { CGWarpMouseCursorPosition(at) };"), 1);
+    assert_eq!(found(test, "tell application \\\"System Events\\\""), 1);
+    assert_eq!(
+        found(test, "//! `CGEventPost`, which would need a grant"),
+        0
+    );
+    assert_eq!(found(test, "window.sendEvent(&event);"), 0);
+    // The fake client moves no pointer.
+    let warp = "client.warp_pointer(1, 2);";
+    let real = format!("let client = SystemAxClient::new();\n{warp}");
+    assert_eq!(found(test, warp), 0);
+    assert_eq!(found(test, &real), 1);
+    // In a file of the product only the test code counts.
+    let source = "CGEvent::post(a);\n#[cfg(test)]\nmod tests { CGEvent::post(b); }";
+    assert_eq!(found("crates/a/src/a.rs", source), 1);
+    let (exception, switch) = SESSION_EVENT_EXCEPTION;
+    assert_eq!(found(exception, &real), 1);
+    assert_eq!(found(exception, &format!("{switch}\n{real}")), 0);
 }
 
 /// A `conformance`, `test_support` or `contract*` module declared without a `#[cfg(..)]` gate.
