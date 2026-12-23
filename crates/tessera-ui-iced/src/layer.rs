@@ -251,7 +251,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             }
             Queued::Action(window, request) => {
                 if state.guide.as_ref().is_some_and(|g| {
-                    crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
+                    g.id == window
+                        && request.target_tree == accesskit::TreeId::ROOT
+                        && crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
                 }) {
                     tasks.push(Task::done(Message::ChangeKeys));
                 }
