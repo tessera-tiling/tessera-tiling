@@ -679,7 +679,8 @@ Item {
                 FormControl {
                     required property int index
                     entry: group.children[index] ?? null
-                    // A note takes a line of its own and never widens the controls.
+                    // Until PanelLayout places the parts as the core's flow says, a note has a line of its own
+                    // and never widens the controls.
                     readonly property bool note: entry?.kind === "Note"
                     Layout.columnSpan: note ? columns : 1
                     Layout.fillWidth: note
