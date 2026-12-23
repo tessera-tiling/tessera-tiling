@@ -10,7 +10,9 @@ use tessera_ui_gtk_toolkit::preferences::style::scheme::{
     COLOR_SCHEME, fallback_theme_colors, is_dark,
 };
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook};
-use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+use tessera_ui_linux_test_support::gtk::badge_contrast::{
+    painted_badge_contrast, painted_pill_colors,
+};
 
 use crate::support::{self, OpenPreferences};
 
@@ -126,6 +128,54 @@ fn failure_text_holds_aa_on_the_painted_fill() {
                     eprintln!("{id} dark={dark} {classes:?} {ratio:.2}:1");
                     if ratio < AA_NORMAL_TEXT_RATIO {
                         low.push(format!("{id} dark={dark} {classes:?} {ratio:.2}:1"));
+                    }
+                }
+            });
+        }
+        assert!(low.is_empty(), "below 4.5:1: {low:?}");
+    });
+}
+
+/// A refused field carries the class `error`, and the theme draws its text.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn refused_field_text_holds_aa_on_the_painted_fill() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        let mut low = Vec::new();
+        let looks: [(&str, Rc<dyn GtkLook>); 2] = [
+            ("plain_refused_field", Rc::new(PlainLook)),
+            ("xfce_refused_field", Rc::new(PlainLook::xfce())),
+        ];
+        for (id, look) in looks {
+            themes(look, id, |window, dark| {
+                let page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                let mut texts = Vec::new();
+                for classes in [&[][..], &["tessera-drawn-card"]] {
+                    let ground = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    ground.set_css_classes(classes);
+                    let entry = gtk4::Entry::builder().text("refused").build();
+                    let number = gtk4::SpinButton::with_range(0.0, 100.0, 1.0);
+                    for field in [
+                        entry.upcast_ref::<gtk4::Widget>(),
+                        number.upcast_ref::<gtk4::Widget>(),
+                    ] {
+                        field.add_css_class("error");
+                        ground.append(field);
+                        let text = field.first_child().expect("the text of the field");
+                        assert!(text.is::<gtk4::Text>(), "{text:?}");
+                        texts.push((classes, field.css_name(), text));
+                    }
+                    page.append(&ground);
+                }
+                window.set_child(Some(&page));
+                support::settle_layout();
+                for (classes, name, text) in texts {
+                    let colors = painted_pill_colors(window.upcast_ref(), &text);
+                    let ratio = colors.ratio();
+                    eprintln!("{id} dark={dark} {classes:?} {name} {ratio:.2}:1 {colors:?}");
+                    if ratio < AA_NORMAL_TEXT_RATIO {
+                        low.push(format!("{id} dark={dark} {classes:?} {name} {ratio:.2}:1"));
                     }
                 }
             });

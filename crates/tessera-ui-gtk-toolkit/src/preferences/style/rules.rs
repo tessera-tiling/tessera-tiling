@@ -301,7 +301,12 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     let danger = to_hex(Color::Danger.srgb(dark));
-    css + &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n")
+    css += &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n");
+    // The theme lays a red veil under the text of a refused field, which takes more of that colour.
+    css + &format!(
+        "{w} entry.error, {w} spinbutton.error \
+         {{ color: mix({danger}, @theme_fg_color, 0.4); }}\n"
+    )
 }
 
 /// Drop shadow from a drawn offset, blur, colour and opacity.
