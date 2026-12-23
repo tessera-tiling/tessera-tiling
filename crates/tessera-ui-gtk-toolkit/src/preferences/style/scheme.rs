@@ -272,6 +272,9 @@ pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) 
         set_color_scheme(settings, SCHEME_DARK);
     } else if !theme_named_dark && FORCED_DARK.swap(false, Ordering::Relaxed) {
         set_color_scheme(settings, SCHEME_DEFAULT);
+        // GTK chose the variant of the new theme while the scheme was still dark, and a change of
+        // the scheme alone does not choose it again.
+        settings.notify("gtk-theme-name");
     }
     let choice = SchemeChoice::from_code(CHOICE.load(Ordering::Relaxed)).unwrap_or_default();
     let effective = choice.resolve(system_scheme(settings, window, probe));
