@@ -19,7 +19,7 @@ const KEY_DP_2: &str = "del-a0b1-0012ab34-dp-2";
 const OLD_FILE: &str = "tessera-output-layouts:
   \"*\":
     layout: tall
-    bsp-splits: {3/DP-1: [620], \"3/DP-1:grid\": [700, 300]}
+    bsp-splits: {3/DP-1: [620], '3/DP-1:grid': [700, 300]}
     bsp-flipped: {3/DP-1: [true]}
   DP-1: {layout: wide, from-a-newer-build: 7}
   DP-10: tall
@@ -28,7 +28,7 @@ tessera-workspace-layouts:
   \"2\":
     layout: bsp
     outputs: {DP-1: column}
-    bsp-splits: {DP-1: [620], \"DP-1:grid\": [700, 300]}
+    bsp-splits: {DP-1: [620], 'DP-1:grid': [700, 300]}
     bsp-flipped: {DP-1: [true]}
 tessera-layout-suggestions:
   DP-1: [portrait]
@@ -65,16 +65,30 @@ fn layout(config: &AppConfig, name: &str) -> Option<&'static str> {
 
 #[test]
 fn a_monitor_gets_what_every_place_of_the_file_has_under_its_older_name() {
-    let old = load(OLD_FILE);
+    // One name for each system; the last two are of macOS.
+    for older in [
+        "DP-1",
+        r"\\.\DISPLAY1",
+        "37D8832A-2D66-02CA-B9F7-8F30A301B230",
+        "Display 2",
+    ] {
+        every_place_is_read(older);
+    }
+}
+
+fn every_place_is_read(older: &str) {
+    let old = load(&OLD_FILE.replace("DP-1", older));
     let mut config = old.clone();
-    config.adopt_monitor_names(&[alone()]);
+    let mut monitor = alone();
+    monitor.names.push(older.to_owned());
+    config.adopt_monitor_names(&[monitor]);
 
     assert_eq!(layout(&config, KEY), Some("wide"));
     assert_eq!(config.bsp_splits(2)[KEY], [620]);
     assert_eq!(config.bsp_splits(2)[&format!("{KEY}:grid")], [700, 300]);
     assert_eq!(config.bsp_flips(2)[KEY], [true]);
     let entries = config.workspace_output_layout_entries(2);
-    assert_eq!(entries[KEY], entries["DP-1"]);
+    assert_eq!(entries[KEY], entries[older]);
     assert!(
         config
             .every_output_splits()
@@ -93,7 +107,7 @@ fn a_monitor_gets_what_every_place_of_the_file_has_under_its_older_name() {
     let Some(RawValue::Mapping(dismissed)) = config.extra.get(LAYOUT_SUGGESTIONS_KEY) else {
         panic!("the dismissals are gone");
     };
-    assert_eq!(dismissed[KEY], dismissed["DP-1"]);
+    assert_eq!(dismissed[KEY], dismissed[older]);
 
     // The unknown option goes along, and every old entry is still there.
     let entry = WorkspaceLayoutEntry::plain(LayoutId::Tall);
@@ -106,7 +120,7 @@ fn a_monitor_gets_what_every_place_of_the_file_has_under_its_older_name() {
         panic!("the unknown option is gone");
     };
     assert!(fields.contains_key("from-a-newer-build"));
-    for name in ["DP-1", "DP-10", "HDMI-1"] {
+    for name in [older, &format!("{older}0"), "HDMI-1"] {
         assert_eq!(stored(&config, name), stored(&old, name));
     }
 }
@@ -134,7 +148,7 @@ fn equal_monitors_read_the_names_of_their_ports_before_the_one_of_both() {
 /// Without the second entry, the older `DP-1` would win once an equal monitor is connected.
 #[test]
 fn a_change_alone_is_still_in_effect_beside_an_equal_monitor() {
-    let mut config = load("tessera-output-layouts: {DP-1: wide}\n");
+    let mut config = load("tessera-output-layouts: {DP-1: wide, DP-2: grid}\n");
     config.adopt_monitor_names(&[alone()]);
     let entry = WorkspaceLayoutEntry::plain(LayoutId::Tall);
     config.set_output_layout_entry(KEY, entry).unwrap();
@@ -143,6 +157,7 @@ fn a_change_alone_is_still_in_effect_beside_an_equal_monitor() {
 
     config.adopt_monitor_names(&twins());
     assert_eq!(layout(&config, KEY_DP_1), Some("tall"));
+    assert_eq!(layout(&config, KEY_DP_2), Some("grid"));
 }
 
 #[test]
