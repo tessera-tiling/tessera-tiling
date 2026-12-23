@@ -2,7 +2,7 @@
 //! The real `tessera` binary on a real (headless) GNOME Shell whose Tessera extension has been
 //! removed: the `gnome-wayland` live session runs `<this test binary>`. The preferences window must
 //! open (and stay open) so the reader can install the extension, while the daemon keeps
-//! refusing. Outside that profile the test reports UNRUN.
+//! waiting. Outside that profile the test reports UNRUN.
 //!
 //! The window itself is looked at, not inferred: when `TESSERA_LIVE_SHOT` names a file, a frame
 //! of the compositor's first monitor is saved there by `.github/workflows/containers/gnome-session/screencast.py`.
@@ -38,7 +38,7 @@ fn status_text(config: &Path) -> String {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn preferences_open_without_the_extension_and_the_daemon_still_refuses() {
+fn preferences_open_without_the_extension_and_the_daemon_waits() {
     if !test_env::require_profile("gnome_preferences_degraded_live", &["gnome-wayland"]) {
         return;
     }
@@ -76,22 +76,19 @@ fn preferences_open_without_the_extension_and_the_daemon_still_refuses() {
         "the extension is still installed: {status}"
     );
 
-    // The daemon refuses to run without the extension, as before.
-    let daemon = tessera(
-        env!("CARGO_BIN_EXE_tessera"),
-        env!("CARGO_TARGET_TMPDIR"),
-        &config,
-    )
-    .args(["--autostart", "--log"])
-    .stdin(Stdio::null())
-    .output()
-    .unwrap();
-    assert!(
-        !daemon.status.success(),
-        "the daemon must refuse: {}{}",
-        String::from_utf8_lossy(&daemon.stdout),
-        String::from_utf8_lossy(&daemon.stderr)
+    let mut daemon = Controller(
+        tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &config,
+        )
+        .args(["--autostart", "--log"])
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap(),
     );
+    assert!(daemon.exited_within(Duration::from_secs(5)).is_none());
+    drop(daemon);
 
     // The preferences window opens and stays open.
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
@@ -108,6 +105,15 @@ fn preferences_open_without_the_extension_and_the_daemon_still_refuses() {
         .expect("the tessera binary starts"),
     );
     let mut window = window;
+    crate::integration_window::expect_window(
+        window.0.id(),
+        Duration::from_secs(8),
+        &[
+            "Areas and windows",
+            "The GNOME integration is missing",
+            "Install…",
+        ],
+    );
     if let Some(exit) = window.exited_within(Duration::from_secs(8)) {
         let log = std::fs::read_to_string(dir.join("tessera.log")).unwrap_or_default();
         panic!("the preferences process exited ({exit}) instead of opening:\n{log}");

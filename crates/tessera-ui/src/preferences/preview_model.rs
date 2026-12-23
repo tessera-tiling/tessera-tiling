@@ -43,8 +43,6 @@ impl WorkspaceLimit {
 /// it once per session kind (`desktop_limits`). `Default` is no limit.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct DesktopLimits {
-    /// The embedded MCP listener cannot run.
-    pub no_mcp: bool,
     /// `<Primary>` stands for Command, not Control.
     pub primary_is_command: bool,
     /// The padding option needs a built-in display to take the padding from.
@@ -119,14 +117,6 @@ pub fn unavailable_for_desktop(
             tessera_i18n::ids::UI_UNAVAILABLE_BUILTIN_DISPLAY.text(localizer),
         );
     }
-    if facts.limits.no_mcp {
-        let reason = tessera_i18n::ids::UI_UNAVAILABLE_MCP_WINDOWS.text(localizer);
-        rows.extend(
-            [ControlId::McpEnabled, ControlId::McpMode]
-                .into_iter()
-                .map(|id| (id.id().to_owned(), reason.clone())),
-        );
-    }
     if facts.in_flatpak_sandbox {
         for id in [ControlId::CheckNewVersion, ControlId::NotifyNewVersion] {
             rows.insert(
@@ -173,13 +163,11 @@ mod tests {
     use super::*;
 
     const MENU_BAR_SYSTEM: DesktopLimits = DesktopLimits {
-        no_mcp: false,
         primary_is_command: true,
         padding_needs_builtin_output: true,
         workspaces: Some(WorkspaceLimit::NoPublicApi),
     };
     const TASKBAR_SYSTEM: DesktopLimits = DesktopLimits {
-        no_mcp: true,
         primary_is_command: false,
         padding_needs_builtin_output: false,
         workspaces: Some(WorkspaceLimit::UnlistedDesktops),
@@ -231,7 +219,7 @@ mod tests {
         limited.in_flatpak_sandbox = true;
         let rows = unavailable_for_desktop(&en, &limited);
         for id in [ControlId::McpEnabled, ControlId::McpMode] {
-            assert_eq!(rows[id.id()], en.text("ui-unavailable-mcp-windows"));
+            assert!(!rows.contains_key(id.id()));
         }
         assert_eq!(
             rows[ControlId::Autostart.id()],

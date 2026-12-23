@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The MCP listener's lifecycle and its wire behavior over the real local
 //! socket, display-free: no GTK, no backend.
-// unix-only: the listener is a Unix socket and exists only on Unix.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 use crate::mcp_wire;
 use tessera_app_test_support::harness as common;
 

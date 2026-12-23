@@ -287,18 +287,6 @@ pub const CONTROLS: &[Control] = &[
         "layouts.table",
         Kind::List,
     ),
-    control(
-        SectionId::Layouts,
-        "session.scope",
-        "session.scope",
-        Kind::Choice,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.output",
-        "session.output",
-        Kind::Choice,
-    ),
     control(SectionId::Rules, "rules.new", "rules.list", Kind::List),
     control(SectionId::Rules, "rules.test", "rules.list", Kind::List),
     control(

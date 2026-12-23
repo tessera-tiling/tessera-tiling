@@ -839,7 +839,7 @@
     },
     "mcp-enabled": {
       "default": false,
-      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
       "type": "boolean"
     },
     "mcp-mode": {
@@ -1156,6 +1156,38 @@
         "mod": "mod1"
       },
       "description": "Re-query windows and re-evaluate layout geometry."
+    },
+    "show-shortcuts": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "/",
+        "mod": "mod1"
+      },
+      "description": "Show the shortcuts on screen."
     },
     "relaunch-controller": {
       "anyOf": [

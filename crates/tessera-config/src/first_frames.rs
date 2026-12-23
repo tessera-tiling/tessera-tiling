@@ -10,6 +10,12 @@ pub struct Entry {
     pub class: String,
     pub last: Rect,
     pub first: InitialFrame,
+    /// What the user chose for the window: floated, tiled (`false`), or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_float: Option<bool>,
+    /// The client size the window had before Tessera tiled it, or nothing when it never was a tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_size: Option<(u32, u32)>,
 }
 
 /// Reads a bounded list, treating absence as a clean start.

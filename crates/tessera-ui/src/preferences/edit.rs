@@ -20,9 +20,8 @@ pub use super::floating_rule_fields;
 use super::sections::describe_shortcuts;
 use super::{
     ArrangementChoice, FieldError, NumericField, OVERFLOW_POLICY_OPTIONS, PreferencesChange,
-    PreferencesModel, RuleSource, ScopeChoice, SessionTerms, layout_label, length_unit_message_on,
-    overflow_policy_option_id, parse_numeric, parse_resize_step, parse_rule_list, parse_shortcut,
-    scope_output_label, uniform_margins,
+    PreferencesModel, RuleSource, SessionTerms, layout_label, length_unit_message_on,
+    overflow_policy_option_id, parse_numeric, parse_resize_step, parse_shortcut, uniform_margins,
 };
 use crate::toolkit::component::{ChoiceOption, TextArg, TextRef};
 use crate::view_model::pages::layouts::every_layout;
@@ -76,18 +75,6 @@ pub fn choices(id: &str, prefs: &PreferencesModel, localizer: &Localizer) -> Vec
                     .into_iter()
                     .map(tessera_i18n::language_name),
             )
-            .collect(),
-        Some(ControlId::SessionScope) => ["ui-action-scope-all-outputs", "ui-action-scope-output"]
-            .map(|id| localizer.text(id))
-            .to_vec(),
-        // Nothing connected means there is nothing to choose between.
-        Some(ControlId::SessionOutput) if prefs.outputs.is_empty() => {
-            vec![localizer.text("ui-no-output")]
-        }
-        Some(ControlId::SessionOutput) => prefs
-            .outputs
-            .iter()
-            .map(|output| scope_output_label(localizer, output))
             .collect(),
         Some(ControlId::TilingLayout) => layout_choices(localizer),
         None if id.starts_with(WORKSPACE_ROW) => layout_choices(localizer),
@@ -345,21 +332,6 @@ pub fn change_for(
             };
             Ok(C::SetLanguage(tag))
         }
-        (Some(K::SessionScope), Edit::Choice(index)) => match index {
-            0 => Ok(C::SelectScope(ScopeChoice::AllOutputs)),
-            // "One output" keeps the output already chosen; without a discovered
-            // output it is not a selectable state.
-            1 => match (&prefs.scope, prefs.outputs.first()) {
-                (ScopeChoice::Output(name), _) | (_, Some(name)) => {
-                    Ok(C::SelectScope(ScopeChoice::Output(name.clone())))
-                }
-                (_, None) => Err(FieldError::new(tessera_i18n::ids::UI_NO_OUTPUT)),
-            },
-            _ => return None,
-        },
-        (Some(K::SessionOutput), Edit::Choice(index)) => Ok(C::SelectScope(ScopeChoice::Output(
-            prefs.outputs.get(index)?.clone(),
-        ))),
         (Some(K::Arrangement), Edit::Toggle(independent)) => {
             Ok(C::SetArrangement(if independent {
                 ArrangementChoice::IndependentPerOutput
@@ -495,11 +467,6 @@ pub fn change_for(
                 .set_rule_enabled(RuleSource::from_enabled_control_id(id)?, on)
                 .map(Ok);
         }
-        (Some(K::RuleApplications), Edit::Text(text)) => parse_rule_list(&text).map(|list| {
-            let mut fields = floating_rule_fields(floating, small_window);
-            fields.float_rules = list.join(", ");
-            C::SetRules(fields)
-        }),
         (None, Edit::Text(text)) if id == ASSIGNMENTS => {
             parse_assignments(&text).map(|mut rows| {
                 carry_enabled(&prefs.workspace_assignment_rows, &mut rows);

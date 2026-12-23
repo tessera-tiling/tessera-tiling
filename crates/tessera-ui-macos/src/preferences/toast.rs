@@ -24,15 +24,15 @@ use objc2_app_kit::{
     NSAppearanceCustomization, NSButton, NSFont, NSTextField, NSView,
     NSViewFrameDidChangeNotification,
 };
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
-use objc2_quartz_core::{CAAutoresizingMask, CALayer};
+
 use tessera_ui::toolkit::component::{Level, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Anchor, SizeRule, TranslationTable};
-use tessera_ui::toolkit::names::Measure;
+
 use tessera_ui::toolkit::names::{Color, ColorSpec};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 
@@ -273,78 +273,29 @@ fn pad_label(button: &NSButton, inline: f64) {
     activate(&[held]);
 }
 
-/// The frame of a band a page holds: the corners and the card fill of the drawn strip, an outline
-/// and the `bar` the band declares at its start, both in the colour of its `level` (the danger
-/// colour of the scheme the band is drawn in for a failure, the system's colour for the rest,
-/// the system accent for a band that only informs). The peer of the band calls it.
-pub(crate) fn draw_band(view: &NSView, bar: Option<Measure>, level: Level, drawn: &DrawnValues) {
-    // The layer keeps the colours it is given as they resolve now: resolve them in the appearance
-    // the band is shown in, not the one the application happens to be drawing in.
+/// Refresh the neutral frame when the effective appearance changes.
+pub(crate) fn draw_band(view: &NSView, boxed: bool, drawn: &DrawnValues) {
     view.effectiveAppearance()
         .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
-            paint_band(view, bar, level, drawn);
+            paint_band(view, boxed, drawn);
         }));
 }
 
-fn paint_band(view: &NSView, bar: Option<Measure>, level: Level, drawn: &DrawnValues) {
-    let border_alpha = f64::from(drawn.banner_status_border_alpha_percent) / 100.0;
-    let (ink, line) = match level {
-        Level::Failure => {
-            let danger = crate::peers::spec_color(scheme(drawn, view).danger).CGColor();
-            (danger.clone(), danger)
-        }
-        Level::Success => {
-            let color = crate::peers::spec_color(ColorSpec::role(Color::Success));
-            (
-                color.CGColor(),
-                color.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-        Level::Warning => {
-            let color = crate::peers::spec_color(ColorSpec::role(Color::Warning));
-            (
-                color.CGColor(),
-                color.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-        Level::Info => {
-            let accent = crate::peers::accent_color();
-            (
-                accent.CGColor(),
-                accent.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-    };
+fn paint_band(view: &NSView, boxed: bool, drawn: &DrawnValues) {
     view.setWantsLayer(true);
     let Some(layer) = view.layer() else { return };
+    if !boxed {
+        layer.setBorderWidth(0.0);
+        layer.setBackgroundColor(None);
+        return;
+    }
     layer.setCornerRadius(f64::from(drawn.banner.radius));
     layer.setMasksToBounds(true);
     layer.setBorderWidth(f64::from(drawn.banner.border_width));
-    layer.setBorderColor(Some(&line));
-    layer.setBackgroundColor(Some(&card_color(drawn).CGColor()));
-    let Some(width) = bar.map(|bar| f64::from(AppKitTable.metric(bar))) else {
-        return;
-    };
-    let name = NSString::from_str("bar");
-    // SAFETY: the sublayers of the band's own layer, read on the main thread.
-    let bar = unsafe { layer.sublayers() }
-        .and_then(|layers| {
-            layers
-                .iter()
-                .find(|sub| sub.name().is_some_and(|n| n.isEqualToString(&name)))
-        })
-        .unwrap_or_else(|| {
-            let bar = CALayer::new();
-            bar.setName(Some(&name));
-            bar.setAutoresizingMask(CAAutoresizingMask::LayerHeightSizable);
-            layer.addSublayer(&bar);
-            bar
-        });
-    bar.setFrame(CGRect::new(
-        CGPoint::new(0.0, 0.0),
-        CGSize::new(width, layer.bounds().size.height),
+    layer.setBorderColor(Some(
+        &crate::peers::spec_color(ColorSpec::role(Color::Outline)).CGColor(),
     ));
-    bar.setBackgroundColor(Some(&ink));
+    layer.setBackgroundColor(Some(&card_color(drawn).CGColor()));
 }
 
 /// The toast of one window: the layer it floats in over the pane. The core says when a toast

@@ -4,6 +4,24 @@
 use super::*;
 
 pub const STATES: &[State] = &[
+    with(
+        broken_configuration,
+        on(
+            "broken-configuration",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        missing_integration,
+        on(
+            "areas-sem-integracao",
+            SectionId::Session,
+            Mode::Accept,
+            &[],
+        ),
+    ),
     // Application (S3e, S5)
     with(
         |model| model.general.updates.answer = crate::preferences::VersionAnswer::Failed,

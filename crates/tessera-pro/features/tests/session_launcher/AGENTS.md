@@ -12,6 +12,8 @@ The `session_launcher` target: the launchers that start missing applications in 
 | `main.rs` | Target root with platform gates |
 | `linux.rs` | Desktop-entry launcher over temporary XDG data folders |
 | `macos.rs` | Bundle launcher through an injected process runner |
+| `desktop_parts.rs` | The check that a saved session holds no panel, dock or desktop |
+| `windows_restore_live.rs` | Ignored live restore of an open window on Windows, where nothing is launched |
 | `window_sessions_live.rs` | Ignored live restore; `../smoke_macos_live_restore.rs` uses the same scenario on macOS |
 
 ## For AI Agents

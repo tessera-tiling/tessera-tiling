@@ -39,6 +39,16 @@ pub const HUD_TIMEOUT: Duration =
 
 /// Catalog ids the HUD renders. The window title id carries no placeables.
 pub const HUD_IDS: &[&str] = &[
+    "hud-problem-sizes",
+    "hud-problem-disk",
+    "hud-problem-held",
+    "hud-problem-first",
+    "hud-problem-see",
+    "hud-problem-keys",
+    "hud-problem-settings",
+    "hud-problem-start",
+    "hud-problem-held-count",
+    "hud-problem-count",
     "hud-window-title",
     "hud-layout-changed",
     "hud-layout-changed-in",
@@ -68,6 +78,8 @@ pub const HUD_IDS: &[&str] = &[
     "hud-reorganized-blocked",
     "hud-permission-revoked",
     "hud-permission-granted",
+    "hud-first-arrangement",
+    "hud-tiling-left-off",
     "hud-shortcut-needs-accessibility",
     "hud-focus-follows-mouse-on",
     "hud-focus-follows-mouse-off",

@@ -72,6 +72,9 @@ pub(super) fn feedback_line() -> Built {
 pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
+    if node.look == tessera_ui::toolkit::component::Look::StatusLine {
+        root.add_css_class("tessera-status-line");
+    }
     if node.level == Level::Failure {
         root.set_accessible_role(gtk4::AccessibleRole::Alert);
         root.add_css_class(FAILURE_CLASS);
@@ -90,6 +93,7 @@ pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
         } else {
             gtk4::Align::Start
         });
+        glyph.add_css_class("tessera-notice-icon");
         root.append(&glyph);
     }
     let label = line();

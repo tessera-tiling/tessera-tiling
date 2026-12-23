@@ -6,5 +6,5 @@ preferences/window/content/page:permissions Group Group level=Info symbol=none e
   preferences/window/content/page:permissions/purpose Note Label level=Info symbol=none enabled=true text=ui-permission-accessibility-purpose name=
   preferences/window/content/page:permissions/banner:status Banner Status level=Success symbol=level enabled=true text= name=ui-permission-granted
     preferences/window/content/page:permissions/banner:status/text Group Group level=Info symbol=none enabled=true text= name=
-      preferences/window/content/page:permissions/banner:status/text/line:0 Note Label level=Success symbol=none enabled=true text=ui-permission-granted name=ui-permission-granted
+      preferences/window/content/page:permissions/banner:status/text/line:0 Note Label level=Info symbol=none enabled=true text=ui-permission-granted name=ui-permission-granted
       preferences/window/content/page:permissions/banner:status/text/line:1 Note Label level=Info symbol=none enabled=true text=ui-permission-granted-tiling-off name=

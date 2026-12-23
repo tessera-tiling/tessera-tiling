@@ -25,12 +25,12 @@ impl AppKitPeer {
             });
             crate::preferences::toast::draw_pill(outer, &node.drawn, node.level);
         }
-        // The band of a banner is framed as the drawn strip, in the colour of its level.
+        // The band of a banner is framed only for requests.
         if node.kind == NodeKind::Banner
             && let Native::Titled { outer, .. } = &self.native
             && let Some(band) = outer.downcast_ref::<super::super::band::BandStack>()
         {
-            band.draw(child(node).bar, node.level, &node.drawn);
+            band.draw(node.look == Look::StatusBanner, &node.drawn);
         }
         // The action of a toast is drawn as the toast's own.
         if node.kind == NodeKind::Button
@@ -84,10 +84,7 @@ impl AppKitPeer {
         if node.look == Look::BannerTitle
             && let Some(label) = &styled
         {
-            let color = match node.level {
-                Level::Failure => super::super::helpers::system_color(Color::Danger),
-                _ => super::super::accent_color(),
-            };
+            let color = super::super::helpers::system_color(Color::Text);
             label.setTextColor(Some(&color));
         }
         if (node.kind == NodeKind::Toast

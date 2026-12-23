@@ -660,6 +660,194 @@ fn checking_once_preserves_the_failed_new_version_switch_for_retry() {
     assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(choice))
+        Some(NoticesRequest::Resend(vec![choice]))
     );
+}
+
+/// The page of `section` with the bands of `notices`, for a model with these faults.
+fn banded(
+    notices: &mut NoticesState,
+    stopped: bool,
+    broken: bool,
+) -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::{notices::with_band, shell::headed};
+    use tessera_ui::preferences::{ConfigurationFault, PreferencesModel};
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.stopped = stopped;
+    model.configuration_fault = broken.then(|| ConfigurationFault {
+        title: "Line 14".to_owned(),
+        code: None,
+        reason: "Invalid input".to_owned(),
+    });
+    notices.follow_configuration(&model);
+    let page = content().keyed("page", SectionId::Application.id());
+    let page = TreeNode::new(page, NodeKind::Group);
+    let plain = Tree::new(headed(page, SectionId::Application, &model, None)).unwrap();
+    with_band(&plain, notices)
+}
+
+fn bands(tree: &tessera_ui::toolkit::component::Tree) -> Vec<&TreeNode> {
+    use tessera_ui::toolkit::component::NodeKind;
+    tree.nodes()
+        .filter(|node| node.kind == NodeKind::Banner)
+        .collect()
+}
+
+/// Settings can still be changed while Tessera is stopped, so a refused save keeps its band and
+/// its retry, under the band that restarts Tessera.
+#[test]
+fn a_failed_save_stands_under_the_band_of_the_stop() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, false);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(keys, [Some("stopped"), Some("save-failed")]);
+    let presses = shown.iter().map(|band| {
+        let button = band.children.last().unwrap();
+        assert!(button.enabled);
+        notices.on_event(&button.id, Edit::Press)
+    });
+    let presses: Vec<_> = presses.collect();
+    assert_eq!(
+        presses,
+        [PreferencesChange::Relaunch, hud()]
+            .map(|change| Some(NoticesRequest::Resend(vec![change])))
+    );
+}
+
+/// Nothing can be saved into a broken file, so the retry waits for the correction.
+#[test]
+fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, true);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(
+        keys,
+        [Some("stopped"), Some("configuration"), Some("save-failed")]
+    );
+    let on = |band: usize| {
+        shown[band].children[1..]
+            .iter()
+            .all(|button| button.enabled)
+    };
+    assert_eq!([on(0), on(1), on(2)], [true, true, false]);
+}
+
+/// A button holds no value: its refusal is one sentence, and no control appears as unsaved. The
+/// page itself answers "Try again".
+#[test]
+fn a_refused_button_says_the_reason_and_names_no_control() {
+    for change in [
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
+        PreferencesChange::OpenLogFolder,
+    ] {
+        let mut notices = state();
+        fail(
+            &mut notices,
+            &change,
+            ChangeFailure::Rejected("the reason".to_owned()),
+        );
+        assert!(notices.band().is_none(), "{change:?}");
+        let said = notices.toast().and_then(|toast| toast.text);
+        let said = said.map(|text| text.resolve(&Localizer::with_locale("en")));
+        let expected = (change != PreferencesChange::SaveNow).then(|| "the reason".to_owned());
+        assert_eq!(said, expected, "{change:?}");
+    }
+}
+
+#[test]
+fn notices_show_the_pending_layout_and_explain_the_monitor() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+    use tessera_ui::toolkit::component::{Look, NodeKind};
+    let en = Localizer::with_locale("en");
+    for (class, measured, reason, width) in [
+        (
+            OutputClass::Portrait,
+            true,
+            "The monitor is in portrait.",
+            40.0,
+        ),
+        (
+            OutputClass::Large,
+            false,
+            "The monitor is large (about 800 mm).",
+            72.0,
+        ),
+        (
+            OutputClass::Large,
+            true,
+            "The monitor is large (800 mm).",
+            72.0,
+        ),
+    ] {
+        let mut notices = state();
+        let row = LayoutSuggestionRow {
+            output: "DP-2".into(),
+            name: "Vertical".into(),
+            class,
+            width_mm: 800,
+            measured,
+            layout: Some(LayoutId::Row),
+        };
+        for (button, change) in [
+            (
+                "action",
+                PreferencesChange::ApplyLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+            (
+                "dismiss",
+                PreferencesChange::DismissLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+        ] {
+            notices.offer_layout_suggestion(std::slice::from_ref(&row));
+            let band = notices.layout_suggestion_band_under(&content()).unwrap();
+            assert_eq!(band.look, Look::StatusBanner);
+            assert_eq!(band.layout.bar, None);
+            assert!(band.symbol.is_none());
+            let [picture, lines, apply, close] = band.children.as_slice() else {
+                panic!("expected picture, copy and two buttons")
+            };
+            assert_eq!(picture.kind, NodeKind::Preview);
+            assert!(picture.decorative);
+            assert_eq!(picture.preview.as_ref().unwrap().cap_width, Some(width));
+            assert_eq!(
+                picture.preview.as_ref().unwrap().aspect > 1.0,
+                class == OutputClass::Portrait
+            );
+            let title = lines.children[0].text.as_ref().unwrap().resolve(&en);
+            assert!(
+                title.starts_with("Try ") && title.ends_with(" on Vertical"),
+                "{title}"
+            );
+            assert_eq!(
+                lines.children[1].text.as_ref().unwrap().resolve(&en),
+                reason
+            );
+            assert_eq!(apply.text.as_ref().unwrap().resolve(&en), "Use");
+            assert!(!apply.prominent && !close.prominent);
+            assert_eq!(
+                close.accessible_name.as_ref().unwrap().resolve(&en),
+                "Dismiss"
+            );
+            assert_eq!(
+                notices.on_event(&band.id.child(button), Edit::Press),
+                Some(NoticesRequest::Resend(vec![change]))
+            );
+            assert!(notices.layout_suggestion_band_under(&content()).is_none());
+        }
+    }
 }

@@ -213,7 +213,7 @@ adaptive-column-min-width-mm: 300
 # Whether restoring a window session starts the installed applications that are not running.
 window-sessions-launch: true
 
-# Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.
+# Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.
 mcp-enabled: false
 
 # What an MCP agent may do: read-only inspects windows; control may also move, focus, float and stick them.
@@ -392,6 +392,11 @@ display-current-layout:
 reevaluate-windows:
   mod: mod1
   key: z
+
+# Show the shortcuts on screen.
+show-shortcuts:
+  mod: mod1
+  key: /
 
 # Toggle the focus-follows-mouse preference.
 toggle-focus-follows-mouse:

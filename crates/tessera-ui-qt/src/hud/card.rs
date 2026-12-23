@@ -132,6 +132,7 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
     let resolve = |spec: ColorSpec| crate::palette::resolve(spec, true);
     let mut colors = vec![
         ("background", resolve(card.background)),
+        ("borderColor", resolve(card.text)),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
         ("tileBorder", resolve(card.tile_border)),

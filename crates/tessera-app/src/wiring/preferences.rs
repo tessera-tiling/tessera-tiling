@@ -132,6 +132,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::FocusMain
         | C::SwapFocused
         | C::SetTilingEnabled(_)
+        | C::ShowShortcuts
         | C::Relaunch
         | C::Quit
         | C::UndoLastAgentAction
@@ -170,10 +171,22 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::CheckNewVersion
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
-        C::SetAutostart(_) | C::OpenAutostartSettings => Area::Autostart,
-        C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat | C::OpenConfigFolder => {
-            Area::Support
-        }
+        C::WelcomeShown
+        | C::SetWelcomeStartAtLogin(_)
+        | C::PressWelcome(_)
+        | C::SetAutostart(_)
+        | C::OpenAutostartSettings => Area::Autostart,
+        C::ActivateLicense(_)
+        | C::RemoveLicense
+        | C::DeactivateSeat
+        | C::OpenConfigFolder
+        | C::OpenConfigFile
+        | C::RetryConfiguration
+        | C::OpenLogFolder
+        | C::SaveNow
+        | C::ReevaluateWindows
+        | C::ReloadConfiguration
+        | C::RegisterShortcuts => Area::Support,
         C::Contributed { .. } => Area::Contributed,
     }
 }
