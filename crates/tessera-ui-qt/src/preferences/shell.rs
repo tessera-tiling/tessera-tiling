@@ -52,6 +52,19 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
             *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_child(band);
         }
     }
+    // What a panel draws beside the nodes of the core: what the last input said, at the top of the
+    // page, and the rule editor, under the test of the rules.
+    for (name, above) in [("said", "page-head"), ("editor", "test")] {
+        let id = root.id.child(name);
+        if whole(&id.to_string()) {
+            let at = root
+                .children
+                .iter()
+                .position(|part| part.id.name() == Some(above))
+                .map_or(0, |at| at + 1);
+            root.children.insert(at, TreeNode::new(id, NodeKind::Group));
+        }
+    }
     as_drawn(&mut root, drawn, &whole);
     // The outer ScrollView contains the whole page, including its padding.
     let viewport = LayoutSpec {

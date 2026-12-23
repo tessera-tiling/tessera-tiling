@@ -350,22 +350,33 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                let button = null;
-                                for (let i = 0; i < data.length && !button; ++i) {
-                                    if (data[i].checkable === true)
-                                        button = data[i];
-                                }
+                                const button = findButton();
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
                                     button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 } else {
                                     forceActiveFocus();
                                 }
-                                // KDE's button ends its recording when it loses the focus; it may keep it.
-                                button.checked = false;
-                                keySequence = desiredSequence;
+                                stop();
                                 return true;
                             }
+                            // KDE's button, which records while it is checked.
+                            function findButton() {
+                                for (let i = 0; i < data.length; ++i) {
+                                    if (data[i].checkable === true)
+                                        return data[i];
+                                }
+                                return null;
+                            }
+                            // KDE's button ends its recording when it loses the focus; it may keep it.
+                            function stop() {
+                                findButton().checked = false;
+                                keySequence = desiredSequence;
+                            }
+                            // The core offers Cancel on the one row that records. It takes it away
+                            // when the reader cancels or records another row: KDE stops with it.
+                            readonly property bool asked: row.cancel !== null
+                            onAskedChanged: if (!asked && recording) stop()
                             Connections {
                                 target: recorder.helper
                                 function onRecordingChanged() {
@@ -538,6 +549,8 @@ QQC2.ScrollView {
         // What the last input said (a recorded combination, a restored default), for the screen
         // reader.
         QQC2.Label {
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "shortcuts-announcement"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -694,15 +707,6 @@ QQC2.ScrollView {
             }
         }
 
-        QQC2.Label {
-            readonly property var countNode: Ui.part(root.page, "count")
-            readonly property string nodeId: countNode?.id ?? ""
-            visible: countNode !== null
-            text: Ui.text(countNode)
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-        }
-
         ColumnLayout {
             readonly property string nodeId: root.commands?.id ?? ""
             objectName: "shortcuts-list"
@@ -831,6 +835,18 @@ QQC2.ScrollView {
                     }
                 }
             }
+        }
+
+        // How many commands the list shows, for the screen reader: the core gives it a name and no
+        // text, and its place is the end of the page.
+        Item {
+            readonly property var countNode: Ui.part(root.page, "count")
+            readonly property string nodeId: countNode?.id ?? ""
+            objectName: "shortcuts-count"
+            Layout.fillWidth: true
+            visible: countNode !== null
+            Accessible.role: Accessible.StaticText
+            Accessible.name: countNode?.accessibleName ?? ""
         }
     }
 }

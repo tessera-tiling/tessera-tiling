@@ -473,6 +473,7 @@ impl WindowController {
                         )
                     })
             {
+                self.focus = Some(focus.clone());
                 host.apply(WindowCommand::Focus(focus));
             }
         }
