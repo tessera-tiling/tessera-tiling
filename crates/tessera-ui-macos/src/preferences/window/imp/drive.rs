@@ -168,10 +168,18 @@ impl App {
             .unwrap_or(false);
         if stale {
             let shown = self.with_prefs(|prefs| prefs.shown.get());
+            // The sheet of an open question belongs to the old window: the new one gets its own.
+            let asked = self.question_open.get();
+            if asked {
+                self.close_question();
+            }
             self.build_window(shown);
             self.with_prefs(|prefs| prefs.window.show());
             if let Some(shown) = shown {
                 self.show(shown);
+            }
+            if asked {
+                self.open_question();
             }
         }
     }
