@@ -70,9 +70,10 @@ if ($Fixture) {
         if ($cloak -eq $script:cloaked) { return }
         $dwm = Add-Type -PassThru -Name Dwm -Namespace Fixture -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, uint attribute, ref int value, uint size);'
         $hr = $dwm::DwmSetWindowAttribute($form.Handle, 13, [ref]$cloak, 4)
-        $script:cloaked = $cloak
         Set-Content "$ask.new" ('{0} 0x{1:X8}' -f $cloak, $hr)
-        Move-Item -Force "$ask.new" "$ask.done"
+        # The test can be reading the old answer: the next tick tries again.
+        Move-Item -Force "$ask.new" "$ask.done" -ErrorAction Stop
+        $script:cloaked = $cloak
     })
     $timer.Start()
     [System.Windows.Forms.Application]::Run($form)
@@ -172,7 +173,12 @@ try {
         function Recorded($n) {
             $file=Get-ChildItem $env:LOCALAPPDATA -Filter monitor-arrangements.json -Recurse | Select-Object -First 1
             if (!$file) {return $false}
-            return ((Get-Content $file.FullName -Raw | ConvertFrom-Json).store[0][0].Count -eq $n)
+            # Tessera replaces the file at any moment: share it fully, and ask again when it is gone.
+            try {
+                $stream = [IO.File]::Open($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+                try { $text = (New-Object IO.StreamReader $stream).ReadToEnd() } finally { $stream.Dispose() }
+            } catch { return $false }
+            return (($text | ConvertFrom-Json).store[0][0].Count -eq $n)
         }
         Await 'the first record of two displays' { Recorded 2 }
         $saved = Frame $handles[0]
@@ -181,7 +187,7 @@ try {
         function Cloak($on) {
             if ($on) { Set-Content $ask '' } else { Remove-Item $ask }
             $answer = "$([int]$on) 0x00000000"
-            Await "cloak $on" { (Test-Path "$ask.done") -and (Get-Content "$ask.done") -eq $answer }
+            Await "cloak $on" { (Test-Path "$ask.done") -and (Get-Content "$ask.done" -ErrorAction SilentlyContinue) -eq $answer }
         }
         try {
             Cloak $true
