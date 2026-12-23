@@ -173,7 +173,33 @@ pub fn broken_configuration_tree() -> Tree {
     });
     let mut notices = NoticesState::new(window.clone(), window.child("content"), false, false);
     notices.follow_configuration(&model);
-    Tree::new(notices.band().unwrap()).expect("one configuration band")
+    let band = notices.band().unwrap();
+    assert_configuration_band(&band, &Localizer::with_locale("en"));
+    Tree::new(band).expect("one configuration band")
+}
+
+fn assert_configuration_band(band: &TreeNode, localizer: &Localizer) {
+    use crate::toolkit::component::Look;
+    let [body, open, retry] = band.children.as_slice() else {
+        panic!("the configuration band needs its text and both recovery actions");
+    };
+    let lines: Vec<_> = body
+        .children
+        .iter()
+        .map(|line| line.text.as_ref().unwrap().resolve(localizer))
+        .collect();
+    assert_eq!(lines.len(), 6);
+    assert_eq!(body.children[3].look, Look::Command);
+    assert_eq!(lines[3], "14  window-margin-size: 8px");
+    assert_eq!(
+        band.accessible_name.as_ref().unwrap().resolve(localizer),
+        lines.join("\n")
+    );
+    for (button, label) in [(open, "ui-config-open"), (retry, "ui-feedback-retry")] {
+        assert_eq!(button.kind, NodeKind::Button);
+        let name = button.accessible_name.as_ref().or(button.text.as_ref());
+        assert_eq!(name.unwrap().resolve(localizer), localizer.text(label));
+    }
 }
 
 /// The texts and the buttons an interface has to draw one by one: a part it leaves out is a
