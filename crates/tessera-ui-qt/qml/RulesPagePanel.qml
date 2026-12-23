@@ -254,6 +254,8 @@ QQC2.ScrollView {
                             model: hint.usesKeycaps ? root.model.orderHint.slice(1) : []
                             Loader {
                                 required property var modelData
+                                // Words longer than the line wrap in it.
+                                width: item ? Math.min(item.implicitWidth, parent.width) : 0
                                 sourceComponent: modelData.key ? keycapComponent : proseComponent
                             }
                         }
@@ -296,7 +298,9 @@ QQC2.ScrollView {
                     Component {
                         id: proseComponent
                         QQC2.Label {
+                            objectName: hint.objectName + "-words"
                             text: modelData.text.trim()
+                            wrapMode: Text.Wrap
                             Accessible.ignored: true
                             color: Ui.mutedText
                             visible: text !== ""

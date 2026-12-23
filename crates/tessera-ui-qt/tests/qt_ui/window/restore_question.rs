@@ -3,7 +3,7 @@
 //! foot of a settings page of the real window.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, logged_on_stderr};
 use tessera_ui::SectionId;
 
 crate::support::qt_tests! {
@@ -31,5 +31,17 @@ crate::support::qt_tests! {
             rect("prompt-body"),
             rect("prompt-background")
         );
+    }
+
+    /// The buttons of the question have no symbol, and Qt has nothing to report about them.
+    fn the_restore_question_opens_without_a_qml_error() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Application);
+        let (asked, logged) = logged_on_stderr(|| {
+            open.click("restore-page", "the page differs from its defaults");
+            support::until(|| open.root.text_of("prompt-body", "visible").as_deref() == Some("true"))
+        });
+        assert!(asked, "the question never came up");
+        assert!(!logged.contains("TypeError"), "the question logged: {logged}");
     }
 }
