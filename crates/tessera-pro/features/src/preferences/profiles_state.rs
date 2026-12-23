@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The state machine of the Profiles page: what each input asks the session for. The page keeps
-//! no draft; the profile in force is the session's, read again after every answer.
-
+//! Window-local draft, kept across session changes and refused saves.
+use super::profile_editor::{Draft, failed};
+use crate::access::{Access, ProFeature};
+use crate::i18n::ids::UI_PE_FILE;
 use std::rc::Rc;
+use tessera_config::{ProfileEdit, profile_yaml};
+use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
 
 use tessera_ui::extension::{SectionContribution, contributed_change, contributed_of, page_state};
 use tessera_ui::preferences::edit::Edit;
@@ -26,29 +29,103 @@ pub struct ProfilesPageState {
     parent: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     tree: Tree,
+    sheet: Option<Tree>,
+    draft: Option<Draft>,
+    file: bool,
+    failure: Option<String>,
+    focus: Option<NodeId>,
+    shown: ProfilesPaneModel,
 }
 
 impl ProfilesPageState {
     /// The page under `parent`, reading the session through `snapshot`.
     #[must_use]
     pub fn new(parent: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
-        let tree = Self::build(&parent, &snapshot());
+        let model = snapshot();
+        let tree = Tree::new(profiles::page(&parent, &model)).expect("unique profile ids");
+        let shown = page_state(&model, profiles::SECTION);
         Self {
             parent,
             snapshot,
             tree,
+            sheet: None,
+            draft: None,
+            file: false,
+            failure: None,
+            focus: None,
+            shown,
         }
     }
 
-    fn build(parent: &NodeId, model: &PreferencesModel) -> Tree {
-        Tree::new(profiles::page(parent, model)).expect("the profiles page ids are unique")
+    fn available(model: &PreferencesModel) -> bool {
+        super::access(model).access(ProFeature::ContextProfiles) == Access::Available
     }
-
     fn rebuild(&mut self) -> Vec<PageEffect> {
-        self.tree = Self::build(&self.parent, &(self.snapshot)());
-        vec![PageEffect::Realize]
+        let model = (self.snapshot)();
+        let page = profiles::page_id(&self.parent);
+        self.shown = page_state(&model, profiles::SECTION);
+        let was_open = self.sheet.is_some();
+        let node = if let Some(draft) = &self.draft {
+            Some(draft.sheet(
+                &page,
+                &self.shown,
+                Self::available(&model),
+                self.failure.as_ref(),
+            ))
+        } else if self.file {
+            let yaml = profile_yaml(&serde_json::json!({"profiles":self.shown.entries}));
+            Some(tessera_ui::preferences::pages::dialogs::sheet(
+                &page,
+                "file",
+                TextRef::new(UI_PE_FILE),
+                [
+                    TreeNode::new(page.keyed("sheet", "file").child("yaml"), NodeKind::Note)
+                        .with_text(TextRef::verbatim(yaml)),
+                ],
+            ))
+        } else {
+            None
+        };
+        self.sheet = node.map(|sheet| Tree::new(sheet).expect("unique sheet ids"));
+        let mut body = profiles::page(&self.parent, &model);
+        if self.sheet.is_none()
+            && let Some(e) = &self.failure
+        {
+            body = body.with_child(failed(&page, e));
+        }
+        self.tree = Tree::new(body).expect("unique profile nodes");
+        let mut effects = vec![PageEffect::Realize];
+        if was_open && self.sheet.is_none() {
+            effects.push(PageEffect::CloseDialog);
+        }
+        effects
     }
-
+    fn submit(revision: String, edit: ProfileEdit) -> Vec<PageEffect> {
+        vec![PageEffect::Submit(contributed_change(
+            profiles::SECTION,
+            &ProfileChange::Edit { revision, edit },
+            true,
+        ))]
+    }
+    fn close(&mut self) -> Vec<PageEffect> {
+        let page = profiles::page_id(&self.parent);
+        if let Some(d) = &mut self.draft
+            && d.confirming
+        {
+            d.confirming = false;
+            self.focus = Some(page.keyed("sheet", "edit").child("delete"));
+        } else {
+            self.focus = Some(if self.file {
+                page.child("file")
+            } else {
+                page.child("list").child("new")
+            });
+            self.file = false;
+            self.draft = None;
+        }
+        self.failure = None;
+        self.rebuild()
+    }
     /// The change the reader asked for with `node`, if any. Turning Automatic off keeps the
     /// profile in force by choosing it by hand; with none in force there is nothing to keep.
     fn change_of(&self, node: &NodeId, input: &Edit) -> Option<PreferencesChange> {
@@ -77,12 +154,75 @@ impl PreferencesPage for ProfilesPageState {
         profiles::SECTION
     }
 
+    fn dialog(&self) -> Option<&Tree> {
+        self.sheet.as_ref()
+    }
     fn tree(&self) -> &Tree {
         &self.tree
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = profiles::page_id(&self.parent);
+        self.focus = None;
+        if !self
+            .sheet
+            .as_ref()
+            .unwrap_or(&self.tree)
+            .nodes()
+            .any(|n| n.id == *node && n.enabled)
+        {
+            return Vec::new();
+        }
+        let press = matches!(input, Edit::Press);
+        if press && matches!(node.name(), Some("close" | "cancel")) {
+            return self.close();
+        }
+        if press && *node == page.child("file") {
+            self.file = true;
+            return self.rebuild();
+        }
+        if self.file {
+            return Vec::new();
+        }
+        let available = Self::available(&(self.snapshot)());
+        if let Some(draft) = &mut self.draft {
+            if !available {
+                return self.rebuild();
+            }
+            if press
+                && node.name() == Some("save")
+                && let Ok((edit, _, _)) = draft.preview()
+            {
+                return Self::submit(draft.base.revision(), edit);
+            }
+            if press
+                && node.name() == Some("confirm")
+                && draft.confirming
+                && let Some(index) = draft.index
+            {
+                return Self::submit(draft.base.revision(), ProfileEdit::Delete { index });
+            }
+            self.failure = None;
+            draft.input(node, input);
+            return self.rebuild();
+        }
+        if available && press {
+            let rank = |k| node.key(k).and_then(|s| s.parse::<usize>().ok());
+            if let Some(i) = rank("up") {
+                return self.move_item(i, i.saturating_sub(1));
+            }
+            if let Some(i) = rank("down") {
+                return self.move_item(i, i + 1);
+            }
+            let edit = rank("edit");
+            if *node == page.child("list").child("new") || edit.is_some() {
+                self.failure = None;
+                let index = edit.map(|i| self.shown.indices.get(i).copied().unwrap_or(i));
+                self.draft = Some(Draft::open(self.shown.clone(), index));
+                self.focus = Some(page.keyed("sheet", "edit").child("name"));
+                return self.rebuild();
+            }
+        }
         if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
             return Some(vec![PageEffect::Navigate(super::pro::SECTION)]);
         }
@@ -99,7 +239,39 @@ impl PreferencesPage for ProfilesPageState {
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        vec![PageEffect::PassEscape]
+        if self.file || self.draft.is_some() {
+            self.close()
+        } else {
+            vec![PageEffect::PassEscape]
+        }
+    }
+    fn follows(&self) -> tessera_ui::preferences::pages::driver::Follow {
+        tessera_ui::preferences::pages::driver::Follow::Session
+    }
+    fn focus_return(&self) -> Option<NodeId> {
+        self.focus.clone()
+    }
+    fn move_item(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        if self.draft.is_some()
+            || self.file
+            || !Self::available(&(self.snapshot)())
+            || from == to
+            || [from, to]
+                .iter()
+                .any(|i| self.shown.rows.get(*i).is_none_or(|r| r.error.is_some()))
+        {
+            return vec![];
+        }
+        Self::submit(self.shown.revision(), ProfileEdit::Move { from, to })
+    }
+    fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        let rank = |id: &NodeId| {
+            self.shown
+                .rows
+                .iter()
+                .position(|r| r.error.is_none() && Some(r.name.as_str()) == id.key("profile"))
+        };
+        Some((rank(node)?, rank(onto)?))
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -109,9 +281,29 @@ impl PreferencesPage for ProfilesPageState {
     fn change_answered(
         &mut self,
         change: &PreferencesChange,
-        _outcome: &Result<(), ChangeFailure>,
+        outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        if contributed_of::<ProfileChange>(change, profiles::SECTION).is_some() {
+        if let Some(action) = contributed_of::<ProfileChange>(change, profiles::SECTION) {
+            if let ProfileChange::Edit { edit, .. } = action {
+                if let Err(e) = outcome {
+                    self.failure = Some(e.message().to_owned());
+                    if let Some(draft) = &mut self.draft {
+                        draft.confirming = false;
+                    }
+                } else {
+                    self.failure = None;
+                    let page = profiles::page_id(&self.parent);
+                    self.focus = Some(match edit {
+                        ProfileEdit::Move { to, .. } => page
+                            .child("list")
+                            .child("card")
+                            .keyed("actions", to.to_string())
+                            .keyed("edit", to.to_string()),
+                        _ => page.child("list").child("new"),
+                    });
+                    self.draft = None;
+                }
+            }
             return self.rebuild();
         }
         Vec::new()
