@@ -46,7 +46,7 @@ pub enum WinEvent {
     /// `EVENT_SYSTEM_MOVESIZESTART`: the user's pointer took the window (move or resize loop).
     DragStarted(Hwnd),
     /// The hook captured the visible frame before the first motion reached the queue.
-    DragStartedAt(Hwnd, RawRect),
+    DragStartedAt(Hwnd, RawRect, Option<Point>),
     /// `EVENT_SYSTEM_MOVESIZEEND`: the pointer let the window go.
     DragEnded(Hwnd),
     /// `EVENT_SYSTEM_MINIMIZESTART`/`END`.

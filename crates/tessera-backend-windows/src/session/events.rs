@@ -109,9 +109,9 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             WinEvent::Foreground(h) => {
                 ShellEvent::Foreground(h.map(Hwnd::to_window_id)).into_backend_event(epoch)
             }
-            WinEvent::DragStarted(h) | WinEvent::DragStartedAt(h, _) => {
+            WinEvent::DragStarted(h) | WinEvent::DragStartedAt(h, ..) => {
                 let raw = match event {
-                    WinEvent::DragStartedAt(_, frame) => Some(frame),
+                    WinEvent::DragStartedAt(_, frame, _) => Some(frame),
                     _ => self.client.get_dwm_extended_frame_bounds(h).ok(),
                 };
                 let start = raw.and_then(|r| self.window_frame_to_logical(r).ok());

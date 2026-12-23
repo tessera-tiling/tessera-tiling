@@ -288,6 +288,7 @@ fn hook_frame_survives_start_and_motion_drained_together() {
     client.push_event(WinEvent::DragStartedAt(
         HWND,
         RawRect::new(10, 20, 410, 320),
+        None,
     ));
     motion(&client, RawRect::new(10, 20, 310, 320));
     assert!(
@@ -300,4 +301,59 @@ fn hook_frame_survives_start_and_motion_drained_together() {
     assert!(
         matches!(session.events().unwrap().as_slice(), [BackendEvent::WindowResizedByMouse { frame, .. }] if frame.width() == 280)
     );
+}
+
+fn completed_gesture(pointer: Option<Point>, end: RawRect) -> Vec<BackendEvent> {
+    let (client, session) = session_with_window();
+    client.push_event(WinEvent::DragStartedAt(
+        HWND,
+        RawRect::new(10, 20, 410, 320),
+        pointer,
+    ));
+    motion(&client, end);
+    client.push_event(WinEvent::DragEnded(HWND));
+    assert!(!client.mouse_button_down());
+    let events = session.events().unwrap();
+    assert!(session.held_windows().is_empty());
+    events
+}
+
+#[test]
+fn quick_edge_pull_reports_the_final_resize_in_one_drain() {
+    for (pointer, end) in [
+        (Point::new(6, 150), RawRect::new(110, 20, 410, 320)),
+        (Point::new(10, 150), RawRect::new(110, 20, 410, 320)),
+        (Point::new(409, 150), RawRect::new(10, 20, 310, 320)),
+        (Point::new(414, 150), RawRect::new(10, 20, 310, 320)),
+        (Point::new(200, 319), RawRect::new(10, 20, 410, 220)),
+    ] {
+        let events = completed_gesture(Some(pointer), end);
+        assert!(!events.is_empty());
+        assert!(
+            events.iter().all(|event| matches!(event,
+                BackendEvent::WindowResizedByMouse { window, frame }
+                    if *window == HWND.to_window_id() && frame.x() == end.left
+                        && frame.y() == end.top && frame.width() == end.right.abs_diff(end.left)
+                        && frame.height() == end.bottom.abs_diff(end.top)
+            )),
+            "{pointer:?}: {events:?}"
+        );
+    }
+}
+
+#[test]
+fn quick_title_bar_snap_stays_a_drop_in_one_drain() {
+    for pointer in [Some(Point::new(200, 35)), Some(Point::new(200, 20)), None] {
+        let events = completed_gesture(pointer, RawRect::new(0, 0, 960, 1080));
+        assert!(
+            matches!(events.last(), Some(BackendEvent::WindowDropped { window, .. })
+            if *window == HWND.to_window_id()),
+            "{pointer:?}: {events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, BackendEvent::WindowResizedByMouse { .. }))
+        );
+    }
 }
