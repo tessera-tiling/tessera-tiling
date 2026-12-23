@@ -34,6 +34,10 @@ fn mcp_levels() {
             vec!["batch".into(), "old".into(), "read".into(), "swap".into()]
         )
     );
+    assert!(p.toggle("swap", &mut removed));
+    assert_eq!(p.level("windows"), 1);
+    assert!(p.level_change("windows", 2, &removed));
+    assert!(p.allows("focus") && p.allows("swap"));
     let mut all = Permissions::new(&actions, McpMode::ReadOnly, &McpToolSelection::All);
     assert_eq!(all.saved(), (McpMode::ReadOnly, vec![]));
     assert!(all.level_change("windows", 2, &BTreeSet::new()));
@@ -112,8 +116,16 @@ impl<'a> Permissions<'a> {
             return true;
         }
         let mut next = self.allowed.clone();
+        let restore = level > 0
+            && self
+                .actions
+                .iter()
+                .filter(|a| a.1 == subject && usize::from(a.2) + 1 == level)
+                .all(|a| removed.contains(a.0));
         for &(name, _, write) in self.actions.iter().filter(|a| a.1 == subject) {
-            if level > usize::from(write) && !removed.contains(name) {
+            if level > usize::from(write)
+                && (!removed.contains(name) || restore && level == usize::from(write) + 1)
+            {
                 next.insert(name.to_owned());
             } else {
                 next.remove(name);

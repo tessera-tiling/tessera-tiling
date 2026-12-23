@@ -48,7 +48,7 @@ pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode], model: &PreferencesM
                     &row,
                     TextRef::verbatim(title),
                     TextRef::verbatim(detail),
-                    false,
+                    None,
                 ))
                 .with_child(
                     TreeNode::new(row.child("connect"), NodeKind::Button)

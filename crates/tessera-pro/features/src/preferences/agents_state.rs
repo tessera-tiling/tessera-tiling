@@ -40,7 +40,7 @@ pub struct AgentsPageState {
     model: PreferencesModel,
     unsaved: UnsavedInputs,
     awaiting: Awaiting<Self>,
-    /// Open/closed state of the collapsible tool groups.
+    /// Open/closed state of the permission subjects.
     folds: FoldState,
     removed: std::collections::BTreeSet<String>,
     refused: bool,
@@ -137,6 +137,12 @@ impl AgentsPageState {
         self.saved = now;
         self.model = self.saved.clone();
         self.unsaved.apply(&mut self.model);
+        // A retry is pending, but the summary describes the effective grants.
+        self.model.general.mcp_mode = self.saved.general.mcp_mode;
+        self.model
+            .general
+            .mcp_allowed_tools
+            .clone_from(&self.saved.general.mcp_allowed_tools);
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
@@ -191,7 +197,7 @@ impl AgentsPageState {
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         if self.tree.get(node).is_some()
             && matches!(input, Edit::Press | Edit::Toggle(_))
-            && let Some(effects) = self.tool_input(node)
+            && let Some(effects) = self.tool_input(node, &input)
         {
             return Some(effects);
         }
@@ -241,7 +247,7 @@ impl AgentsPageState {
         })])
     }
 
-    fn tool_input(&mut self, node: &NodeId) -> Option<Vec<PageEffect>> {
+    fn tool_input(&mut self, node: &NodeId, input: &Edit) -> Option<Vec<PageEffect>> {
         use agents::subjects::{LEVELS, actions};
         use tessera_ui::preferences::mcp_levels::Permissions;
         if node.name() == Some("retry") {
@@ -258,7 +264,12 @@ impl AgentsPageState {
             );
             return Some(vec![]);
         }
-        let all = actions();
+        let all = actions(
+            self.model
+                .general
+                .workspace_assignments_unsupported
+                .is_none(),
+        );
         let general = &self.model.general;
         let mut policy = Permissions::new(&all, general.mcp_mode, &general.mcp_allowed_tools);
         let changed = if let Some(key) = node.key("level") {
@@ -268,10 +279,13 @@ impl AgentsPageState {
             }
             policy.level_change(subject, level, &self.removed)
         } else {
-            policy.toggle(
-                node.key("tool").or_else(|| node.key("remove"))?,
-                &mut self.removed,
-            )
+            let name = node.key("tool").or_else(|| node.key("remove"))?;
+            if let Edit::Toggle(on) = input
+                && policy.allows(name) == *on
+            {
+                return Some(vec![]);
+            }
+            policy.toggle(name, &mut self.removed)
         };
         self.refused = !changed;
         if !changed {
@@ -337,6 +351,9 @@ impl AgentsPageState {
         node: Option<&NodeId>,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        if matches!(change, PreferencesChange::SetMcpPermissions { .. }) && outcome.is_err() {
+            self.removed.clear();
+        }
         let mut revert = None;
         if let Some(node) = node {
             self.unsaved.answered(node, change, outcome);

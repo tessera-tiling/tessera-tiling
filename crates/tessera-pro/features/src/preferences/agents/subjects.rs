@@ -5,8 +5,9 @@ use tessera_mcp::policy::{Grant, grants};
 use tessera_ui::preferences::mcp_levels::{Action, Permissions};
 
 pub(crate) const LEVELS: [&str; 3] = ["none", "see", "change"];
-pub(crate) fn actions() -> Vec<Action<'static>> {
+pub(crate) fn actions(workspaces: bool) -> Vec<Action<'static>> {
     grants()
+        .filter(|g| workspaces || !g.needs_workspaces)
         .map(|g| {
             (
                 g.name,
@@ -20,7 +21,12 @@ pub(crate) fn actions() -> Vec<Action<'static>> {
 pub(super) fn label(key: &'static str) -> TextRef {
     TextRef::new(tessera_i18n::Message::from_bundle(key))
 }
-pub(super) fn copy(row: &NodeId, title: TextRef, detail: TextRef, button: bool) -> TreeNode {
+pub(super) fn copy(
+    row: &NodeId,
+    title: TextRef,
+    detail: TextRef,
+    expanded: Option<bool>,
+) -> TreeNode {
     let id = row.child("copy");
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
@@ -31,12 +37,13 @@ pub(super) fn copy(row: &NodeId, title: TextRef, detail: TextRef, button: bool) 
         .with_child(
             TreeNode::new(
                 id.child("title"),
-                if button {
+                if expanded.is_some() {
                     NodeKind::Button
                 } else {
                     NodeKind::Info
                 },
             )
+            .with_state(expanded.map_or(NodeState::default(), NodeState::Checked))
             .with_text(title),
         )
         .with_child(
@@ -63,7 +70,7 @@ fn action(card: &NodeId, g: Grant, p: &Permissions<'_>) -> TreeNode {
     }
     TreeNode::new(row.clone(), NodeKind::ListRow)
         .with_look(Look::FormRow)
-        .with_child(copy(&row, name, detail, false))
+        .with_child(copy(&row, name, detail, None))
         .with_child(control)
 }
 
@@ -76,7 +83,7 @@ pub(super) fn rows(
     let general = &model.general;
     let workspaces = general.workspace_assignments_unsupported.is_none();
     let loc = model.localizer();
-    let all = actions();
+    let all = actions(workspaces);
     let p = Permissions::new(&all, general.mcp_mode, &general.mcp_allowed_tools);
     let group = page.keyed("group", "ui-mcp-tools-title");
     let card = group.child("card");
@@ -133,7 +140,7 @@ pub(super) fn rows(
                     &row,
                     TextRef::verbatim(title),
                     TextRef::verbatim(detail),
-                    true,
+                    Some(open),
                 ))
                 .with_child(levels),
         );
@@ -188,7 +195,7 @@ pub(super) fn rows(
                         &row,
                         TextRef::verbatim(g.name.clone()),
                         label("ui-mcp-no-access"),
-                        false,
+                        None,
                     ))
                     .with_child(
                         TreeNode::new(row.keyed("remove", g.name), NodeKind::Button)

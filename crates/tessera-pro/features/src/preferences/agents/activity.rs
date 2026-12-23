@@ -62,7 +62,7 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                     loc.text("ui-mcp-activity-undo-title"),
                     detail(&loc, a)
                 )),
-                false,
+                None,
             )
         } else {
             let copy = id.child("copy");
@@ -122,7 +122,7 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                     &id,
                     TextRef::verbatim(total),
                     TextRef::verbatim(summary),
-                    false,
+                    None,
                 ))
                 .with_child(
                     TreeNode::new(button(content), NodeKind::Button)
@@ -159,7 +159,7 @@ pub(crate) fn sheet(model: &PreferencesModel) -> Tree {
                     &id,
                     title(a),
                     TextRef::verbatim(detail(&loc, a)),
-                    false,
+                    None,
                 ))
                 .with_child(
                     TreeNode::new(id.child("result"), NodeKind::Info)

@@ -247,6 +247,49 @@ fn follow_with_own_windows(session: &mut App, moved: WindowId, area: u32) {
     }
 }
 
+/// Never activate a new grant on a failed write. Mixed edits keep only the intersection.
+pub(super) fn retain_revocations(
+    session: &mut App,
+    mode: tessera_settings::McpMode,
+    tools: &[String],
+) {
+    use tessera_settings::McpMode;
+    let config = session.config();
+    let old = config.mcp_allowed_tools();
+    let effective = if mode == McpMode::ReadOnly {
+        mode
+    } else {
+        config.mcp_mode()
+    };
+    let mut kept = if tools.is_empty() {
+        old.clone()
+    } else {
+        tools
+            .iter()
+            .filter(|name| old.is_empty() || old.contains(name))
+            .cloned()
+            .collect()
+    };
+    let offered = session.extensions().mcp_tools();
+    if kept
+        .iter()
+        .any(|name| !old.contains(name) && !offered.iter().any(|tool| tool.name == *name))
+    {
+        return;
+    }
+    let disjoint = !tools.is_empty() && kept.is_empty();
+    if disjoint {
+        kept = old.clone();
+    }
+    let _ = session.store.edit_prefs(|p| {
+        p.mcp_mode = effective;
+        p.mcp_allowed_tools = kept;
+        if disjoint {
+            p.mcp_enabled = false;
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use tessera_ui::preferences::{McpToolRow, PreferencesChange};
@@ -301,6 +344,35 @@ mod tests {
     }
 
     #[test]
+    fn mcp_failed_save_revokes_control_immediately() {
+        let (dir, mut session) = session_with_config("mcp-mode: control\n");
+        session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
+            name: "focus_window".into(),
+            mutates: true,
+        }]);
+        let path = dir.path().join("tessera.yml");
+        std::fs::rename(&path, dir.path().join("original")).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::ReadOnly,
+            tools: vec![],
+        };
+        apply_change(&mut session, change.clone()).unwrap_err();
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(dir.path().join("original"), &path).unwrap();
+        apply_change(&mut session, change).unwrap();
+        assert!(
+            !std::fs::read_to_string(path)
+                .unwrap()
+                .contains("mcp-mode: control")
+        );
+    }
+
+    #[test]
     fn mcp_permissions_failed_write_preserves_both_values() {
         let (dir, mut session) =
             session_with_config("mcp-mode: read-only\nmcp-allowed-tools: [old]\n");
@@ -317,6 +389,10 @@ mod tests {
         std::fs::remove_dir(&path).unwrap();
         std::fs::rename(backup, &path).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
         assert_eq!(session.config().mcp_allowed_tools(), ["old"]);
         apply_change(&mut session, change).unwrap();
         assert!(session.config().mcp_allowed_tools().is_empty());

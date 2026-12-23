@@ -446,6 +446,20 @@ fn agents_level_keeps_unknown_names_and_enables_batch() {
             .nodes()
             .any(|n| n.id.key("tool") == Some("focus_window"))
     );
+    let toggle = row
+        .child("actions")
+        .keyed("row", "focus_window")
+        .keyed("tool", "focus_window");
+    assert_eq!(
+        state
+            .tree()
+            .get(&row.child("copy").child("title"))
+            .unwrap()
+            .state,
+        NodeState::Checked(true)
+    );
+    let effects = state.handle_event(&toggle, Edit::Toggle(false)).unwrap();
+    assert!(!effects.iter().any(|e| matches!(e, PageEffect::Submit(_))));
 }
 
 #[test]
