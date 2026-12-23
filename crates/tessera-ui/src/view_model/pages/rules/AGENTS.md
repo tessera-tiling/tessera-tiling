@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/view_model/pages/rules
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Window rules: condition and effect types, the Rules page rows and state machine, the editor plan, the tester verdict and the window picker.
@@ -17,11 +17,16 @@ Window rules: condition and effect types, the Rules page rows and state machine,
 | `tester.rs` | `RuleVerdict`, `VerdictLine`, `FloatCause` |
 | `picker.rs` | `OpenWindowRow`, `WindowPlacement`, `OpenWindows` |
 
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `state/` | Asks and settling of `RulesState` (see `state/AGENTS.md`) |
+
 ## For AI Agents
 
 ### Working In This Directory
 The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
-- The page tree is in `../pages/rules.rs` and its state in `../pages/rules/state.rs`.
+- The page tree is in `src/preferences/pages/rules.rs` and its state in `src/preferences/pages/rules/state.rs`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui --test rules_state --test rules_edit --test rules_undo --test rule_verdict --test rule_tester`.

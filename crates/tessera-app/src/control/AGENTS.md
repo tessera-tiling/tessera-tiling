@@ -1,7 +1,7 @@
 # crates/tessera-app/src/control
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-17
+**Generated:** 2026-12-17 · **Updated:** 2026-12-23
 
 ## Purpose
 Session side of the daemon control channel. A listener thread (the local control socket, or an extension's) never touches the session (`App`); it queues a `ControlJob`, and the GLib tick runs it here on the session thread.
@@ -11,6 +11,7 @@ Session side of the daemon control channel. A listener thread (the local control
 |---|---|
 | `../control.rs` | `ControlJob` (the request, the grant name that admitted it, the deadline and the reply) and `PendingOps`, which runs jobs against the live grant check the caller passes and confirms mutations only from observed state. |
 | `facts.rs` | The `SessionFacts` the port reads. |
+| `replies.rs` | The answers sent back: JSON replies of reads and sync, and the outcome of a mutation with the state view after it. |
 
 ## For AI Agents
 

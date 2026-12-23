@@ -1,7 +1,7 @@
 # crates/tessera-backend/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Integration tests of the port: operation outcome classification, queue overflow, capability gating, registry and tracker state, facet contracts, the shared conformance kit (from `tessera-backend-test-support`), and three workspace-level ratchets (`dependency_rules`, `test_architecture_rules`, `module_organization_rules`).
@@ -17,10 +17,19 @@ Integration tests of the port: operation outcome classification, queue overflow,
 | `decorations_contract.rs`, `picker_contract.rs`, `pointer_contract.rs`, `inspection_contract.rs` | Optional-facet contracts: absence is an explicit unsupported result |
 | `conformance_kit.rs`, `contract_cases.rs`, `contract_reference.rs`, `adapter_semantics_contract.rs`, `error_capability_contract.rs` | Shared conformance suites against the in-memory reference |
 | `parity_ledger.rs` | Neutral semantics consumed by the app (manageability verdicts live in `tessera_core::rules`) |
+| `contract.rs` | Root of the `contract` target: includes the contract suites as modules |
+| `port_behavior.rs` | Root of the `port_behavior` target: includes the registry, driver, tracker, drag, facet, frame ledger and conformance kit suites as modules |
+| `event_gate_contract.rs` | Event gate: sequence order, gaps, backlog overflow and frames |
+| `output_geometry_contract.rs` | Output geometry: clipping, rejection, unread scale stays unavailable, provenance |
 | `dependency_rules.rs` | Crate topology rules R1 to R5 against `cargo metadata` (split, role, edges, linkage, test shape) and `ACCEPTED_DEVIATIONS` |
 | `crate_roles.rs` | The role of every crate by name, shared by `dependency_rules` and `module_organization_rules` (a module, not a test target) |
 | `test_architecture_rules.rs`, `test_architecture_allowlist.txt` | Test-architecture ratchet and its baseline counts (`rule:path count`) |
 | `module_organization_rules.rs`, `module_organization_allowlist.txt` | `src/` module-organization ratchet (`mod.rs`, `#[path]`, file size, micro-files, `tessera-ui` layering, provider/backend roles, `AGENTS.md` paths) and its baseline |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `port_units/` | The `port_units` target: port types through the public API (see `port_units/AGENTS.md`) |
 
 ## For AI Agents
 

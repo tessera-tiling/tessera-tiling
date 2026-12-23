@@ -1,5 +1,8 @@
 # tessera-ui-plugin-iced
 
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
 ## Responsibility
 
 `tessera-ui-plugin-iced` is the packaging crate for the iced UI provider. It builds `tessera-ui-iced` (`IcedProvider::SYSTEM`) into the Linux runtime shared library `libtessera_ui_plugin_iced.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. The `tessera` binary links no iced provider and compiles none in on Linux: this library is its only source of iced. It holds no widgets, rules or strings.

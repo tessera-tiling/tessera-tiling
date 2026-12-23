@@ -1,7 +1,7 @@
 # crates/tessera-ui-tables/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The design value tables of every supported system, one module per system: the native value of each semantic name `tessera-ui` declares, as pure data.
@@ -18,10 +18,15 @@ The design value tables of every supported system, one module per system: the na
 | `windows.rs` | `Win32Translation` and the virtual-key constants |
 | `iced.rs` | `IcedTable`: neutral-geometry translation for the opt-in iced provider |
 
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `gtk/` | Parts of `gtk.rs` (see `gtk/AGENTS.md`) |
+
 ## For AI Agents
 
 ### Working In This Directory
-Depend only on `tessera-ui`; no toolkit, OS API, live system reads or `unsafe`. A value the system reports at run time is a constant here, checked in the toolkit crate's host test. Tables supply values only; structure, order and alignment come from the `tessera-ui` node. `iced.rs` is not named in the crate charter's `Owns` list.
+Depend only on `tessera-ui`; no toolkit, OS API, live system reads or `unsafe`. A value the system reports at run time is a constant here, checked in the toolkit crate's host test. Tables supply values only; structure, order and alignment come from the `tessera-ui` node.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-tables` (runs on every host; unit tests in `adwaita.rs`, `iced.rs`, `macos.rs`).

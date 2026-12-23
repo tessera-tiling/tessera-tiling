@@ -1,6 +1,6 @@
 # Tessera Pro
 
-**Parent context:** `../../AGENTS.md`
+**Parent context:** `../AGENTS.md`
 
 This folder is not a package. It holds the seven packages of Tessera Pro side by side, and what belongs to all of them.
 
@@ -15,6 +15,7 @@ The source is under the Elastic License 2.0 (`LICENSE`, the official text: never
 | `worker/` | `tessera-worker`: the separate program that runs layout scripts |
 | `official/` | `tessera-official`: the programs of the official build |
 | `preview/` | `tessera-pro-preview`: previews of the Pro pages for the parity gate |
+| `README.md` | Copyright notice, and which licence covers the source, the core and the official programs |
 | `LICENSE` | The licence of the source in this folder: Elastic License 2.0 |
 | `EULA.txt` | The agreement for the official programs |
 | `packaging.env` | Which packages, programs and licence the recipes use for the official build |

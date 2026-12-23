@@ -1,7 +1,7 @@
 # crates/tessera-config/schema
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Holds the committed JSON Schema of `tessera.yml`. It is generated output, kept in the repository because its `$id` is a published raw-GitHub URL.
@@ -18,7 +18,7 @@ Holds the committed JSON Schema of `tessera.yml`. It is generated output, kept i
 - The source of truth is the key table in `src/schema/keys/` and the renderer in `src/schema/json.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test schema` (`schema_parity.rs` checks the schema against `CONFIG_KEYS`).
+`cargo nextest run --locked -p tessera-config --test config_behavior schema::` (`schema_parity.rs` checks the schema against `CONFIG_KEYS`).
 
 ## Manual Notes
 

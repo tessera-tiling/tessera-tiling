@@ -1,7 +1,7 @@
 # tessera-ui-platform-freedesktop
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -30,6 +30,7 @@
 |`src/translation.rs`|The icon-theme names that convert the drawn values of `tessera-ui`.|
 | `tests/autostart_contract.rs`, `tests/tray_peer.rs`, `tests/peer_factory.rs` | Port contract tests that need no session bus. |
 | `tests/smoke_tray.rs` | Live StatusNotifierWatcher and bus resilience tests (ignored; isolated D-Bus harness). |
+|`Cargo.toml`|Manifest; every dependency is Linux only.|
 
 ## Owns
 
@@ -92,7 +93,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Known deviations
 
-- Delete source-scanning, constant-echo, and duplicate locale label tests in `src/notification.rs`, `src/tray/`, `tests/autostart_contract.rs`, and `tests/tray_resilience.rs`.
+- Delete source-scanning, constant-echo, and duplicate locale label tests in `src/notification.rs`, `src/tray/`, `tests/autostart_contract.rs`, and `tests/smoke_tray/resilience.rs`.
 
 ## Manual Notes
 

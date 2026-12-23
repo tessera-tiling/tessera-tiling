@@ -1,7 +1,7 @@
 # crates/tessera-ui/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Integration tests of `tessera-ui`. Each top-level `*.rs` file is its own test target; each directory with a `main.rs` is one target named after the directory. They run on any host with no display, no toolkit and no real OS service: providers are fakes, and surfaces are checked as node trees. `common/` holds modules shared by several targets through `#[path = "../common/mod.rs"]`.
@@ -18,6 +18,13 @@ Integration tests of `tessera-ui`. Each top-level `*.rs` file is its own test ta
 | `plugin_abi.rs`, `provider_selection.rs`, `neutral_ui_model_and_provider_registry_parity.rs` | Plugin ABI, desktop-aware provider selection and registry parity |
 | `debug_*.rs`, `error_display.rs`, `shortcut_*.rs`, `rules_*.rs`, `rule_*.rs` | Debug report privacy, typed error `Display`, shortcut conflicts and announcements, rules editing and verdicts |
 | `layout_svgs.rs`, `third_party_licenses.rs` | Committed layout SVGs and the third-party licence file |
+| `about_content.rs`, `about_gnome_env.rs` | About facts shared by every provider, and the environment tags of a GNOME session |
+| `accessibility_checks.rs`, `accessibility_and_model_invariants.rs` | Accessible names and localized text without raw message ids, and rejection of a broken rule selector |
+| `preferences_config_defaults.rs`, `preferences_manifest.rs`, `overflow_policy_preferences.rs` | Undecodable preferences, message ids against the catalog, and the overflow policy selector |
+| `ux_prefs_polish.rs`, `mouse_controls_unreachable.rs` | Preferences visual details, and mouse controls disabled when no window manager is reached |
+| `debug_runtime_facts_injected.rs` | Session facts of the report come from the model, never from the environment |
+| `layout_thumbnail.rs`, `unbounded_min_height.rs` | Layout thumbnail raster, and an unbounded minimum height reported without overflow |
+| `system_appearance_contract.rs`, `window_contract_reference.rs`, `native_exceptions.rs` | System accent port, window contract against a reference host, and the native-exception list |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -35,6 +42,7 @@ Integration tests of `tessera-ui`. Each top-level `*.rs` file is its own test ta
 | `toolkit_factory/`, `toolkit_layout/` | Factory/realizer and layout resolver (see each `AGENTS.md`); `toolkit_layout/golden/` holds golden text data |
 | `tray_menu/` | Status tray menu (see `tray_menu/AGENTS.md`) |
 | `ui_provider_registry/` | UI provider registry (see `ui_provider_registry/AGENTS.md`) |
+| `src_units/` | Module behaviour split out of `src/` (see `src_units/AGENTS.md`) |
 
 ## For AI Agents
 

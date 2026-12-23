@@ -1,14 +1,17 @@
 # crates/tessera-ui-adwaita/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Integration tests of the libadwaita look. Each subdirectory with a `main.rs` is one test target (`cargo nextest run --locked -p tessera-ui-adwaita --test <dir>`); `provider_core_values.rs` is a single-file target that runs the shared core-value conformance harness against live `AdwFactory` peers. `support/` and `common/` hold fixtures included with `#[path]`. Nearly every test opens a window and is `#[ignore]`d for the live session.
+Integration tests of the libadwaita look. Each subdirectory with a `main.rs` is one test target (`cargo nextest run --locked -p tessera-ui-adwaita --test <dir>`); each `.rs` file in this folder is its own target; `provider_core_values.rs` runs the shared core-value conformance harness against live `AdwFactory` peers. `support/` and `common/` hold fixtures included with `#[path]`. Nearly every test opens a window and is `#[ignore]`d for the live session.
 
 ## Key Files
 | File | Description |
 |---|---|
+| `window_contract.rs` | The libadwaita window runs the scripted window contract of the kit and matches the reference. |
+| `layouts_number_rows.rs` | On every swept Layouts page the sizes are number fields without a slider. |
+| `reset_layouts_confirmation.rs` | "Restore layouts" asks first and emits the reset only on confirm. Own `[[test]]` target. |
 | `provider_core_values.rs` | `the_provider_repeats_no_value_the_core_decides`: the shared conformance harness from `tessera-ui-test-support`. |
 
 ## Subdirectories
@@ -21,6 +24,7 @@ Integration tests of the libadwaita look. Each subdirectory with a `main.rs` is 
 | `narrow_width/` | Narrow-width layouts in every catalog (see `narrow_width/AGENTS.md`) |
 | `parity/` | Libadwaita look beside the plain GTK look (see `parity/AGENTS.md`) |
 | `preferences/` | Pages and flows (see `preferences/AGENTS.md`) |
+| `preferences_contributed/` | `main.rs` only: a page an extension contributes. Own process because it opens the in-process folder chooser |
 | `support/` | Fixtures, one file per concern (see `support/AGENTS.md`) |
 | `theme/` | Light, dark and portal colour scheme (see `theme/AGENTS.md`) |
 

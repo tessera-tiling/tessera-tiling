@@ -1,7 +1,7 @@
 # .github/workflows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 GitHub Actions workflows, plus the CI container image recipes (`containers/`) and the packaging recipes and scripts (`packages/`) that the workflows run. The repository-root `packages` is a symlink to `.github/workflows/packages`.
@@ -10,6 +10,7 @@ GitHub Actions workflows, plus the CI container image recipes (`containers/`) an
 | File | Description |
 |---|---|
 | `ci.yml` | CI on push to `main`, pull requests and manual dispatch; jobs `images`, `linux`, `macos`, `windows` and `lint` ("deny, typos, actionlint") |
+| `release.yml` | Release on push to a release branch, or by manual dispatch with a `dry_run` input |
 | `packages-linux.yml` | "Native package installs": builds and installs the native Linux packages on the pinned images |
 | `mutation.yml` | Scheduled (weekly) and manual `cargo mutants` on the pure crates under nextest; the `ratchet` job compares missed mutants with `.cargo/mutants-missed.txt` |
 | `pr-title.yml` | Checks the PR title is a Conventional Commit (squash merges make it the analyzed commit) |

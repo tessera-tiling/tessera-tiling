@@ -1,7 +1,7 @@
 # crates/tessera-backend-macos/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The macOS Accessibility and CoreGraphics adapter: factory with TCC revalidation, the session driver and its facets, the `AxClient` seam with a real system client and a mock, window id bookkeeping, hotkey chord translation and the error types.
@@ -17,12 +17,14 @@ The macOS Accessibility and CoreGraphics adapter: factory with TCC revalidation,
 | `hotkeys.rs` | Pure chord-to-Carbon keycode translation, `HotkeyError`, client seam types |
 | `client.rs` | `AxClient` trait seam (values in `client/model.rs`) and its pure helper tests (usable area, scale, CG geometry) |
 | `mock.rs`, `mock/` | `MockAxClient`: the in-memory `AxClient` test double, behind the non-default `test-doubles` feature |
+| `session.rs` | `MacOsAxSession`: the session driver and facet wiring (submodules in `session/`) |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `client/` | `SystemAxClient`, Carbon hotkey, keyboard layout, AX notification names (see `client/AGENTS.md`) |
 | `session/` | `MacOsAxSession` and its facets (see `session/AGENTS.md`) |
+| `mock/` | Parts of `MockAxClient` (see `mock/AGENTS.md`) |
 
 ## For AI Agents
 

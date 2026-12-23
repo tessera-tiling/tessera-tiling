@@ -1,7 +1,7 @@
 # crates/tessera-config/src/layouts/workspace_layouts
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Layouts remembered per output and per global workspace, stored in an extension of the configuration, with BSP split positions and line weights.
@@ -26,7 +26,7 @@ Layouts remembered per output and per global workspace, stored in an extension o
 - Extension keys are constants in `lib.rs` (`WORKSPACE_LAYOUTS_KEY`, `OUTPUT_LAYOUTS_KEY`, `DESKTOPS_KEY`).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test workspaces` (`workspace_layouts.rs`, `output_layouts.rs`, `bsp_splits_persistence.rs`) and `--test persistence` (`malformed_layout.rs`).
+`cargo nextest run --locked -p tessera-config --test config_behavior workspaces::` (`workspace_layouts.rs`, `output_layouts.rs`, `bsp_splits_persistence.rs`) and `--test config_behavior persistence::` (`malformed_layout.rs`).
 
 ## Dependencies
 

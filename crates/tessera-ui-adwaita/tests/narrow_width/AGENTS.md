@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/tests/narrow_width
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The libadwaita Preferences window at narrow widths in every shipped catalog; one fixture (`fixture::open_at`) opens the window for each module.
@@ -11,6 +11,7 @@ The libadwaita Preferences window at narrow widths in every shipped catalog; one
 |---|---|
 | `main.rs` | Target root; includes `../support/narrow_width.rs`. |
 | `fixture.rs` | `open_at` window fixture. |
+| `row_gap.rs` | Row text stands the core row gap from its controls. |
 | `about_copy_button.rs, combo_value_narrow_height.rs, dark_page_margins.rs, header_title_narrow.rs, language_combo_value.rs, open_without_ring.rs, row_dropdown_weight.rs` | One narrow-width check each. |
 
 ## For AI Agents

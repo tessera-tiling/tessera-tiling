@@ -1,7 +1,7 @@
 # tessera-core
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -43,14 +43,14 @@
 | `src/workspace.rs` | `WorkspaceRef` and `WorkspaceScope`. |
 | `src/sync.rs` | Configuration folder sync as pure values: `ConfigKey`, `SyncClass`, the exhaustive `class_of`, and `is_synced` (pinning). `src/sync/snapshot.rs`: `Manifest`, `FileDigest`, `next_generation` and the completeness check. `src/sync/merge.rs`: `Clock`, `Entries`, `merge`, `Conflict`. |
 | `src/sync/folder.rs` | The `SyncFolder` port (`machines`, `read`, `publish`, `clean_stale`), `SyncFolderError`, `MANIFEST_FILE`, `is_machine_id` and the folder path check. The mechanism lives in `tessera-app` (`platform/sync_folder.rs`); the fake in `tessera-app-test-support`. |
-| `tests/*.rs` | One test binary per area (`model.rs`, `layout.rs`, `layouts.rs`, `native_commands.rs`, `native_layout.rs`, `conciliation.rs`, `geometry.rs`, `overflow.rs`, `resize.rs`, `rules.rs`), with fixtures in `tests/support/`. |
+| `tests/*.rs` | Modules by area of the test binaries `core_behavior` and `core_geometry` (`model.rs`, `layout.rs`, `layouts.rs`, `native_commands.rs`, `native_layout.rs`, `conciliation.rs`, `geometry.rs`, `overflow.rs`, `resize.rs`, `rules.rs`), with fixtures in `tests/support/`. `profiles.rs` is a binary of its own. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Crate source: model, reducer, layouts, conciliation, rules (see `src/AGENTS.md`) |
-| `tests/` | Integration tests grouped into two test binaries (see `tests/AGENTS.md`) |
+| `tests/` | Integration tests grouped into three test binaries (see `tests/AGENTS.md`) |
 
 ## 2. Owns
 
@@ -92,8 +92,8 @@
 - **Sticky windows:** A sticky window has `WindowMembership::All`. It floats and leaves tiling, so it takes no tiling slot on any workspace. It stays visible on every workspace for focus and stacking.
 - **Allowed dependencies:**
   - Workspace: none.
-  - External: `glob-match`, `regex`, `serde`, `sha2` (SHA-256 of sync snapshot files), `strum`, `thiserror`, `jiff` (no default features: UTC formatting of a Unix second, no time-zone database), `unicode-segmentation` (UAX #29 grapheme clusters, so the `sanitize_text` cut never splits a composed emoji, a flag or a base letter with its combining mark).
-  - Dev-dependencies: `proptest`, `serde_json`.
+  - External: `glob-match`, `regex`, `serde`, `sha2` (SHA-256 of sync snapshot files), `strum`, `thiserror`, `unicode-segmentation` (UAX #29 grapheme clusters, so the `sanitize_text` cut never splits a composed emoji, a flag or a base letter with its combining mark).
+  - Dev-dependencies: `proptest`, `serde_json`, `tempfile`.
 
 ## 3. Must not
 

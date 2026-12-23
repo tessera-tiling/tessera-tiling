@@ -1,7 +1,7 @@
 # tessera-ui
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -40,6 +40,7 @@
 |`src/provider/`|`UiProvider` and `UiProviderFactory` (`probe.rs`), `UiRegistry` (`registry.rs`), provider selection, platform and session facts, design.|
 |`src/application/`|Application duty traits and `ApplicationHandle` (`src/application.rs`), actions, clipboard, lifecycle, surfaces, timers.|
 |`src/plugin.rs`, `src/plugin/validate.rs`|Plugin ABI: header, entry symbol, `export_ui_plugin!`, and the header validation. Only place that may use `unsafe`.|
+|`Cargo.toml`|Package manifest: dependencies and features.|
 |`build.rs`|Records the compiler version and the source fingerprint that the plugin ABI check compares.|
 |`src/preview/`, `src/thumbnail.rs`|Layout preview scene model and the thumbnail raster.|
 |`src/brand.rs`, `src/wcag.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, `src/integration.rs`|Brand colours (icon, tray and brand mark only), contrast math, surface stacking, plugin-trust judgement, report redaction, window-manager integration flow.|
@@ -59,13 +60,13 @@
 
 - `src/preferences/` and `src/view_model/`: see `## Main files`.
 - `src/provider/` and `src/application/`: `UiProvider`, `UiProviderFactory`, `UiRegistry`, the application duty traits (`AppLifecycle`, `ActionBus`, `Timers`, `Clipboard`, `HudHost`, `PreferencesHost`, `TrayHost`), `ApplicationHandle`, and the named application actions (`PERMISSIONS_ACTION`, `RESET_LAYOUTS_ACTION`, `SET_LANGUAGE_ACTION` and the rest in `src/lib.rs`).
-- `src/plugin.rs`, `src/plugin/` (`plugin.rs` the ABI header and exported entry, `validate.rs` the header checks): the C-ABI v4 plugin contract (`ABI_VERSION = 4`, `ENTRY_SYMBOL = b"tessera_ui_plugin\0"`, `PluginHeader` with the plugin's own `register_sections` and `register_icons`, which the loader calls with the sections and icons the binary registered, `ValidatedPlugin`, and `export_ui_plugin!`, which exports `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`). The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. This is the only module in the crate allowed to use `unsafe`.
+- `src/plugin.rs`, `src/plugin/` (`plugin.rs` the ABI header and exported entry, `validate.rs` the header checks): the C-ABI v5 plugin contract (`ABI_VERSION = 5`, `ENTRY_SYMBOL = b"tessera_ui_plugin\0"`, `PluginHeader` with the plugin's own `register_sections`, `register_icons` and `register_bundles`, which the loader calls with the sections, icons and message catalogs the binary registered, `ValidatedPlugin`, and `export_ui_plugin!`, which exports `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent`). The loader calls the matching function on every loaded plugin after a language, colour scheme or accent change. A plugin without them still loads. This is the only module in the crate allowed to use `unsafe`.
 - `src/tray/`, `src/notification/`, and `src/autostart/`: neutral desktop service traits (`TrayProvider`, `ShellIndicatorChannel`, `NotificationStrategy`, `AutostartProvider`) and in-memory test fakes (`InMemoryTrayBackend`, `UnsupportedTrayBackend`).
 - `src/hud/`, `src/preview/`, `src/thumbnail.rs`, `src/wcag.rs`, `src/brand.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, and `src/integration.rs`: HUD placement math, layout previews, thumbnail raster, WCAG contrast math, brand constants, window stacking contracts, file-trust rules, report redaction, and compositor integration flows.
 - `src/toolkit/`: the neutral node tree of every surface and the closed list of native exceptions.
 - The contract that the dev-only `tessera-ui-test-support` crate (`conformance`, `test_support`; never a production dependency) checks: the shared provider conformance suite (`conformance::rows`, `conformance::peers`) that checks every toolkit provider against the same row and control contract. `conformance::peers` also holds the probe (`assert_probe_follows`) and the position tolerance ratchet (`assert_tolerance_ratchet` against `PEER_TOLERANCE_CEILING` in `toolkit/native_exceptions.rs`): a ceiling per library that only falls. `assert_names_follow_tree` checks that each provider takes every peer name from the tree it realized and never repeats a name it knows: the provider realizes `test_support::poisoned(&tree)` (same shape, every key renamed) and the names must move with it.
 - Native control rule (`AGENTS.md`, *Before you write your own*): defines neutral control semantics (`ControlKind`) so each toolkit provider binds them to native toolkit widgets first before writing custom drawing code.
-- Peer architecture: this crate declares, for every surface, a tree of nodes with stable ids, structure, order, groups and semantic names (`Spacing`, `Color`, `Text`, `ControlSize`), and the single logical value of every drawn-content token. Each provider library only realizes the tree (create, update, remove by id) with one fixed table from name to native value. The closed list E1 to E5 is the only set of visual values that may stay in a library: E1 system semantic colour (`Color`: window background, text, secondary text, disabled text, separator, accent, selection, hover, focus, field, card, sidebar, inset, success, warning, danger, on-accent, on-danger, overlay, on-overlay; every provider table carries all of them, no hex in the core), E2 system font family and text scale, E3 intrinsic control size, E4 protocol and API constants (including `PIXMAP_SIZES`), E5 unit conversion. This crate holds no platform `cfg` for it. Owner-drawn cards use the same tree and tokens.
+- Peer architecture: this crate declares, for every surface, a tree of nodes with stable ids, structure, order, groups and semantic names (`Spacing`, `Color`, `Text`, `ControlSize`), and the single logical value of every drawn-content token. Each provider library only realizes the tree (create, update, remove by id) with one fixed table from name to native value. The closed list E1 to E5 is the only set of visual values that may stay in a library: E1 system semantic colour (`Color`: window background, text, secondary text, disabled text, separator, accent, selection, hover, focus, field, card, sidebar, inset, success, warning, danger, on-accent, on-danger, overlay, on-overlay; every provider table carries all of them, no hex in the core), E2 system font family and text scale, E3 intrinsic control size, E4 protocol and API constants, E5 unit conversion. This crate holds no platform `cfg` for it. Owner-drawn cards use the same tree and tokens.
 
 ## This crate commands every `tessera-ui-*` library
 
@@ -98,8 +99,8 @@ Rule stated once in (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`.
-- External: `percent-encoding`, `strum`, `thiserror`, `unicode-normalization`.
-- Dev-dependencies: `fluent-syntax`, `insta`, `serde_json`, `tempfile`, `tessera-ui-tables`, `tessera-ui-test-support`.
+- External: `percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `unicode-normalization`.
+- Dev-dependencies: `fluent-syntax`, `insta`, `rstest`, `tempfile`, `tessera-ui-tables`, `tessera-ui-test-support`.
 
 ## Testing & Focal Command
 

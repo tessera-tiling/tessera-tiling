@@ -1,7 +1,7 @@
 # crates/tessera-backend-kwin/src/client
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-12
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembly, operation submission and interactive pick state.
@@ -12,7 +12,7 @@ The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembl
 | `../client.rs` | `KWinIpcClient` |
 | `snapshot.rs` | Page decoding and assembly (256 windows per page), sequence-gap gating, output geometry records |
 | `submit.rs` | Operation submission and outcome decoding |
-| `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline |
+| `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline; its tests are in `settle/tests.rs` |
 | `pick.rs` | Click-pick state; keeps adapter-owned poll/snapshot-walk budgets |
 | `bridge.rs` | `KwinBridgeClient`: the bridge compositor client and window operations over `KWinIpcClient` |
 

@@ -1,16 +1,17 @@
 # crates/tessera-ui-platform-macos/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Host-side integration tests of the LaunchAgent autostart. Targets are declared in `Cargo.toml` with paths under `tests/launch/`; `support/` is a shared module.
+Host-side integration tests of the LaunchAgent autostart. Targets are declared in `Cargo.toml` with paths under `tests/launch/` and `tests/src_units/`; `support/` is a shared module.
 
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `launch/` | The three test targets (see `launch/AGENTS.md`) |
+| `launch/` | The three launch test targets (see `launch/AGENTS.md`) |
+| `src_units/` | Unit tests split out of `src/` (see `src_units/AGENTS.md`) |
 | `support/` | `FaultyFs` shared module (see `support/AGENTS.md`) |
 
 ## For AI Agents

@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/preferences/navigation
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Section table, local search, anchors and page memory of the Preferences window.
@@ -15,6 +15,7 @@ Section table, local search, anchors and page memory of the Preferences window.
 | `search.rs` | `SearchIndex`, `SearchEntry`, `SearchMatch` |
 | `query.rs` | `NavigationSearch`: the query state the core holds; node ids of the search entry |
 | `page_memory.rs` | `PageMemory`, `last_preference_page` |
+| `section_registry.rs` | The core section order and the registry of extension sections |
 
 ## For AI Agents
 

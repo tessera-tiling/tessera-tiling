@@ -1,7 +1,7 @@
 # tessera-ui-qt
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -65,6 +65,8 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |File|Responsibility|
 |---|---|
 |`src/lib.rs`|Crate gate, module list, QML module initialization.|
+|`build.rs`|Builds the QML module and the cxx-qt bridge on Linux; does nothing on other targets.|
+|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`.|
 |`src/provider.rs`|`QtProvider`: registry entry and the `TESSERA_UI=qt` or `ui-style: qt` choice.|
 |`src/platform.rs`|`QtEnvironmentAppearance`; module list of `src/platform/`; `platform/appearance.rs` is `QtSystemAppearance`, the platform accent the runtime follows through `tessera_ui::system_appearance`.|
 |`src/profile.rs`|`QtRole`, `QtProfile`: the QML component and accessible role of each node kind.|
@@ -77,7 +79,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`cpp/shim.cpp`, `cpp/shim.h`|C++ side: application object, QML engine, timers, clipboard.|
 |`src/platform/wake.rs`|Self-pipe that wakes the Qt loop from another thread.|
 |`src/platform/bridge.rs`, `src/platform/bridge/`|`cxx-qt` list models and `Bus`, the object QML talks to.|
-|`src/platform/about.rs`, `src/platform/areas.rs`, `src/platform/layouts.rs`, `src/platform/settings.rs`, `src/platform/shortcuts.rs`|Bridge of each page: the `tessera-ui` tree, realized by the Qt peer factory.| They sit beside `bridge.rs`, not under `bridge/`: cxx-qt-build accepts one directory of bridge files.
+|`src/platform/about.rs`, `src/platform/areas.rs`, `src/platform/layouts.rs`, `src/platform/rules.rs`, `src/platform/settings.rs`, `src/platform/shortcuts.rs`|Bridge of each page: the `tessera-ui` tree, realized by the Qt peer factory.| They sit beside `bridge.rs`, not under `bridge/`: cxx-qt-build accepts one directory of bridge files.
 |`src/peers/factory.rs`|The Qt/Kirigami realizer of the node model; `PageRowsError`.|
 |`src/preferences/window.rs`|Window state with no Qt type: sections, page trees, search.|
 |`src/preferences/navigation.rs`|The rich panels and the section of each.|

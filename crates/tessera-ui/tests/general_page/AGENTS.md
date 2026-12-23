@@ -1,17 +1,17 @@
 # crates/tessera-ui/tests/general_page
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The General, Layouts, Spacing, AI agents and Shortcuts pages of the neutral model against the structure of the GTK tab (`tessera-ui-gtk/src/preferences/tabs/general.rs`): same groups, same controls in the same order, and search anchors that reach a control. The directory is one integration-test target named `general_page` (`main.rs` is the root).
+The General, Layouts, Spacing, AI agents and Shortcuts pages of the neutral model against the structure of the GTK tab: same groups, same controls in the same order, and search anchors that reach a control. The directory is one integration-test target named `general_page` (`main.rs` is the root).
 
 ## Key Files
 | File | Description |
 |---|---|
 | `structure.rs` | Groups, control order, titles and anchors |
 | `application.rs` | Application page rows |
-| `agents.rs` | AI agents page and its mode |
+| `mcp.rs` | MCP tools offered by the mode and the tools scope edit of the AI agents page |
 | `layouts.rs` | Layouts page offers |
 | `spacing.rs` | Spacing page enabled states |
 | `narrow.rs` | 430 px pages measured against `narrow_430.jsonl` |

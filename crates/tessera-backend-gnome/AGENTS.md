@@ -1,7 +1,7 @@
 # tessera-backend-gnome
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -32,6 +32,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 |`tests/gnome/`|Contract tests of handshake, snapshot, events, state operations, integrity.|
 |`tests/js/`, `tests/js_*.rs`, `tests/ops.mjs`|Node tests of the extension against a fake GI.|
 |`tests/smoke_gnome.rs`, `tests/smoke_gnome/`|Live tests on a GNOME Shell session.|
+|`Cargo.toml`|Package manifest; `test-doubles` is not a default feature.|
 
 ## Subdirectories
 

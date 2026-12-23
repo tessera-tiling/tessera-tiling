@@ -1,7 +1,7 @@
 # tessera-backend
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -12,6 +12,7 @@
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Module list, crate lints, and the public re-exports. |
+| `Cargo.toml` | Manifest; `autotests = false`, so every test target is declared here. |
 | `src/limits.rs` | IPC frame, paging, rate, trace, and wake-pipe resource bounds. |
 | `src/capabilities/operation.rs` | `BackendOperation` and the `OperationSet` bitset. |
 | `src/capabilities/report.rs` | `Availability`, `CapabilityReport`, and the tiling-minimum check. |
@@ -35,7 +36,7 @@
 | `src/tracker.rs` | `TopLevelTracker` and `Heartbeat`: shared window bookkeeping and resync timing. |
 | `src/inspection.rs` | Debug models (`WindowDebugInfo`, `AppDebugInfo`, ...) and `group_apps`. |
 | `src/wake/` | `WakePipe`, `WakeSender`, and the Windows `WakeDescriptor`; the `wake` module is declared inline in `src/lib.rs`. |
-| `tests/` | Behaviour tests for the registry, driver, queue, tracker, and capability rules (for example `driver.rs`, `event_queue_contract.rs`, `backend_registry.rs`, `tracker_state.rs`). |
+| `tests/` | Behaviour tests for the registry, driver, queue, tracker, and capability rules (for example `driver.rs`, `event_queue_contract.rs`, the `port_units/` target, `backend_registry.rs`, `tracker_state.rs`). |
 
 ## Subdirectories
 
