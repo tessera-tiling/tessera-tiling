@@ -867,6 +867,7 @@ ui-debug-config-preferences-undecodable = 无法读取已保存的首选项，�
 ui-debug-config-bindings-undecodable = 无法读取已保存的快捷键，因此不显示任何快捷键。已保存的值保持不变。
 ui-debug-workspace-index-out-of-range = 已保存的布局指定了工作区索引 { $index }，但此桌面没有该工作区，因此已忽略。
 ui-debug-workspace-assignment-out-of-range = 窗口 { $window } 被分配到工作区索引 { $index }，但此桌面没有该工作区，因此它保持在打开时的位置。
+ui-debug-workspace-assignment-without-workspaces = 窗口 { $window } 被分配到某个工作区，但其显示器在每个工作区都显示相同的窗口，因此它保持在打开时的位置。
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 间距 窗口间距

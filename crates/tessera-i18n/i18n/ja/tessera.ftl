@@ -867,6 +867,7 @@ ui-debug-config-preferences-undecodable = 保存済みの設定を読み取れ�
 ui-debug-config-bindings-undecodable = 保存済みのショートカットを読み取れなかったため、何も表示していません。保存済みの値はそのまま保持されます。
 ui-debug-workspace-index-out-of-range = 保存されたレイアウトが、このデスクトップに存在しないワークスペースのインデックス { $index } を指定しています。この指定は無視されます。
 ui-debug-workspace-assignment-out-of-range = ウィンドウ { $window } は、このデスクトップに存在しないワークスペースのインデックス { $index } に割り当てられています。ウィンドウは開いた場所に残ります。
+ui-debug-workspace-assignment-without-workspaces = ウィンドウ { $window } はワークスペースに割り当てられていますが、そのディスプレイはどのワークスペースでも同じウィンドウを表示します。ウィンドウは開いた場所に残ります。
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 間隔 スペース

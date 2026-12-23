@@ -3,6 +3,7 @@
 use crate::tiling_geometry::common;
 use common::*;
 
+use tessera_app::wiring::preferences_model;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::conciliation::RetryPolicy;
 
@@ -12,8 +13,8 @@ fn arriving_snapshot() -> Snapshot {
     next
 }
 
-/// The monitor shows the same windows on every workspace, so the rule cannot act: nobody asked for
-/// the move just now, so nothing is sent and nothing is shown.
+/// The monitor shows the same windows on every workspace, so the rule cannot act: nothing is sent,
+/// and the diagnostics say why. Nobody asked for the move just now, so no message is shown.
 #[test]
 fn a_rule_leaves_a_window_alone_that_no_workspace_can_take() {
     let mut fx = fixture("workspace-assignments:\n  - id: Example\n    workspace: 2\n");
@@ -33,6 +34,13 @@ fn a_rule_leaves_a_window_alone_that_no_workspace_can_take() {
     assert!(
         !log.iter().any(|line| line.starts_with("workspace:")),
         "{log:?}"
+    );
+    let summary = preferences_model(&fx.session).debug.diagnostic_summary;
+    let rows = summary.unwrap().workspace_assignment_diagnostics;
+    let rows: Vec<_> = rows.iter().map(|row| row.message_id).collect();
+    assert_eq!(
+        rows,
+        [tessera_i18n::ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES]
     );
 }
 

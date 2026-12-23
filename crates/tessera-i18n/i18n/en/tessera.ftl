@@ -882,6 +882,7 @@ ui-debug-config-preferences-undecodable = Stored preferences could not be read, 
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
 ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing

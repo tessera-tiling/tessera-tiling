@@ -94,7 +94,9 @@ pub(super) fn apply_rule_to_open_windows(
                 {
                     w.model.deferred_rules = None;
                 }
-                if !session.state.spans_workspaces(window.output()) {
+                if session.state.spans_workspaces(window.output()) {
+                    batch.consider_without_workspaces(&window, &rules, &title);
+                } else {
                     batch.consider(&window, &rules, &title, workspace_count);
                 }
             }

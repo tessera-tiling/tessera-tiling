@@ -880,6 +880,7 @@ ui-debug-config-preferences-undecodable = Le preferenze salvate non sono leggibi
 ui-debug-config-bindings-undecodable = Le scorciatoie salvate non sono leggibili, quindi non ne viene mostrata nessuna. I valori salvati vengono conservati.
 ui-debug-workspace-index-out-of-range = Un layout salvato indica lo spazio di lavoro con indice { $index }, che questo desktop non ha. Viene ignorato.
 ui-debug-workspace-assignment-out-of-range = La finestra { $window } è assegnata allo spazio di lavoro con indice { $index }, che questo desktop non ha. Resta dove è stata aperta.
+ui-debug-workspace-assignment-without-workspaces = La finestra { $window } è assegnata a uno spazio di lavoro, ma il suo schermo mostra le stesse finestre in tutti. Resta dove è stata aperta.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spaziatura

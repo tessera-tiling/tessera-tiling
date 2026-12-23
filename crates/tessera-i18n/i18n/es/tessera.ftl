@@ -880,6 +880,7 @@ ui-debug-config-preferences-undecodable = No se pudieron leer las preferencias g
 ui-debug-config-bindings-undecodable = No se pudieron leer los atajos guardados, así que no se muestra ninguno; los valores guardados se conservan.
 ui-debug-workspace-index-out-of-range = Una disposición guardada menciona el espacio de trabajo con índice { $index }, que este escritorio no tiene; se ignora.
 ui-debug-workspace-assignment-out-of-range = La ventana { $window } está asignada al espacio de trabajo con índice { $index }, que este escritorio no tiene; se queda donde se abrió.
+ui-debug-workspace-assignment-without-workspaces = La ventana { $window } está asignada a un espacio de trabajo, pero su pantalla muestra las mismas ventanas en todos; se queda donde se abrió.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = espaciado separación

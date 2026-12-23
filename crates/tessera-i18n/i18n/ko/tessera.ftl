@@ -867,6 +867,7 @@ ui-debug-config-preferences-undecodable = 저장된 환경설정을 읽을 수 �
 ui-debug-config-bindings-undecodable = 저장된 단축키를 읽을 수 없어 아무것도 표시하지 않습니다. 저장된 값은 그대로 유지됩니다.
 ui-debug-workspace-index-out-of-range = 저장된 레이아웃이 이 데스크톱에 없는 작업 공간 인덱스 { $index }을(를) 지정하고 있어 무시됩니다.
 ui-debug-workspace-assignment-out-of-range = 창 { $window }이(가) 이 데스크톱에 없는 작업 공간 인덱스 { $index }에 지정되어 있어 열린 위치에 그대로 유지됩니다.
+ui-debug-workspace-assignment-without-workspaces = 창 { $window }이(가) 작업 공간에 지정되어 있지만, 해당 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 열린 위치에 그대로 유지됩니다.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 간격 여백

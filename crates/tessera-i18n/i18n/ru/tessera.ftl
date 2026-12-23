@@ -905,6 +905,7 @@ ui-debug-config-preferences-undecodable = Сохранённые настрой�
 ui-debug-config-bindings-undecodable = Сохранённые сочетания клавиш не удалось прочитать, поэтому ни одно не показано. Сохранённые значения не изменены.
 ui-debug-workspace-index-out-of-range = Сохранённая раскладка указывает рабочее пространство с индексом { $index }, которого нет на этом рабочем столе. Она игнорируется.
 ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе. Оно остаётся там, где открылось.
+ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах. Оно остаётся там, где открылось.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = промежутки интервалы

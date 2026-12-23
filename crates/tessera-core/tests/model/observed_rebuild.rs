@@ -657,6 +657,47 @@ fn a_window_of_an_output_without_workspaces_is_not_sent_to_one() {
     apply_command(&mut session, to(1)).unwrap();
 }
 
+/// A saved session names no workspace for a window of such an output, and one that names a workspace
+/// there reports it and still restores the rest.
+#[test]
+fn a_saved_session_sends_no_window_to_a_workspace_of_an_output_without_them() {
+    use tessera_core::saved_session::{
+        PlacementStep, RestoreOutcome, SavedSession, SessionName, SlotPlacement,
+        WorkspacePlacement, plan_entry,
+    };
+    let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
+    session.observe(beside_an_output_without_workspaces(0));
+    let name = SessionName::new("work").unwrap();
+    let entries = SavedSession::capture(&session, name, 0, true).entries;
+    let named: Vec<_> = entries
+        .iter()
+        .map(|entry| entry.workspace.is_some())
+        .collect();
+    assert_eq!(named, [true, true, false, false]);
+
+    let mut saved = entries[2].clone();
+    saved.workspace = Some(WorkspacePlacement {
+        index: 1,
+        name: "2".into(),
+    });
+    saved.slot = SlotPlacement::Tiled { order: 0 };
+    let plan = |window| {
+        let window = session.window(WindowId::new(window)).unwrap();
+        plan_entry(&saved, window, &session, true)
+    };
+    assert_eq!(
+        plan(1).steps,
+        [
+            PlacementStep::MoveToOutput(OutputId::new(2)),
+            PlacementStep::SlotOrder(0),
+        ]
+    );
+    assert!(plan(3).steps.is_empty());
+    for window in [1, 3] {
+        assert_eq!(plan(window).outcome, RestoreOutcome::WorkspaceUnsupported);
+    }
+}
+
 /// Docking makes another monitor the primary one, and the preference of the desktop can change: an
 /// output starts and stops to show the same windows on every workspace. What the other workspaces
 /// had there is still there afterwards.
