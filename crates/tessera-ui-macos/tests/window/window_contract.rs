@@ -208,7 +208,12 @@ pub fn a_question_stays_open_when_the_form_changes() {
 
 /// The hits are a panel that can take the keyboard: they go before the window closes, so the
 /// keyboard never goes to a list without its window, also not when the window opens again.
+///
+/// Without the repair the list takes the keyboard here, so nobody may work at the Mac.
 pub fn a_closed_window_takes_its_search_hits_along() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "a_closed_window_takes_its_search_hits_along",
+    );
     use tessera_ui::preferences::window_controller::WindowInput;
     let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
     let shown = || app.windows().iter().filter(|it| it.isVisible()).count();
@@ -295,7 +300,10 @@ pub fn pro_pages_follow_the_license_in_an_open_window() {
                     Some(&window),
                 );
             }
-            assert!(!harness.has_search_hit(), "the list goes before its window");
+            let gone = !harness.has_search_hit();
+            // A list that stays would take the keyboard of the person when the window goes.
+            harness.search_for("");
+            assert!(gone, "the list goes before its window");
             window.orderOut(None);
             common::spin();
             assert!(!window.isKeyWindow());
