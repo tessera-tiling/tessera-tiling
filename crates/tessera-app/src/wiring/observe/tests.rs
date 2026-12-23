@@ -696,3 +696,11 @@ topology-profiles:
 fn dock_seeds_only_the_active_workspace_ratio() {
     let _ = dock_without_workspace_layout();
 }
+
+#[test]
+fn dock_size_preserves_the_global_layout_on_the_active_workspace() {
+    assert_eq!(
+        dock_without_workspace_layout(),
+        tessera_core::layout::LayoutId::Wide
+    );
+}
