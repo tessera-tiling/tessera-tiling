@@ -45,7 +45,11 @@ const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "all"];
 
 /// The loaded libadwaita, or `None` after announcing the test as UNRUN.
 fn libadwaita(test: &str) -> Option<Adw> {
-    if !support::test_env::require_profile(test, DISPLAY_PROFILES) {
+    libadwaita_for(test, DISPLAY_PROFILES)
+}
+
+fn libadwaita_for(test: &str, profiles: &[&str]) -> Option<Adw> {
+    if !support::test_env::require_profile(test, profiles) {
         return None;
     }
     let look = tessera_ui_linux_test_support::adwaita::widget_suite_look();
@@ -725,7 +729,10 @@ fn an_entry_keeps_its_title_and_limited_description() {
 
     crate::support::synced(|| {
         gtk4::init().expect("GTK display is available");
-        let Some(adw) = libadwaita("an_entry_keeps_its_title_and_limited_description") else {
+        let Some(adw) = libadwaita_for(
+            "an_entry_keeps_its_title_and_limited_description",
+            support::DISPLAY_PROFILES,
+        ) else {
             return;
         };
         let app = application();
