@@ -621,12 +621,33 @@ fn a_value_taken_back_with_escape_is_not_asked_again() {
     assert!(!window.offers_the_retry(), "the page shows the file again");
 }
 
-/// Each switch and number of a page, one at a time.
+#[test]
+fn a_refused_text_leaves_the_other_side_in_the_retry() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingLeft, 5);
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    let asked = window.asked.len();
+    let top = format!("row:{}/control", ControlId::PaddingTop.id());
+    window.edit(&top, 0, Edit::Text("99999".to_owned()));
+    assert_eq!(window.asked.len(), asked, "the box refuses the text");
+    window.input(WindowInput::Escape);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!((held.top, held.right, held.bottom, held.left), (1, 2, 0, 5));
+    assert!(!window.offers_the_retry());
+}
+
+/// Each switch and number of a page, one at a time; a number also with a text its box refuses
+/// typed over it before Escape.
 #[rstest]
-#[case::layouts(SectionId::Layouts)]
-#[case::spacing(SectionId::Spacing)]
-#[case::mouse(SectionId::Mouse)]
-fn no_value_of_a_page_is_asked_again_after_escape(#[case] section: SectionId) {
+fn no_value_of_a_page_is_asked_again_after_escape(
+    #[values(SectionId::Layouts, SectionId::Spacing, SectionId::Mouse)] section: SectionId,
+    #[values(None, Some("99999"))] refused: Option<&str>,
+) {
     let open = || {
         let mut window = Window::open(model());
         window.input(WindowInput::SectionPicked(section));
@@ -649,6 +670,10 @@ fn no_value_of_a_page_is_asked_again_after_escape(#[case] section: SectionId) {
             continue;
         }
 
+        if let (Some(text), NodeState::Number(_)) = (refused, &control.state) {
+            let text = Edit::Text(text.to_owned());
+            window.input(WindowInput::Edit(control.id.clone(), text));
+        }
         window.input(WindowInput::Escape);
 
         let id = control.id.to_string();
