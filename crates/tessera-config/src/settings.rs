@@ -76,7 +76,12 @@ macro_rules! settings_from_config {
                     Default::default()
                 });
                 let bindings = match config.bindings() {
-                    Ok(bindings) => (&bindings).into(),
+                    Ok(bindings) => {
+ if config.extra.keys().any(|key| crate::bindings::is_command_key(key) && !bindings.commands.contains_key(key)) {
+ undecodable.push(UndecodableSection::Command);
+ }
+ (&bindings).into()
+ },
                     Err(_) => {
                         undecodable.push(UndecodableSection::Bindings);
                         Default::default()
@@ -136,4 +141,23 @@ impl From<&StoredValue> for RawValue {
             ),
         }
     }
+}
+
+#[test]
+fn unreadable_command_prevents_bulk_replacement() {
+    let mut config = AppConfig::default();
+    let key = config
+        .bindings()
+        .unwrap()
+        .commands
+        .keys()
+        .next()
+        .unwrap()
+        .clone();
+    config.extra.insert(key, RawValue::Integer(7));
+    assert!(
+        Settings::from(&config)
+            .undecodable
+            .contains(&UndecodableSection::Command)
+    );
 }

@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = число окон в главной о�
 error-layout-invalid-main-pane-ratio = доля главной области должна быть конечным значением от 0 до 1
 error-layout-degenerate-geometry = область слишком мала для запрошенной раскладки
 error-layout-floors-exceed-area = окна не помещаются в область при своём минимальном размере
+error-control-stored-no-room = значение сохранено, но ни одно окно не сдвинулось: окна дисплея не помещаются
 
 
 ui-workspace-name = Рабочее пространство { $number }
@@ -156,7 +157,8 @@ error-app-degraded-physical-outputs = Доступны только физиче
 error-app-degraded-shortcut-inventory = xfconf-query отсутствует: занятые сочетания клавиш Xfce прочитать нельзя
 error-app-degraded-accessibility-permission = разрешение macOS на универсальный доступ не выдано: окна нельзя перемещать и изменять в размере
 error-app-degraded-drag-drop-polled = отслеживание перетаскивания окон на этом дисплее менее эффективно
-error-app-degraded-kwin-script-drifted = установленный скрипт KWin отличается от поставляемого
+error-app-degraded-kwin-script-drifted = установленный скрипт KWin относится к другой версии Tessera: размещение окон работает, а обновление скрипта добавит недостающие функции, например возврат окон на свой монитор, подключённый к другому порту
+error-app-degraded-gnome-extension-drifted = установленное расширение GNOME Shell относится к другой версии Tessera: размещение окон работает, а обновление расширения и повторный вход в сеанс добавят недостающие функции, например возврат окон на свой монитор, подключённый к другому порту
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } не реализована в этом адаптере
 error-app-unsupported-inspection-read-only = сеанс проверки только для чтения не создаёт снимки состояния
@@ -1376,7 +1378,7 @@ ui-integration-gnome-title = Расширение GNOME Shell
 ui-integration-gnome-description = Позволяет Tessera перечислять, фокусировать, перемещать и изменять размер окон в GNOME Wayland. Устанавливается только по вашей просьбе.
 ui-integration-state-absent = Не установлено.
 ui-integration-state-installed = Установлено. Выйдите из сеанса и войдите снова, чтобы GNOME Shell загрузил расширение.
-ui-integration-state-outdated = Установлено, но отличается от этой версии Tessera. Обновите его, чтобы они совпадали.
+ui-integration-state-outdated = Установлено, но от другой версии Tessera. Обновите его, чтобы получить все функции, например возврат окон на свой монитор, подключённый к другому порту.
 ui-integration-state-unreadable = Не удалось прочитать установленное расширение ({ $detail }).
 ui-integration-state-connected = Установлено и подключено.
 ui-integration-action-install = Установить расширение…
@@ -1634,6 +1636,7 @@ ui-rules-move-earlier = Переместить правило { $rule } выше
 ui-rules-move-later = Переместить правило { $rule } ниже
 ui-rules-already-first = Это уже первое правило.
 ui-rules-already-last = Это уже последнее правило.
+ui-rules-only-rule = Это единственное правило.
 ui-rules-order-keys = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $modifier } и стрелку вверх или вниз.
 ui-rules-order-hint = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $alt }+{ $up } или { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1916,3 +1919,33 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-setting-on = вкл.
+ui-setting-off = выкл.
+ui-setting-changed = Изменено · { $label }: { $old } → { $value }
+ui-setting-undone = Отменено{ $page }: { $label } → { $value }.
+ui-setting-empty = Нечего отменять.
+ui-restore-page = Сбросить эту страницу…
+ui-restore-confirm = Сбросить ({ $count })
+ui-restore-standard = Все параметры по умолчанию.
+ui-restore-count = Изменённые параметры: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Изменятся только эти параметры:
+ui-restore-rules = Правила не сбрасываются.
+ui-restore-done = { $page } — Восстановлены исходные значения ({ $count }).
+ui-setting-stale = Более позднее изменение сохранено.
+ui-restore-unreadable = Проверьте сочетания клавиш в файле.
+ui-setting-unbound = Не назначено
+ui-setting-cycle = Ваш цикл
+ui-restore-safe = Правила, раскладки, сеансы и профили не удаляются.
+ui-setting-cycle-removed = «{ $name }» удалено из цикла.
+ui-setting-cycle-added = «{ $name }» добавлено в цикл.
+ui-setting-cycle-moved = «{ $name }» перемещено на позицию { $position } в цикле.
+
+
+ui-command-restore-window-positions = Вернуть окна на место
+hud-windows-restored = Окна возвращены на место. Раскладка отключена.
+hud-windows-already = Окна уже на месте. Раскладка отключена.
+hud-windows-empty = Нет окон для возврата. Раскладка отключена.
+hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-arrange-again = Расположить снова
+hud-arrange-tray = В трее выберите «{ $entry }».

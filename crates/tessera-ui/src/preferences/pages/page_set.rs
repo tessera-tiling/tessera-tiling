@@ -146,6 +146,9 @@ impl<P: Profile + 'static> PageSet<P> {
 }
 
 impl<P: Profile + 'static> PageOpener for PageSet<P> {
+    fn snapshot(&self) -> Option<crate::preferences::PreferencesModel> {
+        Some((self.session.snapshot_provider)())
+    }
     fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Self::open(self, section)
     }

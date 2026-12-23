@@ -1,7 +1,7 @@
 # tessera-ui-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -66,6 +66,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Manifest: the test targets, the preview example and the macOS-only dependencies.|
 |`src/lib.rs`|Module declarations and the public re-exports of the entry points.|
 |`src/provider.rs`|`AppKitProviderFactory`, `AppKitUiProvider`: the provider.|
 |`src/runtime.rs`|`AppKitRuntimeAdapter`: the AppKit runtime and hosts.|
@@ -95,9 +96,8 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 
 
-- Dark-name appearance checks (`src/preferences/pictures.rs`) duplicate `tessera-ui`.
 - Native harness ports stay public in this crate because they read private window state: `MacHarness`, `ShellFacts`, `PageForTest` and the `*_for_test` setters (`set_work_area_width_for_test`, `set_accessibility_probe_for_test`, `set_reduce_motion_for_test`); the listeners are `set_announcement_tap` and `set_front_tap`, the fault port is `AppKitRuntimeAdapter::with_faults`. Their implementations live in `tests/common` and `tessera-ui-test-support`.
-- Echo tests in `src/preferences/permission.rs`, `src/provider/tests.rs` and `src/preferences/window.rs` assert source literals instead of observable behavior.
+- Echo tests in `src/provider/tests.rs` and `src/preferences/window/tests.rs` assert some source literals instead of observable behavior.
 ## Manual Notes
 
 Notes under this heading are written by humans and preserved on regeneration.

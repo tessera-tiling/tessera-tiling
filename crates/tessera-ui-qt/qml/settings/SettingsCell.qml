@@ -21,23 +21,24 @@ Item {
     required property var specs
     required property var drawn
     required property var model
-    required property bool cards
+    required property bool pageCards
     required property bool dark
     required property var controller
 
     readonly property var spec: cell.specs[key] ?? ({ type: "", node: null, group: null, position: 0, count: 1 })
+    // A card row in place of a Plasma form row: on a page of cards, or in a list drawn as a card.
+    readonly property bool cards: pageCards || spec.listed === true
+    // Whether the row paints its part of the card; the block of a page of cards paints its own.
+    readonly property bool ownCard: spec.listed === true || (pageCards && owner === "")
     readonly property var node: spec.node
     readonly property var group: spec.group
     readonly property string kind: spec.type
     readonly property string anchor: node ? (node.key ?? "") : ""
-    // Whether the page maps this item to its node: it is where the tree puts it.
-    readonly property bool mapped: spec.mapped === true
     readonly property string owner: spec.owner ?? ""
-    readonly property string nodeId: mapped && kind === "row" && node ? node.id : ""
-    // A mapped row with a help line maps the help and the control too.
-    // The probe reads a help line whether or not the page maps it to its node.
+    readonly property string nodeId: kind === "row" && node ? node.id : ""
+    readonly property bool placesItself: slotLoader.item?.flow === false
     readonly property string descriptionProbeId: kind === "row" && description !== null ? description.id : ""
-    readonly property bool described: mapped && kind === "row" && description !== null
+    readonly property bool described: kind === "row" && description !== null
     // The undo row declares its title and count in a `copy` group, and the button beside them.
     readonly property var heading: Ui.part(Ui.part(node, "copy"), "title")
     // A switch or a field a bare group holds is a row of its own, its control the node itself.
@@ -121,7 +122,7 @@ Item {
 
     objectName: kind === "row" || kind === "status" ? "settings-item-" + anchor : (kind === "spacing" ? "settings-item-spacing" : "")
     Layout.fillWidth: true
-    implicitHeight: kind === "heading" ? (chosen ? Translation.measureGroupTitleBand : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
+    implicitHeight: kind === "heading" ? (chosen ? Translation.values.measureGroupTitleBand : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
     visible: chosen !== null
 
     // Escape on a control: sent to the page with no node. The page drops its latest draft; an
@@ -275,11 +276,23 @@ Item {
             width: cell.width
             label: Ui.text(cell.spec.title)
             description: (cell.spec.notes ?? []).map(note => Ui.text(note)).join("\n")
+            card: cell.cards
+            flow: cell.cards
+            padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+            padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
             Accessible.name: label
+
+            CardSegment {
+                parent: lineRow
+                Component.onCompleted: parent = lineRow
+                position: cell.slot
+                card: cell.drawn ? cell.drawn.card : null
+                visible: cell.ownCard
+            }
 
             RowLayout {
                 parent: lineRow.fieldHost
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 Repeater {
                     model: cell.spec.buttons ?? []
@@ -303,7 +316,7 @@ Item {
 
         ColumnLayout {
             objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "") + "-title"
@@ -345,6 +358,7 @@ Item {
         id: foldPart
 
         FormDelegateCollapsible {
+            readonly property string nodeId: cell.node?.id ?? ""
             objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
             label: Ui.text(cell.node)
             summary: Ui.text(Ui.part(cell.node, "badge"))
@@ -367,7 +381,7 @@ Item {
         Flow {
             objectName: "settings-actions-" + (cell.node ? (cell.node.key ?? "") : "")
             width: cell.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             Repeater {
                 model: cell.node ? cell.node.children.filter(child => child.kind === "Button").length : 0
@@ -400,17 +414,19 @@ Item {
                 parent: row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             RowLayout {
+                readonly property string nodeId: cell.keys?.id ?? ""
                 id: line
                 x: row.padInline
                 y: row.padBlock
                 width: row.width - 2 * row.padInline
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 QQC2.Label {
+                    readonly property string nodeId: Ui.part(cell.keys, "label")?.id ?? ""
                     text: Ui.text(cell.keys ? cell.keys.children.find(child => child.kind === "Info") : null)
                     Accessible.name: text
                 }
@@ -425,6 +441,7 @@ Item {
                         spacing: cap.gap
 
                         QQC2.Label {
+                            readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
                             visible: index > 0
                             text: "+"
                             color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
@@ -432,6 +449,7 @@ Item {
 
                         // The key cap the shortcut recorder draws (`kbd`).
                         QQC2.Label {
+                            readonly property string nodeId: Ui.parts(cell.keys, "key")[index]?.id ?? ""
                             objectName: "mouse-drag-keycap-" + index
                             text: modelData
                             font.pointSize: Translation.fontPointSizeBody * cap.textPercent / 100
@@ -466,6 +484,7 @@ Item {
                 }
 
                 QQC2.ToolButton {
+                    readonly property string nodeId: cell.keyLink?.id ?? ""
                     objectName: row.objectName + "-link"
                     text: Ui.text(cell.keyLink)
                     flat: true
@@ -498,7 +517,7 @@ Item {
                 parent: row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             GridLayout {
@@ -524,7 +543,7 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: Translation.spacingRowDescription
+                    spacing: Translation.values.spacingRowDescription
 
                     // The model is a count: the delegates stay while the row keeps its lines.
                     Repeater {
@@ -707,7 +726,7 @@ Item {
                 Component.onCompleted: parent = row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             // The picture of a Mouse option, before its title.
@@ -847,7 +866,7 @@ Item {
             ColumnLayout {
                 parent: row.fieldHost
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 // The strip's label sits over its segments, so the two read as one control.
                 Kirigami.Heading {
@@ -900,7 +919,7 @@ Item {
                 }
 
                 RowLayout {
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
                         objectName: row.objectName + "-command"
@@ -908,7 +927,7 @@ Item {
                         text: cell.command ? (cell.command.value ?? "") : (cell.control ? (cell.control.value ?? "") : "")
                         font.family: "monospace"
                         wrapMode: Text.WrapAnywhere
-                        padding: Translation.spacingTight
+                        padding: Translation.values.spacingTight
                         background: Rectangle {
                             color: Ui.surfaceBackground
                             radius: Translation.measureControlRadius
@@ -977,6 +996,9 @@ Item {
         id: radioPart
 
         RadioRow {
+            nodeId: cell.control?.id ?? ""
+            titleNodeId: Ui.part(cell.control, "title")?.id ?? ""
+            optionNodes: cell.options
             id: row
             objectName: "settings-row-" + cell.anchor
             title: Ui.text(Ui.part(cell.control, "title")) || Ui.text(cell.node)
@@ -999,6 +1021,7 @@ Item {
                 width: parent ? parent.width : 0
                 active: cell.footerGroup !== null
                 sourceComponent: Flow {
+                    readonly property string nodeId: cell.footerGroup?.id ?? ""
                     id: footerItem
                     readonly property var buttonNode: Ui.part(cell.footerGroup, "control")
                     readonly property var noteNode: Ui.part(cell.footerGroup, "description")
@@ -1006,7 +1029,7 @@ Item {
 
                     objectName: "settings-row-" + (cell.footerGroup ? (cell.footerGroup.key ?? "") : "")
                     width: parent ? parent.width : 0
-                    spacing: Translation.spacingOptionColumn
+                    spacing: Translation.values.spacingOptionColumn
                     padding: 0
                     topPadding: 0
                     onClicked: {
@@ -1015,6 +1038,7 @@ Item {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: footerItem.buttonNode?.id ?? ""
                         id: footerButton
 
                         objectName: footerItem.objectName + ".button"
@@ -1022,10 +1046,10 @@ Item {
                         enabled: footerItem.buttonNode ? footerItem.buttonNode.enabled : false
                         // `.btn`, as `ButtonRow` draws it.
                         font.pointSize: Translation.fontPointSizeBody
-                        implicitHeight: Translation.measureControlHeight
+                        implicitHeight: Translation.values.measureControlHeight
                         Accessible.name: text
                         background: Rectangle {
-                            implicitHeight: Translation.measureControlHeight
+                            implicitHeight: Translation.values.measureControlHeight
                             radius: Translation.measureControlRadius
                             color: Kirigami.Theme.backgroundColor
                             border.width: Translation.measureControlBorder
@@ -1036,6 +1060,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        readonly property string nodeId: footerItem.noteNode?.id ?? ""
                         // In the compact window the note takes its own line, as the prototype's does.
                         width: Ui.compact ? footerItem.width : Math.min(implicitWidth, Math.max(0, footerItem.width))
                         text: Ui.text(footerItem.noteNode)
@@ -1067,7 +1092,7 @@ Item {
             flow: cell.cards
             formRow: !cell.cards
             sideHelp: cell.heading === null
-            ownCard: cell.cards && cell.owner === ""
+            ownCard: cell.ownCard
             leftPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             rightPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             topPadding: ownCard && cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : formRow ? Ui.formRowPadding : 0
@@ -1084,7 +1109,7 @@ Item {
                 Component.onCompleted: parent = row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
-                visible: cell.cards && cell.owner === ""
+                visible: cell.ownCard
             }
 
             onClicked: cell.controller.press(cell.control.id)

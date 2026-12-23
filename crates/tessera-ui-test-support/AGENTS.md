@@ -1,7 +1,7 @@
 # tessera-ui-test-support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -24,6 +24,13 @@ Dev-only shared test support for UI models and providers (`publish = false`). It
 | Directory | Purpose |
 |---|---|
 | `src/` | Crate sources: `lib.rs` and the `adapters`, `conformance` and `test_support` modules (see `src/AGENTS.md`) |
+| `tests/src_units/` | The crate's own tests of the checks (see `tests/src_units/AGENTS.md`) |
+
+## Key Files
+
+| File | Description |
+|---|---|
+| `Cargo.toml` | Manifest; the `objc2` dependencies are macOS only |
 
 ## Testing
 
@@ -31,7 +38,7 @@ Dev-only shared test support for UI models and providers (`publish = false`). It
 
 ## Dependencies
 
-Workspace: `pretty_assertions`, `tessera-backend-test-support`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`.
+Workspace: `pretty_assertions`, `serde_json`, `strum`, `tessera-backend-test-support`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`.
 
 ## Manual Notes
 

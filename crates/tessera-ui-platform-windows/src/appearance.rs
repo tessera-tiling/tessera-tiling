@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Windows desktop appearance, system accent, fatal alert, single-instance guard,
-//! application catalog, and Win32 key-capture translator.
+//! Windows desktop appearance, system accent, fatal alert, application catalog, and Win32 key-capture translator.
 
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui::toolkit::recorder::{KeyCaptureTranslator, RawKeyStroke};
-use tessera_ui::{
-    EnvironmentAppearance, FatalAlert, FatalAlertError, SingleInstanceGuard, classify_color_scheme,
-};
+use tessera_ui::{EnvironmentAppearance, FatalAlert, FatalAlertError, classify_color_scheme};
 
 /// Windows application catalog implementing [`ApplicationCatalog`].
 #[derive(Clone, Copy, Debug, Default)]
@@ -17,26 +14,6 @@ pub struct WindowsApplicationCatalog;
 impl ApplicationCatalog for WindowsApplicationCatalog {
     fn load_icon(&self, _app_id: &str, _size: u32) -> Option<RgbaIcon> {
         None
-    }
-}
-
-/// Single-instance guard for Windows sessions.
-#[derive(Clone, Copy, Debug)]
-pub struct WindowsSingleInstanceGuard {
-    primary: bool,
-}
-
-impl WindowsSingleInstanceGuard {
-    /// Creates a guard recording whether this process holds the `Local\` named mutex.
-    #[must_use]
-    pub const fn new(primary: bool) -> Self {
-        Self { primary }
-    }
-}
-
-impl SingleInstanceGuard for WindowsSingleInstanceGuard {
-    fn is_primary(&self) -> bool {
-        self.primary
     }
 }
 

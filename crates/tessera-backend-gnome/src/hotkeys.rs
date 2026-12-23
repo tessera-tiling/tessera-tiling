@@ -50,7 +50,6 @@ pub enum GnomeHotkeyRefusal {
 
 /// One accelerator that was not grabbed.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeyCollisionDto {
     pub id: u32,
     pub reason: GnomeHotkeyRefusal,
@@ -61,7 +60,6 @@ pub struct GnomeHotkeyCollisionDto {
 
 /// The ids grabbed and refused by `register_hotkeys`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeysRegistered {
     pub epoch: u64,
     pub operation_id: u64,
@@ -71,7 +69,6 @@ pub struct GnomeHotkeysRegistered {
 
 /// What an `unregister_hotkeys` achieved: how many grabs it let go of.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeysReleased {
     pub epoch: u64,
     pub operation_id: u64,

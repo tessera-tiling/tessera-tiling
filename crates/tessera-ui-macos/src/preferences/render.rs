@@ -184,9 +184,13 @@ impl PageView {
 
     /// Brings the peers to the tree `page` declares now, with the failure band of the window
     /// and the dialog the page holds.
-    pub(crate) fn render_page(&mut self, page: &dyn PreferencesPage) -> Result<(), RealizeError> {
+    pub(crate) fn render_page(
+        &mut self,
+        page: &dyn PreferencesPage,
+        tree: Tree,
+    ) -> Result<(), RealizeError> {
         self.page = page.tree().root().id.clone();
-        let tree = self.tree_of(page);
+        let tree = self.tree_of(page, tree);
         self.render_tree(&tree)?;
         if self.section == SectionId::Rules {
             self.follow_editor(page.dialog());
@@ -194,8 +198,7 @@ impl PageView {
         Ok(())
     }
 
-    fn tree_of(&self, page: &dyn PreferencesPage) -> Tree {
-        let banded = self.ctx.with_band(page.tree());
+    fn tree_of(&self, page: &dyn PreferencesPage, banded: Tree) -> Tree {
         if !wrapped(self.section) {
             return banded;
         }
@@ -519,7 +522,7 @@ impl PageForTest {
             )
         }) {
             self.keep
-                .render_page(&*self.page)
+                .render_page(&*self.page, self.page.tree().clone())
                 .expect("the page realizes");
         }
         self.keep.anchors().iter().any(|(name, _)| name == anchor)
@@ -556,7 +559,8 @@ pub fn page_for_test(
     let page = pages.open(section).expect("the page opens");
     let post: Post = Rc::new(|_| {});
     let mut view = PageView::new(&ctx, &post, section, compact, mtm);
-    view.render_page(&*page).expect("the page realizes");
+    view.render_page(&*page, page.tree().clone())
+        .expect("the page realizes");
     PageForTest {
         view: view.page_view().expect("the page node has its peer"),
         page,

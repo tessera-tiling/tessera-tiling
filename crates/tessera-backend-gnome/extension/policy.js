@@ -179,7 +179,7 @@ export const POLICY = {
       "indicator_publish"
     ]
   },
-  "protocol_version": 8,
+  "protocol_version": 9,
   "reasons": {
     "controller_busy": "Controller already attached",
     "extension_disabled": "Extension disabled",

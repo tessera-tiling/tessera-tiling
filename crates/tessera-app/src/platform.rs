@@ -237,6 +237,7 @@ use env::test_env;
 pub use env::{
     align_toolkit_language, apple_language, bundled_data_dir_override, home_for_reports,
     host_platform, locale_env, operation_trace_request, relaunched, runtime_dir, runtime_dir_from,
+    user_arguments,
 };
 pub use legacy_config::{migrate_legacy_config, notice_transient_location, present_fatal};
 pub use ui::{

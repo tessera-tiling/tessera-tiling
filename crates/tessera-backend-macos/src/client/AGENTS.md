@@ -1,10 +1,10 @@
 # crates/tessera-backend-macos/src/client
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Implementations and helpers behind the `AxClient` trait declared in `../client.rs`: the real system client, the in-memory mock, Carbon hotkey registration, the symbolic keyboard layout and the AX notification vocabulary.
+Implementations and helpers behind the `AxClient` trait declared in `../client.rs`: the real system client, the Carbon hotkey registration, the symbolic keyboard layout and the AX notification vocabulary.
 
 ## Key Files
 | File | Description |

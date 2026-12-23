@@ -266,6 +266,8 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced(#[case] st
         .handle(Input::Tick)
         .result
         .expect("confirm active window cleared");
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.tick();
     fx.shared.take();
 
     let buffer = LogCapture::default();

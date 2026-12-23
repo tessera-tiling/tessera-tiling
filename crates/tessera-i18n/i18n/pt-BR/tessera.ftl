@@ -45,6 +45,7 @@ error-layout-invalid-main-pane-count = a área principal precisa ter pelo menos 
 error-layout-invalid-main-pane-ratio = a proporção da área principal precisa ser um valor finito entre 0 e 1
 error-layout-degenerate-geometry = a área é pequena demais para o layout solicitado
 error-layout-floors-exceed-area = as janelas não cabem na área no tamanho mínimo delas
+error-control-stored-no-room = o valor foi salvo, mas nenhuma janela se moveu: as janelas do monitor não cabem
 
 
 ui-workspace-name = Área de trabalho { $number }
@@ -151,7 +152,8 @@ error-app-degraded-physical-outputs = Apenas monitores físicos estão disponív
 error-app-degraded-shortcut-inventory = xfconf-query ausente: os atalhos do Xfce já ocupados não podem ser lidos
 error-app-degraded-accessibility-permission = permissão de Acessibilidade do macOS não concedida: as janelas não podem ser movidas nem redimensionadas
 error-app-degraded-drag-drop-polled = o rastreamento de arrastar janelas é menos eficiente nesta tela
-error-app-degraded-kwin-script-drifted = o script do KWin instalado é diferente do distribuído
+error-app-degraded-kwin-script-drifted = o script do KWin instalado é de outra versão do Tessera: a organização das janelas funciona, e atualizar o script traz as funções que faltam, como as janelas que voltam ao seu monitor em outra porta
+error-app-degraded-gnome-extension-drifted = a extensão do GNOME Shell instalada é de outra versão do Tessera: a organização das janelas funciona, e atualizar a extensão e entrar de novo na sessão traz as funções que faltam, como as janelas que voltam ao seu monitor em outra porta
 # O motivo de uma operação que o backend não consegue executar não ser suportada.
 error-app-unsupported-not-implemented = a operação { $operation } não está implementada por este adaptador
 error-app-unsupported-inspection-read-only = uma sessão de inspeção somente leitura não tira instantâneos
@@ -1351,7 +1353,7 @@ ui-integration-gnome-title = Extensão do GNOME Shell
 ui-integration-gnome-description = Permite que o Tessera liste, foque, mova e redimensione janelas no GNOME Wayland. Ela só é instalada quando você pede.
 ui-integration-state-absent = Não instalada.
 ui-integration-state-installed = Instalada. Saia e entre de novo para o GNOME Shell carregar a extensão.
-ui-integration-state-outdated = Instalada, mas diferente desta versão do Tessera. Atualize-a para igualar.
+ui-integration-state-outdated = Instalada, mas de outra versão do Tessera. Atualize-a para ter todas as funções, como as janelas que voltam ao seu monitor em outra porta.
 ui-integration-state-unreadable = A extensão instalada não pôde ser lida ({ $detail }).
 ui-integration-state-connected = Instalada e conectada.
 ui-integration-action-install = Instalar extensão…
@@ -1588,6 +1590,7 @@ ui-rules-move-earlier = Mover a regra { $rule } para antes
 ui-rules-move-later = Mover a regra { $rule } para depois
 ui-rules-already-first = Já é a primeira regra.
 ui-rules-already-last = Já é a última regra.
+ui-rules-only-rule = Esta é a única regra.
 ui-rules-order-keys = Para mudar a ordem, arraste, use os botões ou, com o foco na regra, pressione { $modifier } e a seta para cima ou para baixo.
 ui-rules-order-hint = Para mudar a ordem, arraste, use os botões ou, com o foco na regra, pressione { $alt }+{ $up } ou { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1864,3 +1867,33 @@ error-session-partial = a sessão { $name } foi restaurada só em parte
 
 error-access-store-unavailable = A credencial do assento não pode ser lida nem salva neste computador.
 ui-preferences-license-deactivate = Desativar este computador
+
+ui-setting-on = ligado
+ui-setting-off = desligado
+ui-setting-changed = Alteração · { $label }: { $old } → { $value }
+ui-setting-undone = Desfeito{ $page }: { $label } voltou para { $value }.
+ui-setting-empty = Nada para desfazer. As Preferências estão como quando esta janela abriu.
+ui-restore-page = Restaurar esta página…
+ui-restore-confirm = Restaurar ({ $count })
+ui-restore-standard = Tudo nesta página já está no padrão.
+ui-restore-count = Ajustes fora do padrão: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Só estes ajustes mudam:
+ui-restore-rules = As suas regras não têm padrão e não entram na restauração.
+ui-restore-done = { $page } — Valores padrão restaurados ({ $count }).
+ui-setting-stale = Uma mudança posterior foi mantida.
+ui-restore-unreadable = Confira os atalhos ilegíveis no arquivo de ajustes.
+ui-setting-unbound = Sem atalho
+ui-setting-cycle = Seu ciclo
+ui-restore-safe = Nenhuma regra, layout próprio, sessão ou perfil será apagado.
+ui-setting-cycle-removed = “{ $name }” saiu do ciclo.
+ui-setting-cycle-added = “{ $name }” entrou no ciclo.
+ui-setting-cycle-moved = “{ $name }” foi para a posição { $position } do ciclo.
+
+
+ui-command-restore-window-positions = Devolver as janelas ao lugar
+hud-windows-restored = Janelas devolvidas ao lugar. A organização está desativada.
+hud-windows-already = As janelas já estão no lugar. A organização está desativada.
+hud-windows-empty = Não há janela para devolver. A organização está desativada.
+hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
+ui-arrange-again = Organizar de novo
+hud-arrange-tray = Na bandeja, escolha “{ $entry }”.

@@ -45,7 +45,7 @@ profiles:
       window-margin-size: 12
 ";
 
-/// A custom layout that puts each window in a square no built-in layout gives.
+/// A custom layout that puts each window in a square of its monitor no built-in layout gives.
 struct Squares;
 
 impl LayoutEvaluator for Squares {
@@ -56,8 +56,8 @@ impl LayoutEvaluator for Squares {
     ) -> Result<LayoutResponse, CustomLayoutError> {
         let square = |id: &String| {
             let frame = JsFrame {
-                x: 0.0,
-                y: 0.0,
+                x: request.screen_frame.x,
+                y: request.screen_frame.y,
                 width: 100.0,
                 height: 100.0,
                 is_main: None,

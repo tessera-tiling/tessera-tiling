@@ -1,16 +1,17 @@
 # tessera-ui-windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 The Windows 11 native UI provider. The Preferences window is WinUI 3 (`windows-reactor`, `src/platform.rs`): it realizes the tree `tessera-ui` describes and registers its window inside the shared shell run owned by `tessera-ui-platform-windows`. Runtime availability checks (`tessera_ui_platform_windows::shell::probe`) decide from the manifest marker, the runtime files and the installed framework package whether WinUI 3 can run; without it the "Preferences" action shows a localized alert with the reason, never another window. Windows OS services (notification-area tray and flyout, AppNotification toasts, HUD overlay, Registry `Run` autostart, Win32 message-loop runtime, clipboard, single-instance mutex, fatal alert, GDI/FFI) live in `tessera-ui-platform-windows` and are consumed here, never reimplemented.
 This crate keeps no state the core owns and decides nothing: sizes, spaces, text, colours, order, wrap, scroll and state come from `tessera-ui`.
 
 ## Owns
+- `Cargo.toml`: the package manifest of the provider (`publish = false`).
 - `runtime.rs`: `Win32RuntimeAdapter` and `WinUiRuntimeAdapter` (wiring Preferences actions alongside the `tessera-ui-platform-windows` runtime, HUD, tray, and notifier). `lib.rs` only declares modules and re-exports.
 - `provider.rs`; `profile.rs` (`WinUiProfile`, `WinUiTranslation` over `tessera_ui_tables::windows::Win32Translation`, `PrefsMetrics`); `hud.rs` (`WinUiSessionHud`); `peers.rs`, `peers/` (factory, peers, dialogs, services, and `peers/tree/`: the `Painter` that draws a neutral tree as WinUI controls); `preferences.rs`, `preferences/` (`WinUiThemePalette`, `pages.rs`, `paint.rs`, `svg.rs`, and `window/`: the window adapters and the WinUI 3 window component, chrome, confirmation dialog and live bridge).
-- `platform.rs`, `platform/` (`theme.rs`, `window.rs`): the WinUI 3 host entry, the theme bridge, and the native window frame (Win32 subclass, DPI, sizes).
+- `platform.rs`, `platform/` (`theme.rs`, `accent.rs`, `folder.rs`, `window.rs`): the WinUI 3 host entry, the theme and accent bridges, the folder dialog, and the native window frame (Win32 subclass, DPI, sizes).
 
 ## Subdirectories
 

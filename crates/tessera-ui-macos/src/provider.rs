@@ -36,11 +36,6 @@ impl AppKitUiProvider {
         &self.draft
     }
 
-    /// Provider identifier (`"appkit"`).
-    pub fn provider_id(&self) -> UiProviderId {
-        APPKIT_PROVIDER_ID
-    }
-
     /// Target platform (`Platform::MacOs`).
     pub fn platform(&self) -> Platform {
         Platform::MacOs

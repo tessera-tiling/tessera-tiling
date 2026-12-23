@@ -12,7 +12,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSColor,
-    NSControlTextEditingDelegate, NSFont, NSImage, NSImageView, NSLayoutConstraintOrientation,
+    NSControlTextEditingDelegate, NSFont, NSImageView, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSResponder, NSScrollView, NSScroller, NSScrollerStyle, NSSplitViewController,
     NSTableCellView, NSTableColumn, NSTableRowView, NSTableView, NSTableViewDataSource,
     NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView, NSViewController,

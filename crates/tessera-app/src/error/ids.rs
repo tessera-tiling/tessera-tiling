@@ -332,6 +332,9 @@ pub mod message_ids {
 
     /// Degradation: the installed KWin script differs from the shipped one.
     pub const DEGRADED_KWIN_SCRIPT_DRIFTED: Message = ids::ERROR_APP_DEGRADED_KWIN_SCRIPT_DRIFTED;
+    /// Degradation: the installed GNOME Shell extension differs from the shipped one.
+    pub const DEGRADED_GNOME_EXTENSION_DRIFTED: Message =
+        ids::ERROR_APP_DEGRADED_GNOME_EXTENSION_DRIFTED;
 
     /// Unsupported operation: the adapter does not implement it; `$operation`.
     pub const UNSUPPORTED_NOT_IMPLEMENTED: Message = ids::ERROR_APP_UNSUPPORTED_NOT_IMPLEMENTED;

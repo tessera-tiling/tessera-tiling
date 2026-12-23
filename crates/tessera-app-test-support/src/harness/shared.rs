@@ -42,6 +42,8 @@ pub struct Shared {
     /// asynchronous frame request for one of them: `submit` answers `Ok`
     /// and sends nothing (logged as `swallowed:<id>`).
     pub held: Mutex<HashSet<WindowId>>,
+    /// Off: the system hides the windows of other workspaces from a new process, as macOS.
+    pub lists_every_window: Mutex<bool>,
     pub shortcut_registrations: Mutex<Vec<Vec<KeyBinding>>>,
     pub on_shortcut_register: Mutex<Option<Box<dyn FnMut() + Send + 'static>>>,
     /// The space the fake window manager considers active.
@@ -123,6 +125,7 @@ impl Default for Shared {
             geometry_answers: Mutex::new(HashMap::new()),
             apply_frames: Mutex::new(false),
             held: Mutex::new(HashSet::new()),
+            lists_every_window: Mutex::new(true),
             shortcut_registrations: Mutex::new(Vec::new()),
             on_shortcut_register: Mutex::new(None),
             active_workspace: Mutex::new(WorkspaceId::new(0)),

@@ -141,6 +141,9 @@ follow-space-thrown-windows: true
 # Whether focus follows a window moved to another monitor.
 follow-monitor-thrown-windows: false
 
+# Whether windows return to their places when a monitor returns.
+return-windows-with-monitor: true
+
 # Whether selecting the workspace in use goes back to the previous workspace.
 workspace-auto-back-and-forth: false
 
@@ -539,6 +542,7 @@ throw-space-10:
 enable-tiling: false
 
 # Explicitly disable tiling management; disabled by default.
+restore-window-positions: false
 disable-tiling: false
 
 # Remember a selected layout for each global workspace. On by default; false

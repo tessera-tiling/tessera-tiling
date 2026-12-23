@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use tessera_config::persistence::decode_config;
-use tessera_config::{AppConfig, Bindings, CONFIG_KEYS, KeyKind, ValueType, load_config};
+use tessera_config::{AppConfig, Bindings, CONFIG_KEYS, ValueType, load_config};
 use tessera_settings::Preferences;
 
 const EXAMPLE: &str = include_str!("../../examples/tessera.yml");
@@ -58,7 +58,7 @@ fn the_example_configuration_reads_as_the_defaults() {
 
 /// A key without a default is shown in a comment, since the example sets defaults alone.
 #[test]
-fn the_example_configuration_shows_every_user_setting() {
+pub(crate) fn the_example_configuration_shows_every_user_setting() {
     let shown = |key: &str, commented: bool| {
         EXAMPLE.lines().any(|line| {
             let line = if commented {
@@ -69,9 +69,7 @@ fn the_example_configuration_shows_every_user_setting() {
             line.split_once(':').is_some_and(|(name, _)| name == key)
         })
     };
-    let missing: Vec<&str> = CONFIG_KEYS
-        .iter()
-        .filter(|entry| matches!(entry.kind, KeyKind::Setting | KeyKind::Preference))
+    let missing: Vec<&str> = tessera_config::schema::user_settings()
         .filter(|entry| !shown(entry.key, entry.default.is_none()))
         .map(|entry| entry.key)
         .collect();

@@ -15,6 +15,7 @@ use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::client::GnomeIpcClient;
 use crate::error::GnomeIpcError;
+use crate::protocol::ACCEPTED_PROTOCOL_VERSIONS;
 use crate::transport::{PeerVerifier, UnixTransport};
 
 /// File name of the extension socket inside `$XDG_RUNTIME_DIR`.
@@ -95,7 +96,24 @@ impl GnomeConnector {
             return Err(GnomeIpcError::InsecureSocket { mode });
         }
         let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
-        client.connect(UnixTransport::new(stream), verifier, self.expected_uid)?;
+        match client.connect(UnixTransport::new(stream), verifier, self.expected_uid) {
+            // The extension of another release names its version and closes: it is dialed once
+            // more, in that version.
+            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }))
+                if ACCEPTED_PROTOCOL_VERSIONS.contains(&expected) =>
+            {
+                let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
+                client.connect_as(
+                    expected,
+                    UnixTransport::new(retry),
+                    verifier,
+                    self.expected_uid,
+                )?;
+            }
+            other => {
+                other?;
+            }
+        }
         let snapshot = client.fetch_snapshot()?;
         Ok((client.epoch(), snapshot))
     }

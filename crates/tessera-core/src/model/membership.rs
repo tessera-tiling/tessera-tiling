@@ -52,10 +52,15 @@ impl Session {
         if let Some(intent) = &window.intent.membership {
             return intent.value.clone();
         }
-        if let Some(intent) = window.intent.workspace
-            && !window.observed.membership.is_sticky()
-            && !self.outputs_on_every_workspace.contains(&window.output())
-        {
+        if window.observed.membership.is_sticky() {
+            return window.observed.membership.clone();
+        }
+        if self.outputs_on_every_workspace.contains(&window.output()) {
+            // On its way there, it still reports the workspace it had on the other output.
+            if window.output() != window.observed.output {
+                return WindowMembership::One(self.workspace);
+            }
+        } else if let Some(intent) = window.intent.workspace {
             return WindowMembership::One(intent.value);
         }
         window.observed.membership.clone()
@@ -247,20 +252,27 @@ impl Session {
         })
     }
 
+    /// Counts `window` as on `output` again; its place in the tiling order is left alone.
+    pub(crate) fn return_to_output(&mut self, window: WindowId, output: OutputId) {
+        let issued_after = self.observed_seq;
+        if let Some(window) = self.windows.get_mut(&window)
+            && window.output() != output
+        {
+            window.intent.output = Some(Intent {
+                value: output,
+                issued_after,
+            });
+        }
+    }
+
     /// Counts the window as on the output its drag began on again, after an observation during
     /// the drag listed it elsewhere. Its place in the tiling order waited for it; its leaf of
     /// the BSP tree did not, so the tree of that moment is back too.
     pub fn return_to_origin(&mut self, origin: DragOrigin) {
-        let issued_after = self.observed_seq;
-        let Some(window) = self.windows.get_mut(&origin.window) else {
+        if self.window(origin.window).is_none() {
             return;
-        };
-        if window.output() != origin.output {
-            window.intent.output = Some(Intent {
-                value: origin.output,
-                issued_after,
-            });
         }
+        self.return_to_output(origin.window, origin.output);
         if let Some(area) = self.areas.get_mut(&(origin.workspace, origin.output))
             && let (Some(now), Some(then)) = (&mut area.bsp, origin.tree)
             && now.windows() != then.windows()

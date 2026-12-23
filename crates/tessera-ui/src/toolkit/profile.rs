@@ -116,13 +116,3 @@ pub trait Profile {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::toolkit::names::Measure;
-
-    #[test]
-    fn few_options_threshold_is_core_owned() {
-        assert_eq!(Measure::FEW_OPTIONS, 5);
-    }
-}

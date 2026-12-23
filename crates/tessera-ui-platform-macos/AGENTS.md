@@ -1,7 +1,7 @@
 # tessera-ui-platform-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -11,9 +11,10 @@ The macOS service mechanisms of Tessera's user interface: the `NSStatusItem` tra
 
 ## Owns
 
+- `Cargo.toml`: the macOS framework features and the `[[test]]` targets.
 - `src/tray.rs`, `src/tray/`: `NativeStatusBarBackend` (`NSStatusItem`, bound to the main thread), the status icons and the menu accelerators. Off macOS it reports itself unavailable.
 - `src/notification.rs`: `UserNotificationCenterBackend` over `UNUserNotificationCenter`: authorization read before every post, a refusal as a typed error.
-- `src/autostart.rs`, `src/autostart/`: `LaunchdServiceManager`, the LaunchAgent `.plist` (`agent.rs`), the `launchctl` service lifecycle (`service.rs`) and `NativeAutostartBackend` (`backend.rs`), written with atomic `tempfile` replacement.
+- `src/autostart/`: the LaunchAgent `.plist` (`agent.rs`), the `launchctl` service lifecycle (`service.rs`) and `NativeAutostartBackend` (`backend.rs`), written with atomic `tempfile` replacement.
 - `src/runloop.rs`, `src/app_menu.rs`, `src/reopen.rs`: the `NSApplication` loop, `NSTimer` scheduling and wake triggers, the main menu, the fatal alert, the application language, and the second-launch hand-off.
 - `src/thumbnail.rs`: the `NSImage` drawing primitives and the menu thumbnail. The notice thumbnail uses the provider's colour table and stays in `tessera-ui-macos`.
 - `src/permission.rs`: `SystemProbe` (`PermissionProbe`) and `accessibility_trusted`, the `AXIsProcessTrusted*` calls.

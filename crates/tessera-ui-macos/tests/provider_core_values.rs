@@ -160,6 +160,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -1142,6 +1143,7 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
 

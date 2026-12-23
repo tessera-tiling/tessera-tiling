@@ -180,9 +180,13 @@ impl TrayHost for HeadlessRuntime {
         Ok(Box::new(NoopTrayHandle))
     }
 
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: crate::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         if let Some(tray) = &self.tray {
-            return tray.create_notifier(drawn);
+            return tray.create_notifier(drawn, callback);
         }
         Rc::new(HudNotificationStrategy::new(
             Rc::new(RefCell::new(None)),

@@ -99,6 +99,7 @@ fn role_window(role: Role, hwnd: u64) -> Win32WindowRecord {
 
 fn monitor(id: u64, name: &str, rect: RawRect, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        identity: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -265,6 +266,7 @@ impl ConformanceHarness for WindowsHarness {
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let (_, session) = session_with(
             vec![MonitorInfoRecord {
+                identity: None,
                 work_area: RawRect::new(0, 0, 1920, 1040),
                 ..monitor(1, "DISPLAY1", RawRect::new(0, 0, 1920, 1080), true)
             }],
@@ -298,6 +300,7 @@ impl ConformanceHarness for WindowsHarness {
     fn open(&self, _scenario: Scenario) -> Result<OpenedSession<'_>, Unsupported> {
         let client = Arc::new(FakeWin32Client::new());
         client.insert_monitor(MonitorInfoRecord {
+            identity: None,
             monitor_id: 1,
             name: "DISPLAY1".into(),
             friendly_name: None,

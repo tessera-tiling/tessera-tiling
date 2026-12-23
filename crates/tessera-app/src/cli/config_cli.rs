@@ -163,7 +163,7 @@ pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessera_config::{CONFIG_KEYS, KeyKind};
+    use tessera_config::CONFIG_KEYS;
 
     #[test]
     fn doctor_and_diff_run_on_temp_config() {
@@ -218,10 +218,57 @@ mod tests {
     }
 
     #[test]
+    fn setting_values_cover_the_key_registry() {
+        use tessera_ui::preferences::PreferencesModel;
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let base = PreferencesModel::from_config(tessera_settings::Settings::default(), &words);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        let mut missing = vec![];
+        for entry in CONFIG_KEYS {
+            use tessera_config::KeyKind;
+            if entry.kind == KeyKind::Layout && entry.key != "layouts" {
+                continue;
+            }
+            let value = match entry.key {
+                // List insertion and removal belong to the Rules editor. The setting
+                // here is the switch, which is matched by rule content.
+                "floating" => continue,
+                // File-only policy. No PreferencesChange edits monitor focus.
+                "follow-monitor-thrown-windows" => continue,
+                // File-only until the preferences offer the switch.
+                "return-windows-with-monitor" => continue,
+                _ if entry.kind == KeyKind::Binding => match entry.value {
+                    tessera_config::ValueType::List => "[control]".into(),
+                    tessera_config::ValueType::Map
+                        if entry.default.is_none() || entry.default == Some("false") =>
+                    {
+                        "{mod: mod1, key: x}".into()
+                    }
+                    tessera_config::ValueType::Map => "false".into(),
+                    _ => panic!("unknown binding type for {}", entry.key),
+                },
+                "language" => "pt-BR".into(),
+                "ui-style" => "gtk".into(),
+                "accent-color" => "\"#128af0\"".into(),
+                "layouts" => "[wide, tall]".into(),
+                "mcp-allowed-tools" => "[list-windows]".into(),
+                _ => another_value(entry),
+            };
+            std::fs::write(&path, format!("{}: {value}\n", entry.key)).unwrap();
+            let (config, _) = tessera_config::load_config(&path).unwrap();
+            let m = PreferencesModel::from_config(&config, &words);
+            if !m.has_setting_inverse(&base) {
+                missing.push(entry.key);
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
+
+    #[test]
     fn config_diff_lists_every_changed_setting_and_no_other() {
-        let settings = CONFIG_KEYS.iter().filter(|entry| {
-            matches!(entry.kind, KeyKind::Setting | KeyKind::Preference) || entry.key == "layouts"
-        });
+        let settings = tessera_config::schema::user_settings()
+            .chain(tessera_config::schema::config_key("layouts"));
         let wrong: Vec<_> = settings
             .map(|entry| format!("{}: {}\n", entry.key, another_value(entry)))
             .filter(|text| listed(text) != [text.split(':').next().unwrap()])

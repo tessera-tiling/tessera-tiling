@@ -51,7 +51,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_AGENTS,
     header_description_id: pro_ids::UI_HEADER_DESC_AGENTS,
     icon_name: "app.tesseratiling.Tessera-agents-symbolic",
-    glyph: "✦",
+    glyph: None,
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     offered,

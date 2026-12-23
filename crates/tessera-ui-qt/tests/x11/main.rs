@@ -63,7 +63,7 @@ fn main() -> std::process::ExitCode {
         ),
         (
             "hud",
-            x11::unrun_reason(KIRIGAMI, &["xprop", "xwininfo"]),
+            x11::unrun_reason(KIRIGAMI, &["xprop", "xwininfo", "xdotool"]),
             hud::TESTS,
         ),
         (

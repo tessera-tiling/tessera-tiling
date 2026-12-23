@@ -33,7 +33,12 @@ impl NativeNotificationBackend for WinUiPeer {
         }
     }
 
-    fn post(&self, _tree: &Tree, _localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _tree: &Tree,
+        _localizer: &Localizer,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
 }

@@ -2,7 +2,7 @@
 //! The `ToolkitFactory` impl: each node kind goes to the family that realizes it.
 
 use tessera_ui::preferences::pages::nav::list_id;
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree};
 use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
 
 use super::board::TurningStack;
@@ -27,6 +27,10 @@ impl ToolkitFactory for AppKitFactory {
     type Hud = HudWindow;
     type Tray = NativeStatusBarBackend;
     type Notifier = UserNotificationCenterBackend;
+
+    fn realized(&self, tree: &Tree) {
+        self.share_heights(tree);
+    }
 
     fn window(&mut self, node: &ResolvedNode) -> AppKitPeer {
         self.shell_window(node)

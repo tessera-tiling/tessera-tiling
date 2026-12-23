@@ -17,6 +17,13 @@ pub fn config_key(key: &str) -> Option<&'static ConfigKey> {
     CONFIG_KEYS.iter().find(|entry| entry.key == key)
 }
 
+/// User settings in file order, excluding bindings and layout records.
+pub fn user_settings() -> impl Iterator<Item = &'static ConfigKey> {
+    CONFIG_KEYS
+        .iter()
+        .filter(|entry| matches!(entry.kind, KeyKind::Setting | KeyKind::Preference))
+}
+
 /// The category/origin of a configuration key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeyKind {

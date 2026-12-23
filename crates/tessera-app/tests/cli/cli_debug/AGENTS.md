@@ -1,15 +1,14 @@
-# crates/tessera-app/tests/cli_debug
+# crates/tessera-app/tests/cli/cli_debug
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Headless diagnostics CLI: argument grammar, rendering and the real binary. Own test target (`main.rs`).
+Headless diagnostics CLI: argument grammar, rendering and the real binary. Included by `tests/cli/cli_debug.rs` (target `cli`).
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root. |
 | `report.rs` | Report rendering tests. |
 | `spawn.rs` | Runs the real `tessera` binary: debug subcommands, failure paths and logging. |
 
@@ -24,7 +23,7 @@ Test-only directory. Add a file here and register it in the target file named un
 ## Dependencies
 
 ### Internal
-`tessera_app`, `tessera_backend`, `tessera_core`, `common` (`../common/`).
+`tessera_app`, `tessera_backend`, `tessera_core`, `tessera_app_test_support::harness` (imported as `common`).
 
 ## Manual Notes
 

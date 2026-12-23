@@ -1,7 +1,7 @@
 # tessera-license
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-13
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -16,11 +16,12 @@ Paths are relative to `crates/tessera-pro/licensing/`.
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Crate root and public exports. |
+| `Cargo.toml` | Manifest of the `tessera-license` crate; its licence is `Elastic-2.0`, not the workspace licence. |
 | `src/key.rs` | `verify`, `License`, `LicenseError`, `TrustedKey`, `IdPolicy` and the embedded `TRUSTED` list. |
 | `src/lease.rs` | `verify_lease`, `Lease`, `LeaseError`, `SeatProof`, `secret_commitment` and the embedded `TRUSTED_LEASE_KEYS` list. |
 | `src/time.rs` | `effective_time`, `TimeSample`, `EffectiveTime`, `ClockError`. |
 | `src/display.rs` | Sanitising of the holder name (control, bidirectional and invisible characters, joiners kept, 64-code-point cut). |
-| `tests/` | Verification, id policy, trust list, display, shared vector and staging tests. |
+| `tests/` | Verification, id policy, seat lease, effective time, trust list, display, shared vector and staging tests. |
 
 ## Subdirectories
 

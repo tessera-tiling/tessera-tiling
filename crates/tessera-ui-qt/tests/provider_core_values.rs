@@ -55,6 +55,10 @@ mod values {
     };
 
     support::qt_tests! {
+        fn undo_notice_keyboard_and_long_question() {
+            tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
+        }
+
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
@@ -187,6 +191,12 @@ mod values {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        tessera_ui_test_support::conformance::assert_notice_press(
+            &hud.hud,
+            support::settle,
+            || assert!(LiveHud::window().invoke("press")),
+            || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
+        );
         support::track(Some(LiveHud::window()));
         hud.hud.destroy();
     }

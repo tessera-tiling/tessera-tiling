@@ -1,15 +1,15 @@
 # crates/tessera-config/tests/persistence
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Test target `persistence`: load and save of the YAML file, comment and unknown-key preservation, atomic saves and save failures.
+Module `persistence` of the `config_behavior` target: load and save of the YAML file, comment and unknown-key preservation, atomic saves and save failures.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root; declares the modules. |
+| `main.rs` | Module root; declares the modules. |
 | `comment_preservation.rs` | A save keeps comments, order and spelling of the file it replaces. |
 | `yaml_roundtrip_and_unknown_keys.rs`, `roundtrip_and_corrosion_resilience.rs` | Round-trip, unknown-key preservation and corrupt-file safety. |
 | `config_compat.rs` | Configuration compatibility contract. |
@@ -21,11 +21,14 @@ Test target `persistence`: load and save of the YAML file, comment and unknown-k
 | `profiles.rs` | Profile decoding, per-profile diagnostics, preservation on save, and overlay layering. |
 | `session_files.rs` | Saved session files: round trip, owner-only mode, version and size refusals, corrupt file kept, rename keeps unknown fields, forced delete. |
 | `malformed_layout.rs`, `main_pane.rs` | Layout and main-pane memory in the stored file. |
+| `extension_keys.rs` | Keys an extension owns (`presets`, `profiles`, sync keys) survive a core save unchanged. |
+| `retired_layouts.rs` | A retired spelling loads as its replacement and the next save writes the new one. |
+| `yaml_spellings.rs` | Which hand-written scalar spellings the parser accepts or refuses. |
 
 ## For AI Agents
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test persistence`. Use `tempfile` directories only.
+`cargo nextest run --locked -p tessera-config --test config_behavior persistence::`. Use `tempfile` directories only.
 
 ### Common Patterns
 Fixtures from `tests/support/mod.rs` and `tests/fixtures/*.yml`.

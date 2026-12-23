@@ -107,10 +107,7 @@ impl App {
             | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
-        let restoring = matches!(
-            command,
-            Command::RestoreSlot { .. } | Command::RestoreSlotOptions { .. }
-        );
+        let restoring = super::super::monitor_return::is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if let Err(CoreError::Layout(error)) = &ran
@@ -248,6 +245,7 @@ impl App {
     /// `now` is true (shutdown, reload); see
     /// [`ConfigStore::flush_scheduled_save`].
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
+        self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
         self.report_failed_save(saved);
     }
@@ -354,60 +352,24 @@ impl App {
         // or the reload would bring back the older entry.
         self.flush_scheduled_save(true);
         let mut diagnostics = self.store.reload()?;
+        // The file is in force from here, so its language is too, whatever the steps below answer.
+        self.process_requests.insert(ProcessRequest::FollowLanguage);
         let mut commands = Vec::new();
         let (mut ctx, components) = self.components(&mut commands);
         for component in components {
             component.on_config_changed(&mut ctx);
         }
-        diagnostics.extend(self.project(ProjectionCause::Reload)?);
-        self.process_requests.insert(ProcessRequest::FollowLanguage);
+        match self.project(ProjectionCause::Reload) {
+            Ok(projected) => diagnostics.extend(projected),
+            Err(error) => {
+                // The error takes the place of the answer that carries them.
+                for diagnostic in &diagnostics {
+                    report_diagnostic(&self.localizer, diagnostic);
+                }
+                return Err(error);
+            }
+        }
         Ok(diagnostics)
-    }
-
-    /// Puts every active window back at the frame it had when it first
-    /// appeared, so shutting down leaves the desktop as it was found.
-    ///
-    /// The initial frames become the conciliator's plan and one
-    /// reconciliation round sends them, against a fresh inventory read: a
-    /// window already back at its frame gets no request. A window that
-    /// vanished meanwhile is skipped; any other backend failure is returned
-    /// for the caller to report.
-    ///
-    /// Each frame is expressed in the extents its window has *now* (see
-    /// `InitialFrame::under`), so a window whose decorations changed since
-    /// it was first seen goes back to the client it had.
-    pub(in crate::wiring) fn restore_initial_geometry(&mut self) -> Result<(), AppError> {
-        // No inventory (display asleep): nothing to restore, as in `observe_backend`.
-        let snapshot = match self.backend.snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
-            Err(error) => return Err(AppError::backend_operation(error)),
-        };
-        let initial: Vec<Placement> = self
-            .state
-            .windows
-            .values()
-            .filter_map(|window| {
-                let first = window.model.initial?;
-                let first = super::InitialFrame {
-                    frame: first.frame,
-                    extents: first.extents.map(|e| tessera_backend::FrameExtents {
-                        top: e.top,
-                        right: e.right,
-                        bottom: e.bottom,
-                        left: e.left,
-                    }),
-                };
-                let now = snapshot.window(window.id()).and_then(|info| info.extents);
-                Some(Placement {
-                    window: window.id(),
-                    frame: first.under(now),
-                })
-            })
-            .collect();
-        self.capture(&snapshot);
-        self.frames.conciliator.plan_frames(&initial);
-        self.reconcile_now().map_err(EffectFailure::into_app_error)
     }
 }
 

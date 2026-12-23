@@ -5,6 +5,9 @@ use super::*;
 
 impl WindowController {
     pub(super) fn edit(&mut self, node: &NodeId, edit: Edit, host: &mut dyn WindowHost) {
+        if edit == Edit::Press && self.history_press(node, host) {
+            return;
+        }
         if self.shell.on_edit(node, edit.clone()) {
             self.show_current(host);
             return;
@@ -42,7 +45,22 @@ impl WindowController {
             self.notice(request, host);
             return;
         }
-        let effects = self.with_page(|page| page.handle_event(node, edit));
+        if edit == Edit::Press
+            && let Some(section) = self
+                .page()
+                .and_then(|page| page.tree().get(node))
+                .and_then(|target| target.opens)
+        {
+            self.navigate(section, host);
+            return;
+        }
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        let Some(effects) = page.handle_event(node, edit) else {
+            tracing::warn!(?node, "Preferences input has no bound message");
+            return;
+        };
         self.editing = Some(node.clone());
         self.run(effects, host);
         self.editing = None;
@@ -78,10 +96,26 @@ impl WindowController {
     /// A button of the notices was pressed.
     pub(super) fn notice(&mut self, request: NoticesRequest, host: &mut dyn WindowHost) {
         match request {
-            NoticesRequest::Resend(change) => self.dispatch(WindowInput::Submit(change), host),
+            NoticesRequest::Resend(changes) => {
+                self.resend = changes.into();
+                self.resend_next(host);
+            }
             NoticesRequest::OpenPermissions => {
                 self.shell.open_page(PERMISSIONS_PAGE);
                 self.show_current(host);
+            }
+        }
+    }
+
+    /// Asks the next change of the band again, once nothing waits for an answer: an answer can end
+    /// a later change, which names a rule by its place.
+    pub(super) fn resend_next(&mut self, host: &mut dyn WindowHost) {
+        while self.waiting.is_empty()
+            && let Some(change) = self.resend.pop_front()
+        {
+            let current = self.notices.borrow_mut().still_failed(&change);
+            if let Some(change) = current {
+                self.retry_history(change, host);
             }
         }
     }
@@ -144,6 +178,7 @@ impl WindowController {
         };
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
+            DialogResult::RestorePage => self.begin_restore(host),
             DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
@@ -224,6 +259,12 @@ impl WindowController {
                 }
                 PageEffect::Submit(change) => {
                     self.dispatch(WindowInput::Submit(change), host);
+                }
+                PageEffect::TakenBack(taken) => {
+                    self.notices.borrow_mut().take_back(taken);
+                    if !std::mem::replace(&mut rendered, true) {
+                        host.apply(WindowCommand::Render);
+                    }
                 }
                 PageEffect::Copy(request) => self.copy(request, host),
                 PageEffect::Ask(request) => self.ask(request, self.focus.clone(), host),

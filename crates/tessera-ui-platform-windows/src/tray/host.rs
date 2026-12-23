@@ -78,10 +78,15 @@ impl NativeNotificationBackend for Win32TrayHost {
 
     /// Sends the card as a toast through `AppNotificationManager`; a missing service is the typed
     /// refusal the notifier answers with the same payload on the HUD.
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         let payload = AppNotificationPayload::from_tree(tree, localizer)
             .ok_or_else(|| NotificationError::DeliveryFailed("not a notification card".into()))?;
-        app_notification::deliver(&payload)
+        app_notification::deliver(&payload, callback)
     }
 }
 

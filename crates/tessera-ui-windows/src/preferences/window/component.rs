@@ -50,6 +50,7 @@ use windows_reactor::{
 mod chrome;
 
 mod messages;
+mod search_box;
 mod shell_chord;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
@@ -123,6 +124,8 @@ pub(crate) struct PendingEffects {
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
+    held_notice: Option<(NodeId, bool, bool)>,
+    field_focus: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
     timers: Vec<(TimerId, ComponentTimer)>,
@@ -198,6 +201,9 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 }
 
 pub(crate) enum Message {
+    Undo,
+    FieldFocus(bool),
+    Hold(NodeId, bool, bool),
     WindowWidth(u32),
     Section(Option<String>),
     Search(String),
@@ -313,6 +319,8 @@ impl Component for PreferencesWindow {
         });
         let mut window = Self {
             app,
+            held_notice: None,
+            field_focus: false,
             pending,
             timers: Vec::new(),
             scheme: theme::current(),

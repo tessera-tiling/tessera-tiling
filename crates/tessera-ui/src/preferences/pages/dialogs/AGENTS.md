@@ -18,7 +18,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The dialog trees themselves are declared in `../dialogs.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test pages_dialogs --test pages_dialogs_state`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^pages_dialogs::/)) or (binary(=ui_a) and test(/^pages_dialogs_state::/))'`.
 
 ## Dependencies
 

@@ -21,6 +21,21 @@ pub use query_hook::{QueryHook, RoundTripCounter};
 use tessera_backend::{WindowFacts, WindowState};
 use tessera_core::observed::Observed;
 
+/// Adds a field that no build knows to every object of `frame`, as a later release could. A
+/// rectangle is four numbers in every release.
+pub fn add_unknown_fields(frame: &mut serde_json::Value) {
+    match frame {
+        serde_json::Value::Object(fields) => {
+            fields.values_mut().for_each(add_unknown_fields);
+            if !fields.contains_key("width") {
+                fields.insert("of_a_later_release".to_owned(), true.into());
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(add_unknown_fields),
+        _ => {}
+    }
+}
+
 /// An ordinary window: every state fact read and false.
 pub const fn ordinary() -> WindowState {
     WindowState::observed(WindowFacts {

@@ -4,6 +4,15 @@
 use super::*;
 
 impl Painter<'_, '_> {
+    // Rows may draw controls directly, bypassing node(). Wrap each editor
+    // here so a slider beside a NumberBox still delegates Ctrl+Z to the window.
+    pub(super) fn editor(&self, field: View) -> Border {
+        Border::new()
+            .content(field)
+            .on_got_focus(self.context.callback(|_| Message::FieldFocus(true)))
+            .on_lost_focus(self.context.callback(|_| Message::FieldFocus(false)))
+    }
+
     pub(super) fn control(&self, node: &TreeNode) -> View {
         let id = node.id.clone();
         match node.kind {
@@ -144,6 +153,7 @@ impl Painter<'_, '_> {
                 } else {
                     number_box
                 };
+                let number_box = self.editor(number_box.into());
                 let unit = || {
                     node.unit.as_ref().map(|unit| {
                         KeyedView::new(
@@ -214,12 +224,13 @@ impl Painter<'_, '_> {
                         .horizontal_alignment(HorizontalAlignment::Left);
                 }
                 // The field the core returns the focus to (a refused key) takes it.
-                match &self.focus_button {
+                let field = match &self.focus_button {
                     Some((target, reference)) if *target == node.id => {
                         field.element_ref(*reference).into()
                     }
                     _ => field.into(),
-                }
+                };
+                self.editor(field).into()
             }
         }
     }
@@ -246,6 +257,13 @@ impl Painter<'_, '_> {
             button
                 .background(brand_color(tessera_ui_platform_windows::system_accent()))
                 .resource_overrides(accent_fill())
+        } else if node.kind == NodeKind::Chip && !self.segmented.get() {
+            // `.chip-btn`: a pill, its radius at most half the height of the button.
+            let half = f64::from(self.table.control_size(ControlSize::Regular)) / 2.0;
+            let radius = f64::from(DrawnValues::for_design(Design::Windows).chip.radius).min(half);
+            button.resource_overrides(
+                ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(radius)),
+            )
         } else {
             button
         };

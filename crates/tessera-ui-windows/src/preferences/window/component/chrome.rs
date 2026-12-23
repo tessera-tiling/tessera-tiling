@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The window chrome: the navigation shell, the search box and the frame of the shown page.
+//! The window chrome: the navigation shell and the frame of the shown page.
 
 use super::*;
 use crate::platform::window::prepare_preferences_window;
@@ -313,6 +313,10 @@ impl PreferencesWindow {
             .chain(floating);
         drop(notices);
         for toast in notice {
+            let enter = toast.id.clone();
+            let exit = enter.clone();
+            let focus = enter.clone();
+            let blur = enter.clone();
             children.push(KeyedView::new(
                 toast.id.to_string(),
                 Border::new()
@@ -320,6 +324,18 @@ impl PreferencesWindow {
                     .horizontal_alignment(HorizontalAlignment::Center)
                     .vertical_alignment(VerticalAlignment::Bottom)
                     .margin(Thickness::new(0.0, 0.0, 0.0, edge_gap))
+                    .on_pointer_entered(
+                        context.callback(move |_| Message::Hold(enter.clone(), true, true)),
+                    )
+                    .on_pointer_exited(
+                        context.callback(move |_| Message::Hold(exit.clone(), true, false)),
+                    )
+                    .on_got_focus(
+                        context.callback(move |_| Message::Hold(focus.clone(), false, true)),
+                    )
+                    .on_lost_focus(
+                        context.callback(move |_| Message::Hold(blur.clone(), false, false)),
+                    )
                     .content(render(&toast, &localizer, context, compact)),
             ));
         }
@@ -396,66 +412,37 @@ impl PreferencesWindow {
                 ),
             ));
         }
-        Grid::new()
+        let grid = Grid::new()
             .rows([
                 GridLength::Auto,
                 GridLength::Auto,
                 GridLength::Star(1.0),
                 GridLength::Auto,
             ])
-            .keyed_children(children)
+            .keyed_children(children);
+        let editing = self.field_focus;
+        let recording = self
+            .app
+            .page_tree()
+            .as_ref()
+            .and_then(recording_recorder)
+            .is_some();
+        let sender = context.sender();
+        Border::new()
+            .content(grid)
+            .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
+                if crate::preferences::window::settings_undo(
+                    info.key.0,
+                    info.modifiers == InputModifiers::CONTROL,
+                    editing,
+                    recording,
+                ) {
+                    sender.send(Message::Undo)
+                } else {
+                    false
+                }
+            }))
             .into()
-    }
-
-    pub(crate) fn search_box(
-        &self,
-        context: &mut ViewContext<Self>,
-        announcer: &ElementRef<AutoSuggestBox>,
-    ) -> View {
-        let field = AutoSuggestBox::new()
-            .element_ref(announcer)
-            .placeholder_text(self.app.search_placeholder())
-            .text(self.app.search_query())
-            .items_source(
-                self.app
-                    .search_suggestions()
-                    .into_iter()
-                    .map(|hit| hit.label),
-            )
-            .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())));
-        // shortcut: the capsule is only shown, the reactor has no accelerator for the K key,
-        // upgrade when it has.
-        let mut children = vec![KeyedView::new("field", field)];
-        let Some(shortcut) = self.app.search_shortcut_hint() else {
-            return Grid::new().keyed_children(children).into();
-        };
-        let keycap = DrawnValues::for_design(Design::Windows).sidebar_keycap;
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let ink = Win32Translation::color(
-            ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
-            dark,
-        );
-        let capsule = Border::new()
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .vertical_alignment(VerticalAlignment::Center)
-            .margin(Thickness::new(0.0, 0.0, f64::from(keycap.gap) * 2.0, 0.0))
-            .padding(Thickness::xy(
-                f64::from(keycap.shape.padding_inline),
-                f64::from(keycap.shape.padding_block),
-            ))
-            .corner_radius(f64::from(keycap.shape.radius))
-            .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
-            .content(
-                TextBlock::new()
-                    .text(shortcut)
-                    .font_size(14.0 * f64::from(keycap.text_percent) / 100.0)
-                    .font_weight(FontWeight::new(keycap.weight.css()).unwrap_or(FontWeight::NORMAL))
-                    .foreground(Color::rgb(ink as u8, (ink >> 8) as u8, (ink >> 16) as u8)),
-            );
-        children.push(KeyedView::new("shortcut", capsule));
-        Grid::new().keyed_children(children).into()
     }
 
     pub(crate) fn page(

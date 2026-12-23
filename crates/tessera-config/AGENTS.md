@@ -1,7 +1,7 @@
 # tessera-config
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -18,6 +18,7 @@ Paths are relative to `crates/tessera-config/`.
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Crate root: `AppConfig`, the extension key constants and the public exports. |
+| `Cargo.toml` | Manifest; declares the one test target, `config_behavior`. |
 | `src/error.rs` | `ConfigError`, `RowProblem` and `ValueError`. |
 | `src/store/persistence.rs` | `load_config`, `save_config`, `save_with` and `SaveRequest`: YAML load and atomic save. |
 | `src/store.rs`, `src/store/paths.rs` | Three-way merge with an outside edit (`merge_config`). Load of the file at the path the caller resolved. |
@@ -32,18 +33,18 @@ Paths are relative to `crates/tessera-config/`.
 | `src/profiles.rs` | Context profiles: decoding of `profiles`, its diagnostics, and the overlay layered below the overrides. |
 | `src/preferences.rs`, `src/settings.rs` | Typed preferences and conversion to and from `tessera-settings`. |
 | `src/projection.rs` | Projection of the configuration onto core state, layout options, margins and window rules. |
-| `src/bindings.rs` | Shortcut modifier groups and command overrides. |
-| `src/windows_rules/` | Floating rules (`floating.rs`), their undo (`../windows_rules.rs`) and window-to-workspace assignments (`workspace_assignments.rs`). |
-| `src/layouts/` | Custom layout script discovery (`../layouts.rs`) and per-output, per-workspace layout memory (`workspace_layouts/`). |
+| `src/bindings.rs`, `src/bindings/shortcuts.rs` | Shortcut modifier groups and command overrides. |
+| `src/windows_rules/` | Floating rules (`floating.rs`), their undo (`src/windows_rules.rs`) and window-to-workspace assignments (`workspace_assignments.rs`). |
+| `src/layouts/` | Custom layout script discovery (`src/layouts.rs`) and per-output, per-workspace layout memory (`workspace_layouts/`). |
 | `examples/generate_schema.rs` | Prints the JSON Schema derived from `CONFIG_KEYS`. |
-| `tests/` | One test binary per topic: `persistence`, `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection`, `schema`. `tests/support/mod.rs` holds shared fixtures. |
+| `tests/` | One `config_behavior` test binary with a module per topic: `persistence`, `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection`, `schema`, `sync_projection`. `tests/support/mod.rs` holds shared fixtures. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Crate source: codec, store, schema, layouts, window rules, projection (see `src/AGENTS.md`) |
-| `tests/` | One integration test binary per topic (see `tests/AGENTS.md`) |
+| `tests/` | One integration test module per topic (see `tests/AGENTS.md`) |
 | `examples/` | `generate_schema` example and the commented example `tessera.yml` (see `examples/AGENTS.md`) |
 | `schema/` | Committed JSON Schema output (see `schema/AGENTS.md`) |
 
@@ -78,7 +79,7 @@ Paths are relative to `crates/tessera-config/`.
 
 ## Testing and focal command
 
-- Integration tests in `crates/tessera-config/tests/` are one binary per topic (`tests/<topic>/main.rs` plus one module per concern): `persistence` (YAML round-trips, comment and unknown-key preservation, atomic and symlink-resolved saves, failed saves), `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection` (`tessera-settings` and core conversion) and `schema` (schema parity against `CONFIG_KEYS`, the JSON schema and the example). Shared fixtures live in `tests/support/mod.rs`. A new test goes into the module of its topic, not into a new top-level file.
+- Integration tests in `crates/tessera-config/tests/` are one module per topic of the `config_behavior` binary (`tests/<topic>/main.rs` plus one module per concern): `persistence` (YAML round-trips, comment and unknown-key preservation, atomic and symlink-resolved saves, failed saves), `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection` (`tessera-settings` and core conversion), `schema` (schema parity against `CONFIG_KEYS`, the JSON schema and the example) and `sync_projection` (folder-sync keys and the `shared.yml` codec). Shared fixtures live in `tests/support/mod.rs`. A new test goes into the module of its topic, not into a new top-level file.
 - Test against temporary directories (`tempfile`) and in-memory YAML fixtures, never the user's home directory or host files.
 - Focal command: `cargo nextest run --locked -p tessera-config`
 

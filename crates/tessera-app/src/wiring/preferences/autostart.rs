@@ -8,13 +8,11 @@ pub(super) fn apply(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
-    let locale = session.localizer().locale();
+    let provider = session.autostart_provider()?;
     match change {
-        PreferencesChange::SetAutostart(val) => {
-            set_autostart(session, val, crate::platform::autostart_provider(locale)?)
-        }
+        PreferencesChange::SetAutostart(val) => set_autostart(session, val, provider),
         PreferencesChange::OpenAutostartSettings => {
-            crate::platform::autostart_provider(locale)?.open_settings()?;
+            provider.open_settings()?;
             Ok(None)
         }
         _ => Err(misrouted()),
@@ -132,6 +130,24 @@ mod tests {
 
         set_autostart(&mut session, false, Box::new(provider.clone())).unwrap();
         assert!(!provider.on() && !session.autostart_enabled());
+    }
+
+    #[test]
+    fn a_session_without_the_live_environment_leaves_the_computer_as_it_is() {
+        let (_dir, mut session) = session_with_config("");
+        let error = apply(&mut session, PreferencesChange::SetAutostart(true)).unwrap_err();
+        assert_eq!(error.detail(), Some(std::env::consts::OS));
+        assert!(!session.autostart_enabled());
+        for change in [
+            PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenCustomLayoutsFolder,
+            PreferencesChange::OpenNotificationSettings,
+        ] {
+            assert!(
+                super::super::apply_change_inner(&mut session, change.clone()).is_err(),
+                "{change:?}"
+            );
+        }
     }
 
     #[test]

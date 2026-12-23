@@ -4,7 +4,7 @@
 
 use crate::peers::WinUiPeer;
 use std::time::Duration;
-use tessera_core::geometry::{Point, Rect};
+use tessera_core::geometry::Rect;
 use tessera_ui::HudSurface;
 use tessera_ui::hud::{HUD_CARD, HudPlacement, HudStep, HudTimeline};
 use tessera_ui::toolkit::component::Tree;
@@ -101,23 +101,4 @@ impl WinUiSessionHud {
     pub fn is_visible(&self) -> bool {
         self.dispatched && self.timeline.is_visible()
     }
-
-    /// Top-left of a `width` by `height` card on the monitor work `area`: centered
-    /// across, card center at 44% of the area height, clamped inside; `None` when the
-    /// card does not fit. Mirrors the core's placer for [`HUD_CARD`].
-    pub fn card_origin(area: Rect, width: u32, height: u32) -> Option<Point> {
-        if width == 0 || height == 0 || width > area.width() || height > area.height() {
-            return None;
-        }
-        let center_y =
-            (u64::from(area.height()) * u64::from(HUD_CARD.vertical_center_percent) / 100) as i32;
-        let x = area.x() + ((area.width() - width) / 2) as i32;
-        let y = (area.y() + center_y - (height / 2) as i32)
-            .max(area.y())
-            .min(area.y() + (area.height() - height) as i32);
-        Some(Point::new(x, y))
-    }
 }
-
-#[cfg(test)]
-mod tests;

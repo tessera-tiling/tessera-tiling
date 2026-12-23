@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/tests/a11y
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Accessibility behaviour of the Preferences window: accessible names, roles, the AT-SPI tree, focus of real flows and announcements.
@@ -13,6 +13,7 @@ Accessibility behaviour of the Preferences window: accessible names, roles, the 
 | ``a11y_click_picker_focus.rs`` | Focus after the click picker. |
 | ``a11y_explicit_accessible_names.rs`` | Explicit accessible names. |
 | ``a11y_feedback_retry.rs`` | Feedback and retry announcements. |
+| ``a11y_focus_handed_off_a_removed_region.rs`` | Focus moves off a region that leaves the window. |
 | ``a11y_focus_kept_when_a_control_disables.rs`` | Focus survives a control disabling. |
 | ``a11y_roles_and_names_audit.rs`` | Roles and names audit of the pages. |
 | ``a11y_sidebar_scroll.rs`` | Sidebar scrolling. |

@@ -10,6 +10,7 @@ use super::*;
 /// buttons that move it or take it out of the cycle. `step`, the card of the resize step,
 /// ends the controls of the main pane.
 pub(super) fn detail(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
@@ -30,7 +31,8 @@ pub(super) fn detail(
         draft: None,
     };
     let limit = limit_line(id.child("sample-windows-limit"), &samples);
-    let sample = TreeNode::new(sample_id(page), NodeKind::Number)
+    let sample = bindings
+        .control(sample_id(page), NodeKind::Number, Message::Sample)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_SAMPLE_WINDOWS))
         .with_stepper()
         .with_look(Look::Muted)
@@ -93,7 +95,8 @@ pub(super) fn detail(
                 ..LayoutSpec::of(NodeKind::Group)
             })
             .with_child(
-                TreeNode::new(use_id(page), NodeKind::Button)
+                bindings
+                    .control(use_id(page), NodeKind::Button, Message::Use)
                     .with_text(
                         TextRef::new(tessera_i18n::ids::UI_LAYOUTS_USE_IN)
                             .arg("place", use_place(model)),
@@ -124,15 +127,17 @@ pub(super) fn detail(
             divider: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_children(main_pane(&knobs_id(page), layout, model))
+        .with_children(main_pane(bindings, &knobs_id(page), layout, model))
         .with_children(step);
     // The button shows a short label; the sentence is what a reader speaks.
-    let button = |node: NodeId,
+    let button = |bindings: &mut Bindings,
+                  node: NodeId,
                   label: tessera_i18n::Message,
                   sentence: tessera_i18n::Message,
                   enabled: bool,
                   symbol| {
-        TreeNode::new(node, NodeKind::Button)
+        bindings
+            .control(node, NodeKind::Button, Message::Remove)
             .with_text(TextRef::new(label))
             .with_accessible_name(TextRef::new(sentence).arg("name", TextArg::Text(name.clone())))
             .with_symbol(symbol)
@@ -148,7 +153,7 @@ pub(super) fn detail(
             wrap: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(move_menu(page, &name, place, length));
+        .with_child(move_menu(bindings, page, &name, place, length));
     // The last layout of the cycle stays: a cycle with no layout steps through nothing.
     let actions = TreeNode::new(actions_id(page), NodeKind::Group)
         .with_look(Look::Actions)
@@ -164,6 +169,7 @@ pub(super) fn detail(
         })
         .with_child(tools)
         .with_child(button(
+            bindings,
             remove_id(page),
             tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
             tessera_i18n::ids::UI_LABEL_REMOVE_LAYOUT,
@@ -199,6 +205,7 @@ pub(super) fn detail(
 /// side by side with the gap of a float and stacked, the card under the cycle, in the compact
 /// form. The columns are as tall as the taller of the two. `step` goes to the card.
 pub(super) fn split(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
@@ -214,8 +221,18 @@ pub(super) fn split(
             flush: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(cycle(page, state, model))
-        .with_child(detail(page, state, model, step))
+        .with_child(cycle(bindings, page, state, model))
+        .with_child(
+            TreeNode::new(shown_id(page), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::Fill,
+                    gap: Some(Spacing::Related),
+                    flush: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(reorder_hint(page, model))
+                .with_child(detail(bindings, page, state, model, step)),
+        )
 }
 
 /// The card that holds the two switches of "Where to use", under the group `where`.
@@ -262,9 +279,16 @@ pub(super) fn switch_row(
 
 /// The menu that moves the layout shown to the start, one place earlier or later, or to the
 /// end of the cycle; it offers only the moves that change its place.
-fn move_menu(page: &NodeId, name: &TextRef, place: Option<usize>, length: usize) -> TreeNode {
+fn move_menu(
+    bindings: &mut Bindings,
+    page: &NodeId,
+    name: &TextRef,
+    place: Option<usize>,
+    length: usize,
+) -> TreeNode {
     let offered = place.map_or_else(Vec::new, |from| CycleMove::offered(from, length));
-    TreeNode::new(move_id(page), NodeKind::MenuButton)
+    bindings
+        .control(move_id(page), NodeKind::MenuButton, Message::Move)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_MOVE))
         .with_accessible_name(
             TextRef::new(tessera_i18n::ids::UI_LABEL_MOVE_LAYOUT)

@@ -140,12 +140,13 @@ impl AdwFactory {
             .and_then(|parent| self.notices.get(parent))
         {
             let notice = Rc::clone(notice);
+            let mut control = AdwControl::from(self.gtk.button(node));
             notice.borrow_mut().action = Some((
                 node.text.clone().unwrap_or_default(),
                 Rc::new(self.gtk.reporter(node)),
+                self.gtk.native(&node.id),
             ));
             queue(&notice, &self.adw);
-            let mut control = AdwControl::from(self.gtk.button(node));
             control.notice = Some((notice, self.adw.clone()));
             return control;
         }

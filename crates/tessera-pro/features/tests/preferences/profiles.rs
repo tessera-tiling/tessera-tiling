@@ -13,7 +13,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Compact, describes_row};
 
@@ -154,7 +154,9 @@ fn without_a_licence_the_controls_are_off_and_requires_pro_opens_support() {
     assert_eq!(gate.kind, NodeKind::Banner);
     assert_eq!(gate.children.last().map(|n| &n.id), Some(&requires));
     assert_eq!(
-        state.handle_event(&requires, Edit::Press),
+        state
+            .handle_event(&requires, Edit::Press)
+            .expect("a bound control"),
         vec![PageEffect::Navigate(tessera_pro::preferences::pro::SECTION)]
     );
 }
@@ -168,19 +170,35 @@ fn each_control_asks_for_its_change() {
     };
     let automatic = profiles::automatic_id(&page());
     assert_eq!(
-        submitted(state.handle_event(&automatic, Edit::Toggle(true))),
+        submitted(
+            state
+                .handle_event(&automatic, Edit::Toggle(true))
+                .expect("a bound control")
+        ),
         use_profile(None)
     );
     assert_eq!(
-        submitted(state.handle_event(&automatic, Edit::Toggle(false))),
+        submitted(
+            state
+                .handle_event(&automatic, Edit::Toggle(false))
+                .expect("a bound control")
+        ),
         use_profile(Some("docked"))
     );
     assert_eq!(
-        submitted(state.handle_event(&profiles::use_id(&page(), "docked"), Edit::Press)),
+        submitted(
+            state
+                .handle_event(&profiles::use_id(&page(), "docked"), Edit::Press)
+                .expect("a bound control")
+        ),
         use_profile(Some("docked"))
     );
     assert_eq!(
-        submitted(state.handle_event(&profiles::open_config_id(&page()), Edit::Press)),
+        submitted(
+            state
+                .handle_event(&profiles::open_config_id(&page()), Edit::Press)
+                .expect("a bound control")
+        ),
         PreferencesChange::OpenConfigFolder
     );
 }
@@ -190,7 +208,9 @@ fn turning_automatic_off_with_no_profile_in_force_puts_the_switch_back() {
     let model = with_profiles(licensed(), |profiles| profiles.active = None);
     let mut state = state(model);
     let automatic = profiles::automatic_id(&page());
-    let effects = state.handle_event(&automatic, Edit::Toggle(false));
+    let effects = state
+        .handle_event(&automatic, Edit::Toggle(false))
+        .expect("a bound control");
     assert!(effects.contains(&PageEffect::RefreshControl(automatic.clone())));
     assert_eq!(
         node(state.tree(), &automatic).state,
@@ -348,4 +368,21 @@ fn a_profile_keeps_its_button_beside_the_text_when_narrow() {
         row.layout.compact,
         tessera_ui::toolkit::layout::Compact::Keep
     );
+}
+
+/// The rows of the page stand on cards, not in the columns of a form.
+#[test]
+fn every_card_of_the_page_is_a_list_of_rows() {
+    registered();
+    let page = profiles::page(&content(), &licensed());
+    let cards: Vec<&TreeNode> = page
+        .children
+        .iter()
+        .flat_map(|part| std::iter::once(part).chain(&part.children))
+        .filter(|node| node.kind == NodeKind::Card)
+        .collect();
+    assert_eq!(cards.len(), 3, "status, Automatic and the profiles");
+    for card in cards {
+        assert_eq!(card.look, Look::RowList, "{}", card.id);
+    }
 }

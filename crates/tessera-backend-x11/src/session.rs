@@ -299,6 +299,7 @@ impl SessionInner {
             Ok(snapshot) => Ok(tessera_backend::BackendTick {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures,
             }),
             Err(error) => {
@@ -584,6 +585,7 @@ mod session_state_tests {
                     windows: Vec::new(),
                     workspace: WorkspaceId::new(0),
                     workspaces: vec![WorkspaceId::new(0)],
+                    elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                     workspace_names: vec!["1".into()],
                     workspace_keys: Vec::new(),
                     outputs: Vec::new(),

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live HUD acceptance (iced task 3.3): the real iced daemon shows one card, and after a few
 //! seconds, on the daemon's own thread, the window the session gave it is inspected: no
-//! frame, above the other windows, never focused, click-through. No harness: winit wants the
-//! main thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
+//! frame, above the other windows, never focused, click-through. On X11 a second card has an
+//! action: a held press on it leaves the focus where it was. No harness: winit wants the main
+//! thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
 
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudMessage, HudNotice, HudPlacement, NativeWindow};
+use tessera_ui::hud::{HudMessage, HudNotice, HudPlacement, HudSurface, NativeWindow};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::{AppLifecycle, HudHost, Timers};
@@ -36,26 +38,31 @@ fn main() -> ExitCode {
     });
     show(
         placement,
-        Box::new(move || {
-            std::process::exit(report(&session::checks(&before)));
+        Box::new(move |_surface| {
+            let checks = session::checks(&before);
+            #[cfg(target_os = "linux")]
+            session::press(_surface, before, checks);
+            #[cfg(not(target_os = "linux"))]
+            std::process::exit(report(&checks));
         }),
     )
 }
 
 /// Shows one card through the real daemon and runs `after` on the daemon's thread once the
 /// window had time to open and be dressed. Only returns when the daemon fails.
-fn show(placement: HudPlacement, after: Box<dyn FnOnce()>) -> ExitCode {
+fn show(placement: HudPlacement, after: Box<dyn FnOnce(&dyn HudSurface)>) -> ExitCode {
     let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
     let localizer = Arc::new(Localizer::with_locale("en"));
-    let surface = runtime.create_hud(
+    let surface: Rc<dyn HudSurface> = Rc::from(runtime.create_hud(
         Duration::from_secs(60),
         Arc::clone(&localizer),
         DrawnValues::DEFAULT,
-    );
+    ));
     let notice = HudNotice::new(HudMessage::WindowCount(3), &localizer);
-    surface.show(&hud(&notice));
     surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
-    runtime.once_after(SETTLE, after);
+    surface.show(&hud(&notice));
+    let shown = Rc::clone(&surface);
+    runtime.once_after(SETTLE, Box::new(move || after(&*shown)));
     let code = runtime.run(&[]);
     println!("FAIL hud_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE
@@ -106,7 +113,7 @@ mod wayland {
     pub fn main() -> ExitCode {
         if std::env::var_os("WAYLAND_DEBUG").is_some() {
             // The traced child: show the card, then leave.
-            return super::show(placement(), Box::new(|| std::process::exit(0)));
+            return super::show(placement(), Box::new(|_| std::process::exit(0)));
         }
         let exe = std::env::current_exe().expect("this test binary");
         let child = Command::new(exe)
@@ -192,6 +199,13 @@ mod wayland {
 
 #[cfg(target_os = "linux")]
 mod session {
+    use std::sync::Arc;
+
+    use tessera_i18n::Localizer;
+    use tessera_ui::hud::{HudNotice, HudSurface, NoticeAction};
+    use tessera_ui::toolkit::component::TextRef;
+    use tessera_ui::toolkit::hud::hud;
+    use tessera_ui::tray::TrayAction;
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK};
     use x11rb::protocol::xproto::{
@@ -235,6 +249,72 @@ mod session {
             client,
             focus,
         })
+    }
+
+    /// Shows a card with an action and holds the pointer button on it, from a thread of its own so
+    /// the daemon goes on drawing. Ends the run with `checks` and what the press did.
+    pub fn press(surface: &dyn HudSurface, before: Before, mut checks: Vec<(&'static str, bool)>) {
+        let localizer = Localizer::with_locale("en");
+        let problem = HudNotice::from("Problem".to_owned()).with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &localizer,
+        );
+        let (pressed, actions) = std::sync::mpsc::channel();
+        let input = surface.input().expect("the card hears a press");
+        input.bind(Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+        surface.show(&hud(&problem));
+        std::thread::spawn(move || {
+            std::thread::sleep(super::SETTLE);
+            checks.extend(held_press(&before));
+            checks.push((
+                "the press runs the action",
+                actions.recv_timeout(super::SETTLE) == Ok(TrayAction::OpenPreferences),
+            ));
+            std::process::exit(super::report(&checks));
+        });
+    }
+
+    fn held_press(before: &Before) -> Vec<(&'static str, bool)> {
+        let (conn, screen) = x11rb::connect(None).expect("the X server answers");
+        let root = conn.setup().roots[screen].root;
+        let atom = |name: &[u8]| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
+        let Some(card) = find(&conn, root, atom(b"_NET_WM_NAME"), atom(b"UTF8_STRING")) else {
+            return vec![("a card with an action shows", false)];
+        };
+        let size = conn.get_geometry(card).unwrap().reply().unwrap();
+        let origin = conn.translate_coordinates(card, root, 0, 0);
+        let origin = origin.unwrap().reply().unwrap();
+        let xdotool = |args: &[&str]| {
+            let status = std::process::Command::new("xdotool").args(args).status();
+            assert!(status.expect("xdotool runs").success(), "xdotool {args:?}");
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        };
+        let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
+        xdotool(&[
+            "mousemove",
+            &(i32::from(origin.dst_x) + i32::from(size.width) / 2).to_string(),
+            &(i32::from(origin.dst_y) + i32::from(size.height) / 2).to_string(),
+        ]);
+        xdotool(&["mousedown", "1"]);
+        let held = focus();
+        xdotool(&["mouseup", "1"]);
+        vec![
+            ("a card with an action shows", true),
+            (
+                "a held press leaves the input focus where it was",
+                held == before.focus,
+            ),
+            (
+                "the released press leaves the input focus where it was",
+                focus() == before.focus,
+            ),
+        ]
     }
 
     fn find(conn: &RustConnection, parent: Window, net_name: u32, utf8: u32) -> Option<Window> {

@@ -83,6 +83,7 @@ pub(super) fn scope_tag(scope: &MonitorScopeSpec) -> TextRef {
 
 /// Single monitor topology selector with scope and anti-clipping minimum width.
 pub(super) fn monitor_selector(
+    bindings: &mut Bindings,
     page: &NodeId,
     tabs: &MonitorTabs,
     model: &PreferencesModel,
@@ -92,6 +93,7 @@ pub(super) fn monitor_selector(
         let frame = PreviewFrame::monitor_topology(topo.aspect());
         let card = page.child("monitors");
         let scope = card.child("monitor-scope");
+        bindings.0.insert(scope.clone(), Message::CycleMonitor);
         let chosen = tabs.tab();
         let mut node = TreeNode::new(scope.clone(), NodeKind::Group)
             .with_preview(frame)
@@ -104,14 +106,18 @@ pub(super) fn monitor_selector(
                 ..LayoutSpec::of(NodeKind::Group)
             })
             .with_children(topo.monitors.iter().map(|mon| {
-                let chip =
-                    TreeNode::new(scope.keyed("monitor", mon.id.to_string()), NodeKind::Chip)
-                        .with_text(TextRef::verbatim(&mon.name))
-                        .with_accessible_name(
-                            TextRef::new(tessera_i18n::ids::UI_AREAS_FILTER_FOR)
-                                .arg("name", TextArg::Data(mon.name.clone())),
-                        )
-                        .with_state(NodeState::Checked(chosen == Some(mon.id)));
+                let chip = bindings
+                    .control(
+                        scope.keyed("monitor", mon.id.to_string()),
+                        NodeKind::Chip,
+                        Message::Monitor(mon.id),
+                    )
+                    .with_text(TextRef::verbatim(&mon.name))
+                    .with_accessible_name(
+                        TextRef::new(tessera_i18n::ids::UI_AREAS_FILTER_FOR)
+                            .arg("name", TextArg::Data(mon.name.clone())),
+                    )
+                    .with_state(NodeState::Checked(chosen == Some(mon.id)));
                 // A connector the name does not already carry is the chip's second line.
                 match mon
                     .connector

@@ -226,12 +226,6 @@ impl AreasState {
         )
     }
 
-    /// The name of destination `id` (a monitor or an area), numbered when none names it.
-    pub fn destination_label(&self, id: u32, localizer: &tessera_i18n::Localizer) -> String {
-        self.destination_name(id)
-            .map_or_else(|| self.area_label(id, localizer), str::to_owned)
-    }
-
     /// The named areas, in order.
     pub fn areas(&self) -> &[(u32, String)] {
         &self.areas
@@ -297,15 +291,6 @@ impl AreasState {
 
     pub fn selected_count(&self) -> usize {
         self.selected.len()
-    }
-
-    /// The selected windows, in inspection order, whatever the filter and
-    /// the search show.
-    pub fn selected_windows(&self) -> Vec<&AreaWindow> {
-        self.windows
-            .iter()
-            .filter(|window| self.selected.contains(&window.window))
-            .collect()
     }
 
     /// Selects `window`, or drops it from the selection when it was selected.

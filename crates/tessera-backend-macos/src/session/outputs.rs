@@ -26,6 +26,10 @@ pub(super) fn full_screen_output_of(frame: Rect, outputs: &[OutputInfo]) -> Opti
 
 pub(super) fn output_info(d: AxDisplaySnapshot) -> OutputInfo {
     OutputInfo {
+        identity: d
+            .uuid
+            .as_deref()
+            .and_then(|uuid| tessera_backend::MonitorIdentity::new("CoreGraphics", uuid, "")),
         physical_size: match d.scale {
             Ok(scale) => physical_size_from_report(d.full_area, scale, d.size_mm.0, d.size_mm.1),
             // Without the backing scale the density cannot be checked.
@@ -121,6 +125,7 @@ mod tests {
 
     fn info(id: u64, x: i32) -> OutputInfo {
         OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),

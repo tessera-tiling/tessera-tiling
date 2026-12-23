@@ -297,8 +297,13 @@ impl NativeNotificationBackend for QtNotifier {
         self.service.availability()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
-        self.service.post(tree, localizer)
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
+        self.service.post(tree, localizer, callback)
     }
 }
 

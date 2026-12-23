@@ -267,6 +267,10 @@ impl SessionDriver for Decorated {
         self.inner.held_windows()
     }
 
+    fn lists_every_window(&self) -> bool {
+        self.inner.lists_every_window()
+    }
+
     fn native_drag_tiling(&self) -> bool {
         self.inner.native_drag_tiling()
     }
@@ -420,6 +424,10 @@ macro_rules! forward_session {
 
         fn held_windows(&self) -> std::collections::HashSet<tessera_backend::WindowId> {
             self.$inner.held_windows()
+        }
+
+        fn lists_every_window(&self) -> bool {
+            self.$inner.lists_every_window()
         }
 
         fn native_drag_tiling(&self) -> bool {

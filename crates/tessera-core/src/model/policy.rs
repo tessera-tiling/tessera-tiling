@@ -74,6 +74,7 @@ pub struct Policy {
     pub follow_space_thrown_windows: bool,
     /// Move focus along with a window moved to another output.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     /// Whether window tiling is currently active globally.
     pub tiling_enabled: bool,
     /// Whether a slot that names a custom layout is arranged by it. Without it the choice
@@ -94,6 +95,10 @@ pub struct Policy {
     pub workspace_auto_back_and_forth: bool,
 }
 
+impl Policy {
+    pub const FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT: bool = true;
+}
+
 impl Default for Policy {
     fn default() -> Self {
         Self {
@@ -107,8 +112,9 @@ impl Default for Policy {
             layout_hud_on_space_change: true,
             window_count_hud: false,
             ignore_menu_bar: false,
-            follow_space_thrown_windows: false,
+            follow_space_thrown_windows: Self::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             tiling_enabled: true,
             custom_layouts: true,
             focus_follows_mouse: false,

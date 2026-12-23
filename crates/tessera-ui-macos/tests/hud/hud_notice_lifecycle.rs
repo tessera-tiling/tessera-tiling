@@ -43,21 +43,24 @@ mod native {
 
     /// Shows `notice` on the main screen. The core hands the area over; the library picks none.
     fn show(hud: &dyn HudSurface, notice: &HudNotice) {
+        hud.place_within(main_area());
+        hud.show(&Hud::tree(notice));
+    }
+
+    fn main_area() -> Area {
         let mtm = MainThreadMarker::new().expect("the test owns the main thread");
         let primary = NSScreen::screens(mtm).iter().next().expect("a screen");
         let view = NSScreen::mainScreen(mtm)
             .expect("a main screen")
             .visibleFrame();
         // Screen-root space: origin at the top-left of the primary screen, y down.
-        let area = Area::new(
+        Area::new(
             view.origin.x.round() as i32,
             (primary.frame().size.height - view.origin.y - view.size.height).round() as i32,
             view.size.width.round() as u32,
             view.size.height.round() as u32,
         )
-        .expect("a screen has an area");
-        hud.place_within(area);
-        hud.show(&Hud::tree(notice));
+        .expect("a screen has an area")
     }
 
     /// VoiceOver reads the summary once, and the panel never becomes key, so the
@@ -145,6 +148,28 @@ mod native {
         assert!(panels(app).is_empty());
     }
 
+    /// A pressed card runs its action, goes away and stays away, for as long as it had left. No
+    /// other window becomes key.
+    fn a_pressed_card_stays_away(app: &NSApplication) {
+        // Without motion the driver shows the card once, and no frame brings it back.
+        tessera_ui_macos::set_reduce_motion_for_test(Some(false));
+        let hud = surface(Duration::from_secs(8));
+        hud.place_within(main_area());
+        let mtm = MainThreadMarker::new().expect("the test owns the main thread");
+        crate::common::assert_notice_press(mtm, &hud);
+        assert!(!app.isActive(), "the press activated the application");
+        assert!(app.keyWindow().is_none(), "the press took the key focus");
+        hud.destroy();
+        tessera_ui_macos::set_reduce_motion_for_test(None);
+    }
+
+    pub fn press() {
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        a_pressed_card_stays_away(&app);
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
@@ -163,4 +188,9 @@ mod native {
 #[cfg(target_os = "macos")]
 pub fn run() {
     native::main();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_press() {
+    native::press();
 }

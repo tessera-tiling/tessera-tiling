@@ -531,3 +531,6 @@ mod window_set_commands;
 mod workspace;
 #[path = "model/workspace_return.rs"]
 mod workspace_return;
+
+#[path = "model/arrangement.rs"]
+mod arrangement;

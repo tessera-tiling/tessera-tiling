@@ -7,8 +7,8 @@ name: Release
 #               `chore(release): <version> [skip ci]`, tags that commit and publishes the release
 #               and the assets. The commit changes only CHANGELOG.md, so the assets match the tag.
 #
-# Channels: `alpha` (1.0.0-alpha.N), `beta` (-beta.N), `rc` (-rc.N) or `main` (stable); promote
-# by merging alpha -> beta -> rc -> main.
+# Channels: `beta` (1.0.0-beta.N), `rc` (-rc.N) or `main` (stable); promote by merging
+# beta -> rc -> main. `alpha` is still accepted, but no such branch exists.
 #
 # Runs on every push to a release branch; `[skip ci]` keeps the release commit from starting
 # another run. A manual run with `dry_run` builds, signs and checks every asset and publishes

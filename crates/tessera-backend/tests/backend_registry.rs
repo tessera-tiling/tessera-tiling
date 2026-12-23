@@ -784,6 +784,7 @@ const COMMAND_KEYS: &[&str] = &[
     "enable-tiling",
     "disable-tiling",
     "reevaluate-windows",
+    "restore-window-positions",
     "toggle-focus-follows-mouse",
     "toggle-new-windows-to-main",
     "relaunch-controller",

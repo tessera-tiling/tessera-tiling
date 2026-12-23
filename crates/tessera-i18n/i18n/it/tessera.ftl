@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = il numero di finestre nel riquadro princi
 error-layout-invalid-main-pane-ratio = la proporzione del riquadro principale deve essere un valore finito tra 0 e 1
 error-layout-degenerate-geometry = l'area è troppo piccola per il layout richiesto
 error-layout-floors-exceed-area = le finestre non rientrano nell'area alla loro dimensione minima
+error-control-stored-no-room = il valore è salvato, ma nessuna finestra si è spostata: le finestre dello schermo non ci stanno
 
 
 ui-workspace-name = Spazio di lavoro { $number }
@@ -156,7 +157,8 @@ error-app-degraded-physical-outputs = Sono disponibili solo gli schermi fisici. 
 error-app-degraded-shortcut-inventory = xfconf-query è assente: impossibile leggere le scorciatoie Xfce già occupate
 error-app-degraded-accessibility-permission = permesso di Accessibilità di macOS non concesso: impossibile spostare o ridimensionare le finestre
 error-app-degraded-drag-drop-polled = il rilevamento del trascinamento delle finestre è meno efficiente su questo display
-error-app-degraded-kwin-script-drifted = lo script KWin installato è diverso da quello fornito
+error-app-degraded-kwin-script-drifted = lo script KWin installato è di un'altra versione di Tessera: la disposizione delle finestre funziona, e aggiornare lo script aggiunge le funzioni mancanti, come le finestre che tornano al loro schermo su un'altra porta
+error-app-degraded-gnome-extension-drifted = l'estensione GNOME Shell installata è di un'altra versione di Tessera: la disposizione delle finestre funziona, e aggiornare l'estensione e accedere di nuovo aggiunge le funzioni mancanti, come le finestre che tornano al loro schermo su un'altra porta
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } non è implementata da questo adattatore
 error-app-unsupported-inspection-read-only = una sessione di ispezione in sola lettura non crea istantanee
@@ -1340,7 +1342,7 @@ ui-integration-gnome-title = Estensione di GNOME Shell
 ui-integration-gnome-description = Permette a Tessera di elencare, mettere a fuoco, spostare e ridimensionare le finestre su GNOME Wayland. Viene installata solo quando lo chiedi.
 ui-integration-state-absent = Non installata.
 ui-integration-state-installed = Installata. Esci e rientra nella sessione perché GNOME Shell carichi l'estensione.
-ui-integration-state-outdated = Installata, ma diversa da questa versione di Tessera. Aggiornala per farla coincidere.
+ui-integration-state-outdated = Installata, ma di un'altra versione di Tessera. Aggiornala per avere tutte le funzioni, come le finestre che tornano al loro schermo su un'altra porta.
 ui-integration-state-unreadable = Impossibile leggere l'estensione installata ({ $detail }).
 ui-integration-state-connected = Installata e connessa.
 ui-integration-action-install = Installa estensione…
@@ -1573,6 +1575,7 @@ ui-rules-move-earlier = Sposta la regola { $rule } prima
 ui-rules-move-later = Sposta la regola { $rule } dopo
 ui-rules-already-first = È già la prima regola.
 ui-rules-already-last = È già l’ultima regola.
+ui-rules-only-rule = È l’unica regola.
 ui-rules-order-keys = Per cambiare l’ordine, trascina, usa i pulsanti o, con il focus sulla regola, premi { $modifier } e la freccia su o giù.
 ui-rules-order-hint = Per cambiare l’ordine, trascina, usa i pulsanti o, con il focus sulla regola, premi { $alt }+{ $up } o { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1847,3 +1850,33 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-setting-on = attivo
+ui-setting-off = disattivo
+ui-setting-changed = Modifica · { $label }: { $old } → { $value }
+ui-setting-undone = Annullato{ $page }: { $label } → { $value }.
+ui-setting-empty = Niente da annullare.
+ui-restore-page = Ripristina questa pagina…
+ui-restore-confirm = Ripristina ({ $count })
+ui-restore-standard = Tutte le impostazioni sono predefinite.
+ui-restore-count = Impostazioni modificate: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Cambiano solo queste impostazioni:
+ui-restore-rules = Le regole restano invariate.
+ui-restore-done = { $page } — Valori predefiniti ripristinati ({ $count }).
+ui-setting-stale = Una modifica successiva è stata mantenuta.
+ui-restore-unreadable = Verifica le scorciatoie illeggibili nel file.
+ui-setting-unbound = Nessuna scorciatoia
+ui-setting-cycle = Il tuo ciclo
+ui-restore-safe = Nessuna regola, disposizione, sessione o profilo verrà eliminato.
+ui-setting-cycle-removed = «{ $name }» è stato rimosso dal ciclo.
+ui-setting-cycle-added = «{ $name }» è stato aggiunto al ciclo.
+ui-setting-cycle-moved = «{ $name }» è passato alla posizione { $position } del ciclo.
+
+
+ui-command-restore-window-positions = Rimetti le finestre al loro posto
+hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.
+hud-windows-already = Le finestre sono già al loro posto. La disposizione è disattivata.
+hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disattivata.
+hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
+ui-arrange-again = Disponi di nuovo
+hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».

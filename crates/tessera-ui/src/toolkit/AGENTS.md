@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/toolkit
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The neutral node model of every surface: a tree of nodes with stable ids, kinds, roles and catalog text references, the pure layout resolver, the closed set of semantic names, the single logical value of every drawn token, and the factory and peer contract a provider library implements. Pure data; no toolkit, no platform branch.
@@ -23,12 +23,12 @@ The neutral node model of every surface: a tree of nodes with stable ids, kinds,
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `component/` | `kinds.rs`, `text.rs`, `preview.rs`, `look.rs`, `node.rs` (`TreeNode`), `tree.rs` (`Tree`) |
-| `drawn/` | Value types (`widgets.rs`, `page_values.rs`, `scheme.rs`, `palette.rs`) and one `DrawnValues` constant per design (`default.rs`, `macos.rs`, `gnome.rs`, `windows.rs`, `kde.rs`, `xfce.rs`) |
-| `factory/` | `resolved.rs` (`ResolvedNode`, `Position`, `Ground`) and `equality.rs` (its `PartialEq`) |
+| `component/` | `kinds.rs`, `text.rs`, `preview.rs`, `look.rs`, `node.rs` (`TreeNode`), `tree.rs` (`Tree`) (see `component/AGENTS.md`) |
+| `drawn/` | Value types (`widgets.rs`, `page_values.rs`, `scheme.rs`, `palette.rs`) and one `DrawnValues` constant per design (`default.rs`, `macos.rs`, `gnome.rs`, `windows.rs`, `kde.rs`, `xfce.rs`) (see `drawn/AGENTS.md`) |
+| `factory/` | `resolved.rs` (`ResolvedNode`, `Position`, `Ground`) and `equality.rs` (its `PartialEq`) (see `factory/AGENTS.md`) |
 | `layout/` | Resolver parts (`frame.rs`, `grid.rs`, `flow.rs`, `types.rs`, `anchor.rs`, `spec.rs`, `measure.rs`, `solver.rs` + `solver/`) and its unit tests (see `layout/AGENTS.md`) |
-| `names/` | `spacing.rs`, `text.rs`, `color.rs`, `measure.rs` |
-| `paint/` | `primitives.rs`, `previews.rs`, `diagrams.rs`, `display_list.rs` |
+| `names/` | `spacing.rs`, `text.rs`, `color.rs`, `measure.rs` (see `names/AGENTS.md`) |
+| `paint/` | `primitives.rs`, `previews.rs`, `diagrams.rs`, `display_list.rs` (see `paint/AGENTS.md`) |
 
 ## For AI Agents
 
@@ -39,7 +39,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - `layout.rs` and `drawn.rs` are large; add a focused module rather than growing them.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test toolkit_layout --test toolkit_factory --test toolkit_model --test toolkit_names --test toolkit_diff --test toolkit_input --test toolkit_profile --test native_exceptions --test drawn_tokens --test color_roles`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^toolkit_layout::/)) or (binary(=ui_c) and test(/^toolkit_factory::/)) or (binary(=ui_d) and test(/^toolkit_model::/)) or (binary(=ui_a) and test(/^toolkit_names::/)) or (binary(=ui_d) and test(/^toolkit_diff::/)) or (binary(=ui_a) and test(/^toolkit_input::/)) or (binary(=ui_d) and test(/^toolkit_profile::/)) or (binary(=ui_a) and test(/^native_exceptions::/)) or (binary(=ui_b) and test(/^drawn_tokens::/)) or (binary(=ui_c) and test(/^color_roles::/))'`.
 
 ## Dependencies
 

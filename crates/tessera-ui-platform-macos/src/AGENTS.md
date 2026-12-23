@@ -12,7 +12,6 @@ Source of the macOS OS services behind the `tessera-ui` ports: status item tray,
 | `lib.rs` | Module list and exports; `unsafe` allowed per module that calls AppKit, Foundation or Core Foundation. |
 | `tray.rs` | `NativeStatusBarBackend` behind `tessera_ui::NativeTrayBackend`; each backend owns its status item bound to the main thread. |
 | `notification.rs` | `UserNotificationCenterBackend` over `UNUserNotificationCenter`. |
-| `autostart.rs` | Login-item support: declares `agent`, `backend`, `service`; `LaunchdServiceManager`. |
 | `runloop.rs` | `NSApplication` loop, `NSTimer` scheduling and wake triggers. |
 | `app_menu.rs` | Main menu, fatal alert, application language. |
 | `reopen.rs` | Second-launch hand-off. |

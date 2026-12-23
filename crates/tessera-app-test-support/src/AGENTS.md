@@ -1,7 +1,7 @@
 # crates/tessera-app-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-16
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The library sources of the application test support crate.
@@ -20,6 +20,16 @@ The library sources of the application test support crate.
 | `sync_folder.rs` | `FakeSyncFolder`: every machine's files in one map; `put` places another machine's file |
 | `network_source.rs` | `FakeNetworkSource`: a settable `tessera_core::profiles::NetworkSource`; setting another connection stands for a platform change notification |
 | `wall_clock.rs` | `FakeWallClock`: a settable `tessera_core::profiles::WallClock`; setting another local time stands for time passing or a time zone change |
+| `custom_layouts.rs` | `FakeCustomLayouts`: fixed scripts; an evaluation starts and finishes only when the test answers it |
+| `extension.rs` | Fake extension: doubles of the `tessera_app::Extensions` ports |
+| `recording_adapter.rs` | `RecordingAdapter`: a double of the UI runtime duty traits of `tessera_ui` |
+| `test_env.rs` | Guards of the live tests, such as `assert_not_user_display` and `rerun_with_env` |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `harness/` | The shared test harness (see `harness/AGENTS.md`) |
+| `control_walk/` | Parts of the Preferences control walk (see `control_walk/AGENTS.md`) |
 
 ## For AI Agents
 

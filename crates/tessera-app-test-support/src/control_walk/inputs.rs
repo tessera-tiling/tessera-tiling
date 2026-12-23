@@ -82,7 +82,10 @@ pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
         ) => vec![(Edit::Press, None)],
         (NodeKind::ShortcutRecorder, _) => {
             let keys = "<Control><Alt><Shift>F9".to_owned();
-            vec![(Edit::Text(keys.clone()), Some(keys))]
+            vec![
+                (Edit::Toggle(true), None),
+                (Edit::Text(keys.clone()), Some(keys)),
+            ]
         }
         _ => Vec::new(),
     }
