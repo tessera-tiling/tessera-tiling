@@ -149,6 +149,15 @@ fn each_new_page(open: &OpenWindow, check: impl Fn(&str)) {
 mod fit;
 
 crate::support::qt_tests! {
+    fn the_fit_parts_cover_each_new_page_once() {
+        let parts = [fit::SESSION_LAYOUTS, fit::RULES, fit::SHORTCUTS, fit::ABOUT];
+        let pages = parts.concat();
+        assert_eq!(pages.len(), NEW_PAGES.len());
+        for section in NEW_PAGES {
+            assert_eq!(pages.iter().filter(|&&id| id == section).count(), 1, "{section:?}");
+        }
+    }
+
     fn new_pages_fit_the_fixed_width_in_de() {
         fit::fixed_width("de");
     }
