@@ -38,7 +38,8 @@ impl AppKitPeer {
             }
         }
         // A view that the core marks as chosen says so to the system.
-        if let Some(view) = self.native.outer()
+        if node.kind != NodeKind::Fold
+            && let Some(view) = self.native.outer()
             && let NodeState::Checked(on) = node.state
         {
             view.setAccessibilitySelected(on);

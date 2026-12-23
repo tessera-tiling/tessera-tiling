@@ -1371,4 +1371,41 @@ fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
                 .collect()
         },
     );
+    use tessera_ui::toolkit::component::{NodeKind, NodeState};
+    use tessera_ui_test_support::conformance::{SessionState, sweep};
+    let mut expanded = Vec::new();
+    for page in
+        sweep::<tessera_ui_macos::AppKitProfile>(tessera_ui::Platform::MacOs).filter(|page| {
+            page.section == tessera_ui::SectionId::Shortcuts
+                && matches!(
+                    page.state,
+                    SessionState::Fresh | SessionState::ShortcutsBasesOpen
+                )
+                && !page.viewport.compact
+        })
+    {
+        realizer
+            .realize(
+                &page.tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("the shortcuts page realizes");
+        for node in page.tree.realized_nodes(false) {
+            let NodeState::Checked(on) = node.state else {
+                continue;
+            };
+            if node.kind == NodeKind::Fold {
+                let view = realizer.factory().view_of(&node.id).expect("fold view");
+                let arrow = common::first_of::<NSButton>(&view).expect("disclosure arrow");
+                assert_eq!(arrow.isAccessibilityExpanded(), on, "{}", node.id);
+                expanded.push(on);
+            } else if node.kind == NodeKind::Chip {
+                let view = realizer.factory().view_of(&node.id).expect("chip view");
+                assert_eq!(view.isAccessibilitySelected(), on, "{}", node.id);
+            }
+        }
+    }
+    assert!(expanded.contains(&true) && expanded.contains(&false));
 }
