@@ -113,6 +113,7 @@ pub(super) fn apply(
 /// A shared layout can also leave a monitor other than the command target
 /// without room. Check those fallback retiles before the command can save.
 fn dispatch_layout(session: &mut App, command: Command) -> Result<(), AppError> {
+    session.admit(&command)?;
     if session.state.policy.arrangement == ArrangementMode::Shared {
         let mut candidate = session.state.clone();
         if let Ok(effects) = session.run_command(&mut candidate, command.clone()) {
