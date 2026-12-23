@@ -3,6 +3,7 @@
 use crate::tiling_geometry::common;
 use common::*;
 
+use tessera_app::wiring::preferences_model;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::conciliation::RetryPolicy;
 
@@ -10,6 +11,37 @@ fn arriving_snapshot() -> Snapshot {
     let mut next = snapshot();
     next.windows.push(window(4, SCREEN_A, rect(0, 0, 300, 300)));
     next
+}
+
+/// The monitor shows the same windows on every workspace, so the rule cannot act: nothing is sent,
+/// and the diagnostics say why. Nobody asked for the move just now, so no message is shown.
+#[test]
+fn a_rule_leaves_a_window_alone_that_no_workspace_can_take() {
+    let mut fx = fixture("workspace-assignments:\n  - id: Example\n    workspace: 2\n");
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(4), example_metadata());
+    fx.shared.spanning.lock().unwrap().insert(SCREEN_A);
+    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    fx.push_event(BackendEvent::WindowAppeared(WindowId::new(4)));
+    let handled = fx.session.handle(Input::Tick);
+    handled.result.unwrap();
+    assert!(handled.feedback.is_empty(), "{:?}", handled.feedback);
+    assert!(fx.session.state().window(WindowId::new(4)).is_some());
+    let log = fx.shared.take();
+    assert!(
+        !log.iter().any(|line| line.starts_with("workspace:")),
+        "{log:?}"
+    );
+    let summary = preferences_model(&fx.session).debug.diagnostic_summary;
+    let rows = summary.unwrap().workspace_assignment_diagnostics;
+    let rows: Vec<_> = rows.iter().map(|row| row.message_id).collect();
+    assert_eq!(
+        rows,
+        [tessera_i18n::ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES]
+    );
 }
 
 #[test]

@@ -9,9 +9,7 @@
 //! sees are this page's own: one box per kind of tool. The integration group is declared in
 //! [`integration`] and embedded here ([`integration::group_id`]).
 //!
-//! The section is absent where MCP is unsupported or the session cannot back its switch (see
-//! [`offered`]); where MCP is locked the switch only turns it off, and a link leads to the Pro
-//! page.
+//! Navigation offers this section when the license and session allow MCP.
 
 use super::agents_pane::AgentsPaneModel;
 use crate::access::{Access, ProFeature};
@@ -95,9 +93,9 @@ fn switch_on(model: &PreferencesModel) -> bool {
     model.general.mcp_switch_on()
 }
 
-/// Only while MCP is not unsupported and the session backs its switch.
+/// Only while MCP is available and the session backs its switch.
 fn offered(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::Mcp) != Access::Unsupported
+    super::access(model).access(ProFeature::Mcp) == Access::Available
         && model.general.control_offered(ControlId::McpEnabled.id())
 }
 
@@ -472,8 +470,8 @@ fn find_mut<'a>(nodes: &'a mut [TreeNode], id: &NodeId) -> Option<&'a mut TreeNo
     None
 }
 
-/// The strip that reports the listener (`.banner`): a banner whose level is the colour of its
-/// bar, led by its icon, with the title and the line under it. The page's note of the status
+/// The strip that reports the listener (`.banner`): its icon in the colour of its level, with the
+/// title and the line under it. Only a failure or a warning is a box. The page's note of the status
 /// becomes it; a listener that failed to start is reported as a failure.
 fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionState) {
     let id = page.keyed("note", "application.mcp-status");
@@ -485,18 +483,22 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         next.layout.lead = Some(Spacing::Banner);
     }
     let note = &mut nodes[at];
+    let asks = matches!(state.level, Level::Failure | Level::Warning);
     let mut strip = TreeNode::new(id, NodeKind::Banner)
         .with_level(state.level)
-        .with_look(Look::StatusBanner)
+        .with_look(if asks {
+            Look::StatusBanner
+        } else {
+            Look::StatusLine
+        })
         .with_symbol(state.symbol)
         .with_layout(LayoutSpec {
             align: Align::Stretch,
             gap: Some(Spacing::Tight),
-            pad: Some(Spacing::Related),
+            pad: asks.then_some(Spacing::Related),
             text: None,
-            // `.banner strong`: the title of the banner is bold.
-            weight: Weight::Bold,
-            bar: Some(Measure::BannerBar),
+            // `.banner strong`: the title of the banner is semibold.
+            weight: Weight::Semibold,
             ..LayoutSpec::of(NodeKind::Banner)
         })
         .with_children(std::mem::take(&mut note.children));
@@ -682,6 +684,7 @@ fn copy_beside_command(
     };
     let copy = TreeNode::new(line.child("copy"), NodeKind::Button)
         .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
+        .with_read_only()
         .with_symbol(Symbol::Copy);
     row.children.push(selector);
     row.children.push(

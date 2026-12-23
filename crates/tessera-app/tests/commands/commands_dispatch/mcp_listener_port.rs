@@ -9,7 +9,7 @@ use rstest::rstest;
 use tessera_app::control::PendingOps;
 use tessera_app::runtime::wakeup::WakeUnavailable;
 use tessera_app::wiring::{Input, preferences_model};
-use tessera_app::{Extensions, McpListenerPort, McpUnavailable, NoMcpListener};
+use tessera_app::{Extensions, McpListenerPort, NoMcpListener};
 use tessera_app_test_support::FakeMcpListener;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::{McpListenerState, PreferencesChange, SessionChange};
@@ -74,7 +74,7 @@ fn the_core_build_notice_says_the_build_lacks_the_server() {
 #[test]
 fn an_unsupported_listener_is_announced_once() {
     let session = RefCell::new(fixture(&format!("{CONFIG}mcp-enabled: true\n")).session);
-    let mut port = NoMcpListener::new(McpUnavailable::Platform);
+    let mut port = NoMcpListener::new();
 
     assert_eq!(follow(&mut port, &session), 1);
     assert_eq!(follow(&mut port, &session), 0);

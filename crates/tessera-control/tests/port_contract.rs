@@ -118,3 +118,28 @@ fn state_view_lists_the_layout_of_every_monitor() {
     assert_eq!(outputs(&session)[0]["layout"], json!("tall"));
     assert_eq!(outputs(&session)[1]["layout"], json!("spiral"));
 }
+
+#[test]
+fn unsupported_operations_have_specific_sentences() {
+    let fallback = tessera_control::unsupported_text("unknown");
+    for facet in [
+        "window_focus_request",
+        "window_sticky",
+        "window_workspace_move",
+        "workspace_activate",
+        "window_minimize",
+        "window_move",
+        "window_enumerate",
+        "window_observe",
+        "window_geometry_read",
+        "window_resize",
+        "window_focus_read",
+        "output_enumerate",
+        "output_geometry_read",
+        "output_observe",
+    ] {
+        let detail = tessera_control::unsupported_text(facet);
+        assert_ne!(detail, fallback, "{facet}");
+        assert!(detail.ends_with('.'));
+    }
+}

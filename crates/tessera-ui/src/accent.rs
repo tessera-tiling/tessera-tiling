@@ -165,6 +165,25 @@ pub fn on_accent(accent: [u8; 3]) -> [u8; 3] {
     if white >= black { [255; 3] } else { [0; 3] }
 }
 
+/// Fill and light label for a prominent action or chosen segment. Preserve bright
+/// accents with black text when shading would cost more than a quarter of the colour.
+#[must_use]
+pub fn accent_fill(accent: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+    const LIGHT: [u8; 3] = [250, 250, 254];
+    for step in 0..=5 {
+        let fill = shade(accent, 0, step);
+        if contrast_ratio(f(fill), f(LIGHT)) >= AA_NORMAL_TEXT_RATIO {
+            return (fill, LIGHT);
+        }
+    }
+    (accent, [0; 3])
+}
+
+fn shade(color: [u8; 3], target: u32, step: u32) -> [u8; 3] {
+    let share = step * 5;
+    color.map(|c| ((u32::from(c) * (100 - share) + target * share + 50) / 100) as u8)
+}
+
 /// `accent` moved toward the text extreme of `scheme` until it holds [`ACCENT_MIN_CONTRAST`]
 /// against every surface; unchanged when it already does ([`legible`]).
 #[must_use]
@@ -184,12 +203,7 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
     let target: u32 = if scheme.is_dark() { 255 } else { 0 };
     (0..=20u32)
-        .map(|step| {
-            color.map(|c| {
-                let (c, share) = (u32::from(c), step * 5);
-                ((c * (100 - share) + target * share + 50) / 100) as u8
-            })
-        })
+        .map(|step| shade(color, target, step))
         .find(|candidate| {
             surfaces
                 .iter()

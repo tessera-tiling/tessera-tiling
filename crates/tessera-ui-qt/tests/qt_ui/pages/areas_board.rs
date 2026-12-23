@@ -159,6 +159,25 @@ fn monitors_model() -> PreferencesModel {
 }
 
 crate::support::qt_tests! {
+    fn integration_band_asks_before_applying_once() {
+        let provider=tessera_ui_test_support::test_support::FakeIntegration::new(tessera_ui::IntegrationState::Absent);
+        let mut session=model();
+        session.debug.backend=Some(Default::default());
+        session.debug.integration=Some(tessera_ui::IntegrationHandle::new(provider.clone()));
+        // The whole window: a question opens in its overlay.
+        let window=OpenWindow::builder().model(session).windows(OpenWindows::Unsupported).open();
+        window.show(tessera_ui::SectionId::Session);
+        let root=window.root;
+        for answer in ["cancel","confirm"] {
+            assert!(root.emit("areas-integration","triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("true")));
+            assert_eq!(provider.applied(),0);
+            assert!(root.emit(&format!("areas-consent-{answer}"),"triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("false")));
+        }
+        assert!(support::until(|| provider.applied()==1));
+    }
+
     fn each_area_is_a_card_with_its_layout_and_window_count() {
         let (root, _) = open(windows(), &[]);
         let board = find(root, "/board").expect("the board");
@@ -590,7 +609,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(root.text("areas-window-2", "checked"), "true");
         assert_eq!(root.text("areas-selection-bar", "visible"), "true");
@@ -649,7 +668,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(
             root.text("areas-window-2", "checked"),

@@ -84,15 +84,14 @@ impl PageView {
         );
     }
 
-    /// The Rules editor sheet follows the dialog the page holds: a sheet of the window, as wide
+    /// The editor sheet follows the dialog the page holds: a sheet of the window, as wide
     /// and no shorter than the node of the core declares. Realizing the tree closes it again.
     pub(super) fn follow_editor(&mut self, dialog: Option<&Tree>) {
-        let open = dialog.is_some();
-        if open == self.editor_open {
+        if dialog.map(|tree| &tree.root().id) == self.editor_id.as_ref() {
             return;
         }
+        self.editor_id = None;
         let Some(dialog) = dialog else {
-            self.editor_open = false;
             return;
         };
         let node = dialog.root();
@@ -111,7 +110,7 @@ impl PageView {
         };
         // A page not mounted yet has no window: the sheet opens with the next render.
         let Some(parent) = self.window() else { return };
-        self.editor_open = true;
+        self.editor_id = Some(id.clone());
         let attached = dialogs::behavior(node).is_some_and(|behavior| behavior.attached_to_owner);
         let layout = tessera_ui::toolkit::layout::sheet_layout(
             &node.layout,

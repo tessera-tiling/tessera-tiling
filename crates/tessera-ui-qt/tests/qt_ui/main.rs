@@ -22,6 +22,8 @@ mod components;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod escape;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod guide;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod icon_probe;
@@ -70,6 +72,7 @@ fn main() -> std::process::ExitCode {
     let all: Vec<(&str, fn())> = [
         components::tests(),
         escape::TESTS.to_vec(),
+        guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
         icon_probe::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),

@@ -52,3 +52,6 @@ fn windows_return() {
     let display = std::env::var("DISPLAY").unwrap();
     windows_return::exercise(&display, "XFCE", 1, || {});
 }
+
+#[path = "smoke_xfwm4/xfwm4_first_start_live.rs"]
+mod xfwm4_first_start_live;

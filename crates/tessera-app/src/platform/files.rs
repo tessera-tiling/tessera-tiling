@@ -32,6 +32,37 @@ pub fn open_regular_file(path: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
+/// Whether the directory of `file` lists exactly that name. macOS and Windows also find a file
+/// under a name that differs in upper and lower case.
+pub fn is_listed(file: &Path) -> std::io::Result<bool> {
+    let directory = file.parent().unwrap_or(Path::new("."));
+    let entries = match std::fs::read_dir(directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        if Some(entry?.file_name().as_os_str()) == file.file_name() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// What tells the directory `path` from another one that is put in its place. The device number is
+/// not in it: it can change when the disk is mounted again.
+/// shortcut: Windows gives only the creation time, and a directory made again within 15 seconds can
+/// get the old one; read the file index there if that must be told too.
+pub fn directory_identity(path: &Path) -> Option<String> {
+    let meta = path.metadata().ok()?;
+    #[cfg(unix)]
+    let number = std::os::unix::fs::MetadataExt::ino(&meta);
+    #[cfg(not(unix))]
+    let number = 0;
+    let created = meta.created().ok()?;
+    let created = created.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(format!("{number}-{}", created.as_nanos()))
+}
+
 /// Flushes the directory holding a file, which holds its rename.
 ///
 /// Only Unix has a directory handle to flush. Windows cannot open a

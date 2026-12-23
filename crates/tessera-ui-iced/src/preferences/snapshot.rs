@@ -246,7 +246,7 @@ fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
 #[test]
 fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
     use tessera_ui::preferences::pages::dialogs::{
-        QuestionContent, add_to_cycle, question, reset_layouts, shortcuts_cheat_sheet,
+        QuestionContent, add_to_cycle, question, reset_layouts, sheet,
     };
     let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
                 unwiderruflich zurücksetzen?";
@@ -263,8 +263,7 @@ fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() 
             destructive: true,
         },
     );
-    let mut sheet = shortcuts_cheat_sheet(&window, &[]);
-    sheet.text = Some(text(long));
+    let sheet = sheet(&window, "long", text(long), []);
     let [editor, _] = rule_editor(2000);
     let dialogs = [
         ("editor", "New rule", editor),
@@ -627,4 +626,14 @@ fn narrow_dialog_wraps_answers_in_focus_order_and_keeps_cancel_as_default() {
             }
         }
     }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = super::active_sheet(None, Some(page))?.root();
+        let (items, _) = dialog(sheet.clone());
+        assert!(items.iter().any(|item| item.id == sheet.id.child("close")));
+        Some(sheet.clone())
+    });
 }

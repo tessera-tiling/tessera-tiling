@@ -135,7 +135,7 @@ pub(crate) const fn metric_value(name: Measure) -> u32 {
         Measure::PageColumnMaxWidth => 178,
         Measure::Hairline => 179,
         Measure::ParagraphMaxWidth => 311,
-        Measure::BannerBar => 341,
+        Measure::HealthBar => 341,
         Measure::DropLine => 353,
         Measure::IconSide => 342,
         Measure::StatusItemSide => 343,

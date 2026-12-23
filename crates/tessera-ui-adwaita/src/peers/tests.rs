@@ -20,13 +20,11 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         assert!(!css.contains(placeholder), "unfilled {placeholder}");
     }
     assert!(
-        css.contains(
-            "background-color: @card_bg_color; box-shadow: 0 1px 2px alpha(@window_fg_color, 0.15)"
-        ),
+        css.contains("background-color: @card_bg_color; box-shadow: 0 1px 2px @tessera_separator"),
         "card/shadow"
     );
     assert!(
-        css.contains("border: 1px solid alpha(@window_fg_color, 0.15)"),
+        css.contains("border: 1px solid @tessera_separator"),
         "separator"
     );
     assert!(css.contains("min-height: 47px"), "titlebar");

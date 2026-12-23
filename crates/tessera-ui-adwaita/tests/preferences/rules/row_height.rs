@@ -18,6 +18,7 @@ fn the_rule_rows_keep_the_look_declared_step() {
                 assignment("firefox", &[], 0),
                 assignment("slack", &[], 1),
                 assignment("mail", &[], 2),
+                assignment("notes", &[], 3),
             ];
             let (_open, page) = open_rules(style, look, vec![], areas, None);
             let list = support::find_named(&page, "rules.area-order").expect("the rule list");
@@ -31,8 +32,9 @@ fn the_rule_rows_keep_the_look_declared_step() {
                 false
             });
             let rows = rows.into_inner();
-            assert!(rows.len() >= 3, "{style}: {rows:?}");
-            for pair in rows.windows(2) {
+            assert!(rows.len() >= 4, "{style}: {rows:?}");
+            // The first row also says why it does not move up, so it can be taller.
+            for pair in rows[1..].windows(2) {
                 let step = pair[1] - pair[0];
                 assert!(
                     (expected_step - 1.0..=expected_step + 1.0).contains(&step),

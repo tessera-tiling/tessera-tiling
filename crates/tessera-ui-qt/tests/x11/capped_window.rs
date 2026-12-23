@@ -93,8 +93,15 @@ fn show_layouts_at(state: &State, root: Root, width: u32) {
         .expect("a Layouts page");
     assert!(root.invoke_text("selectSection", "", i32::try_from(page).unwrap()));
     let measured = || -> Option<f64> { root.text_of("preferences", "width")?.parse().ok() };
-    support::until(|| measured() == Some(f64::from(width)));
-    support::settle();
+    // The width counts once it holds: on a loaded X server the window manager answers an older
+    // size late, and Qt reports that one until the next answer.
+    let reached = || measured() == Some(f64::from(width));
+    support::until(|| {
+        reached() && {
+            support::settle();
+            reached()
+        }
+    });
     let got = measured().expect("the window has a width");
     println!("capped_window: the Preferences window is {got} px wide");
     assert!(

@@ -58,7 +58,8 @@ pub struct HudCard {
     pub spacing: u32,
     /// Card fill.
     pub background: ColorSpec,
-    /// Width of the card's own outline in logical pixels; 0 draws none.
+    /// Width of the card's own outline in logical pixels; 0 draws none. It is drawn in
+    /// [`HudCard::text`], inside the card: it changes no size.
     pub border_width: u32,
     /// Title (layout name) colour.
     pub text: ColorSpec,
@@ -113,6 +114,16 @@ pub struct HudCard {
 impl Eq for HudCard {}
 
 impl HudCard {
+    /// The card while the system asks for more contrast: nothing shows through it, its second
+    /// line is stronger and an outline marks its edge. No size and no place changes.
+    #[must_use]
+    pub const fn with_more_contrast(mut self) -> Self {
+        self.background = self.background.alpha(100);
+        self.detail = self.detail.alpha(90);
+        self.border_width = 1;
+        self
+    }
+
     /// Height of the thumbnail in logical pixels: the 16:10 canvas of the
     /// layout preview, rounded to the nearest pixel.
     pub const fn thumbnail_height(&self) -> u32 {

@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = не удалось прочитать ато
 error-app-unavailable-wm-check-absent = не запущен ни один оконный менеджер с поддержкой EWMH
 error-app-unavailable-wrong-wm = оконный менеджер — { $found }, а не { $expected }
 error-app-unavailable-wm-query-failed = не удалось прочитать имя оконного менеджера: { $detail }
-error-app-unavailable-gnome-extension = расширение интеграции GNOME Shell с Wayland отсутствует или не подключено. Установите его командой `tessera gnome-extension install`, выйдите из сеанса и войдите снова, затем запустите Tessera ещё раз
+error-app-unavailable-gnome-extension = Отсутствует интеграция с GNOME. Установите её командой `tessera gnome-extension install`, затем выйдите из сеанса и войдите снова
 error-app-unavailable-gnome-extension-incompatible = расширение интеграции GNOME Shell с Wayland несовместимо: { $detail }
 error-app-unavailable-gnome-extension-unverified = расширение интеграции GNOME Shell с Wayland не проверено: { $detail }
 error-app-gnome-extension-drifted = установленное расширение GNOME Shell отличается от копии, поставляемой с Tessera: { $detail }
 error-app-gnome-extension-missing = установленное расширение GNOME Shell не найдено, поэтому его нельзя сравнить с поставляемой копией: { $detail }
 error-app-gnome-extension-unreadable = установленное расширение GNOME Shell нельзя прочитать: { $detail }
 error-app-unavailable-gnome-extension-refused-peer = расширение интеграции GNOME Shell с Wayland отклонило этот процесс как контроллер: { $detail }
-error-app-unavailable-kwin-script = сценарий интеграции KWin с Wayland отсутствует или не подключён. Установите его командой `tessera kwin-script install`, выйдите из сеанса и войдите снова, затем запустите Tessera ещё раз
+error-app-unavailable-kwin-script = Отсутствует интеграция с KDE Plasma. Установите её командой `tessera kwin-script install`
 error-app-unavailable-kwin-script-incompatible = сценарий интеграции KWin с Wayland несовместим: { $detail }
 error-app-unavailable-kwin-peer-unverified = вызывающая сторона интеграции KWin не подтверждена как KWin: { $detail }
 error-app-unavailable-missing-operation = в сеансе нет операции { $operation }, необходимой для организации окон
@@ -205,6 +205,7 @@ error-app-command-unknown-output = в запрошенной команде ор
 error-app-command-no-window = нет активного окна, к которому можно применить команду
 error-app-command-no-tiled-window = на активном дисплее нет организованных окон
 error-app-command-no-output = ни один подключённый дисплей не соответствует запросу
+error-app-command-monitor-without-workspaces = этот дисплей показывает одни и те же окна во всех рабочих пространствах, поэтому окно остаётся здесь
 error-app-command-unsupported = эта команда не поддерживается на этой платформе
 error-app-command-invalid-value = в команде передано значение, которое Tessera не может использовать
 error-app-command-geometry-refused = раскладка не может разместить окна в доступной области
@@ -266,7 +267,6 @@ cli-mcp-disabled = сервер MCP отключён. Задайте mcp-enabled
 cli-mcp-daemon-not-running = демон Tessera не запущен или его MCP-слушатель не стартовал, подключаться не к чему
 cli-mcp-daemon-closed = демон Tessera закрыл соединение, не ответив. Возможно, он уже обслуживает максимальное число агентов MCP
 cli-mcp-daemon-untrusted = сокету MCP Tessera нельзя доверять: его папка или сам сокет не является личным для вашего пользователя (владелец или права доступа), либо ответил процесс другого пользователя. Ничего не передано
-cli-mcp-unsupported-platform = мост MCP пока недоступен в этой операционной системе
 error-service-exit-status = команда службы завершилась с кодом ошибки
 error-service-terminated = команда службы была прервана до завершения
 cli-service-status = LaunchAgent Tessera: { $plist ->
@@ -400,7 +400,6 @@ ui-header-desc-application = Основные параметры Tessera: язы
 ui-tab-session = Пространства и окна
 ui-header-desc-session = Что Tessera организует сейчас. Смените раскладку рабочего пространства или переместите окна прямо здесь.
 ui-header-desc-session-monitors = Что Tessera организует на каждом мониторе. Смените раскладку или переместите окна прямо здесь.
-ui-search-synonym-session = сеанс мониторы главная область
 ui-tab-layouts = Раскладки
 ui-tab-shortcuts = Сочетания клавиш
 ui-tab-mouse = Мышь
@@ -908,6 +907,7 @@ ui-debug-config-preferences-undecodable = Сохранённые настрой�
 ui-debug-config-bindings-undecodable = Сохранённые сочетания клавиш не удалось прочитать, поэтому ни одно не показано. Сохранённые значения не изменены.
 ui-debug-workspace-index-out-of-range = Сохранённая раскладка указывает рабочее пространство с индексом { $index }, которого нет на этом рабочем столе. Она игнорируется.
 ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе. Оно остаётся там, где открылось.
+ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах. Оно остаётся там, где открылось.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = промежутки интервалы
@@ -1260,7 +1260,7 @@ ui-preferences-mcp-status-read-only = Режим «Только чтение»: 
 ui-preferences-mcp-status-control = Режим «Управление»: агент может перемещать, фокусировать и делать плавающими окна.
 ui-preferences-mcp-status-running = MCP-сервер работает
 ui-preferences-mcp-status-failed = Не удалось запустить MCP-сервер
-ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux и macOS
+ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux, macOS и Windows
 ui-preferences-mcp-status-not-in-build = MCP-сервер не входит в эту сборку; он входит в Tessera Pro
 ui-preferences-mcp-status-locked = Для MCP-сервера нужен Tessera Pro
 error-config-invalid-output-layout = раскладки по дисплеям заданы неверно и не были применены
@@ -1334,12 +1334,12 @@ ui-rule-editor-cancel = Отмена
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = Установить расширение Tessera для GNOME Shell в { $path }? Оно позволяет Tessera перечислять, фокусировать, перемещать и изменять размер ваших окон в GNOME Wayland, и Tessera попросит GNOME включить его. Больше ничего не меняется. Продолжить? [y/N]
+cli-gnome-ext-consent-install = Установить расширение Tessera для GNOME Shell в { $path }? Оно позволяет Tessera перечислять, фокусировать, перемещать ваши окна и изменять их размер в GNOME Wayland. Tessera включит его в списке расширений GNOME (enabled-extensions). Если раскладка включена, окна будут упорядочены, как только расширение заработает. Больше ничего не меняется. Продолжить? [y/N]
 cli-gnome-ext-consent-remove = Отключить расширение Tessera и удалить { $path }? Tessera перестанет управлять окнами в GNOME Wayland. Продолжить? [y/N]
 cli-gnome-ext-declined = Ничего не изменено.
 cli-gnome-ext-installed = Расширение Tessera установлено в { $path }.
-cli-gnome-ext-enabled = GNOME включил расширение. Запустите Tessera ещё раз, чтобы подключиться.
-cli-gnome-ext-enable-pending = GNOME ещё не загрузил расширение ({ $detail }). Выйдите из сеанса и войдите снова, затем выполните: gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = Установлено и включено.
+cli-gnome-ext-enable-pending = GNOME не включил расширение ({ $detail }). Включите его в настройках расширений GNOME или выполните: gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = Расширение Tessera удалено из { $path }. Выйдите из сеанса и войдите снова, чтобы выгрузить его из работающего GNOME Shell.
 cli-gnome-ext-not-installed = Расширение Tessera не установлено ({ $path }).
 cli-gnome-ext-status-current = Расширение Tessera установлено и соответствует этой сборке Tessera ({ $path }).
@@ -1350,7 +1350,7 @@ error-app-gnome-extension-needs-consent = для изменения расшир
 error-app-gnome-extension-failed = не удалось изменить расширение GNOME Shell
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Установить скрипт KWin Tessera в { $path }? Он позволяет Tessera перечислять, фокусировать, перемещать окна и изменять их размер в KDE Plasma Wayland, а Plasma загрузит его при следующем входе. Больше ничего не меняется. Продолжить? [y/N]
+cli-kwin-script-consent-install = Установить сценарий Tessera для KWin в { $path }? Он позволяет Tessera перечислять, фокусировать, перемещать ваши окна и изменять их размер в KDE Plasma Wayland. Tessera включит его в настройках KWin (kwinrc). Если раскладка включена, окна будут упорядочены сразу после этого. Больше ничего не меняется. Продолжить? [y/N]
 cli-kwin-script-consent-remove = Отключить скрипт KWin Tessera и удалить { $path }? Tessera перестанет управлять окнами в KDE Plasma Wayland. Продолжить? [y/N]
 cli-kwin-script-declined = Ничего не изменено.
 cli-kwin-script-installed = Скрипт KWin Tessera установлен в { $path }.
@@ -1367,7 +1367,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] нет предложения, оно появляется только при подключении монитора или смене его формы
     }
 cli-layout-suggest-applied = { $layout } применена к { $output }
-cli-kwin-script-restart-note = Выйдите из системы и войдите снова (или перезапустите Plasma), чтобы KWin загрузил скрипт, затем снова запустите Tessera.
+cli-kwin-script-enabled = Установлено и включено.
 cli-kwin-script-removed = Скрипт KWin Tessera удалён из { $path }.
 cli-kwin-script-not-installed = Скрипт KWin Tessera не установлен ({ $path }).
 cli-kwin-script-status-current = Скрипт KWin Tessera установлен и соответствует этой сборке Tessera ({ $path }).
@@ -1381,29 +1381,32 @@ ui-section-integration = Интеграция с оконным менеджер
 ui-integration-gnome-title = Расширение GNOME Shell
 ui-integration-gnome-description = Позволяет Tessera перечислять, фокусировать, перемещать и изменять размер окон в GNOME Wayland. Устанавливается только по вашей просьбе.
 ui-integration-state-absent = Не установлено.
-ui-integration-state-installed = Установлено. Выйдите из сеанса и войдите снова, чтобы GNOME Shell загрузил расширение.
+ui-integration-state-installed = Интеграция отключена.
 ui-integration-state-outdated = Установлено, но от другой версии Tessera. Обновите его, чтобы получить все функции, например возврат окон на свой монитор, подключённый к другому порту.
-ui-integration-state-unreadable = Не удалось прочитать установленное расширение ({ $detail }).
+ui-integration-state-unreadable = Не удалось прочитать установленную интеграцию ({ $detail }).
 ui-integration-state-connected = Установлено и подключено.
-ui-integration-action-install = Установить расширение…
-ui-integration-action-update = Обновить расширение…
-ui-integration-action-remove = Удалить расширение…
-ui-integration-consent-install = Установить расширение Tessera для GNOME Shell в { $path }? Оно позволяет Tessera перечислять, фокусировать, перемещать и изменять размер ваших окон в GNOME Wayland, а GNOME получит запрос на его включение. Больше ничего не меняется.
-ui-integration-consent-remove = Отключить расширение Tessera и удалить { $path }? Tessera перестанет управлять окнами в GNOME Wayland.
+ui-integration-action-install = Установить…
+ui-integration-action-update = Обновить…
+ui-integration-action-remove = Удалить…
+ui-integration-consent-install = Установить расширение Tessera для GNOME Shell в { $path }? Оно позволяет Tessera перечислять, фокусировать, перемещать ваши окна и изменять их размер в GNOME Wayland. Tessera включит его в списке расширений GNOME (enabled-extensions). Если раскладка включена, окна будут упорядочены, как только расширение заработает. Больше ничего не меняется.
+ui-integration-consent-remove = Отключить расширение Tessera и удалить { $path }? Tessera перестанет упорядочивать окна в GNOME Wayland.
 ui-integration-confirm-install = Установить
 ui-integration-confirm-remove = Удалить
 ui-integration-cancel = Отмена
 ui-integration-working = Применение изменения…
-ui-control-unavailable-unreachable = Tessera пока не может связаться с оконным менеджером. Установите расширение на странице «О программе и диагностика», затем выйдите из сеанса и войдите снова.
+ui-control-unavailable-unreachable = В этом сеансе Tessera не может связаться с оконным менеджером.
 ui-mouse-native-tiling-title = Встроенное упорядочение окон macOS
 ui-mouse-native-tiling-warning = Отключите собственное упорядочение окон macOS (Системные настройки → Рабочий стол и Dock → Окна: размещение у края, размещение с Option и Stage Manager). Иначе система изменит размер отпущенного окна, а Tessera вернёт его на своё место.
-ui-integration-result-installed = Расширение установлено. Выйдите из сеанса и войдите снова, чтобы GNOME Shell загрузил его.
-ui-integration-result-installed-unenabled = Расширение установлено, но GNOME пока не смог его включить ({ $detail }). Выйдите из сеанса и войдите снова, затем включите его в настройках расширений GNOME.
-ui-integration-result-removed = Расширение удалено. Выйдите из сеанса и войдите снова, чтобы выгрузить его из запущенного GNOME Shell.
-ui-integration-result-removed-warning = Расширение удалено, но один из шагов очистки не завершился ({ $detail }). Проверьте настройки расширений GNOME, затем выйдите из сеанса и войдите снова.
-ui-integration-error-data-directory = Не удалось изменить расширение: каталог данных не найден ({ $detail }).
-ui-integration-error-files = Не удалось изменить файлы расширения ({ $detail }).
-ui-integration-error-interrupted = Изменение прервано до завершения. Проверьте состояние расширения, показанное здесь.
+ui-integration-result-installed = Установлено. Чтобы включить интеграцию, выйдите из сеанса и войдите снова.
+ui-integration-result-installed-unenabled = Установлено, но GNOME не включил расширение ({ $detail }). Включите его в настройках расширений GNOME.
+ui-integration-script-result-unenabled = Установлено, но KWin не включил сценарий ({ $detail }). Включите его в Параметрах системы на странице «Сценарии KWin».
+ui-integration-result-removed = Удалено. Чтобы выгрузить расширение из запущенного GNOME Shell, выйдите из сеанса и войдите снова.
+ui-integration-script-result-removed = Удалено. KWin больше не выполняет сценарий.
+ui-integration-result-removed-warning = Удалено, но шаг очистки не завершился ({ $detail }). Проверьте настройки расширений GNOME.
+ui-integration-script-result-removed-warning = Удалено, но шаг очистки не завершился ({ $detail }). Проверьте страницу «Сценарии KWin» в Параметрах системы.
+ui-integration-error-data-directory = Не удалось изменить интеграцию: каталог данных не найден ({ $detail }).
+ui-integration-error-files = Не удалось изменить файлы интеграции ({ $detail }).
+ui-integration-error-interrupted = Изменение прервано до завершения. Проверьте состояние, показанное здесь.
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Окна упорядочены
@@ -1479,6 +1482,7 @@ ui-areas-move-failed = { $failed ->
         [many] Не удалось переместить { $failed } окон в { $area }. Они остаются выбранными.
        *[other] Не удалось переместить { $failed } окна в { $area }. Они остаются выбранными.
     }
+ui-areas-move-reason = { $result } Причина: { $reason }
 ui-areas-undo = Отменить
 ui-areas-move-undone = Перемещение отменено.
 ui-areas-count = { $count ->
@@ -1614,7 +1618,6 @@ ui-unavailable-usable-area = Система держит окна ниже ст�
 ui-unavailable-builtin-display = У этого компьютера нет встроенного дисплея.
 ui-unavailable-workspace-switches = Этот сеанс не сообщает о смене рабочего пространства.
 ui-unavailable-window-pick = Этот оконный менеджер не может выбрать окно щелчком.
-ui-unavailable-mcp-windows = Мост для ИИ-агентов (`tessera mcp`) в Windows отсутствует.
 ui-unavailable-autostart-flatpak = Автозапуск при входе нельзя настроить из песочницы Flatpak.
 
 ui-rules-test-label = Проверить на открытом окне
@@ -1836,9 +1839,8 @@ ui-layouts-cli-title = JS-студия
 ui-layouts-cli-description = Создавайте, проверяйте и отслеживайте скрипты раскладок из терминала.
 ui-layouts-cli-copied = Команда скопирована в буфер обмена.
 ui-shortcuts-cheat-sheet = Шпаргалка
-ui-shortcuts-cheat-sheet-title = Сочетания клавиш
 ui-shortcuts-cheat-sheet-copy = Копировать Markdown
-ui-shortcuts-cheat-sheet-copied = Шпаргалка скопирована в буфер обмена.
+ui-shortcuts-cheat-sheet-copied = Сочетания клавиш скопированы в буфер обмена.
 
 
 
@@ -1858,8 +1860,13 @@ ui-custom-layout-not-restored-without-pro = Пользовательская р�
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Предлагаемая раскладка для { $output }: { $layout }
-ui-layouts-suggestion-apply = Применить
+ui-layouts-suggestion = Попробуйте «{ $layout }» на мониторе { $output }
+ui-layouts-suggestion-apply = Использовать
+ui-layouts-reason-portrait = Монитор расположен вертикально.
+ui-layouts-reason-ultrawide = Монитор сверхширокий.
+ui-layouts-reason-super-ultrawide = Монитор сверхширокого формата 32∶9 или шире.
+ui-layouts-reason-large = Монитор большой ({ $width } мм).
+ui-layouts-reason-estimated = Монитор большой (около { $width } мм).
 ui-layouts-suggestion-dismiss = Отклонить
 ui-layouts-suggestions-switch = Предлагать раскладку для каждого монитора
 ui-layouts-suggestions-switch-help = Когда монитор подключается или меняет форму, предлагается подходящая раскладка. Ничего не меняется, пока вы её не примените.
@@ -1898,7 +1905,7 @@ error-sync-file-too-large = файл в папке синхронизации с
 error-sync-session-invalid = файл сеанса в папке синхронизации не является сохранённым сеансом, поэтому он не использован
 error-sync-snapshot-invalid = у одного из компьютеров в папке синхронизации настройки невозможно прочитать, поэтому он не синхронизируется
 error-sync-file-unread = этот файл или эту папку невозможно прочитать, размер слишком велик или это не текст, поэтому синхронизации нет, а другие компьютеры сохраняют свою версию
-error-sync-file-restored = этот файл или эта папка отсутствовали, поэтому Tessera вернула то, что синхронизировала в последний раз
+error-sync-file-name-taken = другой файл здесь уже носит это имя с другими прописными или строчными буквами, поэтому этот есть только на других компьютерах
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…
@@ -1953,3 +1960,161 @@ hud-windows-empty = Нет окон для возврата. Раскладка 
 hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
 ui-arrange-again = Расположить снова
 hud-arrange-tray = В трее выберите «{ $entry }».
+
+error-config-paused = Исправьте файл, чтобы изменить настройки
+error-window-stopped = Tessera прекратила раскладку: потеряна связь с оконной системой
+ui-config-back = Конфигурация прочитана: раскладка возобновлена. Tessera прочитала исправленный файл без перезапуска.
+ui-config-off = Конфигурация прочитана. Раскладка остаётся отключённой: в файле указано «tiling-enabled: false».
+ui-config-paused = Раскладка приостановлена
+ui-config-line = Ошибка конфигурации в строке { $line }
+ui-config-setting = В файле конфигурации недопустимое значение { $setting }
+ui-config-read = Tessera не может прочитать настройки
+ui-config-paused-detail = Раскладка приостановлена.
+ui-config-unchanged = Файл не изменён.
+ui-config-open = Открыть файл
+ui-config-preferences = Открыть настройки
+ui-config-unmoved = Окна не перемещены. Файл не изменён.
+ui-config-tray = Раскладка приостановлена: ошибка в строке { $line }
+ui-config-resumed = Tessera снова размещает окна
+ui-config-restarted = Tessera перезапущена
+ui-config-still = Окна остаются на месте.
+ui-config-retry = Файл прочитан снова, в нём всё ещё есть ошибка.
+ui-config-retry-line = Файл прочитан снова. Ошибка в строке { $line } осталась.
+ui-config-detail = Tessera не понимает эту строку: { $detail }
+ui-config-lost = Нет связи с оконной системой: раскладка остановлена. Перезапустите Tessera.
+ui-config-no-contact = Нет связи
+ui-config-state-paused = Приостановлена
+ui-config-stopped = Раскладка остановлена
+ui-config-tray-stopped = Раскладка остановлена: нет связи с оконной системой
+ui-config-login-read = Раскладка приостановлена: Tessera не может прочитать конфигурацию
+ui-config-login-setting = Раскладка приостановлена: недопустимое значение { $setting }
+ui-config-login-line = Раскладка приостановлена: ошибка в строке { $line } конфигурации
+
+
+hud-problem-sizes = Не удалось сохранить размеры окон.
+hud-problem-disk = Диск заполнен или запись в папку запрещена.
+hud-problem-keys = Система отклонила сочетания клавиш ({ $count }).
+hud-problem-held = Возможно, другая программа уже использует эти клавиши.
+hud-problem-settings = Пропущено настроек в файле — { $count }.
+hud-problem-first = Не удалось расположить окна при запуске.
+hud-problem-start = Уведомлений при запуске — { $count }
+hud-problem-held-count = Уведомлений во время презентации — { $count }
+hud-problem-count = Уведомлений — { $count }
+hud-problem-see = См. «О программе и диагностика».
+ui-problem-view = Показать проблемы
+ui-problem-retry = Повторить
+ui-problem-file = Показать в файле
+ui-problem-arrange = Расположить снова
+ui-problem-log = Журнал Tessera
+ui-problem-open = Открыть папку журнала
+ui-problem-register = Зарегистрировать снова
+ui-problem-reread = Исправлено, перечитать
+ui-problem-saved = Размеры и раскладки сохранены.
+ui-problem-failed = Сохранить по-прежнему не удалось.
+ui-problem-registered = Сочетания зарегистрированы.
+ui-problem-read = Файл прочитан без ошибок.
+ui-problem-arranged = Окна расположены.
+ui-problem-no-answer = Окно не ответило вовремя. Окна остались на своих местах.
+
+ui-integration-action-enable = Включить…
+ui-integration-retry = Повторить…
+ui-integration-result-on = Установлено и включено.
+ui-integration-script-title = Сценарий KWin (KDE Plasma)
+ui-integration-script-description = Позволяет Tessera перечислять, фокусировать, перемещать окна и изменять их размер в KDE Plasma Wayland. Устанавливается только по вашей просьбе.
+ui-integration-script-missing = Отсутствует интеграция с KDE Plasma
+ui-integration-script-question-enable = Включить интеграцию с KDE Plasma?
+ui-integration-script-question-install = Установить интеграцию с KDE Plasma?
+ui-integration-script-question-remove = Удалить интеграцию с KDE Plasma?
+ui-integration-script-question-update = Обновить интеграцию с KDE Plasma?
+ui-integration-script-old = Интеграция с KDE Plasma не соответствует этой версии Tessera
+ui-integration-script-off = Интеграция с KDE Plasma отключена
+ui-integration-script-waiting = Ожидание ответа от KWin.
+ui-integration-script-consent-install = Установить сценарий Tessera для KWin в { $path }? Он позволяет Tessera перечислять, фокусировать, перемещать ваши окна и изменять их размер в KDE Plasma Wayland. Tessera включит его в настройках KWin (kwinrc). Если раскладка включена, окна будут упорядочены сразу после этого. Больше ничего не меняется.
+ui-integration-shell-missing = Отсутствует интеграция с GNOME
+ui-integration-shell-question-enable = Включить интеграцию с GNOME?
+ui-integration-shell-question-install = Установить интеграцию с GNOME?
+ui-integration-shell-question-remove = Удалить интеграцию с GNOME?
+ui-integration-shell-question-update = Обновить интеграцию с GNOME?
+ui-integration-shell-old = Интеграция с GNOME не соответствует этой версии Tessera
+ui-integration-shell-off = Интеграция с GNOME отключена
+ui-integration-shell-waiting = Ожидание ответа от GNOME Shell.
+ui-integration-script-consent-remove = Отключить сценарий Tessera для KWin и удалить { $path }? Tessera перестанет упорядочивать окна в KDE Plasma Wayland.
+cli-kwin-script-enable-failed = KWin не включил сценарий ({ $detail }). Включите его в Параметрах системы на странице «Сценарии KWin».
+cli-kwin-script-cleanup-warning = Не удалось выполнить шаг очистки ({ $detail }). Проверьте страницу «Сценарии KWin» в Параметрах системы.
+cli-gnome-ext-next-login = Чтобы включить его, выйдите из сеанса и войдите снова.
+ui-control-unavailable-integration = Tessera пока не может связаться с оконным менеджером. Что отсутствует, показано на странице «Пространства и окна».
+ui-integration-paused = Упорядочение окон приостановлено.
+cli-kwin-script-next-login = Чтобы включить его, выйдите из сеанса и войдите снова.
+ui-integration-missing-detail = Без интеграции Tessera не может перемещать окна.
+ui-integration-old-detail = С установленной версией Tessera не может перемещать окна.
+ui-integration-off-detail = Пока интеграция выключена, Tessera не может перемещать окна.
+ui-integration-installing = Установка интеграции…
+ui-integration-updating = Обновление интеграции…
+ui-integration-enabling = Включение интеграции…
+ui-integration-install-failed = Не удалось установить интеграцию
+ui-integration-update-failed = Не удалось обновить интеграцию
+ui-integration-enable-failed = Не удалось включить интеграцию
+ui-integration-tray-install = Установить интеграцию…
+ui-integration-tray-update = Обновить интеграцию…
+ui-integration-tray-enable = Включить интеграцию…
+ui-integration-confirm-update = Обновить
+ui-integration-confirm-enable = Включить
+
+ui-command-show-shortcuts = Показать сочетания клавиш на экране
+ui-tray-shortcuts = Сочетания клавиш на экране
+ui-panel-hold = Удерживайте и нажмите
+ui-panel-toggle = открывает и закрывает
+ui-panel-close = закрывает
+ui-panel-change = Изменить сочетания…
+ui-panel-active = активна
+ui-panel-title = Сочетания клавиш
+ui-panel-layouts = Раскладки
+ui-panel-windows = Окна
+ui-panel-monitors = Мониторы
+ui-panel-areas = Мониторы и рабочие столы
+ui-panel-line-size = Главная область: меньше · больше
+ui-panel-line-count = Главные окна: больше · меньше
+ui-panel-line-focus = Фокус: предыдущее · следующее
+ui-panel-line-swap = Обмен: предыдущее · следующее
+ui-panel-line-focus-main = Фокус на главное
+ui-panel-line-swap-main = Обмен с главным
+ui-panel-line-float = Сделать плавающим или упорядочить
+ui-panel-line-tiling = Включить или приостановить Tessera
+ui-panel-line-focus-side = Фокус: предыдущий · следующий
+ui-panel-line-focus-number = { $count ->
+        [2] Фокус на монитор { $first } или { $last }
+       *[other] Фокус на монитор от { $first } до { $last }
+    }
+ui-panel-line-move-side = Перенос: предыдущий · следующий
+ui-panel-line-move-number = { $count ->
+        [2] Перенести на монитор { $first } или { $last }
+       *[other] Перенести на монитор от { $first } до { $last }
+    }
+ui-panel-line-area-side = Перенести на соседний рабочий стол
+ui-panel-line-area-number = { $count ->
+        [2] Перенести на рабочий стол { $first } или { $last }
+       *[other] Перенести на рабочий стол от { $first } до { $last }
+    }
+
+
+
+ui-welcome-title = Добро пожаловать в Tessera
+ui-welcome-intro = Tessera размещает открытые окна так, чтобы они не перекрывались.
+ui-welcome-five = Пять сочетаний клавиш для начала
+ui-welcome-all = Все сочетания клавиш
+ui-welcome-login = Открывать Tessera при входе
+ui-welcome-arrange = Расположить окна
+ui-welcome-later = Не сейчас
+ui-welcome-permission = Разрешить…
+ui-welcome-missing = Нет разрешения на универсальный доступ
+ui-welcome-connecting = Ожидание ответа оконного менеджера.
+ui-welcome-wait = Ожидание ответа
+ui-welcome-granted = Окна ещё не перемещались. Tessera ждёт вашего ответа.
+hud-tiling-left-off = Tessera работает, размещение окон отключено
+hud-first-arrangement = Окна расположены
+ui-welcome-tray = Меню Tessera в области уведомлений
+ui-welcome-menu = Меню Tessera в строке меню
+ui-welcome-tooltip = Tessera ждёт вашего ответа, прежде чем упорядочить окна
+ui-welcome-unavailable = Автозапуск недоступен.
+ui-welcome-relogin = Выйдите из системы и войдите снова для активации. Затем откройте Tessera, чтобы упорядочить окна.
+ui-welcome-open = Открыть приветствие

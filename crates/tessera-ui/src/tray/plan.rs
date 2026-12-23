@@ -46,6 +46,10 @@ pub struct KeyEquivalent {
 pub fn key_equivalent(shortcut: &TrayShortcut) -> Option<KeyEquivalent> {
     let key = if shortcut.is_character() {
         PlanKey::Char(shortcut.key.to_lowercase().chars().next()?)
+    } else if let Some(c) =
+        tessera_core::actions::keys::key_of_accelerator(&shortcut.key).and_then(|k| k.character())
+    {
+        PlanKey::Char(c)
     } else if let Some(number) = shortcut
         .key
         .strip_prefix('F')
