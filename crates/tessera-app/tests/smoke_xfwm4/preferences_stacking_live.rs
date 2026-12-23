@@ -167,6 +167,7 @@ mod live {
             support::wait_until(|| above(&server, hud_id)),
             "the HUD is not above the others (the request answered {outcome:?})"
         );
+        assert_eq!(asks.borrow().len(), 1, "one layer request for the HUD map");
         hud.destroy();
     }
 }
