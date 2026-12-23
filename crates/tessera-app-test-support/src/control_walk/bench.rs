@@ -326,6 +326,16 @@ impl Bench {
         std::fs::read(&self.config).unwrap()
     }
 
+    /// Block replacement while keeping the last saved file for a restart.
+    pub fn with_blocked_saves(&mut self, run: impl FnOnce(&mut Self)) {
+        let original = self.config.with_extension("saved");
+        std::fs::rename(&self.config, &original).unwrap();
+        std::fs::create_dir(&self.config).unwrap();
+        run(self);
+        std::fs::remove_dir(&self.config).unwrap();
+        std::fs::rename(original, &self.config).unwrap();
+    }
+
     /// A change made outside of the window, which the window keeps no step of.
     pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
         (self.on_change)(change).expect("the session takes the change");
