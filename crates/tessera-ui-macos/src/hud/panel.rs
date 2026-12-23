@@ -6,13 +6,14 @@ use objc2::{
 };
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSColor, NSFont, NSPanel, NSScreen, NSScrollView, NSTextField,
-    NSView, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScreen,
+    NSScrollView, NSTextField, NSView, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
 use std::cell::Cell;
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface};
+use tessera_core::geometry::Rect;
+use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
 
 struct Input(Cell<Option<PanelEvent>>);
 define_class!(
@@ -27,7 +28,7 @@ define_class!(
  fn modifiers(&self,event:&objc2_app_kit::NSEvent){
  use objc2_app_kit::NSEventModifierFlags as M;
  let flags=event.modifierFlags();
- self.ivars().0.set(Some(PanelEvent::Held(tessera_ui::panel::Held{ctrl:flags.contains(M::Control),alt:flags.contains(M::Option),shift:flags.contains(M::Shift),meta:flags.contains(M::Command)})));
+ self.put(PanelEvent::Held(tessera_ui::panel::Held{ctrl:flags.contains(M::Control),alt:flags.contains(M::Option),shift:flags.contains(M::Shift),meta:flags.contains(M::Command)}));
  }
  #[unsafe(method(canBecomeKeyWindow))]
  fn can_key(&self)->bool{true}
@@ -38,8 +39,12 @@ define_class!(
  }
 );
 impl Window {
+    fn put(&self, event: PanelEvent) {
+        let cell = &self.ivars().0;
+        cell.set(Some(event.after(cell.take())));
+    }
     fn dismiss(&self, event: PanelEvent) {
-        self.ivars().0.set(Some(event));
+        self.put(event);
         self.orderOut(None);
     }
 }
@@ -59,6 +64,16 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> CGRect {
 }
 pub struct Guide {
     window: Retained<Window>,
+    area: Option<Rect>,
+    /// The scene on the panel and the text of each cell; the button of the system has none.
+    shown: Option<(Scene, Vec<Option<Retained<NSTextField>>>)>,
+}
+fn paint(field: &NSTextField, c: &tessera_ui::panel::Cell) {
+    field.setTextColor(Some(&color(c.ink)));
+    if let (Some(fill), Some(layer)) = (c.fill, field.layer()) {
+        layer.setCornerRadius(c.radius.into());
+        layer.setBackgroundColor(Some(&color(fill).CGColor()));
+    }
 }
 impl Guide {
     pub fn new() -> Self {
@@ -76,15 +91,41 @@ impl Guide {
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setHasShadow(true);
         window.setHidesOnDeactivate(false);
-        Self { window }
+        Self {
+            window,
+            area: None,
+            shown: None,
+        }
     }
 }
 impl PanelSurface for Guide {
+    fn place_within(&mut self, area: Rect) {
+        self.area = Some(area);
+    }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
         let scene = panel.scene(&[]);
+        if let Some((earlier, fields)) = &mut self.shown
+            && scene.recolors(earlier)
+        {
+            for ((cell, old), field) in scene.cells.iter().zip(&earlier.cells).zip(fields) {
+                if let Some(field) = field.as_ref().filter(|_| cell != old) {
+                    paint(field, cell);
+                }
+            }
+            *earlier = scene;
+            return;
+        }
+        let mut fields = Vec::new();
         let mut size = rect(0, 0, scene.width, scene.height).size;
-        if let Some(screen) = NSScreen::mainScreen(mtm) {
+        // The core counts from the top of the primary screen, AppKit from its foot.
+        let frame = self
+            .area
+            .and_then(|area| scene.within(area))
+            .zip(NSScreen::screens(mtm).firstObject());
+        if let Some((frame, _)) = &frame {
+            size = CGSize::new(frame.width().into(), frame.height().into());
+        } else if let Some(screen) = NSScreen::mainScreen(mtm) {
             let area = screen.visibleFrame().size;
             size.width = size.width.min(area.width - 32.);
             size.height = size.height.min(area.height - 32.);
@@ -100,7 +141,7 @@ impl PanelSurface for Guide {
         scroll.setHasHorizontalScroller(true);
         scroll.setAutohidesScrollers(true);
         let doc = NSView::initWithFrame(NSView::alloc(mtm), rect(0, 0, scene.width, scene.height));
-        for c in scene.cells {
+        for c in &scene.cells {
             let frame = rect(c.x, scene.height - c.y - c.height, c.width, c.height);
             let text = NSString::from_str(&c.text);
             if c.edit {
@@ -112,22 +153,19 @@ impl PanelSurface for Guide {
                     b.setAction(Some(objc2::sel!(changeKeys:)));
                 }
                 doc.addSubview(&b);
+                fields.push(None);
                 continue;
             }
             let field = NSTextField::labelWithString(&text, mtm);
             field.setFrame(frame);
-            field.setTextColor(Some(&color(c.ink)));
             field.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
-            field.setMaximumNumberOfLines(2);
+            field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+            field.setMaximumNumberOfLines(c.lines() as isize);
             field.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
-            if let Some(fill) = c.fill {
-                field.setWantsLayer(true);
-                if let Some(layer) = field.layer() {
-                    layer.setCornerRadius(c.radius.into());
-                    layer.setBackgroundColor(Some(&color(fill).CGColor()));
-                }
-            }
+            field.setWantsLayer(c.fill.is_some());
+            paint(&field, c);
             doc.addSubview(&field);
+            fields.push(Some(field));
         }
         scroll.setDocumentView(Some(&doc));
         doc.scrollPoint(CGPoint::new(
@@ -135,8 +173,18 @@ impl PanelSurface for Guide {
             (f64::from(scene.height) - size.height).max(0.),
         ));
         self.window.setContentView(Some(&scroll));
-        self.window.center();
+        if let Some((frame, primary)) = frame {
+            self.window.setFrameOrigin(CGPoint::new(
+                frame.x().into(),
+                primary.frame().size.height - f64::from(frame.y()) - f64::from(frame.height()),
+            ));
+        } else {
+            self.window.center();
+        }
         self.window.makeKeyAndOrderFront(None);
+        // The arrow and page keys scroll the panel.
+        self.window.makeFirstResponder(Some(&scroll));
+        self.shown = Some((scene, fields));
     }
     fn event(&mut self) -> Option<PanelEvent> {
         self.window.ivars().0.take().or_else(|| {

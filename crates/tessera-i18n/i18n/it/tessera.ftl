@@ -1856,3 +1856,26 @@ ui-panel-layouts = Disposizioni
 ui-panel-windows = Finestre
 ui-panel-monitors = Monitor
 ui-panel-areas = Monitor e spazi
+ui-panel-line-size = Riquadro principale: riduci · espandi
+ui-panel-line-count = Finestre principali: più · meno
+ui-panel-line-focus = Attiva: precedente · successiva
+ui-panel-line-swap = Scambia: precedente · successiva
+ui-panel-line-focus-main = Attiva la principale
+ui-panel-line-swap-main = Scambia con la principale
+ui-panel-line-float = Rendi flottante o disponi
+ui-panel-line-tiling = Attiva o sospendi Tessera
+ui-panel-line-focus-side = Attiva: precedente · successivo
+ui-panel-line-focus-number = { $count ->
+        [2] Attiva il monitor { $first } o { $last }
+       *[other] Attiva il monitor da { $first } a { $last }
+    }
+ui-panel-line-move-side = Sposta: precedente · successivo
+ui-panel-line-move-number = { $count ->
+        [2] Sposta sul monitor { $first } o { $last }
+       *[other] Sposta sul monitor da { $first } a { $last }
+    }
+ui-panel-line-area-side = Sposta nello spazio accanto
+ui-panel-line-area-number = { $count ->
+        [2] Sposta nello spazio { $first } o { $last }
+       *[other] Sposta nello spazio da { $first } a { $last }
+    }

@@ -1815,3 +1815,26 @@ ui-panel-layouts = 布局
 ui-panel-windows = 窗口
 ui-panel-monitors = 显示器
 ui-panel-areas = 显示器和工作区
+ui-panel-line-size = 主窗格：缩小 · 扩大
+ui-panel-line-count = 主窗格的窗口：增加 · 减少
+ui-panel-line-focus = 聚焦：上一个 · 下一个
+ui-panel-line-swap = 交换：上一个 · 下一个
+ui-panel-line-focus-main = 聚焦主窗口
+ui-panel-line-swap-main = 与主窗口交换
+ui-panel-line-float = 浮动或平铺
+ui-panel-line-tiling = 开启或暂停平铺
+ui-panel-line-focus-side = 聚焦：上一个 · 下一个
+ui-panel-line-focus-number = { $count ->
+        [2] 聚焦显示器 { $first } 或 { $last }
+       *[other] 聚焦显示器 { $first } 至 { $last }
+    }
+ui-panel-line-move-side = 移动：上一个 · 下一个
+ui-panel-line-move-number = { $count ->
+        [2] 移到显示器 { $first } 或 { $last }
+       *[other] 移到显示器 { $first } 至 { $last }
+    }
+ui-panel-line-area-side = 移到相邻工作区
+ui-panel-line-area-number = { $count ->
+        [2] 移到工作区 { $first } 或 { $last }
+       *[other] 移到工作区 { $first } 至 { $last }
+    }

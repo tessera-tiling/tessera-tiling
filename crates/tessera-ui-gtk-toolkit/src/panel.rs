@@ -2,11 +2,25 @@
 //! GTK and Adwaita share this guide window.
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface};
+use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
     window: gtk::Window,
     event: Rc<Cell<Option<PanelEvent>>>,
+    /// The scene on the window and the style of each of its cells.
+    shown: Option<(Scene, Vec<gtk::CssProvider>)>,
+}
+fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
+    cell.set(Some(event.after(cell.take())));
+}
+fn css(c: &tessera_ui::panel::Cell) -> String {
+    format!(
+        "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0; }}",
+        hex(c.ink),
+        c.fill.map_or_else(|| "transparent".into(), hex),
+        c.radius,
+        c.size
+    )
 }
 impl Guide {
     pub fn new(app: &gtk::Application) -> Self {
@@ -21,17 +35,14 @@ impl Guide {
         window.connect_is_active_notify(move |w| {
             if !w.is_active() && w.is_visible() {
                 w.set_visible(false);
-                out.set(Some(match out.take() {
-                    Some(PanelEvent::Change) => PanelEvent::Change,
-                    _ => PanelEvent::Closed,
-                }));
+                put(&out, PanelEvent::Closed);
             }
         });
         let keys = gtk::EventControllerKey::new();
         let out = event.clone();
         keys.connect_key_pressed(move |k, key, _, _| {
             if key == gtk::gdk::Key::Escape {
-                out.set(Some(PanelEvent::Closed));
+                put(&out, PanelEvent::Closed);
                 if let Some(w) = k.widget() {
                     w.set_visible(false);
                 }
@@ -48,11 +59,15 @@ impl Guide {
                 shift: mods.contains(M::SHIFT_MASK),
                 meta: mods.contains(M::SUPER_MASK),
             };
-            out.set(Some(PanelEvent::Held(held)));
+            put(&out, PanelEvent::Held(held));
             gtk::glib::Propagation::Proceed
         });
         window.add_controller(keys);
-        Self { window, event }
+        Self {
+            window,
+            event,
+            shown: None,
+        }
     }
 }
 fn hex(color: [u8; 3]) -> String {
@@ -61,15 +76,27 @@ fn hex(color: [u8; 3]) -> String {
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
         let scene = panel.scene(&[]);
+        if let Some((earlier, styles)) = &mut self.shown
+            && scene.recolors(earlier)
+        {
+            for ((cell, old), style) in scene.cells.iter().zip(&earlier.cells).zip(styles) {
+                if cell != old {
+                    style.load_from_string(&css(cell));
+                }
+            }
+            *earlier = scene;
+            return;
+        }
+        let mut styles = Vec::new();
         self.window.set_title(Some(&panel.title));
         let canvas = gtk::Fixed::new();
         canvas.set_size_request(scene.width, scene.height);
-        for c in scene.cells {
+        for c in &scene.cells {
             let widget: gtk::Widget = if c.edit {
                 let button = gtk::Button::with_label(&c.text);
                 let event = self.event.clone();
                 button.connect_clicked(move |b| {
-                    event.set(Some(PanelEvent::Change));
+                    put(&event, PanelEvent::Change);
                     if let Some(w) = b.root().and_downcast::<gtk::Window>() {
                         w.set_visible(false);
                     }
@@ -79,7 +106,7 @@ impl PanelSurface for Guide {
                 let label = gtk::Label::new(Some(&c.text));
                 label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
                 label.set_wrap(true);
-                label.set_lines(2);
+                label.set_lines(c.lines());
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 label.set_max_width_chars(1);
                 label.upcast()
@@ -87,22 +114,51 @@ impl PanelSurface for Guide {
             widget.set_size_request(c.width, c.height);
             widget.update_property(&[gtk::accessible::Property::Label(&c.name)]);
             let provider = gtk::CssProvider::new();
-            provider.load_from_string(&format!("* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0; }}",hex(c.ink),c.fill.map_or_else(||"transparent".into(),hex),c.radius,c.size));
+            provider.load_from_string(&css(c));
             #[allow(deprecated)]
             widget
                 .style_context()
                 .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
             canvas.put(&widget, f64::from(c.x), f64::from(c.y));
+            styles.push(provider);
         }
         let scroll = gtk::ScrolledWindow::builder().child(&canvas).build();
         self.window.set_child(Some(&scroll));
         self.window.set_default_size(scene.width, scene.height);
         self.window.present();
+        self.shown = Some((scene, styles));
     }
     fn close(&mut self) {
         self.window.destroy();
     }
     fn event(&mut self) -> Option<PanelEvent> {
         self.event.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scroll position and the place of the screen reader live in the widgets.
+    #[test]
+    fn a_held_key_paints_the_widgets_that_stand() {
+        gtk::init().expect("GTK display required");
+        let app = gtk::Application::new(None::<&str>, gtk::gio::ApplicationFlags::NON_UNIQUE);
+        app.register(gtk::gio::Cancellable::NONE).unwrap();
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let mut panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let mut guide = Guide::new(&app);
+        guide.show(&panel);
+        let first = guide.window.child();
+        panel.held = panel.bands[0].chord;
+        guide.show(&panel);
+        assert_eq!(guide.window.child(), first);
+        assert_eq!(guide.shown.as_ref().unwrap().0, panel.scene(&[]));
+        panel.bands.pop();
+        guide.show(&panel);
+        assert_ne!(guide.window.child(), first);
+        guide.close();
     }
 }

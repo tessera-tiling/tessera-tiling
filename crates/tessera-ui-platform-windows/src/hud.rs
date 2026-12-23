@@ -6,6 +6,8 @@
 pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
+#[cfg(windows)]
+pub use window::window_within;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

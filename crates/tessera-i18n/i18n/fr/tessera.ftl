@@ -1859,3 +1859,26 @@ ui-panel-layouts = Dispositions
 ui-panel-windows = Fenêtres
 ui-panel-monitors = Écrans
 ui-panel-areas = Écrans et espaces
+ui-panel-line-size = Zone principale : réduire · agrandir
+ui-panel-line-count = Fenêtres principales : plus · moins
+ui-panel-line-focus = Focus : précédente · suivante
+ui-panel-line-swap = Échanger : précédente · suivante
+ui-panel-line-focus-main = Focus sur la principale
+ui-panel-line-swap-main = Échanger avec la principale
+ui-panel-line-float = Flotter ou organiser
+ui-panel-line-tiling = Activer ou suspendre Tessera
+ui-panel-line-focus-side = Focus : précédent · suivant
+ui-panel-line-focus-number = { $count ->
+        [2] Focus sur l’écran { $first } ou { $last }
+       *[other] Focus sur l’écran { $first } à { $last }
+    }
+ui-panel-line-move-side = Déplacer : précédent · suivant
+ui-panel-line-move-number = { $count ->
+        [2] Déplacer vers l’écran { $first } ou { $last }
+       *[other] Déplacer vers l’écran { $first } à { $last }
+    }
+ui-panel-line-area-side = Déplacer vers l’espace voisin
+ui-panel-line-area-number = { $count ->
+        [2] Déplacer vers l’espace { $first } ou { $last }
+       *[other] Déplacer vers l’espace { $first } à { $last }
+    }

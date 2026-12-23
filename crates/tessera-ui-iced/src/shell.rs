@@ -88,7 +88,7 @@ pub(crate) enum PaneEvent {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Queued {
-    Guide(Option<Box<tessera_ui::panel::Panel>>),
+    Guide(Option<Box<guide::Placed>>),
     Cmd(HudCommand),
     Pane(PaneCommand),
     /// An assistive technology's action on a node of a pane window.
@@ -98,6 +98,7 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
+    GuideKey(guide::GuideKey),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
@@ -308,6 +309,9 @@ fn subscription(state: &State) -> Subscription<Message> {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
+            iced::keyboard::Event::KeyPressed { key, .. } => {
+                guide::GuideKey::of(&key).map(Message::GuideKey)
+            }
             _ => None,
         }),
     ])
@@ -333,8 +337,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             shift: m.shift(),
             meta: m.logo(),
         };
-        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
+    }
+    if let Message::GuideKey(key) = message {
+        return state
+            .guide
+            .as_mut()
+            .map_or_else(Task::none, |g| g.key(key, Message::ChangeKeys));
     }
 
     if let Some(g) = &state.guide {
@@ -344,12 +354,12 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         if matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
         {
-            *shared.guide_event.lock().unwrap() = Some(if matches!(message, Message::ChangeKeys) {
+            shared.guide_reports(if matches!(message, Message::ChangeKeys) {
                 tessera_ui::panel::PanelEvent::Change
             } else {
                 tessera_ui::panel::PanelEvent::Closed
             });
-            return guide::apply_guide(state, None);
+            return guide::apply_guide(state, None, shared);
         }
     }
     if let Message::Closed(window) = message {
@@ -418,9 +428,20 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     for queued in batch {
         match queued {
-            Queued::Guide(panel) => tasks.push(guide::apply_guide(state, panel.map(|p| *p))),
+            Queued::Guide(panel) => {
+                tasks.push(guide::apply_guide(state, panel.map(|p| *p), shared))
+            }
             Queued::Quit => tasks.push(iced::exit()),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
+            Queued::Action(window, request)
+                if state.guide.as_ref().is_some_and(|g| g.id == window) =>
+            {
+                if state.guide.as_ref().is_some_and(|g| {
+                    a11y::guide_press(&g.canvas, request.target_node, request.action)
+                }) {
+                    tasks.push(update(state, Message::ChangeKeys, shared));
+                }
+            }
             Queued::Action(window, request) => {
                 // Replayed as the control a pointer press sends, so the modal rule holds.
                 let msg = state.panes.scene_of(window).and_then(|scene| {

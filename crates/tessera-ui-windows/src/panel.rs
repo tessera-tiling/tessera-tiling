@@ -6,6 +6,7 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
 };
 use std::time::Duration;
+use tessera_core::geometry::Rect;
 use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
@@ -15,7 +16,8 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
-    RoutedCallback, ScrollViewer, TextBlock, View, ViewContext, WindowVisuals,
+    RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock, TextWrapping,
+    VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 const KEY: &str = "shortcuts";
@@ -24,24 +26,32 @@ struct Input {
     scene: Scene,
     title: String,
     result: Arc<AtomicU8>,
+    area: Option<Rect>,
 }
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
         self.scene == other.scene && Arc::ptr_eq(&self.result, &other.result)
     }
 }
-pub struct Guide(Arc<AtomicU8>);
+/// What the window takes from a work area for its title bar and its frame.
+const FRAME: u32 = 48;
+
+pub struct Guide(Arc<AtomicU8>, Option<Rect>);
 impl Guide {
     pub fn new() -> Self {
-        Self(Arc::default())
+        Self(Arc::default(), None)
     }
 }
 impl PanelSurface for Guide {
+    fn place_within(&mut self, area: Rect) {
+        self.1 = Some(area);
+    }
     fn show(&mut self, panel: &Panel) {
         let input = Input {
             scene: panel.scene(&[]),
             title: panel.title.clone(),
             result: self.0.clone(),
+            area: self.1,
         };
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
@@ -106,16 +116,22 @@ impl Component for Window {
         self.result = input.result.clone();
     }
     fn update(&mut self, message: Message, ctx: &ComponentContext<Self>) {
+        // The first answer stays: "Change" also takes the focus away.
+        let answer = |with| {
+            let _ = self
+                .result
+                .compare_exchange(0, with, Ordering::AcqRel, Ordering::Acquire);
+        };
         match message {
-            Message::Change => self.result.store(2, Ordering::Release),
-            Message::Close => self.result.store(1, Ordering::Release),
+            Message::Change => answer(2),
+            Message::Close => answer(1),
             Message::Check => {
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
                 if let Some(active) = self.active {
                     if active != foreground.0 as isize {
-                        self.result.store(1, Ordering::Release);
+                        answer(1);
                     }
                 } else if !current.0.is_null() && current == foreground {
                     self.active = Some(current.0 as isize);
@@ -131,11 +147,22 @@ impl Component for Window {
     fn view(&self, input: &Input, ctx: &mut ViewContext<Self>) -> View {
         let scene = &input.scene;
         ctx.window_title(input.title.clone());
-        ctx.window_visuals(
-            WindowVisuals::new()
-                .always_on_top(true)
-                .client_size(scene.width.into(), scene.height.into()),
-        );
+        let mut visuals = WindowVisuals::new().always_on_top(true);
+        let fit = |area: Rect| {
+            let room = area.height().saturating_sub(FRAME);
+            scene.within(Rect::new(area.x(), area.y(), area.width(), room)?)
+        };
+        visuals = if let Some((corner, frame)) = input
+            .area
+            .and_then(|area| tessera_ui_platform_windows::hud::window_within(area, fit))
+        {
+            visuals
+                .client_size(frame.width().into(), frame.height().into())
+                .initial_position(ScreenPoint::new(corner.x, corner.y))
+        } else {
+            visuals.client_size(scene.width.into(), scene.height.into())
+        };
+        ctx.window_visuals(visuals);
         let mut cells: Vec<View> = vec![];
         for c in &scene.cells {
             let mut tile = Border::new()
@@ -150,6 +177,8 @@ impl Component for Window {
             }
             let text = TextBlock::new()
                 .text(c.text.clone())
+                .text_wrapping(TextWrapping::Wrap)
+                .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
             let tile = if c.edit {
@@ -170,12 +199,14 @@ impl Component for Window {
                 info.key.0 == 27 && sender.send(Message::Close)
             }))
             .content(
-                ScrollViewer::new().content(
-                    Canvas::new()
-                        .width(scene.width.into())
-                        .height(scene.height.into())
-                        .children(cells),
-                ),
+                ScrollViewer::new()
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .content(
+                        Canvas::new()
+                            .width(scene.width.into())
+                            .height(scene.height.into())
+                            .children(cells),
+                    ),
             )
             .into()
     }

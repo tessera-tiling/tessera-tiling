@@ -1815,3 +1815,26 @@ ui-panel-layouts = レイアウト
 ui-panel-windows = ウィンドウ
 ui-panel-monitors = モニター
 ui-panel-areas = モニターとワークスペース
+ui-panel-line-size = メインペイン: 縮小 · 拡大
+ui-panel-line-count = メインのウィンドウ: 増やす · 減らす
+ui-panel-line-focus = フォーカス: 前 · 次
+ui-panel-line-swap = 入れ替え: 前 · 次
+ui-panel-line-focus-main = メインをフォーカス
+ui-panel-line-swap-main = メインと入れ替え
+ui-panel-line-float = フローティングまたは整列
+ui-panel-line-tiling = 自動配置のオン/オフ
+ui-panel-line-focus-side = フォーカス: 前 · 次
+ui-panel-line-focus-number = { $count ->
+        [2] モニター { $first } または { $last } をフォーカス
+       *[other] モニター { $first }～{ $last } をフォーカス
+    }
+ui-panel-line-move-side = 移動: 前 · 次
+ui-panel-line-move-number = { $count ->
+        [2] モニター { $first } または { $last } へ移動
+       *[other] モニター { $first }～{ $last } へ移動
+    }
+ui-panel-line-area-side = 隣のワークスペースへ移動
+ui-panel-line-area-number = { $count ->
+        [2] ワークスペース { $first } または { $last } へ移動
+       *[other] ワークスペース { $first }～{ $last } へ移動
+    }

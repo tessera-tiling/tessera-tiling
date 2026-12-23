@@ -1815,3 +1815,26 @@ ui-panel-layouts = 레이아웃
 ui-panel-windows = 창
 ui-panel-monitors = 모니터
 ui-panel-areas = 모니터 및 작업 공간
+ui-panel-line-size = 주 영역: 줄이기 · 넓히기
+ui-panel-line-count = 주 영역의 창: 늘리기 · 줄이기
+ui-panel-line-focus = 포커스: 이전 · 다음
+ui-panel-line-swap = 교환: 이전 · 다음
+ui-panel-line-focus-main = 주 창으로 포커스
+ui-panel-line-swap-main = 주 창과 교환
+ui-panel-line-float = 플로팅 또는 정리
+ui-panel-line-tiling = 자동 배치 켜기/끄기
+ui-panel-line-focus-side = 포커스: 이전 · 다음
+ui-panel-line-focus-number = { $count ->
+        [2] 모니터 { $first } 또는 { $last }(으)로 포커스
+       *[other] 모니터 { $first }~{ $last }(으)로 포커스
+    }
+ui-panel-line-move-side = 이동: 이전 · 다음
+ui-panel-line-move-number = { $count ->
+        [2] 모니터 { $first } 또는 { $last }(으)로 이동
+       *[other] 모니터 { $first }~{ $last }(으)로 이동
+    }
+ui-panel-line-area-side = 옆 작업 공간으로 이동
+ui-panel-line-area-number = { $count ->
+        [2] 작업 공간 { $first } 또는 { $last }(으)로 이동
+       *[other] 작업 공간 { $first }~{ $last }(으)로 이동
+    }

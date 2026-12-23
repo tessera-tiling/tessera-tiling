@@ -35,6 +35,7 @@ const NAMESPACE: &str = "tessera-hud";
 #[derive(Clone, Debug)]
 enum Message {
     Held(iced::keyboard::Modifiers),
+    GuideKey(crate::shell::guide::GuideKey),
     ChangeKeys,
     Escape,
     Blur(window::Id),
@@ -74,6 +75,9 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
                     key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                     ..
                 } => Some(Message::Escape),
+                iced::keyboard::Event::KeyPressed { key, .. } => {
+                    crate::shell::guide::GuideKey::of(&key).map(Message::GuideKey)
+                }
                 _ => None,
             }),
             window::events().filter_map(|(id, event)| match event {
@@ -125,20 +129,27 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             shift: m.shift(),
             meta: m.logo(),
         };
-        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
+    }
+    if let Message::GuideKey(key) = message {
+        return state
+            .guide
+            .as_mut()
+            .map_or_else(Task::none, |g| g.key(key, Message::ChangeKeys));
     }
 
     if let Some(g) = &state.guide
         && (matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message,Message::Blur(id) if id==g.id))
     {
-        *shared.guide_event.lock().unwrap() = Some(if matches!(message, Message::ChangeKeys) {
+        shared.guide_reports(if matches!(message, Message::ChangeKeys) {
             tessera_ui::panel::PanelEvent::Change
         } else {
             tessera_ui::panel::PanelEvent::Closed
         });
         let id = g.id;
+        crate::a11y::adapter::detach(id);
         state.guide = None;
         return Task::done(Message::RemoveWindow(id));
     }
@@ -152,26 +163,37 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     for queued in batch {
         match queued {
             Queued::Guide(panel) => {
-                if let Some(panel) = panel {
+                if let Some((panel, area)) = panel.map(|placed| *placed) {
                     let canvas = panel.scene(&[]);
+                    let tree = crate::a11y::guide(
+                        &panel.title,
+                        &canvas,
+                        state.guide.as_ref().is_some_and(|g| g.focused),
+                    );
                     if let Some(g) = &mut state.guide {
+                        crate::a11y::adapter::update(g.id, tree);
                         g.canvas = canvas;
                     } else {
+                        let (size, _) = crate::shell::guide::frame(&canvas, area);
                         let (id, task) = Message::layershell_open(NewLayerShellSettings {
-                            size: Some((canvas.width as u32, canvas.height as u32)),
+                            size: Some((size.width as u32, size.height as u32)),
                             anchor: Anchor::empty(),
+                            // Zero: the compositor centres the panel in the work area.
+                            exclusive_zone: Some(0),
                             keyboard_interactivity: KeyboardInteractivity::OnDemand,
                             events_transparent: false,
                             ..overlay_settings()
                         });
-                        state.guide = Some(crate::shell::guide::GuideWindow {
+                        state.guide = Some(crate::shell::guide::GuideWindow::new(
                             id,
-                            title: panel.title,
+                            panel.title,
                             canvas,
-                        });
+                        ));
+                        crate::a11y::adapter::attach_surface(id, tree, Arc::clone(shared));
                         tasks.push(task);
                     }
                 } else if let Some(g) = state.guide.take() {
+                    crate::a11y::adapter::detach(g.id);
                     tasks.push(Task::done(Message::RemoveWindow(g.id)));
                 }
             }
@@ -180,8 +202,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             // The layer-shell daemon hosts the HUD only: a window needs the preferences process
             // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
-            // No pane window here, so no adapter queues an action.
-            Queued::Action(..) => {}
+            // Only the panel has an adapter here.
+            Queued::Action(_, request) => {
+                if state.guide.as_ref().is_some_and(|g| {
+                    crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
+                }) {
+                    tasks.push(Task::done(Message::ChangeKeys));
+                }
+            }
         }
     }
     let now = Instant::now();

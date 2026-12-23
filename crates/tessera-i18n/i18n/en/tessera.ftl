@@ -1866,3 +1866,26 @@ ui-panel-layouts = Layouts
 ui-panel-windows = Windows
 ui-panel-monitors = Monitors
 ui-panel-areas = Monitors and workspaces
+ui-panel-line-size = Main area: smaller · larger
+ui-panel-line-count = Main windows: more · fewer
+ui-panel-line-focus = Focus: previous · next
+ui-panel-line-swap = Swap: previous · next
+ui-panel-line-focus-main = Focus the main one
+ui-panel-line-swap-main = Swap with the main one
+ui-panel-line-float = Float or tile
+ui-panel-line-tiling = Turn tiling on or off
+ui-panel-line-focus-side = Focus: previous · next
+ui-panel-line-focus-number = { $count ->
+        [2] Focus monitor { $first } or { $last }
+       *[other] Focus monitor { $first } to { $last }
+    }
+ui-panel-line-move-side = Move: previous · next
+ui-panel-line-move-number = { $count ->
+        [2] Move to monitor { $first } or { $last }
+       *[other] Move to monitor { $first } to { $last }
+    }
+ui-panel-line-area-side = Move to adjacent workspace
+ui-panel-line-area-number = { $count ->
+        [2] Move to workspace { $first } or { $last }
+       *[other] Move to workspace { $first } to { $last }
+    }

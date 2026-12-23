@@ -138,7 +138,13 @@ impl TickState {
         let requested = !quit && !relaunch && self.session.borrow().panel_requested();
         if let Some(event) = self.panel.update(
             requested,
-            || self.application.hud().create_panel(),
+            || {
+                let mut panel = self.application.hud().create_panel()?;
+                if let Some(area) = self.session.borrow().hud_area() {
+                    panel.place_within(area);
+                }
+                Some(panel)
+            },
             || self.session.borrow().panel_model(),
         ) {
             self.session.borrow_mut().close_panel();

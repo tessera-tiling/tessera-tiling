@@ -163,5 +163,59 @@ pub(crate) fn input(items: &[Item], target: NodeId, action: Action) -> Option<Ms
     press(&item.widget).map(|input| Msg(item.id.clone(), input))
 }
 
+/// The tree of the shortcuts panel: a dialog with a name, and one child for each cell that has
+/// something to say. `focused` tells that the keyboard is on its control.
+pub(crate) fn guide(title: &str, canvas: &tessera_ui::panel::Scene, focused: bool) -> TreeUpdate {
+    let mut nodes = Vec::new();
+    let mut focus = ROOT;
+    for (id, cell) in guide_cells(canvas) {
+        let mut node = Node::new(if cell.edit { Role::Button } else { Role::Label });
+        node.set_label(cell.name.clone());
+        node.set_bounds(Rect::new(
+            f64::from(cell.x),
+            f64::from(cell.y),
+            f64::from(cell.x + cell.width),
+            f64::from(cell.y + cell.height),
+        ));
+        if cell.edit {
+            if focused {
+                focus = id;
+            }
+            node.add_action(Action::Click);
+        }
+        nodes.push((id, node));
+    }
+    let mut root = Node::new(Role::Dialog);
+    root.set_label(title);
+    root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    nodes.insert(0, (ROOT, root));
+    TreeUpdate {
+        nodes,
+        tree: Some(TreeInfo::new(ROOT)),
+        tree_id: TreeId::ROOT,
+        focus,
+    }
+}
+
+fn guide_cells(
+    canvas: &tessera_ui::panel::Scene,
+) -> impl Iterator<Item = (NodeId, &tessera_ui::panel::Cell)> {
+    canvas
+        .cells
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| !cell.name.is_empty())
+        .map(|(n, cell)| (NodeId(ROOT.0 + 1 + n as u64), cell))
+}
+
+/// Whether an assistive technology pressed the one control of the shortcuts panel.
+pub(crate) fn guide_press(
+    canvas: &tessera_ui::panel::Scene,
+    target: NodeId,
+    action: Action,
+) -> bool {
+    action == Action::Click && guide_cells(canvas).any(|(id, cell)| cell.edit && id == target)
+}
+
 #[cfg(test)]
 mod tests;
