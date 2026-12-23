@@ -82,12 +82,16 @@ pub trait PageHost {
     /// The saved window sessions, the restore in progress and the last one that ended;
     /// `None` where the session keeps no sessions folder.
     fn window_sessions(&self) -> Option<WindowSessionFacts>;
-    /// Saves the open windows as the session `name`; never replaces one saved before.
+    /// Saves the open windows as the session `name`; replaces only after a warning.
     ///
     /// # Errors
     ///
     /// The name is not a session name, sessions are refused or the session exists.
-    fn save_session(&mut self, name: &str) -> Result<(), AppError>;
+    fn save_session(&mut self, name: &str, windows: &[u64], replace: bool) -> Result<(), AppError>;
+    fn cancel_session(&mut self);
+    /// # Errors
+    /// Registration, persistence or a conflicting shortcut.
+    fn bind_session(&mut self, name: &str, keys: &str) -> Result<(), AppError>;
     /// Restores the session `name`; the saved setting says whether missing applications
     /// are started.
     ///
@@ -112,6 +116,9 @@ pub trait PageHost {
 /// What the session knows about saved window sessions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WindowSessionFacts {
+    pub windows: Vec<(u64, String)>,
+    pub refused: Vec<String>,
+    pub workspace_moves: bool,
     /// The sessions that read, in the order the folder lists them.
     pub saved: Vec<SavedSession>,
     /// Whether a restore runs.

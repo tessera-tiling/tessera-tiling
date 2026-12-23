@@ -140,6 +140,14 @@ impl App {
         self.project_custom_layout_access();
         if had_window_sessions && self.require(Feature::WINDOW_SESSIONS).is_err() {
             self.cancel_restore();
+            self.window_sessions.card = false;
+        }
+        if had_window_sessions != self.require(Feature::WINDOW_SESSIONS).is_ok()
+            && self.shortcuts.registration.is_some()
+        {
+            if let Err(error) = self.register_shortcuts() {
+                report(&self.localizer, &error);
+            }
         }
         if self.feature_gate(Feature::CONTEXT_PROFILES) != had_profiles
             && let Err(error) = self.follow_profiles()

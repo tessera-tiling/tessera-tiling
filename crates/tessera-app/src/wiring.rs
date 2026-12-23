@@ -511,6 +511,7 @@ pub use sync::SyncError;
 
 mod wakeup;
 
+mod session_keys;
 mod window_sessions;
 
 mod workspace;

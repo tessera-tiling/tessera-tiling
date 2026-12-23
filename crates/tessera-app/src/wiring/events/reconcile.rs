@@ -197,6 +197,10 @@ impl App {
                         }
                         continue;
                     }
+                    if let tessera_backend::ShortcutAction::OpenSession(slot) = action {
+                        self.press_session(*slot);
+                        continue;
+                    }
                     match self
                         .end_monitor_wait()
                         .map_err(EffectFailure::Fatal)

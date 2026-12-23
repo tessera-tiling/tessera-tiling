@@ -583,10 +583,12 @@ mod a_desktop_with_a_panel {
     #[case::the_restore_may_not_launch(false)]
     fn an_old_file_leaves_unmanaged_windows_alone_and_reports_them(#[case] launch: bool) {
         let mut fx = desktop(false);
-        let launcher = installed();
+        let launcher = std::rc::Rc::new(installed());
         let file = old_file(&fx);
 
-        fx.session.start_restore(file, &launcher, launch).unwrap();
+        fx.session
+            .start_restore(file, launcher.clone(), launch)
+            .unwrap();
 
         assert!(!fx.session.restore_in_progress());
         assert_eq!(launcher.launched(), Vec::<LaunchHandle>::new());
@@ -601,10 +603,12 @@ mod a_desktop_with_a_panel {
     #[test]
     fn a_restore_that_cannot_list_the_unmanaged_windows_starts_nothing() {
         let mut fx = desktop(true);
-        let launcher = installed();
+        let launcher = std::rc::Rc::new(installed());
         let file = with_missing(saved(&fx), "Plank");
 
-        fx.session.start_restore(file, &launcher, true).unwrap();
+        fx.session
+            .start_restore(file, launcher.clone(), true)
+            .unwrap();
 
         assert_eq!(launcher.launched(), Vec::<LaunchHandle>::new());
         assert!(matches!(outcomes(&fx)[1], RestoreOutcome::Failed { .. }));
@@ -622,12 +626,14 @@ mod a_desktop_with_a_panel {
     ) {
         let mut fx = desktop(false);
         let clock = fx.manual_clock();
-        let launcher = installed().with_app(key("Gimp"), gimp());
+        let launcher = std::rc::Rc::new(installed().with_app(key("Gimp"), gimp()));
         let mut file = with_missing(saved(&fx), "Gimp");
         file.version = version;
         file.entries[1].state.sticky = true;
 
-        fx.session.start_restore(file, &launcher, true).unwrap();
+        fx.session
+            .start_restore(file, launcher.clone(), true)
+            .unwrap();
         clock.advance(APP_WINDOW_TIMEOUT);
         fx.handle(Input::Tick).unwrap();
 
@@ -643,7 +649,9 @@ mod a_desktop_with_a_panel {
         file.entries[0].state.sticky = true;
         file.entries[0].slot = SlotPlacement::Floating { frame: None };
 
-        fx.session.start_restore(file, &installed(), true).unwrap();
+        fx.session
+            .start_restore(file, std::rc::Rc::new(installed()), true)
+            .unwrap();
 
         let window = fx.session.state().window(WindowId::new(1)).unwrap();
         assert!(window.is_floating());
@@ -652,10 +660,12 @@ mod a_desktop_with_a_panel {
     #[test]
     fn a_missing_application_is_still_launched_beside_the_panel() {
         let mut fx = desktop(false);
-        let launcher = installed().with_app(key("Gimp"), gimp());
+        let launcher = std::rc::Rc::new(installed().with_app(key("Gimp"), gimp()));
         let file = with_missing(old_file(&fx), "Gimp");
 
-        fx.session.start_restore(file, &launcher, true).unwrap();
+        fx.session
+            .start_restore(file, launcher.clone(), true)
+            .unwrap();
 
         assert_eq!(launcher.launched(), vec![gimp()]);
     }

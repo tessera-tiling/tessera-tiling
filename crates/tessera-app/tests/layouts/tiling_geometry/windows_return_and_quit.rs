@@ -541,7 +541,9 @@ fn a_window_that_a_saved_session_placed_does_not_return_later() {
             assert_eq!(saved.entries.len(), 1);
             saved.entries[0].slot = SlotPlacement::Tiled { order: 0 };
             let launcher = tessera_app_test_support::launcher::FakeLauncher::default();
-            f.session.start_restore(saved, &launcher, false).unwrap();
+            f.session
+                .start_restore(saved, std::rc::Rc::new(launcher), false)
+                .unwrap();
         }
         f.shared.take();
         change(&mut f, |s| minimize(s, false));

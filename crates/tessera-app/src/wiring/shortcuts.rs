@@ -36,8 +36,9 @@ impl App {
         registered
     }
 
-    fn request_shortcut_registration(&self) -> Result<Vec<BindingCollision>, AppError> {
-        let bindings = self.configured_shortcuts()?;
+    fn request_shortcut_registration(&mut self) -> Result<Vec<BindingCollision>, AppError> {
+        let mut bindings = self.configured_shortcuts()?;
+        self.window_sessions.bindings = self.add_session_keys(&mut bindings);
         let facet = self
             .backend
             .hotkey_register()
@@ -280,7 +281,7 @@ fn shortcut_config_key(action: PreferencesShortcutAction) -> &'static str {
 
 /// The app's error for a refused shortcut change: the id and the structured
 /// catalog cause rendered lazily when shown.
-fn shortcut_change_error(error: ShortcutError) -> AppError {
+pub(super) fn shortcut_change_error(error: ShortcutError) -> AppError {
     let cause = match error {
         ShortcutError::InvalidAccelerator => {
             AppError::new(tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_ACCELERATOR_INVALID)
@@ -290,7 +291,13 @@ fn shortcut_change_error(error: ShortcutError) -> AppError {
         }
         ShortcutError::DuplicateChord { command } => AppError::with_args(
             tessera_i18n::ids::ERROR_UI_SHORTCUT_IN_USE,
-            vec![("owner", crate::error::ErrorArg::CommandLabel(command))],
+            vec![(
+                "owner",
+                match command.strip_prefix("session:") {
+                    Some(name) => crate::error::ErrorArg::Text(name.to_owned()),
+                    None => crate::error::ErrorArg::CommandLabel(command),
+                },
+            )],
         ),
         ShortcutError::Config(error) => return AppError::config_error(&error),
     };

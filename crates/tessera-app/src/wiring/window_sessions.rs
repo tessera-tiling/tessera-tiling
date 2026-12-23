@@ -25,6 +25,9 @@ pub(super) struct WindowSessions {
     launcher: Rc<dyn Launcher>,
     active: Option<ActiveRestore>,
     last: Option<LastRestore>,
+    pub(super) bindings: Vec<String>,
+    pub(super) card: bool,
+    pub(super) dismiss: Option<Instant>,
 }
 
 /// The last restore that ended: its session, the application of each entry and its report.
@@ -41,13 +44,21 @@ impl WindowSessions {
             launcher,
             active: None,
             last: None,
+            bindings: Vec::new(),
+            card: false,
+            dismiss: None,
         }
     }
 }
 
 struct ActiveRestore {
+    saved: SavedSession,
     name: SessionName,
     started: Instant,
+    quiet_since: Instant,
+    launcher: Rc<dyn Launcher>,
+    launch: bool,
+    launched: bool,
     run: RestoreRun,
     /// Per entry being placed: the outcome its first plan promised, and the step
     /// last sent for it, which is not sent again while the observation catches up.
@@ -64,11 +75,32 @@ impl App {
         replace: bool,
         saved_at_unix: u64,
     ) -> Result<(), AppError> {
+        self.save_selection(dir, name, replace, saved_at_unix, None)
+    }
+
+    pub(super) fn save_selection(
+        &self,
+        dir: &Path,
+        name: SessionName,
+        replace: bool,
+        saved_at_unix: u64,
+        chosen: Option<&[WindowId]>,
+    ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
         if !replace && session_files::session_path(dir, &name).exists() {
             return Err(session_error(SessionFileError::Exists(dir.into()), &name));
         }
-        let saved = SavedSession::capture(&self.state, name, saved_at_unix, self.workspace_moves());
+        let saved = SavedSession::capture_with(
+            &self.state,
+            name,
+            saved_at_unix,
+            self.workspace_moves(),
+            chosen,
+            |window| self.session_app_id(window),
+        );
+        if chosen.is_some() && saved.entries.is_empty() {
+            return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_NAME));
+        }
         session_files::write_session(dir, &saved).map_err(|error| session_error(error, &saved.name))
     }
 
@@ -78,7 +110,7 @@ impl App {
         &mut self,
         dir: &Path,
         name: &SessionName,
-        launcher: &dyn Launcher,
+        launcher: Rc<dyn Launcher>,
         launch: bool,
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
@@ -93,7 +125,7 @@ impl App {
     }
 
     pub fn rename_window_session(
-        &self,
+        &mut self,
         dir: &Path,
         from: &SessionName,
         to: &SessionName,
@@ -102,17 +134,20 @@ impl App {
         session_files::rename_session(dir, from, to).map_err(|error| match error {
             SessionFileError::Exists(_) => session_error(error, to),
             error => session_error(error, from),
-        })
+        })?;
+        self.move_binding(from, Some(to))
     }
 
     /// Deletes the session `name`; free, so a user without Pro can clean up.
     pub fn delete_window_session(
-        &self,
+        &mut self,
         dir: &Path,
         name: &SessionName,
         force: bool,
     ) -> Result<(), AppError> {
-        session_files::delete_session(dir, name, force).map_err(|error| session_error(error, name))
+        session_files::delete_session(dir, name, force)
+            .map_err(|error| session_error(error, name))?;
+        self.move_binding(name, None)
     }
 
     /// Starts restoring `saved`. Windows already open are placed; with `launch`, the
@@ -120,61 +155,34 @@ impl App {
     /// windows placed once they appear. Only one restore runs at a time.
     pub fn start_restore(
         &mut self,
-        saved: SavedSession,
-        launcher: &dyn Launcher,
+        mut saved: SavedSession,
+        launcher: Rc<dyn Launcher>,
         launch: bool,
     ) -> Result<(), AppError> {
         if self.window_sessions.active.is_some() {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
-        let mut restore = ActiveRestore {
+        // An imported Linux workspace has no counterpart on these desktops.
+        use tessera_ui::Platform;
+        if matches!(self.platform, Some(Platform::MacOs | Platform::Windows)) {
+            for entry in &mut saved.entries {
+                entry.workspace = None;
+            }
+        }
+        let restore = ActiveRestore {
+            quiet_since: self.clock.now(),
+            launch,
+            launcher,
+            launched: false,
+
             name: saved.name.clone(),
             started: self.clock.now(),
             run: RestoreRun::new(saved.entries.clone()),
+            saved,
             placing: BTreeMap::new(),
         };
-        let windows = self.open_windows(&restore.run);
-        restore.run.claim(&windows);
-        let missing = restore.run.unmatched_apps();
-        let unmanaged = if missing.is_empty() {
-            Ok(HashSet::new())
-        } else {
-            self.unmanaged_apps()
-        };
-        for app in missing {
-            let has_window = windows
-                .iter()
-                .any(|window| window.identity.get_field(app.field) == Some(app.value.as_str()));
-            let launched = if !has_window
-                && unmanaged
-                    .as_ref()
-                    .is_ok_and(|apps| apps.contains(&app.value))
-            {
-                Err(RestoreOutcome::Unmanaged)
-            } else if !launch || saved.may_be_desktop_part(&app) {
-                Err(RestoreOutcome::NotRunning)
-            } else if let Err(error) = &unmanaged {
-                // It may be a part of the desktop that already runs: never start it unseen.
-                Err(RestoreOutcome::Failed {
-                    error: error.message_id().as_str().to_owned(),
-                })
-            } else if let Resolution::Launchable(handle) = launcher.resolve(&app) {
-                launcher.launch(&handle).map_err(|error| match error {
-                    LaunchError::NotFound | LaunchError::Unsupported => {
-                        RestoreOutcome::NotLaunchable
-                    }
-                    LaunchError::Failed(_) => RestoreOutcome::Failed {
-                        error: error.to_string(),
-                    },
-                })
-            } else {
-                Err(RestoreOutcome::NotLaunchable)
-            };
-            match launched {
-                Ok(()) => restore.run.launched(&app, Duration::ZERO),
-                Err(outcome) => restore.run.launch_failed(&app, outcome),
-            }
-        }
+        self.window_sessions.card = false;
+        self.window_sessions.dismiss = None;
         self.window_sessions.active = Some(restore);
         self.advance_restore();
         Ok(())
@@ -261,6 +269,32 @@ impl App {
                 .filter_map(|(_, read)| read.ok())
                 .collect(),
             restoring: self.restore_in_progress(),
+            windows: self
+                .state
+                .windows
+                .values()
+                .filter(|w| tessera_core::saved_session::capturable(w))
+                .map(|w| {
+                    let app = w.observed.identity.class.to_string();
+                    let title = self
+                        .backend
+                        .window_metadata(w.id())
+                        .ok()
+                        .flatten()
+                        .map(|m| m.title)
+                        .unwrap_or_default();
+                    (
+                        w.id().raw(),
+                        if title.is_empty() || title == app {
+                            app
+                        } else {
+                            format!("{app}: {title}")
+                        },
+                    )
+                })
+                .collect(),
+            refused: self.refused_sessions(),
+            workspace_moves: self.workspace_moves(),
             last_restore: self.window_sessions.last.as_ref().map(|last| {
                 (
                     last.name.as_str().to_owned(),
@@ -285,14 +319,26 @@ impl App {
 
     /// When the restore in progress gives up on what it still waits for.
     pub(super) fn restore_deadline(&self) -> Option<Instant> {
-        let restore = self.window_sessions.active.as_ref()?;
-        Some(restore.started + restore.run.next_deadline()?)
+        let Some(restore) = self.window_sessions.active.as_ref() else {
+            return self.window_sessions.dismiss;
+        };
+        let end = restore.started + restore.run.next_deadline()?;
+        Some(if restore.launched {
+            end
+        } else {
+            end.min(restore.quiet_since + Duration::from_secs(2))
+        })
     }
 
     /// Claims the windows that appeared, sends each window being placed its next
     /// step, confirms the ones in place, and ends the restore once every entry has
     /// its outcome.
     pub(super) fn advance_restore(&mut self) {
+        let now = self.clock.now();
+        if self.window_sessions.dismiss.is_some_and(|end| now >= end) {
+            self.window_sessions.dismiss = None;
+            self.window_sessions.card = false;
+        }
         if self.monitors.held() {
             return;
         }
@@ -300,7 +346,11 @@ impl App {
             return;
         };
         let windows = self.open_windows(&restore.run);
-        restore.run.claim(&windows);
+        let elapsed = now.saturating_duration_since(restore.started);
+        restore.run.expire(elapsed);
+        if !restore.run.claim(&windows).is_empty() {
+            restore.quiet_since = now;
+        }
         let workspace_moves = self.workspace_moves();
         for (index, window) in restore.run.placing() {
             // A window that closed is left to the timeout.
@@ -319,19 +369,71 @@ impl App {
                 .find(|step| !matches!(step, PlacementStep::SlotOrder(order) if self.slot_holder(window, *order).is_none()));
             let (promised, sent) = restore.placing.entry(index).or_insert((plan.outcome, None));
             match next {
-                None => restore.run.confirm(index, promised.clone()),
+                None => {
+                    restore.quiet_since = now;
+                    restore.run.confirm(index, promised.clone());
+                }
                 Some(step) if sent.as_ref() == Some(&step) => {}
                 Some(step) => {
                     if let Err(error) = self.place(window, &step) {
                         restore.run.confirm(index, RestoreOutcome::Failed { error });
                     }
+                    restore.quiet_since = now;
                     *sent = Some(step);
                 }
             }
         }
-        restore
-            .run
-            .expire(self.clock.now().saturating_duration_since(restore.started));
+        if !restore.launched
+            && (restore.run.placing().is_empty()
+                || now.saturating_duration_since(restore.quiet_since) >= Duration::from_secs(2))
+        {
+            restore.launched = true;
+            let mut attempts = std::collections::HashMap::new();
+            let missing = restore.run.unmatched_apps();
+            let unmanaged = if missing.is_empty() {
+                Ok(HashSet::new())
+            } else {
+                self.unmanaged_apps()
+            };
+            for app in missing {
+                let has_window = windows
+                    .iter()
+                    .any(|window| window.identity.get_field(app.field) == Some(app.value.as_str()));
+                let launched = if !has_window
+                    && unmanaged
+                        .as_ref()
+                        .is_ok_and(|apps| apps.contains(&app.value))
+                {
+                    Err(RestoreOutcome::Unmanaged)
+                } else if !restore.launch || restore.saved.may_be_desktop_part(&app) {
+                    Err(RestoreOutcome::NotRunning)
+                } else if let Err(error) = &unmanaged {
+                    // It may be a part of the desktop that already runs: never start it unseen.
+                    Err(RestoreOutcome::Failed {
+                        error: error.message_id().as_str().to_owned(),
+                    })
+                } else if let Resolution::Launchable(handle) = restore.launcher.resolve(&app) {
+                    attempts
+                        .entry(handle)
+                        .or_insert_with_key(|handle| restore.launcher.launch(handle))
+                        .clone()
+                        .map_err(|error| match error {
+                            LaunchError::NotFound | LaunchError::Unsupported => {
+                                RestoreOutcome::NotLaunchable
+                            }
+                            LaunchError::Failed(_) => RestoreOutcome::Failed {
+                                error: error.to_string(),
+                            },
+                        })
+                } else {
+                    Err(RestoreOutcome::NotLaunchable)
+                };
+                match launched {
+                    Ok(()) => restore.run.launched(&app, elapsed),
+                    Err(outcome) => restore.run.launch_failed(&app, outcome),
+                }
+            }
+        }
         let Some(report) = restore.run.report() else {
             self.window_sessions.active = Some(restore);
             return;
@@ -346,11 +448,40 @@ impl App {
                 .collect(),
             report,
         });
-        let text = self.localizer.text_with_pairs(
-            tessera_i18n::ids::UI_WINDOW_SESSIONS_RESTORED,
-            &[("name", restore.name.as_str().to_owned())],
-        );
-        self.push_feedback(text);
+        if !self.window_sessions.card
+            && self
+                .last_restore_report()
+                .is_some_and(RestoreReport::is_complete)
+        {
+            let text = self.localizer.text_with_pairs(
+                tessera_i18n::ids::UI_WINDOW_SESSIONS_RESTORED,
+                &[("name", restore.name.as_str().to_owned())],
+            );
+            self.push_feedback(text);
+        }
+        self.schedule_card_close();
+    }
+
+    pub fn cancel_opening(&mut self) {
+        if let Some(restore) = self.window_sessions.active.as_mut() {
+            restore.run.cancel(RestoreOutcome::Canceled);
+            self.advance_restore();
+        }
+    }
+
+    fn session_app_id(&self, window: &tessera_core::observed::Window) -> Option<String> {
+        if self.platform != Some(tessera_ui::Platform::Windows) {
+            return None;
+        }
+        let pid = self
+            .backend
+            .window_metadata(window.id())
+            .ok()
+            .flatten()
+            .and_then(|m| m.pid);
+        self.window_sessions
+            .launcher
+            .application_id(pid, &window.observed.identity.executable)
     }
 
     /// The applications with an open window that Tessera does not manage, as a panel, a dock or
@@ -387,7 +518,13 @@ impl App {
                 id: window.id(),
                 // The session keeps no stacking order: ties go to the lowest window id.
                 stacking: 0,
-                identity: window.application_identity(),
+                identity: {
+                    let mut identity = window.application_identity();
+                    if let Some(id) = self.session_app_id(window) {
+                        identity.app_user_model_id = Some(id);
+                    }
+                    identity
+                },
                 title: titles
                     .then(|| self.backend.window_metadata(window.id()).ok().flatten())
                     .flatten()
@@ -526,3 +663,7 @@ mod first_frame_tests {
         );
     }
 }
+
+mod card;
+#[cfg(test)]
+mod working_set;

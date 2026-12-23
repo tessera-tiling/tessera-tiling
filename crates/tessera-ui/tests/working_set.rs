@@ -2,7 +2,10 @@
 use tessera_ui::working_set::Card;
 
 #[test]
-fn card_actions_are_distinct() { use tessera_ui::working_set::CardEvent; assert_ne!(CardEvent::Change, CardEvent::Close); }
+fn card_actions_are_distinct() {
+    use tessera_ui::working_set::CardEvent;
+    assert_ne!(CardEvent::Change, CardEvent::Close);
+}
 
 #[test]
 fn working_set_announces_boundaries_and_only_tenths() {

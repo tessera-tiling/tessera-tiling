@@ -464,10 +464,7 @@ fn session_shortcuts_existing_keys_win_over_new_defaults_without_persisting_the_
     use tessera_settings::shortcuts::CommandBinding;
     let mut config = load("session-shortcuts: {desk: '<Alt><Shift>j'}\n").unwrap();
     let bindings = config.bindings().unwrap();
-    assert_eq!(
-        bindings.commands["focus-ccw"],
-        CommandBinding::Disabled
-    );
+    assert_eq!(bindings.commands["focus-ccw"], CommandBinding::Disabled);
     config.set_bindings(&bindings).unwrap();
     assert!(!config.extra.contains_key("focus-ccw"));
     config
