@@ -218,6 +218,7 @@ impl AboutState {
     /// offers its buttons again.
     pub fn integration_finished(&mut self, action: IntegrationAction, result: &IntegrationResult) {
         self.change.finish(action, result);
+        self.change.feedback.follow(&self.model);
     }
 
     /// Whether an integration change runs.

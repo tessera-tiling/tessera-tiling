@@ -153,6 +153,14 @@ impl KwinScript {
     /// Writes the shipped `metadata.json` and `main.js`, replacing earlier copies, then reads
     /// them back before touching the running compositor.
     fn install_using(&self, control: &dyn Control) -> std::io::Result<InstallReport> {
+        self.install_with_publish(control, publish)
+    }
+
+    fn install_with_publish(
+        &self,
+        control: &dyn Control,
+        rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
+    ) -> io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
         let metadata = self.dir().join("metadata.json");
         fs::create_dir_all(&self.data_home)?;
@@ -169,7 +177,9 @@ impl KwinScript {
                 return Err(io::Error::other(dir.display().to_string()));
             }
         }
-        replace_pair(&metadata, &main_js, publish, stage)?;
+        // Keep both recovery copies until the pair verifies. Activation failures
+        // leave the verified files installed so the user can retry activation.
+        replace_pair(&metadata, &main_js, rename, stage)?;
         let enabled = control.unload().and_then(|()| {
             let written = control.enable();
             // Also after a failed write: a script that was on before runs again.
