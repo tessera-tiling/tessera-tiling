@@ -1447,3 +1447,65 @@ fn page_notice_looks_and_values() {
         0,
     );
 }
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn assert_shortcut_states() {
+    use tessera_ui::preferences::pages::shortcuts::{bases_toggle_id, chip_id, page_id};
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationTogglePattern, ToggleState_Off, ToggleState_On, UIA_AutomationIdPropertyId,
+        UIA_TogglePatternId,
+    };
+    use windows::core::Interface;
+
+    let _window = common::uia::live_window();
+    let open = open_live(tessera_ui::SectionId::Shortcuts);
+    let page = page_id(&NodeId::root(Surface::Preferences).child("content"));
+    let ids = [
+        chip_id(&page, "primary"),
+        chip_id(&page, "all"),
+        bases_toggle_id(&page),
+    ];
+    let read = |press: Option<usize>| {
+        with_uia(open.1, |automation, root| {
+            let mut states = Vec::new();
+            // SAFETY: each pattern belongs to the live window on this UIA thread.
+            unsafe {
+                for (index, id) in ids.iter().enumerate() {
+                    let condition = automation.CreatePropertyCondition(
+                        UIA_AutomationIdPropertyId,
+                        &VARIANT::from(id.to_string().as_str()),
+                    )?;
+                    let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+                    let toggle = element
+                        .GetCurrentPattern(UIA_TogglePatternId)?
+                        .cast::<IUIAutomationTogglePattern>()?;
+                    states.push(toggle.CurrentToggleState()?);
+                    if press == Some(index) {
+                        toggle.Toggle()?;
+                        break;
+                    }
+                }
+            }
+            Ok(states)
+        })
+    };
+    let on = ToggleState_On;
+    let off = ToggleState_Off;
+    for (press, expected) in [
+        (None, [on, off, off]),
+        (Some(1), [off, on, off]),
+        (Some(0), [on, off, off]),
+        (Some(2), [on, off, on]),
+        (Some(2), [on, off, off]),
+    ] {
+        if press.is_some() {
+            read(press).expect("one press");
+        }
+        wait_until(APPEAR, || {
+            (read(None)?.as_slice() == expected).then_some(())
+        })
+        .expect("the chosen filter and the bases fold follow the page");
+    }
+    destroy_live(Some(open));
+}
