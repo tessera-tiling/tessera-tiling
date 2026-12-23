@@ -36,21 +36,18 @@ fn main() -> ExitCode {
         width: 0,
         height: 0,
     });
-    show(
-        placement,
-        Box::new(move |_surface| {
-            let checks = session::checks(&before);
-            #[cfg(target_os = "linux")]
-            session::press(_surface, before, checks);
-            #[cfg(not(target_os = "linux"))]
-            std::process::exit(report(&checks));
-        }),
-    )
+    show(placement, move |_surface| {
+        let checks = session::checks(&before);
+        #[cfg(target_os = "linux")]
+        session::press(_surface, before, checks);
+        #[cfg(not(target_os = "linux"))]
+        std::process::exit(report(&checks));
+    })
 }
 
 /// Shows one card through the real daemon and runs `after` on the daemon's thread once the
 /// window had time to open and be dressed. Only returns when the daemon fails.
-fn show(placement: HudPlacement, after: Box<dyn FnOnce(&dyn HudSurface)>) -> ExitCode {
+fn show(placement: HudPlacement, after: impl FnOnce(&dyn HudSurface) + 'static) -> ExitCode {
     let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
     let localizer = Arc::new(Localizer::with_locale("en"));
     let surface: Rc<dyn HudSurface> = Rc::from(runtime.create_hud(
@@ -113,7 +110,7 @@ mod wayland {
     pub fn main() -> ExitCode {
         if std::env::var_os("WAYLAND_DEBUG").is_some() {
             // The traced child: show the card, then leave.
-            return super::show(placement(), Box::new(|_| std::process::exit(0)));
+            return super::show(placement(), |_| std::process::exit(0));
         }
         let exe = std::env::current_exe().expect("this test binary");
         let child = Command::new(exe)
