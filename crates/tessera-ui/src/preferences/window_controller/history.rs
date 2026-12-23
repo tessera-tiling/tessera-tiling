@@ -322,10 +322,11 @@ impl WindowController {
 
     fn defer_undo(&mut self, step: Step, model: &Model) -> bool {
         // Inactive workspaces still have rows. A removed one's number may be reused.
-        if !model
-            .workspace_layout_rows
-            .iter()
-            .any(|row| row.workspace == step.area)
+        if !model.workspace_layout_rows.is_empty()
+            && !model
+                .workspace_layout_rows
+                .iter()
+                .any(|row| row.workspace == step.area)
         {
             return false;
         }
