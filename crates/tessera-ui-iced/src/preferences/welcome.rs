@@ -40,7 +40,7 @@ impl Host {
             (self.close)();
             return;
         };
-        let tree = Tree::new(root).expect("welcome tree");
+        let tree = Tree::of(root);
         let localizer = self.session.spoken();
         let size = Size {
             width: self.size.0,
@@ -71,14 +71,16 @@ impl Host {
         }
         let model = (self.session.snapshot_provider)();
         if let Some(question) = self.welcome.question.take() {
-            let yes = *node == question.root().children[2].id && matches!(edit, Edit::Press);
+            let yes = *node
+                == tessera_ui::preferences::pages::dialogs::confirm_button_id(&question.root().id)
+                && matches!(edit, Edit::Press);
             self.welcome.install.answer(&model, yes);
             self.sync_sheet();
         } else if *node == welcome::main_button()
             && matches!(edit, Edit::Press)
             && let Some(prompt) = self.welcome.install.ask(&model)
         {
-            self.welcome.question = Tree::new(prompt).ok();
+            self.welcome.question = Some(prompt);
             self.sync_sheet();
         } else if let Some(state) = model.welcome
             && let Some(welcome::Action::Change(change)) = welcome::event(state, node, edit)

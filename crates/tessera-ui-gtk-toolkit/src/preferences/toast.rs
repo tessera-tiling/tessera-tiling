@@ -236,7 +236,7 @@ impl Toasts {
     fn realize(&self, toast: Option<&TreeNode>) {
         let layer =
             TreeNode::new(self.layer.clone(), NodeKind::Group).with_children(toast.cloned());
-        let tree = Tree::new(layer).expect("the toast hangs from its layer");
+        let tree = Tree::of(layer);
         self.toast
             .borrow_mut()
             .realize(

@@ -4,7 +4,7 @@ use crate::preferences::{
     ModifierNames, PreferencesModel,
     pages::{previews::layout_preview, shortcuts::keycap_titles_on},
 };
-use crate::toolkit::component::{Look, NodeKind as Kind, NodeState, TextRef, TreeNode};
+use crate::toolkit::component::{Look, NodeKind as Kind, NodeState, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Axis, LayoutSpec};
 use crate::toolkit::names::Spacing;
@@ -146,13 +146,12 @@ pub enum Action {
 
 /// The primary action may be unavailable while reconnecting or awaiting login.
 pub fn initial_focus(footer: &TreeNode) -> &NodeId {
-    &footer
+    footer
         .children
         .iter()
         .rev()
         .find(|button| button.enabled)
-        .expect("Not now is always available")
-        .id
+        .map_or(&footer.id, |button| &button.id)
 }
 
 pub fn main_button() -> NodeId {
@@ -241,7 +240,7 @@ impl Install {
         Some(root)
     }
 
-    pub fn ask(&mut self, model: &PreferencesModel) -> Option<TreeNode> {
+    pub fn ask(&mut self, model: &PreferencesModel) -> Option<Tree> {
         if model.debug.window_manager_reachable()
             || model.welcome.is_none()
             || matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin)))
@@ -252,11 +251,15 @@ impl Install {
         self.flow
             .request(IntegrationAction::Install, &status.state)
             .ok()?;
-        Some(super::dialogs::consent(
+        let question = Tree::whole(super::dialogs::consent(
             &id(),
             IntegrationAction::Install,
             status,
-        ))
+        ));
+        if question.is_none() {
+            self.flow.cancel();
+        }
+        question
     }
 
     pub fn answer(&mut self, model: &PreferencesModel, yes: bool) -> bool {

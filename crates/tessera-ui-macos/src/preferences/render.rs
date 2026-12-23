@@ -207,7 +207,7 @@ impl PageView {
         if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
             body.children.push(node.clone());
             if !wrapped(page.section()) {
-                return Tree::new(body).expect("the sheet belongs to this page");
+                return Tree::of(body);
             }
         } else if !wrapped(page.section()) && dialog.is_none() {
             return banded;
@@ -217,7 +217,7 @@ impl PageView {
         if let Some(node) = dialog.filter(|node| node.id.is_child_of(&root.id)) {
             root.children.push(node.clone());
         }
-        Tree::new(root).expect("the nodes of the page are unique and under the window")
+        Tree::of(root)
     }
 
     fn render_tree(&mut self, tree: &Tree) -> Result<(), RealizeError> {
@@ -443,10 +443,7 @@ fn split_float(tree: &Tree) -> (Tree, Tree) {
     body.children = kept;
     let mut over = TreeNode::new(page, NodeKind::Group);
     over.children = float;
-    (
-        Tree::new(body).expect("the page declares one node per id"),
-        Tree::new(over).expect("the floating nodes are the page's"),
-    )
+    (Tree::of(body), Tree::of(over))
 }
 
 /// The sheet window of a realized question: the one native window its peers hold.
