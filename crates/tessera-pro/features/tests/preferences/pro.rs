@@ -445,7 +445,7 @@ fn the_page_leads_with_the_panel_then_benefits_then_management() {
     let mut windows = free();
     tessera_pro::preferences::set_access(
         &mut windows,
-        &FeatureAccess::offered_without_mcp(ProStatus::Free(FreeReason::Absent)),
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
     );
     let windows_tree = tree_of(&windows);
     assert!(has_text(&windows_tree, ids::UI_PRO_FEATURE_MCP));

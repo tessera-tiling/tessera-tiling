@@ -36,6 +36,14 @@ impl AgentsPaneModel {
         let Some(program) = program else {
             return Self::default();
         };
+        if platform == Some(Platform::Windows) {
+            // The graphical launcher has no console. Its sibling handles stdio.
+            let path = program.to_string_lossy();
+            let directory = path.rfind(['/', '\\']).map_or("", |i| &path[..=i]);
+            return Self {
+                program: format!("{directory}tessera.exe"),
+            };
+        }
         let real = |program: &Path| program.canonicalize().ok();
         let running = real(program);
         let on_path = running.is_some()
@@ -53,6 +61,9 @@ impl AgentsPaneModel {
     /// The command line, its program quoted for a shell where it needs it.
     #[must_use]
     pub fn cli(&self) -> String {
+        if self.program.ends_with(r"\tessera.exe") || self.program.ends_with("/tessera.exe") {
+            return format!("& '{}' mcp", self.program.replace('\'', "''"));
+        }
         let plain = |c: char| c.is_alphanumeric() || "/._-+".contains(c);
         if self.program.chars().all(plain) {
             format!("{} mcp", self.program)

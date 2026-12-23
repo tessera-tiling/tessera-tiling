@@ -27,9 +27,7 @@ pub fn listener(waker: Result<LoopWaker, WakeUnavailable>) -> Box<dyn McpListene
 /// Without local IPC there is no listener: the core's one, unsupported on this platform.
 #[cfg(not(any(unix, windows)))]
 pub fn listener(_waker: Result<LoopWaker, WakeUnavailable>) -> Box<dyn McpListenerPort> {
-    Box::new(tessera_app::NoMcpListener::new(
-        tessera_app::McpUnavailable::Platform,
-    ))
+    Box::new(tessera_app::NoMcpListener::new())
 }
 
 /// Names the per-user runtime directory where the MCP socket lives, once per

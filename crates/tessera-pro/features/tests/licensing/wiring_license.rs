@@ -403,7 +403,7 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
     );
     assert_eq!(
         license_report(
-            &FeatureAccess::offered_without_mcp(ProStatus::Free(FreeReason::Absent)),
+            &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
             None
         )["features"],
         json!({

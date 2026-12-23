@@ -8,9 +8,7 @@
 //! sees are this page's own: one box per kind of tool. The integration group is declared in
 //! [`integration`] and embedded here ([`integration::group_id`]).
 //!
-//! The section is absent where MCP is unsupported or the session cannot back its switch (see
-//! [`offered`]); where MCP is locked the switch only turns it off, and a link leads to the Pro
-//! page.
+//! Navigation offers this section when the license and session allow MCP.
 
 use super::agents_pane::AgentsPaneModel;
 use crate::access::{Access, ProFeature};
@@ -94,9 +92,9 @@ fn switch_on(model: &PreferencesModel) -> bool {
     model.general.mcp_switch_on()
 }
 
-/// Only while MCP is not unsupported and the session backs its switch.
+/// Only while MCP is available and the session backs its switch.
 fn offered(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::Mcp) != Access::Unsupported
+    super::access(model).access(ProFeature::Mcp) == Access::Available
         && model.general.control_offered(ControlId::McpEnabled.id())
 }
 

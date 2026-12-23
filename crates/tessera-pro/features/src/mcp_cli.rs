@@ -41,5 +41,7 @@ fn serve() -> Result<(), AppError> {
 /// No local transport is available on this platform.
 #[cfg(not(any(unix, windows)))]
 fn serve() -> Result<(), AppError> {
-    Err(AppError::new(message_ids::MCP_UNSUPPORTED_PLATFORM))
+    Err(AppError::new(
+        tessera_i18n::ids::ERROR_ACCESS_PLATFORM_UNAVAILABLE,
+    ))
 }
