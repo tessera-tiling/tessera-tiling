@@ -109,3 +109,201 @@ fn profiles_refuse_stale_and_unwritable_file_without_mutating_session() {
     assert!(session.save_profiles(&rev, &delete).is_err());
     assert_eq!(session.config().profiles().0[0].name.as_str(), "docked");
 }
+
+mod editor {
+    use super::{App, FeatureGate, Input, assert_eq, preferences_model, pro, session_with_access};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use tessera_pro::preferences::profiles;
+    use tessera_pro::preferences::profiles_state::ProfilesPageState;
+    use tessera_ui::preferences::edit::Edit;
+    use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+    use tessera_ui::preferences::{ChangeFailure, PreferencesChange};
+    use tessera_ui::toolkit::component::NodeState;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    const TWO: &str = "\
+window-margin-size: 4
+profiles:
+  - name: docked
+    priority: 10
+    when:
+      time: { days: [mon], from: \"18:00\", to: \"23:00\" }
+    set:
+      window-margin-size: 12
+";
+    struct Rig {
+        licensed: Rc<std::cell::Cell<bool>>,
+        dir: tempfile::TempDir,
+        app: Rc<RefCell<App>>,
+        page: ProfilesPageState,
+        sheet: NodeId,
+        root: NodeId,
+    }
+    fn rig(text: &str) -> Rig {
+        let (dir, session) = session_with_access(text, pro());
+        let app = Rc::new(RefCell::new(session));
+        let content = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content");
+        let read = app.clone();
+        let licensed = Rc::new(std::cell::Cell::new(true));
+        let seen = licensed.clone();
+        let page = ProfilesPageState::new(
+            content.clone(),
+            Rc::new(move || {
+                use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+                let mut model = preferences_model(&read.borrow());
+                let status = if seen.get() {
+                    ProStatus::Licensed { holder: None }
+                } else {
+                    ProStatus::Free(FreeReason::Absent)
+                };
+                tessera_pro::preferences::set_access(&mut model, &FeatureAccess::offered(status));
+                model
+            }),
+        );
+        let root = profiles::page_id(&content);
+        Rig {
+            licensed,
+            dir,
+            app,
+            page,
+            sheet: root.keyed("sheet", "edit"),
+            root,
+        }
+    }
+    impl Rig {
+        fn open_first(&mut self) {
+            let id = self
+                .root
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("edit", "0");
+            self.page.handle_event(&id, Edit::Press);
+            assert!(self.page.dialog().is_some(), "the sheet opened");
+        }
+        fn save(&mut self) -> Option<Result<(), String>> {
+            let effects = self
+                .page
+                .handle_event(&self.sheet.child("save"), Edit::Press);
+            let change = effects.iter().find_map(|e| match e {
+                PageEffect::Submit(c) => Some(c.clone()),
+                _ => None,
+            })?;
+            let answer = self
+                .app
+                .borrow_mut()
+                .handle(Input::Preferences(change.clone()))
+                .result
+                .map(drop);
+            let text = answer
+                .as_ref()
+                .copied()
+                .map_err(|e| format!("{:?}", e.message_id()));
+            self.page.change_answered(
+                &change,
+                &answer.map_err(|e| ChangeFailure::Rejected(format!("{:?}", e.message_id()))),
+            );
+            self.page.session_changed();
+            Some(text)
+        }
+        fn name(&self) -> Option<NodeState> {
+            self.page
+                .dialog()?
+                .nodes()
+                .find(|n| n.id == self.sheet.child("name"))
+                .map(|n| n.state.clone())
+        }
+        fn text(&self) -> String {
+            std::fs::read_to_string(self.dir.path().join("tessera.yml")).unwrap()
+        }
+    }
+
+    #[test]
+    fn a_save_works_after_an_unrelated_setting_was_saved() {
+        let mut r = rig(TWO);
+        r.open_first();
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("desk".into()));
+        r.app
+            .borrow_mut()
+            .handle(Input::Preferences(PreferencesChange::SetHudDuration(2500)))
+            .result
+            .unwrap();
+        r.page.session_changed();
+        let first = r.save();
+        let typed = r.name();
+        let second = r.save();
+        let third = r.save();
+        assert!(
+            r.text().contains("name: desk"),
+            "first {first:?}, typed {typed:?}, retry {second:?}, retry {third:?}\n{}",
+            r.text()
+        );
+    }
+
+    #[test]
+    fn a_retry_works_after_a_failed_write() {
+        let mut r = rig(TWO);
+        r.open_first();
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("desk".into()));
+        let path = r.dir.path().join("tessera.yml");
+        let outside = r
+            .text()
+            .replace("window-margin-size: 4", "window-margin-size: 5 # mine");
+        std::fs::write(&path, &outside).unwrap();
+        let first = r.save();
+        assert!(first.as_ref().unwrap().is_err());
+        assert_eq!(r.text(), outside, "the edit of the editor stays");
+        assert_eq!(r.name(), Some(NodeState::Text("desk".into())));
+        r.app.borrow_mut().handle(Input::Reload).result.unwrap();
+        r.page.session_changed();
+        let second = r.save();
+        assert!(
+            r.text().contains("name: desk") && r.text().contains("5 # mine"),
+            "first {first:?} retry {second:?}\n{}",
+            r.text()
+        );
+    }
+
+    #[test]
+    fn a_name_without_latin_letters_can_be_saved() {
+        for name in ["Дом", "自宅", "회의실", "Casa"] {
+            let mut r = rig(TWO);
+            r.open_first();
+            r.page
+                .handle_event(&r.sheet.child("name"), Edit::Text(name.into()));
+            let answer = r.save();
+            assert_eq!(answer, Some(Ok(())), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_license_ends_during_an_edit() {
+        let mut r = rig(TWO);
+        r.open_first();
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("desk".into()));
+        r.app
+            .borrow_mut()
+            .with_feature_access(tessera_app::uniform_state(FeatureGate::Locked));
+        r.licensed.set(false);
+        r.page.session_changed();
+        let before = r.text();
+        let answer = r.save();
+        assert!(!matches!(answer, Some(Ok(()))), "{answer:?}");
+        assert_eq!(r.text(), before);
+        assert_eq!(
+            r.name(),
+            Some(NodeState::Text("desk".into())),
+            "what was typed stays"
+        );
+        r.app.borrow_mut().with_feature_access(pro());
+        r.licensed.set(true);
+        r.page.session_changed();
+        assert_eq!(r.save(), Some(Ok(())));
+    }
+}
