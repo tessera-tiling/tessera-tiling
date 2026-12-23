@@ -403,13 +403,21 @@ fn row(
                 .with_level(Level::Failure),
         );
     }
+    // The refusal has a line of its own: beside the controls it would run on in a wide window.
+    let refused = pane.refused.iter().any(|n| n == name).then(|| {
+        TreeNode::new(copy.child("refused"), NodeKind::Note)
+            .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
+            .with_level(Level::Failure)
+    });
     let mut line = form_row(
         id.clone(),
         [
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
             shortcut_line(page, name, pane, draft),
-        ],
+        ]
+        .into_iter()
+        .chain(refused),
         [super::controls_line(id.child("controls"), controls)],
     );
     // The buttons are wider than the narrow window in several languages.
@@ -447,13 +455,6 @@ fn shortcut_line(
             TreeNode::new(remove_id(page, name), NodeKind::Button)
                 .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE))
                 .with_accessible_name(named(pro_ids::UI_WORKING_REMOVE_FOR)),
-        );
-    }
-    if pane.refused.iter().any(|n| n == name) {
-        controls.push(
-            TreeNode::new(id.child("refused"), NodeKind::Note)
-                .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
-                .with_level(Level::Failure),
         );
     }
     super::controls_line(id, controls)

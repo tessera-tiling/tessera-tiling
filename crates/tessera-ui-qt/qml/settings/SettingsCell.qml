@@ -702,6 +702,8 @@ Item {
 
         QQC2.Label {
             readonly property var entry: parent ? parent.entry : null
+            // PanelLayout measures the text and places it by this.
+            readonly property string nodeId: entry?.id ?? ""
             readonly property bool help: entry?.kind === "Note"
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
