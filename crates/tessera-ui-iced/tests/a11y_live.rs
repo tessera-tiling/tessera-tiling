@@ -802,8 +802,8 @@ mod platform {
 /// daemon, so the event loop keeps turning between them.
 #[cfg(target_os = "macos")]
 mod platform {
+    use super::Instant;
     use std::rc::Rc;
-    use std::time::Instant;
 
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
