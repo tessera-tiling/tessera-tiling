@@ -116,14 +116,21 @@ pub fn assign_output(
 ///
 /// The backend output id is not kept across sessions on every platform, and the display name is
 /// presentation. `key` is written. `names` has every name of the output, `key` first, and the first
-/// one with an entry is read: entries of earlier builds stay in the file and in effect.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// one with an entry is read: entries of earlier builds stay in the file and in effect. A name can
+/// hold the serial number of the monitor, so a log line shows none.
+#[derive(Clone, Eq, PartialEq)]
 pub struct OutputStorageKey {
     pub key: String,
     pub names: Vec<String>,
     /// `key` with the handle of the output, when `key` has none. The output reads this name first
     /// once an equal one is connected.
     pub with_handle: Option<String>,
+}
+
+impl std::fmt::Debug for OutputStorageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OutputStorageKey([redacted])")
+    }
 }
 
 /// Window-manager decoration sizes around the client area.

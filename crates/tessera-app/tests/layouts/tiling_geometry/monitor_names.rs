@@ -4,10 +4,11 @@
 
 use super::common::*;
 use super::monitor;
-use tessera_app_test_support::assert_eq;
+use tessera_app_test_support::{FakeContextProfiles, FakeWallClock, assert_eq};
 use tessera_backend::{BackendEvent, EdidIdentity, Snapshot};
 use tessera_core::commands::Command;
 use tessera_core::layout::LayoutId;
+use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
 
 const INDEPENDENT: &str = "layouts: [tall, wide, column]\nindependent-layouts-per-output: true\n";
 const FIRST: &str = "abc-0001-00000007";
@@ -107,5 +108,35 @@ fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
     );
 
     f.session = reopen(&f.config, &f.shared);
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+}
+
+/// The value of a profile applies to the monitor on the port that it names, and stays out of the
+/// file.
+#[test]
+fn a_profile_that_names_the_port_gives_the_monitor_back_its_own_layout() {
+    let profile = "profiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      output-layouts: { A: column }\n";
+    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: wide\n{profile}");
+    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let clock = std::sync::Arc::new(FakeWallClock::default());
+    let monday = |hour| {
+        Fact::Known(LocalTime {
+            day: Weekday::Mon,
+            minute: LocalMinute::from_hm(hour, 0).unwrap(),
+        })
+    };
+    clock.set(monday(19));
+    f.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
+    f.tick();
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+
+    pick(&mut f, "B", LayoutId::Row);
+    assert_eq!(
+        stored(&mut f, [FIRST, "A", "port-b"]),
+        [Some(LayoutId::Wide), None, Some(LayoutId::Row)]
+    );
+    clock.set(monday(23));
+    f.tick();
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 }
