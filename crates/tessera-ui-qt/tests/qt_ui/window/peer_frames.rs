@@ -244,7 +244,18 @@ fn page_violations(at: &str, tree: &Tree, live: &QtTable, window: &Window) -> Ve
         .collect()
 }
 
+const LIGHT: ColorScheme = ColorScheme::Light;
+const DARK: ColorScheme = ColorScheme::Dark;
+
 crate::support::qt_tests! {
+    fn the_scheme_cases_cover_every_swept_page_once() {
+        let cases = [LIGHT, DARK];
+        assert_eq!(cases.len(), SWEPT_SCHEMES.len());
+        for page in sweep::<QtProfile>(Platform::Linux) {
+            let matches = cases.iter().filter(|&&scheme| scheme == page.scheme).count();
+            assert_eq!(matches, 1, "{:?} {:?} {:?}", page.section, page.state, page.scheme);
+        }
+    }
     /// The live `Translation.qml` answers every number the core resolves.
     fn the_live_translation_answers_every_core_name() {
         let open = OpenWindow::open();
