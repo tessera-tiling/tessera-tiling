@@ -57,17 +57,17 @@ profiles:
             .features
             .shows(Some(tessera_app::Feature::CUSTOM_LAYOUTS))
         {
+            tessera_ui::extension::set_page_state(
+                model,
+                preferences::agents::SECTION,
+                &preferences::agents_pane::AgentsPaneModel {
+                    program: "fixture-client".into(),
+                },
+            );
             ProStatus::Licensed { holder: None }
         } else {
             ProStatus::Free(FreeReason::Absent)
         };
-        tessera_ui::extension::set_page_state(
-            model,
-            preferences::agents::SECTION,
-            &preferences::agents_pane::AgentsPaneModel {
-                program: "fixture-client".into(),
-            },
-        );
         preferences::set_access(model, &FeatureAccess::offered(status));
     };
     desk
