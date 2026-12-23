@@ -144,7 +144,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::RunAction(action_id) => {
-                    let json = match session.execute_action(&action_id) {
+                    let json = match session
+                        .execute_action(&action_id)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(()) => serde_json::json!({
                             "ok": true,
                             "action": action_id,
@@ -200,7 +203,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::ApplyLayoutSuggestion(output) => {
-                    let json = match session.accept_layout_suggestion(&output) {
+                    let json = match session
+                        .accept_layout_suggestion(&output)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(true) => serde_json::json!({ "ok": true }),
                         Ok(false) => serde_json::json!({
                             "ok": false,

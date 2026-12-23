@@ -210,11 +210,8 @@ impl App {
             Input::CancelPick => self.cancel_pick().map(|()| Reply::Applied),
         });
         // The window shows this reason itself. Other inputs use the notifier.
-        if !in_window
-            && let Err(error) = &result
-            && let Some(notice) = error.room_notice(&self.localizer)
-        {
-            self.push_feedback(notice);
+        if !in_window && let Err(error) = &result {
+            self.notify_room_error(error);
         }
         if tells_permission
             && let Err(error) = &result

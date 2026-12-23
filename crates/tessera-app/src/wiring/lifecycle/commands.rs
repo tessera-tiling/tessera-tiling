@@ -325,10 +325,8 @@ impl App {
         let switched = command.clone();
         let queued = self.effects.len();
         if let Err(error) = self.apply_classified(command) {
-            if let EffectFailure::Transient(reason) = &error
-                && let Some(notice) = reason.room_notice(&self.localizer)
-            {
-                self.push_feedback(notice);
+            if let EffectFailure::Transient(reason) = &error {
+                self.notify_room_error(reason);
             }
             if let EffectFailure::Transient(reason) = &error
                 && [
