@@ -83,8 +83,9 @@ try {
         New-Item -ItemType Directory -Path $env:XDG_CONFIG_HOME | Out-Null
         $marker = Join-Path $env:XDG_CONFIG_HOME 'tessera\welcome-pending'
         $settings = Join-Path $env:XDG_CONFIG_HOME 'tessera\tessera.yml'
-        [void][FirstStartFrame]::MoveWindow($a,64,60,440,370,$true)
-        [void][FirstStartFrame]::MoveWindow($b,98,94,430,360,$true)
+        # A window under 500 pixels floats by default, so no answer would arrange it.
+        [void][FirstStartFrame]::MoveWindow($a,64,60,760,570,$true)
+        [void][FirstStartFrame]::MoveWindow($b,98,94,750,560,$true)
         Start-Sleep -Milliseconds 500
         $firstA = (Frame $a) -join ','
         $firstB = (Frame $b) -join ','
