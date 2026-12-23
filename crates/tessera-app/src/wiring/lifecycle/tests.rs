@@ -392,6 +392,9 @@ fn broken_configuration_publishes_no_snapshot_until_a_real_correction() {
         fn read(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
             Ok(None)
         }
+        fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {
+            Ok(false)
+        }
         fn publish(
             &self,
             files: &BTreeMap<String, Vec<u8>>,
