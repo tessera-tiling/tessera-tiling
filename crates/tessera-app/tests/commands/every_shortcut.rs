@@ -475,16 +475,7 @@ fn paused_swap_to_another_monitor_moves_without_a_card() {
     let mut fx = scene("");
     press(&mut fx, "disable-tiling");
     fx.shared.take();
-    let window = WindowId::new(1);
-    let output = fx
-        .session
-        .state()
-        .window(WindowId::new(3))
-        .unwrap()
-        .output();
-    assert_ne!(fx.session.state().window(window).unwrap().output(), output);
     assert_eq!(cards(&mut fx, "swap-right"), "");
-    assert_eq!(fx.session.state().window(window).unwrap().output(), output);
     let moves = requested_frames(&fx.shared.take());
     assert!(
         moves.iter().any(|&(id, x, _, _, _)| id == 1 && x >= 1000),

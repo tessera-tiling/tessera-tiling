@@ -136,11 +136,13 @@ fn swap_without_another_monitor_leaves_the_session_untouched() {
 #[test]
 fn swap_crosses_to_the_next_monitor_without_exchanging_frames() {
     let mut state = paused([at(2, A, 600, 300), at(3, B, 1200, 300)]);
-    let effects = apply_and_confirm(&mut state, Command::SwapCardinal(Key::Right)).unwrap();
+    let effects =
+        tessera_core::commands::apply_command(&mut state, Command::SwapCardinal(Key::Right))
+            .unwrap()
+            .effects;
     let window = WindowId::new(1);
     assert_eq!(state.active_window(), Some(window));
     assert_eq!(state.window(window).unwrap().output(), B);
     assert_eq!(state.window(WindowId::new(2)).unwrap().output(), A);
-    let transfer = Effect::MoveWindowToOutput { window, output: B };
-    assert!(effects == [transfer.clone()] || effects == [transfer, Effect::FocusWindow { window }]);
+    assert_eq!(effects, [Effect::MoveWindowToOutput { window, output: B }]);
 }
