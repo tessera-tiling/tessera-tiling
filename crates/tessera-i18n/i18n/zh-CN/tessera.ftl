@@ -1402,6 +1402,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] { $failed } 个窗口无法移动到 { $area }，仍保持选中。
     }
+ui-areas-move-reason = { $result }原因：{ $reason }
 ui-areas-undo = 撤销
 ui-areas-move-undone = 已撤销移动。
 ui-areas-count = { $count ->

@@ -1420,6 +1420,7 @@ ui-areas-move-failed = { $failed ->
         [one] Das Fenster konnte nicht nach { $area } verschoben werden und bleibt ausgewählt.
        *[other] { $failed } Fenster konnten nicht nach { $area } verschoben werden und bleiben ausgewählt.
     }
+ui-areas-move-reason = { $result } Grund: { $reason }
 ui-areas-undo = Rückgängig
 ui-areas-move-undone = Verschieben rückgängig gemacht.
 ui-areas-count = { $count ->

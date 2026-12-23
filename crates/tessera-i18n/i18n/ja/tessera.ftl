@@ -1402,6 +1402,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] { $failed } 個のウィンドウを { $area } へ移動できず、選択されたままです。
     }
+ui-areas-move-reason = { $result }理由：{ $reason }
 ui-areas-undo = 元に戻す
 ui-areas-move-undone = 移動を取り消しました。
 ui-areas-count = { $count ->

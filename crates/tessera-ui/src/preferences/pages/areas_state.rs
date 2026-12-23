@@ -388,7 +388,7 @@ impl AreasPageState {
         &mut self,
         plan: Vec<MoveStep>,
         at: usize,
-        failed: Vec<tessera_core::layout::WindowId>,
+        failed: Vec<(tessera_core::layout::WindowId, String)>,
         undo: bool,
     ) -> Vec<PageEffect> {
         let Some(step) = plan.get(at) else {
@@ -411,8 +411,8 @@ impl AreasPageState {
         };
         vec![self.awaiting.ask(change, move |state, outcome| {
             let mut failed = failed;
-            if outcome.is_err() {
-                failed.push(window);
+            if let Err(failure) = outcome {
+                failed.push((window, failure.message().to_owned()));
             }
             state.send_step(plan, at + 1, failed, undo)
         })]
@@ -444,8 +444,15 @@ impl AreasPageState {
     }
 
     /// What the page shows of a move whose steps were all answered.
-    fn record(&mut self, plan: &[MoveStep], failed: &[tessera_core::layout::WindowId], undo: bool) {
-        let outcome = self.state.record_move(plan, failed);
+    fn record(
+        &mut self,
+        plan: &[MoveStep],
+        failed: &[(tessera_core::layout::WindowId, String)],
+        undo: bool,
+    ) {
+        let windows: Vec<_> = failed.iter().map(|(window, _)| *window).collect();
+        let mut outcome = self.state.record_move(plan, &windows);
+        outcome.reason = failed.first().map(|(_, reason)| reason.clone());
         if undo {
             self.state.forget_undo();
             if let Some((filter, context)) = self.undo_view.take() {

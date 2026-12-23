@@ -1426,6 +1426,7 @@ ui-areas-move-failed = { $failed ->
         [one] Non è stato possibile spostare la finestra in { $area }. Resta selezionata.
        *[other] Non è stato possibile spostare { $failed } finestre in { $area }. Restano selezionate.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Annulla
 ui-areas-move-undone = Spostamento annullato.
 ui-areas-count = { $count ->

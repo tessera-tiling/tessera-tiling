@@ -1429,6 +1429,7 @@ ui-areas-move-failed = { $failed ->
         [one] La fenêtre n’a pas pu être déplacée vers { $area } et reste sélectionnée.
        *[other] { $failed } fenêtres n’ont pas pu être déplacées vers { $area } et restent sélectionnées.
     }
+ui-areas-move-reason = { $result } Raison : { $reason }
 ui-areas-undo = Annuler
 ui-areas-move-undone = Déplacement annulé.
 ui-areas-count = { $count ->

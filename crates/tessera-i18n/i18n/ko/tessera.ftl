@@ -1402,6 +1402,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] 창 { $failed }개를 { $area }(으)로 이동하지 못해 선택된 상태로 남아 있습니다.
     }
+ui-areas-move-reason = { $result } 이유: { $reason }
 ui-areas-undo = 실행 취소
 ui-areas-move-undone = 이동을 취소했습니다.
 ui-areas-count = { $count ->

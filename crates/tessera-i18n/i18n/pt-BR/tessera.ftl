@@ -1438,6 +1438,7 @@ ui-areas-move-failed = { $failed ->
         [one] A janela não pôde ser movida para { $area } e continua selecionada.
        *[other] { $failed } janelas não puderam ser movidas para { $area } e continuam selecionadas.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Desfazer
 ui-areas-move-undone = Movimento desfeito.
 ui-areas-count = { $count ->

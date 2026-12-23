@@ -1477,6 +1477,7 @@ ui-areas-move-failed = { $failed ->
         [many] Не удалось переместить { $failed } окон в { $area }. Они остаются выбранными.
        *[other] Не удалось переместить { $failed } окна в { $area }. Они остаются выбранными.
     }
+ui-areas-move-reason = { $result } Причина: { $reason }
 ui-areas-undo = Отменить
 ui-areas-move-undone = Перемещение отменено.
 ui-areas-count = { $count ->
