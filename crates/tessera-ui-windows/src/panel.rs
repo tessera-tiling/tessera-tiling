@@ -16,9 +16,9 @@ use windows::Win32::UI::{
     WindowsAndMessaging::GetForegroundWindow,
 };
 use windows_reactor::{
-    Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
-    RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock, TextWrapping,
-    Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
+    KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock,
+    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -219,7 +219,16 @@ impl Component for Window {
             cells.push(tile.into());
         }
         let sender = ctx.sender();
+        // Esc reaches the panel only while the keyboard is in it. Only the opening moves the
+        // focus: a new scene leaves it where the user put it.
+        let panel = ElementRef::<Border>::new();
+        let target = panel.clone();
+        ctx.use_effect("panel-focus", (), move || {
+            let _ = target.request_focus();
+            None
+        });
         Border::new()
+            .element_ref(&panel)
             .is_tab_stop(true)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
                 info.key.0 == 27 && sender.send(Message::Close)
