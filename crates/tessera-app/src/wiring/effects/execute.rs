@@ -119,9 +119,10 @@ impl App {
             self.frames.owe(RelayoutCause::OutputGeometry);
             return Ok(());
         }
-        // Queued while the output was connected.
+        // Queued while the output was connected. A backend that lists no outputs still has an area.
         if let Effect::Retile { output } | Effect::ApplyFrames { output, .. } = &effect
             && self.state.output(*output).is_none()
+            && self.state.output_work_area(*output).is_none()
         {
             return Ok(());
         }
