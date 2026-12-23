@@ -163,20 +163,11 @@ impl KwinScript {
     ) -> io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
         let metadata = self.dir().join("metadata.json");
-        fs::create_dir_all(&self.data_home)?;
-        let mut dir = self.data_home.clone();
-        let relative = main_js.strip_prefix(&dir).map_err(io::Error::other)?;
-        for component in relative.parent().into_iter().flat_map(Path::iter) {
-            dir.push(component);
-            match fs::create_dir(&dir) {
-                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
-                _ => {}
-            }
-            let info = fs::symlink_metadata(&dir)?;
-            if !info.is_dir() || info.uid() != rustix::process::geteuid().as_raw() {
-                return Err(io::Error::other(dir.display().to_string()));
-            }
-        }
+        fs::create_dir_all(
+            main_js
+                .parent()
+                .ok_or_else(|| io::Error::other("missing parent"))?,
+        )?;
         // Keep both recovery copies until the pair verifies. Activation failures
         // leave the verified files installed so the user can retry activation.
         replace_pair(&metadata, &main_js, rename, stage)?;
@@ -227,7 +218,8 @@ fn previous(
     copy: &mut impl FnMut(&Path, &mut dyn Read) -> io::Result<NamedTempFile>,
 ) -> io::Result<Option<NamedTempFile>> {
     use rustix::fs::{Mode, OFlags};
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    // Back up the target bytes. Publication replaces the link itself.
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let mut file = match rustix::fs::open(path, flags, Mode::empty()) {
         Ok(fd) => fs::File::from(fd),
         Err(rustix::io::Errno::NOENT) => return Ok(None),
