@@ -354,11 +354,6 @@ impl QtApp {
         self.dialog.borrow().factory().clone()
     }
 
-    /// The peers of the open question.
-    pub fn question_factory(&self) -> QtFactory {
-        self.question.borrow().factory().clone()
-    }
-
     /// Whether this window is the one of the session whose notices are `notices`.
     pub fn serves(&self, notices: &Rc<RefCell<NoticesState>>) -> bool {
         Rc::ptr_eq(&self.notices, notices)

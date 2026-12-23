@@ -11,10 +11,6 @@
 //! [`show_card`] lets Qt wrap and measure the text, and sets the rectangle the core answers
 //! with. The QML places and wraps nothing, and the library picks no screen.
 
-/// Vector painter recording draw commands for Qt/QML rendering via the shared
-/// [`DisplayListPainter`](tessera_ui::toolkit::paint::DisplayListPainter).
-pub type QtVectorPainter = tessera_ui::toolkit::paint::DisplayListPainter;
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
