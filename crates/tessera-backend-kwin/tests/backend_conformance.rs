@@ -259,7 +259,7 @@ impl KwinHarness {
                 Box::leak(Box::new(KWinWaylandAdapter::with_client(client)));
             Box::leak(Box::new(claim_bus(|builder| adapter.serve(builder))));
             let state: &'static ScriptState = Box::leak(Box::new(ScriptState {
-                script: Script::connect(),
+                script: crate::fake_script::connect_script(),
                 outputs: Mutex::new(two_outputs()),
                 windows: Mutex::new(population_windows()),
                 epoch: AtomicU64::new(0),
@@ -474,7 +474,7 @@ fn the_kwin_backend_passes_the_backend_contract() {
 /// at the quit, or comes during it, gets its refusal before the connection closes.
 #[test]
 fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
-    let _bus = PrivateBus::start();
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
         Timeouts::default(),
         Arc::new(AdmitOwnerOrigin),
@@ -482,7 +482,7 @@ fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
     let service = adapter
         .serve(zbus::connection::Builder::session())
         .expect("the name is free on a private bus");
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let open = std::thread::spawn(move || poll(&script, epoch));
     adapter.leave(service);

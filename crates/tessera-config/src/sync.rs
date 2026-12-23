@@ -84,6 +84,10 @@ pub fn decode_shared(text: &str, path: &Path) -> Result<BTreeMap<String, RawValu
     };
     serde_saphyr::from_str_with_options::<Option<serde::de::IgnoredAny>>(text, no_anchor).map_err(
         |error| ConfigError::Parse {
+            line: error
+                .location()
+                .and_then(|at| usize::try_from(at.line()).ok())
+                .filter(|line| *line > 0),
             path: path.to_path_buf(),
             message: error.to_string(),
         },

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
-use crate::toolkit::drawn::PREVIEW_AREA;
+use crate::hud::HudColor;
+use crate::toolkit::appearance::EnvironmentAppearance;
+use crate::toolkit::drawn::{DrawnValues, PREVIEW_AREA};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
@@ -19,6 +21,8 @@ pub struct Cell {
     pub height: i32,
     pub radius: i32,
     pub fill: Option<[u8; 3]>,
+    /// The width and the colour of the outline, drawn inside the cell; `None` draws none.
+    pub line: Option<(i32, [u8; 3])>,
     pub ink: [u8; 3],
     pub size: i32,
     pub text: String,
@@ -28,6 +32,113 @@ pub struct Cell {
 const WHITE: [u8; 3] = [250, 250, 252];
 const SOFT: [u8; 3] = [193, 193, 200];
 const GROUND: [u8; 3] = [28, 28, 31];
+
+/// The colours of the panel while the system asks for more contrast.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Contrast {
+    /// The panel and every part on it.
+    pub ground: [u8; 3],
+    /// The texts.
+    pub text: [u8; 3],
+    /// The texts of less weight.
+    pub soft: [u8; 3],
+    /// The width of the outlines, in the colour of the texts.
+    pub line: i32,
+    /// The accent and the text on it, where the system has its own.
+    pub accent: Option<([u8; 3], [u8; 3])>,
+}
+
+impl Contrast {
+    /// The colours of the notice card that `appearance` asks for; `None` without a request for
+    /// more contrast.
+    #[must_use]
+    pub fn asked_by(appearance: &dyn EnvironmentAppearance) -> Option<Self> {
+        if !appearance.prefers_high_contrast() {
+            return None;
+        }
+        let card = DrawnValues::DEFAULT.for_notice(appearance).hud;
+        let ground = over(card.background.resolve(true), [0; 3]);
+        Some(Self {
+            ground,
+            text: over(card.text.resolve(true), ground),
+            soft: over(card.detail.resolve(true), ground),
+            line: card.border_width as i32,
+            accent: None,
+        })
+    }
+}
+
+/// `color` as it looks on `under`.
+fn over(color: HudColor, under: [u8; 3]) -> [u8; 3] {
+    let share = u32::from(color.alpha_percent.min(100));
+    let mut seen = [color.red, color.green, color.blue];
+    for (channel, under) in seen.iter_mut().zip(under) {
+        *channel =
+            ((u32::from(*channel) * share + u32::from(under) * (100 - share) + 50) / 100) as u8;
+    }
+    seen
+}
+
+/// What each part of the panel is painted with.
+#[derive(Clone, Copy)]
+struct Colors {
+    ground: [u8; 3],
+    text: [u8; 3],
+    soft: [u8; 3],
+    key: [u8; 3],
+    /// A key to hold, while it is not held.
+    hold: [u8; 3],
+    card: [u8; 3],
+    tile: [u8; 3],
+    button: [u8; 3],
+    /// The word that marks the layout in use.
+    mark: [u8; 3],
+    accent: [u8; 3],
+    ink: [u8; 3],
+    line: Option<(i32, [u8; 3])>,
+}
+
+impl Colors {
+    fn of(panel: &Panel, contrast: Option<Contrast>) -> Self {
+        let Some(asked) = contrast else {
+            return Self {
+                ground: GROUND,
+                text: WHITE,
+                soft: SOFT,
+                key: [66, 66, 72],
+                hold: [67, 67, 73],
+                card: [49, 49, 54],
+                tile: [125, 125, 133],
+                button: [64, 64, 70],
+                mark: panel.accent,
+                accent: panel.accent,
+                ink: panel.ink,
+                line: None,
+            };
+        };
+        let (accent, ink) = asked.accent.unwrap_or((panel.accent, panel.ink));
+        Self {
+            ground: asked.ground,
+            text: asked.text,
+            soft: asked.soft,
+            key: asked.ground,
+            hold: asked.ground,
+            card: asked.ground,
+            tile: asked.ground,
+            button: asked.ground,
+            mark: asked.text,
+            accent,
+            ink,
+            line: Some((asked.line, asked.text)),
+        }
+    }
+}
+
+/// The scene while it is laid out.
+struct Canvas {
+    scene: Scene,
+    colors: Colors,
+}
 
 /// The least space between the panel and each side of the work area.
 const MARGIN: u32 = 16;
@@ -75,29 +186,34 @@ impl Scene {
             == (earlier.width, earlier.height, earlier.cells.len())
             && self.cells.iter().zip(&earlier.cells).all(|(new, old)| {
                 new.fill.is_some() == old.fill.is_some()
+                    && new.line.is_some() == old.line.is_some()
                     && Cell {
                         fill: old.fill,
+                        line: old.line,
                         ink: old.ink,
                         ..new.clone()
                     } == *old
             })
     }
+}
 
+impl Canvas {
     fn label(&mut self, x: i32, y: i32, width: i32, text: &str) -> &mut Cell {
-        self.cells.push(Cell {
+        self.scene.cells.push(Cell {
             x,
             y,
             width,
             height: 28,
             radius: 0,
             fill: None,
-            ink: WHITE,
+            line: None,
+            ink: self.colors.text,
             size: 13,
             text: text.into(),
             name: text.into(),
             edit: false,
         });
-        self.cells.last_mut().expect("just inserted")
+        self.scene.cells.last_mut().expect("just inserted")
     }
     fn cap(&mut self, x: i32, y: i32, key: &str, fill: [u8; 3], ink: [u8; 3]) -> i32 {
         let w = cap_width(key);
@@ -112,18 +228,28 @@ impl Scene {
 
 impl Panel {
     pub fn scene(&self, held: &[String]) -> Scene {
-        let mut s = Scene {
-            width: 1120,
-            ..Scene::default()
+        self.scene_in(held, None)
+    }
+
+    /// The scene in the colours of `contrast`: every place, size and text is that of
+    /// [`Self::scene`].
+    pub fn scene_in(&self, held: &[String], contrast: Option<Contrast>) -> Scene {
+        let colors = Colors::of(self, contrast);
+        let mut s = Canvas {
+            scene: Scene {
+                width: 1120,
+                ..Scene::default()
+            },
+            colors,
         };
         s.label(24, 16, 340, &self.title).size = 20;
         if !self.toggle.is_empty() {
             let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
             let mut x = (896 - caps).max(370);
             for k in &self.toggle {
-                x += s.cap(x, 16, k, [66, 66, 72], WHITE);
+                x += s.cap(x, 16, k, colors.key, colors.text);
             }
-            s.label(x, 16, 1096 - x, &self.toggle_hint).ink = SOFT;
+            s.label(x, 16, 1096 - x, &self.toggle_hint).ink = colors.soft;
         }
         let mut y = 62;
         let mut heads = true;
@@ -142,21 +268,21 @@ impl Panel {
                     x,
                     top,
                     key,
-                    if down { self.accent } else { [67, 67, 73] },
-                    if down { self.ink } else { WHITE },
+                    if down { colors.accent } else { colors.hold },
+                    if down { colors.ink } else { colors.text },
                 );
             }
             let hold = s.label(left, top + step, right - left, &self.hold);
             hold.height = 36;
             let least = top + step + 36 + 8;
-            hold.ink = SOFT;
+            hold.ink = colors.soft;
             hold.name = format!("{} {}", self.hold, b.modifiers.join(" "));
             for (n, card) in b.cards.iter().enumerate() {
                 let x = 174 + n as i32 * 154;
                 let bg = s.label(x, y, 146, "");
                 bg.height = 128;
                 bg.radius = 12;
-                bg.fill = Some([49, 49, 54]);
+                bg.fill = Some(colors.card);
                 if let Some(layout) = LayoutId::ALL
                     .into_iter()
                     .find(|l| card.commands[0] == format!("select-{}-layout", l.key()))
@@ -172,16 +298,16 @@ impl Panel {
                         );
                         tile.height = (r.height * sy) as i32;
                         tile.radius = 4;
-                        tile.fill = Some(if main { self.accent } else { [125, 125, 133] });
+                        tile.fill = Some(if main { colors.accent } else { colors.tile });
                     }
                 }
-                s.cap(x + 7, y + 64, &card.keys[0], self.accent, self.ink);
+                s.cap(x + 7, y + 64, &card.keys[0], colors.accent, colors.ink);
                 let label = s.label(x + 42, y + 56, 101, &card.label);
                 label.name = card.accessible.clone();
                 label.height = if card.active { 54 } else { 66 };
                 if card.active {
                     let active = s.label(x + 42, y + 110, 101, &self.active);
-                    active.ink = self.accent;
+                    active.ink = colors.mark;
                     active.height = 18;
                 }
             }
@@ -191,7 +317,7 @@ impl Panel {
             if b.columns.iter().any(|c| !c.is_empty()) {
                 if heads {
                     for (n, h) in self.heads.iter().enumerate() {
-                        s.label(174 + n as i32 * 310, y, 300, h).ink = SOFT;
+                        s.label(174 + n as i32 * 310, y, 300, h).ink = colors.soft;
                     }
                     heads = false;
                     y += 32;
@@ -202,7 +328,7 @@ impl Panel {
                     for item in col {
                         let mut x = 174 + n as i32 * 310;
                         for key in &item.keys {
-                            x += s.cap(x, top, key, self.accent, self.ink);
+                            x += s.cap(x, top, key, colors.accent, colors.ink);
                         }
                         let label = s.label(x + 3, top, 474 + n as i32 * 310 - x, &item.label);
                         label.name = item.accessible.clone();
@@ -215,18 +341,22 @@ impl Panel {
             }
             y = y.max(least);
         }
-        let w = s.cap(24, y, "Esc", [66, 66, 72], WHITE);
-        s.label(24 + w, y, 280, &self.close).ink = SOFT;
+        let w = s.cap(24, y, "Esc", colors.key, colors.text);
+        s.label(24 + w, y, 280, &self.close).ink = colors.soft;
         let edit = s.label(850, y, 246, &self.change);
-        edit.fill = Some([64, 64, 70]);
+        edit.fill = Some(colors.button);
         edit.radius = 8;
         edit.edit = true;
-        s.height = y + 46;
         let bg = s.label(0, 0, 1120, "");
         bg.radius = 22;
         bg.height = y + 46;
-        bg.fill = Some(GROUND);
-        s.cells.rotate_right(1);
-        s
+        bg.fill = Some(colors.ground);
+        let mut scene = s.scene;
+        scene.height = y + 46;
+        scene.cells.rotate_right(1);
+        for cell in &mut scene.cells {
+            cell.line = cell.fill.and(colors.line);
+        }
+        scene
     }
 }

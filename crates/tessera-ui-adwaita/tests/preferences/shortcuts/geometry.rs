@@ -111,7 +111,7 @@ fn the_hint_of_the_open_base_combinations_sits_at_the_prototype_inset() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_buttons_of_a_command_row_keep_their_side_padding_in_every_language() {
     let least = DesignValues::spacing(Spacing::ControlPadH) as f32;
-    crate::support::synced(|| {
+    crate::support::synced(move || {
         for (style, look) in looks().into_iter().filter(|(style, _)| *style == "adwaita") {
             for locale in tessera_i18n::shipped_locales() {
                 let open = OpenPreferences::builder(Rc::clone(&look))

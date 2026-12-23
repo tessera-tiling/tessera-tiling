@@ -31,10 +31,16 @@ pub fn unrun_line(test: &str, profiles: &[&str], env: Option<&str>) -> Option<St
     ))
 }
 
+/// The line [`skip`] prints.
+#[must_use]
+pub fn skip_line(test: &str, reason: &str) -> String {
+    format!("UNRUN: {test}: {reason}")
+}
+
 /// Prints `UNRUN <test>: <reason>` through `io::stderr()`: libtest captures only the print macros,
 /// so this line stays visible for a passing test without `--nocapture`.
 pub fn skip(test: &str, reason: &str) {
-    let _ = writeln!(std::io::stderr(), "UNRUN: {test}: {reason}");
+    let _ = writeln!(std::io::stderr(), "{}", skip_line(test, reason));
 }
 
 /// `true` when the Shell of the profile may be killed: only a throwaway container's, whose PID

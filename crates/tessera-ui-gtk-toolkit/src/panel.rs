@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK and Adwaita share this guide window.
+use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
     window: gtk::Window,
@@ -14,8 +15,12 @@ fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
     cell.set(Some(event.after(cell.take())));
 }
 fn css(c: &tessera_ui::panel::Cell) -> String {
+    // An inner shadow: a border needs room and would move the text.
+    let line = c.line.map_or_else(String::new, |(width, color)| {
+        format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color))
+    });
     format!(
-        "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0; }}",
+        "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0;{line} }}",
         hex(c.ink),
         c.fill.map_or_else(|| "transparent".into(), hex),
         c.radius,
@@ -75,7 +80,7 @@ fn hex(color: [u8; 3]) -> String {
 }
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
-        let scene = panel.scene(&[]);
+        let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
         if let Some((earlier, styles)) = &mut self.shown
             && scene.recolors(earlier)
         {
@@ -139,6 +144,7 @@ impl PanelSurface for Guide {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preferences::set_provider_high_contrast;
 
     /// The scroll position and the place of the screen reader live in the widgets.
     #[test]
@@ -159,6 +165,16 @@ mod tests {
         panel.bands.pop();
         guide.show(&panel);
         assert_ne!(guide.window.child(), first);
+
+        let plain = guide.shown.as_ref().unwrap().0.clone();
+        assert!(!css(&plain.cells[0]).contains("inset"));
+        set_provider_high_contrast(true);
+        guide.show(&panel);
+        set_provider_high_contrast(false);
+        let strong = &guide.shown.as_ref().unwrap().0;
+        assert!(css(&strong.cells[0]).contains("box-shadow: inset 0 0 0 1px #ffffff;"));
+        guide.show(&panel);
+        assert_eq!(guide.shown.as_ref().unwrap().0, plain, "the request ended");
         guide.close();
     }
 }
