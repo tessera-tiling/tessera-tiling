@@ -19,9 +19,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gtk4::glib::translate::IntoGlib;
 use gtk4::prelude::*;
 use tessera_settings::Settings;
 use tessera_ui::PreferencesModel;
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui_gtk_toolkit::preferences::style::scheme::install;
 use tessera_ui_gtk_toolkit::present_preferences;
 
 use crate::support::{en_localizer, looks, section_stack, settle, wait_until_within, walk};
@@ -31,25 +35,65 @@ use crate::support::{en_localizer, looks, section_stack, settle, wait_until_with
 /// properties itself, so those say nothing about the window.
 const THEME_PROPERTIES: [&str; 2] = ["gtk-theme-name", "gtk-application-prefer-dark-theme"];
 
-/// Whether a handler listens to a change of a theme property of the process-wide settings.
+/// How many handlers listen to a change of a theme property of the process-wide settings, by its
+/// name or by a `notify` without a property.
 ///
 /// libadwaita's `AdwStyleManager` of the display listens to the dark preference for as long as
 /// the process lives, so the adwaita look is judged by the theme name alone.
-fn theme_listeners_connected(style: &str) -> bool {
-    let settings = gtk4::Settings::default().expect("GTK settings are available");
-    let notify = gtk4::glib::subclass::SignalId::lookup("notify", gtk4::Settings::static_type())
-        .expect("GObject declares notify");
+fn theme_listeners(style: &str) -> usize {
     THEME_PROPERTIES
         .into_iter()
         .filter(|property| style != "adwaita" || *property == "gtk-theme-name")
-        .any(|property| {
-            gtk4::glib::signal::signal_has_handler_pending(
-                &settings,
-                notify,
-                Some(gtk4::glib::Quark::from_str(property)),
-                true,
+        .map(|property| handlers(gtk4::glib::Quark::from_str(property).into_glib()))
+        .sum::<usize>()
+        + handlers(0)
+}
+
+/// The handlers of `notify` on the settings that carry exactly this detail. GObject only finds
+/// the first match, so each one found is blocked until all are counted.
+fn handlers(detail: gtk4::glib::ffi::GQuark) -> usize {
+    use gtk4::glib::gobject_ffi;
+
+    let settings = gtk4::Settings::default().expect("GTK settings are available");
+    let notify = gtk4::glib::subclass::SignalId::lookup("notify", gtk4::Settings::static_type())
+        .expect("GObject declares notify");
+    let object = settings.as_ptr().cast::<gobject_ffi::GObject>();
+    let mut found = Vec::new();
+    loop {
+        // SAFETY: `settings` keeps the object alive, and the closure, function and data are not
+        // part of the mask, so GObject does not read them.
+        let id = unsafe {
+            gobject_ffi::g_signal_handler_find(
+                object,
+                gobject_ffi::G_SIGNAL_MATCH_ID
+                    | gobject_ffi::G_SIGNAL_MATCH_DETAIL
+                    | gobject_ffi::G_SIGNAL_MATCH_UNBLOCKED,
+                notify.into_glib(),
+                detail,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
             )
-        })
+        };
+        if id == 0 {
+            break;
+        }
+        // SAFETY: the handler was just found on this object.
+        unsafe { gobject_ffi::g_signal_handler_block(object, id) };
+        found.push(id);
+    }
+    for id in &found {
+        // SAFETY: the loop above blocked each of these handlers once.
+        unsafe { gobject_ffi::g_signal_handler_unblock(object, *id) };
+    }
+    found.len()
+}
+
+/// Connects the listeners that live as long as the program, without a preferences window: a bare
+/// widget takes the style, and its own listeners go with it.
+fn connect_program_listeners() {
+    let widget = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    install(&widget, &DrawnValues::DEFAULT, SchemeChoice::System);
 }
 
 /// A widget of a page: the page, its type and, when it carries one, its anchor.
@@ -76,17 +120,15 @@ fn destroying_the_window_releases_every_tab_page_and_the_theme_listeners() {
                 || std::env::var_os("TESSERA_REQUIRE_ADWAITA").is_none(),
             "TESSERA_REQUIRE_ADWAITA is set but the libadwaita look is missing"
         );
+        connect_program_listeners();
         for (style, look) in looks {
-            assert!(
-                !theme_listeners_connected(style),
-                "{style}: the check needs a process without theme listeners"
-            );
+            let of_the_program = theme_listeners(style);
             let model = PreferencesModel::from_config(Settings::default(), &en_localizer());
             let window = present_preferences(&app, look.as_ref(), &model, Rc::new(|_| {}));
             window.present();
             settle();
             assert!(
-                theme_listeners_connected(style),
+                theme_listeners(style) > of_the_program,
                 "{style}: the window listens to the theme, or the disconnect check proves nothing"
             );
 
@@ -137,9 +179,14 @@ fn destroying_the_window_releases_every_tab_page_and_the_theme_listeners() {
             );
             // The dialogs of the pages are toplevels of their own; they go with the pages, once
             // the main loop has run the disposals.
+            let disconnected = wait_until_within(Duration::from_secs(2), || {
+                theme_listeners(style) == of_the_program
+            });
             assert!(
-                wait_until_within(Duration::from_secs(2), || !theme_listeners_connected(style)),
-                "{style}: a destroyed window must disconnect its theme listeners from the settings"
+                disconnected,
+                "{style}: a destroyed window must disconnect its theme listeners from the settings \
+                 ({} connected, {of_the_program} of the program)",
+                theme_listeners(style)
             );
         }
     });
