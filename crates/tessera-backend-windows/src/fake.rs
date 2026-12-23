@@ -26,6 +26,9 @@ impl std::fmt::Debug for FakeWaker {
 #[derive(Clone, Debug, Default)]
 pub struct FakeWin32Client {
     pub hidden: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
+    /// Open windows that neither `enum_windows` nor `window_desktops` lists at the moment, as one
+    /// that shows again between the two calls.
+    pub unlisted: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
     pub desktop_read_failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub windows: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, Win32WindowRecord>>>,
     pub monitors: std::sync::Arc<std::sync::Mutex<Vec<MonitorInfoRecord>>>,
@@ -232,6 +235,9 @@ impl Win32Client for FakeWin32Client {
     }
 
     fn get_window_rect(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
+        if self.unlisted.lock().unwrap().contains(&hwnd) {
+            return Ok(RawRect::default());
+        }
         let windows = self.windows.lock().unwrap();
         let win = windows.get(&hwnd).ok_or(Win32CallError::WindowGone(hwnd))?;
         Ok(win.window_rect)
