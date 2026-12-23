@@ -78,6 +78,7 @@ impl Guide {
 fn hex(color: [u8; 3]) -> String {
     tessera_ui::accent::to_hex(color)
 }
+
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
         let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));

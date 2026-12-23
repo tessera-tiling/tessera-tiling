@@ -296,6 +296,18 @@ impl SectionControlDescriptor {
         }
     }
 
+    /// The catalog title with the arguments supplied by the running build.
+    pub fn label_text(&self) -> Option<TextRef> {
+        let id = self.label_id?;
+        if id == tessera_i18n::ids::UI_LABEL_RUNNING_VERSION {
+            return Some(crate::preferences::updates::version_text(
+                id,
+                env!("CARGO_PKG_VERSION"),
+            ));
+        }
+        Some(TextRef::new(id))
+    }
+
     /// The text that explains the control with its arguments; `None` when it has none.
     pub fn description_text(&self) -> Option<TextRef> {
         explanation(self.description_id, &self.description_args)

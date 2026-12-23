@@ -57,7 +57,7 @@ use tessera_core::geometry::translate_frame;
 /// A request from the session to the process around it.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum ProcessRequest {
-    /// Set by `Effect::Relaunch`; honoured by [`run_mode_with_ui`] once the loop has quit.
+    /// Set by `Effect::Relaunch`; honoured by [`run_mode`] once the loop has quit.
     Relaunch,
     ShowShortcuts,
     /// Set by the About page's "Quit Tessera"; honoured by the poll loop like the tray's Quit.
@@ -86,6 +86,7 @@ struct McpFacts {
 
 /// The session's values an open preferences window shows.
 struct PreferencesSeen {
+    last_write_failure: Option<String>,
     welcome: Option<tessera_ui::preferences::Welcome>,
     reached: bool,
     waiting: bool,
@@ -210,6 +211,7 @@ pub struct App {
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.
     current_topology_key: Option<tessera_core::model::TopologyKey>,
+    updates: new_version::Check,
     /// Folder sync: export, poll, merge and conflict records.
     sync: sync::SyncFollower,
     /// The layout offered for each output and what keeps new offers away.
@@ -496,12 +498,15 @@ mod layout_workspaces;
 
 mod layout_suggestions;
 
+mod new_version;
+pub use new_version::ReleaseReader;
 mod session_component;
 
 mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
+mod monitor_names;
 mod monitor_return;
 mod recovery;
 pub use lifecycle::{AutostartSource, HostServices, OperationTraceSpec, StartupEnv};
@@ -552,7 +557,7 @@ pub(crate) use startup::run_mode_with_config;
 pub(crate) use startup::terminal_backend_result;
 pub use startup::{
     REOPEN_BACKEND_ACTION, claim_application, configure_preferences, install_reopen_action,
-    preferences_on_change, reload_configuration, run_mode, run_mode_with_ui,
+    preferences_on_change, reload_configuration, run_mode,
 };
 pub use sync::SyncError;
 

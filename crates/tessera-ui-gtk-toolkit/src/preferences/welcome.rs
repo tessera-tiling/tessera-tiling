@@ -147,7 +147,7 @@ impl Host {
                         .build(),
                 );
             } else {
-                focus = view.control(&welcome::main_button());
+                focus = view.control(welcome::initial_focus(tree.root()));
                 column.append(&widget);
             }
             peers.push(view);

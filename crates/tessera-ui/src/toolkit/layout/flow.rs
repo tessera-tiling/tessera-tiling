@@ -93,16 +93,6 @@ pub fn board_space(
     }
 }
 
-/// The width a card takes on a line of a flow that wraps, margin included: what its content
-/// needs (`natural`) and the margin on both sides, never under `least`, never over `room`, the
-/// width of the flow. A library reads the content width from its native card and sets the card
-/// as wide as this less its margin.
-pub const fn slot_width(natural: u32, margin: u32, least: u32, room: u32) -> u32 {
-    let wanted = natural.saturating_add(margin.saturating_mul(2));
-    let wanted = if wanted > least { wanted } else { least };
-    if wanted < room { wanted } else { room }
-}
-
 /// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
 /// width of each child, `lead(index)` the space before the child at `index` when it does not
 /// open a line, and `joined(index)` whether that child keeps with the one before it. A child goes
@@ -413,4 +403,54 @@ pub(super) fn previous_shown(parent: &TreeNode, index: usize, compact: bool) -> 
         .iter()
         .rev()
         .find(|sibling| shown(sibling, compact) && sibling.layout.region == region)
+}
+
+/// Key of a generated answer row. Painters restore declared ids after placing the rows.
+pub const ANSWERS_KEY: &str = "answers";
+
+/// Group the direct answer buttons of a dialog after its close button has moved
+/// into the header. Each row keeps the declared button alignment, even the last.
+pub fn answer_lines(
+    root: &mut TreeNode,
+    width: u32,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> u32,
+) {
+    let hints = container_hints(root, false, drawn);
+    if hints.buttons.is_some() {
+        let (answers, parts): (Vec<_>, Vec<_>) = std::mem::take(&mut root.children)
+            .into_iter()
+            .partition(|child| child.kind == NodeKind::Button);
+        root.children = parts;
+        let spacing = |gap: Option<Spacing>| gap.map_or(0, |name| table.spacing(name));
+        let room = width.saturating_sub(2 * spacing(hints.pad_name));
+        let widths: Vec<_> = answers.iter().map(|node| measure(node, room)).collect();
+        // Each run gets the core's button alignment, including a short final line.
+        let lines = flow_lines(
+            &widths,
+            room,
+            |i| spacing(child_form(&answers[i].layout, false).lead.or(hints.gap)),
+            |i| answers[i].layout.keeps_with_previous,
+        );
+        let mut answers = answers.into_iter();
+        for line in lines {
+            let id = root.id.keyed(ANSWERS_KEY, line.start.to_string());
+            let mut row: Vec<_> = answers.by_ref().take(line.len()).collect();
+            for answer in &mut row {
+                answer.id = answer.id.moved(&root.id, &id).expect("a child of the root");
+            }
+            root.children.push(
+                TreeNode::new(id, NodeKind::Group)
+                    .with_layout(LayoutSpec {
+                        axis: Axis::Horizontal,
+                        align: Align::Center,
+                        gap: hints.gap,
+                        buttons: hints.buttons,
+                        ..LayoutSpec::of(NodeKind::Group)
+                    })
+                    .with_children(row),
+            );
+        }
+    }
 }

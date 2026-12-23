@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 use tessera_ui::extension::SectionContribution;
-use tessera_ui::integration::IntegrationResult;
+use tessera_ui::integration::{IntegrationAction, IntegrationResult};
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::awaiting::Awaiting;
@@ -20,11 +20,11 @@ use tessera_ui::preferences::pages::shell;
 use tessera_ui::preferences::pages::state::{Drafts, place_refusals, place_typed};
 use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree};
 use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::input::{CopyRequest, control_change};
-use tessera_ui::view_model::{IntegrationStrip, SettingsRequest, integration_outcome};
+use tessera_ui::view_model::{IntegrationFeedback, IntegrationStrip, SettingsRequest};
 
 use super::agents;
 mod permissions;
@@ -50,10 +50,7 @@ pub struct AgentsPageState {
     refresh_at: Option<std::time::Instant>,
     /// The connection sheet, including its current selection.
     sheet: agents::connect::Sheet,
-    /// Whether an integration change runs, so the buttons of its group are off.
-    running: bool,
-    /// How the last integration change ended.
-    outcome: Option<(Level, String)>,
+    feedback: IntegrationFeedback,
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
     /// The text typed into each entry or number row and not confirmed yet, by row id.
@@ -93,8 +90,7 @@ impl AgentsPageState {
             requested_undo: false,
             refresh_at: None,
             sheet: agents::connect::Sheet::default(),
-            running: false,
-            outcome: None,
+            feedback: IntegrationFeedback::Idle,
             refusals: BTreeMap::new(),
             typed: BTreeMap::new(),
             drafts: Drafts::default(),
@@ -112,16 +108,7 @@ impl AgentsPageState {
     /// What the integration group's strip reports.
     #[must_use]
     pub fn integration(&self) -> IntegrationStrip {
-        IntegrationStrip {
-            status: self
-                .model
-                .debug
-                .integration
-                .as_ref()
-                .map(|handle| handle.status().clone()),
-            running: self.running,
-            outcome: self.outcome.clone(),
-        }
+        self.feedback.strip(&self.model, &self.model.localizer())
     }
 
     /// Reads the session again: a value it could not write stays while its setting does.
@@ -149,6 +136,7 @@ impl AgentsPageState {
             .general
             .mcp_allowed_tools
             .clone_from(&self.saved.general.mcp_allowed_tools);
+        self.feedback.follow(&self.model);
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
@@ -247,7 +235,7 @@ impl AgentsPageState {
     /// The integration group: its buttons ask the window for the consent dialog
     /// ([`SettingsRequest::Consent`]). A change already running offers nothing.
     fn integration_input(&self, node: &NodeId) -> Option<Vec<PageEffect>> {
-        if self.running {
+        if matches!(self.feedback, IntegrationFeedback::Running) {
             return None;
         }
         let action = integration::action_of(&agents::page_id(&self.parent), node)?;
@@ -531,19 +519,19 @@ impl PreferencesPage for AgentsPageState {
     /// The window runs the change the person confirmed: the strip reports it and turns its
     /// buttons off.
     fn integration_started(&mut self) -> Vec<PageEffect> {
-        self.running = true;
-        self.outcome = None;
+        self.feedback = IntegrationFeedback::Running;
         realized(self.rebuild())
     }
 
     /// The running integration change ended with `result`: the strip reports how it ended and
     /// the page reads the integration again.
-    fn integration_finished(&mut self, result: &IntegrationResult) -> Vec<PageEffect> {
-        self.running = false;
+    fn integration_finished(
+        &mut self,
+        action: IntegrationAction,
+        result: &IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.feedback = IntegrationFeedback::Finished(action, result.clone());
         self.read_session();
-        self.outcome = self.model.debug.integration.as_ref().map(|handle| {
-            integration_outcome(handle.status().kind, result, &self.model.localizer())
-        });
         realized(self.rebuild())
     }
 }
@@ -562,5 +550,69 @@ impl SectionContribution for AgentsSection {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(AgentsPageState::new(content, snapshot)?))
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use tessera_ui::integration::{
+        IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
+        IntegrationOutcome, IntegrationState,
+    };
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::id::Surface;
+
+    #[test]
+    fn integration_failure_disappears_only_for_an_install_that_connects() {
+        let _ = tessera_ui::register_sections(&crate::preferences::SECTIONS);
+        let _ = tessera_ui::extension::register_icons(crate::preferences::ICONS);
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = PreferencesModel::new(&localizer);
+        let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
+        let current = Rc::clone(&state);
+        let snapshot = Rc::new(move || {
+            let mut model = model.clone();
+            model.debug.integration = Some(IntegrationHandle::new(
+                tessera_ui_test_support::test_support::FakeIntegration::new(
+                    current.borrow().clone(),
+                ),
+            ));
+            model
+        });
+        let mut page = AgentsPageState::new(parent, snapshot).expect("agents page");
+        let id = integration::result_id(&page.tree().root().id);
+        let failure = Err(IntegrationError {
+            fault: IntegrationFault::Files,
+            detail: "read only".into(),
+        });
+        let assert_reason = |page: &AgentsPageState| {
+            let note = page.tree().get(&id).expect("the failure is visible");
+            assert_eq!(note.level, Level::Failure);
+            assert!(matches!(&note.state, NodeState::Text(text) if text.contains("read only")));
+        };
+        for result in [
+            failure.clone(),
+            Ok(IntegrationOutcome::NotEnabled("read only".into())),
+        ] {
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            page.integration_started();
+            page.integration_finished(IntegrationAction::Install, &result);
+            assert_reason(&page);
+            *state.borrow_mut() = IntegrationState::Connected;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+        }
+        *state.borrow_mut() = IntegrationState::Connected;
+        page.session_changed();
+        page.integration_started();
+        page.integration_finished(IntegrationAction::Remove, &failure);
+        page.session_changed();
+        assert_reason(&page);
     }
 }

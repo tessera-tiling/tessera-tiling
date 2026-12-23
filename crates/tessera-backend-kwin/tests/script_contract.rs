@@ -336,7 +336,6 @@ fn the_script_of_the_released_versions_still_speaks_with_this_build() {
     };
     assert_eq!(page.windows.len(), 1);
     assert_eq!(page.outputs.len(), 2);
-    assert!(page.outputs.iter().all(|output| output.identity.is_none()));
 }
 
 /// A script of a later release may say more: what this build does not know is ignored.

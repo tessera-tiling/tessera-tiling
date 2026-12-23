@@ -382,6 +382,7 @@ Rectangle {
 
             text: item.model.title
             Accessible.role: Accessible.PageTab
+            Accessible.selected: item.highlighted
             Accessible.name: item.model.choice
             Accessible.description: item.model.subtitle
 

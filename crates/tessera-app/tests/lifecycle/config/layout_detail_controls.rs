@@ -235,7 +235,7 @@ impl Window {
         let entry = match fx.session.state().policy.arrangement {
             ArrangementMode::Shared => config.workspace_layout_entries()[&0].clone(),
             ArrangementMode::IndependentPerOutput => {
-                config.workspace_output_layout_entries(0)["A"].clone()
+                config.workspace_output_layout_entries(0)["port-a"].clone()
             }
         };
         (

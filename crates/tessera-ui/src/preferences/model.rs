@@ -132,6 +132,9 @@ pub struct PreferencesModel {
     /// schema (`parse::NumericField::MainPaneRatio`), not in this field's prose.
     pub main_pane_ratio_percent: u32,
     pub per_workspace_layouts: bool,
+    /// Session identity by current workspace number, independent of display names.
+    #[serde(default)]
+    pub workspace_identities: std::collections::BTreeMap<u32, u64>,
     pub workspace_layout_rows: Vec<WorkspaceLayoutRow>,
     /// The saved layout of an area on a monitor: (area, output identifier, layout).
     pub workspace_output_layouts: Vec<(u32, String, LayoutId)>,
@@ -427,6 +430,10 @@ impl PreferencesModel {
             agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
         };
 
         let layouts = LayoutsPaneModel {
@@ -539,6 +546,7 @@ impl PreferencesModel {
             main_pane_count: 1,
             main_pane_ratio_percent: 50,
             per_workspace_layouts: prefs.per_workspace_layouts,
+            workspace_identities: Default::default(),
             workspace_layout_rows: Vec::new(),
             workspace_output_layouts: Vec::new(),
             active_workspace: 0,

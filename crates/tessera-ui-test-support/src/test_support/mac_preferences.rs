@@ -28,6 +28,7 @@ pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
         capabilities: vec![
             ("move_resize_window".to_owned(), "native"),
             ("focus_window".to_owned(), "native"),
+            BackendFacts::mouse_resize_capability(true),
             (crate::preferences::NATIVE_DRAG_TILING.to_owned(), "native"),
         ],
     });

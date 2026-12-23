@@ -1480,7 +1480,7 @@ fn an_output_rotation_and_scale_reach_the_snapshot_with_the_same_output_identity
 
     let before = outputs(&client);
     let (info, frame) = before.first().cloned().expect("the session has an output");
-    let name = info.name.clone();
+    let name = info.connector.clone().expect("the port");
     let _restore = Output { name: name.clone() };
     let frame_of = |id| {
         outputs(&client)
@@ -1567,19 +1567,19 @@ fn mixed_dpi_outputs_keep_their_own_scale_and_identity_for(kind: Kind) {
         first.output, second.output,
         "each output has its own identity"
     );
-    let _restore = (
+    let restore = (
         Output {
-            name: first.name.clone(),
+            name: first.connector.clone().expect("the port"),
         },
         Output {
-            name: second.name.clone(),
+            name: second.connector.clone().expect("the port"),
         },
     );
     let scale_of = |id| {
         client.fetch_snapshot().ok()?;
         client.output_geometry_record(id).and_then(|g| g.scale)
     };
-    Output::set(&first.name, "scale.1.5");
+    Output::set(&restore.0.name, "scale.1.5");
     let one_and_a_half = RationalScale::new(3, 2).unwrap();
     wait_for("the first output at 1.5", || {
         (scale_of(first.output) == Some(one_and_a_half)).then_some(())

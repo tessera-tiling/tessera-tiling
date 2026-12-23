@@ -16,7 +16,7 @@ Everything the Preferences window decides, as pure data: the model it renders, t
 | `panes.rs`, `pane_general.rs` | Pane models: what each section edits; the General/Application pane model |
 | `labels.rs` | `LAYOUT_ENTRIES` table and localized names of layouts, scopes and workspaces |
 | `layout_cycle.rs` | Layout gallery state (`CycleState`); the rich page state (gallery, diagnostics, About) is in `crate::view_model` and re-exported here |
-| `window_controller.rs`, `window_session.rs`, `window_chrome.rs`, `refresh_gate.rs` | Window state machine (`WindowInput`, `WindowCommand`, `WindowHost`), session state, shell texts and window actions, rebuild gate |
+| `window_controller.rs`, `window_session.rs`, `window_chrome.rs` | Window state machine (`WindowInput`, `WindowCommand`, `WindowHost`), session state, shell texts and window actions |
 | `commands.rs` | Command vocabulary by catalog id and the catalog-id manifest `message_ids` |
 | `capture.rs`, `preview_model.rs`, `session_facts.rs`, `diagram.rs` | Preview capture states, unavailable-control facts, session facts types, supporter view values, Mouse option diagram |
 | `debug.rs` | Redacted, paste-safe diagnostic report |

@@ -261,6 +261,11 @@ impl AxClient for SystemAxClient {
                     builtin: CGDisplayIsBuiltin(id),
                     rotation: rotation_of(CGDisplayRotation(id)),
                     uuid,
+                    edid_numbers: tessera_backend::Redacted([
+                        CGDisplayVendorNumber(id),
+                        CGDisplayModelNumber(id),
+                        CGDisplaySerialNumber(id),
+                    ]),
                     size_mm: {
                         let size = CGDisplayScreenSize(id);
                         (extent(size.width), extent(size.height))

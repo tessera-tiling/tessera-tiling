@@ -6,7 +6,7 @@
 use std::rc::Rc;
 use tessera_core::mcp::activity::{Action, ActionResult, AgentUndo};
 
-use tessera_app::wiring::{Input, preferences_model};
+use tessera_app::wiring::Input;
 use tessera_app_test_support::harness::session::session_with_config;
 use tessera_i18n::Localizer;
 use tessera_pro::access::{FeatureAccess, ProStatus};

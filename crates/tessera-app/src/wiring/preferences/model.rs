@@ -127,6 +127,7 @@ fn preferences_model_with(
     let state = session.state();
     let mut model = PreferencesModel::from_config(config, session.localizer());
     super::overrides::mark(&session.store, &mut model, environment.forced().is_some());
+    session.updates.project(&mut model.general.updates);
     model.configuration_fault = session
         .store
         .fault
@@ -316,6 +317,7 @@ fn preferences_model_with(
         .ok()
         .and_then(|scope| scope.slot.output)
         .map(|id| id.raw());
+    model.workspace_identities = session.translator.identities.by_number();
     // Named by position: the ids of Windows desktops start at 1 and can have gaps.
     model.workspace_layout_rows = (0..)
         .zip(state.workspaces.iter().map(|known| known.id.raw()))

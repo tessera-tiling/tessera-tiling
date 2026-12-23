@@ -8,9 +8,12 @@ impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
-        let title = self.app.window_title();
-        context.window_title(title);
         let secondary = self.secondary;
+        context.window_title(if secondary {
+            localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE)
+        } else {
+            self.app.window_title()
+        });
         let (width, height) = if secondary {
             (640., 540.)
         } else {

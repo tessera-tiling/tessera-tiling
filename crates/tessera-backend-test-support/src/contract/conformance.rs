@@ -19,16 +19,19 @@ mod population;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use self::checks::{POPULATION_CHECKS, model_check, population_check, profile_violations};
+use self::checks::{
+    POPULATION_CHECKS, model_check, population_check, profile_violations, valid_date,
+};
 pub use self::faults::{Fault, Injection};
 pub use self::population::{Population, Role};
 
+use super::monitors::NativeMonitor;
 use super::{self as contract, CASES, ContractCase, ContractFixture, ContractSubject};
 use crate::FakeClock;
 use tessera_backend::capabilities::{BackendOperation, CapabilityReport, SupportProfile};
 use tessera_backend::facets::{OutputGeometry, OutputId, OutputInfo, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendSlug, SessionDriver};
-use tessera_backend::{WindowId, timing::BackendTimings};
+use tessera_backend::{OutputHandle, WindowId, timing::BackendTimings};
 use tessera_core::geometry::{Rect, Rotation};
 use tessera_core::rules::ManageabilityFacts;
 
@@ -118,6 +121,8 @@ pub enum Check {
     InventoryEligibility,
     /// `outputs.identity`: an output keeps its identity across renumbering and reordering.
     OutputIdentity,
+    /// `outputs.monitor-key`: a monitor has the key that every other backend gives it.
+    MonitorKeys,
     /// `rotation.*`: the reported rotation is the native one, or unsupported when the native
     /// data carries none.
     OutputRotation,
@@ -175,7 +180,7 @@ impl Check {
             Self::WorkspaceMembership => vec![Op::WorkspaceEnumerate],
             Self::Confirm | Self::ConfirmationBinding => vec![Op::WindowMove, Op::WindowResize],
             Self::InventoryEligibility => vec![Op::WindowEnumerate],
-            Self::OutputIdentity => vec![Op::OutputEnumerate],
+            Self::OutputIdentity | Self::MonitorKeys => vec![Op::OutputEnumerate],
             Self::OutputRotation | Self::ReservedEdge => vec![Op::OutputGeometryRead],
             Self::TombstoneResync => vec![Op::WindowEnumerate, Op::WindowObserve],
             Self::Inventory
@@ -293,6 +298,10 @@ pub trait ConformanceHarness {
     /// The native facts of `window`, one the steady session lists.
     fn listing_facts(&self, window: WindowId) -> ManageabilityFacts;
     fn output_transition(&self) -> OutputTransition<'_>;
+    /// The outputs the adapter lists while exactly `connected` is connected, fed at the lowest
+    /// source the adapter reads monitors from. `monitors::listed_monitors` reads them from a
+    /// session.
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)>;
     fn reserved_edge(&self) -> ReservedEdge<'_>;
     fn tombstone_session(&self, clock: &FakeClock) -> TombstoneSession<'_>;
 }
@@ -573,24 +582,6 @@ fn case_selected(
 ) -> bool {
     case.covers()
         .any(|operation| declared.is_available(operation) && subject.implements(operation))
-}
-
-/// `YYYY-MM-DD` with a plausible month and day.
-fn valid_date(date: &str) -> bool {
-    let parts: Vec<&str> = date.split('-').collect();
-    let number = |part: &str, len: usize| {
-        (part.len() == len && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse::<u32>().ok())
-            .flatten()
-    };
-    match parts.as_slice() {
-        [year, month, day] => {
-            number(year, 4).is_some()
-                && number(month, 2).is_some_and(|month| (1..=12).contains(&month))
-                && number(day, 2).is_some_and(|day| (1..=31).contains(&day))
-        }
-        _ => false,
-    }
 }
 
 #[cfg(test)]

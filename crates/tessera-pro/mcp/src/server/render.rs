@@ -152,6 +152,8 @@ pub(crate) struct WorkspacesOut {
 pub(crate) struct OutputOut {
     id: u32,
     name: String,
+    frame: Option<FrameOut>,
+    work_area: Option<FrameOut>,
 }
 
 #[derive(Serialize, JsonSchema)]

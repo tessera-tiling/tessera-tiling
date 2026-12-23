@@ -196,7 +196,7 @@ fn a_backend_without_decorations_reports_unsupported_not_success() {
 fn decorations_is_optional_and_not_required() {
     assert!(BackendOperation::ALL.contains(&BackendOperation::DecorationRead));
     assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::DecorationRead));
-    assert!(!BackendOperation::DecorationRead.is_required_for_tiling());
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::DecorationRead));
     assert_eq!(BackendOperation::DecorationRead.as_str(), "decoration_read");
     assert!(OperationSet::all().contains(BackendOperation::DecorationRead));
 

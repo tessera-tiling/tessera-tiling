@@ -14,7 +14,6 @@
 // Win32-only items are unused on other hosts, where only the neutral logic is compiled and tested.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-mod error;
 mod hud;
 mod panel;
 mod peers;
@@ -26,7 +25,6 @@ mod profile;
 pub mod provider;
 mod runtime;
 
-pub use error::Win32PreferencesError;
 pub use hud::WinUiSessionHud;
 pub use peers::{WinUiDialogPeer, WinUiPeer, WinUiSheetPeer, WinUiToolkitFactory};
 pub use profile::{PrefsMetrics, WinUiProfile, WinUiTranslation};

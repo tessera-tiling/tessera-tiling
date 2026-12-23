@@ -23,7 +23,7 @@ pub use policy::*;
 
 /// Wire protocol version of the GNOME Shell extension IPC.
 ///
-/// Version 9: an output carries `identity`, the monitor behind the port. It is optional.
+/// Version 9: an output may carry `identity`, the texts of its monitor. This build ignores it.
 ///
 /// Version 8: `fixed_size` is `null` when the Shell did not read it, like every other state fact.
 ///
@@ -399,8 +399,6 @@ pub struct GnomeWindowDto {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GnomeOutputDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity: Option<[String; 3]>,
     pub connector: String,
     pub geometry: WireRect,
     pub work_area: WireRect,

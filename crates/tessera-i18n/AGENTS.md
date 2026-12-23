@@ -72,7 +72,7 @@ Paths are relative to `crates/tessera-i18n/`.
 ## Allowed dependencies
 
 - Workspace: `tessera-core`
-- External: `fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `tempfile`, `unicode-normalization`
+- External: `fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `unicode-normalization`
 
 ## Known deviations
 

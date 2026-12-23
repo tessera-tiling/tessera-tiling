@@ -82,6 +82,8 @@ impl Default for ApplicationPaneModel {
 /// Structured model for the General preferences pane.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GeneralPaneModel {
+    #[serde(default)]
+    pub updates: super::Updates,
     pub window_margins: bool,
     pub smart_window_margins: bool,
     pub window_margin_size: u32,
@@ -524,6 +526,7 @@ impl Default for GeneralPaneModel {
             agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
+            updates: Default::default(),
         }
     }
 }

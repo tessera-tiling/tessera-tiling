@@ -13,8 +13,7 @@ Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to 
 | `provider.rs` | `QtProvider`: registry entry for `TESSERA_UI=qt` / `ui-style: qt` |
 | `runtime.rs` | `QtRuntime`: application and actions; `runtime/preferences.rs` (the window), `runtime/services.rs` (timers, HUD, tray, clipboard) |
 | `profile.rs` | `QtRole`, `QtProfile`: the QML component and accessible role of each node kind |
-| `hud.rs` | `QtHud`, `QtVectorPainter`: frameless HUD card; `hud/layer.rs` (Tool window on X11, layer-shell overlay on Wayland), `hud/card.rs` (frames, style, content) |
-| `announce.rs` | Screen-reader announcements for Qt/Kirigami |
+| `hud.rs` | `QtHud`: frameless HUD card; `hud/layer.rs` (Tool window on X11, layer-shell overlay on Wayland), `hud/card.rs` (frames, style, content) |
 | `palette.rs` | Colour role as text for JSON read by QML and the HUD card |
 | `platform.rs` | `QtEnvironmentAppearance`; module list of `platform/` |
 | `peers.rs` | `QtPeer`, `QtPeerRecord`, `QtTray`, `QtNotifier` |

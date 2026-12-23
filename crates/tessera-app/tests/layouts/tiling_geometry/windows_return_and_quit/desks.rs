@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What changes while the laptop is away from its desk: the workspaces, and the desk itself.
 use super::*;
-use tessera_backend::MonitorIdentity;
 use tessera_core::WorkspaceId;
 use tessera_core::observed::WindowMembership;
 
@@ -60,22 +59,26 @@ fn a_window_keeps_its_workspace_when_one_without_a_name_was_removed_while_undock
     assert_eq!(dock(true, false), (WorkspaceId::new(0).into(), vec![]));
 }
 
+const LAPTOP: u32 = 1;
+const OFFICE: u32 = 2;
+const HOME: u32 = 3;
+
 /// Two desks have their own monitor on the same port. With `asleep` the laptop changes the desk
 /// without an inventory that shows it alone.
 fn back_at_the_office(asleep: bool) {
-    let name = |s: &mut Snapshot, desk: &str| {
-        for (o, id) in s.outputs.iter_mut().zip(["laptop", desk]) {
-            o.identity = MonitorIdentity::new("ABC", id, "1");
+    let name = |s: &mut Snapshot, desk: u32| {
+        for (o, product) in s.outputs.iter_mut().zip([LAPTOP, desk]) {
+            o.identity = monitor(product, 1);
         }
     };
     let mut first = snapshot();
-    name(&mut first, "office");
+    name(&mut first, OFFICE);
     let (mut f, clock) = live("layouts: [tall]\n", first);
     change(&mut f, unplug);
     run(&mut f, &clock, 6);
     change(&mut f, |s| {
         plug(s);
-        name(s, "home");
+        name(s, HOME);
     });
     run(&mut f, &clock, 6);
     assert!(on(&f, 3, "A"), "no window has a place at home yet");
@@ -84,7 +87,7 @@ fn back_at_the_office(asleep: bool) {
         run(&mut f, &clock, 6);
         change(&mut f, plug);
     }
-    change(&mut f, |s| name(s, "office"));
+    change(&mut f, |s| name(s, OFFICE));
     run(&mut f, &clock, 8);
     assert!(on(&f, 3, "B") && on(&f, 1, "A"));
 }

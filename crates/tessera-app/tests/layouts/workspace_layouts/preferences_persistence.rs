@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The workspace choices of the Layouts tab applied on a switch, kept after a
-//! restart, and restored when a save fails.
+//! restart, and kept when a save fails.
 
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::PreferencesChange;
@@ -53,9 +53,9 @@ fn workspace_choices_apply_on_switch_and_survive_restart() {
 }
 
 #[test]
-fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
+fn a_workspace_layout_whose_save_failed_stays_in_config_and_state() {
     let mut fx = fixture("");
-    let before = fx.session.state().effective(None).layout();
+    assert_ne!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     std::fs::remove_file(&fx.config).unwrap();
     std::fs::create_dir(&fx.config).unwrap();
     let result = apply_change(
@@ -66,8 +66,11 @@ fn workspace_preference_save_failure_restores_confirmed_config_and_state() {
         },
     );
     assert!(result.is_err());
-    assert_eq!(fx.session.state().effective(None).layout(), before);
-    assert!(!fx.session.config().workspace_layouts().contains_key(&0));
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
+    assert_eq!(
+        fx.session.config().workspace_layouts().get(&0),
+        Some(&LayoutId::Wide)
+    );
 }
 
 #[test]

@@ -50,7 +50,8 @@ fn only_the_secret_opens_the_port(#[case] token: Option<&str>, #[case] admitted:
     let asked = std::sync::atomic::AtomicBool::new(false);
     let line = WireCommand::OpenPreferences.to_json_line(token);
 
-    let reply = super::handle_client_line(&line, Some("0a1b"), &sender, &waker, &asked);
+    let reply =
+        super::handle_client_line(&line, Some("0a1b"), &sender, &waker, &false.into(), &asked);
 
     assert_eq!(reply.ok, admitted);
     assert_eq!(
@@ -72,7 +73,8 @@ fn a_request_without_the_secret_is_refused_unread(#[case] line: &str) {
     let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
     let asked = std::sync::atomic::AtomicBool::new(false);
 
-    let reply = super::handle_client_line(line, Some("0a1b"), &sender, &waker, &asked);
+    let reply =
+        super::handle_client_line(line, Some("0a1b"), &sender, &waker, &false.into(), &asked);
 
     assert_eq!(reply.error.as_deref(), Some("unauthorized control request"));
 }
@@ -249,6 +251,7 @@ fn commands_that_keep_coming_leave_the_main_loop_its_turn() {
     let (jobs, receiver) = std::sync::mpsc::sync_channel(super::QUEUE_CAPACITY);
     let mut port = ControlPort::disabled();
     port.receiver = Some(receiver);
+    port.starting.store(true, Ordering::Relaxed);
     let busy = Arc::new(Busy {
         jobs,
         answer: Mutex::default(),
@@ -264,6 +267,10 @@ fn commands_that_keep_coming_leave_the_main_loop_its_turn() {
     let asked = busy.asked.load(Ordering::Relaxed);
     assert!(asked > 1, "the program asked again");
     assert!(asked <= super::QUEUE_CAPACITY + 1, "{asked}");
+    assert!(
+        !port.starting.load(Ordering::Relaxed),
+        "the first turn of the main loop ends the start"
+    );
 }
 
 /// A port whose file outlived Tessera can belong to another program: what it says is not believed.
@@ -277,7 +284,10 @@ fn a_program_on_the_port_of_an_old_file_is_not_believed(#[case] answer: &'static
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let number = taken.local_addr().expect("its number").port();
     std::fs::write(
-        dir.path().join("tessera-control.port"),
+        super::transport::port_path(
+            dir.path(),
+            super::transport::session_scope().expect("session"),
+        ),
         format!("{number}\ntoken\nproof\n"),
     )
     .expect("the old file");
@@ -781,4 +791,118 @@ fn the_reconciliation_read_reaches_the_daemon_and_carries_its_view() {
         body.as_ref().and_then(|body| body.get("pending")),
         view.get("pending")
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn two_sessions_have_a_port_each_even_after_an_upgrade() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    std::fs::write(dir.path().join("tessera-control.port"), "old file").expect("legacy port");
+    let error = super::transport::connect(dir.path())
+        .err()
+        .expect("no session file");
+    assert_eq!(error.message_id(), crate::message_ids::NOT_RUNNING);
+}
+
+#[test]
+fn two_sessions_have_a_port_each() {
+    use super::transport::{connect_tcp, port_path};
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let first = port_path(dir.path(), 1);
+    let second = port_path(dir.path(), 2);
+    assert_ne!(first, second);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    let number = listener.local_addr().expect("address").port();
+    std::fs::write(&second, format!("{number}\nsecond\nproof\n")).expect("second port");
+    std::fs::write(&first, "invalid").expect("first port");
+    std::fs::remove_file(first).expect("first session stops");
+    assert!(connect_tcp(dir.path(), 1).is_err());
+    let (mut client, secrets) = connect_tcp(dir.path(), 2).expect("second still running");
+    assert_eq!(secrets.token.as_deref(), Some("second"));
+    let (mut server, _) = listener.accept().expect("connection");
+    client.write_all(b"ping").expect("command");
+    let mut bytes = [0; 4];
+    server.read_exact(&mut bytes).expect("receive");
+    assert_eq!(&bytes, b"ping");
+    server.write_all(b"pong").expect("answer");
+    client.read_exact(&mut bytes).expect("reply");
+    assert_eq!(&bytes, b"pong");
+}
+
+/// While the controller starts no main loop answers. A command waits for it and then runs; the
+/// read of the diagnostic report says at once that the controller is starting.
+#[test]
+fn a_command_waits_for_a_controller_that_is_starting() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = ControlPort::open(dir.path(), waker, true);
+
+    let report = send_wire_command(dir.path(), WireCommand::ReadReconciliation)
+        .expect("the port answers during the start");
+    assert!(report.is_starting(), "{report:?}");
+
+    let late = std::time::Duration::from_millis(250);
+    let refused = super::transport::send_within(dir.path(), &WireCommand::ReadSync, late)
+        .expect("the port answers during the start");
+    assert_eq!(
+        refused.into_error("sync").message_id(),
+        crate::message_ids::STARTING
+    );
+
+    let path = dir.path().to_path_buf();
+    let client = std::thread::spawn(move || send_wire_command(&path, WireCommand::ReadSync));
+    let jobs = port.receiver.as_ref().expect("an open port");
+    assert!(jobs.recv_timeout(late).is_err(), "the command did not wait");
+    assert!(!client.is_finished(), "the command did not wait");
+    port.starting
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let job = jobs
+        .recv_timeout(super::START_WAIT)
+        .expect("the command arrives after the start");
+    let _ = job
+        .reply
+        .send(Response::Json(serde_json::json!({ "ok": true })));
+    let reply = client.join().expect("the client").expect("an answer");
+    assert!(reply.ok, "{reply:?}");
+}
+
+/// A killed controller leaves its socket: the reader is told that none runs, not of the socket.
+#[cfg(unix)]
+#[test]
+fn a_leftover_socket_reads_as_no_running_controller() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let missing = send_wire_command(dir.path(), WireCommand::ReadSync).unwrap_err();
+    let socket = dir.path().join("tessera-control.sock");
+    drop(std::os::unix::net::UnixListener::bind(&socket).expect("binds"));
+    assert!(socket.exists());
+
+    let refused = send_wire_command(dir.path(), WireCommand::ReadSync).unwrap_err();
+
+    for error in [missing, refused] {
+        assert_eq!(error.message_id(), crate::message_ids::NOT_RUNNING);
+        assert_eq!(error.detail(), None);
+    }
+}
+
+/// A controller that ends late leaves the port of the one that started after it alone.
+#[test]
+fn a_port_that_closes_late_keeps_the_file_of_the_next_one() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let port = || {
+        let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
+        (ControlPort::start_in(dir.path(), waker), wakes)
+    };
+    let mut ending = port();
+    // The time of a file can be as coarse as a tick of the system clock: this one is older.
+    let (_, opened) = ending.0.cleanup_path.as_mut().expect("an open port");
+    *opened = opened.map(|time| time - std::time::Duration::from_secs(1));
+    let (next, _wakes) = port();
+
+    drop(ending);
+
+    let reply = send_wire_command(dir.path(), WireCommand::OpenPreferences)
+        .expect("the next controller answers");
+    assert!(reply.ok, "{reply:?}");
+    assert!(next.take_open_preferences());
 }

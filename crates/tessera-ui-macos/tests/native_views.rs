@@ -94,6 +94,9 @@ mod header_unreadable_refresh;
 mod headings_ax;
 
 #[cfg(target_os = "macos")]
+#[path = "hud/guide.rs"]
+mod guide;
+#[cfg(target_os = "macos")]
 #[path = "hud/hud_card_native.rs"]
 mod hud_card_native;
 
@@ -465,6 +468,7 @@ fn main() -> std::process::ExitCode {
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),
+            ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
             ("dock_while_prefs", dock_while_prefs::run),
             ("escape", escape::run),
@@ -473,6 +477,7 @@ fn main() -> std::process::ExitCode {
             ("header_unreadable_refresh", header_unreadable_refresh::run),
             ("headings_ax", headings_ax::run),
             ("hud_card_native", hud_card_native::run),
+            ("shortcuts_panel", guide::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),

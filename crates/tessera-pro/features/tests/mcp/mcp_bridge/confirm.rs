@@ -385,6 +385,8 @@ fn output_move_of_a_floating_window_is_confirmed_only_when_the_backend_shows_it(
         "{:?}",
         fx.session.divergences()
     );
+    // The desktop holds the transfer back until the test shows it.
+    *fx.shared.apply_frames.lock().unwrap() = false;
 
     let mut reply = mutate(
         &mut fx,

@@ -106,11 +106,6 @@ pub struct ModifierGroupDescription {
     pub unset: Option<String>,
 }
 
-/// The group's introduction, above the four base combinations.
-pub fn bases_hint(localizer: &Localizer) -> String {
-    localizer.text("ui-shortcuts-bases-hint")
-}
-
 /// The four base combinations of `model`, in order.
 pub fn describe_modifier_groups(
     localizer: &Localizer,

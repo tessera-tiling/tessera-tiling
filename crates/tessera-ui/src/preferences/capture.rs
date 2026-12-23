@@ -386,6 +386,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         C::SetWorkspaceAutoBackAndForth(on) => {
             model.general.workspace_auto_back_and_forth = *on;
         }
+        C::SetNotifyNewVersion(on) => model.general.updates.enabled = *on,
         C::SetNotificationStyle(style) => model.general.notification_style = *style,
         C::SetEnablesLayoutHud(on) => model.general.hud.enables_layout_hud = *on,
         C::SetEnablesWindowCountHud(on) => model.general.hud.enables_window_count_hud = *on,

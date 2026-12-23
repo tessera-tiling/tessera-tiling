@@ -415,7 +415,11 @@ impl DebugPaneModel {
             backend
                 .capabilities
                 .iter()
-                .any(|(_, code)| CapabilityState::from_code(code).is_available())
+                // Event support says nothing about the connection to the window manager.
+                .any(|(name, code)| {
+                    name != super::debug::MOUSE_RESIZE
+                        && CapabilityState::from_code(code).is_available()
+                })
         })
     }
 }

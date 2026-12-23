@@ -71,7 +71,6 @@ fn inventory_pagination_enforces_256_window_limit_and_reassembles_pages() {
                     total_pages: 2,
                     windows,
                     outputs: vec![GnomeOutputDto {
-                        identity: None,
                         connector: "DP-1".into(),
                         geometry: WireRect::new(0, 0, 1920, 1080),
                         work_area: WireRect::new(0, 0, 1920, 1080),

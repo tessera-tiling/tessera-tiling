@@ -223,3 +223,166 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     wait_until(timeout, || polite_announces(window, REASON).then_some(()))
         .expect("the refusal is announced politely with its reason");
 }
+
+fn tab(window: HWND, reverse: bool) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_SHIFT, VK_TAB,
+    };
+    // SAFETY: only send to the foreground test window on the dedicated desktop.
+    assert_eq!(
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() },
+        window
+    );
+    let event = |key, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let chord = [
+        event(VK_SHIFT, Default::default()),
+        event(VK_TAB, Default::default()),
+        event(VK_TAB, KEYEVENTF_KEYUP),
+        event(VK_SHIFT, KEYEVENTF_KEYUP),
+    ];
+    let events = if reverse { &chord[..] } else { &chord[1..3] };
+    // SAFETY: the slice contains initialized keyboard events.
+    assert_eq!(
+        unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize,
+        events.len()
+    );
+}
+
+// The page has its own ScrollViewer. Identify it by the requested section's
+// level-one heading so the navigation list's scroll area cannot qualify.
+fn page_controls(
+    automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+    root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+    title: &str,
+) -> windows::core::Result<windows::Win32::UI::Accessibility::IUIAutomationElementArray> {
+    use windows::Win32::UI::Accessibility::{HeadingLevel1, UIA_HeadingLevelPropertyId};
+
+    // SAFETY: called inside with_uia on the apartment that owns the live elements.
+    unsafe {
+        let condition = automation.CreateTrueCondition()?;
+        let items = root.FindAll(TreeScope_Descendants, &condition)?;
+        let walker = automation.RawViewWalker()?;
+        for index in 0..items.Length()? {
+            let mut item = items.GetElement(index)?;
+            let level = item.GetCurrentPropertyValue(UIA_HeadingLevelPropertyId)?;
+            if i32::try_from(&level).ok() != Some(HeadingLevel1.0)
+                || item.CurrentName()?.display().to_string() != title
+            {
+                continue;
+            }
+            loop {
+                item = walker.GetParentElement(&item)?;
+                if automation.CompareElements(root, &item)?.as_bool() {
+                    panic!("{title}: heading outside the page scroll viewer");
+                }
+                if item.CurrentClassName()?.display().to_string() == "ScrollViewer" {
+                    return item.FindAll(TreeScope_Descendants, &condition);
+                }
+            }
+        }
+    }
+    panic!("{title}: missing open page heading");
+}
+
+#[test]
+#[ignore = "requires the logged-on Windows test desktop"]
+fn tab_walk() {
+    use tessera_ui::preferences::pages::shell::nav_item_id;
+    use windows::Win32::UI::Accessibility::IUIAutomationElement;
+    let adapter = Win32RuntimeAdapter::new();
+    adapter
+        .set_sections(tessera_ui_test_support::test_support::extension::register_fake_extension());
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model.clone(),
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    for &section in tessera_ui::SectionId::all() {
+        if !section.offered(&model) {
+            continue;
+        }
+        adapter.activate_action(&preferences_page_action(section));
+        let window =
+            wait_until(Duration::from_secs(10), process_window).expect("preferences window");
+        assert!(common::uia::bring_to_foreground(window));
+        let id = nav_item_id(section).to_string();
+        common::uia::pump_for(Duration::from_millis(250));
+        with_uia(window, |automation, root| {
+            // SAFETY: live elements stay in this COM apartment while the UI thread pumps.
+            unsafe {
+                let items =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut row = None;
+                for index in 0..items.Length()? {
+                    let item = items.GetElement(index)?;
+                    if item.CurrentAutomationId()?.display().to_string() == id {
+                        row = Some(item);
+                        break;
+                    }
+                }
+                let row = row.expect("section navigation item");
+                let title = row.CurrentName()?.display().to_string();
+                let controls = page_controls(automation, root, &title)?;
+                row.SetFocus()?;
+                for reverse in [false, true] {
+                    let mut visit = tessera_ui_test_support::test_support::PageVisit::default();
+                    let mut seen: Vec<IUIAutomationElement> = Vec::new();
+                    loop {
+                        let before = automation.GetFocusedElement()?;
+                        tab(window, reverse);
+                        let focus = wait_until(Duration::from_secs(10), || {
+                            let current = automation.GetFocusedElement().ok()?;
+                            let same = automation.CompareElements(&before, &current).ok()?;
+                            (!same.as_bool()).then_some(current)
+                        })
+                        .expect("Tab must move keyboard focus");
+                        assert_eq!(focus.CurrentProcessId()?, root.CurrentProcessId()?);
+                        if automation.CompareElements(&row, &focus)?.as_bool() {
+                            assert!(
+                                visit.entered(),
+                                "{section:?} reverse={reverse} skipped page"
+                            );
+                            eprintln!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
+                            break;
+                        }
+                        for previous in &seen {
+                            assert!(
+                                !automation.CompareElements(previous, &focus)?.as_bool(),
+                                "{section:?} reverse={reverse} repeated {:?}",
+                                focus.CurrentName()?
+                            );
+                        }
+                        if !visit.entered() {
+                            for index in 0..controls.Length()? {
+                                if automation
+                                    .CompareElements(&controls.GetElement(index)?, &focus)?
+                                    .as_bool()
+                                {
+                                    visit.observe(true);
+                                    break;
+                                }
+                            }
+                        }
+                        seen.push(focus);
+                    }
+                }
+                Ok(())
+            }
+        })
+        .expect("walk the live window");
+    }
+}

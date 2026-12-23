@@ -1353,7 +1353,7 @@ fn failed_save_keeps_value_and_reports_error() {
     );
     let feedback = fx.take_feedback();
     let expected = tessera_i18n::Localizer::with_locale("en")
-        .text("error-app-config-save")
+        .text("error-app-config-save-open")
         .split('{')
         .next()
         .unwrap()

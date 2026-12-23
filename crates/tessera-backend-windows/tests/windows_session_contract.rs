@@ -41,7 +41,7 @@ fn setup_test_session() -> (
 
     // Insert primary monitor
     client.insert_monitor(MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1126,7 +1126,7 @@ fn setup_144_dpi_session() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWi
     let client = Arc::new(FakeWin32Client::new());
     let session = WindowsUser32Session::new(client.clone(), Arc::new(FakeClock::default()));
     client.insert_monitor(MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1271,7 +1271,7 @@ fn a_geometry_request_at_144_dpi_is_converted_to_physical_pixels_once() {
 
 fn dpi_monitor(id: u64, name: &str, rect: RawRect, dpi: u32, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -2342,7 +2342,7 @@ fn an_elevated_fullscreen_request_is_not_applied() {
 
 fn named_monitor(device: &str, friendly: Option<&str>) -> MonitorInfoRecord {
     MonitorInfoRecord {
-        identity: None,
+        edid: None,
         friendly_name: friendly.map(str::to_owned),
         ..dpi_monitor(1, device, RawRect::new(0, 0, 1920, 1080), 96, true)
     }
@@ -2358,11 +2358,9 @@ fn an_output_is_named_by_its_display_and_stored_by_its_device() {
 
     assert_eq!(output.name, "DELL U2720Q");
     assert_eq!(output.output, OutputId::from_stable_key(r"\\.\DISPLAY1"));
-    let key = session
-        .output_storage_key(output.output)
-        .expect("a stored output keeps its device name");
-    assert_eq!(key.key, r"\\.\DISPLAY1");
-    assert!(key.legacy.is_empty());
+    let handle = session.output_handle(output.output).expect("a handle");
+    assert_eq!(handle.handle, r"\\.\DISPLAY1");
+    assert!(handle.older_keys.is_empty());
 }
 
 #[test]
@@ -2374,7 +2372,9 @@ fn an_output_without_a_display_name_is_named_by_its_device_alone() {
 
     assert_eq!(output.name, "DISPLAY2");
     assert_eq!(
-        session.output_storage_key(output.output).map(|key| key.key),
+        session
+            .output_handle(output.output)
+            .map(|handle| handle.handle),
         Some(r"\\.\DISPLAY2".to_owned())
     );
 }

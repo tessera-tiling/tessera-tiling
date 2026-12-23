@@ -113,6 +113,7 @@ impl Bench {
             &registry,
             Box::new(clock.clone()),
             StartupEnv {
+                releases: Some(Arc::new(|_| Some((200, b"[]".to_vec())))),
                 platform: Some(running.desk.platform),
                 extensions,
                 ..env

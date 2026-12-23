@@ -223,3 +223,141 @@ fn the_retry_says_what_it_did_when_it_fails_again() {
         "the focus stays on the retry button"
     );
 }
+
+#[test]
+fn painted_notice_icons_light() {
+    painted_notice_icons(tessera_ui::color_scheme::SchemeChoice::Light);
+}
+#[test]
+fn painted_notice_icons_dark() {
+    painted_notice_icons(tessera_ui::color_scheme::SchemeChoice::Dark);
+}
+
+fn painted_notice_icons(choice: tessera_ui::color_scheme::SchemeChoice) {
+    use common::uia::{largest_live_named, pump_for, px};
+    use tessera_ui::toolkit::{
+        component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode},
+        id::{NodeId, Surface},
+    };
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    let _serial = common::uia::live_window();
+    let _scheme = platform::notice_test_scheme(choice);
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let cases = [
+        ("layout-suggestion", Level::Info),
+        ("information", Level::Info),
+        ("warning", Level::Warning),
+        ("save-failed", Level::Failure),
+    ];
+    let trees = cases.map(|(key, level)| {
+        let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+        let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(
+            TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key)),
+        );
+        Tree::new(
+            TreeNode::new(id, NodeKind::Banner)
+                .with_level(level)
+                .with_symbol(Symbol::Level(level))
+                .with_look(Look::StatusBanner)
+                .with_accessible_name(TextRef::verbatim(key))
+                .with_child(group),
+        )
+        .expect("valid banner")
+    });
+    let _owner = platform::open_trees(&model, trees.into()).expect("notice window");
+    let window = wait_until(APPEAR, process_window).expect("window");
+    common::uia::bring_to_foreground(window);
+    for (key, _) in cases {
+        let rect = wait_until(APPEAR, || {
+            with_uia(window, |automation, root| {
+                // SAFETY: the element belongs to this live window.
+                unsafe { largest_live_named(automation, root, key)?.CurrentBoundingRectangle() }
+            })
+        })
+        .expect("banner bounds");
+        pump_for(Duration::from_millis(300));
+        let left = rect.left + px(window, 9);
+        let right = rect.left + px(window, 36);
+        let middle = (rect.top + rect.bottom) / 2;
+        let half = px(window, 10);
+        assert!(right < rect.right && middle - half > rect.top && middle + half < rect.bottom);
+        // SAFETY: read the desktop DC only while held and release it before asserting.
+        let peak = unsafe {
+            let dc = GetDC(None);
+            let pixel = |x, y| {
+                let rgb = GetPixel(dc, x, y).0;
+                (rgb != u32::MAX)
+                    .then(|| [rgb & 255, (rgb >> 8) & 255, (rgb >> 16) & 255].map(f64::from))
+            };
+            let mut peak = 1.0_f64;
+            for y in middle - half..middle + half {
+                if let Some(ground) = pixel(right, y) {
+                    for x in left..right {
+                        if let Some(ink) = pixel(x, y) {
+                            peak = peak.max(tessera_ui::wcag::contrast_ratio(ink, ground));
+                        }
+                    }
+                }
+            }
+            ReleaseDC(None, dc);
+            peak
+        };
+        assert!(peak >= 3.0, "{key} {choice:?}: {peak}");
+    }
+}
+
+#[test]
+fn native_failure_announcements() {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.tiling_enabled = true;
+    let held = Rc::new(RefCell::new(model.clone()));
+
+    let asked: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
+    let sent = Rc::clone(&asked);
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || held.borrow().clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(move |change| {
+            sent.borrow_mut().push(change.clone());
+            Err(ChangeFailure::NotSaved {
+                message: if sent.borrow().len() == 1 {
+                    "Disk full"
+                } else {
+                    "Volume read only"
+                }
+                .to_owned(),
+                detail: String::new(),
+            })
+        }),
+    );
+
+    adapter.activate_action(PREFERENCES_ACTION);
+    let window =
+        wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
+    let switch = localizer.text("ui-header-tiling-switch");
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    for reason in ["Disk full", "Volume read only"] {
+        assert!(
+            wait_until(APPEAR, || toggle_named_switch(window, &switch)
+                .then_some(()))
+            .is_some(),
+            "the header switch toggles through UI Automation"
+        );
+
+        assert!(wait_until(APPEAR, || has_named_element(window, reason).then_some(())).is_some());
+        common::uia::pump_for(Duration::from_millis(800));
+        events.check(Some(reason));
+        // SAFETY: request repaint of the live preferences window.
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, false);
+        }
+        common::uia::pump_for(Duration::from_millis(600));
+        events.check(None);
+    }
+}

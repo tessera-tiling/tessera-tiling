@@ -73,6 +73,8 @@ pub enum SessionState {
     ShortcutsBasesOpen,
     /// A suggestion the session has not dismissed.
     LayoutSuggestion,
+    /// A layout edit that could not be saved.
+    SaveFailed,
     /// The sheet for adding a rule.
     RuleEditor,
     /// A shortcut held by another application.
@@ -106,7 +108,12 @@ impl SessionState {
                 Self::ControlsOff,
             ],
             SectionId::Spacing => &[Self::Fresh, Self::ControlsOff],
-            SectionId::Layouts => &[Self::Fresh, Self::Populated, Self::LayoutSuggestion],
+            SectionId::Layouts => &[
+                Self::Fresh,
+                Self::Populated,
+                Self::LayoutSuggestion,
+                Self::SaveFailed,
+            ],
             SectionId::Shortcuts => &[
                 Self::Fresh,
                 Self::ShortcutsBasesOpen,
@@ -274,6 +281,7 @@ fn populated_session(
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
+        | SessionState::SaveFailed
         | SessionState::RuleEditor
         | SessionState::ShortcutCollision
         | SessionState::ControlsOff => {}
@@ -320,7 +328,10 @@ fn populated_session(
 }
 
 /// The session of `state` on `platform` and its open windows.
-fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
+pub(super) fn session_in(
+    state: SessionState,
+    platform: Platform,
+) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
         SessionState::BrokenConfiguration => {
             let mut model = session(platform);
@@ -355,6 +366,7 @@ fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec
         }
         SessionState::Fresh
         | SessionState::LayoutSuggestion
+        | SessionState::SaveFailed
         | SessionState::RuleEditor
         | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
         SessionState::ControlsOff => (controls(platform, true), Vec::new()),
@@ -430,7 +442,20 @@ fn page_tree<P: Profile>(
         SectionId::Layouts => {
             let page = LayoutsPageState::<P>::new(content.clone(), Rc::clone(localizer), draft())
                 .expect("the layouts page builds");
-            if state == SessionState::LayoutSuggestion {
+            if state == SessionState::SaveFailed {
+                use crate::preferences::pages::notices::{state::NoticesState, with_band};
+                use crate::preferences::{ChangeFailure, PreferencesChange, SessionTerms};
+                let mut notices = NoticesState::new(window, content, true, false);
+                notices.record(
+                    &PreferencesChange::SetMainPaneCount(2),
+                    &Err(ChangeFailure::NotSaved {
+                        message: "The settings file is read-only".to_owned(),
+                        detail: "EACCES".to_owned(),
+                    }),
+                    SessionTerms::default(),
+                );
+                with_band(page.tree(), &notices)
+            } else if state == SessionState::LayoutSuggestion {
                 use crate::preferences::pages::notices::{state::NoticesState, with_band};
                 let mut notices = NoticesState::new(window, content, true, false);
                 notices.offer_layout_suggestion(&model.layout_suggestions);
