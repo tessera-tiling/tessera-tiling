@@ -343,11 +343,10 @@ mod native {
     }
 
     pub fn tab_walk() {
-        use tessera_backend_test_support::live_session::unrun;
+        use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};
+        needs_disposable_desktop("tab_walk");
         let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
-        if std::env::var("TESSERA_ISOLATED_APPKIT").as_deref() != Ok("1")
-            || !app.isFullKeyboardAccessEnabled()
-        {
+        if !app.isFullKeyboardAccessEnabled() {
             unrun(
                 "tab_walk",
                 "AppKit",

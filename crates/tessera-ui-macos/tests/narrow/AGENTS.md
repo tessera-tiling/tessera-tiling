@@ -10,6 +10,7 @@ The Preferences window at narrow widths.
 | File | Description |
 |---|---|
 | `preferences_narrow_areas.rs, preferences_narrow_form.rs, preferences_narrow_mouse.rs, preferences_narrow_rules.rs, preferences_narrow_shortcuts.rs, preferences_narrow_spacing.rs` | Each page breaks for the width without overlap or cut text. |
+| `preferences_narrow_german.rs` | The long German texts in the narrow window. |
 | `preferences_narrow_wide.rs` | The wide window keeps its form. |
 
 ## For AI Agents
