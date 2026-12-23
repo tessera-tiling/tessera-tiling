@@ -392,3 +392,52 @@ fn prominent_and_plain_chips_take_the_same_core_radius() {
     let button = TreeNode::new(content().child("action"), NodeKind::Button);
     assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
 }
+
+#[test]
+fn shared_heights_follow_one_and_two_line_hints_at_the_column_width() {
+    let tree = layouts_tree();
+    let split = tree
+        .get(&layouts::split_id(&layouts_page(&content())))
+        .expect("layout columns");
+    let title = &split.children[0].children[0];
+    let hint = &split.children[1].children[0];
+    for (width, expected) in [(320_u32, 22), (160, 40)] {
+        let column = paint::star_room(width, 0, &[None, None]);
+        let measure = |part: &TreeNode| {
+            if part.id == hint.id {
+                20 * 150_u32.div_ceil(column)
+            } else {
+                22
+            }
+        };
+        let heights = paint::shared_heights(split, false, measure);
+        assert_eq!(heights[&title.id], expected);
+        assert_eq!(heights[&hint.id], expected);
+        assert!(paint::shared_heights(split, true, measure).is_empty());
+    }
+}
+
+#[test]
+fn shared_heights_keep_pictures_and_names_in_separate_rows() {
+    let tree = monitor_cards_tree();
+    let cards: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.look == Look::AreaCard)
+        .collect();
+    let heights = paint::shared_heights(tree.root(), false, |part| {
+        if part.id == cards[0].children[0].id {
+            90
+        } else if part.id == cards[1].children[0].id {
+            120
+        } else if part.id == cards[0].children[1].id {
+            24
+        } else {
+            18
+        }
+    });
+    for card in cards {
+        assert_eq!(heights[&card.children[0].id], 120);
+        assert_eq!(heights[&card.children[1].id], 24);
+        assert!(!heights.contains_key(&card.children[2].id));
+    }
+}

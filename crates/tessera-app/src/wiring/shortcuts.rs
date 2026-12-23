@@ -445,6 +445,7 @@ fn register_with_save(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
+    let due_before = session.store.save_due();
     if let Err(refused) = save(session) {
         session.store.config = confirmed_config;
         return Err(refused);
@@ -459,6 +460,8 @@ fn register_with_save(
             session.store.config = confirmed_config;
             // A file that did not take the change has nothing to put back.
             let config_rollback = if session.store.successful_saves() == saves_before {
+                // Its retry goes with it; the save of an older change stays.
+                session.store.save_due = due_before;
                 Ok(())
             } else {
                 session.save()

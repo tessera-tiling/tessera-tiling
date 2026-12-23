@@ -52,3 +52,20 @@ if [ "$(head -1 "$tmp/calls")" != "fetch --locked" ]; then
     echo "test-core-only: want the crates of the lock before anything else" >&2
     exit 1
 fi
+# A build slot can keep the .git of an older tree: the archive of that commit is not the code of this folder.
+g() { git -C "$tree" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null; }
+g init -q
+g add -A
+g commit -q -m old
+touch "$tree/untracked"
+if ! bash "$tree/.github/scripts/core-only.sh" "$tmp/same" --metadata-only >"$tmp/log" 2>&1; then
+    cat "$tmp/log"
+    echo "test-core-only: a tree equal to its commit must pass" >&2
+    exit 1
+fi
+echo '// newer' >>"$tree/crates/core/lib.rs"
+if bash "$tree/.github/scripts/core-only.sh" "$tmp/stale" --metadata-only >"$tmp/log" 2>&1 || ! grep -q 'differ from HEAD' "$tmp/log"; then
+    cat "$tmp/log"
+    echo "test-core-only: want a refusal when the files differ from HEAD" >&2
+    exit 1
+fi

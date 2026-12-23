@@ -11,6 +11,7 @@ use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{LayoutSpec, container_hints};
 use tessera_ui::{SectionId, build_search_index};
+use tessera_ui_platform_freedesktop::icon_dir::registered_icon_file;
 
 /// The panel viewport surrounds the finished page. Its Flickable scrolls
 /// with the page, including the inset around the first and last row. A node `whole` answers for
@@ -118,6 +119,19 @@ pub fn sections(model: &PreferencesModel) -> Vec<SectionId> {
         .collect()
 }
 
+/// What Qt loads the icon of `section` from: the file of an icon that an extension registered,
+/// else the name in the icon theme. KDE's icon loader reads no theme path of Qt, and before the
+/// fallback paths it cuts the name at each `-`: `app.tesseratiling.Tessera-sync-symbolic` gives the
+/// application icon.
+#[must_use]
+pub fn section_icon(section: SectionId) -> String {
+    let name = section.icon_name();
+    registered_icon_file(name).map_or_else(
+        || name.to_owned(),
+        |file| file.to_string_lossy().into_owned(),
+    )
+}
+
 /// The rows of the sidebar.
 #[must_use]
 pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
@@ -133,7 +147,7 @@ pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
                 title,
                 choice,
                 description: localizer.text(page_description_id(section, model).as_str()),
-                icon: section.icon_name().to_owned(),
+                icon: section_icon(section),
                 badge: badges
                     .get(&section)
                     .map_or_else(String::new, |badge| badge.text.resolve(localizer)),

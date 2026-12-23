@@ -3,6 +3,9 @@
 //! Runs only in the signed Smoke bundle with `TESSERA_RECONCILE_PROBE=1`. Hosts are fixed-size
 //! windows of a child instance of this bundle, so a running Tessera leaves them floating.
 //! `TESSERA_RECONCILE_PROBE=read` opens no window and starts no host: the reads and the idle ticks.
+//! `TESSERA_RECONCILE_PROBE=quiet` runs beside a person: its hosts are no regular apps, their
+//! windows are transparent, open behind all others and take no clicks, and it reads and writes
+//! no other window.
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "macos")]
@@ -33,6 +36,10 @@ mod native {
     const STEP: Duration = Duration::from_secs(20);
     /// The bundle the smoke runner builds: what every host, and nothing else, runs as.
     const BUNDLE: &str = "app.tesseratiling.Smoke";
+    /// The hosts, with two windows each, that are open during a whole quiet run.
+    const CROWD: usize = 8;
+    /// The longest quiet run; a host ends after it too.
+    const QUIET_LIMIT: Duration = Duration::from_secs(150);
 
     /// The window of a host that `snapshot`, just read by `session`, lists and `known` does not.
     /// A window the person at the machine opens meanwhile is never measured or moved.
@@ -47,6 +54,25 @@ mod native {
                     .window_metadata(w.window, None)
                     .is_ok_and(|meta| meta.is_some_and(|meta| meta.class == BUNDLE))
         })
+    }
+
+    fn probe_mode() -> String {
+        std::env::var("TESSERA_RECONCILE_PROBE").unwrap_or_default()
+    }
+
+    /// Whether a person works at this Mac meanwhile; see the head of this file.
+    fn quiet_mode() -> bool {
+        probe_mode() == "quiet"
+    }
+
+    /// The client of a measured session: in the quiet mode it reads the hosts alone.
+    fn measured_client() -> SystemAxClient {
+        let client = SystemAxClient::new();
+        if quiet_mode() {
+            client.with_only_app(BUNDLE)
+        } else {
+            client
+        }
     }
 
     fn ms(since: Instant) -> f64 {
@@ -334,13 +360,14 @@ mod native {
     }
 
     /// Phase C: a window opens; when the event, the inventory and the confirmed frame arrive.
-    fn phase_c(label: &str, reps: usize) {
-        let (pid, state) = open_host("live", 3);
+    /// The quiet mode writes no frame. Then phase D, `starts` times.
+    fn phase_c(label: &str, reps: usize, starts: usize) {
+        let (_, state) = open_host("live", if quiet_mode() { 0 } else { 3 });
         pump(Duration::from_secs(1));
         let mut ticks = Vec::new();
-        let client = Arc::new(SystemAxClient::new());
-        let session = MacOsAxSession::new(Arc::clone(&client));
-        let geometry = session.geometry_request().expect("a trusted session");
+        let session = MacOsAxSession::new(Arc::new(measured_client()));
+        let geometry =
+            (!quiet_mode()).then(|| session.geometry_request().expect("a trusted session"));
         let mut known: HashSet<WindowId> = HashSet::new();
         let quiet = |known: &mut HashSet<WindowId>, long: Duration| {
             let end = Instant::now() + long;
@@ -395,6 +422,15 @@ mod native {
             let snapshot_ms = snap_wall.saturating_sub(opened) as f64 / 1e6;
             let after_event = event_at
                 .map(|(at, _)| snap_instant.saturating_duration_since(at).as_secs_f64() * 1000.0);
+            to_event.extend(event_ms);
+            to_snapshot.push(snapshot_ms);
+            let Some(geometry) = &geometry else {
+                println!(
+                    "C {label} rep={rep} open_to_event_ms={event_ms:.1?} open_to_snapshot_ms={snapshot_ms:.1} event_to_snapshot_ms={after_event:.1?} load={:.1}",
+                    load()
+                );
+                continue;
+            };
             let target = Rect::new(
                 frame.x() + 40,
                 frame.y() + 40,
@@ -431,10 +467,12 @@ mod native {
                 "C {label} rep={rep} open_to_event_ms={event_ms:.1?} open_to_snapshot_ms={snapshot_ms:.1} event_to_snapshot_ms={after_event:.1?} write_call_ms={call_ms:.1} result={kind} write_to_confirm_ms={confirm_ms:.1?} load={:.1}",
                 load()
             );
-            to_event.extend(event_ms);
-            to_snapshot.push(snapshot_ms);
             write_call.push(call_ms);
             to_confirm.extend(confirm_ms);
+        }
+        if quiet_mode() {
+            assert_eq!(to_snapshot.len(), reps, "missing window snapshots");
+            assert_eq!(to_event.len(), reps, "missing window events");
         }
         stats(&format!("C {label} open to event ms"), to_event);
         stats(&format!("C {label} open to snapshot ms"), to_snapshot);
@@ -446,12 +484,11 @@ mod native {
         let slow = ticks.iter().filter(|took| **took > 5.0).count();
         println!("C {label} ticks over 5 ms: {slow} of {}", ticks.len());
         stats(&format!("C {label} one tick ms"), ticks);
-        let _ = pid;
         close_host(&state);
 
         // Phase D: an application starts; when its first window is listed.
         let (mut to_event, mut to_snapshot) = (Vec::new(), Vec::new());
-        for rep in 0..5 {
+        for rep in 0..starts {
             quiet(&mut known, Duration::from_millis(1500));
             let asked = wall_ns();
             let (_, state) = open_host_with(&mut || {
@@ -502,6 +539,9 @@ mod native {
             quiet(&mut known, Duration::from_millis(300));
             close_host(&state);
         }
+        if quiet_mode() {
+            assert_eq!(to_snapshot.len(), starts, "missing first windows");
+        }
         stats(
             &format!("D {label} first window shown to event ms"),
             to_event,
@@ -539,25 +579,117 @@ mod native {
         }
     }
 
+    /// Phase H: what the ticks hold the calling thread for while the pointer rests on a window of
+    /// a host, again and again at two points of it.
+    fn phase_hover(rests: i32) {
+        let client = Arc::new(measured_client());
+        let session = MacOsAxSession::new(Arc::clone(&client));
+        let mut known = HashSet::new();
+        let end = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < end {
+            if let Ok(tick) = session.tick()
+                && let Some(snapshot) = tick.snapshot
+            {
+                known.extend(snapshot.windows.iter().map(|w| w.window));
+            }
+            pump(Duration::from_millis(1));
+        }
+        assert!(known.len() >= 2 * CROWD, "the crowd is not listed");
+        let (_, state) = open_host("live", 1);
+        let number = std::fs::read_to_string(state.join("window"))
+            .expect("the host window")
+            .parse()
+            .expect("a window number");
+        let end = Instant::now() + STEP;
+        let (window, frame) = loop {
+            assert!(Instant::now() < end, "no snapshot listed the host window");
+            if let Ok(tick) = session.tick()
+                && let Some(snapshot) = tick.snapshot
+                && let Some(new) = new_host_window(&session, &snapshot, &known)
+            {
+                break (new.window, new.frame);
+            }
+            pump(Duration::from_millis(1));
+        };
+        let middle = (
+            frame.x() + frame.width() as i32 / 2,
+            frame.y() + frame.height() as i32 / 2,
+        );
+        let (mut ticks, mut entered) = (Vec::new(), false);
+        for rest in 0..rests {
+            client.point_at_host(number, (middle.0 + rest % 2, middle.1));
+            let end = Instant::now() + Duration::from_millis(500);
+            while Instant::now() < end {
+                if let Some(tick) = timed_tick(&session, &mut ticks) {
+                    entered |= tick
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, BackendEvent::PointerEntered(id) if *id == window));
+                }
+                pump(Duration::from_millis(1));
+            }
+        }
+        assert!(entered, "the pointer never entered the host window");
+        let slow = ticks.iter().filter(|took| **took > 5.0).count();
+        println!(
+            "H pointer at rest ticks over 5 ms: {slow} of {}",
+            ticks.len()
+        );
+        stats("H pointer at rest one tick ms", ticks);
+        drop(session);
+        close_host(&state);
+    }
+
     fn drive() {
         let mtm = MainThreadMarker::new().expect("the main thread (harness = false)");
-        // Not a regular app: no scan, this one or a running Tessera's, lists the driver.
-        NSApplication::sharedApplication(mtm)
-            .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         let client = SystemAxClient::new();
+        if quiet_mode() && !client.is_process_trusted() {
+            println!(
+                "macos_reconcile_probe: UNRUN: no Accessibility permission; nothing was started"
+            );
+            return;
+        }
         assert!(client.is_process_trusted(), "needs Accessibility trust");
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        if quiet_mode() {
+            assert!(
+                app.activationPolicy() == NSApplicationActivationPolicy::Accessory
+                    && !app.isActive()
+            );
+        }
         println!("PROBE start load={:.1}", load());
+        if quiet_mode() {
+            // The end of the driver ends every host.
+            std::thread::spawn(|| {
+                std::thread::sleep(QUIET_LIMIT);
+                eprintln!("macos_reconcile_probe: over {QUIET_LIMIT:?}, ended");
+                std::process::exit(1);
+            });
+            // Supply a repeatable inventory in place of the person’s applications.
+            let crowd: Vec<PathBuf> = (0..CROWD).map(|_| open_host("live", 2).1).collect();
+            phase_c("quiet", 0, 5);
+            let (_, never) = open_host("never", 0);
+            pump(Duration::from_secs(1));
+            phase_c("one app never answers", 9, 0);
+            phase_hover(20);
+            close_host(&never);
+            crowd.iter().for_each(|state| close_host(state));
+            println!("PROBE end load={:.1}", load());
+            println!("macos_reconcile_probe: ok");
+            return;
+        }
         phase_a(&client);
-        if std::env::var("TESSERA_RECONCILE_PROBE").is_ok_and(|mode| mode == "read") {
+        if probe_mode() == "read" {
             phase_idle(Duration::from_secs(30));
             println!("macos_reconcile_probe: ok");
             return;
         }
-        phase_c("quiet", 9);
+        phase_c("quiet", 9, 5);
         phase_b();
         let (_, never) = open_host("never", 0);
         pump(Duration::from_secs(1));
-        phase_c("one app never answers", 9);
+        phase_c("one app never answers", 9, 5);
         close_host(&never);
         println!("PROBE end load={:.1}", load());
         println!("macos_reconcile_probe: ok");
@@ -607,10 +739,14 @@ mod native {
         ));
         std::fs::create_dir_all(&state).expect("the state directory");
         let opened = std::process::Command::new("open")
-            .args(["-n", "-g", "--env", "TESSERA_RECONCILE_PROBE=1"])
+            .args(["-n", "-g"])
             .args([
                 "--env",
+                &format!("TESSERA_RECONCILE_PROBE={}", probe_mode()),
+                "--env",
                 &format!("TESSERA_PROBE_HOST={}", state.display()),
+                "--env",
+                &format!("TESSERA_PROBE_DRIVER={}", std::process::id()),
                 "--env",
                 &format!("TESSERA_PROBE_MODE={mode}"),
                 "--env",
@@ -629,6 +765,9 @@ mod native {
         let end = Instant::now() + STEP;
         while state.join("pid").exists() && Instant::now() < end {
             pump(Duration::from_millis(20));
+        }
+        if quiet_mode() {
+            assert!(!state.join("pid").exists(), "host did not close");
         }
         let _ = std::fs::remove_dir_all(state);
     }
@@ -660,7 +799,14 @@ mod native {
             "tessera-reconcile-probe-{index}"
         )));
         window.setBackgroundColor(Some(&NSColor::systemGrayColor()));
-        window.orderFront(None);
+        if quiet_mode() {
+            window.setIgnoresMouseEvents(true);
+            window.setAlphaValue(0.0);
+            window.orderBack(None);
+            assert!(window.ignoresMouseEvents() && window.alphaValue() == 0.0);
+        } else {
+            window.orderFront(None);
+        }
         window
     }
 
@@ -674,16 +820,45 @@ mod native {
             .and_then(|n| n.parse().ok())
             .unwrap_or(1);
         let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        app.setActivationPolicy(if quiet_mode() {
+            NSApplicationActivationPolicy::Accessory
+        } else {
+            NSApplicationActivationPolicy::Regular
+        });
         app.finishLaunching();
+        if quiet_mode() {
+            assert!(
+                app.activationPolicy() == NSApplicationActivationPolicy::Accessory
+                    && !app.isActive()
+            );
+        }
         let mut windows: Vec<Retained<NSWindow>> =
             (0..count).map(|index| open_window(mtm, index)).collect();
         let _ = std::fs::write(state.join("shown"), wall_ns().to_string());
+        if quiet_mode()
+            && let Some(window) = windows.first()
+        {
+            std::fs::write(state.join("window"), window.windowNumber().to_string())
+                .expect("the window number");
+        }
         std::fs::write(state.join("pid"), std::process::id().to_string()).expect("the pid file");
         let (mut hung, mut next) = (mode == "never", 0usize);
-        // The runner removes the directory when it ends, also after a failure or a timeout: a
-        // host never outlives the probe.
-        while state.exists() && !state.join("stop").exists() {
+        // The runner removes the directory when it ends, also after a failure or a timeout, and a
+        // killed runner ends no driver, so a host also looks for its driver: it never outlives
+        // the probe.
+        let driver: libc::pid_t = std::env::var("TESSERA_PROBE_DRIVER")
+            .ok()
+            .and_then(|pid| pid.parse().ok())
+            .expect("the driver of the host");
+        // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
+        let driven = || unsafe { libc::kill(driver, 0) } == 0;
+        let started = Instant::now();
+        while state.exists() && !state.join("stop").exists() && driven() {
+            // The person comes first: a host that is in front, or late, closes its windows.
+            if quiet_mode() && (app.isActive() || started.elapsed() > QUIET_LIMIT) {
+                eprintln!("host: active={}, ended early", app.isActive());
+                break;
+            }
             if mode == "hang" && state.join("hang").exists() {
                 hung = true;
             }

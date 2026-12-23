@@ -541,9 +541,23 @@ pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
     let after = value(&b);
     assert_ne!(after, before.1, "key {id}");
     assert_ne!(before.0, b.saved(), "file {id}");
-    if control != ControlId::Tiling {
-        assert!(b.tree().nodes().any(|n|n.id.key("row")==Some(control.id()) && shown(n).as_ref()==Some(&after)),"open page {id}: {after}");
-    }
+    // The tiling switch lives in the window header, outside the page tree.
+    let tree = if control == ControlId::Tiling {
+        let model = b.model();
+        tessera_ui::preferences::pages::shell::shell(
+            |section| section.offered(&model),
+            b.window.shown(),
+            Some(model.tiling_enabled),
+        )
+    } else {
+        b.tree()
+    };
+    assert!(
+        tree.nodes().any(|node| {
+            node.id.key("row") == Some(control.id()) && shown(node).as_ref() == Some(&after)
+        }),
+        "open page {id}: {after}"
+    );
     drop(b);
     assert_eq!(
         value(&Bench::open(&running, section)),

@@ -134,6 +134,7 @@ pub(crate) fn render_inspectable(
         focus_button: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
+        shared: shared_minima(node, compact),
         root: node,
     }
     .node(node)
@@ -163,6 +164,7 @@ pub(crate) fn render_with_focus(
         focus_button,
         room: Cell::new(room),
         expose_ids: false,
+        shared: shared_minima(node, compact),
         root: node,
     }
     .node(node)
@@ -230,6 +232,8 @@ struct Painter<'a, 'ctx> {
     room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.
     expose_ids: bool,
+    /// Minimum height per member of a shared set.
+    shared: std::collections::HashMap<NodeId, u32>,
     /// The node the drawing starts at: the notes that describe a control are under it.
     root: &'a TreeNode,
 }
@@ -307,6 +311,14 @@ impl Painter<'_, '_> {
                     f64::from(inset.padding_inline),
                     f64::from(inset.padding_block),
                 ))
+                .content(view)
+                .into();
+        }
+        if let Some(&height) = self.shared.get(&node.id)
+            && height > 0
+        {
+            view = Border::new()
+                .min_height(f64::from(height))
                 .content(view)
                 .into();
         }

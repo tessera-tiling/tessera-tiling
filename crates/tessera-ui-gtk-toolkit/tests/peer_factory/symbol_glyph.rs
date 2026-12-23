@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A diagram with no grid draws the glyph its symbol names: a section is the icon of its
-//! sidebar row, any other symbol the icon a button draws for it.
+//! sidebar row, any other symbol the icon a button draws for it. A decorative glyph is no picture
+//! to a screen reader.
 //!
 //! The widgets need a display: the `x11` live session runs `cargo test -p
 //! tessera-ui-gtk-toolkit --test peer_factory symbol_glyph::`.
@@ -33,6 +34,20 @@ fn icon_names(widget: &gtk4::Widget, found: &mut Vec<String>) {
     }
 }
 
+fn drawing_role(widget: &gtk4::Widget) -> Option<gtk4::AccessibleRole> {
+    if widget.is::<gtk4::DrawingArea>() {
+        return Some(widget.accessible_role());
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(role) = drawing_role(&next) {
+            return Some(role);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_symbol_diagram_draws_the_glyph_of_its_symbol() {
@@ -51,20 +66,26 @@ fn a_symbol_diagram_draws_the_glyph_of_its_symbol() {
             .build();
         let window = NodeId::root(Surface::Preferences).child("window");
         let cases = [
-            (Symbol::Edit, "edit", "document-edit-symbolic"),
+            (
+                Symbol::Edit,
+                "edit",
+                "document-edit-symbolic",
+                gtk4::AccessibleRole::Presentation,
+            ),
             (
                 Symbol::Section(SectionId::Layouts),
                 "layouts",
                 SectionId::Layouts.icon_name(),
+                gtk4::AccessibleRole::Img,
             ),
         ];
         let root = TreeNode::new(window.clone(), NodeKind::Window).with_children(
             cases
                 .iter()
-                .map(|(symbol, name, _)| {
+                .map(|(symbol, name, _, role)| {
                     TreeNode::new(window.child(name), NodeKind::Diagram)
                         .with_symbol(*symbol)
-                        .with_decorative(true)
+                        .with_decorative(*role == gtk4::AccessibleRole::Presentation)
                 })
                 .collect::<Vec<_>>(),
         );
@@ -82,16 +103,15 @@ fn a_symbol_diagram_draws_the_glyph_of_its_symbol() {
                 Placement::Containers,
             )
             .expect("the tree realizes");
-        for (symbol, name, icon) in cases {
+        for (symbol, name, icon, role) in cases {
+            let diagram = realizer
+                .factory()
+                .native(&window.child(name))
+                .expect("the diagram");
             let mut found = Vec::new();
-            icon_names(
-                &realizer
-                    .factory()
-                    .native(&window.child(name))
-                    .expect("the diagram"),
-                &mut found,
-            );
+            icon_names(&diagram, &mut found);
             assert_eq!(found, vec![icon.to_owned()], "{symbol:?}");
+            assert_eq!(drawing_role(&diagram), Some(role), "{symbol:?}");
         }
     });
 }

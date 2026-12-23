@@ -236,19 +236,16 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                 .flat_map(|(i, profile)| {
                     let valid = profile.error.is_none();
                     let key = row_key(profiles, i);
-                    let mut parts = vec![profile_row(page, profile, &key)];
-                    if let Some(v) = profiles.verdicts.get(i) {
+                    let verdict = profiles.verdicts.get(i).map(|v| {
                         let manual =
                             profiles.manual && profiles.active.as_ref() == Some(&profile.name);
-                        parts.push(
-                            TreeNode::new(
-                                id.child("card").keyed("verdict", i.to_string()),
-                                NodeKind::Note,
-                            )
-                            .with_text(super::profile_editor::verdict(v, manual))
-                            .with_live(Live::Polite),
-                        );
-                    }
+                        TreeNode::new(
+                            id.child("card").keyed("verdict", i.to_string()),
+                            NodeKind::Note,
+                        )
+                        .with_text(super::profile_editor::verdict(v, manual))
+                        .with_live(Live::Polite)
+                    });
                     let action = |key: &'static str, title, enabled| {
                         TreeNode::new(
                             id.child("card")
@@ -280,11 +277,19 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                             profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
                         ));
                     }
-                    parts.push(super::controls_line(
+                    let buttons = super::controls_line(
                         id.child("card").keyed("actions", i.to_string()),
                         buttons,
-                    ));
-                    parts
+                    );
+                    // The card has no padding of its own: only a row keeps its content off the edge.
+                    [
+                        profile_row(page, profile, &key),
+                        form_row(
+                            id.child("card").keyed("tools", i.to_string()),
+                            verdict.into_iter().chain([buttons]),
+                            [],
+                        ),
+                    ]
                 })
                 .collect(),
         )

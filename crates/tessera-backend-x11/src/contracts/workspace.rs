@@ -208,6 +208,10 @@ impl WindowSticky for Xfwm4Session {
 }
 
 impl WindowAbove for Xfwm4Session {
+    fn prepare_no_focus(&self, window: WindowId) -> Result<(), BackendError> {
+        ewmh::refuse_focus(&self.connection, raw_window(window)?, &self.atoms)
+    }
+
     /// EWMH: `_NET_WM_STATE_ADD` of `_NET_WM_STATE_ABOVE`, then `_NET_WM_STATE` read back:
     /// applied only once the property lists ABOVE, unconfirmed otherwise.
     ///

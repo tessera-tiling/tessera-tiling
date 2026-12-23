@@ -5,6 +5,8 @@
 #![cfg(windows)]
 #![allow(unsafe_code)]
 
+use tessera_backend_test_support::windows_live;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -222,6 +224,7 @@ fn a_pick_click_on_a_window_of_this_process_cancels_instead_of_picking_it() {
         println!("note: pick test skipped: CI denies the first hook startup");
         return;
     }
+    windows_live::wait_for_clear_desktop();
     let session = session();
     let fixture = Fixture::open("tessera-own-fixture");
     session
@@ -648,6 +651,7 @@ fn a_registered_shortcut_fires_from_a_real_key_press_and_again_after_a_reload() 
             )
         })
     };
+    windows_live::wait_for_clear_desktop();
     let session = session();
     GlobalHotkeyRegister::register(&session, std::slice::from_ref(&binding))
         .expect("the chord registers");

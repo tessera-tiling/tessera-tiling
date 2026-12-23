@@ -309,8 +309,13 @@ fn panel(page: &NodeId, access: &FeatureAccess) -> TreeNode {
 /// name, one explanation and a decorative glyph.
 fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
     let id = page.child("features");
-    let rows = ProFeature::ALL
+    // The approved screen lists the sync last.
+    let (sync, others): (Vec<_>, Vec<_>) = ProFeature::ALL
         .iter()
+        .partition(|&&feature| feature == ProFeature::ConfigSync);
+    let rows = others
+        .into_iter()
+        .chain(sync)
         .filter(|&&feature| access.access(feature) != Access::Unsupported)
         .map(|feature| {
             let (key, label, detail, symbol) = match feature {
@@ -340,14 +345,14 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 ),
                 ProFeature::ConfigSync => (
                     "sync",
-                    pro_ids::UI_SYNC_HEADING,
-                    pro_ids::UI_HEADER_DESC_SYNC,
+                    pro_ids::UI_TAB_SYNC,
+                    pro_ids::UI_PRO_FEATURE_SYNC_DETAIL,
                     Symbol::Section(super::sync::SECTION),
                 ),
                 ProFeature::WindowSessions => (
                     "sessions",
                     pro_ids::UI_PRO_FEATURE_WINDOW_SESSIONS,
-                    pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
+                    pro_ids::UI_PRO_FEATURE_WINDOW_SESSIONS_DETAIL,
                     Symbol::Section(super::window_sessions::SECTION),
                 ),
             };

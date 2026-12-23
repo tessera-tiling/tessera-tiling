@@ -41,3 +41,12 @@ pub fn registered_icon_dir() -> Option<&'static Path> {
     })
     .as_deref()
 }
+
+/// The file of the registered icon `name`; `None` when no extension registered that name.
+#[must_use]
+pub fn registered_icon_file(name: &str) -> Option<PathBuf> {
+    let file = registered_icon_dir()?
+        .join(APPS)
+        .join(format!("{name}.svg"));
+    file.is_file().then_some(file)
+}

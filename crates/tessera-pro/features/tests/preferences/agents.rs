@@ -361,11 +361,58 @@ fn agents_show_only_known_state() {
             .count(),
         12
     );
-    assert!(
-        !tree
-            .nodes()
-            .any(|n| n.id.key("group") == Some("ui-mcp-activity-title"))
-    );
+    let loc = Localizer::with_locale("en");
+    for listener in [
+        McpListenerState::Stopped,
+        McpListenerState::Running,
+        McpListenerState::Failed,
+    ] {
+        let mut m = model("en", McpMode::ReadOnly, &[]);
+        m.general.mcp_enabled = listener != McpListenerState::Stopped;
+        m.general.mcp_listener = listener;
+        if listener == McpListenerState::Failed {
+            m.general.mcp_listener_failure = Some("in use".into());
+        }
+        let state = state_of(m);
+        let tree = state.tree();
+        assert!(state.dialog().is_none(), "{listener:?}");
+        for node in tree.nodes() {
+            let id = &node.id;
+            // No handshake dialog, undo details, counts or history in an empty session.
+            assert!(
+                id.key("group") != Some("ui-mcp-activity-title")
+                    && !matches!(id.key("row"), Some("undo" | "activity"))
+                    && !matches!(
+                        id.name(),
+                        Some("wait" | "undone" | "see-all" | "undo-last-agent-action")
+                    )
+                    && !matches!(id.key("sheet"), Some("connect-agent" | "agent-activity"))
+                    && id.key("action").is_none(),
+                "{listener:?} unexpectedly shows {id}"
+            );
+        }
+
+        let row = agents::page_id(&content())
+            .keyed("group", "ui-mcp-permission-title")
+            .child("card")
+            .keyed("row", "connect");
+        if listener == McpListenerState::Running {
+            // With no reports there is no name, last-seen time or attribution.
+            for (id, key) in [
+                (row.child("copy").child("title"), "ui-mcp-none-connected"),
+                (row.child("copy").child("description"), "ui-mcp-choose"),
+                (row.child("connect"), "ui-mcp-connect-button"),
+            ] {
+                let text = tree.get(&id).unwrap().text.as_ref().unwrap();
+                assert_eq!(text.resolve(&loc), loc.text(key), "{id}");
+            }
+        } else {
+            assert!(
+                !tree.nodes().any(|n| n.id.key("row") == Some("connect")),
+                "{listener:?}"
+            );
+        }
+    }
 }
 
 #[test]

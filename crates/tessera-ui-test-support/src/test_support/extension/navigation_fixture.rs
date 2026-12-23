@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Navigation fixtures use the same feature declarations as any contributed group.
-//! Each test runs in its own process because the registry is process-wide.
+//! Tests can share the process-wide registry only with the same ordered descriptors.
 
 use super::*;
 use tessera_ui::extension::Feature;
@@ -85,7 +85,18 @@ impl Profile for UnitProfile {
 
 /// Run the provider-independent command contract before checking the native projection.
 pub fn register() -> Vec<std::sync::Arc<dyn SectionContribution>> {
-    tessera_ui::register_sections(&GROUP).expect("isolated navigation registry");
+    if let Err(error) = tessera_ui::register_sections(&GROUP) {
+        let registered = tessera_ui::registered_sections();
+        assert!(
+            matches!(error, tessera_ui::SectionRegistryError::AlreadyRegistered)
+                && registered.len() == GROUP.len()
+                && registered
+                    .iter()
+                    .zip(GROUP)
+                    .all(|(&a, b)| std::ptr::eq(a, b)),
+            "navigation registry: {error:?}"
+        );
+    }
     let _ = tessera_ui::extension::register_icons(FAKE_ICONS);
     let pages: Vec<std::sync::Arc<dyn SectionContribution>> = GROUP
         .iter()

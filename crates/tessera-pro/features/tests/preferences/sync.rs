@@ -414,6 +414,35 @@ fn the_page_shows_no_control_character_of_a_script() {
     );
 }
 
+/// A person who chooses a value knows that the text on the screen is not all of it.
+#[test]
+fn a_conflict_value_says_that_characters_were_removed() {
+    let plain = "one\r\n\ttwo\n";
+    for (local, remote, marked) in [
+        (plain, plain, [false, false]),
+        (plain, "a\u{1b}[2J", [false, true]),
+        ("a\rb", plain, [true, false]),
+        ("\u{202e}a", "a\u{0}", [true, true]),
+    ] {
+        let mut sync = pro_with_conflict();
+        sync.conflicts[0].local = Some(local.into());
+        sync.conflicts[0].remote = Some(remote.into());
+        let page = state(sync);
+        let tree = page.tree();
+        let sentence = TextRef::new(tessera_pro::i18n::ids::UI_SYNC_REMOVED);
+        for (side, marked) in ["here", "there"].into_iter().zip(marked) {
+            let mut nodes = tree.nodes();
+            nodes
+                .find(|n| n.id.name() == Some(side))
+                .expect("the value is on the page");
+            let under = nodes
+                .next()
+                .is_some_and(|n| n.text.as_ref() == Some(&sentence));
+            assert_eq!(under, marked, "{side} of {local:?} and {remote:?}");
+        }
+    }
+}
+
 #[test]
 fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
     tessera_pro::i18n::register();

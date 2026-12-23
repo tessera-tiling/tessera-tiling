@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use tessera_app::platform::{flush_directory, is_listed, open_regular_file};
+use tessera_app::platform::{file_names, flush_directory, is_listed, open_regular_file};
 use tessera_core::sync::folder::{
-    MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, file_in, folder_cap, is_machine_id,
+    FileNames, MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, file_in, folder_cap,
+    is_machine_id,
 };
 
 /// The suffix of a file a publish has not renamed into place yet.
@@ -74,10 +75,11 @@ impl FolderSync {
     /// File `path` of `machine`, right inside the folder that the path names.
     fn file(&self, machine: &str, path: &str) -> Result<PathBuf, SyncFolderError> {
         let refused = || SyncFolderError::UnsafePath(path.to_owned());
-        folder_cap(path)?;
+        let names = self.file_names();
+        folder_cap(path, names)?;
         let (sub, name) = path.rsplit_once('/').unwrap_or(("", path));
         let dir = self.root.join("machines").join(machine).join(sub);
-        let file = file_in(&dir, name).filter(|_| is_machine_id(machine));
+        let file = file_in(&dir, name, names).filter(|_| is_machine_id(machine));
         file.ok_or_else(refused)
     }
 
@@ -132,7 +134,7 @@ impl SyncFolder for FolderSync {
     }
 
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
-        let cap = folder_cap(path)?;
+        let cap = folder_cap(path, self.file_names())?;
         let file = self.file(machine, path)?;
         let relative = Path::new("machines").join(machine).join(path);
         if self.resolve(&relative, false)?.is_none() {
@@ -156,6 +158,10 @@ impl SyncFolder for FolderSync {
         Ok(Some(bytes))
     }
 
+    fn file_names(&self) -> FileNames {
+        file_names()
+    }
+
     fn is_one_place(
         &self,
         machine: &str,
@@ -174,7 +180,7 @@ impl SyncFolder for FolderSync {
         files: &BTreeMap<String, Vec<u8>>,
         manifest: &[u8],
     ) -> Result<(), SyncFolderError> {
-        check_paths(files.keys())?;
+        check_paths(files.keys(), self.file_names())?;
         for (path, bytes) in files {
             self.write(path, bytes)?;
         }

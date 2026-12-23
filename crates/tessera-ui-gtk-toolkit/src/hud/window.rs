@@ -270,7 +270,8 @@ impl HudWindow {
     /// under the focused one (`src/focus.c:237-239`). `present` also requests
     /// activation, so avoid it on X11.
     ///
-    /// Wayland keeps `present`: the HUD is an ordinary toplevel there. An
+    /// Wayland maps the toplevel without requesting activation. Its
+    /// application id tells the GNOME extension to keep focus elsewhere. An
     /// announcement over a HUD that is still up has a new size, and a mapped
     /// toplevel that resizes keeps its top-left corner, so the card would sit
     /// off-centre and visibly resize. It is withdrawn first, like on X11, and
@@ -333,21 +334,14 @@ impl HudWindow {
                     first_paint = Some(self.prepare_first_paint(x11, background));
                 }
             }
-            // The port also marks the window as one that takes no focus, not even on a press. The
-            // manager reads that mark when it maps the window, so the port is asked before the map
-            // and again after it, when the manager lists the window and can keep it above.
+            // The manager reads focus hints at map time. Publish the X window to
+            // the backend's connection before asking it to set just those hints.
             let stacking = self.stacking.borrow().borrow().clone();
-            let keep_above = || {
-                if let Some(stacking) = &stacking {
-                    // The backend has its own connection: the server must have the window.
-                    WidgetExt::display(window).sync();
-                    stacking.apply(
-                        Surface::Hud,
-                        Some(tessera_core::layout::WindowId::new(x11.xid())),
-                    );
-                }
-            };
-            keep_above();
+            let id = tessera_core::layout::WindowId::new(x11.xid());
+            if let Some(stacking) = &stacking {
+                WidgetExt::display(window).sync();
+                stacking.prepare_no_focus(id);
+            }
             // The manager raises a window it maps, and maps it on the
             // workspace in use; a window that is already on screen is left
             // where it is, hence the withdraw above, which is the path every
@@ -360,10 +354,19 @@ impl HudWindow {
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
-            keep_above();
+            if let Some(stacking) = stacking {
+                WidgetExt::display(window).sync();
+                stacking.apply(Surface::Hud, Some(id));
+            }
             return;
         }
         window.set_visible(true);
+        // A new window gets the focus from GNOME, and Wayland gives a client no way to refuse it.
+        // The Shell extension keeps it from a window with this id, which is set before the first
+        // frame and so before GNOME shows the window.
+        if let Some(toplevel) = surface.and_downcast::<gdk4_wayland::WaylandToplevel>() {
+            toplevel.set_application_id(tessera_core::shell::CARD_APPLICATION_ID);
+        }
     }
 
     /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules

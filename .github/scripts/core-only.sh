@@ -5,6 +5,8 @@ cd "$(dirname "$0")/../.."
 dest=${1:?new output directory required}
 mkdir "$dest"
 if [[ -e .git ]] && git rev-parse --verify -q HEAD >/dev/null; then
+    # The archive holds HEAD: with other files here it would test code that nobody submitted.
+    git diff --quiet HEAD -- || { echo "core-only: the files here differ from HEAD $(git rev-parse HEAD)" >&2; exit 1; }
     git archive HEAD -- . ':(exclude)crates/tessera-pro' | tar xf - -C "$dest"
 else
     # Batch submissions are source snapshots without repository metadata.

@@ -251,3 +251,49 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
         assert_eq!(counter.0.get(), pass * count);
     }
 }
+
+#[test]
+fn working_set_panel_dispatches_cancel_and_close_without_changing_focus() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Default::default(),
+    )));
+    let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    app.handle(crate::wiring::Input::Start).result.unwrap();
+    let key = AppKey {
+        field: IdentityField::WmClass,
+        value: "Absent".into(),
+    };
+    let launcher = Rc::new(
+        FakeLauncher::default().with_app(key.clone(), LaunchHandle::Activate("absent".into())),
+    );
+    app.window_sessions = WindowSessions::new(Some(dir.path().into()), launcher);
+    session_files::write_session(
+        dir.path(),
+        &SavedSession {
+            version: SESSION_FORMAT_VERSION,
+            name: SessionName::new("desk").unwrap(),
+            saved_at_unix: 1,
+            entries: vec![SessionEntry {
+                app: key,
+                title_pattern: None,
+                output: OutputKey::new("primary"),
+                workspace: None,
+                slot: SlotPlacement::Tiled { order: 0 },
+                state: WindowStateFlags::default(),
+            }],
+        },
+    )
+    .unwrap();
+    let focused = app.state.active_window();
+    app.restore_session_named("desk").unwrap();
+    crate::runtime::poller::assert_card_cancel(&mut app);
+    assert_eq!(app.state.active_window(), focused);
+    assert_eq!(
+        app.last_restore_report().unwrap().outcomes,
+        [RestoreOutcome::Canceled]
+    );
+}

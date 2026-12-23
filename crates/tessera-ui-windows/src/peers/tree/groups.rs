@@ -289,7 +289,11 @@ impl Painter<'_, '_> {
                                 Border::new()
                                     .grid_column(column as i32)
                                     .grid_row(line as i32)
-                                    .vertical_alignment(VerticalAlignment::Top)
+                                    .vertical_alignment(if self.shared.contains_key(&part.id) {
+                                        VerticalAlignment::Stretch
+                                    } else {
+                                        VerticalAlignment::Top
+                                    })
                                     .content(self.member(part, &group.children)),
                             ));
                         }

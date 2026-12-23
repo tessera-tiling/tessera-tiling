@@ -26,6 +26,10 @@ impl GtkFactory {
         let built = button(link, disclosure);
         if node.kind == NodeKind::Button {
             built.root.add_css_class("tessera-plain-button");
+            if node.id.surface() == TreeSurface::Hud {
+                let least = px(self.table.metric(Measure::MinTarget));
+                built.root.set_size_request(least, least);
+            }
         }
         if node.look == Look::AddRow {
             built.root.add_css_class("tessera-add-row");

@@ -27,12 +27,12 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{
-    NSApplicationActivationPolicy, NSEvent, NSEventMask, NSWorkspace,
-    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification,
-    NSWorkspaceDidHideApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
-    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceDidUnhideApplicationNotification,
-    NSWorkspaceDidWakeNotification, NSWorkspaceScreensDidWakeNotification,
-    NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification,
+    NSEvent, NSEventMask, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidHideApplicationNotification,
+    NSWorkspaceDidLaunchApplicationNotification, NSWorkspaceDidTerminateApplicationNotification,
+    NSWorkspaceDidUnhideApplicationNotification, NSWorkspaceDidWakeNotification,
+    NSWorkspaceScreensDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
+    NSWorkspaceSessionDidResignActiveNotification,
 };
 use objc2_application_services::{AXObserver, AXUIElement};
 use objc2_core_foundation::{
@@ -84,6 +84,8 @@ pub(super) struct Shared {
     pub(super) registry: Arc<Mutex<TrackedWindows<Element>>>,
     /// The apps heard from since their last read; see `SystemAxClient::heard`.
     pub(super) heard: Arc<Mutex<HashSet<u32>>>,
+    /// The only bundle to observe; see `SystemAxClient::only_app`.
+    pub(super) only_app: Option<&'static str>,
     pub(super) sink: AxSink,
 }
 
@@ -244,7 +246,7 @@ fn run(shared: &Shared, stop: &AtomicBool, wakeups: &Wakeups, clock: &dyn Clock)
     while !stop.load(Ordering::Acquire) {
         let requested = take(&wakeups.resync) || apps.retry_due(clock.now());
         if heartbeat.due(requested, clock) {
-            apps.sync(&wakeups.waker, clock);
+            apps.sync(shared.only_app, &wakeups.waker, clock);
         }
         apps.attach_answered(shared, clock);
         if take(&wakeups.refresh) {
@@ -345,6 +347,7 @@ pub(super) fn start(
 ) -> Option<AxObservation> {
     let stop = Arc::new(AtomicBool::new(false));
     let wakeups = Wakeups::new(inventory)?;
+    let watch_mouse = shared.only_app.is_none();
     let sink = shared.sink.clone();
     let thread = {
         let (stop, wakeups) = (stop.clone(), wakeups.clone());
@@ -370,7 +373,11 @@ pub(super) fn start(
         thread: Some(thread),
         center,
         tokens,
-        monitors: mouse_monitors(&sink),
+        monitors: if watch_mouse {
+            mouse_monitors(&sink)
+        } else {
+            Vec::new()
+        },
         display_sink: std::ptr::null_mut(),
     };
 

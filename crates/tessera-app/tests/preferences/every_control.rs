@@ -208,9 +208,15 @@ fn every_action_saved_setting(
         ("toggle-focus-follows-mouse", ControlId::FocusFollowsMouse),
         ("toggle-new-windows-to-main", ControlId::NewWindowsToMain),
         ("increase-window-max-count", ControlId::MaxCount),
+        ("decrease-window-max-count", ControlId::MaxCount),
     ] {
+        let config = if id == "decrease-window-max-count" {
+            "layouts: [tall, wide]\nwindow-max-count: 2\n"
+        } else {
+            "layouts: [tall, wide]\n"
+        };
         tessera_app_test_support::control_walk::saved_action(
-            Desk::public("layouts: [tall, wide]\n", platform),
+            Desk::public(config, platform),
             id,
             control,
         );

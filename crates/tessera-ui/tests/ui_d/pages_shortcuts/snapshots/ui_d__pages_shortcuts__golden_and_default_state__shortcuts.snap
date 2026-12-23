@@ -53,6 +53,11 @@ preferences/window/content/page:shortcuts Group Info enabled=true None
         preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/recorder ShortcutRecorder Info enabled=true Text("<Control><Alt><Shift>t") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-toggle-tiling]
         preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-toggle-tiling]
         preferences/window/content/page:shortcuts/list/row:toggle-tiling/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-toggle-tiling]
+    preferences/window/content/page:shortcuts/list/row:show-shortcuts ListRow Info enabled=true Checked(false) ui-command-show-shortcuts
+      preferences/window/content/page:shortcuts/list/row:show-shortcuts/controls Group Info enabled=true None 
+        preferences/window/content/page:shortcuts/list/row:show-shortcuts/controls/recorder ShortcutRecorder Info enabled=true Text("<Alt><Shift>slash") ui-shortcuts-recording-prompt named=ui-shortcut-change-for action=[ui-command-show-shortcuts]
+        preferences/window/content/page:shortcuts/list/row:show-shortcuts/controls/change Button Info enabled=true None ui-shortcut-change named=ui-shortcut-change-for action=[ui-command-show-shortcuts]
+        preferences/window/content/page:shortcuts/list/row:show-shortcuts/controls/more MenuButton Info enabled=true None ui-shortcuts-more named=ui-shortcut-more-for action=[ui-command-show-shortcuts]
   preferences/window/content/page:shortcuts/bases Fold Info enabled=true Checked(false) ui-shortcuts-bases-title summary=ui-verbatim value="Mod1: Alt+Shift · Mod2: Alt+Shift+Ctrl"
     preferences/window/content/page:shortcuts/bases/hint ListRow Info enabled=true None 
       preferences/window/content/page:shortcuts/bases/hint/text Note Info enabled=true None ui-shortcuts-bases-hint

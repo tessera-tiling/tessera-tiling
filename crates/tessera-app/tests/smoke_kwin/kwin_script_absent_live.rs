@@ -20,7 +20,16 @@ const HOLD: Duration = Duration::from_secs(300);
 
 /// One `gdbus call` to KWin; its stdout.
 pub(super) fn kwin(path: &str, method: &str, args: &[&str]) -> String {
-    let out = Command::new("gdbus")
+    let out = try_kwin(path, method, args).expect("gdbus runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+pub(super) fn try_kwin(
+    path: &str,
+    method: &str,
+    args: &[&str],
+) -> std::io::Result<std::process::Output> {
+    Command::new("gdbus")
         .args([
             "call",
             "--session",
@@ -32,8 +41,6 @@ pub(super) fn kwin(path: &str, method: &str, args: &[&str]) -> String {
         .args(["--method", method])
         .args(args)
         .output()
-        .expect("gdbus runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// What the daemon says its connected script announces, through its read-only

@@ -752,3 +752,15 @@ fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
     editor.handle_escape();
     assert!(editor.dialog().is_none());
 }
+
+/// The card has no padding of its own, so a child that is no row would touch its edge.
+#[test]
+fn everything_in_the_card_of_the_profiles_stands_in_a_row() {
+    let model = editor_model();
+    let tree = Tree::new(profiles::page(&content(), &model)).unwrap();
+    let card = node(&tree, &page().child("list").child("card"));
+    assert!(!card.children.is_empty());
+    for child in &card.children {
+        assert_eq!(child.kind, NodeKind::ListRow, "{:?}", child.id);
+    }
+}

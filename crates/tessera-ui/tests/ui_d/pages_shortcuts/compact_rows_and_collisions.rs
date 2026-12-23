@@ -182,12 +182,12 @@ fn a_shortcut_row_declares_the_accent_at_nine_percent_as_its_recording_fill() {
 }
 
 /// At 430 px the compact row keeps "Change" on the key line, and the prototype keycap block
-/// (146 px) puts it at x = 184 within 2 px. The six main commands make the one list.
+/// (146 px) puts it at x = 184 within 2 px. The seven main commands make the one list.
 ///
 /// The change's "list 534 px high" target (tasks 1.5) is not reproducible from the committed
-/// prototype fixtures: their six-row lists measure 439.86 (xfce) to 775.25 (iced), and 534/6
+/// prototype fixtures: their lists of six rows measure 439.86 (xfce) to 775.25 (iced), and 534/6
 /// = 89 px per row is impossible with `.sc-row` (padding 9, gap 12, a title line and two control
-/// lines). The list is pinned to the core's real six-row height instead; 534 is flagged in
+/// lines). The list is pinned to the core's real height of its seven rows instead; 534 is flagged in
 /// tasks.md for the owner.
 #[test]
 fn in_a_compact_window_change_sits_on_the_key_line_at_the_prototype_geometry() {
@@ -219,7 +219,7 @@ fn in_a_compact_window_change_sits_on_the_key_line_at_the_prototype_geometry() {
         },
     );
     let list = child_of_kind(&page, NodeKind::List)[0];
-    assert_eq!(list.children.len(), 6, "the six main commands");
+    assert_eq!(list.children.len(), 7, "the seven main commands");
     for row in &list.children {
         let controls = row.children.last().expect("a row ends with its controls");
         let [recorder, change, _more] =
@@ -235,7 +235,7 @@ fn in_a_compact_window_change_sits_on_the_key_line_at_the_prototype_geometry() {
     }
     let list_rect = rect_of(&frames, &list.id);
     assert!(
-        list_rect.height.abs_diff(677) <= 2,
-        "the six compact rows make one list: {list_rect:?}"
+        list_rect.height.abs_diff(790) <= 2,
+        "the seven compact rows make one list: {list_rect:?}"
     );
 }

@@ -85,6 +85,8 @@ QQC2.ScrollView {
     property string spoken: ""
     function hear(heard) {
         root.spoken = heard.text;
+        if (root.spoken !== "")
+            Accessible.announce(root.spoken, Accessible.Polite);
         if (heard.focus === "")
             return;
         Qt.callLater(() => {
@@ -142,8 +144,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { shortcuts.render(); }
-        // A window opened or closed on its own: the conflicts the page names are read again.
-        function onSession() { root.reload(); }
     }
 
     // One command: its name, the recorder, the menu, who holds its combination and why the last
@@ -489,6 +489,7 @@ QQC2.ScrollView {
                             border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
+                        Accessible.description: recorder.desiredSequence
                         onClicked: recorder.startCapturing()
                     }
 

@@ -11,6 +11,7 @@
 // Rust owns and the extension enforces on its side of the socket. Never edited by hand: `tests/js_ops.rs`
 // fails when the extension behaves differently from Rust, and prints the command that regenerates the block.
 export const POLICY = {
+  "card_application_id": "app.tesseratiling.Tessera.Card",
   "extension_uuid": "tessera-integration@tesseratiling.app",
   "hotkeys": {
     "key_names": {

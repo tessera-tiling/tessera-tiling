@@ -60,6 +60,17 @@ impl WindowStacking for SessionStacking {
             .map_or(true, |session| session.supports_window_above())
     }
 
+    fn prepare_no_focus(&self, window: WindowId) {
+        // Best effort while the session is available. The post-map request
+        // refreshes the hints in case the toolkit rewrote them during the map.
+        if let Ok(session) = self.session.try_borrow()
+            && let Ok(facet) = session.backend.window_above()
+            && let Err(error) = facet.prepare_no_focus(window)
+        {
+            tracing::debug!(?error, "could not prepare HUD focus hints");
+        }
+    }
+
     fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
         let outcome = match window {
             None => StackingOutcome::Unsupported,
