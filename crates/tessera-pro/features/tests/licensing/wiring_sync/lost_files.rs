@@ -3,6 +3,7 @@
 //! user removing it: the other computers keep what they have, and it comes back.
 use super::*;
 use tessera_app_test_support::assert_eq;
+use tessera_core::commands::Command;
 
 /// How the settings file is lost while Tessera runs.
 #[rstest::rstest]
@@ -59,6 +60,33 @@ fn a_lost_settings_file_resets_no_computer(
         assert_eq!(laptop.restored(), [file], "the page names what came back");
     }
     assert!(desk.restored().is_empty());
+}
+
+/// The session holds no preset for a moment, so the one saved then is not the only one.
+#[rstest::rstest]
+fn a_preset_saved_while_the_settings_file_is_away_drops_no_older_one(
+    #[values(false, true)] polled_at_once: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let save = |laptop: &mut Machine, name: &str| {
+        let save = Command::SavePreset(name.into());
+        laptop.app.handle(Input::Command(save)).result.unwrap();
+    };
+    save(&mut laptop, "old");
+    rounds(&mut [&mut laptop, &mut desk]);
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    save(&mut laptop, "new");
+    if polled_at_once {
+        laptop.tick();
+    }
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&desk, &laptop] {
+        let text = machine.config_text();
+        assert!(text.contains("  old:") && text.contains("  new:"), "{text}");
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
 }
 
 const THREE: [&str; 3] = ["a", "b", "c"];

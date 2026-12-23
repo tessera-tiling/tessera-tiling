@@ -323,10 +323,15 @@ impl App {
                 .map_or_else(|| Ok(BTreeMap::new()), |text| decode_shared(text, &path))?;
             let back: BTreeMap<_, _> = known
                 .iter()
-                .filter(|(key, value)| {
-                    now.get(*key) == defaults.get(*key) && now.get(*key) != Some(value)
+                .filter_map(|(key, value)| {
+                    let (now, built_in) = (now.get(key), defaults.get(key));
+                    let value = if now == built_in {
+                        value.clone()
+                    } else {
+                        with_recorded(now?, value, built_in)?
+                    };
+                    (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
-                .map(|(key, value)| (key.clone(), Some(value.clone())))
                 .collect();
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
@@ -358,6 +363,33 @@ impl App {
     }
 }
 
+/// The entries of `now` and the ones of `recorded`. Only for a map or a list that is empty as built
+/// in: it holds what the user added since the loss, and nobody removed the recorded entries.
+fn with_recorded(
+    now: &RawValue,
+    recorded: &RawValue,
+    built_in: Option<&RawValue>,
+) -> Option<RawValue> {
+    match (now, recorded, built_in) {
+        (RawValue::Mapping(now), RawValue::Mapping(recorded), built_in)
+            if built_in.is_none_or(|value| *value == RawValue::Mapping(BTreeMap::new())) =>
+        {
+            let mut all = recorded.clone();
+            all.extend(now.clone());
+            Some(RawValue::Mapping(all))
+        }
+        (RawValue::Sequence(now), RawValue::Sequence(recorded), built_in)
+            if built_in.is_none_or(|value| *value == RawValue::Sequence(Vec::new())) =>
+        {
+            let older = recorded.iter().filter(|entry| !now.contains(entry));
+            Some(RawValue::Sequence(
+                now.iter().chain(older).cloned().collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Whether something is at `path`. A link to a disk that is not there is there.
 fn is_there(path: &Path) -> bool {
     let found = path.symlink_metadata();
@@ -381,4 +413,52 @@ fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
         return Err(std::io::ErrorKind::FileTooLarge.into());
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_app_test_support::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn recorded_entries_stay_beside_the_ones_added_since_the_loss() {
+        let list = |entries: &[&str]| {
+            RawValue::Sequence(
+                entries
+                    .iter()
+                    .map(|e| RawValue::String((*e).into()))
+                    .collect(),
+            )
+        };
+        let map = |entries: &[(&str, &str)]| {
+            let entries = entries.iter();
+            let entries = entries.map(|(k, v)| ((*k).to_owned(), RawValue::String((*v).into())));
+            RawValue::Mapping(entries.collect())
+        };
+        let empty = list(&[]);
+        for built_in in [None, Some(&empty)] {
+            assert_eq!(
+                with_recorded(&list(&["new", "both"]), &list(&["old", "both"]), built_in),
+                Some(list(&["new", "both", "old"]))
+            );
+        }
+        assert_eq!(
+            with_recorded(
+                &map(&[("new", "1"), ("both", "now")]),
+                &map(&[("old", "2"), ("both", "then")]),
+                None
+            ),
+            Some(map(&[("new", "1"), ("old", "2"), ("both", "now")]))
+        );
+        // The user took entries out of a list that has some built in: that is a choice.
+        assert_eq!(
+            with_recorded(
+                &list(&["a"]),
+                &list(&["a", "b", "c"]),
+                Some(&list(&["a", "b"]))
+            ),
+            None
+        );
+    }
 }
