@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! A private desktop and two installed test applications. The desktop driver
-//! sends the chords when the test announces each step.
+//! Restore on a disposable desktop, with input delivered through the session.
+#[cfg(target_os = "linux")]
+#[path = "working_set_linux.rs"]
+mod desktop;
+#[cfg(windows)]
+#[path = "working_set_windows.rs"]
+mod desktop;
+
 use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
+use tessera_backend_test_support::live_session;
 use tessera_core::{
     model::{IdentityField, OutputKey},
     saved_session::{
@@ -18,9 +25,10 @@ use tessera_core::{
 const SHORTCUTS: [(&str, u8); 3] = [("work", 7), ("absent", 8), ("pending", 9)];
 
 fn configuration() -> String {
+    use std::fmt::Write;
     let mut yaml = String::from("layouts: [tall]\nsession-shortcuts:\n");
     for (name, key) in SHORTCUTS {
-        yaml.push_str(&format!("  {name}: '<Control><Shift>F{key}'\n"));
+        writeln!(yaml, "  {name}: '<Control><Shift>F{key}'").unwrap();
     }
     yaml
 }
@@ -39,24 +47,32 @@ fn working_set_keys_are_free_in_the_default_configuration() {
     }
 }
 
-struct Probe(Rc<dyn Launcher>, std::cell::Cell<bool>);
+struct Probe {
+    real: Rc<dyn Launcher>,
+    pending: std::cell::Cell<bool>,
+    #[cfg(windows)]
+    windows: desktop::Windows,
+}
 impl Launcher for Probe {
     fn application_id(&self, pid: Option<u32>, exe: &str) -> Option<String> {
-        self.0.application_id(pid, exe)
+        self.real.application_id(pid, exe)
     }
     fn resolve(&self, key: &AppKey) -> Resolution {
         match key.value.as_str() {
             "test.absent" => Resolution::NotFound,
             "test.pending" => Resolution::Launchable(LaunchHandle::Activate(key.value.clone())),
-            _ => self.0.resolve(key),
+            _ => self.real.resolve(key),
         }
     }
     fn launch(&self, handle: &LaunchHandle) -> Result<(), LaunchError> {
         if matches!(handle,LaunchHandle::Activate(id) if id=="test.pending") {
-            self.1.set(true);
+            self.pending.set(true);
             return Ok(());
         }
-        self.0.launch(handle)
+        self.real.launch(handle)?;
+        #[cfg(windows)]
+        self.windows.started(handle);
+        Ok(())
     }
 }
 
@@ -77,38 +93,87 @@ fn until(app: &mut App, ready: impl Fn(&App) -> bool) {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         super::window_sessions_live::wait_for_session(app, wait);
         #[cfg(windows)]
-        std::thread::park_timeout(wait);
+        std::thread::park_timeout(wait.min(Duration::from_millis(20)));
         app.handle(Input::Tick).result.expect("tick");
     }
 }
 
 #[cfg(not(target_os = "macos"))]
 #[test]
-#[ignore = "requires an isolated desktop and a keyboard driver"]
+#[ignore = "requires a disposable desktop session"]
 fn working_set_live() {
     run()
 }
 
+const TEST: &str = "working_set::working_set_live";
+
+fn press(app: &mut App, key: u8) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        // The main-thread bundle still takes input from its external driver.
+        let _ = app;
+        println!("Press Ctrl+Shift+F{key}");
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let input = std::thread::spawn(move || desktop::press(key));
+        until(app, |_| input.is_finished());
+        input.join().expect("keyboard worker")
+    }
+}
+
 pub fn run() {
-    let first =
-        std::env::var("TESSERA_WORKING_FIRST").expect("UNRUN: first fixture identity missing");
-    let second =
-        std::env::var("TESSERA_WORKING_SECOND").expect("UNRUN: second fixture identity missing");
-    assert_ne!(first, second);
+    #[cfg(not(target_os = "macos"))]
+    {
+        if !live_session::require_profile(TEST, desktop::PROFILES) {
+            std::process::exit(live_session::EXIT_UNRUN);
+        }
+        live_session::needs_disposable_desktop(TEST);
+    }
+    // exit_unrun terminates without unwinding, so release fixtures first.
+    if let Err(reason) = scenario() {
+        live_session::exit_unrun(TEST, "isolated working set fixtures", &reason);
+    }
+}
+
+fn scenario() -> Result<(), String> {
+    let home = tempfile::tempdir().unwrap();
+    #[cfg(target_os = "linux")]
+    let (real, [first, second]) = desktop::fixtures(home.path())?;
+    #[cfg(windows)]
+    let (real, [first, second]) = desktop::fixtures()?;
+    #[cfg(target_os = "macos")]
+    let (real, [first, second]) = (
+        tessera_pro::launcher::session_launcher(),
+        [
+            std::env::var("TESSERA_WORKING_FIRST").map_err(|_| "first fixture identity missing")?,
+            std::env::var("TESSERA_WORKING_SECOND")
+                .map_err(|_| "second fixture identity missing")?,
+        ],
+    );
+    if first == second {
+        return Err("two distinct fixture identities required".into());
+    }
     #[cfg(target_os = "linux")]
     super::window_sessions_live::admit_live_peer();
-    let home = tempfile::tempdir().unwrap();
     let sessions = home.path().join("sessions");
     let config = home.path().join("tessera.yml");
     std::fs::write(&config, configuration()).unwrap();
-    tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default()).unwrap();
-    let registry = tessera_app::platform::backend_registry().unwrap();
-    let backend = registry.select(None).unwrap();
-    let snapshot = backend.snapshot().unwrap();
-    assert!(
-        snapshot.windows.is_empty(),
-        "UNRUN: the test desktop must be empty"
-    );
+    tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
+        .map_err(|e| format!("session integrations unavailable: {e:?}"))?;
+    tessera_app::platform::wait_for_integrations();
+    let registry =
+        tessera_app::platform::backend_registry().map_err(|e| format!("no backend: {e:?}"))?;
+    let backend = registry
+        .select(None)
+        .map_err(|e| format!("no session: {e:?}"))?;
+    let snapshot = backend
+        .snapshot()
+        .map_err(|e| format!("no desktop snapshot: {e:?}"))?;
+    if !snapshot.windows.is_empty() || snapshot.outputs.is_empty() {
+        return Err("need an empty desktop with a connected output".into());
+    }
     let handles: Vec<_> = snapshot
         .outputs
         .iter()
@@ -132,8 +197,14 @@ pub fn run() {
         state: WindowStateFlags::default(),
     };
     let existing = entry(first, 0);
+    let missing = entry(second, 1);
+    for fixture in [&existing, &missing] {
+        if !matches!(real.resolve(&fixture.app), Resolution::Launchable(_)) {
+            return Err(format!("cannot resolve {}", fixture.app.value));
+        }
+    }
     for (name, entries) in [
-        ("work", vec![existing.clone(), entry(second, 1)]),
+        ("work", vec![existing.clone(), missing]),
         ("absent", vec![entry("test.absent".into(), 0)]),
         ("pending", vec![entry("test.pending".into(), 0)]),
     ] {
@@ -148,10 +219,12 @@ pub fn run() {
         )
         .unwrap();
     }
-    let launcher = Rc::new(Probe(
-        tessera_pro::launcher::session_launcher(),
-        std::cell::Cell::new(false),
-    ));
+    let launcher = Rc::new(Probe {
+        #[cfg(windows)]
+        windows: desktop::Windows::new(real.clone())?,
+        real,
+        pending: std::cell::Cell::new(false),
+    });
     let (mut app, _) = App::load_with_registry_and_env(
         config,
         "en",
@@ -168,12 +241,17 @@ pub fn run() {
         tessera_app::FeatureGate::Available,
     ));
     app.handle(Input::Start).result.unwrap();
+    if !app.state().windows.is_empty() {
+        return Err("desktop became occupied during startup".into());
+    }
     let Resolution::Launchable(handle) = launcher.resolve(&existing.app) else {
-        panic!("UNRUN: fixture not installed")
+        return Err(format!("cannot resolve {}", existing.app.value));
     };
-    launcher.launch(&handle).unwrap();
+    launcher
+        .launch(&handle)
+        .map_err(|e| format!("cannot start {}: {e:?}", existing.app.value))?;
     until(&mut app, |a| !a.state().windows.is_empty());
-    println!("Press Ctrl+Shift+F7 (open both fixtures)");
+    press(&mut app, SHORTCUTS[0].1)?;
     until(&mut app, |a| a.last_restore_report().is_some());
     let result = &app.last_restore_report().unwrap().outcomes;
     assert_eq!(result.len(), 2);
@@ -182,18 +260,38 @@ pub fn run() {
         RestoreOutcome::Placed | RestoreOutcome::AlreadyPlaced
     ));
     assert_eq!(result[1], RestoreOutcome::LaunchedAndPlaced);
-    println!("Press Ctrl+Shift+F8");
+    press(&mut app, SHORTCUTS[1].1)?;
     until(&mut app, |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::NotLaunchable])
     });
-    let focus = app.state().active_window().expect("a fixture has focus");
-    println!("Press Ctrl+Shift+F9");
-    until(&mut app, |a| a.restore_in_progress() && launcher.1.get());
-    println!("Press Ctrl+Shift+F9 again");
+    assert_eq!(app.state().windows.len(), 2);
+    let focus = app
+        .backend()
+        .snapshot()
+        .expect("focus before cancellation")
+        .active_window
+        .ok_or("no fixture has keyboard focus")?;
+    press(&mut app, SHORTCUTS[2].1)?;
+    until(&mut app, |a| {
+        a.restore_in_progress() && launcher.pending.get()
+    });
+    press(&mut app, SHORTCUTS[2].1)?;
     until(&mut app, |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::Canceled])
     });
-    assert_eq!(app.state().active_window(), Some(focus));
+    assert_eq!(
+        app.backend()
+            .snapshot()
+            .expect("focus after cancellation")
+            .active_window,
+        Some(focus)
+    );
+    #[cfg(windows)]
+    launcher
+        .windows
+        .close()
+        .expect("close the launched windows");
+    Ok(())
 }
