@@ -193,6 +193,8 @@ macro_rules! subject_struct {
         #[derive(Clone, Copy, Default)]
         pub struct ContractSubject<'a> {
             pub driver: Option<&'a dyn SessionDriver>,
+            /// The separate minimized window owned by the fixture population.
+            pub minimized_window: Option<WindowId>,
             pub readiness: Option<Readiness>,
             /// The time the cases wait on; the system clock when absent.
             pub timeline: Option<&'a dyn Timeline>,
@@ -206,6 +208,7 @@ macro_rules! subject_struct {
             pub fn from_driver(driver: &'a dyn SessionDriver) -> Self {
                 Self {
                     driver: Some(driver),
+                    minimized_window: None,
                     readiness: None,
                     timeline: None,
                     session_operations: driver.session_operations(),
