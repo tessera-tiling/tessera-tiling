@@ -160,7 +160,8 @@ fn a_contributed_section_shows_its_registered_symbol() {
         nav_symbol(Symbol::Section(FAKE_SECTION)),
         Some(FAKE_SECTION.icon_name())
     );
-    let image = crate::peers::system_symbol(FAKE_SECTION.icon_name()).expect("registered SVG");
+    let image = crate::preferences::widgets::system_symbol(FAKE_SECTION.icon_name())
+        .expect("registered SVG");
     assert!(image.isTemplate());
     assert!(image.size().width > 0.0);
 }

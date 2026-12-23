@@ -24,7 +24,6 @@ mod chip;
 mod choice;
 mod containers;
 mod controls;
-pub(crate) use controls::system_symbol;
 mod dispatch;
 mod face;
 mod factory;

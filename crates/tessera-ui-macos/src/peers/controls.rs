@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Buttons, links and text entries.
 
-use objc2::AnyThread;
+pub(super) use crate::preferences::widgets::system_symbol;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell, NSImage,
+    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
     NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSTextField,
 };
-use objc2_foundation::{NSData, NSString};
+use objc2_foundation::NSString;
 use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -196,17 +196,6 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
         }
         (None, _) => {}
     }
-}
-
-/// A template for the control to tint, from the system or the registered SVG.
-pub(crate) fn system_symbol(name: &str) -> Option<Retained<NSImage>> {
-    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
-        .or_else(|| {
-            let icon = tessera_ui::extension::registered_icons().icon(name)?;
-            let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(icon.svg))?;
-            image.setTemplate(true);
-            Some(image)
-        })
 }
 
 impl AppKitFactory {
