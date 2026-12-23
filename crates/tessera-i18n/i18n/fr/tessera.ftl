@@ -1222,7 +1222,6 @@ ui-preferences-mcp-status-running = Le serveur MCP est en cours d’exécution
 ui-preferences-mcp-status-failed = Le serveur MCP n’a pas pu démarrer
 ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux et macOS
 ui-preferences-mcp-status-not-in-build = Le serveur MCP n’est pas inclus dans cette version ; il est fourni avec Tessera Pro
-ui-preferences-mcp-status-locked = Le serveur MCP nécessite Tessera Pro
 error-config-invalid-output-layout = les dispositions par écran sont mal formées et n’ont pas été appliquées
 error-app-layout-malformed = la disposition n’a pas été enregistrée car la configuration contient une valeur mal formée
 error-config-rule-selector-unsupported = le sélecteur de règle { $field } n’est jamais renseigné par le backend { $backend } ; la règle ne correspond donc à aucune fenêtre
@@ -1802,7 +1801,6 @@ error-layout-suggestion-none = Aucune suggestion de disposition n’attend pour 
 
 ui-preferences-license-key-label = Clé de licence
 ui-preferences-license-remove = Retirer la licence
-ui-feature-gate-open-pro = Ouvrir Tessera Pro
 error-profile-not-found = aucun profil nommé { $name } n’est défini dans la configuration
 error-profile-invalid = un profil n’est pas valide et n’a pas été utilisé
 error-profile-overlay-key = Le profil { $name } définit { $key }, qu’un profil ne peut pas modifier : le profil n’a pas été utilisé.

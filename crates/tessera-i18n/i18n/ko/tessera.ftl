@@ -1202,7 +1202,6 @@ ui-preferences-mcp-status-running = MCP 서버가 실행 중입니다
 ui-preferences-mcp-status-failed = MCP 서버를 시작할 수 없습니다
 ui-preferences-mcp-status-unsupported = MCP 서버는 Linux와 macOS에서만 사용할 수 있습니다
 ui-preferences-mcp-status-not-in-build = 이 빌드에는 MCP 서버가 포함되어 있지 않습니다. MCP 서버는 Tessera Pro에 포함되어 있습니다
-ui-preferences-mcp-status-locked = MCP 서버에는 Tessera Pro가 필요합니다
 error-config-invalid-output-layout = 디스플레이별 레이아웃 형식이 올바르지 않아 적용되지 않음
 error-app-layout-malformed = 구성에 올바르지 않은 값이 있어 레이아웃을 저장하지 않음
 error-config-rule-selector-unsupported = 규칙 선택자 { $field }은(는) { $backend } 백엔드에서 채워지지 않으므로 이 규칙은 어떤 창과도 일치하지 않음
@@ -1758,7 +1757,6 @@ error-layout-suggestion-none = 이 모니터에 대기 중인 레이아웃 제�
 
 ui-preferences-license-key-label = 라이선스 키
 ui-preferences-license-remove = 라이선스 제거
-ui-feature-gate-open-pro = Tessera Pro 열기
 error-profile-not-found = 구성에 { $name } 이름의 프로필이 정의되어 있지 않습니다
 error-profile-invalid = 프로필이 올바르지 않아 사용하지 않았습니다
 error-profile-overlay-key = 프로필 { $name }이(가) 프로필로 바꿀 수 없는 { $key }을(를) 설정하므로 이 프로필을 사용하지 않았습니다.

@@ -243,8 +243,6 @@ pub enum McpListenerState {
     Unsupported,
     /// The switch is on but this build has no MCP server: it comes with Pro.
     NotInBuild,
-    /// The switch is on but the listener needs Pro access.
-    Locked,
 }
 
 impl McpListenerState {
@@ -257,7 +255,6 @@ impl McpListenerState {
             Self::Failed => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_FAILED),
             Self::Unsupported => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_UNSUPPORTED),
             Self::NotInBuild => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_NOT_IN_BUILD),
-            Self::Locked => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_LOCKED),
         }
     }
 }
@@ -413,7 +410,7 @@ impl GeneralPaneModel {
     }
 
     /// Whether the MCP switch shows on: enabled in the configuration and not
-    /// observed failing, unsupported, absent from the build or locked.
+    /// observed failing, unsupported or absent from the build.
     pub fn mcp_switch_on(&self) -> bool {
         self.mcp_enabled
             && !matches!(
@@ -421,7 +418,6 @@ impl GeneralPaneModel {
                 McpListenerState::Failed
                     | McpListenerState::Unsupported
                     | McpListenerState::NotInBuild
-                    | McpListenerState::Locked
             )
     }
 

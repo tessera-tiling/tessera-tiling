@@ -144,32 +144,6 @@ pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     }
 }
 
-/// The gate of a page whose feature needs Pro (`banner('off', title, text, action)`): the
-/// glyph of a denied status, the `title` over the `text`, and at the end of the row the
-/// button that opens the Pro page, `pro`. Every locked page leads with this one gate.
-pub fn pro_gate(
-    id: NodeId,
-    title: TextRef,
-    text: TextRef,
-    pro: crate::preferences::navigation::SectionId,
-) -> TreeNode {
-    let mut gate = banner_row(
-        id,
-        Level::Info,
-        [title, text],
-        Some(TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_OPEN_PRO)),
-    );
-    gate.symbol = Some(Symbol::StatusDenied);
-    gate.role = crate::toolkit::component::Role::Status;
-    if let Some(action) = gate.children.last_mut() {
-        action.opens = Some(pro);
-    }
-    band_shape(&mut gate, true);
-    // The gate stands in the body of the page, the gap of the page above it.
-    gate.layout.lead = None;
-    gate
-}
-
 /// The band that reports a failed save, a banner under `parent`: the failure mark, then the
 /// text with the button that tries again at the end of the row; in the compact form the button
 /// goes under the text. With a title the first line is the title and the lines after it say

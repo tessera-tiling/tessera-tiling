@@ -1253,7 +1253,6 @@ ui-preferences-mcp-status-running = MCP-сервер работает
 ui-preferences-mcp-status-failed = Не удалось запустить MCP-сервер
 ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux и macOS
 ui-preferences-mcp-status-not-in-build = MCP-сервер не входит в эту сборку; он входит в Tessera Pro
-ui-preferences-mcp-status-locked = Для MCP-сервера нужен Tessera Pro
 error-config-invalid-output-layout = раскладки по дисплеям заданы неверно и не были применены
 error-app-layout-malformed = раскладка не сохранена: в конфигурации задано неверное значение
 error-config-rule-selector-unsupported = селектор правила { $field } никогда не заполняется бэкендом { $backend }, поэтому правило не совпадает ни с одним окном
@@ -1868,7 +1867,6 @@ error-layout-suggestion-none = Для этого монитора нет ожи�
 
 ui-preferences-license-key-label = Лицензионный ключ
 ui-preferences-license-remove = Удалить лицензию
-ui-feature-gate-open-pro = Открыть Tessera Pro
 error-profile-not-found = в конфигурации нет профиля с именем { $name }
 error-profile-invalid = профиль недействителен и не был использован
 error-profile-overlay-key = Профиль { $name } задаёт { $key }, который профиль не может менять, поэтому профиль не использован.

@@ -1202,7 +1202,6 @@ ui-preferences-mcp-status-running = MCP 服务器正在运行
 ui-preferences-mcp-status-failed = 无法启动 MCP 服务器
 ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux 和 macOS 上可用
 ui-preferences-mcp-status-not-in-build = 此版本不包含 MCP 服务器，它随 Tessera Pro 提供
-ui-preferences-mcp-status-locked = MCP 服务器需要 Tessera Pro
 error-config-invalid-output-layout = 各显示器的布局格式错误，未被应用
 error-app-layout-malformed = 布局未保存：配置中含有格式错误的值
 error-config-rule-selector-unsupported = 规则选择器 { $field } 不会由 { $backend } 后端填充，因此该规则不会匹配任何窗口
@@ -1758,7 +1757,6 @@ error-layout-suggestion-none = 此显示器没有待处理的布局建议。
 
 ui-preferences-license-key-label = 许可证密钥
 ui-preferences-license-remove = 移除许可证
-ui-feature-gate-open-pro = 打开 Tessera Pro
 error-profile-not-found = 配置中没有名为 { $name } 的配置方案
 error-profile-invalid = 某个配置方案无效，未被使用
 error-profile-overlay-key = 配置方案 { $name } 设置了 { $key }，配置方案不能更改此项，因此未使用该配置方案。
