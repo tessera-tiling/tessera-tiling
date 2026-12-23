@@ -255,7 +255,8 @@ impl MonitorReturn {
     ) {
         self.until = None;
         self.candidate = None;
-        if self.disabled {
+        // Without a set of monitors no window was looked for, so none of them is gone.
+        if self.disabled || self.topology.is_none() {
             return;
         }
         for (id, slot) in &self.slots {

@@ -267,6 +267,58 @@ fn the_highest_slot_in_the_file_does_not_stop_the_recording() {
     recording_after(u64::MAX);
 }
 
+/// A session that waited for the desktop from its start leaves both files as they are at the
+/// quit. `answers`: the desktop can be read again when the user quits.
+fn quit_while_waiting(answers: bool, relaunch: bool) {
+    use tessera_config::first_frames::{Entry, save};
+    let (mut f, clock) = live("layouts: [tall]\n", snapshot());
+    run(&mut f, &clock, 6);
+    f.handle(Input::Shutdown).unwrap();
+    let places = f.config.with_file_name("monitor-arrangements.json");
+    let frames = f.config.with_file_name("first-frames.json");
+    let first = tessera_core::observed::InitialFrame {
+        frame: rect(90, 90, 500, 500),
+        extents: None,
+    };
+    let entry = Entry {
+        class: "App1".into(),
+        last: rect(7, 7, 300, 300),
+        first,
+        user_float: None,
+        own_size: None,
+    };
+    save(&frames, &[entry]).unwrap();
+    let read = || [&places, &frames].map(|path| std::fs::read_to_string(path).unwrap());
+    let before = read();
+    assert!(before[0].contains("App1"), "{}", before[0]);
+
+    *f.shared.faults.fail_snapshot.lock().unwrap() = true;
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(1));
+        // The desktop does not answer: only the files matter here.
+        let _ = f.session.handle(Input::Tick);
+    }
+    if relaunch {
+        f.handle(Input::Command(Command::Relaunch)).unwrap();
+    }
+    *f.shared.faults.fail_snapshot.lock().unwrap() = !answers;
+    assert_eq!(f.session.handle(Input::Shutdown).result.is_ok(), answers);
+    assert_eq!(read(), before, "answers {answers}, relaunch {relaunch}");
+}
+
+#[test]
+fn a_quit_before_the_desktop_answers_keeps_the_places_of_the_windows() {
+    quit_while_waiting(false, false);
+    quit_while_waiting(false, true);
+}
+
+#[test]
+fn a_quit_in_the_moment_the_desktop_answers_keeps_the_places_of_the_windows() {
+    quit_while_waiting(true, false);
+}
+
 /// The same monitor on another port: new output, new name, same identity.
 #[test]
 fn the_same_monitor_on_another_port_gets_its_windows() {
