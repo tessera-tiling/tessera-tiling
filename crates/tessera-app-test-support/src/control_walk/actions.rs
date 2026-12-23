@@ -46,3 +46,177 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         | TrayAction::Quit => return None,
     })
 }
+
+use crate::harness::*;
+use tessera_app::wiring::Input;
+use tessera_backend::{BackendEvent, ShortcutAction, WindowId};
+use tessera_core::WorkspaceId;
+const CONFIG: &str = "layouts:\n  - tall\n  - wide\n  - bsp\n";
+
+/// What has to happen first for the action to have something to do.
+fn prelude(id: &str) -> &'static [&'static str] {
+    match id {
+        "select-tall-layout" => &["select-wide-layout"],
+        "decrease-main" => &["increase-main"],
+        "swap-main" | "focus-left" | "swap-left" => &["focus-cw"],
+        "throw-space-left" | "throw-space-1" => &["throw-space-right"],
+        "enable-tiling" => &["disable-tiling"],
+        "decrease-window-max-count" => &["increase-window-max-count", "increase-window-max-count"],
+        "toggle-scratchpad" => &["assign-scratchpad"],
+        "focus-screen-1" | "throw-screen-1" | "swap-screen-1" => &["focus-screen-2"],
+        "equalize-splits" => &["expand-main"],
+        "flip-bsp-split" => &["cycle-layout-backward"],
+        _ => &[],
+    }
+}
+
+/// Whether the desktop of the test lacks what the action names, so that there is nothing to do.
+pub fn has_no_target(id: &str) -> bool {
+    use tessera_core::actions::{IndexedFamily, parse_indexed};
+    match parse_indexed(id) {
+        Some((IndexedFamily::ThrowSpace, space)) => space > 3,
+        Some((_, screen)) => screen > 2,
+        // `command1` to `command4` belong to a custom layout, which this build does not run.
+        None => id.starts_with("command"),
+    }
+}
+
+pub fn press(fx: &mut Fixture, id: &str) -> Vec<String> {
+    let action = ShortcutAction::from_key(id).unwrap_or_else(|| panic!("{id} is no shortcut"));
+    event(fx, BackendEvent::ShortcutTriggered(action))
+}
+
+/// Hands `event` to the session, lets two more ticks settle it, and returns what was shown. The
+/// desktop then reports the window that took the focus, as a real one does.
+pub fn event(fx: &mut Fixture, event: BackendEvent) -> Vec<String> {
+    fx.shared.events.lock().unwrap().push(event);
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.expect("a shortcut never fails the tick");
+        shown.extend(handled.feedback.into_iter().map(|notice| notice.text));
+        let focused = fx.shared.log.lock().unwrap().iter().rev().find_map(|line| {
+            let id = line.strip_prefix("focus:")?.parse().ok()?;
+            Some(WindowId::new(id))
+        });
+        if let (Some(focused), Some(inventory)) =
+            (focused, fx.shared.inventory.lock().unwrap().as_mut())
+            && inventory.active_window != Some(focused)
+        {
+            inventory.active_window = Some(focused);
+            let event = BackendEvent::ActiveWindowChanged(Some(focused));
+            fx.shared.events.lock().unwrap().push(event);
+        }
+    }
+    shown
+}
+
+/// Three windows on one monitor and one on the other, two of the same application, each of
+/// them focused once, on a desktop with three workspaces.
+pub fn scene(id: &str) -> Fixture {
+    scene_focusing("editor", id)
+}
+
+/// [`scene`] where the focused window is of the application `focused`.
+pub fn scene_focusing(focused: &str, id: &str) -> Fixture {
+    prepared(
+        fixture_with(CONFIG, Some(inventory_with_window_four())),
+        focused,
+        id,
+    )
+}
+
+pub fn on(platform: tessera_ui::Platform, id: &str, enabled: bool) -> Fixture {
+    let fx = fixture_on(platform, CONFIG);
+    *fx.shared.inventory.lock().unwrap() = Some(inventory_with_window_four());
+    let mut fx = prepared(fx, "editor", id);
+    if fx.session.state().policy.tiling_enabled != enabled {
+        press(&mut fx, "toggle-tiling");
+    }
+    assert_eq!(
+        fx.session.state().policy.tiling_enabled,
+        enabled,
+        "setup {id}"
+    );
+    fx.shared.take();
+    fx
+}
+
+fn prepared(mut fx: Fixture, focused: &str, id: &str) -> Fixture {
+    for (id, class) in [(1, focused), (2, "editor"), (3, "mail"), (4, "browser")] {
+        fx.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(WindowId::new(id), app_metadata(class, class, class));
+    }
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.session.handle(Input::Start).result.unwrap();
+    for id in [2, 4, 1] {
+        let id = WindowId::new(id);
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .active_window = Some(id);
+        event(&mut fx, BackendEvent::ActiveWindowChanged(Some(id)));
+    }
+    for before in prelude(id) {
+        press(&mut fx, before);
+    }
+    match id {
+        // The desktop moved a window and told nobody.
+        "reevaluate-windows" => {
+            fx.shared
+                .inventory
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .windows[1]
+                .frame = rect(20, 20, 600, 600);
+        }
+        // The user went to the second workspace.
+        "select-previous-workspace" => {
+            let second = WorkspaceId::new(1);
+            *fx.shared.active_workspace.lock().unwrap() = second;
+            let mut inventory = fx.shared.inventory.lock().unwrap().clone().unwrap();
+            inventory.workspace = second;
+            *fx.shared.inventory.lock().unwrap() = Some(inventory);
+            event(&mut fx, BackendEvent::WorkspaceChanged(second));
+        }
+        _ => {}
+    }
+    fx.shared.take();
+    fx
+}
+
+/// Stable, observable parts of the engine and desktop, excluding clocks and notices.
+pub fn effect(fx: &Fixture) -> String {
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let desktop = inventory.as_ref().unwrap();
+    format!(
+        "{:?}",
+        (
+            model.tiling_enabled,
+            model.selected_layout,
+            model.arrangement,
+            model.scope,
+            model.main_pane_count,
+            model.main_pane_ratio_percent,
+            model.general.new_windows_to_main,
+            model.general.window_max_count,
+            fx.session.relaunch_requested(),
+            desktop.active_window,
+            desktop.workspace,
+            desktop
+                .windows
+                .iter()
+                .map(|w| (w.frame, &w.membership))
+                .collect::<Vec<_>>()
+        )
+    )
+}
