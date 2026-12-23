@@ -119,6 +119,27 @@ pub fn capture_qt_key(
     machine.handle_native(&QtKeyTranslator, &event)
 }
 
+/// What the native recorder does after `event` and the text it recorded: `listen` (it keeps
+/// recording), `stop` (it stops and keeps the focus) or `leave` (it stops and the focus moves on).
+/// The empty text is the recorder's clear: the shortcut is off.
+pub fn record_key(
+    machine: &mut ShortcutCaptureMachine,
+    event: QtKeyEvent,
+) -> (&'static str, Option<String>) {
+    if !machine.is_active() {
+        machine.begin();
+    }
+    match capture_qt_key(machine, event) {
+        CaptureTransition::Committed(accelerator) => ("stop", Some(accelerator)),
+        CaptureTransition::Cleared => ("stop", Some(String::new())),
+        CaptureTransition::Cancelled => ("stop", None),
+        CaptureTransition::Left => ("leave", None),
+        CaptureTransition::PreviewModifiers(_)
+        | CaptureTransition::RejectedNeedsModifier
+        | CaptureTransition::Ignored => ("listen", None),
+    }
+}
+
 /// The meaning of the press of `key_code` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`).
 pub fn recorded(key_code: i32, modifiers: i32) -> RecordedChord {
     let stroke = QtKeyTranslator

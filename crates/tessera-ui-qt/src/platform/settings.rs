@@ -10,10 +10,13 @@
 
 use std::pin::Pin;
 
+use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
+use crate::peers::recorder::{QtKeyEvent, record_key};
 use crate::platform::bridge;
 use crate::preferences::pages::settings::*;
 
@@ -22,6 +25,7 @@ pub struct SettingsControllerRust {
     data: QString,
     /// Whether an integration change runs: the buttons are off meanwhile.
     busy: bool,
+    capture: ShortcutCaptureMachine,
 }
 
 #[cxx_qt::bridge]
@@ -52,6 +56,16 @@ mod qobject {
         /// An entry or a number box ended an edit with `text`.
         #[qinvokable]
         fn edit(self: Pin<&mut SettingsController>, id: &QString, text: &QString);
+        /// A key press or release reached a recorder of the page while it records. The answer is
+        /// JSON: what the recorder does next (`next`, as `ShortcutsController.capture` answers)
+        /// and the `text` it recorded, which it sends as an edit once it has stopped.
+        #[qinvokable]
+        fn capture(
+            self: Pin<&mut SettingsController>,
+            key: i32,
+            modifiers: i32,
+            pressed: bool,
+        ) -> QString;
         /// A knob or a spin box ended an edit with `value`.
         #[qinvokable]
         fn number(self: Pin<&mut SettingsController>, id: &QString, value: i32);
@@ -128,6 +142,17 @@ impl qobject::SettingsController {
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
         self.act(id, Edit::Text(text.to_string()));
+    }
+
+    fn capture(mut self: Pin<&mut Self>, key: i32, modifiers: i32, pressed: bool) -> QString {
+        let event = QtKeyEvent {
+            key_code: key,
+            modifiers,
+            pressed,
+        };
+        let (next, text) = record_key(&mut self.as_mut().rust_mut().capture, event);
+        let answer = serde_json::json!({ "next": next, "text": text });
+        QString::from(answer.to_string())
     }
 
     fn number(self: Pin<&mut Self>, id: &QString, value: i32) {
