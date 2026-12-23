@@ -110,7 +110,9 @@ impl Server {
         let config = dir.join("dummy.conf");
         std::fs::write(&config, include_str!("narrow-display.conf")).ok()?;
         let server = Self::spawn(
+            // The server leaves the process group of the test, so it must end with the test itself.
             Command::new("setsid")
+                .args(["setpriv", "--pdeathsig", "KILL"])
                 .arg(xorg)
                 .arg("-config")
                 .arg(config)
