@@ -5,7 +5,7 @@
 //! Runs under a KWin Wayland session (vm-kde); a watchdog bounds every wait.
 #![cfg(target_os = "linux")]
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
@@ -55,8 +55,29 @@ impl Window {
     fn line(&mut self) -> Option<String> {
         let mut line = String::new();
         match self.reader.read_line(&mut line) {
-            Ok(0) | Err(_) => None,
+            Ok(0) => None,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                panic!("preferences session read timed out")
+            }
+            Err(e) => panic!("preferences session read failed: {e}"),
             Ok(_) => Some(line.trim().to_owned()),
+        }
+    }
+
+    fn require_end(&mut self, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "preferences session did not close before the deadline"
+            );
+            self.reader
+                .get_ref()
+                .set_read_timeout(Some(remaining))
+                .expect("bound the final read");
+            let Some(line) = self.line() else { return };
+            decode_server(&line).expect("a queued server message before EOF");
         }
     }
 
@@ -175,20 +196,23 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     };
     assert_eq!(result, Ok(()), "log {}", logged());
     assert_eq!(model.main_pane_count, target);
-    let wanted = format!("main-pane-count: {target}");
-    let deadline = Instant::now() + WATCHDOG;
-    loop {
-        let saved = std::fs::read_to_string(config.join("tessera.yml")).expect("the config");
-        if saved.contains(&wanted) {
-            break;
+    let wait_for_save = |target| {
+        let wanted = format!("main-pane-count: {target}");
+        let deadline = Instant::now() + WATCHDOG;
+        loop {
+            let saved = std::fs::read_to_string(&file).expect("the config");
+            if saved.contains(&wanted) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the change never reached the configuration file: {saved}; log {}",
+                logged()
+            );
+            std::thread::yield_now();
         }
-        assert!(
-            Instant::now() < deadline,
-            "the change never reached the configuration file: {saved}; log {}",
-            logged()
-        );
-        std::thread::yield_now();
-    }
+    };
+    wait_for_save(target);
 
     // The other window hears it.
     // (Earlier pushes of the unchanged model may arrive first: the session also pushes when it
@@ -202,11 +226,33 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
         }
     }
 
-    // The session ends with the controller.
-    let _ = daemon.0.kill();
-    let _ = daemon.0.wait();
+    // Queue another push before shutdown, without consuming it.
+    let last = if target == 2 { 3 } else { 2 };
+    window.send(&ClientMessage::Apply(PreferencesChange::SetMainPaneCount(
+        last,
+    )));
+    wait_for_save(last);
     assert!(
-        listener.line().is_none(),
-        "the connection closes when the controller exits"
+        !listener
+            .reader
+            .fill_buf()
+            .expect("a pending push")
+            .is_empty()
     );
+
+    // The session ends with the controller.
+    daemon.0.kill().expect("stop the controller");
+    daemon.0.wait().expect("wait for controller exit");
+    listener.require_end(WATCHDOG);
+}
+
+#[test]
+#[should_panic(expected = "preferences session read timed out")]
+fn a_silent_open_session_is_not_eof() {
+    let (socket, _open_peer) = UnixStream::pair().unwrap();
+    let mut listener = Window {
+        writer: socket.try_clone().unwrap(),
+        reader: BufReader::new(socket),
+    };
+    listener.require_end(Duration::from_millis(100));
 }
