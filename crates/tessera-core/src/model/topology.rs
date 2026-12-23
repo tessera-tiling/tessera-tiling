@@ -175,8 +175,9 @@ mod tests {
     #[test]
     fn a_set_is_found_by_the_other_names_of_its_monitors() {
         let of = |gap| TopologyProfile {
+            workspace: None,
             layout_memory: LayoutMemory::Global,
-            main_pane_ratio: 0.5,
+            main_pane_ratio: Some(0.5),
             gap,
             scope: TilingScope::AllOutputs,
         };
