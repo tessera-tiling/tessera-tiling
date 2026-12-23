@@ -143,6 +143,10 @@ pub trait HudSurface {
     /// How this surface is placed, read after it was shown. There is no default:
     /// every provider answers for its own surface.
     fn placement(&self) -> HudPlacement;
+    /// Runs a move once the manager can accept it. Synchronous surfaces are ready on return.
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        place();
+    }
     /// Asks the surface to appear on `area` the next time it is shown: the work
     /// area (screen-root coordinates, top-left origin) of the screen the core
     /// picked ([`hud_screen`]). The root hands every surface one before every
@@ -237,6 +241,9 @@ impl Hud {
     /// How the HUD is placed; see [`HudSurface::placement`].
     pub fn placement(&self) -> HudPlacement {
         self.surface.placement()
+    }
+    pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.surface.after_map(place);
     }
     /// Tells the HUD which work area to appear on; see [`HudSurface::place_within`].
     pub fn place_within(&self, area: Rect) {

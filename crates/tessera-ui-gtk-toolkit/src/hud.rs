@@ -216,6 +216,9 @@ impl HudSurface for GtkHud {
         self.window.set_timeout(timeout);
         self.driver.set_hold_duration(timeout);
     }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.window.after_map(place);
+    }
     fn placement(&self) -> HudPlacement {
         self.window.placement()
     }

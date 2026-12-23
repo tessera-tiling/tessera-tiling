@@ -342,11 +342,7 @@ impl HudWindow {
             // where it is, hence the withdraw above, which is the path every
             // announcement already takes after the HUD hides itself.
             window.set_visible(true);
-            // Wait until the server has the map: the placer moves the HUD on
-            // its own connection right after this returns, and a move that
-            // reaches the manager before the map is lost when the manager
-            // places the window again on mapping it.
-            WidgetExt::display(window).sync();
+            // Sync orders requests on the server, but xfwm4 can still be placing the window.
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
@@ -393,6 +389,29 @@ impl HudWindow {
                 window.set_visible(false);
             }
         });
+    }
+
+    /// X11 freezes the surface clock until MapNotify. A server round trip alone
+    /// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
+    pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
+        let Some(clock) = self.window.frame_clock() else {
+            return;
+        };
+        let window = self.window.downgrade();
+        let pending =
+            Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
+        let ready = Rc::clone(&pending);
+        let id = clock.connect_after_paint(move |clock| {
+            let Some((id, place)) = ready.take() else {
+                return;
+            };
+            clock.disconnect(id);
+            if window.upgrade().is_some_and(|window| window.is_mapped()) {
+                place();
+            }
+        });
+        pending.replace(Some((id, place)));
+        self.window.queue_draw();
     }
 
     /// The X11 window the backend moves; off X11 nothing can place a GTK toplevel.
