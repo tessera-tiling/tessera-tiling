@@ -161,6 +161,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    common::keep_the_focus();
     tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     tessera_ui_test_support::conformance::assert_page_notices(
         &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::MacOs),

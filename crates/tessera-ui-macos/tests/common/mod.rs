@@ -646,6 +646,25 @@ thread_local! {
         posted
     };
     static FRONT: Cell<Option<tessera_ui_macos::FrontOrdered>> = const { Cell::new(None) };
+    static ACTIVATIONS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Keeps the focus of the Mac with the person: the program asks to come forward, and only the
+/// request is counted. Each test program calls this first, before any case.
+pub fn keep_the_focus() {
+    tessera_ui_platform_macos::runloop::set_activation_tap(Some(Rc::new(|| {
+        ACTIVATIONS.set(ACTIVATIONS.get() + 1);
+    })));
+}
+
+/// How often the program asked to come forward since [`keep_the_focus`].
+pub fn activations() -> u32 {
+    ACTIVATIONS.get()
+}
+
+/// Whether nobody works in this session, so a case may take the focus.
+pub fn alone_at_the_mac() -> bool {
+    std::env::var("TESSERA_ISOLATED_APPKIT").as_deref() == Ok("1")
 }
 
 /// The texts posted to VoiceOver since the last call, oldest first. The first call on a thread
