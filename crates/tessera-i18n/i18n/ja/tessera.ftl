@@ -393,7 +393,6 @@ ui-header-desc-application = Tessera の表示方法: 言語、起動、アイ�
 ui-tab-session = エリアとウィンドウ
 ui-header-desc-session = Tessera が今整理しているもの。ワークスペースのレイアウトを変えたり、ここからウィンドウを移動したりできます。
 ui-header-desc-session-monitors = Tessera が各モニターで整理しているもの。レイアウトを変えたり、ここからウィンドウを移動したりできます。
-ui-search-synonym-session = セッション モニター メインペイン
 ui-tab-layouts = レイアウト
 ui-tab-shortcuts = ショートカット
 ui-tab-mouse = マウス

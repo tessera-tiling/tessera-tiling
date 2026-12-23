@@ -393,7 +393,6 @@ ui-header-desc-application = Tessera 的呈现方式：语言、启动、图标�
 ui-tab-session = 工作区和窗口
 ui-header-desc-session = Tessera 当前正在整理的内容。可在此更改工作区的布局或直接移动窗口。
 ui-header-desc-session-monitors = Tessera 在各显示器上整理的内容。可在此更换布局或直接移动窗口。
-ui-search-synonym-session = 会话 显示器 主窗格
 ui-tab-layouts = 布局
 ui-tab-shortcuts = 快捷键
 ui-tab-mouse = 鼠标

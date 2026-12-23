@@ -399,7 +399,6 @@ ui-header-desc-application = How Tessera presents itself: language, startup, ico
 ui-tab-session = Areas and windows
 ui-header-desc-session = What Tessera is organizing right now. Switch a workspace layout or move windows right here.
 ui-header-desc-session-monitors = What Tessera is organizing on each monitor. Switch a layout or move windows right here.
-ui-search-synonym-session = session monitors main pane
 ui-tab-layouts = Layouts
 ui-tab-shortcuts = Shortcuts
 ui-tab-mouse = Mouse

@@ -393,7 +393,6 @@ ui-header-desc-application = Tessera가 보이는 방식: 언어, 시작, 아이
 ui-tab-session = 작업 공간과 창
 ui-header-desc-session = Tessera가 지금 정리하고 있는 것입니다. 작업 공간의 레이아웃을 바꾸거나 여기서 바로 창을 옮기세요.
 ui-header-desc-session-monitors = Tessera가 각 모니터에서 정리하는 것입니다. 레이아웃을 바꾸거나 여기서 바로 창을 옮기세요.
-ui-search-synonym-session = 세션 모니터 주 영역
 ui-tab-layouts = 레이아웃
 ui-tab-shortcuts = 단축키
 ui-tab-mouse = 마우스

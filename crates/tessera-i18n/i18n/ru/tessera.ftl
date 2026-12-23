@@ -401,7 +401,6 @@ ui-header-desc-application = Основные параметры Tessera: язы
 ui-tab-session = Пространства и окна
 ui-header-desc-session = Что Tessera организует сейчас. Смените раскладку рабочего пространства или переместите окна прямо здесь.
 ui-header-desc-session-monitors = Что Tessera организует на каждом мониторе. Смените раскладку или переместите окна прямо здесь.
-ui-search-synonym-session = сеанс мониторы главная область
 ui-tab-layouts = Раскладки
 ui-tab-shortcuts = Сочетания клавиш
 ui-tab-mouse = Мышь

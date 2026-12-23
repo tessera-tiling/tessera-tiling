@@ -394,7 +394,6 @@ ui-header-desc-application = Wie sich Tessera zeigt: Sprache, Start, Symbol und 
 ui-tab-session = Arbeitsflächen und Fenster
 ui-header-desc-session = Was Tessera gerade organisiert. Ändern Sie die Anordnung einer Arbeitsfläche oder verschieben Sie Fenster direkt hier.
 ui-header-desc-session-monitors = Was Tessera auf jedem Bildschirm anordnet. Ändern Sie die Anordnung oder verschieben Sie Fenster direkt hier.
-ui-search-synonym-session = sitzung monitore hauptbereich
 ui-tab-layouts = Anordnungen
 ui-tab-shortcuts = Tastenkürzel
 ui-tab-mouse = Maus
