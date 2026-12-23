@@ -70,8 +70,13 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let width = view.labels.iter().fold(width, |w, label| {
         w.max(measure(label, card.title_font_size, first.text_room).width + 32)
     });
-    let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
+    let height = height + view.labels.len() as u32 * (card.spacing + button_height(card));
     fit_card(card, work, thumbnail, Some((width, height))).card
+}
+
+/// How tall each button of the card is.
+fn button_height(card: &HudCard) -> u32 {
+    card.title_font_size * 2 + 12
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
@@ -121,7 +126,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
         lines = lines.push(
             iced::widget::button(text(label.clone()).size(card.title_font_size))
                 .width(Length::Fill)
-                .height((card.title_font_size * 2 + 12) as f32)
+                .height(button_height(&card) as f32)
                 .style(iced::widget::button::secondary)
                 .on_press(press(index)),
         );
@@ -323,12 +328,12 @@ mod tests {
         let mut widgets = Tree::new(render(&card));
         let marker = Rc::new(());
         widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
-        let before = card.accessibility();
+        let before = card.accessibility(None);
         card.title = "One of two".into();
         card.detail = Some("Opening Mail".into());
         widgets.diff(render(&card));
         assert_eq!(Rc::strong_count(&marker), 2);
-        let after = card.accessibility();
+        let after = card.accessibility(None);
         assert_eq!(before.nodes[1], after.nodes[1]);
         assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
     }
