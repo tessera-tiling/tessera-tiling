@@ -321,6 +321,11 @@ pub(in crate::preferences) fn in_force(change: &C, before: &Model, now: &Model) 
         // Rule edits can roll back. A matching row at the old index does not
         // establish that this edit survived.
         C::SetRuleEnabled { .. } => false,
+        // `Setting::Keys` holds the whole table, never one shortcut. A shortcut that moved since
+        // the edit is the one the session took.
+        C::SetShortcut { .. } | C::SetCommandShortcut { .. } | C::SetModifierGroup { .. } => {
+            !same_setting(change, before, now)
+        }
         _ => settings_of(change, now)
             .iter()
             .any(|key| key.value_of(now).as_ref() == Some(change)),
