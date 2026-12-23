@@ -949,3 +949,64 @@ fn a_background_save_leaves_a_refused_control_and_its_retry() {
         Some(NoticesRequest::Resend(vec![panes()]))
     );
 }
+
+#[test]
+fn a_failed_look_waits_for_the_file_even_if_another_setting_fails() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    for other in [false, true] {
+        let mut notices = state();
+        let original = PreferencesModel::new(&Localizer::with_locale("en"));
+        let mut blocked = original.clone();
+        blocked.general.ui_style = tessera_settings::UiStyle::new("gtk");
+        blocked.debug.last_write_failure = Some("disk full".into());
+        let look = PreferencesChange::SetUiStyle(blocked.general.ui_style.clone());
+        fail(&mut notices, &look, not_saved("disk full"));
+        notices.follow(&original, &blocked);
+        if other {
+            fail(&mut notices, &hud(), not_saved("disk full"));
+            notices.follow(&blocked, &blocked);
+        }
+        assert!(!notices.restart_pending());
+        assert!(notices.band().is_some());
+
+        let mut written = blocked.clone();
+        written.debug.last_write_failure = None;
+        if other {
+            saved(&mut notices, &PreferencesChange::SaveNow);
+        }
+        notices.follow(&blocked, &written);
+        assert!(notices.restart_pending());
+        assert!(notices.band().is_none());
+    }
+}
+
+#[test]
+fn returning_to_the_original_look_before_recovery_needs_no_restart() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    for immediate in [false, true] {
+        let mut notices = state();
+        let original = PreferencesModel::new(&Localizer::with_locale("en"));
+        let mut blocked = original.clone();
+        blocked.general.ui_style = tessera_settings::UiStyle::new("gtk");
+        blocked.debug.last_write_failure = Some("disk full".into());
+        let look = PreferencesChange::SetUiStyle(blocked.general.ui_style.clone());
+        fail(&mut notices, &look, not_saved("disk full"));
+        notices.follow(&original, &blocked);
+
+        let restore = PreferencesChange::SetUiStyle(original.general.ui_style.clone());
+        if immediate {
+            saved(&mut notices, &restore);
+        } else {
+            fail(&mut notices, &restore, not_saved("disk full"));
+            let mut restored = original.clone();
+            restored.debug.last_write_failure = blocked.debug.last_write_failure.clone();
+            notices.follow(&blocked, &restored);
+            blocked = restored;
+        }
+        notices.follow(&blocked, &original);
+        assert!(!notices.restart_pending());
+        assert!(notices.band().is_none());
+    }
+}
