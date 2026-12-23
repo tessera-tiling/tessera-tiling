@@ -598,9 +598,14 @@ static void publish_window_roles(const QPalette &palette) {
                                .arg(QString::fromLatin1(name), triple(background), triple(foreground))
                                .toUtf8());
             };
+            const QString link =
+                QStringLiteral("ForegroundLink=%1\n").arg(triple(palette.color(QPalette::Link)));
             group("Colors:Window", face, ink);
+            file.write(link.toUtf8());
             group("Colors:View", palette.color(QPalette::Base), palette.color(QPalette::Text));
+            file.write(link.toUtf8());
             group("Colors:Button", palette.color(QPalette::Button), palette.color(QPalette::ButtonText));
+            file.write(link.toUtf8());
             group("Colors:Selection", highlight, highlightedText);
             file.close();
             qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
@@ -662,7 +667,7 @@ static QString color_scheme_path(int code) {
     return QString();
 }
 
-// The palette a `.colors` scheme names: the window, view and button roles the scheme writes,
+// The palette a `.colors` scheme names: the window, view, button and link roles the scheme writes,
 // over the palette the platform has now. A scheme names colours; this copies them, never
 // invents any.
 static QPalette palette_from_color_scheme(const QString &path) {
@@ -708,6 +713,9 @@ static QPalette palette_from_color_scheme(const QString &path) {
     if (const QColor ink = role("Colors:Window", "ForegroundNormal"); ink.isValid()) {
         palette.setColor(QPalette::WindowText, ink);
         palette.setColor(QPalette::Text, ink);
+    }
+    if (const QColor link = role("Colors:Window", "ForegroundLink"); link.isValid()) {
+        palette.setColor(QPalette::Link, link);
     }
     if (const QColor face = role("Colors:View", "BackgroundNormal"); face.isValid()) {
         palette.setColor(QPalette::Base, face);
