@@ -177,3 +177,54 @@ fn splits_return_to_a_monitor_on_every_workspace_when_another_one_is_active() {
 fn splits_return_to_a_monitor_on_every_workspace_when_the_first_one_was_removed() {
     dock_a_monitor_on_every_workspace(0, true);
 }
+
+/// Window 3 is on monitor B when B goes away on workspace 1, and on workspace `left_on` when B
+/// comes back while workspace `dock_on` is active. B shows the same windows on every workspace then,
+/// and `before` says whether it did so when it went.
+fn window_3_returns_to_a_monitor_on_every_workspace(before: bool, left_on: u32, dock_on: u32) {
+    let mut first = snapshot();
+    first.workspaces = (0..3).map(WorkspaceId::new).collect();
+    first.workspace_keys = ["a", "b", "c"].map(String::from).to_vec();
+    first.workspace = WorkspaceId::new(1);
+    for w in &mut first.windows {
+        w.membership = WorkspaceId::new(1).into();
+    }
+    let (mut f, clock) = live("layouts: [tall]\n", first);
+    if before {
+        f.shared.spanning.lock().unwrap().insert(SCREEN_B);
+    }
+    change(&mut f, |_| {});
+    run(&mut f, &clock, 6);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    f.shared.spanning.lock().unwrap().insert(SCREEN_B);
+    change(&mut f, |s| {
+        s.workspace = WorkspaceId::new(dock_on);
+        s.active_window = None;
+        for w in &mut s.windows {
+            if w.window == WindowId::new(3) {
+                w.membership = WorkspaceId::new(left_on).into();
+            }
+        }
+    });
+    run(&mut f, &clock, 6);
+    f.shared.take();
+    change(&mut f, plug);
+    run(&mut f, &clock, 20);
+    let orders = f.shared.take();
+    let of_workspace = orders.iter().filter(|order| order.starts_with("workspace"));
+    assert_eq!(of_workspace.count(), 0, "{orders:?}");
+    let shown = f.shared.inventory.lock().unwrap().clone().unwrap();
+    let frame = shown.window(WindowId::new(3)).unwrap().frame;
+    assert!(frame.x() >= 1000, "at {frame:?}, sent {orders:?}");
+}
+
+#[test]
+fn a_window_left_on_another_workspace_returns_to_a_monitor_on_every_workspace() {
+    window_3_returns_to_a_monitor_on_every_workspace(true, 1, 0);
+}
+
+#[test]
+fn a_window_gets_no_workspace_on_a_monitor_that_has_none_any_more() {
+    window_3_returns_to_a_monitor_on_every_workspace(false, 0, 0);
+}

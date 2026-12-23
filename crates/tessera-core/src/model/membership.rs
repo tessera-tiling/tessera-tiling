@@ -52,10 +52,15 @@ impl Session {
         if let Some(intent) = &window.intent.membership {
             return intent.value.clone();
         }
-        if let Some(intent) = window.intent.workspace
-            && !window.observed.membership.is_sticky()
-            && !self.outputs_on_every_workspace.contains(&window.output())
-        {
+        if window.observed.membership.is_sticky() {
+            return window.observed.membership.clone();
+        }
+        if self.outputs_on_every_workspace.contains(&window.output()) {
+            // On its way there, it still reports the workspace it had on the other output.
+            if window.output() != window.observed.output {
+                return WindowMembership::One(self.workspace);
+            }
+        } else if let Some(intent) = window.intent.workspace {
             return WindowMembership::One(intent.value);
         }
         window.observed.membership.clone()

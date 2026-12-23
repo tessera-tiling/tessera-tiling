@@ -173,6 +173,7 @@ impl Arrangement {
                 let workspace = p.workspace.filter(|&ws| {
                     workspaces
                         && !w.is_sticky()
+                        && !s.outputs_on_every_workspace.contains(&output)
                         && s.workspaces.iter().any(|v| v.id == ws)
                         && !s.effective_membership(w).contains(ws)
                 });
