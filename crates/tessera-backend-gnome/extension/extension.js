@@ -27,7 +27,7 @@ import Meta from 'gi://Meta';
 
 import { HotkeyGrabs } from './hotkeys.js';
 import { PanelIndicator } from './indicator.js';
-import { Inspection, isManaged, windowState } from './inspection.js';
+import { Inspection, isManaged, isPinned, windowState } from './inspection.js';
 import { Mutations } from './mutations.js';
 import { POLICY } from './policy.js';
 import { Transport } from './transport.js';
@@ -355,6 +355,7 @@ export default class TesseraExtension {
 
     _watchWindow(win) {
         if (this._frameSignals.has(win)) return;
+        isPinned(win); // remembered before the window can move to a monitor that hides it
         const frame = () => {
             const r = win.get_frame_rect();
             this._emitWindow(win, 'window_frame_changed', { frame: { x: r.x, y: r.y, width: r.width, height: r.height } });

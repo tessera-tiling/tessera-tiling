@@ -23,6 +23,8 @@ pub struct ObservedSnapshot {
     pub workspaces: Vec<Workspace>,
     pub count_known: bool,
     pub active_workspace: WorkspaceId,
+    /// The outputs that show the same windows on every workspace.
+    pub outputs_on_every_workspace: Vec<OutputId>,
     pub windows: Vec<Window>,
     pub active_window: Option<WindowId>,
 }
@@ -122,6 +124,11 @@ impl Session {
         self.class_field = snapshot.class_field;
         self.outputs = snapshot.outputs;
         self.workspaces = snapshot.workspaces;
+        // What an unplugged output shows is still what it shows on every workspace.
+        self.outputs_on_every_workspace
+            .retain(|id| !self.outputs.iter().any(|output| output.id == *id));
+        self.outputs_on_every_workspace
+            .extend(snapshot.outputs_on_every_workspace);
         self.count_known = snapshot.count_known;
         if snapshot.active_workspace != self.workspace {
             self.previous_workspace = Some(self.workspace);

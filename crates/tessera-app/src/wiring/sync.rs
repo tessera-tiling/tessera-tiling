@@ -267,6 +267,14 @@ impl SyncLink {
                 include(&mut base.seen, &changed);
             }
         }
+        // The user chose neither value of an open conflict, so the one here is an edit that no
+        // other computer replaces.
+        let now = next_generation(base.seen.values().copied());
+        for conflict in self.conflicts() {
+            base.edits
+                .entry(conflict.key)
+                .or_insert_with(|| Clock::from([(self.machine.clone(), now)]));
+        }
         base
     }
 

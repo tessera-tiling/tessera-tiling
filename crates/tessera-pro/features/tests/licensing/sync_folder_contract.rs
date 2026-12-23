@@ -207,6 +207,7 @@ fn a_manifest_with_the_largest_number_of_files_is_read() {
         format: FORMAT,
         system: None,
         before_update: BTreeMap::new(),
+        open: Vec::new(),
         machine: OWN.to_owned(),
         label: "desk".to_owned(),
         generation: 1,

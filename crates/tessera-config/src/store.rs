@@ -8,6 +8,7 @@ use std::path::Path;
 use crate::codec::{decode_config, encode_config, parse};
 use crate::{AppConfig, ConfigError, RawValue};
 
+mod config_text;
 pub mod paths;
 pub mod persistence;
 pub(crate) mod preserve;
