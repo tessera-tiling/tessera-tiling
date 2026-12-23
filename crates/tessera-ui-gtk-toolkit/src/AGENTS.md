@@ -46,7 +46,7 @@ The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita
 - `tessera-ui`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui-platform-freedesktop` (tray and notifier).
 
 ### External
-- `gtk4`, `gdk4-x11`, `tracing`.
+- `gtk4`, `gdk4-wayland`, `gdk4-x11`, `tracing`.
 
 ## Manual Notes
 
