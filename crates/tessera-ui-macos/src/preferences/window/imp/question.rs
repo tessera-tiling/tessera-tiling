@@ -68,8 +68,6 @@ impl App {
         }
     }
 
-    /// Moves the keyboard focus to the node `node`: a row of the sidebar, or a control of
-    /// the page shown.
     pub(super) fn update_listing(prefs: &Prefs, words: &Localizer, listing: Listing) {
         prefs.sections.replace(listing.positions());
         let permission = words.text("ui-permissions-title");
@@ -93,10 +91,10 @@ impl App {
             .collect();
         // The new names can be wider: the column is measured again for them.
         size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
+        let shown = prefs.shown_index();
         prefs
             .sidebar
-            .speak(&words.text("ui-preferences-title"), listing.rows);
-        let shown = prefs.shown_index();
+            .speak(&words.text("ui-preferences-title"), listing.rows, shown);
         if let Some(title) = prefs.titles.borrow().get(shown) {
             prefs.window.set_title(title);
         }
@@ -115,9 +113,10 @@ impl App {
         if let Some(label) = &prefs.picker_label {
             set_text(label, &sections);
         }
-        prefs.sidebar.select_page(shown);
     }
 
+    /// Moves the keyboard focus to the node `node`: a row of the sidebar, or a control of
+    /// the page shown.
     pub(super) fn focus(&self, node: &NodeId) {
         let nav_row = SectionId::all()
             .iter()
@@ -193,13 +192,7 @@ impl App {
             let controller = self.controller.borrow();
             listing_of_model(controller.shell(), &model, &words)
         };
-        self.with_prefs(|prefs| {
-            size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-            prefs
-                .sidebar
-                .speak(&words.text("ui-preferences-title"), listing.rows);
-            prefs.sidebar.select_page(prefs.shown_index());
-        });
+        self.with_prefs(|prefs| Self::update_listing(prefs, &words, listing));
     }
 
     /// What the poll read: the shell lists the permissions page or not, and the sidebar follows

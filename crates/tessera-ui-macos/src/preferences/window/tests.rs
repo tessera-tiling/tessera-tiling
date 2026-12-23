@@ -373,3 +373,15 @@ fn pro_pages_follow_the_license_in_an_open_window() {
         }
     }
 }
+
+#[test]
+fn the_shown_page_follows_its_new_position_after_reload() {
+    use super::plan::shown_index;
+    use tessera_ui::SectionId::{About, Application, Layouts};
+    let short = [(Application, 0), (About, 1)];
+    let long = [(Application, 0), (Layouts, 1), (About, 2)];
+    assert_eq!(shown_index(Some(About), &short), 1);
+    assert_eq!(shown_index(Some(About), &long), 2);
+    assert_eq!(shown_index(Some(Application), &short), 0);
+    assert_eq!(shown_index(None, &short), 2);
+}

@@ -103,7 +103,7 @@ pub(super) struct Prefs {
     pub heads: RefCell<Vec<String>>,
     /// Window title of each page: the localized section title.
     pub titles: RefCell<Vec<String>>,
-    /// Compact selector names: the locked label while access is locked, else the title.
+    /// Names of the offered pages in the compact selector.
     pub picker_titles: RefCell<Vec<String>>,
     pub head_title: Retained<NSTextField>,
     /// Index of each section's page.
@@ -131,18 +131,7 @@ pub(super) struct Prefs {
 impl Prefs {
     /// The index of the page the window shows.
     pub(super) fn shown_index(&self) -> usize {
-        self.shown
-            .get()
-            .and_then(|section| self.page_index(section))
-            .unwrap_or_else(|| self.sections.borrow().len())
-    }
-
-    pub(super) fn page_index(&self, section: SectionId) -> Option<usize> {
-        self.sections
-            .borrow()
-            .iter()
-            .find(|(listed, _)| *listed == section)
-            .map(|&(_, index)| index)
+        super::plan::shown_index(self.shown.get(), &self.sections.borrow())
     }
 
     /// The organization switch, its line and the line of the granted permissions page follow the
