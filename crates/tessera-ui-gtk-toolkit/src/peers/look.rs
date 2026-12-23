@@ -140,41 +140,6 @@ impl TranslationTable for LookTable {
     }
 }
 
-/// The image of an icon `name`, `pixel_size` logical pixels square: the icon of the launcher of
-/// `applications` whose id (`firefox.desktop`, with or without the suffix) is `name`, else the
-/// theme icon called `name`, else the generic executable icon. The one place that turns a
-/// launcher or icon name into a GTK image; the caller lists the launchers once, not per row.
-// shortcut: matches the launcher id, not `StartupWMClass`; upgrade when a window class differs
-// from its launcher id.
-pub fn launcher_image(
-    applications: &[gtk4::gio::AppInfo],
-    name: &str,
-    pixel_size: i32,
-) -> gtk4::Image {
-    let image = gtk4::Image::builder().pixel_size(pixel_size).build();
-    let theme = gtk4::IconTheme::for_display(&image.display());
-    match launcher_icon(applications, name).filter(|icon| theme.has_gicon(icon)) {
-        Some(icon) => image.set_from_gicon(&icon),
-        None if theme.has_icon(name) => image.set_icon_name(Some(name)),
-        None => image.set_icon_name(Some(GENERIC_LAUNCHER_ICON)),
-    }
-    image
-}
-
-pub(super) fn launcher_icon(
-    applications: &[gtk4::gio::AppInfo],
-    name: &str,
-) -> Option<gtk4::gio::Icon> {
-    let wanted = name.trim_end_matches(".desktop");
-    applications
-        .iter()
-        .find(|info| {
-            info.id()
-                .is_some_and(|id| id.trim_end_matches(".desktop").eq_ignore_ascii_case(wanted))
-        })
-        .and_then(|info| info.icon())
-}
-
 #[cfg(test)]
 mod table_tests {
     use tessera_ui_test_support::test_support::assert_wrapper_forwards;

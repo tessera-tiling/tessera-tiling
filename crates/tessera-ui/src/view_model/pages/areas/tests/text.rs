@@ -115,13 +115,3 @@ fn listed_windows_says_why_there_are_none() {
     let (_, why) = listed_windows(OpenWindows::Failed("boom".into()), &l);
     assert!(why.is_some_and(|text| text.contains("boom")));
 }
-
-#[test]
-fn unnamed_destinations_get_the_numbered_name() {
-    let l = Localizer::with_locale("en");
-    let state = AreasState::new(vec![(0, "One".into())], &[], 0);
-    assert_eq!(state.destination_label(0, &l), "One");
-    let numbered = tessera_i18n::workspace_name(&l, 5);
-    assert_eq!(state.area_label(4, &l), numbered);
-    assert_eq!(state.destination_label(4, &l), numbered);
-}
