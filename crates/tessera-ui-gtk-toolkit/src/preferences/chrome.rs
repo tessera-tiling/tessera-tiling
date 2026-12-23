@@ -314,11 +314,10 @@ impl WindowChrome for PlainChrome {
         {
             keep_state_text(label, tiling);
             let offered: Vec<SectionId> = sections.clone();
-            let pause_reason = tiling.pause_reason;
             follow_tiling(
                 tiling,
                 &shell_realizer,
-                move |on| {
+                move |on, pause_reason| {
                     let offered = offered.clone();
                     shell_with(
                         move |section| offered.contains(&section),
