@@ -4,13 +4,14 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use super::common::*;
 use rstest::rstest;
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock, assert_eq};
 use tessera_backend::{BackendEvent, Snapshot};
 use tessera_core::WorkspaceId;
-use tessera_core::commands::Command;
+use tessera_core::commands::{Command, REMEMBERED_LAYOUT_SAVE_DELAY};
 use tessera_core::layout::LayoutId;
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
 use tessera_ui::{PreferencesChange, uniform_margins};
@@ -21,6 +22,7 @@ const INDEPENDENT: &str = "layouts: [tall, wide, column]\nindependent-layouts-pe
 struct Evening {
     f: Fixture,
     clock: Arc<FakeWallClock>,
+    timer: ManualClock,
 }
 
 impl Evening {
@@ -29,10 +31,14 @@ impl Evening {
             "profiles:\n  - name: evening\n    when:\n      time: {{ days: [mon], from: \"18:00\", to: \"23:00\" }}\n    set: {set}\n"
         );
         let mut f = fixture_with(&format!("{config}{profile}"), Some(snapshot()));
+        // The desktop places every window as Tessera asks, so no window seems to refuse its size.
+        *f.shared.apply_frames.lock().unwrap() = true;
+        let timer = f.manual_clock();
         let clock = Arc::new(FakeWallClock::default());
         f.session
             .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
-        let mut evening = Self { f, clock };
+        f.session.handle(Input::Start).result.unwrap();
+        let mut evening = Self { f, clock, timer };
         evening.at(12);
         evening
     }
@@ -72,7 +78,7 @@ impl Evening {
 
     /// Each layout that the file has for `output` on `workspace` or on every one.
     fn in_file(&mut self, workspace: u32, output: &str) -> BTreeSet<&'static str> {
-        self.f.write_scheduled_save();
+        self.wait(REMEMBERED_LAYOUT_SAVE_DELAY);
         let (config, _) = tessera_config::load_config(&self.f.config).unwrap();
         let of_workspace = config.workspace_output_layout_entries(workspace);
         let of_output = config.output_layout_entries();
@@ -83,16 +89,24 @@ impl Evening {
             .collect()
     }
 
-    fn restart(&mut self) {
-        self.f.session = reopen(&self.f.config, &self.f.shared);
+    fn wait(&mut self, time: Duration) {
+        self.timer.advance(time);
         self.f.tick();
     }
 
+    fn restart(&mut self) {
+        self.f.session = reopen(&self.f.config, &self.f.shared);
+        self.f.session.handle(Input::Start).result.unwrap();
+    }
+
+    /// Reports `inventory` and waits until the set of monitors counts as settled.
     fn monitors(&mut self, inventory: Snapshot) {
         *self.f.shared.inventory.lock().unwrap() = Some(inventory);
         let mut events = self.f.shared.events.lock().unwrap();
         events.push(BackendEvent::OutputsChanged);
         drop(events);
+        self.f.tick();
+        self.wait(Duration::from_secs(5));
         self.f.tick();
     }
 }
@@ -229,7 +243,6 @@ fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_pr
     );
     let set = "{ window-margin-size: 20, output-layouts: { A: column } }";
     let mut evening = Evening::new(&config, set);
-    let clock = evening.f.manual_clock();
     let path = evening.f.config.clone();
     let text = std::fs::read_to_string(&path).unwrap();
     block_saves(&path);
@@ -240,8 +253,7 @@ fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_pr
     let save_again = |evening: &mut Evening| {
         std::fs::remove_dir(&path).unwrap();
         std::fs::write(&path, &text).unwrap();
-        clock.advance(std::time::Duration::from_secs(60));
-        evening.f.tick();
+        evening.wait(Duration::from_secs(60));
         let (saved, _) = tessera_config::load_config(&path).unwrap();
         assert_eq!(saved.window_margin_size, 10);
         assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Wide));
