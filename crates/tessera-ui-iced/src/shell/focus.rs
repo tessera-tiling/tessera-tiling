@@ -129,6 +129,7 @@ impl Scene {
         if self.focus.as_ref() != id
             && id.map_or_else(|| self.focus.as_ref().is_some_and(entry), entry)
         {
+            self.menu = None;
             self.focus = id.cloned();
             a11y::adapter::update(window, self.tree());
         }
@@ -144,6 +145,7 @@ impl Scene {
     }
 
     pub(super) fn move_focus(&mut self, window: window::Id, id: NodeId) -> Task<Message> {
+        self.menu = None;
         self.focus = Some(id.clone());
         a11y::adapter::update_focused(window, self.tree());
         // iced focuses a matching entry and releases every other text input.
@@ -165,10 +167,13 @@ impl Scene {
         let Some(id) = &self.focus else {
             return Task::none();
         };
-        let msg = if matches!(key, Named::Enter | Named::Space) {
+        let activate = matches!(key, Named::Enter | Named::Space);
+        let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+        let msg = if let Some(options) = super::menu::actions(&self.items, id) {
+            super::menu::press(&mut self.menu, id, options.len(), activate, reverse)
+        } else if activate {
             a11y::activate(&self.items, id)
         } else {
-            let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
             let tabs: Vec<_> = ordered(&self.items)
                 .into_iter()
                 .filter(|item| matches!(item.widget, Widget::Tab { .. }))
@@ -266,6 +271,10 @@ mod tests {
             assert_eq!(scene.key(window, Named::Enter, false).units(), 1);
             assert_eq!(scene.menu, None);
             assert_eq!(scene.key(window, Named::ArrowUp, false).units(), 0);
+            assert_eq!(scene.key(window, open, false).units(), 0);
+            drop(scene.content());
+            assert!(panes.dismiss_menu(&Message::Escape));
+            assert!(!panes.dismiss_menu(&Message::Escape));
         }
     }
 }

@@ -138,6 +138,7 @@ mod card_window;
 mod drag;
 mod events;
 mod focus;
+mod menu;
 #[cfg(test)]
 pub(crate) use focus::next_focus;
 pub(crate) mod guide;
@@ -177,6 +178,7 @@ struct Panes {
 }
 
 struct Scene {
+    menu: Option<usize>,
     focus: Option<NodeId>,
     dark: bool,
     items: Vec<Item>,
@@ -209,6 +211,7 @@ impl Panes {
         self.scenes.insert(
             key,
             Scene {
+                menu: None,
                 focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
@@ -443,7 +446,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         // The window under an open dialog takes no input: the dialog comes forward instead.
         return window::gain_focus(dialog);
     }
-    if drag::route(state, &message, shared) {
+    if state.panes.dismiss_menu(&message) || drag::route(state, &message, shared) {
         return Task::none();
     }
     let reported = match &message {
@@ -568,13 +571,7 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     {
         return iced::widget::themer(
             Some(surface_draw::theme(scene.dark)),
-            surface_draw::element(
-                &scene.items,
-                scene.dark,
-                scene.drag.as_ref(),
-                scene.focus.as_ref(),
-            )
-            .map(move |report| match report {
+            scene.content().map(move |report| match report {
                 Report::Hover(node, held) => Message::Hover(node, held),
                 Report::Control(msg) => Message::Control(window, msg),
                 Report::Drag(step) => Message::Drag(window, step),
