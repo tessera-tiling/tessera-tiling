@@ -69,7 +69,11 @@ impl Painter<'_, '_> {
                     f64::from(values.padding_end),
                     f64::from(values.padding_block),
                 ))
-                .automation_live_setting(AutomationLiveSetting::Polite)
+                .automation_live_setting(if node.live.is_some() {
+                    AutomationLiveSetting::Polite
+                } else {
+                    AutomationLiveSetting::Off
+                })
                 .content(
                     StackPanel::new()
                         .orientation(Orientation::Horizontal)

@@ -167,7 +167,8 @@ impl Toasts {
         }
         self.shown.replace(Some(toast.id.clone()));
         // A peer that draws no widget of its own (the `AdwToast`) announces itself.
-        if let Some(widget) = self.toast.borrow().native(&toast.id)
+        if toast.live.is_some()
+            && let Some(widget) = self.toast.borrow().native(&toast.id)
             && widget.is_visible()
             && let Some(text) = &toast.text
         {

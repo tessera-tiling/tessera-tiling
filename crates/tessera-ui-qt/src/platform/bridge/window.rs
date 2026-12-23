@@ -187,6 +187,11 @@ impl qobject::Bus {
             return QString::default();
         }
         let toast = app.controller().notices().toast();
+        if action.to_string() == "read" && toast.as_ref().is_some_and(|node| node.live.is_none()) {
+            return QString::from(
+                serde_json::json!({"spoken":app.feedback().text.replace('\n'," ")}).to_string(),
+            );
+        }
         if let Some(t) = toast
             && let Some(b) = t.children.first()
         {
