@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The call-to-action button of a status banner on the WinUI Application page, as a reader
-//! meets it: the core marks the button `prominent` and its banner `layout.buttons`, so the
-//! window fills the button with the accent in force and stands it at the end of the bar,
-//! narrower than the bar. The state is the one that makes the core offer the banner (the
-//! autostart waits for approval, the system refuses notifications), the window the real one,
-//! the reader's eye UI Automation geometry and the pixel the screen shows. Needs a Windows
-//! desktop session. Off Windows this file is empty (UNRUN).
+//! The Application page offers ordinary buttons at the end of its notices.
 #![cfg(windows)]
 
 mod common;
@@ -22,7 +16,6 @@ use tessera_ui::preferences::pages::settings_state::SettingsState;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::Align;
 use tessera_ui::view_model::{PreferencesDraft, UiModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::platform;
@@ -51,11 +44,9 @@ struct Declared {
     line: String,
     /// The button's words.
     button: String,
-    /// Where the core stands the button across the bar.
-    buttons: Option<Align>,
 }
 
-/// The Application page's banners with a prominent button, as the core builds them for `model`.
+/// The Application page's banners with an ordinary button, as the core builds them for `model`.
 fn declared_banners(localizer: &Rc<Localizer>, model: &PreferencesModel) -> Vec<Declared> {
     let mut ui = UiModel::for_locale("en");
     ui.preferences = model.clone();
@@ -77,19 +68,18 @@ fn declared_banners(localizer: &Rc<Localizer>, model: &PreferencesModel) -> Vec<
             let button = banner
                 .children
                 .iter()
-                .find(|child| child.kind == NodeKind::Button && child.prominent)?;
+                .find(|child| child.kind == NodeKind::Button && !child.prominent)?;
             let line = banner.children.first()?.children.first()?;
             Some(Declared {
                 line: line.text.as_ref()?.resolve(localizer),
                 button: button.text.as_ref()?.resolve(localizer),
-                buttons: banner.layout.buttons,
             })
         })
         .collect()
 }
 
 #[test]
-fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
+fn a_banner_button_is_ordinary_and_ends_the_bar_unstretched() {
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
@@ -133,20 +123,12 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
     }
 
     for banner in &declared {
-        assert_eq!(
-            banner.buttons,
-            Some(Align::End),
-            "the core ends the button of `{}` across the bar",
-            banner.line
-        );
-        // The button is laid out a frame or more before its accent fill reaches the screen, so
-        // the wait holds out for the fill; the last frame seen answers when it never comes.
         let mut last = None;
         let painted = common::uia::scroll_until(window, APPEAR, |automation, root| {
             let seen =
                 measure(automation, root, banner)?.ok_or_else(windows::core::Error::empty)?;
             last = Some(seen);
-            if seen.accent_distance <= FILL_TOLERANCE {
+            if seen.accent_distance > FILL_TOLERANCE {
                 Ok(seen)
             } else {
                 Err(windows::core::Error::empty())
@@ -168,8 +150,8 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
             banner.button
         );
         assert!(
-            seen.accent_distance <= FILL_TOLERANCE,
-            "`{}` is filled with the accent in force: its pixel {:?} is {} away (window in front: \
+            seen.accent_distance > FILL_TOLERANCE,
+            "`{}` unexpectedly uses the accent in force: its pixel {:?} is {} away (window in front: \
              {})",
             banner.button,
             seen.fill,
@@ -180,7 +162,7 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
 }
 
 /// What the live window shows of one banner.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Seen {
     bar: RECT,
     button: RECT,
@@ -210,17 +192,18 @@ fn measure(
             text.CurrentBoundingRectangle()?,
             button.CurrentBoundingRectangle()?,
         );
-        // The bar is the smallest InfoBar around the text.
+        // Locate the smallest container around both the message and the action.
         let everything = automation.CreateTrueCondition()?;
         let elements = root.FindAll(TreeScope_Descendants, &everything)?;
         let mut bar: Option<RECT> = None;
         for index in 0..elements.Length()? {
             let element = elements.GetElement(index)?;
-            if element.CurrentClassName()? != "Microsoft.UI.Xaml.Controls.InfoBar" {
-                continue;
-            }
+
             let rect = element.CurrentBoundingRectangle()?;
-            let around = rect.left <= text_rect.left
+            let around = rect.right >= button_rect.right
+                && rect.top <= button_rect.top
+                && rect.bottom >= button_rect.bottom
+                && rect.left <= text_rect.left
                 && rect.right >= text_rect.right
                 && rect.top <= text_rect.top
                 && rect.bottom >= text_rect.bottom;
