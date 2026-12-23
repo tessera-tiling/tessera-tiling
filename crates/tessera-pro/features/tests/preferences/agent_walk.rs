@@ -46,7 +46,14 @@ fn ids(b: &Bench, key: &str) -> Vec<NodeId> {
                 "undriven {}",
                 n.id
             ),
-            _ => {}
+            // Subject and activity rows group their own switches, chips and buttons.
+            NodeKind::ListRow if n.opens.is_none() => {}
+            _ => assert!(
+                tessera_app_test_support::control_walk::skip_reason(n).is_some(),
+                "undriven {} {:?}",
+                n.id,
+                n.kind
+            ),
         }
     }
     tree.nodes()

@@ -247,3 +247,62 @@ fn shortcut_copy_returns_grouped_keycaps_without_changing_bindings() {
         assert_eq!(saved, bench.saved());
     });
 }
+
+/// A row on its own is insufficient. Require a driver and the corresponding session change.
+#[test]
+fn update_size_and_panel_controls_reach_the_session() {
+    use tessera_app_test_support::control_walk::inputs;
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    use tessera_ui::toolkit::component::NodeKind;
+
+    for (section, row, kind) in [
+        (
+            SectionId::Application,
+            Some(ControlId::NotifyNewVersion),
+            NodeKind::Switch,
+        ),
+        (
+            SectionId::Application,
+            Some(ControlId::CheckNewVersion),
+            NodeKind::Button,
+        ),
+        (
+            SectionId::Layouts,
+            Some(ControlId::MainPaneRatio),
+            NodeKind::Number,
+        ),
+        (SectionId::Shortcuts, None, NodeKind::Button),
+    ] {
+        Desk::public(DESK, Platform::Linux).exercise(section, |b| {
+            let tree = b.tree();
+            let node = tree
+                .nodes()
+                .find(|n| {
+                    n.enabled
+                        && n.kind == kind
+                        && match row {
+                            Some(id) => n.id.key("row") == Some(id.id()),
+                            None => n.id.name() == Some("cheat-sheet"),
+                        }
+                })
+                .unwrap_or_else(|| panic!("missing {section:?} {row:?}"));
+            let (edit, _) = inputs(node).into_iter().next().expect("missing driver");
+            let expected = match (row, &edit) {
+                (Some(ControlId::NotifyNewVersion), Edit::Toggle(on)) => {
+                    PreferencesChange::SetNotifyNewVersion(*on)
+                }
+                (Some(ControlId::CheckNewVersion), Edit::Press) => {
+                    PreferencesChange::CheckNewVersion
+                }
+                (Some(ControlId::MainPaneRatio), Edit::Number(size)) => {
+                    PreferencesChange::SetMainPaneRatio(*size)
+                }
+                (None, Edit::Press) => PreferencesChange::ShowShortcuts,
+                _ => panic!("wrong driver for {}", node.id),
+            };
+            let start = b.sent.len();
+            b.edit(&(node.id.clone(), edit));
+            assert_eq!(&b.sent[start..], &[(expected, Ok(()))]);
+        });
+    }
+}
