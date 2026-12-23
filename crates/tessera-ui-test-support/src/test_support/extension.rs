@@ -37,7 +37,8 @@ pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
             &[],
         ),
     ]),
-    offered: |_| true,
+    requires: Some(tessera_ui::extension::Feature("fake-extension")),
+    offered: |model| model.pages.contains_key(FAKE_SECTION.id()),
 };
 
 /// The sections the fake extension registers.

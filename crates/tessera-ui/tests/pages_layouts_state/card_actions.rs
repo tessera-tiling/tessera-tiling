@@ -703,6 +703,7 @@ static PRO: SectionDescriptor = SectionDescriptor {
     glyph: "",
     group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
     anchors: SectionAnchors::Controls(&[]),
+    requires: None,
     offered: |_| true,
 };
 

@@ -1,8 +1,5 @@
 //! The state of the Pro pages the session fills, and the changes those pages send back.
 
-use std::collections::BTreeMap;
-
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tessera_app::{AppError, PageHost, PagePort};
 use tessera_i18n::ids;
@@ -18,16 +15,18 @@ use super::{
 pub struct ProPages;
 
 impl PagePort for ProPages {
-    fn pages(&self, host: &dyn PageHost) -> BTreeMap<String, serde_json::Value> {
-        let mut pages = BTreeMap::new();
-        insert(&mut pages, agents::SECTION, agents_pane::pane());
-        insert(&mut pages, profiles::SECTION, &profiles_pane::pane(host));
-        insert(&mut pages, sync::SECTION, &sync_pane::pane(host));
-        // Without a sessions folder the page holds no state, and the section is not offered.
-        if let Some(sessions) = window_sessions_pane::pane(host) {
-            insert(&mut pages, window_sessions::SECTION, &sessions);
+    fn state(&self, section: SectionId, host: &dyn PageHost) -> Option<serde_json::Value> {
+        if section == agents::SECTION {
+            serde_json::to_value(agents_pane::pane()).ok()
+        } else if section == profiles::SECTION {
+            serde_json::to_value(profiles_pane::pane(host)).ok()
+        } else if section == sync::SECTION {
+            serde_json::to_value(sync_pane::pane(host)).ok()
+        } else if section == window_sessions::SECTION {
+            serde_json::to_value(window_sessions_pane::pane(host)?).ok()
+        } else {
+            None
         }
-        pages
     }
 
     fn apply(
@@ -46,16 +45,6 @@ impl PagePort for ProPages {
             return window_sessions_pane::apply(host, decode(change)?);
         }
         Err(AppError::new(ids::ERROR_COMMAND_UNAVAILABLE))
-    }
-}
-
-fn insert<T: Serialize>(
-    pages: &mut BTreeMap<String, serde_json::Value>,
-    section: SectionId,
-    state: &T,
-) {
-    if let Ok(state) = serde_json::to_value(state) {
-        pages.insert(section.id().to_owned(), state);
     }
 }
 

@@ -98,5 +98,6 @@ pub fn access(model: &PreferencesModel) -> FeatureAccess {
 /// the state the Pro pages read.
 pub fn set_access(model: &mut PreferencesModel, access: &FeatureAccess) {
     model.custom_layouts = access.access(ProFeature::CustomLayouts).into();
+    model.features = access.granted();
     model.extension = access.state();
 }

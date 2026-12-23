@@ -181,6 +181,14 @@ impl FeatureAccess {
     }
 
     /// The access of `feature`.
+    pub fn granted(&self) -> tessera_ui::extension::FeatureSet {
+        ProFeature::ALL
+            .into_iter()
+            .filter(|feature| self.access(*feature) == Access::Available)
+            .map(ProFeature::feature)
+            .collect()
+    }
+
     pub fn access(&self, feature: ProFeature) -> Access {
         match self.offer {
             ProOffer::UnknownPlatform => Access::Unsupported,

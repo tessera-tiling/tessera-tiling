@@ -117,16 +117,7 @@ pub enum LicenseChange<'a> {
 /// hands it back to the port that wrote it.
 pub type LicenseState = serde_json::Value;
 
-/// A feature the core asks the licence port about, by the name the port knows it under.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct Feature(pub &'static str);
-
-impl Feature {
-    pub const CUSTOM_LAYOUTS: Self = Self("custom-layouts");
-    pub const WINDOW_SESSIONS: Self = Self("window-sessions");
-    pub const CONTEXT_PROFILES: Self = Self("context-profiles");
-    pub const CONFIG_SYNC: Self = Self("config-sync");
-}
+pub use tessera_ui::extension::{Feature, FeatureSet};
 
 /// What the licence asks of the session it follows.
 pub trait LicenseHost {
@@ -145,6 +136,10 @@ pub trait LicenseHost {
 ///
 /// Pattern: Strategy, with a Null Object for the core build.
 pub trait LicensePort {
+    /// The features granted by this snapshot.
+    fn granted(&self, _access: &LicenseState) -> FeatureSet {
+        FeatureSet::default()
+    }
     /// The access the licence gives on `platform` now; an error when the licence file
     /// cannot be located.
     fn access(&self, platform: Option<Platform>) -> Result<LicenseState, AppError>;

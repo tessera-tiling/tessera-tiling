@@ -16,6 +16,40 @@ use crate::toolkit::component::TreeNode;
 use crate::toolkit::id::NodeId;
 use crate::tray::TrayMenuModel;
 
+/// A feature the core asks the licence port about, by the name the port knows it under.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct Feature(pub &'static str);
+
+impl Feature {
+    pub const CUSTOM_LAYOUTS: Self = Self("custom-layouts");
+    pub const WINDOW_SESSIONS: Self = Self("window-sessions");
+    pub const CONTEXT_PROFILES: Self = Self("context-profiles");
+    pub const CONFIG_SYNC: Self = Self("config-sync");
+}
+
+/// Features granted in one snapshot of the licence.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FeatureSet(std::collections::BTreeSet<String>);
+
+impl FromIterator<Feature> for FeatureSet {
+    fn from_iter<T: IntoIterator<Item = Feature>>(features: T) -> Self {
+        Self(
+            features
+                .into_iter()
+                .map(|feature| feature.0.to_owned())
+                .collect(),
+        )
+    }
+}
+
+impl FeatureSet {
+    /// Unconditional items and granted features are visible.
+    #[must_use]
+    pub fn shows(&self, requires: Option<Feature>) -> bool {
+        requires.is_none_or(|feature| self.0.contains(feature.0))
+    }
+}
+
 /// Whether a feature an extension grants can be used in this session.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum FeatureGate {

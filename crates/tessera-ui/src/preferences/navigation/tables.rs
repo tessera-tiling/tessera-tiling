@@ -283,6 +283,7 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_SECTION_LAYOUTS_CUSTOM,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
     .focusing("layouts.custom-layouts-folder"),
     SearchAnchor::control(
         "layouts.available",
@@ -345,6 +346,7 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
     .named(tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER),
     SearchAnchor::control(
         "layouts.table",

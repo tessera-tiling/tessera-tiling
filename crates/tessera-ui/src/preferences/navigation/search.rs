@@ -19,9 +19,6 @@ const AREAS_ONLY: [&str; 5] = [
 /// so there is no scope or output choice.
 const NOT_ON_THE_PAGE: [&str; 2] = ["session.scope", "session.output"];
 
-/// The entries about custom layouts: absent where the platform does not support them.
-const CUSTOM_ONLY: [&str; 2] = ["layouts.custom", "layouts.custom-layouts-folder"];
-
 /// The search entry that exists only while the page moves windows to monitors instead.
 pub(super) const MONITORS_ONLY: &str = "session.windows-monitors";
 
@@ -119,7 +116,6 @@ impl SearchIndex {
             }
         }
         let sides = crate::preferences::edit::sides_start_on(model);
-        let custom = model.custom_layouts != crate::extension::FeatureGate::Unsupported;
         self.entries.retain(|entry| {
             let id = entry.anchor.as_str();
             entry.section.offered(model)
@@ -128,7 +124,6 @@ impl SearchIndex {
                 && (to_monitors || entry.key != MONITORS_ONLY)
                 && (board_shown || id != BOARD_ANCHOR)
                 && !NOT_ON_THE_PAGE.contains(&id)
-                && (custom || !CUSTOM_ONLY.contains(&id))
                 // `areas::on_move` draws `WorkspaceAutoBackAndForth` only inside the "When moving"
                 // group, which is omitted when `FollowThrown` is not offered.
                 && (general.control_offered(crate::preferences::edit::ControlId::FollowThrown.id())

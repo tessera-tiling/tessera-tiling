@@ -89,6 +89,19 @@ impl LicensePort for FakeLicense {
         Ok(self.0.clone())
     }
 
+    fn granted(&self, access: &tessera_app::LicenseState) -> tessera_ui::extension::FeatureSet {
+        [
+            Feature::CUSTOM_LAYOUTS,
+            Feature::WINDOW_SESSIONS,
+            Feature::CONFIG_SYNC,
+            Feature::CONTEXT_PROFILES,
+            Feature("fake-extension"),
+        ]
+        .into_iter()
+        .filter(|feature| self.gate(access, *feature) == FeatureGate::Available)
+        .collect()
+    }
+
     fn gate(&self, access: &tessera_app::LicenseState, _feature: Feature) -> FeatureGate {
         tessera_app::uniform_gate(access)
     }

@@ -336,3 +336,33 @@ fn only_the_folder_change_raises_the_failed_save_band() {
     let band = notices.band().expect("the window reports the failed save");
     assert!(band.id.to_string().contains("save-failed"));
 }
+
+#[test]
+fn extension_without_a_grant_is_absent() {
+    register_sections(&FAKE_SECTIONS).expect("the slug is free");
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+    assert!(!FAKE_SECTION.offered(&model));
+    assert!(
+        build_search_index(&localizer)
+            .offered(&model)
+            .entries_for(FAKE_SECTION)
+            .is_empty()
+    );
+    model.features = [tessera_ui::extension::Feature("fake-extension")]
+        .into_iter()
+        .collect();
+    assert!(FAKE_SECTION.offered(&model));
+    assert_eq!(
+        build_search_index(&localizer)
+            .offered(&model)
+            .entries_for(FAKE_SECTION)
+            .len(),
+        2
+    );
+    model.pages.clear();
+    assert!(!FAKE_SECTION.offered(&model));
+}

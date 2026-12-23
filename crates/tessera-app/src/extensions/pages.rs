@@ -12,7 +12,6 @@
 //! [`PreferencesModel::pages`]: tessera_ui::preferences::PreferencesModel::pages
 //! [`PreferencesChange::Contributed`]: tessera_ui::preferences::PreferencesChange::Contributed
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use tessera_config::AppConfig;
@@ -167,8 +166,8 @@ pub struct SyncFacts {
 
 /// The pages an extension contributes whose state the session holds.
 pub trait PagePort {
-    /// The state of each page the port fills, by section slug, read from `host`.
-    fn pages(&self, host: &dyn PageHost) -> BTreeMap<String, serde_json::Value>;
+    /// The optional state of a granted section, read from `host`.
+    fn state(&self, section: SectionId, host: &dyn PageHost) -> Option<serde_json::Value>;
 
     /// Applies `change`, which the page of `section` sent, to `host`.
     ///
@@ -188,8 +187,8 @@ pub trait PagePort {
 pub struct NoPages;
 
 impl PagePort for NoPages {
-    fn pages(&self, _host: &dyn PageHost) -> BTreeMap<String, serde_json::Value> {
-        BTreeMap::new()
+    fn state(&self, _section: SectionId, _host: &dyn PageHost) -> Option<serde_json::Value> {
+        None
     }
 
     fn apply(

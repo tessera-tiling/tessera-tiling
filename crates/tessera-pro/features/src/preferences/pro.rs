@@ -34,6 +34,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: "⚿",
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: None,
     offered,
 };
 

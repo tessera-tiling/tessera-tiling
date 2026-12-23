@@ -390,6 +390,10 @@ impl LicensePort for ProLicense {
             .state())
     }
 
+    fn granted(&self, access: &tessera_app::LicenseState) -> tessera_ui::extension::FeatureSet {
+        FeatureAccess::read(access).granted()
+    }
+
     fn gate(&self, access: &LicenseState, feature: Feature) -> FeatureGate {
         ProFeature::of(feature).map_or(FeatureGate::Unsupported, |feature| {
             FeatureAccess::read(access).access(feature).into()

@@ -49,6 +49,7 @@ static CORE_SECTIONS: [SectionId; SECTIONS.len()] = {
 ///     glyph: "",
 ///     group: NavGroup::Contributed(tessera_i18n::ids::UI_NAV_LABEL_GENERAL),
 ///     anchors: SectionAnchors::Controls(&[]),
+///     requires: None,
 ///     offered: |_| true,
 /// };
 /// assert_eq!(EXTRA.id.id(), "extra");

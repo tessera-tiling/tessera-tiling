@@ -53,6 +53,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: "✦",
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: Some(crate::access::ProFeature::Mcp.feature()),
     offered,
 };
 

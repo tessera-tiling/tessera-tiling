@@ -48,6 +48,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
         ids::UI_SECTION_ACTIONS,
         &[],
     )]),
+    requires: None,
     offered: |_| true,
 };
 
