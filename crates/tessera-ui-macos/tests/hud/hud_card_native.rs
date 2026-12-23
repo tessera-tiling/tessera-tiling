@@ -290,6 +290,10 @@ mod native {
             let tree = Hud::tree(&notice);
             let parts = HudParts::of(&tree).expect("the notice builds a HUD tree");
             let (panel, card) = shown(app, &hud, &notice);
+            assert!(
+                panel.ignoresMouseEvents(),
+                "a card without an action takes the pointer"
+            );
             let panels = app
                 .windows()
                 .into_iter()
@@ -298,13 +302,12 @@ mod native {
             assert_eq!(panels, 1, "one HUD panel, not one per notice");
             assert_eq!(
                 card.subviews().len(),
-                4,
-                "the card holds the material, the background, the one HUD node's stack and the \
-                 target of a press"
+                3,
+                "the card holds the material, the background and the one HUD node's stack"
             );
             assert_eq!(
                 panel.contentView().expect("content").subviews().len(),
-                4,
+                3,
                 "no second card in the panel"
             );
             let mut shown_lines: Vec<String> = visible::<NSTextField>(&card)
