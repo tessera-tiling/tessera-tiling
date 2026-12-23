@@ -31,3 +31,52 @@ pub fn reduced_motion() -> bool {
     );
     matches!(animations, Ok((Variant(false),)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn two_shows_share_one_initial_read() {
+        let (reads, received) = mpsc::channel();
+        let show = observe(move |state| {
+            state.apply(APPEARANCE, MOTION, &1_u32);
+            reads.send(()).unwrap();
+        });
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(show());
+        assert!(show());
+        assert_eq!(received.try_iter().count(), 0);
+    }
+
+    #[test]
+    fn a_setting_change_reaches_the_next_show() {
+        let (send, receive) = mpsc::channel();
+        let show = observe(move |state| send.send(state).unwrap());
+        let state = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        state.apply(GNOME, ANIMATIONS, &false);
+        assert!(show());
+        state.apply(APPEARANCE, MOTION, &0_u32);
+        assert!(!show());
+        state.apply(GNOME, ANIMATIONS, &false);
+        state.apply(APPEARANCE, "color-scheme", &1_u32);
+        assert!(!show());
+        state.apply(APPEARANCE, MOTION, &1_u32);
+        assert!(show());
+    }
+
+    #[test]
+    fn shows_return_the_default_while_the_portal_is_still_waiting() {
+        let (release, wait) = mpsc::channel();
+        let (started, pending) = mpsc::channel();
+        let show = observe(move |_state| {
+            started.send(()).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(5));
+        });
+        pending.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!show());
+        assert!(!show());
+        release.send(()).unwrap();
+    }
+}
