@@ -128,8 +128,10 @@ fn drive(style: &str, look: Rc<dyn GtkLook>) -> String {
         .downcast::<gtk4::Button>()
         .expect("the New rule node is a button")
         .emit_clicked();
+    // The dialog of a look is on the window before it shows its form, and a reader types only into
+    // a field on the screen.
     support::settle_until("the rule editor to open", || {
-        find("rules.editor.app").is_some()
+        find("rules.editor.app").is_some_and(|field| field.is_mapped())
     });
 
     // The file becomes unwritable, then the rule is typed and saved.
