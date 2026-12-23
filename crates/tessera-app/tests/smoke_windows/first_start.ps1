@@ -27,6 +27,12 @@ function Trace-Window($window) {
     } catch { [Console]::Error.WriteLine("Parent lookup failed: $_") }
     [Console]::Error.WriteLine("$key parent=$parent fixture=$PID")
 }
+# Regression cases for the guard, independent of display topology and locale.
+$notice = 'A layout suggestion for DISPLAY2 is waiting in Preferences'
+if (Is-PreferencesWindow 0 $notice) { throw 'Notice mistaken for Preferences' }
+if (Is-PreferencesWindow 2 'Welcome to Tessera') { throw 'Welcome mistaken for Preferences' }
+if (!(Is-PreferencesWindow 1 'Einstellungen')) { throw 'Translated Preferences missed' }
+
 function Welcome {
     $byPid = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$daemon.Id)
