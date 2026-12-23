@@ -178,6 +178,24 @@ fn the_menu_lists_a_copied_session_file_by_its_own_name() {
     );
 }
 
+/// A settings file edited by hand can name one layout twice; the menu lists it once.
+#[test]
+fn the_menu_lists_a_layout_named_twice_in_the_settings_once() {
+    let (_dir, app, _) = session_with_gimp_missing("  - grid\n  - tall\n");
+
+    let tree = menu(&tray_model(&app));
+
+    let layouts: Vec<_> = tree
+        .nodes()
+        .filter_map(|node| match node.action {
+            Some(TrayAction::SelectLayout(layout)) => Some(layout),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(layouts, [LayoutId::Tall, LayoutId::Grid]);
+    preferences_model(&app);
+}
+
 /// "Launch missing applications" is a saved setting, on by default, that the tray follows.
 #[rstest::rstest]
 #[case::by_default("", 1)]
