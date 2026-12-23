@@ -3,7 +3,7 @@
 # Cargo target runner: runs one test binary as the signed `app.tesseratiling.Smoke` bundle, so
 # macOS checks that bundle's own Accessibility grant, not the terminal's.
 # Usage (one live test at a time, from a logged-in desktop session), for a `harness = false` target:
-#   CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/packages/macos/smoke-test-runner.sh \
+#   CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/.github/workflows/packages/macos/smoke-test-runner.sh \
 #     cargo test --locked -p tessera-app --test smoke_macos_live_main_pane
 # or, for a libtest live test, `cargo nextest run --locked --profile tier4 ... --run-ignored only`.
 # The bundle id and the local certificate match the smoke bundle, so the grant the owner gave it

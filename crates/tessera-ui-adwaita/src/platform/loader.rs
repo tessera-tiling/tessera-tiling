@@ -16,7 +16,7 @@ mod privilege;
 #[cfg(test)]
 mod tests;
 
-pub use adw::{AddFunction, Adw, ResponseAppearance};
+pub use adw::{AddFunction, Adw};
 pub use plan::{LibraryTarget, plan_library, system_library_dirs};
 pub use privilege::verify;
 pub use tessera_ui::trust::{FileFacts, FileKind, ProcessTrust, TrustError, Verified, judge};

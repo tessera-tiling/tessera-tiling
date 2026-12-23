@@ -212,10 +212,6 @@ pub fn holds_focus(view: &NSView) -> bool {
 pub struct Window {
     window: Retained<NSWindow>,
     _delegate: Retained<WindowDelegate>,
-    /// The fixed width and the smallest height of a [`Window::split`] window, as declared:
-    /// [`Window::adopt_content_of`] takes them from here, never from the native window.
-    width: f64,
-    min_height: f64,
 }
 
 impl Window {
@@ -233,15 +229,7 @@ impl Window {
             | NSWindowStyleMask::Closable
             | NSWindowStyleMask::Miniaturizable
             | NSWindowStyleMask::Resizable;
-        let this = Self::make(
-            mtm,
-            title,
-            size,
-            min.map_or(0.0, |(_, height)| height),
-            style,
-            false,
-            on_close,
-        );
+        let this = Self::make(mtm, title, size, style, false, on_close);
         if let Some((width, height)) = min {
             this.window.setContentMinSize(CGSize::new(width, height));
         }
@@ -254,7 +242,6 @@ impl Window {
         mtm: MainThreadMarker,
         title: &str,
         size: (f64, f64),
-        min_height: f64,
         style: NSWindowStyleMask,
         locked: bool,
         on_close: impl Fn() + 'static,
@@ -289,8 +276,6 @@ impl Window {
         Self {
             window,
             _delegate: delegate,
-            width: size.0,
-            min_height,
         }
     }
 
@@ -353,56 +338,6 @@ impl Window {
             }
         });
         crate::platform::runloop::activate();
-    }
-
-    /// Ends the editing of a text box of the window, committing it.
-    pub fn end_editing(&self) {
-        self.window.makeFirstResponder(None);
-    }
-
-    /// Takes the content of `fresh`, a window [`Window::split`] made and never showed: its
-    /// page, title-bar accessories, title and size limits. This window stays the one on
-    /// screen, so a rebuild is never a second window: its place, level, key state and delegate
-    /// stay, and so does the height the user chose; the width is the one `fresh` has.
-    /// Neither activates the application nor raises the window above others.
-    pub fn adopt_content_of(&self, fresh: &Window) {
-        let frame = self.window.frame();
-        let width = fresh.width;
-        let min = CGSize::new(width, fresh.min_height);
-        let max = CGSize::new(width, f64::MAX);
-        let controller = fresh.window.contentViewController();
-        fresh.window.setContentViewController(None);
-        let accessories = fresh.window.titlebarAccessoryViewControllers();
-        for _ in 0..accessories.len() {
-            fresh.window.removeTitlebarAccessoryViewControllerAtIndex(0);
-        }
-        for _ in 0..self.window.titlebarAccessoryViewControllers().len() {
-            self.window.removeTitlebarAccessoryViewControllerAtIndex(0);
-        }
-        self.window.setContentViewController(controller.as_deref());
-        self.window.setContentMinSize(min);
-        self.window.setContentMaxSize(max);
-        for accessory in accessories {
-            self.window.addTitlebarAccessoryViewController(&accessory);
-        }
-        self.window.setTitle(&fresh.window.title());
-        let initial = fresh.window.initialFirstResponder();
-        self.window.setInitialFirstResponder(initial.as_deref());
-        // The new content may come without a responder chain, the window itself holding the
-        // keys: only a window becoming key names its first responder alone.
-        let window_ptr = Retained::as_ptr(&self.window).cast::<()>();
-        let lost = self.window.firstResponder().is_none_or(|responder| {
-            std::ptr::eq(Retained::as_ptr(&responder).cast::<()>(), window_ptr)
-        });
-        if lost && let Some(initial) = &initial {
-            self.window.makeFirstResponder(Some(&***initial));
-        }
-        // The controller sized the window to its view: the place and the height stay.
-        self.set_frame(CGRect::new(
-            frame.origin,
-            CGSize::new(width, frame.size.height),
-        ));
-        sync_activation_policy(self.window.mtm(), None, None);
     }
 
     /// Sets the title of the window.

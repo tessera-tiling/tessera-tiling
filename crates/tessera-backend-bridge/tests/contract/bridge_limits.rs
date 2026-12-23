@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_backend::{BackendError, BackendOperation, OperationSet};
-use tessera_backend_bridge::{
-    BRIDGE_OPERATIONS, CommandKind, IpcFault, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE,
-};
-
-#[test]
-fn bridge_limits_are_the_backend_contract_values() {
-    assert_eq!(MAX_WINDOWS_PER_PAGE, 256);
-    assert_eq!(MAX_SNAPSHOT_PAGES, 1024);
-    assert_eq!(MAX_WINDOWS_PER_PAGE, tessera_backend::MAX_WINDOWS_PER_PAGE);
-    assert_eq!(MAX_SNAPSHOT_PAGES, tessera_backend::MAX_SNAPSHOT_PAGES);
-}
+use tessera_backend_bridge::{BRIDGE_OPERATIONS, CommandKind, IpcFault};
 
 #[test]
 fn the_bridges_implement_the_tiling_minimum_and_every_shared_command() {

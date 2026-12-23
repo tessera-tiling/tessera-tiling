@@ -12,7 +12,7 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 | `lib.rs` | Module list and re-exports; `forbid(unsafe_code)` off Windows. |
 | `provider.rs` | `WINUI_PROVIDER_ID` (`"winui"`) and `WinUiProviderFactory`: chosen when the WinUI 3 runtime can run, refused with a typed reason otherwise; pure, tested on every host. |
 | `profile.rs` | `WinUiProfile` (control class per node kind), `WinUiTranslation`, `uia_heading_level`, `PrefsMetrics` (the pixel values the pages draw at). |
-| `hud.rs` | `WinUiSessionHud` and the `HudSurface` of a peer; tests in `hud/tests.rs`. |
+| `hud.rs` | `WinUiSessionHud` and the `HudSurface` of a peer. |
 | `peers.rs` | `WinUiPeer`, `WinUiToolkitFactory`; `peers/dialog.rs` (`WinUiSheetPeer`, `WinUiDialogPeer`), `peers/services.rs` (tray and notification backends), `peers/tree.rs` + `peers/tree/` (Windows only: the `Painter`). |
 | `runtime.rs` | `Win32RuntimeAdapter`; `runtime/preferences.rs` (`dispatch_preferences_change`, opening Preferences, owner requests), `runtime/winui.rs` (`WinUiRuntimeAdapter`); delegates OS services to `tessera-ui-platform-windows`. |
 | `error.rs` | `Win32PreferencesError` (`thiserror`). |

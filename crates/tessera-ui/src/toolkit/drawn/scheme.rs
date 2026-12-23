@@ -138,14 +138,3 @@ pub struct SidebarSelectionValues {
     /// The weight of the text over the selection.
     pub weight: Weight,
 }
-
-impl SidebarSelectionValues {
-    /// How much of `fill` shows over the background in the scheme, out of 255.
-    pub const fn fill_alpha(&self, dark: bool) -> u8 {
-        if dark {
-            self.fill_alpha_dark
-        } else {
-            self.fill_alpha_light
-        }
-    }
-}

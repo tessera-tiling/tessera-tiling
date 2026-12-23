@@ -67,11 +67,6 @@ pub fn selection_text(
 }
 
 impl AreaWindow {
-    /// The "create rule for this app" action of the row.
-    pub fn create_rule_label(&self, localizer: &tessera_i18n::Localizer) -> String {
-        localizer.text_with_pairs("ui-areas-create-rule-for", &[("app", self.app.clone())])
-    }
-
     /// The accessible name of the row: app, title (when it has one) and the area `area`.
     pub fn label(&self, area: &str, localizer: &tessera_i18n::Localizer) -> String {
         let mut args = tessera_i18n::FluentArgs::new();

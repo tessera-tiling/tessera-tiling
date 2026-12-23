@@ -202,22 +202,6 @@ pub fn mark_invalid(control: &impl IsA<gtk4::Accessible>, invalid: bool) {
 /// [`open_closed_folds`] finds.
 pub const FOLD_BODY_CLASS: &str = "tessera-fold-body";
 
-/// Opens every closed fold the widget sits in, so what the reader must see there (a search
-/// result, a rejection) is not hidden. The header is pressed as the reader would: the core
-/// flips the fold and the page is made again.
-pub fn open_closed_folds(widget: &impl IsA<gtk4::Widget>) {
-    let mut ancestor = widget.parent();
-    while let Some(parent) = ancestor {
-        if parent.has_css_class(FOLD_BODY_CLASS)
-            && !parent.is_visible()
-            && let Some(toggle) = parent.prev_sibling().and_downcast::<gtk4::ToggleButton>()
-        {
-            toggle.emit_clicked();
-        }
-        ancestor = parent.parent();
-    }
-}
-
 /// Ties a control to the text that describes it, so a screen reader reads the
 /// description with the control (WCAG 1.3.1).
 pub fn set_description(

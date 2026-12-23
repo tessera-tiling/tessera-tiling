@@ -167,18 +167,6 @@ impl CycleState {
         self.active
     }
 
-    /// Records the layout `workspace` now uses, for the badge.
-    pub fn set_area_layout(&mut self, workspace: u32, layout: LayoutId) {
-        for area in self.areas.iter_mut().filter(|a| a.workspace == workspace) {
-            area.layout = layout;
-        }
-    }
-
-    /// Records whether workspaces keep their own layout, for the badge.
-    pub fn set_per_workspace(&mut self, per_workspace: bool) {
-        self.per_workspace = per_workspace;
-    }
-
     pub fn shown(&self) -> LayoutId {
         self.shown
     }
@@ -401,7 +389,7 @@ mod tests {
             state.badge(&localizer),
             Some(localizer.text("ui-layouts-in-use"))
         );
-        state.set_per_workspace(true);
+        state.per_workspace = true;
         state.areas = vec![
             Area {
                 workspace: 1,
@@ -513,30 +501,5 @@ mod area_tests {
         assert_eq!((state.active(), state.shown()), (active, shown));
         state.accept(&ask);
         assert_eq!((state.active(), state.shown()), (other, other));
-    }
-
-    #[test]
-    fn an_area_layout_follows_its_workspace() {
-        let localizer = Localizer::with_locale("en");
-        let mut model = PreferencesModel::new(&localizer);
-        model.per_workspace_layouts = true;
-        model.workspace_layout_rows = vec![super::super::WorkspaceLayoutRow {
-            workspace: 3,
-            name: "Desk".to_owned(),
-            layout: LayoutId::Tall,
-        }];
-        model.active_workspace = 3;
-        let mut state = CycleState::new(&model, &localizer);
-        state.show(0);
-        let shown = state.shown();
-        state.set_area_layout(3, shown);
-        assert!(state.badge(&localizer).unwrap().contains("Desk"));
-        state.set_per_workspace(false);
-        assert_eq!(
-            state.badge(&localizer),
-            state
-                .shown_is_active()
-                .then(|| localizer.text("ui-layouts-in-use"))
-        );
     }
 }

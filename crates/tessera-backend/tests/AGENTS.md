@@ -10,7 +10,7 @@ Integration tests of the port: operation outcome classification, queue overflow,
 | File | Description |
 |---|---|
 | `driver.rs`, `operation_outcome_contract.rs`, `native_operations.rs` | Applied/timeout classification with a hand-moved clock; geometry classification; diagnostic codes |
-| `event_queue_contract.rs`, `event_loss_contract.rs`, `wake_limits_contract.rs` | Queue overflow and loss reporting; wake bounds |
+| `event_queue_contract.rs`, `event_loss_contract.rs` | Queue overflow and loss reporting |
 | `drag_state.rs`, `grab_policy.rs`, `tracker_state.rs`, `frame_ledger_golden.rs` | Drag machine, chord grab policy, tracker and heartbeat, frame ledger |
 | `backend_registry.rs`, `registry_permutations.rs`, `backend_tick.rs`, `all_backend_ids_and_traces_contract.rs`, `trace_contract.rs` | Selection types, slugs, traces, tick |
 | `atomic_capabilities_contract.rs`, `capability_matrix_and_unsupported_contract.rs`, `native_facets.rs`, `facet_forwarding.rs`, `traits_contract.rs` | Capability and facet rules |

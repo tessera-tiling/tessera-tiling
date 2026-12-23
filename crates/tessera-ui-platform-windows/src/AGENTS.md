@@ -12,7 +12,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 | `lib.rs` | Module list and exports; off Windows `forbid(unsafe_code)`. |
 | `tray.rs` | Tray module root: declares `menu` and re-exports `Win32TrayHost` from `tray/host.rs`. |
 | `notification.rs`, `notification/app_notification.rs` | `AppNotificationPayload` and Windows App SDK `AppNotificationManager` delivery. |
-| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, `WindowsServiceManager`, `InMemoryWindowsRegistryBackend` (test-support), run-command helpers. |
+| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, `InMemoryWindowsRegistryBackend` (test-support), run-command helpers. |
 | `hud.rs` | `Win32HudSurface` and HUD parts. |
 | `shell.rs` | Process-wide WinUI shell: `start_shell`, `open_window`, `shell_available`, `take_failures`, `take_first_failure`. |
 | `runtime.rs` | Re-exports the message-loop `Runtime`; a no-op runtime off Windows. |

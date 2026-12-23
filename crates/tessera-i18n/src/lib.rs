@@ -371,50 +371,6 @@ pub fn workspace_name(localizer: &Localizer, number: u32) -> String {
     localizer.text_with("ui-workspace-name", &args)
 }
 
-/// `reason` as a sentence to put after a help text: it starts with a capital and ends with a
-/// full stop. The reasons a switch is unavailable come from the same catalog ids that read
-/// inside other messages ("the operation was not applied ({reason})"), so they are lowercase
-/// fragments without a stop, and the one sentence they join is written here, not in the catalog.
-pub fn sentence_of(reason: &str) -> String {
-    let mut chars = reason.trim().chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-    let mut sentence: String = first.to_uppercase().chain(chars).collect();
-    if let Some(last) = sentence.chars().last()
-        && !".!?。！？".contains(last)
-    {
-        // A Japanese or Chinese sentence ends with the ideographic stop.
-        let ideographic = ('\u{3040}'..='\u{9fff}').contains(&last);
-        sentence.push(if ideographic { '。' } else { '.' });
-    }
-
-    sentence
-}
-
-#[cfg(test)]
-mod sentence_tests {
-    use super::sentence_of;
-
-    #[test]
-    fn sentence_of_capitalizes_and_stops_a_reason() {
-        assert_eq!(
-            sentence_of("não foi possível entregar a solicitação"),
-            "Não foi possível entregar a solicitação."
-        );
-        assert_eq!(
-            sentence_of("the request could not be delivered"),
-            "The request could not be delivered."
-        );
-        assert_eq!(sentence_of("Already a sentence."), "Already a sentence.");
-        assert_eq!(
-            sentence_of("リクエストを送信できませんでした"),
-            "リクエストを送信できませんでした。"
-        );
-        assert_eq!(sentence_of(""), "");
-    }
-}
-
 #[cfg(test)]
 mod embed_tests {
     use super::*;
