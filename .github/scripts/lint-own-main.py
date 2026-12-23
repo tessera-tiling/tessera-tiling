@@ -27,12 +27,14 @@ def supports(target, system):
     return True
 
 
-def commands(metadata, system):
+def commands(metadata, system, triple):
     for package in metadata["packages"]:
         for target in package["targets"]:
             if "test" not in target["kind"] or target["test"] or not supports(target, system):
                 continue
             args = ["cargo", "clippy", "--locked", "-p", package["name"], "--test", target["name"]]
+            if triple:
+                args.extend(["--target", triple])
             features = target.get("required-features", [])
             if features:
                 args.extend(["--features", ",".join(features)])
@@ -42,6 +44,7 @@ def commands(metadata, system):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("system", choices=["linux", "macos", "windows"])
+    parser.add_argument("--target", help="the triple of the lint before it, to share its build")
     parser.add_argument("--metadata", type=Path, help="read saved cargo metadata")
     parser.add_argument("--run", action="store_true", help="also execute each printed command")
     args = parser.parse_args()
@@ -50,7 +53,7 @@ def main():
     else:
         command = ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]
         metadata = json.loads(subprocess.check_output(command))
-    for command in commands(metadata, args.system):
+    for command in commands(metadata, args.system, args.target):
         print(shlex.join(command), flush=True)
         if args.run:
             subprocess.run(command, check=True)
