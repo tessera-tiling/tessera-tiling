@@ -15,8 +15,16 @@ impl Base {
             .is_none_or(|last| last == (&manifest.generation, &manifest.identity()))
     }
 
+    /// Whether this machine published nothing yet under the id `machine`.
+    fn is_new(&self, machine: &str) -> bool {
+        self.own.is_empty() && !self.seen.contains_key(machine)
+    }
+
     /// Whether another machine with the same id wrote `manifest`.
     fn is_foreign(&self, manifest: &Manifest) -> bool {
+        if self.is_new(&manifest.machine) {
+            return true;
+        }
         let forgotten = self
             .own
             .first_key_value()
@@ -27,18 +35,26 @@ impl Base {
     }
 
     /// Remembers `manifest` before it is published, so that a crash after that leaves no
-    /// snapshot this machine does not know.
+    /// snapshot this machine does not know. The first one comes after generation 0, which stands
+    /// for all before it: this machine wrote none of them.
     pub(super) fn remember(&mut self, manifest: &Manifest) {
+        if self.is_new(&manifest.machine) {
+            self.own.insert(0, String::new());
+        }
         self.own.insert(manifest.generation, manifest.identity());
         while self.own.len() > REMEMBERED {
             self.own.pop_first();
         }
     }
 
-    /// The snapshots of `theirs`, all under the id of this machine, that it did not write, and the
-    /// generation of the first one. One older than those it remembers may be its own.
-    fn first_foreign(&self, theirs: &Snapshots) -> Option<u64> {
-        let oldest = *self.own.first_key_value()?.0;
+    /// The generation of the first snapshot of `theirs`, all under the id `machine` of this one,
+    /// that it did not write. One older than those it remembers may be its own.
+    fn first_foreign(&self, machine: &str, theirs: &Snapshots) -> Option<u64> {
+        let oldest = match self.own.first_key_value() {
+            Some((oldest, _)) => *oldest,
+            None if self.is_new(machine) => 0,
+            None => return None,
+        };
         theirs
             .iter()
             .filter(|(identity, generation)| {
@@ -69,7 +85,7 @@ impl Base {
     /// `theirs` that this one does not know. What this machine changed after the last snapshot
     /// before they parted is an edit of the new one.
     fn leave(&mut self, old: &str, new: &str, theirs: &Snapshots) {
-        let parted = self.first_foreign(theirs).unwrap_or(0);
+        let parted = self.first_foreign(old, theirs).unwrap_or(0);
         let both = |(generation, identity): &(&u64, &String)| {
             **generation < parted && theirs.contains_key(*identity)
         };
@@ -143,7 +159,9 @@ impl SyncLink {
     pub(super) fn leave_id_shared_by(&mut self, manifest: &Manifest) -> Result<(), SyncError> {
         let base = self.recorded();
         match manifest.included.get(&self.machine) {
-            Some(theirs) if base.first_foreign(theirs).is_some() => self.leave_id(base, theirs),
+            Some(theirs) if base.first_foreign(&self.machine, theirs).is_some() => {
+                self.leave_id(base, theirs)
+            }
             _ => Ok(()),
         }
     }
@@ -152,7 +170,9 @@ impl SyncLink {
         let new = self
             .state
             .new_machine_id(crate::platform::machine_id_bits)?;
-        let mine = self.own_manifest().filter(|own| !base.is_foreign(own));
+        let mine = self
+            .own_manifest()
+            .filter(|own| base.own.get(&own.generation) == Some(&own.identity()));
         base.leave(&self.machine, &new, theirs);
         if let (Some(own), Some(read)) = (mine, &mut base.read) {
             // The snapshot that stays under the old id has nothing new for this machine.
