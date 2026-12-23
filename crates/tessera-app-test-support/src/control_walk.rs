@@ -70,6 +70,8 @@ pub struct Walk {
     pub faults: BTreeSet<(String, Fault)>,
     /// Each setting the walk found a row for.
     pub settings: BTreeSet<&'static str>,
+    /// Settings that received an input in at least one state of the walk.
+    pub exercised: BTreeSet<&'static str>,
     /// Each control that sent a change, and whether one of its changes moved a window.
     moved: BTreeMap<String, bool>,
 }
@@ -86,6 +88,7 @@ pub fn walk(desk: Desk) -> Walk {
             let page = page.join().expect("the page is walked");
             all.faults.extend(page.faults);
             all.settings.extend(page.settings);
+            all.exercised.extend(page.exercised);
         }
         let approval = walk_arranged(
             Desk {
@@ -95,6 +98,7 @@ pub fn walk(desk: Desk) -> Walk {
             SectionId::Application,
         );
         all.settings.extend(approval.settings);
+        all.exercised.extend(approval.exercised);
         all.faults.extend(approval.faults);
         let running = desk.set_up();
         let mut header = Bench::open(&running, SectionId::About);
@@ -107,6 +111,7 @@ pub fn walk(desk: Desk) -> Walk {
         header.edit(&(id.clone(), Edit::Toggle(wanted)));
         header.settle();
         all.settings.insert(ControlId::Tiling.id());
+        all.exercised.insert(ControlId::Tiling.id());
         if enabled(&header) != wanted {
             all.faults.insert((path(&id), Fault::Dead));
         }
@@ -142,6 +147,7 @@ pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
     let more: Vec<_> = idle.chain(only_per_monitor).collect();
     shared.faults.extend(more);
     shared.settings.extend(per_monitor.settings);
+    shared.exercised.extend(per_monitor.exercised);
     shared
 }
 
@@ -177,6 +183,12 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
                 };
                 let step = (node.id.clone(), Edit::Text(text.into()));
                 at_place.edit(&step);
+                found.exercised.extend(
+                    node.id
+                        .key("row")
+                        .and_then(ControlId::parse)
+                        .map(ControlId::id),
+                );
                 walked.insert(node.id.clone());
                 place.push(step);
             }
@@ -189,6 +201,7 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
             }
             for (edit, wanted) in inputs(node) {
                 let step = (node.id.clone(), edit);
+                found.exercised.extend(setting.map(ControlId::id));
                 let led_on = try_control(desk, section, &place, node, &step, wanted, &mut found);
                 if led_on {
                     places.push([place.clone(), vec![step]].concat());
