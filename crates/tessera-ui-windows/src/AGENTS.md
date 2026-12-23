@@ -42,7 +42,7 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`.
 
 ### External
-`thiserror`, `tracing`, `windows`, `windows-reactor` (Windows).
+`tracing`, `windows`, `windows-reactor` (Windows).
 
 ## Manual Notes
 

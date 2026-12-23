@@ -38,7 +38,7 @@ Focal: `cargo nextest run --locked -p tessera-ui-windows` (Windows-only tests ar
 `tests/peer_factory.rs` `every_swept_page_keeps_the_layout_invariants` (Windows only: GDI measures the text) checks every swept page against the layout invariants of `tessera_ui_test_support::conformance`.
 
 ## Dependencies
-Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-settings`. External: `thiserror`, `tracing`, `windows`, `windows-reactor`.
+Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-settings`. External: `tracing`, `windows`, `windows-reactor`.
 
 ## Manual Notes
 

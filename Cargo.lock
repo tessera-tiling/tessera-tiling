@@ -6482,7 +6482,6 @@ dependencies = [
  "tessera-ui-platform-windows",
  "tessera-ui-tables",
  "tessera-ui-test-support",
- "thiserror 2.0.21",
  "tracing",
  "windows 0.101.0",
  "windows-reactor-pre",
