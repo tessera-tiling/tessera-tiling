@@ -77,7 +77,9 @@ impl App {
         }
         self.observe_pointer_output();
         let target = match &command {
-            Command::OnOutput { output, .. } => Some(*output),
+            Command::OnOutput { output, .. } | Command::SetWorkspaceOutputLayout { output, .. } => {
+                Some(*output)
+            }
             _ => self.state.command_output(),
         };
         self.admit(&command).map_err(EffectFailure::Transient)?;
@@ -117,6 +119,10 @@ impl App {
             | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
+        let workspace_pick = match &command {
+            Command::SetWorkspaceLayout { workspace, layout } => Some((*workspace, *layout)),
+            _ => None,
+        };
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
@@ -125,6 +131,11 @@ impl App {
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
                 .map(Window::output)
+                .or_else(|| {
+                    let (workspace, layout) = workspace_pick?;
+                    tessera_core::commands::workspace_layout_refusal(&self.state, workspace, layout)
+                        .map(|(output, _)| output)
+                })
                 .or(target)
         {
             self.announce_windows_do_not_fit(output);

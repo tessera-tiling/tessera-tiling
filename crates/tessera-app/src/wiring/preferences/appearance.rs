@@ -27,9 +27,8 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetSmartGaps(mode) => {
-            session.update_prefs(|p| p.smart_gaps = mode)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+            session.store.edit_prefs(|p| p.smart_gaps = mode)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::SetHideMenuBarIcon(val) => {
             session.update_prefs(|p| p.hide_menu_bar_icon = val)?;
