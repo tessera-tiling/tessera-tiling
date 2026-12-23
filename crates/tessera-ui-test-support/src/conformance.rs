@@ -392,3 +392,6 @@ pub fn assert_notice_press(
     assert!(!input.current().activate());
     assert!(rx.try_recv().is_err());
 }
+
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms};

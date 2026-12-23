@@ -271,10 +271,10 @@ fn a_control_that_is_off_says_why() {
     let localizer = Localizer::with_locale("en");
     let store = MirrorStore::new();
     let mut realizer = Realizer::new(crate::IcedFactory::new(store.clone()));
-    assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
+    let mut draw = |page: &tessera_ui::toolkit::component::Tree| {
         crate::view::draw(
             &mut realizer,
-            &step.tree,
+            page,
             &tessera_ui_tables::iced::IcedTable,
             Viewport {
                 size: Size {
@@ -289,7 +289,10 @@ fn a_control_that_is_off_says_why() {
             |node, room| crate::preferences::measure(node, room, &localizer),
         )
         .expect("the page realizes");
-        let update = tree(&plan(&store, Surface::Preferences), "", false);
+        tree(&plan(&store, Surface::Preferences), "", false)
+    };
+    assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
+        let update = draw(&step.tree);
         let said = |id: &CoreId| {
             let id = node_id(id);
             update
@@ -310,6 +313,39 @@ fn a_control_that_is_off_says_why() {
             })
             .collect()
     });
+    use tessera_ui_test_support::conformance::{
+        ReaderControl, ReaderState, assert_reader_conforms,
+    };
+    assert_reader_conforms::<crate::IcedProfile, _, _>(
+        tessera_ui::Platform::Linux,
+        |control| match control.kind {
+            NodeKind::Switch
+                if matches!(control.look, Look::Checkbox | Look::CaptionedCheckbox) =>
+            {
+                Role::CheckBox
+            }
+            NodeKind::Number => Role::Slider,
+            _ => super::role(control.role, &Widget::Container),
+        },
+        |page| {
+            let update = draw(page);
+            move |id: &CoreId| {
+                let key = node_id(id);
+                let (_, peer) = update.nodes.iter().find(|(id, _)| *id == key)?;
+                Some(ReaderControl {
+                    role: peer.role(),
+                    name: peer.label().unwrap_or_default().to_owned(),
+                    description: peer.description().unwrap_or_default().to_owned(),
+                    enabled: !peer.is_disabled(),
+                    state: ReaderState {
+                        checked: peer.toggled().map(|value| value == Toggled::True),
+                        expanded: peer.is_expanded(),
+                        selected: peer.is_selected(),
+                    },
+                })
+            }
+        },
+    );
 }
 
 #[test]
