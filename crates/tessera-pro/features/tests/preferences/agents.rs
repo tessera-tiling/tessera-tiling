@@ -407,3 +407,41 @@ fn agents_level_keeps_unknown_names_and_enables_batch() {
             .any(|n| n.id.key("tool") == Some("focus_window"))
     );
 }
+
+#[test]
+fn agents_layout_invariants() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui_test_support::test_support::TestTable;
+    let tree = tree_in(McpMode::Control, &[]);
+    for width in [430, 1120] {
+        let viewport = Viewport {
+            size: Size {
+                width,
+                height: 4000,
+            },
+            compact: width == 430,
+        };
+        let frames = solve(
+            &tree,
+            &TestTable,
+            viewport,
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |_, room| Size {
+                width: room.min(84),
+                height: 24,
+            },
+        );
+        let chips = frames
+            .iter()
+            .filter(|f| f.id.key("level").is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(chips.len(), 12);
+        assert!(
+            chips
+                .iter()
+                .all(|f| f.rect.width > 0 && f.rect.width <= width)
+        );
+    }
+}
