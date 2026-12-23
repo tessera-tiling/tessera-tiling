@@ -443,7 +443,10 @@ Item {
                 FormCard.FormButtonDelegate {
                     required property int index
                     readonly property var actionNode: cell.node.children.filter(child => child.kind === "Button")[index] ?? null
-                    objectName: "settings-action-" + (actionNode ? actionNode.key : "")
+                    // A search answer and the return of the focus from a sheet find the button by these.
+                    objectName: actionNode ? actionNode.id : ""
+                    readonly property string searchAnchor: actionNode?.searchAnchor ?? ""
+                    function focusControl() { forceActiveFocus(); }
                     enabled: actionNode ? actionNode.enabled : false
                     text: Ui.text(actionNode)
                     Accessible.name: text
