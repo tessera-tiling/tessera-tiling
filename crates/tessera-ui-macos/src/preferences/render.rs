@@ -590,4 +590,4 @@ fn contributed_page_sheet() {
 }
 
 #[cfg(test)]
-mod recorder_tests;
+mod tests;
