@@ -13,9 +13,18 @@ if ($classic.Count -ne 1 -or $modern.Count -ne 1 -or $paint.Count -ne 1) {
     Write-Output 'Need unique Remote Desktop Connection and packaged Paint entries'
     exit 3
 }
+$manifest = Get-AppxPackageManifest -Package $paint[0].PackageFullName
+$app = @($manifest.Package.Applications.Application | Where-Object {
+    ($paint[0].PackageFamilyName + '!' + $_.Id) -eq $Packaged
+})
+if ($app.Count -ne 1 -or !$app[0].Executable) {
+    Write-Output 'No unique executable for the saved Paint identity'
+    exit 3
+}
+$paintPath = Join-Path $paint[0].InstallLocation $app[0].Executable
 $targets = @(
     @{ Key=$Desktop; Item=$classic[0]; Name='mstsc'; Path=$desktopPath },
-    @{ Key=$Packaged; Item=$modern[0]; Name='mspaint'; Path=(Join-Path $paint[0].InstallLocation 'PaintApp\mspaint.exe') }
+    @{ Key=$Packaged; Item=$modern[0]; Name=[IO.Path]::GetFileNameWithoutExtension($paintPath); Path=$paintPath }
 )
 foreach ($target in $targets) {
     if ((Get-Process -Name $target.Name -ErrorAction SilentlyContinue) -or !(Test-Path $target.Path)) {
