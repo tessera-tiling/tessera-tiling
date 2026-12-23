@@ -79,10 +79,7 @@ impl CompositorBridgeClient for KwinBridgeClient {
                     window_id, frame, ..
                 } => {
                     if let Some(r) = frame.and_then(|frame| frame.to_rect()) {
-                        out.push(BackendEvent::WindowFrameChanged {
-                            window: WindowId::new(window_id),
-                            frame: r,
-                        });
+                        out.push(held.moved(WindowId::new(window_id), r));
                     }
                 }
                 KWinEvent::WindowStateChanged {

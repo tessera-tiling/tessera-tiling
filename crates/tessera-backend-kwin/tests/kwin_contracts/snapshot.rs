@@ -932,8 +932,28 @@ fn kwin_holds_a_window_under_pointer_drag() {
     );
     assert_eq!(driver.held_windows(), HashSet::from([target]));
 
-    let finished = KWinEvent::WindowDragFinished {
+    let moved = KWinEvent::WindowFrameChanged {
         seq: 2,
+        epoch,
+        window_id: 42,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+        frame: Some(WireRect::new(30, 40, 300, 200)),
+    };
+    assert_eq!(script.push(&KWinPush::Event(moved)), KWinReply::Accepted);
+    let step = answer(&script, epoch, 1, one_window);
+    let held = driver.tick().expect("the tick of a step succeeds");
+    step.join().expect("script thread ends");
+    assert_eq!(
+        held.events,
+        vec![BackendEvent::WindowDragged {
+            window: target,
+            frame: rect(30, 40, 300, 200),
+        }],
+        "a step of a held window is no change to arrange"
+    );
+
+    let finished = KWinEvent::WindowDragFinished {
+        seq: 3,
         epoch,
         window_id: 42,
         window_type: tessera_backend_bridge::WireWindowType::Normal,
