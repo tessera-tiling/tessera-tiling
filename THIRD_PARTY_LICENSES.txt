@@ -71,7 +71,7 @@ https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
   453  Apache License 2.0
-  183  MIT License
+  185  MIT License
   25  ISC License
   7  BSD 3-Clause "New" or "Revised" License
   7  Unicode License v3
@@ -14113,6 +14113,8 @@ Used by:
   - gdk-pixbuf-sys 0.22.9 (https://github.com/gtk-rs/gtk-rs-core)
   - gdk-pixbuf 0.22.11 (https://github.com/gtk-rs/gtk-rs-core)
   - gdk4-sys 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
+  - gdk4-wayland-sys 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
+  - gdk4-wayland 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
   - gdk4-x11-sys 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
   - gdk4-x11 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
   - gdk4 0.11.5 (https://github.com/gtk-rs/gtk4-rs)
