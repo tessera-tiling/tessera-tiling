@@ -8,6 +8,7 @@
 //! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test preferences_saved_toast -- --test-threads=1`.
 
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use crate::support::{
     OpenPreferences, WriteLog, each_look, en, find_named, find_widget, open_with_services, settle,
@@ -39,7 +40,15 @@ fn says(window: &gtk4::ApplicationWindow, text: &str) -> bool {
     .is_some()
 }
 
-fn check_contrast(style: &str, dark: bool, window: &gtk4::ApplicationWindow, text: &str) {
+/// The contrast of the notice `text`, normal and with high contrast; what is too low goes to
+/// `faults`, so one run measures every look and scheme.
+fn check_contrast(
+    faults: &Mutex<Vec<String>>,
+    style: &str,
+    dark: bool,
+    window: &gtk4::ApplicationWindow,
+    text: &str,
+) {
     crate::support::settle_layout();
     let label = find_widget(window.upcast_ref(), &|widget| {
         widget
@@ -57,8 +66,10 @@ fn check_contrast(style: &str, dark: bool, window: &gtk4::ApplicationWindow, tex
     crate::support::settle_layout();
     let strong = painted_pill_colors(window.upcast_ref(), &label);
     set_provider_high_contrast(false);
-    assert!(
-        normal.ratio() >= 4.5 && strong.ratio() >= 4.5,
+    if normal.ratio() >= 4.5 && strong.ratio() >= 4.5 {
+        return;
+    }
+    faults.lock().unwrap().push(format!(
         "{style} dark={dark} {text}: {:.2}:1 {normal:?}, high contrast {:.2}:1 {strong:?}, label to window: {:?}",
         normal.ratio(),
         strong.ratio(),
@@ -72,13 +83,15 @@ fn check_contrast(style: &str, dark: bool, window: &gtk4::ApplicationWindow, tex
             tessera_ui_gtk_toolkit::platform::rgba_bytes(&w.color())
         ))
         .collect::<Vec<_>>()
-    );
+    ));
 }
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_saved_edit_floats_saved_without_taking_the_focus() {
-    each_look(|style, look| {
+    let faults = Arc::new(Mutex::new(Vec::new()));
+    let found = Arc::clone(&faults);
+    each_look(move |style, look| {
         for dark in [false, true] {
             let open = open(&format!("saved.{style}"), look, NotificationStyle::Hud);
             let (window, changes) = (open.window.clone(), Rc::clone(&open.changes));
@@ -105,10 +118,12 @@ fn a_saved_edit_floats_saved_without_taking_the_focus() {
                 focus,
                 "{style}: the notice leaves the focus where it was"
             );
-            check_contrast(style, dark, &window, &en("ui-feedback-retry-saved"));
+            check_contrast(&found, style, dark, &window, &en("ui-feedback-retry-saved"));
             window.destroy();
         }
     });
+    let faults = faults.lock().unwrap();
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 #[test]
@@ -155,11 +170,14 @@ fn the_test_notice_says_what_it_did_on_the_channel_in_use_and_not_saved() {
 }
 
 /// A write that fails floats the notice that the edit stays on screen but is not written, as
-/// the banner first shows it; the refused write floats no "Saved.".
+/// the banner first shows it; the refused write floats no "Saved.". The notice and the band can
+/// be read.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_write_that_failed_floats_the_not_saved_notice() {
-    each_look(|style, look| {
+    let faults = Arc::new(Mutex::new(Vec::new()));
+    let found = Arc::clone(&faults);
+    each_look(move |style, look| {
         for dark in [false, true] {
             let writes = WriteLog::default();
             writes.unwritable.set(true);
@@ -185,10 +203,19 @@ fn a_write_that_failed_floats_the_not_saved_notice() {
                 !says(&window, &en("ui-feedback-retry-saved")),
                 "{style}: a write that failed is not \"Saved.\""
             );
-            check_contrast(style, dark, &window, &en("ui-feedback-not-saved-toast"));
+            // The notice, then the title (the cause that `WriteLog` gives) and the line of the band.
+            for text in [
+                en("ui-feedback-not-saved-toast"),
+                "could not save".to_owned(),
+                en("ui-feedback-not-saved-detail-hint"),
+            ] {
+                check_contrast(&found, style, dark, &window, &text);
+            }
             window.destroy();
         }
     });
+    let faults = faults.lock().unwrap();
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// Exercise the bubble handler even when GTK leaves Ctrl+Z unhandled in an empty entry.
