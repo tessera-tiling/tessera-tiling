@@ -100,4 +100,4 @@ When only the extension is disabled and enabled again, the daemon suspends and r
 
 ## License
 
-The extension is licensed under GPL-2.0-or-later (it runs inside GNOME Shell, a GPL program); see LICENSE. The rest of Tessera is under its own agreement.
+The extension is licensed under GPL-2.0-or-later (it runs inside GNOME Shell, a GPL program); see LICENSE. The core of Tessera is licensed under GPL-3.0-or-later, and the folder `crates/tessera-pro/` under the Elastic License 2.0.

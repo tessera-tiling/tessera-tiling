@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // Every `tools/call` that reaches dispatch spends a token before the verdict,
 // so a client cannot probe tool names or the policy without limit. The

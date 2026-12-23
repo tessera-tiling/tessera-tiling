@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The tool registry: one static table whose per-tool argument table drives
 //! both the JSON schema and the unknown/missing-key checks of the argument
 //! parsing that turns a `tools/call` into a [`Request`]. The static table

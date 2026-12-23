@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What folder sync must never lose: values it could not read, a lost file, an edit saved by an
 //! editor, and the values of an active profile. And foreign input that must stop only itself.
 use super::*;

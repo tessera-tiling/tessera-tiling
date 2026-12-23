@@ -1,6 +1,6 @@
 [package]
 name = "tessera-pro"
-description = "Tessera Pro: the closed extension of the Tessera core."
+description = "Tessera Pro: the paid extension of the Tessera core."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

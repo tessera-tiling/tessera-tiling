@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Display name of a licence holder. The name comes from a payment provider, so it is untrusted text.
 
 const MAX_NAME_CHARS: usize = 64;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Tier 3 MCP server, bridge, policy, resources, skills and schema behavior suites.
 
 mod common;

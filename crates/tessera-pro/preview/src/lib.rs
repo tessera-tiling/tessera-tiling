@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro composition of the provider preferences previews, for the prototype parity gate.
 //!
 //! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.

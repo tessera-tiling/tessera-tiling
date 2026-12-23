@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The three read-only session resources, the redaction they share, and the
 //! allow-list entry that guards each one.
 

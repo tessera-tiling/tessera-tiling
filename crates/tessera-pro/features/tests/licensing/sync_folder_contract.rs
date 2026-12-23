@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The `SyncFolder` port: the folder implementation and the fake answer alike,
 //! plus what only the real folder can show (symlinks, temporary files).
 

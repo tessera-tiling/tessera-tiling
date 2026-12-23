@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signer, SigningKey};
 use tessera_license::{

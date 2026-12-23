@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 // `list_outputs` answers the output names from the session cleaned and cut.
 
 use tessera_control::{Response, SessionFacts, read_response};

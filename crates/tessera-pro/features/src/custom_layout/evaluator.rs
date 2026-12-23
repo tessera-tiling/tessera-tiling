@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The sidecar seam custom layouts are evaluated through.
 
 use std::io;

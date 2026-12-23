@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Landlock filesystem, network and scope ruleset.
 
 #![forbid(unsafe_code)]

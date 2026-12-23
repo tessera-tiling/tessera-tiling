@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Discovery when a session opens.
 
 /// The official extensions bring the custom-layout engine: a session it opens

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `worker_command` hands the sidecar only `PATH`, on every Unix platform.
 //!
 //! Runs `env` through the production builder, so the check is not tied to

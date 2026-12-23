@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Live check of the seat life against the staging issuer.
 
 use super::*;
