@@ -52,7 +52,7 @@ ui-mcp-connect-format-json = mcpServers JSON 配置
 ui-mcp-connect-format-label = 连接格式
 # Pro page
 ui-tab-activate = 激活
-ui-header-desc-pro = 你的许可证密钥及其解锁的功能。
+ui-header-desc-pro = 您的许可证密钥及其解锁的功能。
 error-license-malformed = 此许可证密钥的格式无效。
 error-license-unknown-key-id = 此许可证密钥由本版本不认识的密钥签名。请更新 Tessera 后重试。
 error-license-bad-signature = 此许可证密钥的签名无效。
@@ -96,7 +96,7 @@ cli-profile-status-active = 当前配置方案：{ $name }
 cli-profile-status-none = 没有启用的配置方案：使用基础配置。
 cli-profile-status-manual = 手动选择。运行“tessera profile auto”可让条件重新选择。
 cli-profile-status-automatic = 根据配置方案条件自动选择。
-cli-profile-used = 配置方案 { $name } 将一直使用，直到你运行“tessera profile auto”。
+cli-profile-used = 配置方案 { $name } 将一直使用，直到您运行“tessera profile auto”。
 cli-profile-auto = 配置方案条件重新选择当前配置方案。
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = 配置文件
@@ -151,8 +151,8 @@ ui-sync-last-exchange = { $export } · { $import }
 ui-sync-machines = 已见过的电脑：{ $machines }
 ui-sync-take-local = 保留此值
 ui-sync-take-remote = 使用 { $label } 的值
-ui-sync-conflict-notice = 在你选择前，每台电脑都保留自己的值。其他更改已应用。
-ui-sync-privacy-note = 该文件夹以未加密的纯文本文件保存你的设置。已保存的会话会列出你使用的应用程序。
+ui-sync-conflict-notice = 在您选择前，每台电脑都保留自己的值。其他更改已应用。
+ui-sync-privacy-note = 该文件夹以未加密的纯文本文件保存您的设置。已保存的会话会列出您使用的应用程序。
 ui-pro-feature-config-sync = 在电脑之间同步需要 Tessera Pro。
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = 窗口会话

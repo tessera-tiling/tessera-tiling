@@ -1319,7 +1319,7 @@ cli-kwin-script-not-installed = Tessera KWin 脚本未安装 ({ $path })。
 cli-kwin-script-status-current = Tessera KWin 脚本已安装，且与此 Tessera 构建一致 ({ $path })。
 cli-kwin-script-status-drifted = 已安装的 Tessera KWin 脚本与此构建的副本不同 ({ $path })。运行 `tessera kwin-script install` 进行更新。
 cli-kwin-script-status-unreadable = 无法读取已安装的 Tessera KWin 脚本 ({ $path }): { $detail }
-error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要你的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
+error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要您的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
 error-app-kwin-script-failed = 无法更改 Tessera KWin 脚本
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1759,7 +1759,7 @@ ui-layouts-reason-large = 这是大屏显示器（{ $width } 毫米）。
 ui-layouts-reason-estimated = 这是大屏显示器（约 { $width } 毫米）。
 ui-layouts-suggestion-dismiss = 忽略
 ui-layouts-suggestions-switch = 为每台显示器建议布局
-ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在你应用之前不会有任何改变。
+ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在您应用之前不会有任何改变。
 ui-layouts-suggestion-class-portrait = 纵向
 ui-layouts-suggestion-class-ultrawide = 超宽
 ui-layouts-suggestion-class-super-ultrawide = 特超宽
