@@ -26,7 +26,9 @@ pub use layouts::{
 };
 pub(crate) use rules::RuleEditor;
 pub use rules::{RulesRequest, RulesSnapshot};
-pub use settings::{IntegrationStrip, McpSectionState, SettingsRequest, integration_outcome};
+pub use settings::{
+    IntegrationFeedback, IntegrationStrip, McpSectionState, SettingsRequest, integration_outcome,
+};
 pub use shortcuts::{ReservedChord, ShortcutsSnapshot, ShortcutsState};
 
 use crate::toolkit::id::NodeId;

@@ -211,6 +211,7 @@ impl AreasPageState {
     /// The page draws `saved`, the model of the session, with the values it could not write.
     fn take(&mut self, saved: PreferencesModel) {
         self.model = self.unsaved.refresh(&mut self.saved, saved);
+        self.change.feedback.follow(&self.model);
     }
 
     pub(crate) fn has_message(&self, id: &NodeId) -> bool {
@@ -264,7 +265,7 @@ impl AreasPageState {
             }
             Message::CloseIntegration => {
                 if press {
-                    self.change.result = None;
+                    self.change.feedback = crate::view_model::IntegrationFeedback::Idle;
                 }
             }
             Message::CycleMonitor => {

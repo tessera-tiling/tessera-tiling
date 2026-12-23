@@ -3,11 +3,11 @@
 //! strip reports and what the integration group reports.
 
 use crate::integration::{
-    IntegrationAction, IntegrationKind, IntegrationResult, IntegrationStatus, error_text,
-    outcome_text,
+    IntegrationAction, IntegrationKind, IntegrationOutcome, IntegrationResult, IntegrationState,
+    IntegrationStatus, error_text, outcome_text,
 };
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{GeneralPaneModel, McpListenerState, McpToolRow};
+use crate::preferences::{GeneralPaneModel, McpListenerState, McpToolRow, PreferencesModel};
 use crate::toolkit::component::{Level, Symbol};
 use crate::toolkit::input::CopyRequest;
 use tessera_i18n::Localizer;
@@ -131,6 +131,51 @@ impl McpSectionState {
     }
 }
 
+/// The change reported by a page. An error alone cannot identify the confirmed action.
+#[derive(Default)]
+pub enum IntegrationFeedback {
+    #[default]
+    Idle,
+    Running,
+    Finished(IntegrationAction, IntegrationResult),
+}
+
+impl IntegrationFeedback {
+    /// A connection resolves an installation failure permanently, even if the link later drops.
+    pub fn follow(&mut self, model: &PreferencesModel) {
+        if let Self::Finished(IntegrationAction::Install, result) = self
+            && integration_failed(result)
+            && model
+                .debug
+                .integration
+                .as_ref()
+                .is_some_and(|handle| handle.status().state == IntegrationState::Connected)
+        {
+            *self = Self::Idle;
+        }
+    }
+
+    /// What the page reports in its current language.
+    pub fn strip(&self, model: &PreferencesModel, localizer: &Localizer) -> IntegrationStrip {
+        IntegrationStrip {
+            status: model
+                .debug
+                .integration
+                .as_ref()
+                .map(|handle| handle.status().clone()),
+            running: matches!(self, Self::Running),
+            outcome: match self {
+                Self::Finished(_, result) => model
+                    .debug
+                    .integration
+                    .as_ref()
+                    .map(|handle| integration_outcome(handle.status().kind, result, localizer)),
+                _ => None,
+            },
+        }
+    }
+}
+
 /// What the integration group's strip reports: the state of the integration, whether a change
 /// runs.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -145,14 +190,24 @@ pub struct IntegrationStrip {
     pub outcome: Option<(Level, String)>,
 }
 
+fn integration_failed(result: &IntegrationResult) -> bool {
+    matches!(result, Err(_) | Ok(IntegrationOutcome::NotEnabled(_)))
+}
+
 /// How a finished integration change reads: a good one by its outcome, a failed one by its reason.
 pub fn integration_outcome(
     kind: IntegrationKind,
     result: &IntegrationResult,
     localizer: &Localizer,
 ) -> (Level, String) {
-    match result {
-        Ok(outcome) => (Level::Success, outcome_text(kind, outcome, localizer)),
-        Err(error) => (Level::Failure, error_text(error, localizer)),
-    }
+    let level = if integration_failed(result) {
+        Level::Failure
+    } else {
+        Level::Success
+    };
+    let text = match result {
+        Ok(outcome) => outcome_text(kind, outcome, localizer),
+        Err(error) => error_text(error, localizer),
+    };
+    (level, text)
 }

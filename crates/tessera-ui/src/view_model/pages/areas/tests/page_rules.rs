@@ -248,7 +248,6 @@ fn a_card_offers_the_cycle_and_the_layout_in_use() {
     );
 }
 
-/// One card takes the whole row: empty cells only keep the cards of a later row narrow.
 #[test]
 fn the_page_lists_the_states_the_session_observed() {
     let mut observed = row("a", 1, 0, 1, false);
