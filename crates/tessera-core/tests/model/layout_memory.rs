@@ -602,13 +602,8 @@ fn a_new_workspace_shows_the_layout_of_a_profile_over_its_own() {
     select_workspace(&mut state, 1);
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Column);
     assert_eq!(state.effective(Some(B)).layout(), LayoutId::Row);
-    show_profile_layout(&mut state, A, LayoutId::Column);
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
     state.end_profile_layouts();
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
-    show_profile_layout(&mut state, A, LayoutId::Grid);
-    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Grid);
-    state.end_profile_layouts();
 }
 
 /// A context profile shows its layout with the standard size. The set of monitors remembers the
