@@ -72,6 +72,49 @@ fn shown(open: OpenWindow) -> OpenWindow {
 }
 
 crate::support::qt_tests! {
+    fn pro_pages_follow_without_moving_the_open_page() {
+        use tessera_ui::preferences::navigation::SectionId;
+        use tessera_ui::preferences::window_controller::WindowInput;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("pro_pages_follow_without_moving_the_open_page") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, false);
+        }).open();
+        let activate = update(&mut open.held.borrow_mut(), false)[0].0;
+        let app = open.app();
+        assert!(open.root.set_text("preferences", "compactWidth", "2000"));
+        support::settle();
+        let choose = |index: usize| {
+            assert!(open.root.activate("section-choice", i32::try_from(index).unwrap()));
+            support::settle();
+        };
+        for page in [activate, SectionId::Layouts, SectionId::Spacing, SectionId::Mouse, SectionId::About] {
+            for active in [true, false] {
+                choose(app.sections().iter().position(|id| *id == page).unwrap());
+                let title = open.text("page-title", "text");
+                assert_eq!(app.controller().shown(), page);
+                let expected = update(&mut open.held.borrow_mut(), active);
+                app.post(WindowInput::ModelChanged);
+                support::settle();
+                let order = app.sections();
+                for (id, offered) in expected {
+                    assert_eq!(order.contains(&id), offered);
+                }
+                assert_eq!(open.text("page-title", "text"), title);
+                assert_eq!(open.text("section-choice", "count"), order.len().to_string());
+                let index = order.iter().position(|id| *id == page).unwrap();
+                assert_eq!(open.text("section-choice", "currentIndex"), index.to_string());
+                for (index, id) in order.iter().enumerate() {
+                    choose(index);
+                    assert_eq!(app.controller().shown(), *id);
+                    assert_eq!(open.text("page-title", "text"), id.title(&Localizer::with_locale("en")));
+                }
+            }
+        }
+    }
+
     fn pro_pages_follow_the_license_in_an_open_window() {
         use tessera_ui::preferences::window_controller::WindowInput;
         use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
