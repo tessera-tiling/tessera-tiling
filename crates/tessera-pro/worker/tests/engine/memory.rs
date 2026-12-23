@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Unit tests for memory limit enforcement and host process resilience in `tessera-worker`.
 //!
 //! Validates:

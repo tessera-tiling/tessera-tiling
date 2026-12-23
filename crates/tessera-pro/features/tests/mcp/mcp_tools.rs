@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The MCP tools the official build offers in its preferences.
 
 use tessera_app_test_support::assert_eq;

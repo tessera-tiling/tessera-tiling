@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Responses returned by the layout worker.
 //!
 //! Workers always answer with the protocol version they implement and an

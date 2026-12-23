@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state of the Profiles page the session fills, and the choice the page sends back.
 
 use tessera_app::wiring::{App, Input, preferences_model};

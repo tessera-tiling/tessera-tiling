@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Read the reorder hint's key caps from a provider's realized tree.
 
 use tessera_i18n::Localizer;

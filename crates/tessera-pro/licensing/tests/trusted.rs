@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The production trust list. Never ignored.
 mod common;
 

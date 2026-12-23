@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Checks on what crosses the trust boundary: the request before it reaches
 //! JavaScript, and what the script returns before it reaches the host.
 

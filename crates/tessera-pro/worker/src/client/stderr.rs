@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Reporting of the worker's stderr stream.
 
 use std::io::{self, BufRead, BufReader, Read};

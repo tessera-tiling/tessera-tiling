@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The sidecar boundary for custom layout evaluation.
 
 use std::io;

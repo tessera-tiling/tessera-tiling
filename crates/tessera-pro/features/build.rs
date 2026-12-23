@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Generates the message id constants of the Pro catalogs and the table of their locales.
 
 use std::{env, fs, path::PathBuf};

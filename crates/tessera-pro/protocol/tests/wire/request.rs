@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `Frame` and the `LayoutRequest` envelope.
 
 use serde_json::{Value, json};

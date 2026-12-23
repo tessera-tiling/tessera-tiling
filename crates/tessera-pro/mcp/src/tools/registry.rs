@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The static table of the tools and the argument tables its entries
 //! declare: one source for each closed schema and for the parser's
 //! unknown/missing-key checks.

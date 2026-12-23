@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use tessera_protocol::request::{Frame, JsWindow};
 
 pub fn window(id: &str, frame: Frame) -> JsWindow {

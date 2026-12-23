@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `ApplicationIdentity`, `WindowRole`, `Rotation`, `CoordinateSpace` and `JsWindow`.
 
 use serde_json::{Value, json};
