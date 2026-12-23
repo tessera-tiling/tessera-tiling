@@ -27,8 +27,8 @@ Item {
 
     // The title with its rule, as the other groups of the page draw theirs.
     GroupHeading {
+        readonly property string titleOf: group.nodeId
         objectName: "layouts-where-heading"
-        Layout.fillWidth: true
         title: Ui.text(group.where)
     }
 
@@ -181,6 +181,7 @@ Item {
                             Layout.maximumWidth: picture?.preview?.capWidth || cell.width
                             Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
                             fillMode: Image.PreserveAspectFit
+                            retainWhileLoading: true
                             source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
                         }
 

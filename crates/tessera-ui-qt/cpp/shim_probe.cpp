@@ -22,6 +22,7 @@
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QPalette>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtQuick/QQuickItem>
@@ -892,6 +893,18 @@ int tessera_qt_item_rect(void *root, const char *object_name, double *out) {
     out[2] = item->width();
     out[3] = item->height();
     return 1;
+}
+
+void tessera_qt_scheme_on_desktop(int code, tessera_qt_appearance fallback, int face, int ink,
+                                  int high_contrast, int *out) {
+    QPalette desktop;
+    desktop.setColor(QPalette::Window, QColor(QRgb(face)));
+    desktop.setColor(QPalette::WindowText, QColor(QRgb(ink)));
+    const QPalette drawn =
+        tessera_qt::palette_of_scheme(code, desktop, high_contrast != 0, fallback);
+    out[0] = int(drawn.color(QPalette::Window).rgb() & 0xFFFFFF);
+    out[1] = int(drawn.color(QPalette::WindowText).rgb() & 0xFFFFFF);
+    out[2] = int(drawn.color(QPalette::Link).rgb() & 0xFFFFFF);
 }
 
 void tessera_qt_process_events(int milliseconds) {
