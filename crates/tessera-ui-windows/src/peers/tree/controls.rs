@@ -255,6 +255,13 @@ impl Painter<'_, '_> {
             button
                 .background(brand_color(tessera_ui_platform_windows::system_accent()))
                 .resource_overrides(accent_fill())
+        } else if node.kind == NodeKind::Chip && !self.segmented.get() {
+            // `.chip-btn`: a pill, its radius at most half the height of the button.
+            let half = f64::from(self.table.control_size(ControlSize::Regular)) / 2.0;
+            let radius = f64::from(DrawnValues::for_design(Design::Windows).chip.radius).min(half);
+            button.resource_overrides(
+                ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(radius)),
+            )
         } else {
             button
         };

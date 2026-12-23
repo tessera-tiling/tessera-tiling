@@ -229,6 +229,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(
                     "label",
                     Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
                         .grid_column(0)
                         .content(self.label_column(node)),
                 ),
@@ -323,21 +324,37 @@ impl Painter<'_, '_> {
                 ])
                 .into();
         }
+        // `LayoutSpec::before_title`: the picture of the row leads it.
+        let (before, after): (Vec<&TreeNode>, Vec<&TreeNode>) =
+            parts.into_iter().partition(|part| part.layout.before_title);
+        let side = |parts: &[&TreeNode]| {
+            Border::new()
+                .horizontal_alignment(HorizontalAlignment::Right)
+                // Without this a number box or a tag grows to the height of the row.
+                .vertical_alignment(cross_vertical(hints.align, Span::Content))
+                .content(self.row_end(parts))
+        };
+        let mut columns = Vec::new();
+        let mut cells = Vec::new();
+        if !before.is_empty() {
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("lead", side(&before)));
+        }
+        // Stretched to the height of the control, a text of one line would stand at the top.
+        let label = Border::new()
+            .vertical_alignment(cross_vertical(hints.align, Span::Content))
+            .grid_column(columns.len() as i32);
+        columns.push(GridLength::Star(1.0));
+        cells.push(KeyedView::new("label", label.content(texts)));
+        if !after.is_empty() {
+            let control = side(&after).grid_column(columns.len() as i32);
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("control", control));
+        }
         Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .columns(columns)
             .column_spacing(self.gap(node))
-            .keyed_children([
-                KeyedView::new("label", Border::new().grid_column(0).content(texts)),
-                KeyedView::new(
-                    "control",
-                    Border::new()
-                        .horizontal_alignment(HorizontalAlignment::Right)
-                        // Without this a number box or a tag grows to the height of the row.
-                        .vertical_alignment(cross_vertical(hints.align, Span::Content))
-                        .grid_column(1)
-                        .content(self.row_end(&parts)),
-                ),
-            ])
+            .keyed_children(cells)
             .into()
     }
 
