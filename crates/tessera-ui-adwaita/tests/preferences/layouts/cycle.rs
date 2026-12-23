@@ -229,3 +229,27 @@ fn the_cycle_draws_one_line_between_its_rows_and_none_around_them() {
         assert_eq!(lines, expected, "{}: the lines of each row", page.style);
     });
 }
+
+#[test]
+#[ignore = "live session: needs GTK and libadwaita"]
+#[allow(deprecated)] // GTK exposes computed border and padding through StyleContext.
+fn the_cycle_has_one_border_and_keeps_its_inset() {
+    let edges = |b: gtk4::Border| [b.top(), b.right(), b.bottom(), b.left()];
+    each_page(move |page| {
+        let list = page.cards()[0].parent().expect("cycle list");
+        let scroller = list
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .expect("cycle scroller");
+        assert!(scroller.has_css_class("tessera-boxed"));
+        let outer = scroller.style_context();
+        if page.style == "adwaita" {
+            assert!(list.has_css_class("tessera-cycle-list"));
+            let inner = edges(list.style_context().border());
+            assert!(inner.iter().all(|width| *width > 0));
+            assert_eq!(edges(outer.border()), [0; 4]);
+            assert_eq!(edges(outer.padding()), inner);
+        } else {
+            assert!(edges(outer.border()).iter().all(|width| *width > 0));
+        }
+    });
+}
