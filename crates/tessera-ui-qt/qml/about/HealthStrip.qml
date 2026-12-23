@@ -36,6 +36,8 @@ GridLayout {
 
         Item {
             readonly property string nodeId: modelData?.id ?? ""
+            // Its labels wrap, so the core gives it the least width of a card, not of its words.
+            readonly property bool placesItself: true
             id: card
             required property var modelData
             readonly property var title: Ui.part(modelData, "title")
