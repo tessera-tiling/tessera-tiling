@@ -55,6 +55,7 @@ impl App {
             .into_iter()
             .try_for_each(|command| {
                 self.apply_classified(command, false)
+                    .map(|_| ())
                     .map_err(|_| RejectCode::BackendFailed)
             })
             .and_then(|()| match custom {
