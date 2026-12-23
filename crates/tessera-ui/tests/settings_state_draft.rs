@@ -3,16 +3,18 @@
 //! is still reported. The session is as it was, so the rows that depend on that value are too.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use tessera_i18n::Localizer;
-use tessera_settings::SmartGapsMode;
+use tessera_settings::{NotificationStyle, SmartGapsMode};
+use tessera_ui::preferences::capture;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::PageEffect;
 use tessera_ui::preferences::pages::settings_state::SettingsState;
-use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{NodeKind, NodeState};
+use tessera_ui::preferences::{ChangeFailure, Margins, PreferencesChange, PreferencesModel};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::view_model::{PreferencesDraft, UiModel};
@@ -118,23 +120,30 @@ fn a_change_the_session_refused_leaves_the_draft_as_it_was() {
     assert!(!open, "a refused value moves nothing");
 }
 
-/// The Spacing page over a session whose saved model and whose answers the test sets.
+/// A session whose saved model and whose answers the test sets.
 struct Session {
     saved: Rc<RefCell<PreferencesModel>>,
     answer: Rc<RefCell<Result<(), ChangeFailure>>>,
 }
 
 fn spacing_page<P: Profile>() -> (Rig<SettingsState<P>>, Session) {
+    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    page_over(SectionId::Spacing, model)
+}
+
+/// The page `section` over a session that holds `model` and cannot write.
+fn page_over<P: Profile>(
+    section: SectionId,
+    model: PreferencesModel,
+) -> (Rig<SettingsState<P>>, Session) {
     let session = Session {
-        saved: Rc::new(RefCell::new(PreferencesModel::new(
-            &Localizer::with_locale("en"),
-        ))),
+        saved: Rc::new(RefCell::new(model)),
         answer: Rc::new(RefCell::new(Err(not_saved()))),
     };
     let (saved, answer) = (Rc::clone(&session.saved), Rc::clone(&session.answer));
     let page = SettingsState::<P>::new(
         content(),
-        SectionId::Spacing,
+        section,
         Rc::new(Localizer::with_locale("en")),
         Box::new(move || {
             let mut ui = UiModel::for_locale("en");
@@ -303,4 +312,257 @@ fn a_switch_that_was_saved_is_not_undone_by_an_unsaved_size() {
         NodeState::Checked(false),
         "the page shows what was saved"
     );
+}
+
+fn sides(top: u32) -> Margins {
+    Margins {
+        top,
+        right: 5,
+        bottom: 5,
+        left: 5,
+    }
+}
+
+/// The Spacing page with one distance per side, each saved as 5.
+fn sides_page() -> (Rig<SettingsState<Plain>>, Session) {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.screen_padding = sides(5);
+    let (mut page, session) = page_over(SectionId::Spacing, model);
+    let _ = page.on_event(&sides_switch(), Edit::Toggle(true));
+    (page, session)
+}
+
+fn sides_switch() -> NodeId {
+    tessera_ui::preferences::pages::spacing::sides_id(&content())
+}
+
+fn set(page: &mut Rig<SettingsState<Plain>>, id: ControlId, value: u32) {
+    let (node, _) = control(page, id, NodeKind::Number);
+    let _ = page.on_event(&node, Edit::Number(value));
+}
+
+fn number(page: &SettingsState<Plain>, id: ControlId) -> u32 {
+    let (node, _) = control(page, id, NodeKind::Number);
+    match &page.tree().get(&node).expect("the field").state {
+        NodeState::Number(number) => number.value,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The distances the page shows, as top, right, bottom and left.
+fn distances(page: &SettingsState<Plain>) -> [u32; 4] {
+    [
+        ControlId::PaddingTop,
+        ControlId::PaddingRight,
+        ControlId::PaddingBottom,
+        ControlId::PaddingLeft,
+    ]
+    .map(|side| number(page, side))
+}
+
+/// The change `input` on `node` asks the session for.
+fn asked(page: &mut SettingsState<Plain>, node: &NodeId, input: Edit) -> Option<PreferencesChange> {
+    let effects = page.on_event(node, input).expect("the page builds");
+    effects.into_iter().find_map(|effect| match effect {
+        PageEffect::Submit(change) => Some(change),
+        _ => None,
+    })
+}
+
+#[test]
+fn an_unsaved_side_covers_no_other_side_the_session_changed() {
+    let (mut page, session) = sides_page();
+    set(&mut page, ControlId::PaddingLeft, 30);
+    assert_eq!(page.refusals(), [not_saved()]);
+
+    session.saved.borrow_mut().general.screen_padding = sides(10);
+    page.session_changed().expect("the page builds");
+
+    assert_eq!(distances(&page), [10, 5, 5, 30]);
+    let (right, _) = control(&page, ControlId::PaddingRight, NodeKind::Number);
+    let next = asked(&mut page.page, &right, Edit::Number(7));
+    assert_eq!(
+        next,
+        Some(PreferencesChange::SetPaddingSides {
+            top: 10,
+            right: 7,
+            bottom: 5,
+            left: 30
+        }),
+        "the next change must not undo the distance at the top"
+    );
+}
+
+#[test]
+fn the_answer_to_its_retry_ends_an_unsaved_side_after_the_session_changed_another() {
+    let (mut page, session) = sides_page();
+    set(&mut page, ControlId::PaddingLeft, 30);
+    session.saved.borrow_mut().general.screen_padding = sides(10);
+    page.session_changed().expect("the page builds");
+
+    let retried = Margins {
+        left: 30,
+        ..sides(5)
+    };
+    session.saved.borrow_mut().general.screen_padding = retried;
+    let change = PreferencesChange::SetPaddingSides {
+        top: retried.top,
+        right: retried.right,
+        bottom: retried.bottom,
+        left: retried.left,
+    };
+    let _ = page.change_answered(&change, &Ok(()));
+    session.saved.borrow_mut().general.screen_padding = sides(5);
+    page.session_changed().expect("the page builds");
+
+    assert_eq!(distances(&page), [5, 5, 5, 5], "the kept input is gone");
+}
+
+#[test]
+fn every_unsaved_side_stays_until_the_session_changes_that_side() {
+    let (mut page, session) = sides_page();
+    set(&mut page, ControlId::PaddingTop, 30);
+    set(&mut page, ControlId::PaddingLeft, 12);
+    set(&mut page, ControlId::PaddingRight, 7);
+    assert_eq!(distances(&page), [30, 7, 5, 12]);
+
+    session.saved.borrow_mut().general.screen_padding = sides(10);
+    page.session_changed().expect("the page builds");
+
+    assert_eq!(distances(&page), [10, 7, 5, 12]);
+    let (bottom, _) = control(&page, ControlId::PaddingBottom, NodeKind::Number);
+    let next = asked(&mut page.page, &bottom, Edit::Number(9));
+    assert_eq!(
+        next,
+        Some(PreferencesChange::SetPaddingSides {
+            top: 10,
+            right: 7,
+            bottom: 9,
+            left: 12
+        }),
+        "the next change carries each side as the page shows it"
+    );
+}
+
+#[test]
+fn an_unsaved_size_does_not_turn_the_margins_on_again() {
+    let (mut page, session) = spacing_page::<Plain>();
+    session.saved.borrow_mut().general.window_margins = true;
+    page.session_changed().expect("the page builds");
+    set(&mut page, ControlId::TilingGap, 8);
+
+    session.saved.borrow_mut().general.window_margins = false;
+    page.session_changed().expect("the page builds");
+
+    let (margins, _) = control(&page, ControlId::OuterMargins, NodeKind::Switch);
+    let shown = &page.tree().get(&margins).expect("the switch").state;
+    assert_eq!(*shown, NodeState::Checked(false));
+}
+
+/// The value each control of the rows shows; not whether the reader can set it.
+fn values(page: &SettingsState<Plain>) -> BTreeMap<NodeId, (NodeState, Option<usize>)> {
+    let holds_a_value = |node: &&TreeNode| {
+        node.id.key("row").is_some()
+            && matches!(
+                node.kind,
+                NodeKind::Switch | NodeKind::Radio | NodeKind::Choice | NodeKind::Number
+            )
+    };
+    let nodes = page.tree().nodes().filter(holds_a_value);
+    nodes
+        .map(|node| (node.id.clone(), (node.state.clone(), node.selected)))
+        .collect()
+}
+
+/// An input that gives the control `node` another value.
+fn another_value(node: &TreeNode) -> Option<Edit> {
+    match (node.kind, &node.state) {
+        (NodeKind::Switch, NodeState::Checked(on)) => Some(Edit::Toggle(!on)),
+        (NodeKind::Radio, NodeState::Checked(false)) => Some(Edit::Toggle(true)),
+        (NodeKind::Choice, _) => {
+            let next = node.selected.map_or(0, |at| at + 1);
+            Some(Edit::Choice(next % node.options.len()))
+        }
+        (NodeKind::Number, NodeState::Number(number)) => {
+            Some(Edit::Number(if number.value < number.high {
+                number.value + 1
+            } else {
+                number.low
+            }))
+        }
+        _ => None,
+    }
+}
+
+/// Each value of a page is given by the user and not saved, and then the session changes each
+/// other value of that page: the first stays, and the page shows the second as the session has it.
+#[rstest::rstest]
+#[case::application(SectionId::Application, false)]
+#[case::spacing(SectionId::Spacing, false)]
+#[case::spacing_by_side(SectionId::Spacing, true)]
+#[case::mouse(SectionId::Mouse, false)]
+fn an_unsaved_value_covers_no_other_value_of_its_page(
+    #[case] section: SectionId,
+    #[case] by_side: bool,
+) {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.window_margins = true;
+    model.general.window_margin_size = 5;
+    model.general.screen_padding = sides(5);
+    model.general.notification_style = NotificationStyle::Hud;
+    let open = |model: &PreferencesModel| {
+        let (mut page, session) = page_over::<Plain>(section, model.clone());
+        if by_side {
+            let _ = page.on_event(&sides_switch(), Edit::Toggle(true));
+        }
+        (page, session)
+    };
+    let kept_with = |change: &PreferencesChange| {
+        let mut changed = model.clone();
+        capture::keep(&mut changed, change);
+        changed
+    };
+    let (page, _) = open(&model);
+    let given: Vec<(NodeId, Edit, PreferencesModel)> = page
+        .tree()
+        .nodes()
+        .filter(|node| node.enabled && node.id.key("row").is_some())
+        .filter_map(|node| {
+            let input = another_value(node)?;
+            let change = asked(&mut open(&model).0.page, &node.id, input.clone())?;
+            Some((node.id.clone(), input, kept_with(&change)))
+        })
+        .filter(|(_, _, changed)| *changed != model)
+        .collect();
+    assert!(given.len() > 3, "the page has {} values", given.len());
+
+    for (own, input, _) in &given {
+        for (other, _, changed) in &given {
+            if own.key("row") == other.key("row") {
+                continue;
+            }
+            let (mut page, session) = open(&model);
+            let _ = page.on_event(own, input.clone());
+            let kept = values(&page).remove(own);
+
+            *session.saved.borrow_mut() = changed.clone();
+            page.session_changed().expect("the page builds");
+
+            let shown = values(&page);
+            for (node, value) in values(&open(changed).0) {
+                if node.key("row") != own.key("row")
+                    && let Some(shown) = shown.get(&node)
+                {
+                    assert_eq!(*shown, value, "{own} covers {node} after {other} changed");
+                }
+            }
+            if page.tree().get(own).is_some_and(|node| node.enabled) {
+                assert_eq!(
+                    shown.get(own),
+                    kept.as_ref(),
+                    "{own} is lost after {other} changed"
+                );
+            }
+        }
+    }
 }

@@ -2,16 +2,29 @@
 //! What a configuration save writes while a context profile is in force: never
 //! a value the profile projected. And the profile the tray chooses by hand.
 
+use std::cell::RefCell;
 use std::fs;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use tessera_app::wiring::{App, Input, tray_model};
-use tessera_app_test_support::harness::pro;
+use tessera_app::wiring::{App, Input, preferences_model, tray_model};
 use tessera_app_test_support::harness::session::session_with_config;
+use tessera_app_test_support::harness::{block_saves, pro};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock, assert_eq};
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
-use tessera_ui::PreferencesChange;
+use tessera_i18n::Localizer;
+use tessera_ui::accent::{AccentPart, AccentUptake};
+use tessera_ui::preferences::edit::{ControlId, Edit};
+use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::pages::driver::PageEffect;
+use tessera_ui::preferences::pages::settings_state::SettingsState;
+use tessera_ui::preferences::pages::spacing::sides_id;
+use tessera_ui::toolkit::component::{NodeKind, NodeState};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::tray::{TrayAction, TrayProfiles};
+use tessera_ui::view_model::{PreferencesDraft, UiModel};
+use tessera_ui::{ChangeFailure, PreferencesChange};
 
 const EVENING: &str = "\
 window-margin-size: 4
@@ -185,5 +198,121 @@ fn the_tray_shows_the_profile_chosen_from_it() {
             manual: Some("docked".to_owned()),
             locked: false,
         })
+    );
+}
+
+const PADDED: &str = "\
+screen-padding-top: 5
+screen-padding-right: 5
+screen-padding-bottom: 5
+screen-padding-left: 5
+profiles:
+  - name: evening
+    when:
+      time: { days: [mon], from: \"18:00\", to: \"23:00\" }
+    set:
+      screen-padding-top: 10
+";
+
+/// The core decides the page, so it needs no native role.
+struct Plain;
+
+impl Profile for Plain {
+    type Role = ();
+    fn role(_kind: NodeKind) {}
+    fn sidebar_role() {}
+    fn accent_uptake(_part: AccentPart) -> AccentUptake {
+        AccentUptake::SystemAccent
+    }
+}
+
+fn side(page: &SettingsState<Plain>, control: ControlId) -> (NodeId, u32) {
+    let mut nodes = page.tree().nodes();
+    nodes
+        .find_map(|node| match &node.state {
+            NodeState::Number(number) if node.id.key("row") == Some(control.id()) => {
+                Some((node.id.clone(), number.value))
+            }
+            _ => None,
+        })
+        .expect("the page has a field for each side")
+}
+
+/// The user sets the distance at the left and the file cannot be written; then a profile sets the
+/// one at the top. Neither undoes the other, on the page or in force.
+#[test]
+fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
+    let (dir, session) = session_with_config(PADDED);
+    let path = dir.path().join("tessera.yml");
+    let session = Rc::new(RefCell::new(session));
+    let clock = Arc::new(FakeWallClock::default());
+    clock.set(monday(12));
+    let profiles = Box::new(FakeContextProfiles::new(clock.clone()));
+    session.borrow_mut().install_context_profiles(profiles);
+    session.borrow_mut().with_feature_access(pro());
+    tick(&mut session.borrow_mut());
+    let content = NodeId::root(Surface::Preferences).child("content");
+    let read = Rc::clone(&session);
+    let mut page = SettingsState::<Plain>::new(
+        content.clone(),
+        SectionId::Spacing,
+        Rc::new(Localizer::with_locale("en")),
+        Box::new(move || {
+            let mut ui = UiModel::for_locale("en");
+            ui.preferences = preferences_model(&read.borrow());
+            PreferencesDraft::from_model(ui)
+        }),
+    )
+    .expect("the page builds");
+    let give = |page: &mut SettingsState<Plain>, control: ControlId, value: u32| {
+        let (node, _) = side(page, control);
+        let effects = page.on_event(&node, Edit::Number(value));
+        for effect in effects.expect("the page builds") {
+            let PageEffect::Submit(change) = effect else {
+                continue;
+            };
+            let answer = session
+                .borrow_mut()
+                .handle(Input::Preferences(change.clone()))
+                .result;
+            let answer = answer.map(|_| ()).map_err(|error| ChangeFailure::NotSaved {
+                message: error.to_string(),
+                detail: String::new(),
+            });
+            page.change_answered(&change, &answer);
+        }
+    };
+    page.on_event(&sides_id(&content), Edit::Toggle(true))
+        .expect("the page builds");
+
+    let file = fs::read_to_string(&path).unwrap();
+    block_saves(&path);
+    give(&mut page, ControlId::PaddingLeft, 30);
+    assert_eq!(
+        session.borrow().config().screen_padding_left,
+        5,
+        "not saved"
+    );
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, file).unwrap();
+    clock.set(monday(19));
+    tick(&mut session.borrow_mut());
+    assert_eq!(session.borrow().config().screen_padding_top, 10);
+    page.session_changed().expect("the page builds");
+
+    assert_eq!(side(&page, ControlId::PaddingTop).1, 10);
+    assert_eq!(side(&page, ControlId::PaddingLeft).1, 30);
+
+    give(&mut page, ControlId::PaddingRight, 7);
+    let session = session.borrow();
+    let config = session.config();
+    assert_eq!(
+        [
+            config.screen_padding_top,
+            config.screen_padding_right,
+            config.screen_padding_bottom,
+            config.screen_padding_left
+        ],
+        [10, 7, 5, 30]
     );
 }
