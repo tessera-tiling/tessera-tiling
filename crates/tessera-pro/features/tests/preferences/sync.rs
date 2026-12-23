@@ -28,7 +28,7 @@ fn model(sync: SyncPaneModel) -> PreferencesModel {
     model
 }
 
-fn pro_with_conflict() -> SyncPaneModel {
+pub(super) fn pro_with_conflict() -> SyncPaneModel {
     SyncPaneModel {
         access: SyncAccess::Available,
         enabled: true,
@@ -524,4 +524,50 @@ fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
     assert_eq!(look("status"), Look::RowList);
     assert_eq!(look("conflicts"), Look::RowList);
     assert_eq!(look("folder"), Look::Plain);
+}
+
+#[test]
+fn broken_configuration_walk_allows_only_disable_in_sync() {
+    use tessera_ui::extension::contributed_of;
+    let mut model = model(pro_with_conflict());
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Broken".into(),
+        code: None,
+        reason: "Invalid".into(),
+    });
+    let mut page = SyncPageState::new(content(), Rc::new(move || model.clone()));
+    let id = page.page_id();
+    for blocked in [
+        sync::choose_id(&id),
+        sync::now_id(&id),
+        sync::take_id(&id, "gaps.inner", true),
+        sync::take_id(&id, "gaps.inner", false),
+    ] {
+        let node = page.tree().get(&blocked).unwrap();
+        assert!(!node.enabled && node.disabled_reason.is_some(), "{blocked}");
+        assert_eq!(page.handle_event(&blocked, Edit::Press), Some(Vec::new()));
+    }
+    let enabled: Vec<_> = page
+        .tree()
+        .nodes()
+        .filter(|node| node.enabled && node.kind == NodeKind::Button)
+        .map(|node| node.id.clone())
+        .collect();
+    let mut disabled = false;
+    for node in enabled {
+        for effect in page.handle_event(&node, Edit::Press).into_iter().flatten() {
+            match effect {
+                SyncEffect::Change(change) => {
+                    assert_eq!(
+                        contributed_of::<SyncChange>(&change, SECTION),
+                        Some(SyncChange::Disable)
+                    );
+                    disabled = true;
+                }
+                SyncEffect::ChooseFolder { .. } => panic!("folder picker enabled"),
+                _ => {}
+            }
+        }
+    }
+    assert!(disabled);
 }

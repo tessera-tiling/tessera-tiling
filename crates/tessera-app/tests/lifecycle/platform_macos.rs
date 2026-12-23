@@ -251,3 +251,34 @@ fn reload_command_without_an_instance_returns_not_running_and_sends_nothing() {
     .unwrap_err();
     assert_eq!(error.message_id(), SERVICE_NOT_RUNNING);
 }
+
+#[test]
+fn first_question_at_login_never_interrupts_permissions_after_a_late_grant() {
+    use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
+    use tessera_backend_macos::{MacOsAxFactory, mock::MockAxClient};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let client = std::sync::Arc::new(MockAxClient::observable());
+    client.set_trusted(false);
+    let factory = Box::leak(Box::new(MacOsAxFactory::new(client.clone())));
+    let registry = tessera_backend::BackendRegistry::new().register(factory);
+    let mut env = StartupEnv::hermetic();
+    env.detect_first_start(&path, None);
+    let (mut session, _) =
+        App::load_with_registry_and_env(path, "en", &registry, Box::new(SystemClock), env).unwrap();
+    session.wait_for_welcome_at_login();
+    assert!(session.welcome().unwrap().needs_permission);
+    assert_eq!(session.take_welcome_action(), None);
+    client.set_trusted(true);
+    let handled = session.handle(Input::Tick);
+    handled.result.unwrap();
+    assert!(
+        !handled
+            .feedback
+            .iter()
+            .any(|n| n.text.to_lowercase().contains("resumed"))
+    );
+    assert!(!session.welcome().unwrap().needs_permission);
+    assert_eq!(session.take_welcome_action(), None);
+    assert!(!session.state().policy.tiling_enabled);
+}

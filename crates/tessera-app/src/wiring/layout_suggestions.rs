@@ -310,6 +310,9 @@ impl App {
     }
 
     fn suggestions_enabled(&self) -> bool {
+        if self.store.fault.is_some() {
+            return false;
+        }
         self.store
             .config
             .preferences()

@@ -340,6 +340,7 @@ fn cases() -> Vec<Case> {
             input: Input::Reload,
             expect: Expect::Refused(
                 tessera_config::ConfigError::Parse {
+                    line: None,
                     path: Default::default(),
                     message: String::new(),
                 }

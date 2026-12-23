@@ -51,6 +51,17 @@ impl RulesPageState {
         self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
     }
 
+    /// The move a drop of the row `node` onto the row `onto` asks for, as places of rules: a rule
+    /// with several titles has a row for each one, so the place of a row is not that of its rule.
+    pub fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        let (rows, page) = (self.state.rows(), page_id(&self.content()));
+        let rule_of = |node: &NodeId| {
+            let at = (0..rows.len()).find(|&at| row_node(&page, &rows, at) == *node)?;
+            self.state.area_index(&rows[at])
+        };
+        Some((rule_of(node)?, rule_of(onto)?))
+    }
+
     /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at
     /// a time as the buttons move it, the first refusal stops it, and the row it reached
     /// takes the focus and is what assistive technology hears.

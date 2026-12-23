@@ -192,7 +192,35 @@ fn silent_notifier() -> Notifier {
     Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent))
 }
 
-/// Installs the poll loop over `session` on `runtime`, whose `tick` runs it by hand.
+/// What the poll loop of `application` needs over `session`, with no tray, wake or feedback.
+fn poll_context(
+    application: ApplicationHandle,
+    session: Rc<RefCell<App>>,
+    app_notifier: Rc<RefCell<Notifier>>,
+) -> poller::PollContext {
+    let (_requests, tray_requests) = std::sync::mpsc::channel();
+    poller::PollContext {
+        session,
+        app_notifier,
+        hud: Rc::default(),
+        application,
+        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
+        terminal_backend_error: Rc::new(RefCell::new(None)),
+        active_locale: Rc::new(std::cell::Cell::new("en")),
+        signals: SignalSource::install().expect("signal source"),
+        notifier: DaemonNotifier::with_notify(|_| Ok(())),
+        readiness: Rc::new(poller::ReadinessGate::new()),
+        tray_requests,
+        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
+        wakes: None,
+        mirror_tray: Box::new(|_, _| {}),
+        reconcile_tray: Box::new(|| {}),
+        startup_feedback: Vec::new(),
+        supervised: false,
+    }
+}
+
+/// Installs the poll loop over `session` on `runtime`.
 fn install_loop(
     runtime: &ManualLoop,
     session: Rc<RefCell<App>>,
@@ -201,25 +229,101 @@ fn install_loop(
     notifier: DaemonNotifier,
     readiness: Rc<poller::ReadinessGate>,
 ) {
-    let (_requests, tray_requests) = std::sync::mpsc::channel();
     poller::install(poller::PollContext {
-        session,
-        app_notifier,
         hud,
-        application: ApplicationHandle::from_runtime(runtime.clone()),
-        relaunch_flag: Rc::new(std::cell::Cell::new(false)),
-        terminal_backend_error: Rc::new(RefCell::new(None)),
-        active_locale: Rc::new(std::cell::Cell::new("en")),
-        signals: SignalSource::install().expect("signal source"),
         notifier,
         readiness,
-        tray_requests,
-        mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
-        wakes: None,
-        mirror_tray: Box::new(|_, _| {}),
-        reconcile_tray: Box::new(|| {}),
-        startup_feedback: Vec::new(),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            session,
+            app_notifier,
+        )
     });
+}
+
+/// Keeps the text of each notice it shows.
+#[derive(Clone, Default)]
+struct Heard(Rc<RefCell<Vec<String>>>);
+
+impl tessera_ui::NotificationStrategy for Heard {
+    fn try_deliver(
+        &self,
+        _: &str,
+        notice: &tessera_ui::hud::HudNotice,
+    ) -> Result<(), tessera_ui::NotificationError> {
+        self.0.borrow_mut().push(notice.text.clone());
+        Ok(())
+    }
+}
+
+/// The controller stops after ten failed ticks. Alone it stays and tells the user on the card;
+/// under a service manager it tells the system and ends with a failure.
+#[rstest::rstest]
+fn ten_failures_end_the_loop_only_under_a_service_manager(#[values(false, true)] supervised: bool) {
+    static SCRIPT: Script = Script::new();
+    static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
+    SCRIPT
+        .events_fail
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let dir = tempfile::tempdir().expect("temporary config tree");
+    let session = scripted_session(dir.path().join("tessera.yml"), &FACTORY);
+    let (system, card) = (Heard::default(), Heard::default());
+    let notifier = Notifier::with_strategies(
+        NotificationStyle::Hud,
+        Rc::new(system.clone()),
+        Rc::new(card.clone()),
+    );
+    let runtime = ManualLoop::default();
+    let context = poller::PollContext {
+        supervised,
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::new(RefCell::new(session)),
+            Rc::new(RefCell::new(notifier)),
+        )
+    };
+    let terminal = Rc::clone(&context.terminal_backend_error);
+    poller::install(context);
+    for _ in 1..tessera_core::backoff::BACKEND_FAILURE_LIMIT {
+        assert!(runtime.tick());
+    }
+    assert_eq!(runtime.tick(), !supervised);
+    let told = |heard: &Heard| {
+        let stopped = |text: &&String| text.contains("lost contact");
+        heard.0.borrow().iter().filter(stopped).count()
+    };
+    assert_eq!(
+        (told(&system), told(&card)),
+        if supervised { (1, 0) } else { (0, 1) }
+    );
+    assert_eq!(
+        terminal.borrow().as_ref().map(AppError::message_id),
+        supervised.then_some(tessera_i18n::ids::ERROR_WINDOW_STOPPED)
+    );
+}
+
+/// The first tick of a process that the user restarted says that Tessera is arranging again.
+#[test]
+fn the_first_tick_after_a_restart_says_it_once() {
+    let (_dir, session) = session_with_config("");
+    let startup_feedback = recovery_feedback(&session, true, true);
+    let card = Heard::default();
+    let notifier = Notifier::with_strategies(
+        NotificationStyle::Hud,
+        Rc::new(Silent),
+        Rc::new(card.clone()),
+    );
+    let runtime = ManualLoop::default();
+    poller::install(poller::PollContext {
+        startup_feedback,
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::new(RefCell::new(session)),
+            Rc::new(RefCell::new(notifier)),
+        )
+    });
+    assert!(runtime.tick() && runtime.tick());
+    assert_eq!(*card.0.borrow(), ["Tessera is arranging again"]);
 }
 
 /// The poll loop tells the service manager the controller is ready only
@@ -283,10 +387,17 @@ fn the_poll_loop_declares_readiness_only_after_a_successful_reconciliation() {
 /// and tell nobody: the tick is what gives the running parts the new values.
 #[test]
 fn a_tick_gives_the_running_parts_the_settings_now_in_force() {
+    check_live_settings("hud-duration-ms: 900\nnotification-style: system\n");
+}
+#[test]
+fn broken_configuration_correction_reaches_the_running_parts() {
+    check_live_settings("window-max-count: ]");
+}
+fn check_live_settings(initial: &str) {
     use std::time::Duration;
     use tessera_ui::color_scheme::SchemeChoice;
 
-    let (dir, session) = session_with_config("hud-duration-ms: 900\nnotification-style: system\n");
+    let (dir, session) = session_with_config(initial);
     let session = Rc::new(RefCell::new(session));
     let shown_for = Rc::new(std::cell::Cell::new(Duration::ZERO));
     let hud = Hud::from_surface(Box::new(tessera_app_test_support::SpyHudSurface(
@@ -468,6 +579,70 @@ fn notice_buttons_live() {
     );
 }
 
+mod stopped;
+
+#[test]
+fn broken_configuration_startup_notice_has_both_recovery_actions() {
+    let (_dir, session) = session_with_config("window-max-count: ]");
+    assert!(recovery_feedback(&session, true, false).is_empty());
+    let mut notices = recovery_feedback(&session, false, false);
+    assert_eq!(notices.len(), 1);
+    let notice = notices.pop().unwrap();
+    let (first, second) = notice.actions.unwrap();
+    assert_eq!(first.action, tessera_ui::tray::TrayAction::OpenPreferences);
+    assert_eq!(
+        second.unwrap().action,
+        tessera_ui::tray::TrayAction::OpenConfigFile
+    );
+}
+
+/// Nobody asks for a reload: the loop alone finds the corrected file, within five seconds.
+#[test]
+fn broken_configuration_the_loop_applies_a_corrected_file_by_itself() {
+    let clock = tessera_backend_test_support::FakeClock::new();
+    let (dir, mut session) = session_with_config("window-max-count: ]");
+    session.set_clock(Box::new(clock.clone()));
+    let session = Rc::new(RefCell::new(session));
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::default(),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    let five_seconds = || {
+        for _ in 0..5 {
+            clock.advance(std::time::Duration::from_secs(1));
+            assert!(runtime.tick());
+        }
+        let session = session.borrow();
+        (
+            session.store.fault.is_some(),
+            session.state().policy.tiling_enabled,
+        )
+    };
+    assert_eq!(five_seconds(), (true, false));
+    std::fs::write(dir.path().join("tessera.yml"), "layouts: [tall]\n").unwrap();
+    assert_eq!(five_seconds(), (false, true));
+}
+
+#[test]
+fn restart_after_loss_reports_the_actual_policy() {
+    for enabled in [true, false] {
+        let (_dir, session) = session_with_config(&format!("tiling-enabled: {enabled}"));
+        let feedback = recovery_feedback(&session, true, true);
+        assert_eq!(feedback.len(), 1);
+        let key = if enabled {
+            "ui-config-resumed"
+        } else {
+            "ui-config-restarted"
+        };
+        assert_eq!(feedback[0].text, session.localizer().text(key));
+    }
+}
+
 /// The control port and an adopted synchronized file reload inside the session, which cannot call
 /// the language listeners: the tick after them does.
 #[test]
@@ -511,4 +686,15 @@ fn a_tick_switches_to_the_language_a_reload_inside_the_session_read() {
         ["de"],
         "the same language rebuilds nothing"
     );
+}
+
+#[test]
+fn only_controller_start_waits_for_integration() {
+    use crate::StartupMode::{Controller, Preferences, PreferencesWindow};
+    for mode in [Preferences, PreferencesWindow(None)] {
+        wait_without_window(mode, || panic!("interactive start blocked"));
+    }
+    let mut waited = false;
+    wait_without_window(Controller, || waited = true);
+    assert!(waited);
 }

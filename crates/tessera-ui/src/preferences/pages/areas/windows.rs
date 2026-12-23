@@ -56,6 +56,7 @@ pub(super) fn head(
                 .with_state(NodeState::Text(state.query().to_owned()))
                 .with_look(Look::ListFilter)
                 .with_anchor("session.window-search")
+                .with_read_only()
                 .with_layout(LayoutSpec {
                     size: SizeRule::AtLeast(Measure::FilterFieldMinWidth),
                     ..LayoutSpec::of(NodeKind::TextField)

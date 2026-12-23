@@ -25,6 +25,8 @@ impl App {
     /// not run and the outputs keep the layout the configuration selects, the
     /// same one a first execution gets.
     pub(super) fn restore_output_layouts(&mut self) {
+        self.output_layouts_unseeded =
+            self.restore_layouts_on_launch() && self.translator.output_keys().is_empty();
         if !self.restore_layouts_on_launch() {
             return;
         }

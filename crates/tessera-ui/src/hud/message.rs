@@ -7,6 +7,17 @@ use tessera_i18n::Localizer;
 /// One HUD announcement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HudMessage<'a> {
+    SizesUnsaved,
+    WriteRefused,
+    ShortcutKeysHeld,
+    FirstArrangementFailed,
+    SeeDiagnostics,
+    RefusedShortcuts(usize),
+    IgnoredSettings(usize),
+    StartupProblems(usize),
+    PresentationProblems(usize),
+    Problems(usize),
+
     /// A layout was selected or cycled to; its name is translated from the catalog.
     LayoutChanged(LayoutId),
     /// [`LayoutChanged`](Self::LayoutChanged) with the second line of its
@@ -97,6 +108,10 @@ pub enum HudMessage<'a> {
     PermissionRevoked,
     /// The Accessibility permission was granted again; tiling resumes.
     PermissionGranted,
+    TilingLeftOff,
+    FirstArrangement {
+        key: &'a str,
+    },
     /// A shortcut was pressed while a denied permission withholds window
     /// mutations: names "Tessera needs Accessibility" and the path to System
     /// Settings. `path` is the settings URI, or the localized fallback label.
@@ -143,6 +158,18 @@ impl HudMessage<'_> {
     /// The catalog id [`hud_text`] renders this message with; [`HUD_IDS`] lists them all.
     pub const fn message(&self) -> tessera_i18n::Message {
         match self {
+            Self::SizesUnsaved => tessera_i18n::Message::from_bundle("hud-problem-sizes"),
+            Self::WriteRefused => tessera_i18n::Message::from_bundle("hud-problem-disk"),
+            Self::ShortcutKeysHeld => tessera_i18n::Message::from_bundle("hud-problem-held"),
+            Self::FirstArrangementFailed => tessera_i18n::Message::from_bundle("hud-problem-first"),
+            Self::SeeDiagnostics => tessera_i18n::Message::from_bundle("hud-problem-see"),
+            Self::RefusedShortcuts(_) => tessera_i18n::Message::from_bundle("hud-problem-keys"),
+            Self::IgnoredSettings(_) => tessera_i18n::Message::from_bundle("hud-problem-settings"),
+            Self::StartupProblems(_) => tessera_i18n::Message::from_bundle("hud-problem-start"),
+            Self::PresentationProblems(_) => {
+                tessera_i18n::Message::from_bundle("hud-problem-held-count")
+            }
+            Self::Problems(_) => tessera_i18n::Message::from_bundle("hud-problem-count"),
             Self::LayoutChanged(_) => tessera_i18n::ids::HUD_LAYOUT_CHANGED,
             Self::LayoutChangedIn { .. } => tessera_i18n::ids::HUD_LAYOUT_CHANGED_IN,
             Self::CardDetail { .. } => tessera_i18n::ids::HUD_CARD_DETAIL,
@@ -170,6 +197,8 @@ impl HudMessage<'_> {
             Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
             Self::ReorganizedBlocked { .. } => tessera_i18n::ids::HUD_REORGANIZED_BLOCKED,
             Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
+            Self::TilingLeftOff => tessera_i18n::ids::HUD_TILING_LEFT_OFF,
+            Self::FirstArrangement { .. } => tessera_i18n::ids::HUD_FIRST_ARRANGEMENT,
             Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
             Self::ShortcutNeedsAccessibility { .. } => {
                 tessera_i18n::ids::HUD_SHORTCUT_NEEDS_ACCESSIBILITY
@@ -203,7 +232,17 @@ impl HudMessage<'_> {
             | Self::LayoutChangedIn { layout, .. }
             | Self::GeometryRejected { layout }
             | Self::LayoutSuggestion { layout, .. } => Some(layout),
-            Self::ScopeChanged(_)
+            Self::SizesUnsaved
+            | Self::WriteRefused
+            | Self::ShortcutKeysHeld
+            | Self::FirstArrangementFailed
+            | Self::SeeDiagnostics
+            | Self::RefusedShortcuts(_)
+            | Self::IgnoredSettings(_)
+            | Self::StartupProblems(_)
+            | Self::PresentationProblems(_)
+            | Self::Problems(_)
+            | Self::ScopeChanged(_)
             | Self::CardDetail { .. }
             | Self::CardLayout
             | Self::ArrangementChanged(_)
@@ -227,6 +266,8 @@ impl HudMessage<'_> {
             | Self::ReorganizedWaiting { .. }
             | Self::ReorganizedBlocked { .. }
             | Self::PermissionRevoked
+            | Self::TilingLeftOff
+            | Self::FirstArrangement { .. }
             | Self::PermissionGranted
             | Self::ShortcutNeedsAccessibility { .. }
             | Self::FocusFollowsMouseChanged(_)

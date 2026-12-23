@@ -56,6 +56,7 @@ pub const BORROWED_TEXT_KEYS: &[(&str, &[&str])] = &[
             "ui-key-return",
             "ui-key-shift",
             "ui-label-about-interface",
+            "ui-panel-layouts",
             "ui-report-interface",
             "ui-search-synonym-mouse",
             "ui-section-layout",

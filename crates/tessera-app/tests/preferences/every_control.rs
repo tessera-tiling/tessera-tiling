@@ -16,32 +16,19 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
 /// the walk drives them there; the desk of the walk does not offer the others.
 const WITHOUT_A_ROW: &[ControlId] = &[
-    ControlId::IgnoreMenuBar,
-    ControlId::Look,
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
-    ControlId::OpenAutostartSettings,
-    ControlId::OpenNotificationSettings,
-    ControlId::RuleApplications,
     ControlId::RuleBlacklist,
     ControlId::RuleSmallThreshold,
     ControlId::RuleSmallWindows,
-    ControlId::SessionOutput,
-    ControlId::SessionScope,
-    ControlId::Tiling,
-    ControlId::UiStyle,
-    ControlId::UiStyleRelaunch,
 ];
 
 #[rstest::rstest]
-#[case::macos(Platform::MacOs, &[ControlId::DisablePadding])]
-#[case::linux(Platform::Linux, &[])]
-#[case::windows(Platform::Windows, &[])]
-fn every_control_has_the_effect_it_shows(
-    #[case] platform: Platform,
-    #[case] without_a_row: &[ControlId],
-) {
+#[case::macos(Platform::MacOs)]
+#[case::linux(Platform::Linux)]
+#[case::windows(Platform::Windows)]
+fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
     let found = walk(Desk::public(DESK, platform));
 
     assert_eq!(found.faults, BTreeSet::new());
@@ -51,7 +38,7 @@ fn every_control_has_the_effect_it_shows(
         .map(|setting| setting.id())
         .filter(|setting| !found.settings.contains(setting))
         .collect();
-    let expected = WITHOUT_A_ROW.iter().chain(without_a_row);
+    let expected = WITHOUT_A_ROW.iter();
     assert_eq!(missing, expected.map(|setting| setting.id()).collect());
 }
 
@@ -148,4 +135,22 @@ fn undo_preserves_unread_edit() {
         DESK,
         Platform::Linux,
     ));
+}
+
+#[rstest::rstest]
+fn every_action_saved_setting(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for (id, control) in [
+        ("toggle-tiling", ControlId::Tiling),
+        ("toggle-focus-follows-mouse", ControlId::FocusFollowsMouse),
+        ("toggle-new-windows-to-main", ControlId::NewWindowsToMain),
+        ("increase-window-max-count", ControlId::MaxCount),
+    ] {
+        tessera_app_test_support::control_walk::saved_action(
+            Desk::public("layouts: [tall, wide]\n", platform),
+            id,
+            control,
+        );
+    }
 }

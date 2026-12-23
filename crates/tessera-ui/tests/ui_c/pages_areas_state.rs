@@ -210,6 +210,23 @@ fn a_row_moves_its_window_and_the_undo_puts_it_back() {
     );
 }
 
+#[test]
+fn a_refused_move_says_why() {
+    let reason = "this monitor shows the same windows on every workspace";
+    let (mut state, _) = page_refusing(model(), rows(), Some(reason));
+    let move_to = row_id(10).child("controls").child("move");
+    let to = option(state.tree(), &move_to, "1");
+
+    state.on_event(&move_to, Edit::Choice(to));
+
+    let toast = node(state.tree(), &page_id().keyed("toast", "moved"));
+    let text = toast.text.as_ref().expect("the refusal is announced");
+    assert_eq!(
+        text.resolve(&Localizer::with_locale("en")),
+        format!("The window could not be moved to Dev and stays selected. Reason: {reason}")
+    );
+}
+
 /// A move takes its row away: the focus goes to the Undo of its notice. The undo takes that
 /// button away: the focus goes to the pop-up of the window put back. The next input leaves the
 /// focus where it is.

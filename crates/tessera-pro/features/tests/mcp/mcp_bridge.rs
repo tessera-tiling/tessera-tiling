@@ -105,3 +105,96 @@ mod effects;
 mod jobs;
 mod preflight;
 mod reads;
+
+fn action_sample(name: &str, enabled: bool) -> (serde_json::Value, Option<&'static str>) {
+    use serde_json::json;
+    let none = json!({});
+    match name {
+        "select_layout" => (json!({"layout":"wide"}), Some("select-wide-layout")),
+        "select_custom_layout" => (json!({"key":"spiral"}), None),
+        "cycle_layout" => (none, Some("cycle-layout")),
+        "set_main_ratio" => (json!({"ratio":0.65}), None),
+        "adjust_main_pane" => (json!({"direction":"expand"}), Some("expand-main")),
+        "focus_direction" => (json!({"direction":"clockwise"}), Some("focus-cw")),
+        "swap_direction" => (json!({"direction":"clockwise"}), Some("swap-cw")),
+        "focus_main" => (none, Some("focus-main")),
+        "swap_main" => (none, Some("swap-main")),
+        "swap_windows" => (json!({"left":1,"right":2}), None),
+        "move_window_to_output" => (json!({"window":1,"output":1}), None),
+        "throw_focused_to_workspace" => (json!({"workspace":"right"}), Some("throw-space-right")),
+        "set_tiling" => (json!({"enabled":!enabled}), Some("toggle-tiling")),
+        "focus_window" => (json!({"window":2}), None),
+        "set_window_floating" => (json!({"window":1,"floating":true}), Some("toggle-float")),
+        "set_window_sticky" => (json!({"window":1,"sticky":true}), Some("toggle-sticky")),
+        "move_window_to_workspace" => (json!({"window":1,"workspace":1}), None),
+        "assign_scratchpad" => (none, Some("assign-scratchpad")),
+        "toggle_scratchpad" => (none, Some("toggle-scratchpad")),
+        "toggle_zoom_focused" => (none, Some("toggle-zoom-focused")),
+        "focus_previous_window" => (none, Some("focus-previous-window")),
+        "select_previous_workspace" => (none, Some("select-previous-workspace")),
+        "toggle_presentation_mode" => (none, Some("toggle-presentation-mode")),
+        "save_preset" | "apply_preset" => (json!({"name":"work"}), None),
+        "equalize_splits" => (none, Some("equalize-splits")),
+        "flip_bsp_split" => (none, Some("flip-bsp-split")),
+        "set_main_pane_count" => (json!({"count":2}), Some("increase-main")),
+        "focus_same_app" => (none, Some("focus-next-same-app")),
+        "save_focused_window_rule" => (none, Some("save-focused-window-rule")),
+        "apply_batch" => (
+            json!({"commands":[{"tool":"set_tiling","arguments":{"enabled":!enabled}}]}),
+            Some("toggle-tiling"),
+        ),
+        "list_presets"
+        | "restore_last_arrangement"
+        | "get_tiling_state"
+        | "list_windows"
+        | "list_workspaces"
+        | "list_outputs"
+        | "get_active_window"
+        | "get_capabilities"
+        | "get_reconciliation" => (none, None),
+        _ => panic!("undriven tool {name}"),
+    }
+}
+
+#[rstest::rstest]
+fn every_action_through_the_tool(
+    #[values(
+        tessera_ui::Platform::Linux,
+        tessera_ui::Platform::MacOs,
+        tessera_ui::Platform::Windows
+    )]
+    platform: tessera_ui::Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    use tessera_app_test_support::control_walk::actions;
+    let mut faults = actions::Faults::default();
+    for spec in registry() {
+        let name = spec.name;
+        let (args, key) = action_sample(name, enabled);
+        let request = spec
+            .build(&args)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let mut fx = actions::on(platform, key.unwrap_or_default(), enabled);
+        let mut ops = PendingOps::default();
+        let start = Instant::now();
+        let mut answer = submit_as(&mut fx, &mut ops, request, Some(spec), start);
+        for offset in [1, 2, 3] {
+            tick(&mut fx, &mut ops, start + Duration::from_millis(offset));
+        }
+        ops.evaluate(
+            &fx.session,
+            start + CONFIRM_DEADLINE + Duration::from_secs(1),
+        );
+        actions::settle_action(&mut fx);
+        let reply = answer.try_recv().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!matches!(reply, Response::Unavailable), "{name}");
+        if let Some(id) = key {
+            let mut reference = actions::on(platform, id, enabled);
+            actions::press(&mut reference, id);
+            if actions::effect(&fx) != actions::effect(&reference) {
+                faults.record("tool", name);
+            }
+        }
+    }
+    faults.check(&["tool"], platform, enabled);
+}

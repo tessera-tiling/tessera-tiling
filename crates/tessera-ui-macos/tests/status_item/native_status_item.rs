@@ -243,7 +243,9 @@ mod native {
             "Organizar janelas",
             "Layout em Principal (DP-2)",
             "Reorganizar janelas agora",
+            "Devolver as janelas ao lugar",
             "---",
+            "Atalhos na tela",
             "Preferências…",
             "Ajuda",
             "---",
@@ -269,7 +271,7 @@ mod native {
                 "state line enabled, or toggle unchecked / without its key hint",
             );
         }
-        let help: Vec<String> = at(6)
+        let help: Vec<String> = at(8)
             .submenu()
             .unwrap_or_else(|| fail(name, "no help submenu"))
             .itemArray()
@@ -291,11 +293,13 @@ mod native {
             .submenu()
             .unwrap_or_else(|| fail(name, "no layout submenu"));
         layouts.performActionForItemAtIndex(1);
-        menu.performActionForItemAtIndex(5);
-        at(6).submenu().unwrap().performActionForItemAtIndex(0);
+        menu.performActionForItemAtIndex(4);
+        menu.performActionForItemAtIndex(7);
+        at(8).submenu().unwrap().performActionForItemAtIndex(0);
         let got = fired.lock().unwrap().clone();
         let expected_actions = vec![
             TrayAction::SelectLayout(LayoutId::Wide),
+            TrayAction::RestoreWindowPositions,
             TrayAction::OpenPreferences,
             TrayAction::OpenPage(SectionId::About),
         ];

@@ -53,6 +53,9 @@ impl App {
         let stored = config.renumber_workspaces(&numbers.collect(), first);
         self.state.renumber_workspaces(moved);
         self.monitors.renumber_workspaces(moved);
+        if self.topology_profiles.renumber_workspaces(moved) {
+            self.persist_topology_profiles();
+        }
         if stored {
             // A monitor that showed the shared layout of the removed workspace has its own now.
             self.persist_workspace_layouts();

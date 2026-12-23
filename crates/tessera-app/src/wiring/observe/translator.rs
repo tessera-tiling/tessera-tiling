@@ -40,7 +40,7 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
-    workspace_keys: BTreeMap<String, CoreWorkspaceId>,
+    pub(in crate::wiring) workspace_keys: BTreeMap<String, CoreWorkspaceId>,
     /// Whether the numbers of the workspaces come from the file, and are kept there by key.
     pub(in crate::wiring) numbers_from_file: bool,
     /// The outputs connected at the last translation, in order.
