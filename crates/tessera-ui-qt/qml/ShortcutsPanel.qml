@@ -354,14 +354,15 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                const button = findButton();
+                                if (next !== "leave")
+                                    forceActiveFocus();
+                                stop();
+                                // Cancel goes away with the recording: only now is the next control
+                                // one that stays.
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
-                                    button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
-                                } else {
-                                    forceActiveFocus();
+                                    findButton().nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 }
-                                stop();
                                 return true;
                             }
                             // KDE's button, which records while it is checked.
