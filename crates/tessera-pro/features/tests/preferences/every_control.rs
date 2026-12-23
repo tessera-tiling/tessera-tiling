@@ -164,32 +164,8 @@ fn folder_sync() {
     });
 }
 
-#[test]
-fn agents() {
-    use tessera_ui::preferences::edit::ControlId;
-    use tessera_ui::toolkit::component::NodeState;
-    let section = preferences::agents::SECTION;
-    desk(true).exercise(section, Bench::check_window_states);
-    desk(true).exercise(section, |b| {
-        let switch = |b: &Bench| {
-            b.tree()
-                .nodes()
-                .find_map(|n| match n.state {
-                    NodeState::Checked(on)
-                        if n.id.key("row") == Some(ControlId::McpEnabled.id()) =>
-                    {
-                        Some((n.id.clone(), on))
-                    }
-                    _ => None,
-                })
-                .expect("agent switch")
-        };
-        let (id, on) = switch(b);
-        b.edit(&(id, Edit::Toggle(!on)));
-        assert_eq!(switch(b).1, !on);
-        assert_eq!(b.model().general.mcp_enabled, !on);
-    });
-}
+#[path = "agent_walk.rs"]
+mod agents;
 
 #[test]
 fn sync_conflict_answers_close_the_notice() {

@@ -62,6 +62,17 @@ impl Desk {
         run(&mut bench);
     }
 
+    /// Reopen the same file without replacing the window under test.
+    pub fn with_restart(
+        self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        run: impl FnOnce(&mut super::Bench, &dyn Fn() -> super::Bench),
+    ) {
+        let running = self.set_up();
+        let open = || super::Bench::open(&running, section);
+        run(&mut open(), &open);
+    }
+
     pub(super) fn set_up(self) -> Running {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("tessera.yml");

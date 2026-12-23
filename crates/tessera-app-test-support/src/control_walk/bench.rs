@@ -268,6 +268,24 @@ impl Bench {
         }
     }
 
+    /// Feed a provider observation into the session and refresh the open page.
+    pub fn observe(&mut self, update: impl FnOnce(&mut App)) {
+        update(&mut self.app.borrow_mut());
+        self.settle();
+        self.input(WindowInput::ModelChanged);
+    }
+
+    /// The fake host consumes a copy request without accessing a clipboard.
+    pub fn take_copy(&mut self) -> String {
+        match self.asked.pop() {
+            Some(WindowCommand::Copy(text)) => {
+                self.input(WindowInput::Copied(Ok(())));
+                text
+            }
+            _ => panic!("no copy request"),
+        }
+    }
+
     pub fn model(&self) -> tessera_ui::PreferencesModel {
         preferences_model(&self.app.borrow())
     }
