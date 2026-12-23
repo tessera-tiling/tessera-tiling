@@ -58,11 +58,12 @@ pub(crate) fn remembered(file: &Path) -> Option<bool> {
 
 /// Only compare dates after a successful settings read. Equal timestamps
 /// cannot distinguish the original settings from a later rewrite.
-pub(crate) fn fallback(file: &Path) -> Option<bool> {
+pub(crate) fn fallback(file: &Path, text: Option<&str>) -> Option<bool> {
     let enabled = remembered(file)?;
     let modified = |path: &Path| path.metadata().and_then(|meta| meta.modified());
     if let (Ok(settings), Ok(answer)) = (modified(file), modified(&file.with_file_name(PENDING)))
         && settings > answer
+        && text.is_some_and(|text| tessera_config::persistence::names_tiling_enabled(text, file))
     {
         answered(file);
         return None;

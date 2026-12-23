@@ -96,7 +96,8 @@ fn set_autostart(
 
 impl App {
     pub fn wait_for_welcome_at_login(&mut self) {
-        self.login_pending = self.first_question && !self.accessibility_withheld();
+        self.login_pending =
+            self.store.fault.is_none() && self.first_question && !self.accessibility_withheld();
     }
 
     /// Consume one request before dispatching it, so reentrant ticks cannot show it twice.
@@ -117,6 +118,9 @@ impl App {
     }
 
     pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
+        if self.store.fault.is_some() {
+            return None;
+        }
         (self.first_question || self.revisiting).then(|| tessera_ui::preferences::Welcome {
             start_at_login: (!matches!(
                 self.host.autostart,

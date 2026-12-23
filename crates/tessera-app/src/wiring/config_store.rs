@@ -114,7 +114,9 @@ impl ConfigStore {
             };
         let file_present = file_text.is_some();
         let mut config = file_config.clone();
-        if let Some(enabled) = first_start::fallback(&path) {
+        if fault.is_none()
+            && let Some(enabled) = first_start::fallback(&path, file_text.as_deref())
+        {
             config.tiling_enabled = enabled;
         }
         config.apply_overrides(overrides);
@@ -175,7 +177,7 @@ impl ConfigStore {
         self.candidate = None;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
-        if let Some(enabled) = first_start::fallback(&self.path)
+        if let Some(enabled) = first_start::fallback(&self.path, file_text.as_deref())
             && self.tiling_override().is_none()
         {
             self.config.tiling_enabled = enabled;
@@ -280,7 +282,8 @@ impl ConfigStore {
         &mut self,
         changes: &BTreeMap<String, Option<RawValue>>,
     ) -> Result<(), ConfigError> {
-        let answer = first_start::fallback(&self.path);
+        // Import has no fresh document against which to retire an answer.
+        let answer = first_start::remembered(&self.path);
         let document = apply_shared(&self.path, &self.file_config, changes)?;
         let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
