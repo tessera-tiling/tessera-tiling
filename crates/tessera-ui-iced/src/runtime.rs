@@ -65,6 +65,9 @@ impl IcedRuntime {
     pub fn new(renderer: IcedRenderer, placement: HudPlacement) -> Self {
         Self {
             actions: Rc::default(),
+            #[cfg(target_os = "linux")]
+            reduced_motion: Rc::new(crate::platform::watch_reduced_motion()),
+            #[cfg(not(target_os = "linux"))]
             reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
             placement: crate::process::placement_in(

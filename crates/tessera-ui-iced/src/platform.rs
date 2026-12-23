@@ -152,7 +152,7 @@ fn find_hud(conn: &x11rb::rust_connection::RustConnection, root: u32) -> Option<
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use tessera_ui_platform_freedesktop::motion::reduced_motion;
+pub(crate) use tessera_ui_platform_freedesktop::motion::watch_reduced_motion;
 
 #[cfg(target_os = "macos")]
 pub(crate) fn reduced_motion() -> bool {
