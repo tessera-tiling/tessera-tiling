@@ -43,29 +43,70 @@ impl Default for Timeouts {
     }
 }
 
-/// When the connection last made a request. Shared between the handlers, which
-/// record it, and the transport, which reads it to decide that a session that
-/// asks for nothing is gone.
+/// When the connection last made a request, and whether it listens for changes. Shared between
+/// the handlers, which record it, and the transport, which reads it to decide that a session
+/// that asks for nothing is gone.
 #[derive(Clone)]
-pub struct Activity(Arc<std::sync::Mutex<TokioInstant>>);
+pub struct Activity(Arc<std::sync::Mutex<Asked>>);
+
+struct Asked {
+    last: TokioInstant,
+    /// The open subscriptions.
+    listening: usize,
+}
+
+/// One open subscription: until it is dropped, silence does not end the connection.
+pub(super) struct Listening(Activity);
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        let mut asked = self.0.asked();
+        asked.listening -= 1;
+        asked.last = TokioInstant::now();
+    }
+}
 
 impl Activity {
     pub(super) fn new() -> Self {
-        Self(Arc::new(std::sync::Mutex::new(TokioInstant::now())))
+        Self(Arc::new(std::sync::Mutex::new(Asked {
+            last: TokioInstant::now(),
+            listening: 0,
+        })))
+    }
+
+    fn asked(&self) -> std::sync::MutexGuard<'_, Asked> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(super) fn touch(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = TokioInstant::now();
+        self.asked().last = TokioInstant::now();
+    }
+
+    pub(super) fn listen(&self) -> Listening {
+        self.asked().listening += 1;
+        Listening(self.clone())
     }
 
     /// When the connection last made a request the server recognises.
     pub fn last(&self) -> TokioInstant {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.asked().last
+    }
+
+    /// The moment from which silence counts: now, while the connection listens.
+    fn silent_since(&self) -> TokioInstant {
+        let asked = self.asked();
+        if asked.listening > 0 {
+            TokioInstant::now()
+        } else {
+            asked.last
+        }
     }
 }
 
 /// Fails a read with `TimedOut` once `idle` passes since the connection's last
-/// request; the transport then closes and `serve` returns. Bytes alone never
+/// request, unless it listens for changes: an agent that waits for a notice has nothing to ask,
+/// and the listener takes the slot of the idlest connection when another one needs it.
+/// The transport then closes and `serve` returns. Bytes alone never
 /// extend the deadline, so a peer that trickles input without ever asking for
 /// anything cannot hold its slot.
 struct IdleRead<R> {
@@ -76,9 +117,9 @@ struct IdleRead<R> {
 }
 
 impl<R> IdleRead<R> {
-    /// Moves the deadline to `idle` after the last request; true when it moved.
+    /// Moves the deadline to `idle` after the silence began; true when it moved.
     fn refresh(&mut self) -> bool {
-        let wanted = self.activity.last() + self.idle;
+        let wanted = self.activity.silent_since() + self.idle;
         if wanted == self.deadline.deadline() {
             return false;
         }

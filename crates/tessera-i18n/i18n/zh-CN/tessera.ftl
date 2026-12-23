@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = 主窗格窗口数必须至少为 1
 error-layout-invalid-main-pane-ratio = 主窗格比例必须是 0 到 1 之间的有限值
 error-layout-degenerate-geometry = 区域太小，无法容纳所请求的布局
 error-layout-floors-exceed-area = 窗口按最小尺寸也无法放入该区域
+error-control-stored-no-room = 值已保存，但没有窗口移动：显示器上的窗口放不下
 
 
 ui-workspace-name = 工作区 { $number }

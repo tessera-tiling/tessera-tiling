@@ -544,7 +544,8 @@ impl TesseraServer {
         self.subscriptions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(spec.uri);
+            .entry(spec.uri)
+            .or_insert_with(|| self.activity.listen());
         self.ensure_subscription_listener(peer);
         self.audit_resource(spec.uri, "subscribed", started);
         Ok(())

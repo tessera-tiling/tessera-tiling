@@ -33,6 +33,11 @@ pub enum Effect {
     LeaveUntouched {
         output: OutputId,
     },
+    /// The change is stored, and the windows of the output keep their frames because they have no
+    /// room at any size: nothing moves until they fit.
+    KeepCrowded {
+        output: OutputId,
+    },
     /// Minimize a window that exceeds `window-max-count`.
     ///
     /// Emitted before the output's `ApplyFrames`, in the order
@@ -126,6 +131,7 @@ impl Effect {
             | Self::ForwardToCustomLayout { .. }
             | Self::SaveFocusedWindowRule { .. } => true,
             Self::LeaveUntouched { .. }
+            | Self::KeepCrowded { .. }
             | Self::ShowLayoutHud
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetTilingEnabled { .. }

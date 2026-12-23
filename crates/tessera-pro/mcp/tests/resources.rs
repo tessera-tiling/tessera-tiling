@@ -1,20 +1,16 @@
 use crate::common;
 // `resources/*`: listing, redaction and daemon-backed reads.
 
-use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
 
-use common::{FakePort, only, start};
+use common::{EventPort, FakePort, only, start};
 use serde_json::{Value, json};
-use tessera_control::{Request, Response};
+use tessera_control::Response;
 use tessera_core::mcp::Mode;
 use tessera_mcp::PROTOCOL_VERSION;
 use tessera_mcp::policy::{Policy, SharedPolicy};
-use tessera_mcp::port::{ControlPort, SessionChangeTopic};
+use tessera_mcp::port::SessionChangeTopic;
 use tessera_mcp::server::TesseraServer;
-use tessera_mcp::tools::ToolSpec;
-use tokio::sync::broadcast;
 
 #[tokio::test]
 async fn resources_list_has_the_three_session_resources() {
@@ -111,33 +107,6 @@ async fn unknown_resource_is_invalid_params() {
         .call(1, "resources/read", json!({"uri": "tessera://nope"}))
         .await;
     assert_eq!(reply["error"]["code"], -32602, "{reply}");
-}
-
-struct EventPort {
-    events: broadcast::Sender<SessionChangeTopic>,
-}
-
-impl EventPort {
-    fn new() -> (Arc<Self>, broadcast::Sender<SessionChangeTopic>) {
-        let (events, _) = broadcast::channel(16);
-        let sender = events.clone();
-        (Arc::new(Self { events }), sender)
-    }
-}
-
-impl ControlPort for EventPort {
-    fn call(
-        &self,
-        _tool: Option<&'static ToolSpec>,
-        _request: Request,
-        _deadline: Duration,
-    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
-        Box::pin(async { Response::Unavailable })
-    }
-
-    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
-        Some(self.events.subscribe())
-    }
 }
 
 #[tokio::test]

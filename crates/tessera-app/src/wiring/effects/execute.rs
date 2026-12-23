@@ -233,7 +233,7 @@ impl App {
             Effect::SaveFocusedWindowRule { window } => {
                 self.save_rule_for_window(window);
             }
-            Effect::LeaveUntouched { .. } => {}
+            Effect::LeaveUntouched { .. } | Effect::KeepCrowded { .. } => {}
         }
 
         Ok(())

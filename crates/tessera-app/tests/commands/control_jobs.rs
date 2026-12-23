@@ -471,17 +471,7 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
         },
         asked,
     );
-    // The windows of the first monitor go where the change asks.
-    for placement in fx.session.state().placements_for_output(A).unwrap() {
-        let mut inventory = fx.shared.inventory.lock().unwrap();
-        let window = inventory
-            .iter_mut()
-            .flat_map(|inventory| &mut inventory.windows)
-            .find(|window| window.window == placement.window)
-            .expect("a window of the inventory");
-        window.frame = placement.frame;
-        window.client = placement.frame;
-    }
+    arrange_first_monitor(&fx);
     fx.tick();
     let off_plan: Vec<_> = fx.session.divergences().iter().map(|d| d.window).collect();
     assert_eq!(off_plan, [WindowId::new(3)]);
@@ -546,4 +536,80 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
     );
     ops.undo_last_arrangement(&mut fx.session);
     assert_eq!(slots(&fx), before);
+}
+
+/// The windows of the first monitor go where the session asks.
+fn arrange_first_monitor(fx: &Fixture) {
+    for placement in fx.session.state().placements_for_output(A).unwrap() {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = inventory
+            .iter_mut()
+            .flat_map(|inventory| &mut inventory.windows)
+            .find(|window| window.window == placement.window)
+            .expect("a window of the inventory");
+        window.frame = placement.frame;
+        window.client = placement.frame;
+    }
+}
+
+/// The minimum size of the preferences keeps the windows of a monitor in the tiling without
+/// room, and no window can solve that by leaving. The value is stored and no window moves there:
+/// the agent reads why, never that the change is confirmed.
+#[rstest::rstest]
+#[case::with_room(100, false)]
+#[case::crowded(5000, true)]
+fn a_size_change_is_confirmed_only_where_windows_can_show_it(
+    #[case] minimum_width: u32,
+    #[case] crowded: bool,
+) {
+    let config = format!("{CONFIG}window-minimum-width: {minimum_width}\n");
+    let mut fx = fixture_with(&config, Some(snapshot()));
+    fx.tick();
+    assert_eq!(
+        fx.session.state().tiled_window_ids(A).len(),
+        2,
+        "both tiled"
+    );
+    fx.shared.take();
+    let mut ops = PendingOps::default();
+    let (reply, mut receiver) = oneshot::channel();
+    let asked = Instant::now();
+    ops.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            request: Request::Agent(tessera_control::AgentRequest::Mutate {
+                tool: "set_main_ratio",
+                command: Command::SetMainPaneRatio(0.7),
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        asked,
+    );
+    assert_eq!(fx.shared.take().is_empty(), crowded, "what was asked");
+    if !crowded {
+        arrange_first_monitor(&fx);
+    }
+    fx.tick();
+
+    ops.evaluate(&fx.session, asked);
+
+    let answer = receiver.try_recv();
+    let stored = matches!(
+        &answer,
+        Ok(Response::Mutation(
+            Outcome::Unconfirmed {
+                reason: UnconfirmedReason::Divergence,
+                detail: Some(_),
+                ..
+            },
+            _
+        ))
+    );
+    let confirmed = matches!(
+        &answer,
+        Ok(Response::Mutation(Outcome::Confirmed { .. }, _))
+    );
+    assert_eq!((stored, confirmed), (crowded, !crowded), "{answer:?}");
 }

@@ -49,6 +49,7 @@ error-layout-invalid-main-pane-count = main pane count must be at least 1
 error-layout-invalid-main-pane-ratio = main pane ratio must be a finite value between 0 and 1
 error-layout-degenerate-geometry = area is too small for the requested layout
 error-layout-floors-exceed-area = the windows do not fit the area at their minimum size
+error-control-stored-no-room = the value is stored, but no window moved: the windows of the monitor do not fit
 
 
 ui-workspace-name = Workspace { $number }

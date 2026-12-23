@@ -17,7 +17,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | `trust.rs` | OS mechanism behind the plugin-trust rule of `tessera-ui` (`Privilege`, `compose`, `current`, `verify`). |
 | `control.rs` | Local control port for `tessera do`, `layout watch`, `layout suggest` and the conciliator's view of `tessera debug` (`ControlPort`, `send_control_request`). `ControlPort::shutdown` stops the listener and returns its `JoinHandle`; `Drop` lets the thread go (it may be answering a client that waits on the dropping thread), tests join it. |
 | `control/wire.rs` | `WireCommand`: the JSON line of one control command, written by the client and parsed by the port. |
-| `control/transport.rs` | The control port socket: Unix domain socket, or loopback TCP elsewhere. |
+| `control/transport.rs` | The control port socket: Unix domain socket (both ends check that the other runs as this user), or loopback TCP elsewhere, where a request carries a random secret from a file in the user's profile and its answer a second one. `Port` serves each connection on its own thread and bounds time, size and number. |
 | `control/tests.rs` | Unit tests of the control port: wire commands, round trips and the listener lifecycle. |
 | `desktop.rs` | `autostart_provider`, `tray_backend`. |
 | `opener.rs` | `SystemOpener`: mechanism behind the `tessera_ui::Opener` port. |
