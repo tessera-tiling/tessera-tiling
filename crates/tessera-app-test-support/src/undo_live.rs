@@ -29,14 +29,14 @@ use tessera_ui::{
 use crate::harness::{Factory, Shared, Silent, snapshot};
 
 /// The gap in the file before the change, and the one the user gives.
-const GAP: u32 = 8;
-const WIDER: u32 = 40;
+pub(crate) const GAP: u32 = 8;
+pub(crate) const WIDER: u32 = 40;
 /// How often a step looks again.
-const POLL: Duration = Duration::from_millis(100);
+pub(crate) const POLL: Duration = Duration::from_millis(100);
 /// How many equal looks make the windows stand still.
-const STILL: u32 = 10;
+pub(crate) const STILL: u32 = 10;
 /// How long one step may take.
-const STEP: Duration = Duration::from_secs(40);
+pub(crate) const STEP: Duration = Duration::from_secs(40);
 /// The titles of the two windows the caller opens; the rules tile no other window.
 pub const TITLES: [&str; 2] = ["tessera-undo-a", "tessera-undo-b"];
 /// The rules that leave every window alone but the two of the test.
@@ -84,7 +84,7 @@ struct Scenario<P, F> {
 }
 
 /// The gap `file` holds.
-fn saved_gap(file: &Path) -> Option<u32> {
+pub(crate) fn saved_gap(file: &Path) -> Option<u32> {
     std::fs::read_to_string(file)
         .ok()?
         .lines()
@@ -96,7 +96,7 @@ fn saved_gap(file: &Path) -> Option<u32> {
 
 /// Whether no window lies on another, as tiled windows do not. The frame that Windows reports is
 /// some pixels wider than the window the user sees.
-fn apart(frames: &[Rect]) -> bool {
+pub(crate) fn apart(frames: &[Rect]) -> bool {
     const BORDER: u32 = 16;
     frames.iter().enumerate().all(|(at, one)| {
         frames[at + 1..].iter().all(|other| {
@@ -228,17 +228,17 @@ where
     );
 }
 
-type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
+pub(crate) type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
-fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
+pub(crate) fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
     *outcome.borrow_mut() = Some(result);
     runtime.quit();
 }
 
 /// The windows the scenario moves: the backend that sees them, and the rules of the session.
 pub struct Desk {
-    registry: BackendRegistry,
-    rules: &'static str,
+    pub(crate) registry: BackendRegistry,
+    pub(crate) rules: &'static str,
 }
 
 impl Desk {
