@@ -1275,6 +1275,7 @@ fn each_monitor_set_restores_both_workspace_ratios(
 fn laptop_with_dock_settings(extra: &str) -> Fixture {
     let config = format!(
         r#"{}active-layout: wide
+window-margin-size: 8
 tessera-workspace-layouts:
   "0": {{ layout: column, main-pane-ratio: 0.48 }}
   "1": {{ layout: wide, main-pane-ratio: 0.62 }}
@@ -1728,6 +1729,8 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled() {
     };
     fx.session = load(&fx);
     let before = published();
+    assert_eq!(before[0].0, Some(RawValue::Bool(true)));
+    assert_eq!(fx.session.config().window_margin_size, 8);
     let clock = fx.manual_clock();
     monitor_set(&mut fx, &clock, 1, true);
     clock.advance(std::time::Duration::from_secs(65));
@@ -1740,4 +1743,14 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled() {
     assert_eq!(published(), before);
     fx.session = load(&fx);
     assert_eq!(published(), before);
+
+    // A deliberate change back to the old value ends the automatic override.
+    let clock = fx.manual_clock();
+    for per_workspace in [true, false] {
+        fx.handle(Input::Preferences(P::SetPerWorkspaceLayouts(per_workspace)))
+            .unwrap();
+        clock.advance(std::time::Duration::from_secs(65));
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(published()[0].0, Some(RawValue::Bool(per_workspace)));
+    }
 }
