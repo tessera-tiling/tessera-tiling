@@ -542,6 +542,21 @@ fn the_follow_switch_asks_the_session_for_its_own_change() {
 }
 
 #[test]
+fn the_monitor_return_switch_asks_the_session_for_its_own_change() {
+    let (mut state, asked) = page(model(), rows());
+    let switch = page_id()
+        .child("monitor-return")
+        .child("card")
+        .keyed("row", "session.return-monitor")
+        .child("control");
+    let on = node(state.tree(), &switch).state == NodeState::Checked(true);
+
+    state.on_event(&switch, Edit::Toggle(!on));
+
+    assert_eq!(*asked.borrow(), [PreferencesChange::SetReturnMonitor(!on)]);
+}
+
+#[test]
 fn a_follow_switch_set_to_the_value_it_shows_asks_for_nothing() {
     // A toolkit that writes the value the tree shows back to a switch reports it once more
     // (the switch the tree set back after a refusal): that is no change of the user's.
