@@ -698,6 +698,61 @@ fn a_saved_session_sends_no_window_to_a_workspace_of_an_output_without_them() {
     }
 }
 
+/// The session was saved while the output had no workspaces. Afterwards it has them, or it is gone:
+/// a window without a saved workspace stays in the one it opened in, and that is no fault to
+/// report. An entry that names a workspace still sends its window there.
+#[test]
+fn a_saved_session_without_a_workspace_is_restored_where_the_output_has_them_or_is_gone() {
+    use tessera_core::saved_session::{
+        PlacementStep, RestoreOutcome, SavedSession, SessionName, WorkspacePlacement, plan_entry,
+    };
+    let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
+    session.observe(beside_an_output_without_workspaces(1));
+    let name = SessionName::new("work").unwrap();
+    let mut entries = SavedSession::capture(&session, name, 0, true).entries;
+    let mut saved = entries.remove(2);
+    assert_eq!(saved.workspace, None);
+    let ObservedChange::Rebuild(mut now) = beside_an_output_without_workspaces(1) else {
+        unreachable!()
+    };
+    now.outputs_on_every_workspace.clear();
+    session.observe(ObservedChange::Rebuild(now.clone()));
+    let window = |session: &Session, id| session.window(WindowId::new(id)).unwrap().clone();
+    let plan = plan_entry(&saved, &window(&session, 3), &session, true);
+    assert_eq!(
+        (plan.steps, plan.outcome),
+        (vec![], RestoreOutcome::AlreadyPlaced)
+    );
+
+    saved.workspace = Some(WorkspacePlacement {
+        index: 0,
+        name: "1".into(),
+    });
+    let plan = plan_entry(&saved, &window(&session, 3), &session, true);
+    assert_eq!(
+        plan.steps[0],
+        PlacementStep::MoveToWorkspace(WorkspaceId::new(0))
+    );
+    assert_eq!(plan.outcome, RestoreOutcome::Placed);
+
+    saved.workspace = None;
+    now.outputs.truncate(1);
+    now.windows = vec![sample_window(
+        3,
+        1,
+        WindowMembership::One(WorkspaceId::new(1)),
+    )];
+    session.observe(ObservedChange::Rebuild(now));
+    let plan = plan_entry(&saved, &window(&session, 3), &session, true);
+    assert_eq!(plan.steps, vec![]);
+    assert_eq!(
+        plan.outcome,
+        RestoreOutcome::OutputMissing {
+            fallback: Some(OutputKey::new("DP-1")),
+        }
+    );
+}
+
 /// Docking makes another monitor the primary one, and the preference of the desktop can change: an
 /// output starts and stops to show the same windows on every workspace. What the other workspaces
 /// had there is still there afterwards.
