@@ -589,7 +589,7 @@ Item {
 
             GridLayout {
                 id: line
-                readonly property bool across: cell.node.axis === "horizontal"
+                readonly property bool across: cell.node.axis === "horizontal" && !(Ui.compact && cell.node.stack)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: row.padBlock
@@ -620,6 +620,8 @@ Item {
                             textFormat: Text.PlainText
                             required property int index
                             readonly property var entry: cell.formLines[index] ?? null
+                            // PanelLayout measures the text by this: a row is as high as its lines.
+                            readonly property string nodeId: entry?.id ?? ""
                             readonly property bool help: entry !== null && entry.kind === "Note"
                             objectName: row.objectName + "-" + (entry ? entry.name : "")
                             Layout.fillWidth: true
