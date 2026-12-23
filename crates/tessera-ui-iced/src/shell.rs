@@ -139,7 +139,7 @@ pub(crate) mod guide;
 mod pane;
 mod shared;
 mod welcome;
-use card_window::place;
+use card_window::apply;
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
@@ -528,42 +528,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
     }
     Task::batch(tasks)
-}
-
-fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
-    match command {
-        HudCommand::Show(id, view) => {
-            state.dressed = false;
-            let now = Instant::now();
-            let area = state.slots.get(&id).and_then(|slot| slot.area);
-            let slot = state.slots.entry(id).or_insert(Slot {
-                view: (*view).clone(),
-                area,
-                window: None,
-                shown: now,
-                deadline: None,
-            });
-            slot.view = *view;
-            slot.shown = now;
-            Some(place(state, id))
-        }
-        HudCommand::Destroy(id) => {
-            let slot = state.slots.remove(&id)?;
-            let window = slot.window?;
-            state.windows.remove(&window);
-            Some(window::close(window))
-        }
-        HudCommand::SetTimeout(id, timeout) => {
-            let slot = state.slots.get_mut(&id)?;
-            slot.deadline = Some(Instant::now() + timeout);
-            None
-        }
-        HudCommand::PlaceWithin(id, area) => {
-            let slot = state.slots.get_mut(&id)?;
-            slot.area = Some(area);
-            Some(place(state, id))
-        }
-    }
 }
 
 fn view(state: &State, window: window::Id) -> Element<'_, Message> {
