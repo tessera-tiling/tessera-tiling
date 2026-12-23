@@ -95,6 +95,17 @@ fn back(fx: &mut Fixture) -> String {
     assert_eq!(handled.feedback.len(), 1);
     handled.feedback[0].text.clone()
 }
+/// The put-back that cannot place a window: it says so.
+fn incomplete(fx: &mut Fixture) {
+    let error = fx
+        .handle(Input::Action("restore-window-positions".into()))
+        .unwrap_err();
+    assert_eq!(
+        error.message_id(),
+        tessera_app::message_ids::WINDOWS_NOT_BACK
+    );
+    assert!(!fx.session.state().policy.tiling_enabled);
+}
 #[test]
 fn a_late_window_claims_its_entry_only_by_class_and_frame() {
     for command_first in [false, true] {
@@ -220,7 +231,7 @@ fn ignored_orders_can_be_retried_and_reenabling_preserves_the_original() {
         let mut fx = recorded();
         let clock = fx.manual_clock();
         *fx.shared.apply_frames.lock().unwrap() = false;
-        assert!(back(&mut fx).contains("Tiling is off"));
+        incomplete(&mut fx);
         if enable {
             fx.handle(Input::Command(Command::EnableTiling)).unwrap();
         }
@@ -440,7 +451,7 @@ fn a_refusal_does_not_block_other_windows() {
     let mut fx = recorded();
     let id = WindowId::new(1);
     *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(id);
-    back(&mut fx);
+    incomplete(&mut fx);
     fx.tick();
     assert!(
         fx.session
@@ -470,7 +481,7 @@ fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
     let mut fx = recorded();
     let clock = fx.manual_clock();
     *fx.shared.apply_frames.lock().unwrap() = false;
-    back(&mut fx);
+    incomplete(&mut fx);
     for _ in 0..20 {
         clock.advance(Duration::from_secs(2));
         fx.tick();

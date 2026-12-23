@@ -6,6 +6,9 @@ use tessera_config::first_frames::{self, Entry};
 use tessera_core::observed::{Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
+/// How long a put-back waits for the window manager to show the places it ordered.
+const PLACED_WITHIN: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 pub(super) struct Recovery {
     path: Option<PathBuf>,
@@ -133,6 +136,44 @@ impl App {
             }
             !moved
         });
+    }
+
+    /// Waits, bounded, until each window that the put-back ordered shows its place. A window that
+    /// the user holds in a drag follows later and is not waited for.
+    pub(super) fn confirm_restored(&self) -> Result<(), AppError> {
+        if self.monitors.held() {
+            return Ok(());
+        }
+        let held = self.held_windows();
+        let until = self.clock.now() + PLACED_WITHIN;
+        loop {
+            let snapshot = match self.backend.snapshot() {
+                Ok(snapshot) => snapshot,
+                Err(BackendError::NoInventory) => return Ok(()),
+                Err(error) => return Err(AppError::backend_operation(error)),
+            };
+            let elsewhere = self
+                .recovery
+                .watches
+                .iter()
+                .filter(|(id, (_, target))| {
+                    !held.contains(id)
+                        && snapshot
+                            .window(**id)
+                            .is_some_and(|window| window.frame != *target)
+                })
+                .count();
+            if elsewhere == 0 {
+                return Ok(());
+            }
+            if self.clock.now() >= until {
+                return Err(AppError::with_text_args(
+                    crate::message_ids::WINDOWS_NOT_BACK,
+                    vec![("count", elsewhere.to_string())],
+                ));
+            }
+            self.clock.pause(Duration::from_millis(10));
+        }
     }
 
     pub(super) fn restore_notice(&mut self, outcome: Option<RestoreOutcome>) {

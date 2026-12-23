@@ -151,6 +151,8 @@ pub mod message_ids {
     /// A window's decorations could not be given back when the controller
     /// stopped.
     pub const DECORATIONS_RESTORE: Message = ids::ERROR_APP_DECORATIONS_RESTORE;
+    /// Windows that a put-back moved do not show their first place.
+    pub const WINDOWS_NOT_BACK: Message = ids::ERROR_APP_WINDOWS_NOT_BACK;
     /// The log subscriber could not be installed; the command still runs.
     pub const LOGGING_INIT: Message = ids::ERROR_APP_LOGGING_INIT;
     /// A command was rejected by the tiling core.

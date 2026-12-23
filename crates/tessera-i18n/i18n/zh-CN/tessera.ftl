@@ -188,6 +188,7 @@ error-app-operation-window-not-found = 该窗口已不存在
 error-app-operation-workspace-not-found = 该工作区不存在
 error-app-lifecycle = 无法完成应用程序生命周期
 error-app-decorations-restore = 无法还原某个窗口的标题栏和边框
+error-app-windows-not-back = 部分窗口未回到原来的位置。仍在其他位置的窗口: { $count }
 error-app-logging-init = 无法启动日志输出
 error-app-command = 无法完成所请求的窗口整理命令
 error-command-unavailable = 此 Tessera 版本不包含此命令

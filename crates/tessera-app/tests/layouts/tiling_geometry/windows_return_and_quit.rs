@@ -485,7 +485,7 @@ fn a_put_back_that_did_not_end_leaves_the_return_and_the_quit_alone() {
     run(&mut f, &clock, 6);
     refuse(&f, 3, true);
     f.handle(Input::Command(Command::RestoreWindowPositions))
-        .unwrap();
+        .unwrap_err();
     run(&mut f, &clock, 1);
     refuse(&f, 3, false);
     change(&mut f, plug);
@@ -506,7 +506,7 @@ fn a_put_back_that_did_not_end_leaves_a_new_layout_and_the_quit_alone() {
     let tall = frame(&f, 2);
     refuse(&f, 2, true);
     f.handle(Input::Command(Command::RestoreWindowPositions))
-        .unwrap();
+        .unwrap_err();
     run(&mut f, &clock, 1);
     refuse(&f, 2, false);
     let wide = tessera_core::layout::LayoutId::Wide;

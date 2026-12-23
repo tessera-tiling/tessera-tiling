@@ -188,6 +188,7 @@ error-app-operation-window-not-found = 창이 더 이상 존재하지 않음
 error-app-operation-workspace-not-found = 작업 공간이 존재하지 않음
 error-app-lifecycle = 애플리케이션 수명 주기를 완료할 수 없음
 error-app-decorations-restore = 창의 제목 표시줄과 테두리를 복원할 수 없음
+error-app-windows-not-back = 일부 창이 원래 위치로 돌아가지 않음. 다른 위치에 있는 창: { $count }
 error-app-logging-init = 로그 출력을 시작할 수 없음
 error-app-command = 요청한 창 정리 명령을 완료할 수 없음
 error-command-unavailable = 이 Tessera 빌드에는 이 명령이 포함되어 있지 않음
