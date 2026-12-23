@@ -65,6 +65,10 @@ pub struct NoticesState {
     said: u64,
     /// Whether a look was saved, so the window says it applies from the next start.
     restart_pending: bool,
+    /// A retry can clear the band before the model confirms which look reached the file.
+    unsaved_style: Option<tessera_settings::UiStyle>,
+    /// The look before the first failed choice, even across further choices.
+    original_style: Option<tessera_settings::UiStyle>,
     /// The pending layout suggestion shown in the band: the output's storage key, its display
     /// name and the layout it suits.
     layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
@@ -104,6 +108,8 @@ impl NoticesState {
             announcement: None,
             said: 0,
             restart_pending: false,
+            unsaved_style: None,
+            original_style: None,
             fault: None,
             stopped: false,
             layout_suggestion: None,
@@ -148,8 +154,17 @@ impl NoticesState {
             return;
         }
         // A new look applies from the next start; the window says so until then.
-        self.restart_pending |=
-            outcome.is_ok() && matches!(change, PreferencesChange::SetUiStyle(_));
+        if let PreferencesChange::SetUiStyle(style) = change {
+            match outcome {
+                Ok(()) => {
+                    self.restart_pending |= self.original_style.as_ref() != Some(style);
+                    self.original_style = None;
+                    self.unsaved_style = None;
+                }
+                Err(ChangeFailure::NotSaved { .. }) => self.unsaved_style = Some(style.clone()),
+                Err(_) => {}
+            }
+        }
         let control = preference_control_id(change, terms);
         self.answer_retry(change, outcome.is_ok());
         let kept = Kept {
@@ -223,6 +238,19 @@ impl NoticesState {
     /// The session went from `before` to `now`: a write that failed is offered again only while
     /// its setting is the one it was asked over.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+        if let Some(style) = &self.unsaved_style {
+            if now.debug.last_write_failure.is_some() {
+                if before.general.ui_style != *style {
+                    self.original_style
+                        .get_or_insert_with(|| before.general.ui_style.clone());
+                }
+            } else {
+                self.restart_pending |=
+                    now.general.ui_style == *style && self.original_style.as_ref() != Some(style);
+                self.original_style = None;
+                self.unsaved_style = None;
+            }
+        }
         let failures = std::mem::take(&mut self.write_failures).into_iter();
         self.write_failures = failures
             .filter_map(|(change, message)| {
