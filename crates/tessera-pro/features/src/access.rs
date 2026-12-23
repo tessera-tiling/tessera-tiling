@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Which Pro features the running session may use, as one value.
 //!
 //! No key, licence id or verifier lives here: the licence resolves a

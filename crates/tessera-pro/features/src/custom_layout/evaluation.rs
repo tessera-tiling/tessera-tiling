@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! One custom-layout evaluation in flight: describe, extend, evaluate.
 
 use std::collections::VecDeque;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state of the Pro pages the session fills, and the changes those pages send back.
 
 use serde::de::DeserializeOwned;

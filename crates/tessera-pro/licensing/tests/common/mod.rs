@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Placeholder signer for tests. Never the production key.
 #![allow(dead_code)]
 

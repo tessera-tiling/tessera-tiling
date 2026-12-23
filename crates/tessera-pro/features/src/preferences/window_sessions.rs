@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Window sessions page of the Preferences window: the Pro notice while locked, the save
 //! form with the launch switch, the saved sessions with Restore, Rename and Delete, and the
 //! report of the last restore.

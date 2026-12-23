@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A session over the isolated fake with the sync folder on disk, the named presets and the
 //! state of the Pro pages.
 

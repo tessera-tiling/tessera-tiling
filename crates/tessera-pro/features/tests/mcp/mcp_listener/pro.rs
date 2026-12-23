@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The listener runs only with Pro access: without it no socket is made, and
 //! losing it answers every waiting call before the listener stops.
 

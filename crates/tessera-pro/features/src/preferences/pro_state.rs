@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state machine of the Pro page: the text typed in the key field, the answer to the last
 //! activation, the pending Remove confirmation, and what each input of the page asks for. A
 //! library realizes the tree and carries out the effects; it keeps no value and decides no rule.

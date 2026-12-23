@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The daemon side of the MCP control port: jobs run on the session, and a
 //! mutation is `confirmed` only from an observed backend snapshot (or from
 //! policy state with no standing divergence), never from the request itself.

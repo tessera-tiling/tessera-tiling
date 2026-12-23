@@ -1,8 +1,11 @@
 THIRD-PARTY LICENSES
 ====================
 
-Tessera is licensed under the GNU General Public License, version 3 or later (LICENSE), with
-the additional permission in LICENSE-EXCEPTION.md. It contains and links the components below.
+The core of Tessera (every file outside crates/tessera-pro/, except the separate works and
+third-party parts named below) is licensed under the GNU General
+Public License, version 3 or later (LICENSE), with the additional permission in
+LICENSE-EXCEPTION.md. Tessera Pro (crates/tessera-pro/) is not under the GPL. Tessera contains and
+links the components below.
 Each keeps its own license for that component. The list covers every Linux, macOS and Windows
 build of this version.
 

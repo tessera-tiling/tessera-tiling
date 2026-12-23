@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 (function () {
   "use strict";
   var current = undefined;

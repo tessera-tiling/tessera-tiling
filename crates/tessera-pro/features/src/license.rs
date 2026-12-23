@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The licence: which Pro features the session may use, and the rules that
 //! write or delete the key file.
 //!
