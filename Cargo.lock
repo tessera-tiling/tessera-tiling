@@ -6233,7 +6233,6 @@ dependencies = [
  "tessera-ui-platform-freedesktop",
  "tessera-ui-tables",
  "tessera-ui-test-support",
- "zbus 6.8.0",
 ]
 
 [[package]]

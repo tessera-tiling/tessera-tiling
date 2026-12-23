@@ -24,4 +24,3 @@ tessera-ui-linux-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 tessera-ui-tables = { workspace = true }
 tessera-i18n = { workspace = true }
-zbus = { workspace = true }
