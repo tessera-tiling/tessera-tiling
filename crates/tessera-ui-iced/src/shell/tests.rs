@@ -230,6 +230,15 @@ fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_u
 /// The shared check of the press on a notice card, with the message its window sends.
 #[test]
 fn notice_press() {
+    check_notice_press(false);
+}
+
+#[test]
+fn screen_reader_press_closes_the_card() {
+    check_notice_press(true);
+}
+
+fn check_notice_press(screen_reader: bool) {
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     let state = std::cell::RefCell::new(State::default());
     let shared = &runtime.shared;
@@ -239,6 +248,31 @@ fn notice_press() {
             let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
         },
         |label| {
+            if screen_reader {
+                {
+                    let state = state.borrow();
+                    let slot = state.slots.values().next().expect("card");
+                    let tree = slot.view.accessibility();
+                    let target = tree
+                        .nodes
+                        .iter()
+                        .find(|(_, node)| {
+                            node.role() == accesskit::Role::Button && node.label() == Some(label)
+                        })
+                        .expect("named button")
+                        .0;
+                    shared.send_action(
+                        slot.window.unwrap(),
+                        accesskit::ActionRequest {
+                            action: accesskit::Action::Click,
+                            target_tree: accesskit::TreeId::ROOT,
+                            target_node: target,
+                            data: None,
+                        },
+                    );
+                }
+                return;
+            }
             let (window, press, index) = {
                 let state = state.borrow();
                 let slot = state.slots.values().next().expect("the card has a slot");
