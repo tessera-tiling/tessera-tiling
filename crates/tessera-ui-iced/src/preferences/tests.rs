@@ -863,26 +863,26 @@ fn failure_band_permissions_button_opens_the_permissions_page() {
 
 #[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
-    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
-    let _pages = register_fake_extension();
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
     let mut host = pro_host(Rc::default(), Rc::default(), false);
     let snapshot = Rc::new(RefCell::new((host.session.snapshot_provider)()));
     let current = snapshot.clone();
     host.session.snapshot_provider = Rc::new(move || current.borrow().clone());
     host.open(SectionId::Session);
-    for visible in [false, true, false] {
-        {
-            let mut model = snapshot.borrow_mut();
-            model
-                .pages
-                .insert(FAKE_SECTION.id().into(), Default::default());
-            model.features = visible
-                .then_some(tessera_ui::extension::Feature("fake-extension"))
-                .into_iter()
-                .collect();
-        }
+    for active in [false, true, false, true] {
+        let expected = update(&mut snapshot.borrow_mut(), active);
         host.handle_input(WindowInput::ModelChanged);
-        assert_eq!(host.sections().contains(&FAKE_SECTION), visible);
+        for (section, visible) in expected {
+            assert_eq!(host.sections().contains(&section), visible);
+            host.handle_input(WindowInput::Search(section.title(&host.session.spoken())));
+            assert_eq!(
+                host.shell_tree().nodes().any(|node| node.kind
+                    == tessera_ui::toolkit::component::NodeKind::ListRow
+                    && node.opens == Some(section)),
+                visible
+            );
+        }
     }
 }
 #[test]

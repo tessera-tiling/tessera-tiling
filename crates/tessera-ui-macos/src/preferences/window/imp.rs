@@ -106,10 +106,8 @@ pub(super) struct Prefs {
     /// Compact selector names: the locked label while access is locked, else the title.
     pub picker_titles: RefCell<Vec<String>>,
     pub head_title: Retained<NSTextField>,
-    /// Index of the permissions page among the pages.
-    pub permission_index: usize,
     /// Index of each section's page.
-    pub sections: Vec<(SectionId, usize)>,
+    pub sections: RefCell<Vec<(SectionId, usize)>>,
     pub permission_page: PermissionPanel,
     pub permission_scroller: Retained<NSView>,
     pub parts: Parts,
@@ -136,11 +134,12 @@ impl Prefs {
         self.shown
             .get()
             .and_then(|section| self.page_index(section))
-            .unwrap_or(self.permission_index)
+            .unwrap_or_else(|| self.sections.borrow().len())
     }
 
     pub(super) fn page_index(&self, section: SectionId) -> Option<usize> {
         self.sections
+            .borrow()
             .iter()
             .find(|(listed, _)| *listed == section)
             .map(|&(_, index)| index)
@@ -403,6 +402,7 @@ impl App {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
             prefs.shown.set(section);
+            self.refresh_navigation(prefs);
             // Outside the borrow of the old page: dropping its sheets reports back.
             let old = prefs.mounted.borrow_mut().take();
             if let Some(mut old) = old {
@@ -465,8 +465,7 @@ impl App {
         });
     }
 
-    /// The sidebar and the compact selector follow access: a lock or unlock rewords the
-    /// rows without rebuilding the window, and nothing reloads when they are unchanged.
+    /// Keep the picker, search hits and sidebar on the same snapshot.
     fn refresh_navigation(&self, prefs: &Prefs) {
         let words = self.ctx.spoken();
         let model = (self.host.snapshot)();
@@ -477,30 +476,23 @@ impl App {
         let index = crate::preferences::pages::search_index(&words, &model);
         if *prefs.search_index.borrow() != index {
             prefs.search_index.replace(index);
-            prefs.results.hide();
+            if prefs.results.visible() {
+                if prefs
+                    .search
+                    .field()
+                    .window()
+                    .is_some_and(|w| w.isKeyWindow())
+                    && !prefs.compact
+                {
+                    search::refresh_results(prefs, self.mtm(), &self.ctx);
+                } else {
+                    prefs.results.hide();
+                }
+            }
         }
-        // The accent in force may have changed under the selected row.
         prefs.sidebar.repaint_selection();
-        if prefs.sidebar.shows_rows(&listing.rows) {
-            return;
+        if !prefs.sidebar.shows_rows(&listing.rows) {
+            Self::update_listing(prefs, &words, listing);
         }
-        size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-        prefs
-            .sidebar
-            .speak(&words.text("ui-preferences-title"), listing.rows);
-        *prefs.picker_titles.borrow_mut() = listing
-            .sections
-            .iter()
-            .map(|section| section.picker.clone())
-            .chain([words.text("ui-permissions-title")])
-            .collect();
-        if let Some(picker) = &prefs.section_picker {
-            crate::preferences::widgets::fill_popup(
-                picker.view(),
-                &prefs.picker_titles.borrow(),
-                prefs.shown_index(),
-            );
-        }
-        prefs.sidebar.select_page(prefs.shown_index());
     }
 }

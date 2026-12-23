@@ -391,15 +391,13 @@ fn pro_pages_follow_the_license_in_an_open_window() {
         return;
     }
     gtk4::test_synced(|| {
-        use tessera_ui_test_support::test_support::extension::{
-            FAKE_SECTION, register_fake_extension,
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{
+            register, update,
         };
-        let pages = register_fake_extension();
+        let pages = register();
         let words = tessera_i18n::Localizer::with_locale("en");
         let mut model = tessera_ui::PreferencesModel::new(&words);
-        model
-            .pages
-            .insert(FAKE_SECTION.id().into(), Default::default());
+
         let Some(look) = initialized() else { return };
         let app = gtk4::Application::builder()
             .application_id("app.tesseratiling.AdwNavigation")
@@ -414,25 +412,35 @@ fn pro_pages_follow_the_license_in_an_open_window() {
         .with_sections(pages);
         let window =
             tessera_ui_gtk_toolkit::present_preferences_with_services(&app, &look, &services);
-        for visible in [false, true, false] {
-            model.features = visible
-                .then_some(tessera_ui::extension::Feature("fake-extension"))
-                .into_iter()
-                .collect();
+        for active in [false, true, false, true] {
+            let expected = update(&mut model, active);
             state.replace(model.clone());
             assert!(tessera_ui_gtk_toolkit::preferences::show_section(
                 &window,
-                if visible {
+                if active {
                     SectionId::Layouts
                 } else {
                     SectionId::Session
                 }
             ));
             settle();
-            assert_eq!(
-                named(window.upcast_ref(), FAKE_SECTION.id()).is_some(),
-                visible
-            );
+            let entry = named(window.upcast_ref(), "navigation-search")
+                .unwrap()
+                .downcast::<gtk4::SearchEntry>()
+                .unwrap();
+            let results = named(window.upcast_ref(), "search-results").unwrap();
+            for (section, visible) in expected {
+                entry.set_text(&section.title(&words));
+                entry.emit_by_name::<()>("search-changed", &[]);
+                assert_eq!(
+                    results
+                        .first_child()
+                        .and_then(|row| row.first_child())
+                        .is_some_and(|child| child.is::<gtk4::Button>()),
+                    visible
+                );
+                assert_eq!(named(window.upcast_ref(), section.id()).is_some(), visible);
+            }
         }
         window.close();
     });

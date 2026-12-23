@@ -473,35 +473,41 @@ fn a_section_that_is_not_offered_has_no_row() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn pro_pages_follow_the_license_in_an_open_window() {
-    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
     if !display_available("pro_pages_follow_the_license_in_an_open_window") {
         return;
     }
     gtk4::test_synced(|| {
-        let _pages = register_fake_extension();
+        let _pages = register();
         let words = Rc::new(Localizer::with_locale("en"));
         let (shell, _) = shell(&words);
         let mut model = tessera_ui::PreferencesModel::new(&words);
-        model
-            .pages
-            .insert(FAKE_SECTION.id().into(), Default::default());
-        for visible in [false, true, false] {
-            model.features = visible
-                .then_some(tessera_ui::extension::Feature("fake-extension"))
-                .into_iter()
-                .collect();
+
+        for active in [false, true, false, true] {
+            let expected = update(&mut model, active);
+            shell.set_query(&words.text("ui-header-desc-session"));
             shell.follow_model(&words, &model);
             assert_eq!(
-                !shell.index.borrow().entries_for(FAKE_SECTION).is_empty(),
-                visible
+                shell
+                    .results
+                    .first_child()
+                    .and_then(|row| row.first_child())
+                    .is_some_and(|child| child.is::<gtk4::Button>()),
+                active
             );
-            let mut row = shell.list.first_child();
-            let mut found = false;
-            while let Some(widget) = row {
-                found |= widget.widget_name().as_str() == FAKE_SECTION.id();
-                row = widget.next_sibling();
+            for (section, visible) in expected {
+                assert_eq!(
+                    !shell.index.borrow().entries_for(section).is_empty(),
+                    visible
+                );
+                let mut row = shell.list.first_child();
+                let mut found = false;
+                while let Some(widget) = row {
+                    found |= widget.widget_name().as_str() == section.id();
+                    row = widget.next_sibling();
+                }
+                assert_eq!(found, visible);
             }
-            assert_eq!(found, visible);
         }
     });
 }

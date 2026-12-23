@@ -100,6 +100,7 @@ impl MacHarness {
             prefs.as_ref().and_then(|prefs| {
                 prefs
                     .sections
+                    .borrow()
                     .iter()
                     .find(|&&(shown, _)| shown == section)
                     .map(|&(_, page)| page)
@@ -176,6 +177,7 @@ impl MacHarness {
                 .filter_map(|page| {
                     prefs
                         .sections
+                        .borrow()
                         .iter()
                         .find(|&&(_, index)| index == page)
                         .map(|&(section, _)| section)

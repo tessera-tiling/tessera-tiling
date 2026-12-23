@@ -344,28 +344,32 @@ fn the_section_table_has_no_permissions_page() {
 #[cfg(target_os = "macos")]
 #[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
-    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
-    let _pages = register_fake_extension();
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
     let words = tessera_i18n::Localizer::with_locale("en");
     let mut model = tessera_ui::PreferencesModel::new(&words);
-    model
-        .pages
-        .insert(FAKE_SECTION.id().into(), Default::default());
+
     let shell = ShellState::default();
-    for visible in [false, true, false] {
-        model.features = visible
-            .then_some(tessera_ui::extension::Feature("fake-extension"))
-            .into_iter()
-            .collect();
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
         let listing = super::plan::listing_of_model(&shell, &model, &words);
-        assert_eq!(
-            listing
-                .sections
-                .iter()
-                .any(|row| row.slug == FAKE_SECTION.id()),
-            visible
-        );
-        let index = crate::preferences::pages::search_index(&words, &model);
-        assert_eq!(!index.entries_for(FAKE_SECTION).is_empty(), visible);
+        for (section, visible) in expected {
+            assert_eq!(
+                listing.sections.iter().any(|row| row.slug == section.id()),
+                visible
+            );
+            let index = crate::preferences::pages::search_index(&words, &model);
+            assert_eq!(
+                index
+                    .search(&section.title(&words))
+                    .iter()
+                    .any(|hit| hit.entry.section == section),
+                visible
+            );
+            assert_eq!(
+                listing.positions().iter().any(|(id, _)| *id == section),
+                visible
+            );
+        }
     }
 }
