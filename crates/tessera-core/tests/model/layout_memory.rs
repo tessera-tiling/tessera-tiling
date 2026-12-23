@@ -575,6 +575,29 @@ fn a_pick_over_the_layout_of_a_profile_belongs_to_the_user() {
 }
 
 #[test]
+fn reload_keeps_the_pick_but_reads_its_layout_and_size_from_the_new_entry() {
+    let mut state = independent_with_wide_on_a();
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    state.slot_mut(Some(A)).pick(LayoutId::Tall);
+    let before = state.layouts().clone();
+    state.end_profile_layouts();
+    state.set_output_layout(A, LayoutId::Row);
+    state.set_output_options(
+        A,
+        LayoutOptions {
+            main_pane_ratio: 0.63,
+            ..LayoutOptions::default()
+        },
+    );
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    state.restore_profile_picks(&before);
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    let entry = state.effective(Some(A));
+    assert_eq!(entry.layout(), LayoutId::Row);
+    assert_eq!(entry.options.main_pane_ratio, 0.63);
+}
+
+#[test]
 fn a_script_over_the_layout_of_a_profile_falls_back_to_the_layout_of_the_user() {
     let mut state = independent_with_wide_on_a();
     show_profile_layout(&mut state, A, LayoutId::Column);

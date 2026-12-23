@@ -2,7 +2,11 @@
 
 use super::*;
 
-fn picked(areas: bool, independent: bool) -> (Fixture, std::sync::Arc<FakeWallClock>) {
+fn evening(
+    areas: bool,
+    independent: bool,
+    access: tessera_app::LicenseState,
+) -> (Fixture, std::sync::Arc<FakeWallClock>) {
     let pins = if independent {
         (
             "output-layouts: { A: wide, B: wide }",
@@ -17,7 +21,8 @@ fn picked(areas: bool, independent: bool) -> (Fixture, std::sync::Arc<FakeWallCl
         pins.1
     );
     let mut fx = started(&config, 0, false);
-    fx.session = restart(&fx);
+    fx.session = restart_with_access(&fx, access);
+    fx.session.with_feature_access(pro());
     let wall = std::sync::Arc::new(FakeWallClock::default());
     wall.set(at(19));
     fx.session
@@ -25,6 +30,12 @@ fn picked(areas: bool, independent: bool) -> (Fixture, std::sync::Arc<FakeWallCl
     fx.handle(Input::Tick).unwrap();
     let a = output_id(&fx.session, "A");
     assert_eq!(fx.session.state().effective(Some(a)).layout(), Wide);
+    (fx, wall)
+}
+
+fn picked(areas: bool, independent: bool) -> (Fixture, std::sync::Arc<FakeWallClock>) {
+    let (mut fx, wall) = evening(areas, independent, pro());
+    let a = output_id(&fx.session, "A");
     fx.handle(Input::Preferences(P::OnOutput {
         output: a.raw(),
         change: Box::new(P::SelectLayout(Tall)),
@@ -105,4 +116,103 @@ fn a_monitor_without_an_entry_inherits_the_global_layout_on_docking() {
         LayoutMemory::Global
     );
     assert_eq!(fx.session.state().effective(Some(b)).layout(), Wide);
+}
+
+#[rstest]
+#[case::layout(LayoutId::Grid, None)]
+#[case::size(Tall, Some(0.63))]
+fn reload_uses_the_edited_pick_even_after_the_next_save(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+    #[case] layout: LayoutId,
+    #[case] ratio: Option<f64>,
+) {
+    let (mut fx, _) = picked(areas, independent);
+    let (mut file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let mut edit = tessera_config::WorkspaceLayoutEntry::plain(layout);
+    edit.main_pane_ratio = ratio;
+    match (areas, independent) {
+        (true, true) => file.set_workspace_output_layout_entry(0, "port-a", edit),
+        (true, false) => file.set_workspace_layout_entry(0, edit),
+        (false, true) => file.set_output_layout_entry("port-a", edit),
+        (false, false) => {
+            let mut prefs = file.preferences().unwrap();
+            layout.key().clone_into(&mut prefs.active_layout);
+            file.set_preferences(&prefs).unwrap();
+            file.set_every_output_entry(edit)
+        }
+    }
+    .unwrap();
+    tessera_config::save_config(&fx.config, &file).unwrap();
+    fx.handle(Input::Reload).unwrap();
+    let a = output_id(&fx.session, "A");
+    let entry = fx.session.state().effective(Some(a));
+    assert!(!entry.shows_profile_layout());
+    assert_eq!(entry.layout(), layout);
+    assert_eq!(entry.options.main_pane_ratio, ratio.unwrap_or(0.5));
+    fx.write_scheduled_save();
+    let reopened = restart(&fx);
+    let saved = reopened.state().effective(Some(output_id(&reopened, "A")));
+    assert_eq!(saved.layout(), layout);
+    assert_eq!(saved.options.main_pane_ratio, ratio.unwrap_or(0.5));
+}
+
+#[rstest]
+fn reload_flushes_a_pending_pick_with_or_without_a_profile(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+    #[values(false, true)] profile: bool,
+) {
+    let (mut fx, _) = picked(areas, independent);
+    if !profile {
+        fx.session = restart(&fx);
+    }
+    let a = output_id(&fx.session, "A");
+    fx.handle(Input::Preferences(P::OnOutput {
+        output: a.raw(),
+        change: Box::new(P::SelectLayout(LayoutId::Grid)),
+    }))
+    .unwrap();
+    fx.handle(Input::Reload).unwrap();
+    assert_eq!(
+        fx.session.state().effective(Some(a)).layout(),
+        LayoutId::Grid
+    );
+    assert_eq!(
+        restart(&fx).state().effective(Some(a)).layout(),
+        LayoutId::Grid
+    );
+}
+
+#[rstest]
+fn a_script_pick_survives_reload_until_the_next_profile(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+) {
+    let (mut fx, wall) = evening(areas, independent, pro());
+    let a = output_id(&fx.session, "A");
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.write_scheduled_save();
+    for _ in 0..2 {
+        fx.handle(Input::Reload).unwrap();
+        let script = fx.session.custom_layout_of(Some(a)).unwrap();
+        assert_eq!(script.key, "spiral");
+    }
+    wall.set(at(9));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.custom_layout_of(Some(a)).is_none());
+    assert_eq!(fx.session.state().effective(Some(a)).layout(), Column);
+}
+
+#[test]
+fn reload_without_the_custom_layout_right_suspends_the_script_pick() {
+    let (mut fx, _) = evening(true, true, free());
+    let a = output_id(&fx.session, "A");
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    assert!(fx.session.custom_layout_of(Some(a)).is_some());
+    fx.write_scheduled_save();
+    fx.handle(Input::Reload).unwrap();
+    assert!(fx.session.custom_layout_of(Some(a)).is_none());
 }
