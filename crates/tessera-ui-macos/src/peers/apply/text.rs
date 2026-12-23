@@ -32,11 +32,12 @@ impl AppKitPeer {
                 label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 // A name of one line is as wide as its text: the column never takes the width
                 // of a shorter title under it. A line that fills the row is cut at its tail
-                // instead, so it never squeezes the parts beside it.
+                // instead, so it never squeezes the parts beside it. In a row without room for all
+                // it is cut too, before a tag beside it is.
                 let priority = if child(node).size == SizeRule::Fill {
                     NSLayoutPriorityDefaultLow
                 } else {
-                    NSLayoutPriorityRequired
+                    NSLayoutPriorityRequired - 2.0
                 };
                 label.setContentCompressionResistancePriority_forOrientation(
                     priority,
