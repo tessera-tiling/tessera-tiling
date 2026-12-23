@@ -2,6 +2,7 @@
 //! Coalesce changes to connected displays. Layout settings and profiles take
 //! effect under the hold, before window intents and the single final layout.
 use super::*;
+use config_store::save_due::SAVE_RETRY_DELAY;
 use frame_conciliation::trace::RelayoutCause;
 use observe::MonitorChange;
 use tessera_config::monitor_arrangements::{self, Archive};
@@ -44,6 +45,7 @@ pub(super) struct MonitorReturn {
     refused: BTreeMap<WindowId, Position>,
     excluded: BTreeSet<WindowId>,
     dirty: bool,
+    save_failed: bool,
     disabled: bool,
 }
 
@@ -318,7 +320,11 @@ impl MonitorReturn {
                 self.dirty = true;
                 self.save();
             }
-            _ => self.candidate = Some((now + QUIET, a)),
+            _ => {
+                let retry = self.save_failed && self.recorded.as_ref() == Some(&a);
+                let wait = if retry { SAVE_RETRY_DELAY } else { QUIET };
+                self.candidate = Some((now + wait, a));
+            }
         }
     }
 }
