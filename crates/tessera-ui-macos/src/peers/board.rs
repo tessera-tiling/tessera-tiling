@@ -21,7 +21,7 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, flow_frames, flow_lines, row_form,
+    Span, TranslationTable, Viewport, flow_frames_with_last_lines, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
@@ -129,6 +129,34 @@ fn lay_out_at(card: &NSView, width: f64) {
         text.setPreferredMaxLayoutWidth(card.alignmentRectForFrame(card.frame()).size.width);
     }
     card.layoutSubtreeIfNeeded();
+}
+
+/// Measure the glyphs AppKit lays out on the final line, with the field's
+/// font and paragraph style. The board already works in alignment rectangles.
+fn last_line(view: &NSView, width: u32) -> Option<Size> {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSLayoutManager, NSTextContainer, NSTextStorage};
+    let field = view.downcast_ref::<NSTextField>()?;
+    let storage = NSTextStorage::new();
+    storage.setAttributedString(&field.attributedStringValue());
+    let manager = NSLayoutManager::new();
+    let container = NSTextContainer::initWithSize(
+        NSTextContainer::alloc(),
+        CGSize::new(f64::from(width), f64::from(u32::MAX)),
+    );
+    container.setLineFragmentPadding(0.0);
+    manager.addTextContainer(&container);
+    storage.addLayoutManager(&manager);
+    let range = manager.glyphRangeForTextContainer(&container);
+    let glyph = range.location + range.length.checked_sub(1)?;
+    // SAFETY: the glyph belongs to this manager's laid-out range. No range output is needed.
+    let line = unsafe {
+        manager.lineFragmentUsedRectForGlyphAtIndex_effectiveRange(glyph, std::ptr::null_mut())
+    };
+    Some(Size {
+        width: line.size.width.ceil() as u32,
+        height: line.size.height.ceil() as u32,
+    })
 }
 
 /// The container the library gives the node, when it has one.
@@ -357,7 +385,7 @@ impl WrapBoard {
                 height: height.ceil() as u32,
             }
         };
-        let rects = flow_frames(
+        let rects = flow_frames_with_last_lines(
             FlowCards {
                 hint: ivars.hint.get(),
                 cards: &flow_cards,
@@ -368,6 +396,7 @@ impl WrapBoard {
             &ivars.drawn.borrow(),
             width as u32,
             needs,
+            |index, width| last_line(&cards[index], width),
         );
         let (mut widest, mut tallest) = (0.0_f64, 0.0_f64);
         for (card, rect) in cards.iter().zip(rects) {
@@ -579,7 +608,7 @@ mod table_tests {
             width: 72,
             height: 18,
         };
-        let frames = flow_frames(
+        let frames = flow_frames_with_last_lines(
             FlowCards {
                 hint,
                 cards: &cards,
@@ -602,6 +631,7 @@ mod table_tests {
                     }
                 }
             },
+            |index, _| (index == 0).then_some(last),
         );
         let (words, key) = (frames[0], frames[1]);
         tessera_ui_test_support::assert_eq!(key.x, words.x + last.width);
