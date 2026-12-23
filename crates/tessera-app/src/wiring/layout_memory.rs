@@ -284,6 +284,10 @@ impl App {
             .collect();
         self.apply_control_commands(snapshot.commands(&self.state), None)?;
         snapshot.restore_hidden(&mut self.state);
+        // The profile can be another one than at the action.
+        if let Err(error) = self.show_profile_layouts() {
+            report(&self.localizer, &error);
+        }
         if self.state.policy.arrangement == ArrangementMode::Shared {
             self.persist_monitor_entries(|output| {
                 snapshot

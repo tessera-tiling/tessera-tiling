@@ -140,11 +140,16 @@ impl SlotLayout {
         }
     }
 
-    /// This entry with `user` as the one of the user, under the layout of the profile when it
-    /// shows one.
+    /// This entry with the values of `user` as the ones of the user. What the profile does here
+    /// stays: it shows its layout, or the user chose over it.
     #[must_use]
     pub fn with_user(mut self, user: Self) -> Self {
-        *self.user_mut() = user;
+        let own = self.user_mut();
+        let over_profile = own.over_profile;
+        *own = Self {
+            over_profile,
+            ..user
+        };
         self
     }
 

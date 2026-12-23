@@ -11,7 +11,7 @@ use rstest::rstest;
 use tessera_app::control::{ControlJob, PendingOps};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock, assert_eq};
 use tessera_backend::{BackendEvent, Snapshot};
-use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request};
+use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::WorkspaceId;
 use tessera_core::commands::{Command, REMEMBERED_LAYOUT_SAVE_DELAY};
 use tessera_core::layout::LayoutId;
@@ -68,9 +68,9 @@ impl Evening {
         self.f.session.state().effective(Some(output))
     }
 
-    /// Sends `request` as an agent does and settles it.
-    fn agent(&mut self, ops: &mut PendingOps, request: AgentRequest) {
-        let (reply, _answer) = tokio::sync::oneshot::channel();
+    /// Sends `request` as an agent does and returns how it ended.
+    fn agent(&mut self, ops: &mut PendingOps, request: AgentRequest) -> Response {
+        let (reply, mut answer) = tokio::sync::oneshot::channel();
         let job = ControlJob {
             request: Request::Agent(request),
             deadline: CONFIRM_DEADLINE,
@@ -79,6 +79,7 @@ impl Evening {
         ops.submit(&mut self.f.session, &|_| true, job, Instant::now());
         self.f.tick();
         ops.evaluate(&self.f.session, Instant::now() + CONFIRM_DEADLINE);
+        answer.try_recv().expect("the limit settles the request")
     }
 
     fn agent_picks(&mut self, ops: &mut PendingOps, output: &str, layout: LayoutId) {
@@ -382,7 +383,8 @@ fn an_undo_across_a_switch_restores_only_the_user(
     evening.agent_picks(&mut ops, "A", LayoutId::Grid);
     evening.at(undo);
 
-    evening.agent(&mut ops, AgentRequest::RestoreLastArrangement);
+    let answer = evening.agent(&mut ops, AgentRequest::RestoreLastArrangement);
+    assert!(matches!(answer, Response::Mutation(..)), "{answer:?}");
     assert_eq!(evening.shown("A"), shown);
     assert_eq!(evening.entry("A").user().layout(), LayoutId::Wide);
     assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));

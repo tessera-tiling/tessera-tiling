@@ -68,8 +68,14 @@ impl ArrangementSnapshot {
     /// or a workspace that the action changed.
     #[must_use]
     pub fn keeps_later_changes(&self, now: &Session) -> bool {
-        self.undone(now)
-            .any(|(slot, entry)| self.entries[&slot].0 != entry)
+        self.undone(now).any(|(slot, entry)| {
+            let before = &self.entries[&slot].0;
+            if entry.shows_profile_layout() && before.shows_profile_layout() {
+                return entry != *before;
+            }
+            // A profile that switched since is no change of an arrangement.
+            before.clone().with_user(entry.user().clone()) != *before
+        })
     }
 
     /// The commands that undo the visible part of the action in `now`.
@@ -113,10 +119,13 @@ fn undone(now: &SlotLayout, before: &SlotLayout, left: &SlotLayout) -> SlotLayou
         return shown.with_user(user);
     }
     // The action took the layout of the profile away, and nobody chose another one since.
-    if now.is_over_profile() && before.shows_profile_layout() && now.layout() == left.layout() {
-        return before.clone().with_user(user);
-    }
-    user
+    let picked_since = (now.layout(), now.custom_key()) != (left.layout(), left.custom_key());
+    let base = if now.is_over_profile() && before.shows_profile_layout() && !picked_since {
+        before
+    } else {
+        now
+    };
+    base.clone().with_user(user)
 }
 
 /// Every value that still is as the action `left` it gets back the one from `before`.
