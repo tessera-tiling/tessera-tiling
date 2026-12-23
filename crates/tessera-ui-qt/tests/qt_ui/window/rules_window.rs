@@ -210,6 +210,23 @@ crate::support::qt_tests! {
         assert!(spoken.contains(start), "a reader hears {spoken:?}");
     }
 
+    /// A long sentence wraps in the narrow window: its words before the key caps are not cut.
+    fn the_way_to_order_the_rules_wraps_in_the_narrow_window() {
+        let open = OpenWindow::builder().locale("de").open();
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        open.show(SectionId::Rules);
+        wait_until_still(open.root);
+        let words = "rules-areas-hint-words";
+        let (wants, room) = (
+            open.number(words, "implicitWidth"),
+            open.number("rules-areas-hint", "width"),
+        );
+        assert!(wants > room, "the words need only {wants} px of {room}: the test proves nothing");
+        let width = open.number(words, "width");
+        assert!(width <= room, "the words are {width} px wide in a line of {room}");
+        assert!(open.number(words, "lineCount") > 1.0);
+    }
+
     /// The one workspace rule says under its words why it cannot move.
     fn the_only_workspace_rule_says_why_it_does_not_move() {
         let open = OpenWindow::builder()
