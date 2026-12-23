@@ -375,20 +375,15 @@ impl Bench {
 }
 
 impl Bench {
-    /// The header is shared even by pages whose own edits never write settings.
+    /// Submit a persistent setting through the shared window. Tiling only dispatches a runtime command.
     pub fn check_window_states(&mut self) {
-        use tessera_ui::preferences::{
-            edit::{ControlId, Edit},
-            pages::dialogs::DialogRequest,
-        };
+        use tessera_ui::preferences::pages::dialogs::DialogRequest;
         let section = self.window.shown();
-        let header = NodeId::root(Surface::Preferences)
-            .child("window")
-            .child("header")
-            .keyed("row", ControlId::Tiling.id());
-        let wanted = !self.model().tiling_enabled;
+        let wanted = !self.model().general.new_windows_to_main;
         crate::harness::block_saves(&self.config);
-        self.edit(&(header, Edit::Toggle(wanted)));
+        self.input(WindowInput::Submit(PreferencesChange::SetNewWindowsToMain(
+            wanted,
+        )));
         assert!(
             self.sent
                 .last()
@@ -396,7 +391,7 @@ impl Bench {
             "{section:?}: {:?}",
             self.sent
         );
-        assert_eq!(self.model().tiling_enabled, wanted);
+        assert!(self.window.notices().band().is_some());
         assert!(
             self.tree()
                 .nodes()
@@ -413,6 +408,6 @@ impl Bench {
         assert!(self.window.question().is_none());
         assert_eq!(self.sent.len(), count);
         assert_eq!(self.window.shown(), section);
-        assert_eq!(self.model().tiling_enabled, wanted);
+        assert!(self.window.notices().band().is_some());
     }
 }

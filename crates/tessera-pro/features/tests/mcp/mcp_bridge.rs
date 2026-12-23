@@ -243,14 +243,14 @@ fn every_action_through_the_tool(
         fx.shared.take();
         let start = Instant::now();
         let mut answer = submit_as(&mut fx, &mut ops, request, Some(spec), start);
-        for offset in [1, 2, 3] {
-            tick(&mut fx, &mut ops, start + Duration::from_millis(offset));
-        }
+        // Fixture::tick drains the focus requests before the fake desktop
+        // can report them. Use the same acknowledgement loop as the chord.
+        actions::settle_action(&mut fx);
+        ops.evaluate(&fx.session, start + Duration::from_millis(3));
         ops.evaluate(
             &fx.session,
             start + CONFIRM_DEADLINE + Duration::from_secs(1),
         );
-        actions::settle_action(&mut fx);
         let reply = answer.try_recv().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(
             !matches!(
@@ -269,6 +269,16 @@ fn every_action_through_the_tool(
                 "{name}: {result:?}"
             );
             match name {
+                "focus_window" => assert_eq!(
+                    fx.shared
+                        .inventory
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .unwrap()
+                        .active_window,
+                    Some(WindowId::new(2))
+                ),
                 "save_preset" => assert!(fx.session.state().presets.get("work").is_some()),
                 "select_custom_layout" => assert_eq!(
                     fx.session

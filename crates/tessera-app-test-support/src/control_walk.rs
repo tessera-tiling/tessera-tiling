@@ -366,19 +366,37 @@ fn unsaved_fault(
     if bench.shown(&step.0) != *wanted {
         return Some(Fault::NotKept);
     }
-    (controls(&bench) != controls(saved)).then_some(Fault::DependentsBehind)
+    let failed = controls(&bench);
+    let mut expected = controls(saved);
+    if step.0.key("row") == Some(ControlId::UiStyle.id()) {
+        // Relaunch applies only to an already persisted look.
+        expected.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
+    }
+    if failed != expected {
+        eprintln!(
+            "{}: only after failure {:?}, only after save {:?}",
+            step.0,
+            failed.difference(&expected),
+            expected.difference(&failed)
+        );
+        return Some(Fault::DependentsBehind);
+    }
+    None
 }
 
 /// The controls of the page the reader can act on, without the band that tells the failed save, the
 /// restore, which changes what the file holds, and the undo of a toast, which a save replaces.
 fn controls(bench: &Bench) -> BTreeSet<NodeId> {
-    let tree = bench.tree();
+    // Compare page dependents before the host adds its retry band and
+    // restore footer. Those describe different persistence outcomes.
+    let page = bench.window.page().expect("open page");
+    let tree = bench
+        .window
+        .question()
+        .or_else(|| page.dialog())
+        .unwrap_or_else(|| page.tree());
     tree.nodes()
         .filter(|node| node.enabled && !inputs(node).is_empty())
-        .filter(|node| node.id.key("row") != Some("save-failed"))
-        .filter(|node| node.id.key("banner") != Some("save-failed"))
-        .filter(|node| node.id.name() != Some("restore-page"))
-        .filter(|node| !node.id.to_string().contains("/toast:"))
         .map(|node| node.id.clone())
         .collect()
 }

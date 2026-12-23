@@ -283,8 +283,15 @@ fn profile_rules() {
 
 #[test]
 fn free_build_offers_only_activation() {
-    desk(false).exercise(license::SECTION, |b| {
-        let model = b.model();
+    let free_desk = desk(false);
+    free_desk.exercise(license::SECTION, |b| {
+        let mut model = b.model();
+        (free_desk.present)(&mut model);
+        assert!(
+            b.tree()
+                .get(&license::key_field_id(&license::page_id(&content())))
+                .is_some()
+        );
         assert!(model.pages.is_empty());
         assert!(!b.has_tray_entries());
         let index = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
