@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use super::config_apply::initial_layout;
 use super::*;
+use crate::runtime::hud_controller::report;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
