@@ -127,6 +127,13 @@ macro_rules! controls {
                 | C::RestoreWorkspaceAssignment { .. }
                 | C::OpenCustomLayoutsFolder
                 | C::OpenConfigFolder
+                | C::OpenConfigFile
+                | C::RetryConfiguration
+                | C::OpenLogFolder
+                | C::SaveNow
+                | C::ReevaluateWindows
+                | C::ReloadConfiguration
+                | C::RegisterShortcuts
                 | C::TestNotification
                 | C::UndoLastAgentAction
                 | C::ShowShortcuts

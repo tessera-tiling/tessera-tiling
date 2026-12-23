@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The model a preferences window renders, and the value types it carries.
 
+mod fault;
 mod rows;
 
+pub use fault::ConfigurationFault;
 pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
 
 use crate::preferences::{
@@ -18,11 +20,6 @@ use std::collections::BTreeMap;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::{LanguagePreference, Settings, UndecodableSection};
-
-mod fault;
-mod rows;
-pub use fault::ConfigurationFault;
-pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
 
 /// How long a toast without an action stays on the window.
 pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5);

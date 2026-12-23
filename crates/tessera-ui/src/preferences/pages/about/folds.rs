@@ -65,7 +65,7 @@ pub(super) fn help(
             button: Some((Action::OpenLog, label("ui-problem-open"))),
             ..diagnostics::Warning::title("log", label("ui-problem-log"))
         }
-        .node(page, &id.child("card"))
+        .node(bindings, page, &id.child("card"))
     });
     let folds = FOLD_KEYS
         .into_iter()

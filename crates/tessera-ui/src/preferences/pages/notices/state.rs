@@ -386,14 +386,14 @@ impl NoticesState {
     /// or input.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Option<NoticesRequest> {
         if input == Edit::Press && node.key("banner") == Some("stopped") {
-            return Some(NoticesRequest::Resend(PreferencesChange::Relaunch));
+            return Some(NoticesRequest::Resend(vec![PreferencesChange::Relaunch]));
         }
         if input == Edit::Press && node.key("banner") == Some("configuration") {
-            return Some(NoticesRequest::Resend(match node.name()? {
+            return Some(NoticesRequest::Resend(vec![match node.name()? {
                 "action" => PreferencesChange::OpenConfigFile,
                 "retry" => PreferencesChange::RetryConfiguration,
                 _ => return None,
-            }));
+            }]));
         }
         if input != Edit::Press {
             return None;

@@ -121,7 +121,7 @@ fn autostart_row_mut(nodes: &mut [TreeNode]) -> Option<&mut TreeNode> {
 /// The autostart approval-required notice, rendered as a warning banner with an ordinary action.
 fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDescriptor) {
     let group = autostart.id.keyed("row", &open.id);
-    let banner = super::notices::banner(
+    let mut banner = super::notices::banner(
         &group,
         "autostart-approval",
         Level::Warning,
@@ -150,7 +150,7 @@ fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
     // The group takes the id of the row it replaces, so the events of the button still name
     // the control they edit.
     let group = look.id.keyed("row", &relaunch.id);
-    let banner = super::notices::banner(
+    let mut banner = super::notices::banner(
         &group,
         "relaunch",
         Level::Info,

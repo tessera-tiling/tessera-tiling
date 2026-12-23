@@ -9,6 +9,7 @@ use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
 use super::awaiting::Awaiting;
+use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
 use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
