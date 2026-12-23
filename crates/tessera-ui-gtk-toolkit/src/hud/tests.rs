@@ -727,7 +727,7 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
         pump_until("the card to map", || card.is_mapped());
         show("Rows");
         assert_eq!(*heard.borrow(), ["Columns", "Rows"]);
-        window.hide();
+        window.set_visible(false);
         window.present();
         pump_until("the card to map", || card.is_mapped());
         assert_eq!(heard.borrow().len(), 2);
