@@ -244,8 +244,8 @@ impl Setting {
                 let layout = m
                     .workspace_layout_rows
                     .iter()
-                    .find(|r| r.workspace == *w)
-                    .map_or(m.selected_layout, |r| r.layout);
+                    .find(|r| r.workspace == *w)?
+                    .layout;
                 if let Some(o) = output {
                     C::SetWorkspaceOutputLayout {
                         workspace: *w,

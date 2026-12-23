@@ -1877,6 +1877,7 @@ ui-restore-count = Réglages modifiés: { $count }. { $key } — { ui-toast-undo
 ui-restore-only = Seuls ces réglages changent:
 ui-restore-rules = Vos règles ne sont pas réinitialisées.
 ui-restore-done = { $page } — Valeurs par défaut rétablies ({ $count }).
+ui-setting-undo-in-area = Revenez à « { $area } » pour annuler cette modification.
 ui-setting-stale = Une modification ultérieure a été conservée.
 ui-restore-unreadable = Vérifiez les raccourcis illisibles du fichier.
 ui-setting-unbound = Aucun raccourci

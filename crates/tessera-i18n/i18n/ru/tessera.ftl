@@ -1943,6 +1943,7 @@ ui-restore-count = Изменённые параметры: { $count }. { $key }
 ui-restore-only = Изменятся только эти параметры:
 ui-restore-rules = Правила не сбрасываются.
 ui-restore-done = { $page } — Восстановлены исходные значения ({ $count }).
+ui-setting-undo-in-area = Вернитесь в «{ $area }», чтобы отменить это изменение.
 ui-setting-stale = Более позднее изменение сохранено.
 ui-restore-unreadable = Проверьте сочетания клавиш в файле.
 ui-setting-unbound = Не назначено

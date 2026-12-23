@@ -4,7 +4,7 @@
 use super::values::{Delta, Setting, same_target, settings_of};
 use super::*;
 use crate::preferences::{ArrangementChoice, PreferencesChange as C, PreferencesModel as Model};
-use crate::toolkit::component::NodeKind;
+use crate::toolkit::component::{NodeKind, TextArg};
 use tessera_i18n::ids::*;
 
 struct Step {
@@ -121,7 +121,11 @@ impl WindowController {
                 }
             }
             if let Some(delta) = batch.current.take() {
-                if !ok {
+                // Arranging windows can fail after the inverse was saved.
+                let saved_undo = batch.undo
+                    && !Self::needs_other_area(&model, pending.area, std::iter::once(&delta))
+                    && delta.key.value_of(&model).as_ref() == Some(c);
+                if !ok && !saved_undo {
                     batch.failed.push(delta);
                     if batch.undo {
                         self.history.retry.push(c.clone());
@@ -306,6 +310,25 @@ impl WindowController {
         }
         self.undo_step(host);
     }
+    fn needs_other_area<'a>(
+        model: &Model,
+        area: u32,
+        mut edits: impl Iterator<Item = &'a Delta>,
+    ) -> bool {
+        model.per_workspace_layouts
+            && model.active_workspace != area
+            && edits.any(|d| d.key.is_of_the_area_in_use())
+    }
+
+    fn defer_undo(&mut self, step: Step, model: &Model) {
+        let area = model.workspace_name(&self.localizer, step.area);
+        self.history.steps.push(step);
+        self.notices.borrow_mut().say(
+            Level::Info,
+            TextRef::new(UI_SETTING_UNDO_IN_AREA).arg("area", TextArg::Data(area)),
+        );
+    }
+
     fn undo_step(&mut self, host: &mut dyn WindowHost) {
         let Some(model) = self.snapshot() else { return };
         if model.pending_reload {
@@ -315,17 +338,15 @@ impl WindowController {
             return;
         }
         while let Some(step) = self.history.steps.pop() {
+            // Keep a mixed step intact until its area is visible.
+            if Self::needs_other_area(&model, step.area, step.edits.iter()) {
+                self.defer_undo(step, &model);
+                return;
+            }
             let mut queue: VecDeque<_> = step
                 .edits
                 .iter()
                 .filter(|d| {
-                    // The layout and the main pane shown now are the ones of another area.
-                    if model.per_workspace_layouts
-                        && model.active_workspace != step.area
-                        && d.key.is_of_the_area_in_use()
-                    {
-                        return false;
-                    }
                     // The gap setter also writes the switch.
                     if let C::SetMargins(sent) = &d.after
                         && model.general.window_margins != (sent.top > 0)
@@ -404,6 +425,13 @@ impl WindowController {
             self.notices
                 .borrow_mut()
                 .say(Level::Info, TextRef::new(UI_SETTING_STALE));
+            return;
+        }
+        // Each answer can bring a new workspace. Never replay completed writes.
+        if batch.undo && Self::needs_other_area(&model, batch.step.area, batch.queue.iter()) {
+            batch.step.edits = batch.failed;
+            batch.step.edits.extend(batch.queue);
+            self.defer_undo(batch.step, &model);
             return;
         }
         while let Some(delta) = batch.queue.pop_front() {

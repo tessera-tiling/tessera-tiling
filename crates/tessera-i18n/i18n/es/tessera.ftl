@@ -1874,6 +1874,7 @@ ui-restore-count = Ajustes modificados: { $count }. { $key } — { ui-toast-undo
 ui-restore-only = Solo cambian estos ajustes:
 ui-restore-rules = Tus reglas no se restauran.
 ui-restore-done = { $page } — Valores predeterminados restaurados ({ $count }).
+ui-setting-undo-in-area = Vuelve a «{ $area }» para deshacer este cambio.
 ui-setting-stale = Se mantuvo un cambio posterior.
 ui-restore-unreadable = Revisa los atajos ilegibles en el archivo.
 ui-setting-unbound = Sin atajo
