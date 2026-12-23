@@ -544,3 +544,66 @@ fn an_unresolved_chord_does_not_schedule_a_notice_but_a_later_conflict_does() {
     app.tell_problems();
     assert!(app.problems.due.is_some());
 }
+
+/// A file that cannot be read or understood pauses tiling; one that says nothing does not. No
+/// kind of file is written.
+#[rstest::rstest]
+#[case::absent(None, false)]
+#[case::empty(Some(Vec::new()), false)]
+#[case::only_a_comment(Some(b"# mine\n".to_vec()), false)]
+#[case::not_utf_8(Some(vec![0xff, 0xfe, 0x00, 0x41]), true)]
+#[case::too_large(Some(b"# x\n".repeat(400_000)), true)]
+#[case::cut_in_half(Some(b"layouts:\n  - tall\nfloating:\n  - {id: Ter".to_vec()), true)]
+fn each_kind_of_file_pauses_or_not_and_stays_as_it_is(
+    #[case] bytes: Option<Vec<u8>>,
+    #[case] paused: bool,
+) {
+    use crate::wiring::session_helpers::{ISOLATED_FACTORY, scripted_session};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    if let Some(bytes) = &bytes {
+        fs::write(&path, bytes).unwrap();
+    }
+    let mut app = scripted_session(path.clone(), &ISOLATED_FACTORY);
+    assert_eq!(app.store.fault.is_some(), paused);
+    drop(app.handle(Input::Start));
+    drop(app.handle(Input::Tick));
+    app.handle(Input::Shutdown).result.unwrap();
+    assert_eq!(fs::read(&path).ok(), bytes);
+}
+
+/// Another error takes the place of the first in the band, and the reader who deletes the file
+/// and tries again gets the built-in values back.
+#[test]
+fn the_band_follows_the_error_and_a_deleted_file_can_be_tried_again() {
+    use crate::wiring::config_store::fault::Place;
+    let (_home, mut app) = session_with_config("window-max-count: ]\n");
+    let path = app.store.path().to_owned();
+    let title = |app: &crate::wiring::App| {
+        let fault = app.store.fault.as_ref().unwrap();
+        fault.title(app.localizer(), Place::Band)
+    };
+    let first = title(&app);
+    fs::write(
+        &path,
+        "layouts: [tall]\nresize: 1\n\n\nwindow-max-count: ]\n",
+    )
+    .unwrap();
+    let retry = Input::Preferences(PreferencesChange::RetryConfiguration);
+    app.handle(retry.clone()).result.unwrap_err();
+    assert_ne!(title(&app), first);
+    fs::remove_file(&path).unwrap();
+    app.handle(retry).result.unwrap();
+    assert!(app.store.fault.is_none());
+}
+
+/// While the file is broken nothing can be saved, and the answer says that the file is why.
+#[rstest::rstest]
+#[case::save_now(Input::Preferences(PreferencesChange::SaveNow))]
+#[case::profile_of_the_tray(Input::Tray(tessera_ui::tray::TrayAction::UseProfile(Some("work".into()))))]
+fn a_broken_file_is_the_reason_of_a_refusal(#[case] input: Input) {
+    let (_home, mut app) = session_with_config("window-max-count: ]\n");
+    let refused = app.handle(input).result.unwrap_err();
+    assert_eq!(refused.message_id(), tessera_i18n::ids::ERROR_CONFIG_PAUSED);
+    assert_eq!(app.store.last_write_failure, None, "no disk failed");
+}
