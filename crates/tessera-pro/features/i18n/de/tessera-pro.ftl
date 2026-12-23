@@ -197,7 +197,6 @@ ui-pro-license-waiting = Warten auf den Aktivierungsdienst. Tessera ordnet Ihre 
 ui-pro-lease-until = Platz-Lease gültig bis { $time }
 ui-pro-deactivate-confirm = Platz dieses Computers freigeben
 ui-pro-data-retained = Ihre Daten bleiben gespeichert und sind wieder verfügbar, sobald Pro aktiv ist.
-ui-pro-remove-note = Das Entfernen des Schlüssels funktioniert offline und gibt den Platz nicht frei; deaktiviere zuerst, um ihn für einen anderen Computer freizumachen.
 ui-pro-remove-note = Das Entfernen des Schlüssels funktioniert offline und gibt den Platz nicht frei; deaktivieren Sie Tessera zuerst, um ihn für einen anderen Computer freizumachen.
 cli-license-lease = Platz-Lease gültig bis { $time }
 
