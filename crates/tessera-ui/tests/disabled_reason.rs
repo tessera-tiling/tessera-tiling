@@ -664,7 +664,6 @@ fn a_stepped_number_says_its_limit_when_it_is_there(
 }
 
 #[rstest::rstest]
-#[case::one_rule(1, &[(true, true)])]
 #[case::two_rules(2, &[(true, false), (false, true)])]
 #[case::three_rules(3, &[(true, false), (false, false), (false, true)])]
 fn the_first_and_the_last_rule_say_why_they_do_not_move(
@@ -705,6 +704,33 @@ fn the_first_and_the_last_rule_say_why_they_do_not_move(
         .collect();
     assert_eq!(said, ends);
     assert_each_reason_is_heard_once(&tree);
+}
+
+/// One rule has nothing to change places with: one line says so, and both buttons speak it.
+#[test]
+fn the_only_rule_says_once_why_it_does_not_move() {
+    let mut model = PreferencesModel::new(&english());
+    model.workspace_assignment_rows = vec![WorkspaceAssignmentRow {
+        enabled: true,
+        id: "app".to_owned(),
+        window_titles: Vec::new(),
+        workspace: 0,
+    }];
+    let tree = rules_tree(&model);
+    let row = &ending(&tree, "/areas/list").children[0];
+    let words = row.id.child("copy").child("words");
+    let lines: Vec<_> = ["only", "first", "last"]
+        .into_iter()
+        .filter_map(|line| text_of(&tree, &words.child(line)))
+        .collect();
+    assert_eq!(lines, ["This is the only rule."]);
+    for key in ["move-earlier", "move-later"] {
+        let button = tree
+            .get(&rules::control_id(&row.id, key))
+            .expect("the row keeps its buttons");
+        assert!(!button.enabled);
+        assert_eq!(heard(&tree, button), lines[0]);
+    }
 }
 
 /// The peer hears the reason with its own description, once, and nothing once the control is on.
