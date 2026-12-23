@@ -1,15 +1,15 @@
-# crates/tessera-ui/tests/preferences_navigation
+# crates/tessera-ui/tests/ui_c/preferences_navigation
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Headless coverage of the navigation shell and local search: which sections exist, what the search matches, which control a hit belongs to and where a selection lands. The directory is one integration-test target named `preferences_navigation` (`main.rs` is the root).
+Headless coverage of the navigation shell and local search: which sections exist, what the search matches, which control a hit belongs to and where a selection lands. The directory is the module `preferences_navigation` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `navigation_sections.rs`, `search_entries.rs`, `search_ranking_and_folding.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `navigation_sections.rs`, `search_entries.rs`, `search_ranking_and_folding.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `mod.rs` |
 | `support.rs` | Fixtures and helpers shared by the parts |
 
 ## For AI Agents

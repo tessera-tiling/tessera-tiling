@@ -36,6 +36,7 @@ mod pages_layouts_state;
 mod pages_previews;
 mod pages_rules_state;
 mod pages_shortcuts_announce;
+mod pages_unsaved_value;
 mod preference_language_model;
 mod preferences_areas;
 mod preferences_last_page;

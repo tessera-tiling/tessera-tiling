@@ -432,12 +432,13 @@ profiles:
         }
         out
     }
-    fn check(what: &str, edit: ProfileEdit, gone: &str) {
-        let saved = super::super::saved_by_a_session(THREE, |c| {
+    /// The comment above a deleted profile stays in the file, as above any removed entry.
+    fn check(what: &str, before: &str, edit: ProfileEdit, gone: &str) {
+        let saved = super::super::saved_by_a_session(before, |c| {
             c.set_profiles(&edit).unwrap();
         });
         let text = saved.text();
-        for (comment, profile) in owner(&text) {
+        for (comment, profile) in owner(&text).into_iter().filter(|(c, _)| c != gone) {
             assert_eq!(
                 comment, profile,
                 "{what}: the comment of {comment} stands on {profile}\n{text}"
@@ -456,26 +457,39 @@ profiles:
     }
     #[test]
     fn a_move_carries_the_comments_of_each_profile() {
-        check("move", ProfileEdit::Move { from: 2, to: 0 }, "");
+        check("move", THREE, ProfileEdit::Move { from: 2, to: 0 }, "");
     }
     #[test]
-    fn a_delete_takes_only_the_comments_of_that_profile() {
-        check("delete", ProfileEdit::Delete { index: 1 }, "train");
+    fn a_delete_leaves_the_comments_of_the_others() {
+        check("delete", THREE, ProfileEdit::Delete { index: 1 }, "train");
     }
     #[test]
-    fn a_delete_of_the_first_takes_only_its_comments() {
-        check("delete first", ProfileEdit::Delete { index: 0 }, "office");
+    fn a_delete_of_the_first_leaves_the_comments_of_the_others() {
+        check(
+            "delete first",
+            THREE,
+            ProfileEdit::Delete { index: 0 },
+            "office",
+        );
     }
     #[test]
     fn a_new_profile_keeps_the_comments_in_place() {
-        check(
-            "new",
-            ProfileEdit::Save {
-                index: None,
-                fields: json!({"name":"cafe","when":{"network":{"ssid":"x"}},"set":{"window-margin-size":7}}),
-            },
-            "",
-        );
+        // In the second text the new profile takes the priority that `office` had.
+        let taken = THREE
+            .replace("priority: 30", "priority: 40")
+            .replace("priority: 20", "priority: 30")
+            .replace("priority: 10", "priority: 20");
+        for before in [THREE, &taken] {
+            check(
+                "new",
+                before,
+                ProfileEdit::Save {
+                    index: None,
+                    fields: json!({"name":"cafe","when":{"network":{"ssid":"x"}},"set":{"window-margin-size":7}}),
+                },
+                "",
+            );
+        }
     }
     #[test]
     fn a_rename_keeps_the_comments_in_place() {

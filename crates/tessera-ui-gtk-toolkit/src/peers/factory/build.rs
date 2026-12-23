@@ -44,7 +44,7 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
     Built::new(&button, TextSink::Button(button.clone()))
 }
 
-/// A text the core caps at one line stays on it and ends in an ellipsis, as a row title does.
+/// A text the core caps at one line stays on it and ends in an ellipsis.
 pub(super) fn limit_lines(label: &gtk4::Label, node: &ResolvedNode) {
     if child(node).lines.is_some_and(|lines| lines.get() == 1) {
         label.set_wrap(false);

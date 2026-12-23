@@ -8,8 +8,9 @@
 //! changes only the entries whose value differs, so everything else stays
 //! byte for byte what it was.
 //!
-//! Two limits follow from editing at the entry level. A sequence whose value
-//! changed is replaced whole, with the comments written inside it, and the
+//! The entries of a list are paired with the wanted ones, moved with their
+//! comments, and then edited one by one. Two limits stay. A list written on one
+//! line, or in a form the editor cannot address, is replaced whole, and the
 //! comment above a removed entry stays behind. Neither loses a value.
 //!
 //! A save never falls back to the canonical rendering of the configuration:
@@ -20,8 +21,8 @@ mod aliases;
 mod carry;
 mod edit;
 mod find;
+mod lists;
 mod null_root;
-mod rows;
 
 use std::collections::BTreeMap;
 

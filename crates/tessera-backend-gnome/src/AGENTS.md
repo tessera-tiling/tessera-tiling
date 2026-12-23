@@ -1,7 +1,7 @@
 # crates/tessera-backend-gnome/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-installed extension, the session driver with its facets, hotkeys, the indicator channel and the extension drift check. `lib.rs` is gated by `#![cfg(target_os = "linux")]`.
@@ -28,6 +28,8 @@ The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-instal
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `doubles/` | Extension doubles behind the `test-doubles` feature (see `doubles/AGENTS.md`) |
+| `protocol/` | Pushed events and the extension policy (see `protocol/AGENTS.md`) |
 | `client/` | Link, snapshot, submission, bridge client, hotkey and indicator exchanges (see `client/AGENTS.md`) |
 
 ## For AI Agents

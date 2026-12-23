@@ -1,7 +1,7 @@
 # crates/tessera-config/tests/schema
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Test target `schema`: the key table `CONFIG_KEYS`, the JSON Schema, defaults and value validation stay consistent.
@@ -19,7 +19,7 @@ Test target `schema`: the key table `CONFIG_KEYS`, the JSON Schema, defaults and
 ## For AI Agents
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test schema`. After a key change, regenerate `crates/tessera-config/schema/tessera.schema.json`.
+`cargo nextest run --locked -p tessera-config --test config_behavior schema::`. After a key change, regenerate `crates/tessera-config/schema/tessera.schema.json`.
 
 ## Manual Notes
 

@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/rules_state
+# crates/tessera-ui/tests/ui_d/rules_state
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The Rules page: the list of rules and the edits it takes, the verdict for a window, the areas it groups and the windows it offers to pick. The directory is one integration-test target named `rules_state` (`main.rs` is the root).
+The Rules page: the list of rules and the edits it takes, the verdict for a window, the areas it groups and the windows it offers to pick. The directory is the module `rules_state` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |
@@ -25,7 +25,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera_ui::preferences` (rules types, defined in `view_model::pages::rules`), shared `../common/` (`rules`).
+`tessera_ui::preferences` (rules types, defined in `view_model::pages::rules`), shared `../../common/` (`rules`).
 
 ## Manual Notes
 

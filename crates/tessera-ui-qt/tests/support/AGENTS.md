@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests/support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Scaffolding the Qt test binaries share, layered: `base` (plain-`main` table of tests, `UNRUN` reporting), `host` (loaded windows, private X server check, starting the application), then per-binary files.
@@ -16,6 +16,8 @@ Scaffolding the Qt test binaries share, layered: `base` (plain-`main` table of t
 | `x11.rs` | Checks before opening a window on the private X server, and X tools |
 | `fixtures.rs` | Open preferences window, scripted window picker, QML file writer, Qt key codes, screenshot directory |
 | `card.rs` | Layouts page cards and main-pane controls stay inside the panel |
+| `colour.rs` | Contrast of the colours QML prints, including translucent ones |
+| `input.rs` | A real key press on Wayland through `ydotool`, confirmed by the target window |
 | `rerun.rs` | Re-run of a binary under another process environment (safe code only) |
 | `unrun.rs, unrun_binary.rs` | `Unrun` reason and the count of self-skipped tests; the binary-wide skip a host without Qt shares |
 | `test_env.rs` | `TESSERA_REQUIRE_TOOLS` parser: a required missing tool fails, never skips |

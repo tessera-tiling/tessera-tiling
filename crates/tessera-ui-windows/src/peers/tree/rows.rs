@@ -329,8 +329,9 @@ impl Painter<'_, '_> {
                 .into();
         }
         // `LayoutSpec::before_title`: the picture of the row leads it.
-        let (before, after): (Vec<&TreeNode>, Vec<&TreeNode>) =
-            parts.into_iter().partition(|part| part.layout.before_title);
+        let (before, after): (Vec<&TreeNode>, Vec<&TreeNode>) = parts
+            .into_iter()
+            .partition(|part| self.child_hint(part).before_title);
         let side = |parts: &[&TreeNode]| {
             Border::new()
                 .horizontal_alignment(HorizontalAlignment::Right)

@@ -1,15 +1,15 @@
-# crates/tessera-ui/tests/tray_menu
+# crates/tessera-ui/tests/ui_c/tray_menu
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The status tray menu: its order, the state line, the exclusive layout choice and the localized texts. The directory is one integration-test target named `tray_menu` (`main.rs` is the root).
+The status tray menu: its order, the state line, the exclusive layout choice and the localized texts. The directory is the module `tray_menu` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `menu_order.rs`, `accelerators_and_tooltip.rs`, `radio_and_spawn.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `menu_order.rs`, `accelerators_and_tooltip.rs`, `radio_and_spawn.rs` | Domain-named test modules, `mod`-declared from `mod.rs` |
 | `support.rs` | Fixtures and helpers shared by the parts |
 
 ## For AI Agents
@@ -23,7 +23,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-core::layout`, `tessera-ui::{tray, toolkit::tray}`, shared `../common/`.
+`tessera-core::layout`, `tessera-ui::{tray, toolkit::tray}`, shared `../../common/`.
 
 ## Manual Notes
 

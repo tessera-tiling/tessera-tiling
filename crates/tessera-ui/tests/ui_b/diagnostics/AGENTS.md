@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/diagnostics
+# crates/tessera-ui/tests/ui_b/diagnostics
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The debug summary a session shows and the divergence sentences when a window did not follow. The directory is one integration-test target named `diagnostics` (`main.rs` is the root).
+The debug summary a session shows and the divergence sentences when a window did not follow. The directory is the module `diagnostics` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |

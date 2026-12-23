@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/preferences/pages
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Each surface of the Preferences window declared once as a tree of nodes (`crate::toolkit::component::Tree`) that every provider realizes, together with the state object of each page. A page function takes the model and a `Profile`; a `*_state.rs` file holds what the user sees and which dialog is open.
@@ -15,29 +15,34 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `unsaved.rs` | `UnsavedInputs`: the value each control keeps until the session takes it, for every page |
 | `driver.rs`, `page_set.rs` | `PreferencesPage` contract and `PageDriver<F: ToolkitFactory>`; `PageSet` opens the page state of each section from one `WindowSession` |
 | `about.rs`, `about_state.rs` | About page and the status line after its buttons |
-| `agents.rs`, `application.rs`, `mouse.rs`, `spacing.rs` | AI agents, Application, Mouse and Spacing pages |
+| `application.rs`, `mouse.rs`, `spacing.rs` | Application, Mouse and Spacing pages |
 | `areas.rs`, `areas_state.rs` | Areas and windows page and its state (`AreasPageState`) |
 | `layouts.rs`, `layouts_state.rs`, `layouts_state/` | Layouts page and its state (`LayoutsPageState`): the moves of a card, and what the session answers |
 | `rules.rs`, `rule_editor.rs` | Rules page and the rule editor dialog |
-| `shortcuts.rs` | Shortcuts page and `ShortcutsState` |
+| `shortcuts.rs` | Shortcuts page; `ShortcutsState` is in `crate::view_model` |
 | `settings_state.rs` | `SettingsState`: the driver of the settings pages; their pure state (`SettingsRequest`, `McpSectionState`, `IntegrationStrip`) is in `crate::view_model` |
-| `profiles.rs`, `profiles_state.rs` | Profiles page (Automatic switch, the profiles with Use now, Requires Pro) and its state machine |
 | `permission.rs`, `integration.rs` | Accessibility permission page and the opt-in integration group |
 | `dialogs.rs`, `notices.rs`, `previews.rs` | Secondary surfaces (question, sheet, form), toast and banner, previews and diagrams |
+| `awaiting.rs` | What a page does with the answer to a change it asked the session for |
+
+The AI agents and Profiles pages belong to Pro, in `crates/tessera-pro/features/src/preferences/`.
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `dialogs/` | Which secondary surface is open (see `dialogs/AGENTS.md`) |
 | `notices/` | State of toasts and failure bands (see `notices/AGENTS.md`) |
-| `about/` | Parts of the About page: `identity.rs`, `diagnostics.rs`, `folds.rs`, `actions.rs`, `health.rs` |
-| `areas/` | Parts of the Areas page: `area_cards.rs`, `monitors.rs`, `board.rs`, `windows.rs`, `moves.rs` |
-| `driver/` | `page_impls.rs` (`PreferencesPage` for each page state) and `page_driver.rs` (`PageDriver`, `PageRenderer`, `apply_effects`) |
-| `layouts/` | Parts of the Layouts page: `custom.rs`, `ids.rs`, `gallery.rs`, `detail.rs`, `table.rs`, `behavior.rs` |
-| `rule_editor/` | Parts of the rule editor dialog: `matching.rs`, `reach.rs` |
+| `about/` | Parts of the About page (see `about/AGENTS.md`) |
+| `areas/` | Parts of the Areas page (see `areas/AGENTS.md`) |
+| `driver/` | `PreferencesPage` for each page state, and `PageDriver` (see `driver/AGENTS.md`) |
+| `layouts/` | Parts of the Layouts page (see `layouts/AGENTS.md`) |
+| `rule_editor/` | Parts of the rule editor dialog (see `rule_editor/AGENTS.md`) |
 | `rules/` | State of the Rules page and its editor (see `rules/AGENTS.md`); page parts `ids.rs`, `rows.rs`, `listing.rs`, `tester.rs`, `sections.rs` |
-| `settings_state/` | `SettingsState` handlers: `inputs.rs`, `status.rs` |
+| `settings_state/` | `SettingsState` handlers (see `settings_state/AGENTS.md`) |
 | `shortcuts/` | Anchors, key caps and state of the Shortcuts page (see `shortcuts/AGENTS.md`); page parts `rows.rs`, `bases.rs` |
+| `layouts_state/` | `LayoutsPageState` handlers: `moves.rs`, `answers.rs` (see `layouts_state/AGENTS.md`) |
+| `page_set/` | `tests.rs`: unit tests of `page_set.rs` |
+| `rows/` | `editor.rs`: the node that edits the control of a row |
 
 ## For AI Agents
 

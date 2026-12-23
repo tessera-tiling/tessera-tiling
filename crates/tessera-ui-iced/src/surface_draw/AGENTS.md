@@ -1,0 +1,20 @@
+# crates/tessera-ui-iced/src/surface_draw
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+Parts of the surface painter (`../surface_draw.rs`).
+
+## Key Files
+| File | Description |
+|---|---|
+| `plan.rs` | `plan`: turns the mirror nodes of a surface into items with widget, style and backdrop at the solved frames. |
+| `row_drag.rs` | State of a dragged cycle row and the line that marks where it lands. |
+
+## For AI Agents
+- The accent is the theme accent (`Color::Accent`), never a value of this crate.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.
