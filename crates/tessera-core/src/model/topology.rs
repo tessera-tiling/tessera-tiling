@@ -36,10 +36,11 @@ impl TopologyKey {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TopologyProfile {
     pub layout_memory: LayoutMemory,
-    /// The workspace `main_pane_ratio` belongs to. `None` with [`LayoutMemory::Global`], and when
-    /// it is not known any more.
+    /// The workspace `main_pane_ratio` belongs to. `None` with [`LayoutMemory::Global`], and in
+    /// the settings of a version that did not save it.
     pub workspace: Option<WorkspaceId>,
-    pub main_pane_ratio: f64,
+    /// `None` once its workspace is removed.
+    pub main_pane_ratio: Option<f64>,
     pub gap: u32,
     pub scope: TilingScope,
 }
@@ -83,9 +84,14 @@ impl TopologyProfileStore {
     pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) -> bool {
         let mut changed = false;
         for profile in self.profiles.values_mut() {
-            let new = profile.workspace.and_then(|old| renumbered(moved, old));
-            changed |= new != profile.workspace;
-            profile.workspace = new;
+            let Some(old) = profile.workspace else {
+                continue;
+            };
+            profile.workspace = renumbered(moved, old);
+            changed |= profile.workspace != Some(old);
+            if profile.workspace.is_none() {
+                profile.main_pane_ratio = None;
+            }
         }
         changed
     }
@@ -141,14 +147,14 @@ mod tests {
         let laptop_profile = TopologyProfile {
             layout_memory: LayoutMemory::PerWorkspace,
             workspace: Some(WorkspaceId::new(1)),
-            main_pane_ratio: 0.55,
+            main_pane_ratio: Some(0.55),
             gap: 8,
             scope: TilingScope::AllOutputs,
         };
         let docked_profile = TopologyProfile {
             layout_memory: LayoutMemory::Global,
             workspace: None,
-            main_pane_ratio: 0.65,
+            main_pane_ratio: Some(0.65),
             gap: 16,
             scope: TilingScope::AllOutputs,
         };
@@ -165,7 +171,7 @@ mod tests {
         let on = |workspace| TopologyProfile {
             layout_memory: LayoutMemory::PerWorkspace,
             workspace: Some(WorkspaceId::new(workspace)),
-            main_pane_ratio: 0.7,
+            main_pane_ratio: Some(0.7),
             gap: 8,
             scope: TilingScope::AllOutputs,
         };
@@ -176,12 +182,22 @@ mod tests {
             let mut store = TopologyProfileStore::default();
             store.save(key.clone(), on(old));
             assert!(store.renumber_workspaces(&BTreeMap::from(moved)));
+            let profile = store.get(&key).unwrap();
             assert_eq!(
-                store.get(&key).unwrap().workspace,
-                new.map(WorkspaceId::new),
+                (profile.workspace, profile.main_pane_ratio),
+                (new.map(WorkspaceId::new), new.map(|_| 0.7)),
                 "workspace {old}"
             );
         }
+        // A size saved without its workspace still waits for one.
+        let mut store = TopologyProfileStore::default();
+        let old = TopologyProfile {
+            workspace: None,
+            ..on(0)
+        };
+        store.save(key.clone(), old.clone());
+        assert!(!store.renumber_workspaces(&BTreeMap::from(moved)));
+        assert_eq!(store.get(&key), Some(&old));
     }
 }
 

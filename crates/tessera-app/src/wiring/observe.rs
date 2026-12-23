@@ -359,32 +359,40 @@ impl App {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
                 workspace: self.state.layout_slot(None).workspace,
-                main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
+                main_pane_ratio: Some(self.state.effective(None).options.main_pane_ratio),
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
-            let restored = self.topology_profiles.on_outputs_changed(
+            let mut restored = self.topology_profiles.on_outputs_changed(
                 prev_key,
                 &new_topology_key,
                 active_profile,
             );
-            self.persist_topology_profiles();
-            if let Some(profile) = restored {
+            if let Some(profile) = &mut restored {
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = profile.scope;
                 });
+                if profile.workspace.is_none() {
+                    profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
+                    self.topology_profiles
+                        .save(new_topology_key.clone(), profile.clone());
+                }
+            }
+            self.persist_topology_profiles();
+            if let Some(profile) = restored {
                 // Each workspace keeps its own ratio: only the one it was read from gets it back.
-                let mut slot = self.state.layout_slot(None);
+                let active = self.state.layout_slot(None);
+                let mut slot = active.clone();
                 slot.workspace = profile.workspace;
-                let per_workspace =
-                    profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
-                if per_workspace == slot.workspace.is_some()
-                    && let Some(entry) = self.state.layouts().get(&slot)
+                let known = slot == active || self.state.layouts().contains_key(&slot);
+                if slot.workspace.is_some() == active.workspace.is_some()
+                    && known
+                    && let Some(ratio) = profile.main_pane_ratio
                 {
-                    let mut options = entry.options.clone();
-                    options.main_pane_ratio =
-                        tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
+                    let entry = self.state.layouts().get(&slot).cloned();
+                    let mut options = entry.unwrap_or_default().options;
+                    options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
                         workspace: slot.workspace,
                         output: slot.output,
@@ -400,6 +408,24 @@ impl App {
         self.current_topology_key = Some(new_topology_key);
         Ok(())
     }
+
+    /// The workspace of a ratio saved without one: the only one that has this ratio, else the
+    /// active one. `None` when all workspaces share a layout.
+    fn workspace_of_an_old_ratio(&self, ratio: Option<f64>) -> Option<tessera_core::WorkspaceId> {
+        let active = self.state.layout_slot(None);
+        active.workspace?;
+        let ratio = ratio?;
+        let mut owners = self.state.layouts().iter().filter(|(slot, entry)| {
+            slot.output == active.output
+                && slot.workspace.is_some()
+                && (entry.options.main_pane_ratio - ratio).abs() < 1e-9
+        });
+        match (owners.next(), owners.next()) {
+            (Some((only, _)), None) => only.workspace,
+            _ => active.workspace,
+        }
+    }
+
     pub(super) fn persist_topology_profiles(&mut self) {
         let mut map = std::collections::BTreeMap::new();
         for (key, profile) in self.topology_profiles.iter() {
@@ -417,10 +443,6 @@ impl App {
                     tessera_config::RawValue::String(layout_memory.to_owned()),
                 ),
                 (
-                    "main-pane-ratio".to_owned(),
-                    tessera_config::RawValue::Float(profile.main_pane_ratio),
-                ),
-                (
                     "gap".to_owned(),
                     tessera_config::RawValue::Unsigned(u64::from(profile.gap)),
                 ),
@@ -429,6 +451,10 @@ impl App {
                     tessera_config::RawValue::String(scope.to_owned()),
                 ),
             ]);
+            if let Some(ratio) = profile.main_pane_ratio {
+                let ratio = tessera_config::RawValue::Float(ratio);
+                fields.insert("main-pane-ratio".to_owned(), ratio);
+            }
             if let Some(workspace) = profile.workspace {
                 let number = tessera_config::RawValue::Unsigned(workspace.raw().into());
                 fields.insert("workspace".to_owned(), number);

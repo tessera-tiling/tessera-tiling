@@ -436,8 +436,8 @@ fn load_topology_profiles(
             _ => None,
         };
         let main_pane_ratio = match fields.get("main-pane-ratio") {
-            Some(tessera_config::RawValue::Float(r)) => *r,
-            _ => 0.5,
+            Some(tessera_config::RawValue::Float(r)) => Some(*r),
+            _ => None,
         };
         let gap = match fields.get("gap") {
             Some(tessera_config::RawValue::Unsigned(g)) => u32::try_from(*g).unwrap_or(0),
