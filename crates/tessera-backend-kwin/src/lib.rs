@@ -54,6 +54,7 @@ pub mod integrity;
 mod origin;
 pub mod package;
 pub mod protocol;
+pub mod script_reload;
 pub mod service;
 pub mod session;
 
