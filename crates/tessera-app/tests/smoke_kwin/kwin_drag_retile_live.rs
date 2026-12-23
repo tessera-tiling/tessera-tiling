@@ -127,11 +127,20 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     if !common::test_env::require_profile("kwin_drag_retile_live", &["kwin-wayland"]) {
         return;
     }
-    if let Some(case) = resize {
-        case.prepare(&["python3", "gdbus"]);
+    if resize.is_some() {
+        mouse_resize::Case::prepare(
+            &["python3", "gdbus"],
+            "import ctypes; from gi.repository import Gio; ctypes.CDLL('libei.so.1')",
+        );
     }
     let display = xwayland_display();
-    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap_or_else(|err| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "kwin_drag_retile_live",
+            "XWayland",
+            &err.to_string(),
+        )
+    });
     let root = conn.setup().roots[screen].root;
     let windows: Vec<_> = ["retile-a", "retile-b"]
         .iter()

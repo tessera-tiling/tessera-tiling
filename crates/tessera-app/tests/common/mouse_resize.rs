@@ -42,12 +42,32 @@ fn open_during_resize() {
 }
 
 impl Case {
-    pub(super) fn prepare(self, tools: &[&str]) {
+    pub(super) fn prepare(tools: &[&str], probe: &str) {
         needs_disposable_desktop("mouse_resize");
+        for key in [
+            "XDG_RUNTIME_DIR",
+            "WAYLAND_DISPLAY",
+            "DBUS_SESSION_BUS_ADDRESS",
+        ] {
+            if std::env::var_os(key).is_none() {
+                exit_unrun("mouse_resize", key, "missing desktop session variable");
+            }
+        }
         for tool in tools {
             if !tool_installed(tool) {
                 exit_unrun("mouse_resize", tool, "missing live fixture dependency");
             }
+        }
+        if !std::process::Command::new("python3")
+            .args(["-c", probe])
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            exit_unrun(
+                "mouse_resize",
+                "python3",
+                "missing pointer or window fixture libraries",
+            );
         }
     }
 

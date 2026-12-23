@@ -155,8 +155,11 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
         return;
     }
-    if let Some(case) = resize {
-        case.prepare(&["python3"]);
+    if resize.is_some() {
+        mouse_resize::Case::prepare(
+            &["python3"],
+            "import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk, Gio",
+        );
         if !socket().exists() {
             tessera_backend_test_support::live_session::exit_unrun(
                 "mouse_resize",
