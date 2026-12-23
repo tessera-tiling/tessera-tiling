@@ -89,6 +89,12 @@ struct PreferencesSeen {
     config: AppConfig,
 }
 
+/// Start at login: the state the platform verified, and what changes it.
+struct Autostart {
+    state: tessera_ui::autostart::AutostartState,
+    provider: AutostartSource,
+}
+
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
 pub struct App {
     /// The finished startup language, kept with the session so UI helpers and
@@ -152,7 +158,7 @@ pub struct App {
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
-    autostart: tessera_ui::autostart::AutostartState,
+    autostart: Autostart,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,
     /// The workspace the user is scheduled to be brought back to, when a throw
@@ -445,7 +451,7 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
-pub use lifecycle::{OperationTraceSpec, StartupEnv};
+pub use lifecycle::{AutostartSource, OperationTraceSpec, StartupEnv};
 
 mod license;
 

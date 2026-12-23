@@ -13,12 +13,17 @@ use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_ui::autostart::{AutostartError, AutostartState};
+use tessera_ui::autostart::{
+    AutostartError, AutostartProvider, AutostartState, UnsupportedAutostartProvider,
+};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";
 pub(super) const LOG_BACKEND_REOPEN_FAILED: &str = "log-warning-events-backend-reopen-failed";
 pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
     crate::message_ids::BACKEND_EXPERIMENTAL;
+
+/// Builds the start-at-login provider of a session; its errors speak the given locale.
+pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>;
 
 /// Host facts a session starts with, read once by the composition root
 /// (`startup.rs::load_session`) so the loaders never reach the platform or
@@ -28,6 +33,8 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 pub struct StartupEnv {
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
+    /// What changes start at login.
+    pub autostart_provider: AutostartSource,
     /// The operation trace the harness asked for, if any.
     pub operation_trace: Option<OperationTraceSpec>,
     /// The UI, toolkit, integration and environment the controller runs on.
@@ -51,6 +58,11 @@ impl StartupEnv {
     pub fn hermetic() -> Self {
         Self {
             autostart: AutostartState::Disabled,
+            autostart_provider: |_| {
+                Ok(Box::new(UnsupportedAutostartProvider::new(
+                    std::env::consts::OS,
+                )))
+            },
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
@@ -311,7 +323,10 @@ impl App {
                         .text(crate::message_ids::AUTOSTART_STATE_UNREADABLE);
                     tracing::warn!(error = %reason, "{text}");
                 }
-                state
+                Autostart {
+                    state,
+                    provider: env.autostart_provider,
+                }
             },
             tray_availability: Default::default(),
             pending_workspace_return: None,
