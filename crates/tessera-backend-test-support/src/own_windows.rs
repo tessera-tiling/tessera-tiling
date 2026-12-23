@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Windows a live test on macOS or Windows opens for itself on the desktop of a person, so that it
-//! never needs an application or a document of the user.
+//! Windows a live test opens for itself on the desktop of a person, so that it never needs an
+//! application or a document of the user.
 
-use std::process::Child;
-#[cfg(any(target_os = "macos", windows))]
-use std::process::Command;
+use std::process::{Child, Command};
 
 /// One application with a window per argument, from a script: it needs no bundle, and a regular
 /// activation policy lists it beside every other application. The windows are larger than the
@@ -43,7 +41,6 @@ impl OwnWindows {
 
     /// Starts `command` as a child, never through a launcher, so that the process id is this
     /// test's own.
-    #[cfg(any(target_os = "macos", windows))]
     pub fn start(&mut self, command: &mut Command) -> u32 {
         let child = command.spawn().expect("the application of the test starts");
         let pid = child.id();

@@ -2,6 +2,8 @@
 //! The launchers a window-session restore starts missing applications with.
 
 #[cfg(any(target_os = "linux", windows))]
+mod agent_live;
+#[cfg(any(target_os = "linux", windows))]
 mod desktop_parts;
 #[cfg(target_os = "linux")]
 mod linux;

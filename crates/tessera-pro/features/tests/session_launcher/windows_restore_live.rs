@@ -28,7 +28,7 @@ const WAIT: Duration = Duration::from_secs(60);
 const ROUNDING: i32 = 1;
 
 /// A form in a process of its own, titled with its first argument.
-const FORM: &str = "param($Title)
+pub(crate) const FORM: &str = "param($Title)
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $Title
