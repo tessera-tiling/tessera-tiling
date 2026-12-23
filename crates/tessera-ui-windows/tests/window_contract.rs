@@ -207,6 +207,10 @@ fn pro_pages_follow_the_license_in_an_open_window() {
     let (app, _owner) = app_for(&words);
     for active in [false, true, false, true] {
         let expected = update(&mut model, active);
+        assert_eq!(
+            expected.iter().filter(|(_, shown)| *shown).count(),
+            if active { 5 } else { 1 }
+        );
         let (channel, _keep) = OwnerChannel::detached();
         app.follow(model.clone(), OpenWindows::Unsupported, channel);
         for (section, visible) in expected {
