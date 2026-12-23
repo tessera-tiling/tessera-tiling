@@ -363,3 +363,26 @@ fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>)
     assert!(text.contains("window-max-count: 3"), "{text}");
     assert!(text.contains("focus-follows-mouse: true"), "{text}");
 }
+
+#[test]
+fn first_question_shared_import_keeps_the_unsaved_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: true\n").unwrap();
+    super::super::startup::first_start::remember(&path, false).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    store
+        .import_shared(&BTreeMap::from([(
+            "window-margin-size".to_owned(),
+            Some(serde_json::from_value(serde_json::json!(20)).unwrap()),
+        )]))
+        .unwrap();
+    assert!(store.saved().tiling_enabled);
+    assert!(!store.config.tiling_enabled);
+    assert!(dir.path().join("welcome-pending").exists());
+    store.reload().unwrap();
+    assert!(!store.config.tiling_enabled);
+    store.save().unwrap();
+    assert!(!store.saved().tiling_enabled);
+    assert!(!dir.path().join("welcome-pending").exists());
+}

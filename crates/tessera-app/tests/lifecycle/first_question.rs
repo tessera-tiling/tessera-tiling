@@ -76,6 +76,56 @@ fn first_question_commands_save_even_an_unchanged_switch() {
     }
 }
 
+fn date_settings(fx: &Fixture, seconds: u64) {
+    use std::time::{Duration, SystemTime};
+    for (file, time) in [
+        (fx.config.with_file_name("welcome-pending"), 100),
+        (fx.config.clone(), seconds),
+    ] {
+        std::fs::File::options()
+            .write(true)
+            .open(file)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + time))
+            .unwrap();
+    }
+}
+
+#[test]
+fn first_question_newer_manual_choice_survives_load_reload_and_save() {
+    for enabled in [false, true] {
+        for load in [false, true] {
+            let mut fx = waiting();
+            block_saves(&fx.config);
+            let command = if enabled {
+                Command::EnableTiling
+            } else {
+                Command::DisableTiling
+            };
+            fx.session.handle(Input::Command(command));
+            let marker = fx.config.with_file_name("welcome-pending");
+            assert_eq!(
+                std::fs::read_to_string(&marker).unwrap(),
+                if enabled { "on" } else { "off" }
+            );
+            std::fs::remove_dir(&fx.config).unwrap();
+            std::fs::write(&fx.config, format!("tiling-enabled: {}\n", !enabled)).unwrap();
+            date_settings(&fx, 200);
+            if load {
+                restart(&mut fx);
+                assert_eq!(fx.session.config().tiling_enabled, !enabled);
+            }
+            fx.session.handle(Input::Reload).result.unwrap();
+            assert_eq!(fx.session.config().tiling_enabled, !enabled);
+            assert!(!marker.exists());
+            fx.session.save().unwrap();
+            restart(&mut fx);
+            assert_eq!(fx.session.config().tiling_enabled, !enabled);
+            assert!(fx.session.welcome().is_none());
+        }
+    }
+}
+
 #[test]
 fn first_question_save_failure_remembers_off_across_restart() {
     let mut fx = waiting();
@@ -87,6 +137,7 @@ fn first_question_save_failure_remembers_off_across_restart() {
     still(&fx);
     std::fs::remove_dir(&fx.config).unwrap();
     std::fs::write(&fx.config, previous).unwrap();
+    date_settings(&fx, 0);
     restart(&mut fx);
     fx.session.handle(Input::Start).result.unwrap();
     assert!(fx.session.welcome().is_none());
@@ -110,6 +161,7 @@ fn first_question_save_failure_remembers_on_across_restart() {
         .unwrap();
     std::fs::remove_dir(&fx.config).unwrap();
     std::fs::write(&fx.config, "tiling-enabled: false\n").unwrap();
+    date_settings(&fx, 100);
     restart(&mut fx);
     assert!(fx.session.welcome().is_none());
     assert!(fx.session.config().tiling_enabled);
