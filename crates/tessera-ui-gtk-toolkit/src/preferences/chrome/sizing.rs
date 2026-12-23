@@ -319,6 +319,29 @@ pub(super) fn section_row(list: &gtk4::ListBox, slug: &str) -> Option<gtk4::List
     })
 }
 
+// GTK delivers selection notifications synchronously, including during a model splice.
+// Scope the guard to the drop-down being updated so other windows remain independent.
+thread_local! {
+    static MIRRORING: RefCell<Option<gtk4::DropDown>> = const { RefCell::new(None) };
+}
+
+fn mirror_selection(selector: &gtk4::DropDown, change: impl FnOnce()) {
+    let previous = MIRRORING.replace(Some(selector.clone()));
+    change();
+    MIRRORING.set(previous);
+}
+
+fn section_rows(list: &gtk4::ListBox) -> impl Iterator<Item = (gtk4::ListBoxRow, gtk4::Label)> {
+    children(list.upcast_ref()).filter_map(|widget| {
+        let row = widget.downcast::<gtk4::ListBoxRow>().ok()?;
+        if !row.is_activatable() {
+            return None;
+        }
+        let label = find_descendant::<gtk4::Label>(row.upcast_ref(), &|_| true)?;
+        Some((row, label))
+    })
+}
+
 /// Makes `selector` the compact form of the section list in `navigation`: it lists the rows of the
 /// list with the same labels and opens a section through the row's own activation, so the page,
 /// the header and the list follow like after a click. Shared by the plain and the libadwaita
@@ -343,40 +366,17 @@ pub fn connect_section_selector(
     let Some(list) = section_list(navigation) else {
         return;
     };
-    // The navigation names each section row after its `SectionId`; a result row has no such name.
-    // Only the names and titles are kept, and the live rows are looked up again on each choice.
-    let mut slugs = Vec::new();
-    let mut titles = Vec::new();
-    for current in children(list.upcast_ref()) {
-        if let Some(row) = current.downcast_ref::<gtk4::ListBoxRow>()
-            && row.is_activatable()
-            && let Some(label) = find_descendant::<gtk4::Label>(row.upcast_ref(), &|_| true)
-        {
-            slugs.push(row.widget_name().to_string());
-            titles.push(label.text().to_string());
-        }
-    }
-    let choices: Vec<&str> = titles.iter().map(String::as_str).collect();
-    selector.set_model(Some(&gtk4::StringList::new(&choices)));
-    if let Some(selected) = list.selected_row() {
-        selector.set_selected(selected.index() as u32);
-    }
+    selector.set_model(Some(&gtk4::StringList::new(&[])));
+    refresh_section_selector(selector, &list);
 
     // Weak: the list already reaches the selector through its own handler.
     let list_ref = list.downgrade();
-    let row_slugs = slugs.clone();
-    // Set while the list's selection is mirrored here: only a choice made in the selector navigates.
-    let mirroring = Rc::new(Cell::new(false));
-    let mirrored = Rc::clone(&mirroring);
     selector.connect_selected_notify(move |selector| {
-        if mirrored.get() {
+        if MIRRORING.with_borrow(|current| current.as_ref() == Some(selector)) {
             return;
         }
-        let Some(slug) = slugs.get(selector.selected() as usize) else {
-            return;
-        };
         if let Some(list) = list_ref.upgrade()
-            && let Some(row) = section_row(&list, slug)
+            && let Some((row, _)) = section_rows(&list).nth(selector.selected() as usize)
         {
             row.emit_activate();
             // The choice happened in the selector: focus stays there, not on a row that the
@@ -387,64 +387,51 @@ pub fn connect_section_selector(
         }
     });
     let mirror = selector.clone();
-    list.connect_row_selected(move |_, row| {
-        if let Some(position) = row.and_then(|row| {
-            row_slugs
-                .iter()
-                .position(|slug| row.widget_name() == slug.as_str())
-        }) {
-            mirroring.set(true);
-            mirror.set_selected(position as u32);
-            mirroring.set(false);
+    list.connect_row_selected(move |list, selected| {
+        if let Some(selected) = selected
+            && let Some(position) = section_rows(list).position(|(row, _)| &row == selected)
+        {
+            mirror_selection(&mirror, || mirror.set_selected(position as u32));
         }
     });
 }
 
-/// Brings the selector's labels back to the sidebar rows: each choice reads its row. Runs on
-/// every model follow, so a change of the offered rows lands without rebuilding the window.
-/// Only changed rows are spliced in place, so the selection — and what it activates — never
-/// moves.
+/// Follow the current rows without navigating through intermediate selections.
 pub fn refresh_section_selector(selector: &gtk4::DropDown, list: &gtk4::ListBox) {
-    let mut slugs = Vec::new();
-    let mut titles = Vec::new();
-    for current in children(list.upcast_ref()) {
-        if let Some(row) = current.downcast_ref::<gtk4::ListBoxRow>()
-            && row.is_activatable()
-            && let Some(label) = find_descendant::<gtk4::Label>(row.upcast_ref(), &|_| true)
-        {
-            slugs.push(row.widget_name().to_string());
-            titles.push(label.text().to_string());
-        }
-    }
     let Some(model) = selector.model().and_downcast::<gtk4::StringList>() else {
         return;
     };
-    let mut count = 0u32;
-    while model.string(count).is_some() {
-        count += 1;
-    }
-    if count == titles.len() as u32 {
-        for (at, title) in titles.iter().enumerate() {
-            let at = at as u32;
-            if model.string(at).as_deref() != Some(title.as_str()) {
-                model.splice(at, 1, &[title.as_str()]);
-            }
+    let selected = list.selected_row();
+    let mut wanted = None;
+    let mut titles = Vec::new();
+    for (row, label) in section_rows(list) {
+        if selected.as_ref() == Some(&row) {
+            wanted = Some(titles.len() as u32);
         }
-    } else {
-        let choices: Vec<&str> = titles.iter().map(String::as_str).collect();
-        model.splice(0, count, &choices);
+        titles.push(label.text().to_string());
     }
-    // A rebuilt shorter list may have lost the selection; it follows the list again.
-    let wanted = list.selected_row().and_then(|row| {
-        slugs
-            .iter()
-            .position(|slug| row.widget_name() == slug.as_str())
+    mirror_selection(selector, || {
+        let mut count = 0u32;
+        while model.string(count).is_some() {
+            count += 1;
+        }
+        if count == titles.len() as u32 {
+            for (at, title) in titles.iter().enumerate() {
+                let at = at as u32;
+                if model.string(at).as_deref() != Some(title.as_str()) {
+                    model.splice(at, 1, &[title.as_str()]);
+                }
+            }
+        } else {
+            let choices: Vec<&str> = titles.iter().map(String::as_str).collect();
+            model.splice(0, count, &choices);
+        }
+        if let Some(wanted) = wanted
+            && selector.selected() != wanted
+        {
+            selector.set_selected(wanted);
+        }
     });
-    if let Some(wanted) = wanted
-        && selector.selected() != wanted as u32
-    {
-        selector.set_selected(wanted as u32);
-    }
 }
 
 /// Moves the keyboard focus to the selected row of the section list in `navigation`, or to its
