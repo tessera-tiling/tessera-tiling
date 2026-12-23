@@ -101,7 +101,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         let before = children[..index]
             .last()
             .filter(|_| node.layout.inline_run)?;
-        before.text.as_ref()?;
+        // Native flows carry layout alone. The measurement identifies a text.
         let last = (self.last_line)(before, text.width)?;
         inline_run(text, last, self.lead(node, gap), child)
     }
