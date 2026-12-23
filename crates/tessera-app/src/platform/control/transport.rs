@@ -139,11 +139,12 @@ pub(super) fn bind_and_spawn(
     std::fs::create_dir_all(runtime_dir)?;
     let _ = std::fs::set_permissions(runtime_dir, std::fs::Permissions::from_mode(0o700));
     let socket_path = runtime_dir.join(CONTROL_SOCKET_NAME);
-    if socket_path.exists() {
-        let _ = std::fs::remove_file(&socket_path);
-    }
-    let listener = UnixListener::bind(&socket_path)?;
-    let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    // Bound under another name: under its own one the socket is never seen without its mode.
+    let unnamed = runtime_dir.join("tessera-new.sock");
+    let _ = std::fs::remove_file(&unnamed);
+    let listener = UnixListener::bind(&unnamed)?;
+    let _ = std::fs::set_permissions(&unnamed, std::fs::Permissions::from_mode(0o600));
+    std::fs::rename(&unnamed, &socket_path)?;
     let port = Port::new(
         Secrets::default(),
         sender,

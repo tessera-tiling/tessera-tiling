@@ -74,6 +74,7 @@ fn evidence(line: impl std::fmt::Display) {
 /// The client first: it fixes the process to per-monitor DPI awareness, which the fixture
 /// windows must be created under.
 fn live() -> (Arc<SystemWin32Client>, Session) {
+    windows_live::wait_for_clear_desktop();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let client = Arc::new(SystemWin32Client::new(Arc::clone(&clock)).expect("the client starts"));
     let session = WindowsUser32Session::new(Arc::clone(&client), clock);
@@ -1155,4 +1156,78 @@ fn a_live_display_change_reaches_the_output_frames() {
         after.iter().map(|o| o.frame).collect::<Vec<_>>(),
         "the output frame follows the display"
     );
+}
+
+#[path = "../../windows_live.rs"]
+mod windows_live;
+
+#[test]
+#[ignore = "requires an interactive Windows desktop with banners enabled"]
+fn a_new_fixture_waits_for_the_test_banner() {
+    assert!(
+        !windows_live::banner_visible(),
+        "need a clear desktop before posting"
+    );
+    // Keep this sender registered until the test closes its stdin. Its unique
+    // id lets us remove just this test's history and registration on exit.
+    let mut sender = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", r#"
+$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+$id = 'Tessera.Live.' + [guid]::NewGuid().ToString('N')
+$key = "HKCU:\Software\Classes\AppUserModelId\$id"
+$null = New-Item $key
+try {
+    $null = New-ItemProperty $key -Name DisplayName -Value 'Tessera test'
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Foreground test</text></binding></visual></toast>')
+    $manager = [Windows.UI.Notifications.ToastNotificationManager]
+    $manager::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $null = [Console]::ReadLine()
+    $manager::History.Clear($id)
+} finally { Remove-Item $key }
+"#])
+        .stdin(Stdio::piped())
+        .spawn().expect("start the test sender");
+    let start = Instant::now();
+    while !windows_live::banner_visible() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "test banner never appeared"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _session = live();
+    let _window = Fixture::open("tessera-after-banner", (100, 100, 400, 300));
+    let opened_during_banner = windows_live::banner_visible();
+    assert!(sender.wait().expect("clean up the test sender").success());
+    assert!(
+        !opened_during_banner,
+        "fixture opened during a notification"
+    );
+}
+
+#[test]
+fn only_visible_shell_banners_delay_startup_for_at_most_thirty_seconds() {
+    use windows_live::{Readiness, is_banner, readiness};
+
+    let class = "Windows.UI.Core.CoreWindow";
+    let image = r"C:\Windows\SystemApps\ShellExperienceHost.EXE";
+    assert!(is_banner(true, 0, class, image));
+    assert!(!is_banner(false, 0, class, image));
+    assert!(!is_banner(true, 2, class, image));
+    assert!(!is_banner(true, 0, "Other", image));
+    assert!(!is_banner(true, 0, class, "OtherShellExperienceHost.exe"));
+
+    let limit = Duration::from_secs(30);
+    let last = Duration::from_millis(1);
+    assert_eq!(readiness(false, Duration::ZERO), Readiness::Ready);
+    assert_eq!(
+        readiness(true, Duration::ZERO),
+        Readiness::Wait(Duration::from_millis(100))
+    );
+    assert_eq!(readiness(true, limit - last), Readiness::Wait(last));
+    assert_eq!(readiness(true, limit), Readiness::TimedOut);
+    assert_eq!(readiness(false, limit), Readiness::Ready);
 }

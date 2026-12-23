@@ -158,6 +158,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         .with_max_level(tracing::Level::DEBUG)
         .with_writer(std::io::stderr)
         .try_init();
+    let _live = crate::common::uia::live_window();
     assert!(contrast_theme().is_none(), "the session starts without one");
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);

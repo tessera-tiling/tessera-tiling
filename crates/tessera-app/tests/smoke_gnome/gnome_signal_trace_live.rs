@@ -171,7 +171,7 @@ fn multi_operation_trace_dates_every_resize() {
     let mut cycle = |times: usize| {
         for _ in 0..times {
             // An explicit selection, not `cycle-layout`. `select-<layout>-layout` toggles: asked for the
-            // layout in force it goes back to the previous one. The daemon refuses (invalid-value) a layout
+            // layout in force it goes back to the previous one. The daemon refuses (geometry-refused) a layout
             // that cannot hold the tiled windows, each live client keeping a 400x300 minimum: `tall`,
             // `wide` and `grid` stop holding them once a window is added under an overlapping layout, and
             // the toggle can land on one of those. A refusal moves on to the next layout, and `maximized`
@@ -201,8 +201,8 @@ fn multi_operation_trace_dates_every_resize() {
                 let error = report["error"]
                     .as_str()
                     .and_then(|text| text.split(':').next());
-                let invalid = tessera_i18n::ids::ERROR_APP_COMMAND_INVALID_VALUE.as_str();
-                if error == Some(invalid) && refused < LAYOUTS.len() {
+                let no_room = tessera_i18n::ids::ERROR_APP_COMMAND_GEOMETRY_REFUSED.as_str();
+                if error == Some(no_room) && refused < LAYOUTS.len() {
                     eprintln!("{action} refused, the windows do not fit: {said}");
                     next_layout += 1;
                     refused += 1;

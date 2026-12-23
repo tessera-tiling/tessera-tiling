@@ -47,6 +47,7 @@ fn tray_host() -> Option<windows::Win32::Foundation::HWND> {
 
 #[test]
 fn a_tray_right_click_opens_the_popup_menu_and_escape_closes_it() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     // The tray the app publishes, with the shortcut hint of a bound "Arrange windows";

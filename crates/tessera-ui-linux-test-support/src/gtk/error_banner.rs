@@ -280,24 +280,42 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     use tessera_ui_gtk_toolkit::peers::GtkFactory;
     super::pump_for(std::time::Duration::from_millis(300));
     let strip = banner(window).expect("visible failure banner");
-    check_strip(window, &strip);
+    check_strip(window, &strip, "failure");
     let app = window.application().expect("application");
     let sample = gtk4::ApplicationWindow::builder()
         .application(&app)
         .default_width(320)
         .default_height(90)
         .build();
-    for (key, level) in [
-        ("layout-suggestion", Level::Info),
-        ("information", Level::Info),
-        ("warning", Level::Warning),
+    // The rules of the notices reach only a preferences window: the sample carries its classes.
+    for class in window.css_classes() {
+        sample.add_css_class(&class);
+    }
+    let (band, card) = (NodeKind::Banner, NodeKind::Card);
+    for (key, kind, level, symbol) in [
+        (
+            "layout-suggestion",
+            band,
+            Level::Info,
+            Symbol::Level(Level::Info),
+        ),
+        ("information", band, Level::Info, Symbol::Level(Level::Info)),
+        (
+            "warning",
+            band,
+            Level::Warning,
+            Symbol::Level(Level::Warning),
+        ),
+        ("granted", card, Level::Success, Symbol::StatusGranted),
+        ("attention", card, Level::Warning, Symbol::Warning),
+        ("denied", card, Level::Failure, Symbol::StatusDenied),
     ] {
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut factory = GtkFactory::new(&app, localizer.clone(), Rc::new(|_| {}));
         let id = NodeId::root(Surface::Preferences).keyed("banner", key);
-        let node = TreeNode::new(id.clone(), NodeKind::Banner)
+        let node = TreeNode::new(id.clone(), kind)
             .with_level(level)
-            .with_symbol(Symbol::Level(level))
+            .with_symbol(symbol)
             .with_look(Look::StatusBanner);
         let resolved = ResolvedNode::of(
             &node,
@@ -312,18 +330,21 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
             &localizer,
             Rc::new(DrawnValues::DEFAULT),
         );
-        let mut peer = factory.banner(&resolved);
-        peer.update(&resolved);
+        if kind == NodeKind::Card {
+            factory.card(&resolved).update(&resolved);
+        } else {
+            factory.banner(&resolved).update(&resolved);
+        }
         let strip = factory.native(&id).expect("native strip");
         sample.set_child(Some(&strip));
         sample.present();
         super::pump_for(std::time::Duration::from_millis(300));
-        check_strip(&sample, &strip);
+        check_strip(&sample, &strip, key);
     }
     sample.destroy();
 }
 
-fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget, what: &str) {
     let icon = strip.first_child().expect("notice glyph");
     let root: &gtk4::Widget = window.upcast_ref();
     let bounds = icon.compute_bounds(root).expect("glyph inside window");
@@ -338,8 +359,9 @@ fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
     let top = bounds.y().ceil() as usize;
     let right = (bounds.x() + bounds.width()) as usize;
     let bottom = (bounds.y() + bounds.height()) as usize;
-    // The gap between glyph and text has the same fill as the glyph.
-    let ground = pixel(right + 1, (top + bottom) / 2);
+    // The gap between glyph and text has the same fill as the glyph. Its first pixels can hold the
+    // soft edge of the glyph.
+    let ground = pixel(right + 3, (top + bottom) / 2);
     let mut best = 1.0_f64;
     for y in top..bottom {
         for x in left..right {
@@ -348,7 +370,8 @@ fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
     }
     assert!(
         best >= 3.0,
-        "notice icon contrast is {best}:1 on {ground:?}"
+        "{what}: notice icon contrast is {best}:1 on {ground:?}, window classes {:?}",
+        window.css_classes()
     );
 }
 

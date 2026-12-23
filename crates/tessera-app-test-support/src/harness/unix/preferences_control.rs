@@ -12,18 +12,23 @@ use tessera_ui::preferences::remote::{ClientMessage, ServerMessage, decode_serve
 
 const WATCHDOG: Duration = Duration::from_secs(40);
 
-fn connect(socket: &Path) -> (BufReader<UnixStream>, UnixStream) {
-    let stream = wait_for("the control socket to accept", || {
-        UnixStream::connect(socket).ok()
-    });
-    stream.set_read_timeout(Some(WATCHDOG)).expect("a timeout");
-    let mut writer = stream.try_clone().expect("a second handle");
-    writeln!(writer, r#"{{"op":"preferences_session"}}"#).expect("asks for a session");
-    let mut reader = BufReader::new(stream);
-    let mut ack = String::new();
-    reader.read_line(&mut ack).expect("the acknowledgement");
-    assert!(ack.contains(r#""ok":true"#), "{ack}");
-    (reader, writer)
+/// A preferences session of the controller at `socket`. It asks again while the controller starts,
+/// as the preferences window does.
+pub fn connect(socket: &Path) -> (BufReader<UnixStream>, UnixStream) {
+    wait_for("the controller to open a preferences session", || {
+        let stream = UnixStream::connect(socket).ok()?;
+        stream.set_read_timeout(Some(WATCHDOG)).expect("a timeout");
+        let mut writer = stream.try_clone().expect("a second handle");
+        writeln!(writer, r#"{{"op":"preferences_session"}}"#).expect("asks for a session");
+        let mut reader = BufReader::new(stream);
+        let mut ack = String::new();
+        reader.read_line(&mut ack).expect("the acknowledgement");
+        if ack.contains(tessera_i18n::ids::ERROR_APP_STARTING.as_str()) {
+            return None;
+        }
+        assert!(ack.contains(r#""ok":true"#), "{ack}");
+        Some((reader, writer))
+    })
 }
 
 fn reply(reader: &mut BufReader<UnixStream>) -> ServerMessage {
@@ -34,12 +39,17 @@ fn reply(reader: &mut BufReader<UnixStream>) -> ServerMessage {
 
 /// The main pane count the controller reports now.
 pub fn main_pane_count(socket: &Path) -> u32 {
+    snapshot(socket).main_pane_count
+}
+
+/// The running controller’s current preferences, including the effective tiling switch.
+pub fn snapshot(socket: &Path) -> tessera_ui::preferences::PreferencesModel {
     let (mut reader, mut writer) = connect(socket);
     writeln!(writer, "{}", encode_client(&ClientMessage::Snapshot)).expect("writes");
     let ServerMessage::Model(model) = reply(&mut reader) else {
         panic!("a snapshot is answered with the model");
     };
-    model.main_pane_count
+    model
 }
 
 /// Sets the main pane count through the preferences change path; the model it answers with.

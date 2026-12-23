@@ -5,9 +5,9 @@ use gtk4::prelude::*;
 
 use super::behavior::painted_pixels;
 
-/// The contrast the text of `badge`, a pill of the sidebar, holds on the fill painted behind it:
+/// The contrast the text of `badge`, a pill of the sidebar or another text, holds on the fill painted behind it:
 /// the pixel `window` paints most inside the pill.
-pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &gtk4::Label) -> f64 {
+pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
     painted_pill_colors(window, badge).ratio()
 }
 
@@ -25,7 +25,7 @@ impl PillColors {
 }
 
 /// Keep the measured pair for diagnostics without sampling a second frame.
-pub fn painted_pill_colors(window: &gtk4::Widget, badge: &gtk4::Label) -> PillColors {
+pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> PillColors {
     let bounds = badge
         .compute_bounds(window)
         .expect("the badge is inside the window");

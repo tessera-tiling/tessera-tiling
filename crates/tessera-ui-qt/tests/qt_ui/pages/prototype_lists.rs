@@ -96,9 +96,7 @@ fn faults(root: Root, scope: Option<&str>, rows: &[&str]) -> Vec<String> {
 
 /// A window open on `section`, its panel loaded.
 fn shown(section: SectionId, panel: &str) -> OpenWindow {
-    let open = OpenWindow::builder()
-        .edit(|model| model.features = Default::default())
-        .open();
+    let open = OpenWindow::open();
     open.show(section);
     assert!(
         support::until(|| open

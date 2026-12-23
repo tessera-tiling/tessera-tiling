@@ -174,7 +174,7 @@ impl ConformanceHarness for ReferenceHarness<'_> {
         &self,
         fault: tessera_backend_test_support::contract::conformance::Fault,
     ) -> Injection {
-        let snapshot = populated().0;
+        let snapshot = self.driver.population();
         self.driver
             .pending
             .borrow_mut()
@@ -396,6 +396,20 @@ impl ContractDriver {
         }
     }
 
+    /// The population as the requests left it: the snapshot and the events of a fault both read it.
+    fn population(&self) -> Snapshot {
+        let mut snapshot = populated().0;
+        if self.restored.get() {
+            let target = minimized_window();
+            for info in &mut snapshot.windows {
+                if info.window == target {
+                    info.state.iconic = Observed::Known(false);
+                }
+            }
+        }
+        snapshot
+    }
+
     fn knows(workspace: WorkspaceId) -> bool {
         WORKSPACES.contains(&workspace)
     }
@@ -498,15 +512,7 @@ impl SessionDriver for ContractDriver {
             windows.push(managed);
         }
         // The population of the conformance kit, around the managed window.
-        let mut populated = populated().0;
-        if self.restored.get() {
-            let target = minimized_window();
-            for info in &mut populated.windows {
-                if info.window == target {
-                    info.state.iconic = Observed::Known(false);
-                }
-            }
-        }
+        let populated = self.population();
         windows.extend(
             populated
                 .windows

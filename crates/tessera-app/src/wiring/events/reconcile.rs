@@ -365,11 +365,11 @@ impl App {
     /// `reregister_keymap` reuses the cached shortcut inventory to avoid blocking
     /// the tick on slow external IPC queries, and updates registered shortcuts for the new keymap.
     fn reregister_keyboard(&mut self) -> Result<(), AppError> {
+        let bindings = self.wanted_keys()?;
         let facet = self
             .backend
             .hotkey_register()
             .map_err(AppError::backend_operation)?;
-        let bindings = self.configured_shortcuts()?;
         let res = facet
             .reregister_keymap(&bindings)
             .map_err(AppError::backend_operation)?;

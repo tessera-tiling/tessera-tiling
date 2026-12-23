@@ -222,6 +222,21 @@ crate::support::qt_tests! {
         check(card("0"), card("1"));
     }
 
+    fn a_search_answer_focuses_a_button_of_the_page_itself() {
+        if !in_the_child("a_search_answer_focuses_a_button_of_the_page_itself") {
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
+        let connect = page().child("connect").to_string();
+        assert_ne!(open.root.text_of(&connect, "activeFocus").as_deref(), Some("true"));
+        let section = i32::try_from(open.page_of(FAKE_SECTION)).unwrap();
+        assert!(open.root.invoke_text("selectSection", "fake.connect", section));
+        assert!(
+            support::until(|| open.root.text_of(&connect, "activeFocus").as_deref() == Some("true")),
+            "the button takes the focus"
+        );
+    }
+
     fn a_typed_text_and_the_press_reach_the_session() {
         if !in_the_child("a_typed_text_and_the_press_reach_the_session") {
             return;

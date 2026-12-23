@@ -6,6 +6,8 @@ use crate::live_harness::{Controller, tessera};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tessera_app::platform::{SessionFacts, integration_for};
+use tessera_backend_kwin::protocol::{BUS_NAME, INTERFACE, KWinInspectReply, OBJECT_PATH};
+use tessera_core::geometry::Rect;
 use tessera_ui::{IntegrationAction, IntegrationFlow, IntegrationOutcome, IntegrationState};
 use x11rb::connection::Connection;
 
@@ -13,7 +15,6 @@ const SCRIPT: &str = "tessera-kwin-wayland";
 
 struct Restore {
     config: PathBuf,
-    original: Option<Vec<u8>>,
     package: PathBuf,
     backup: PathBuf,
     loaded: bool,
@@ -32,11 +33,6 @@ impl Drop for Restore {
         if self.backup.exists() {
             std::fs::rename(&self.backup, &self.package).unwrap();
         }
-        if let Some(bytes) = &self.original {
-            std::fs::write(&self.config, bytes).unwrap();
-        } else if self.config.exists() {
-            std::fs::remove_file(&self.config).unwrap();
-        }
         if self.loaded {
             let file = self.package.join("contents/code/main.js");
             kwin(
@@ -47,6 +43,54 @@ impl Drop for Restore {
             kwin("/Scripting", "org.kde.kwin.Scripting.start", &[]);
         }
     }
+}
+
+fn work_areas(bus: &zbus::Connection) -> Vec<Rect> {
+    let reply = futures_lite::future::block_on(bus.call_method(
+        Some(BUS_NAME),
+        OBJECT_PATH,
+        Some(INTERFACE),
+        "Inspect",
+        &(),
+    ))
+    .expect("inspect the original daemon");
+    let body: String = reply.body().deserialize().unwrap();
+    match serde_json::from_str(&body).unwrap() {
+        KWinInspectReply::NoSnapshot => Vec::new(),
+        KWinInspectReply::Pages(pages) => pages
+            .into_iter()
+            .flat_map(|page| page.outputs)
+            .filter_map(|output| output.work_area?.to_rect())
+            .collect(),
+    }
+}
+
+fn fills_columns([a, b]: [Rect; 2], area: Rect) -> bool {
+    let (left, right) = if a.x() < b.x() { (a, b) } else { (b, a) };
+    left.x() == area.x()
+        && [left, right]
+            .iter()
+            .all(|r| r.y() == area.y() && r.height() == area.height())
+        && left.width().abs_diff(right.width()) <= 1
+        && left.width().checked_add(right.width()) == Some(area.width())
+        && left.x().checked_add_unsigned(left.width()) == Some(right.x())
+        && left.intersection(right).is_none()
+}
+
+#[test]
+fn columns_accept_settled_frames_but_reject_floating_partial_or_overlapping_pairs() {
+    let rect = |x, w, h| Rect::new(x, 32, w, h).unwrap();
+    let area = rect(-100, 1201, 800);
+    let left = rect(-100, 600, 800);
+    let right = rect(500, 601, 800);
+    assert!(fills_columns([right, left], area));
+    assert!(!fills_columns(
+        [rect(-100, 320, 240), rect(500, 320, 240)],
+        area
+    ));
+    assert!(!fills_columns([left, rect(500, 601, 400)], area));
+    assert!(!fills_columns([left, rect(499, 601, 800)], area));
+    assert!(!fills_columns([left, rect(501, 601, 800)], area));
 }
 
 #[test]
@@ -60,7 +104,9 @@ fn kwin_script_install_live() {
         Ok("1"),
         "requires a test VM"
     );
-    let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("kwinrc");
+    let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap());
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    let config = config.join("kwinrc");
     let package = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
         .join("kwin/scripts")
         .join(SCRIPT);
@@ -72,11 +118,6 @@ fn kwin_script_install_live() {
         &[SCRIPT],
     )
     .contains("true");
-    let original = if config.exists() {
-        Some(std::fs::read(&config).unwrap())
-    } else {
-        None
-    };
     if package.exists() {
         std::fs::rename(&package, &backup).unwrap();
     }
@@ -84,7 +125,6 @@ fn kwin_script_install_live() {
         config,
         package,
         backup,
-        original,
         loaded,
     };
     if loaded {
@@ -107,6 +147,21 @@ fn kwin_script_install_live() {
         provider.apply(flow.confirm().unwrap()).unwrap()
     };
     let dir = tempfile::tempdir().unwrap();
+    // The 320x240 clients otherwise float below the default 500px threshold.
+    // Reserve both columns for them even when Preferences or other clients are open.
+    let config_dir = dir.path().join("config/tessera");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("tessera.yml"),
+        r#"float-small-windows: false
+layouts: [tall]
+floating-is-blacklist: false
+floating:
+  - id: "*"
+    window-titles: ["^install-[ab]$"]
+"#,
+    )
+    .unwrap();
     let mut daemon = Controller(
         tessera(
             env!("CARGO_BIN_EXE_tessera"),
@@ -153,39 +208,31 @@ fn kwin_script_install_live() {
             .each_ref()
             .map(|w| common::x11_session::read_visible_frame(&conn, root, w.id()).unwrap())
     };
-    let before = read();
+    let socket =
+        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join("tessera-control.sock");
+    let tiling = || common::preferences_control::snapshot(&socket).tiling_enabled;
+    let first = read();
+    let mut areas = work_areas(&bus);
+    let enabled = tiling();
+    eprintln!("first frames={first:?} work_areas={areas:?} tiling_enabled={enabled}");
     let until = Instant::now() + Duration::from_secs(40);
-    let tiled = loop {
-        let frames = read();
-        if frames != before && frames[0].intersection(frames[1]).is_none() {
-            break true;
+    let mut frames = first;
+    loop {
+        if areas.iter().any(|area| fills_columns(frames, *area)) && tiling() {
+            break;
         }
-        if Instant::now() >= until {
-            break false;
-        }
+        assert!(
+            Instant::now() < until,
+            "new windows were not tiled after Hello in the original daemon: frames={frames:?} work_areas={areas:?} tiling_enabled={}",
+            tiling()
+        );
         std::thread::sleep(Duration::from_millis(100));
-    };
-    assert!(
-        tiled,
-        "new windows were not tiled after Hello in the original daemon"
-    );
+        frames = read();
+        areas = work_areas(&bus);
+    }
 
     assert!(daemon.alive());
-    assert!(
-        std::process::Command::new("kwriteconfig6")
-            .args([
-                "--file",
-                "kwinrc",
-                "--group",
-                "Plugins",
-                "--key",
-                "tessera-kwin-waylandEnabled",
-                "false"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    setting.set(false);
     kwin(
         "/Scripting",
         "org.kde.kwin.Scripting.unloadScript",
