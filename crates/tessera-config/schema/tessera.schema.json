@@ -839,7 +839,7 @@
     },
     "mcp-enabled": {
       "default": false,
-      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
       "type": "boolean"
     },
     "mcp-mode": {
