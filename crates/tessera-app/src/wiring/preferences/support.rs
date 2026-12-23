@@ -23,7 +23,10 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::OpenConfigFile => {
-            crate::platform::opener()
+            session
+                .host
+                .services
+                .opener
                 .open(tessera_ui::OpenRequest {
                     target: tessera_ui::OpenTarget::File(session.store.path().into()),
                 })
@@ -48,8 +51,8 @@ pub(super) fn apply(
                 .log_file("tessera")
                 .ok_or_else(|| unsupported("log-folder"))?;
             open_directory(
+                session,
                 file.parent().ok_or_else(|| unsupported("log-folder"))?,
-                &session.localizer,
             )?;
             Ok(None)
         }
