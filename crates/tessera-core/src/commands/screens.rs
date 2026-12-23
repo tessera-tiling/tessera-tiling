@@ -132,8 +132,15 @@ pub(super) fn focus_window_on_output(
     reference_center: (i64, i64),
 ) -> Result<Vec<Effect>, CoreError> {
     let placements = focus_candidates(state, output)?;
-    // FocusOutput would let the executor pick an ineligible window on this monitor.
-    if !state.policy.tiling_enabled && placements.is_empty() {
+    // Preserve FocusOutput for an empty desktop, but never fall back to an
+    // ineligible visible window when navigating observed frames.
+    if !state.policy.tiling_enabled
+        && placements.is_empty()
+        && state
+            .windows
+            .values()
+            .any(|w| w.output() == output && state.is_window_visible(w))
+    {
         return Ok(Vec::new());
     }
     let closest = placements
