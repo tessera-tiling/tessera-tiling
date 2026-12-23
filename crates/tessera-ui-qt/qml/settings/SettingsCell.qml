@@ -42,7 +42,7 @@ Item {
     // The undo row declares its title and count in a `copy` group, and the button beside them.
     readonly property var heading: Ui.part(Ui.part(node, "copy"), "title")
     // A switch or a field a bare group holds is a row of its own, its control the node itself.
-    readonly property var control: Ui.part(node, "control") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
+    readonly property var control: Ui.part(node, "control") ?? Ui.part(node, "tool") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
     readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "description") : null)
     // What a reader hears after the title of the row: the core's words, also why it is off.
     readonly property string spoken: Ui.spoken(choice ?? control) || Ui.text(description)
@@ -738,7 +738,7 @@ Item {
         SwitchRow {
             id: row
             objectName: "settings-row-" + cell.anchor
-            label: Ui.text(cell.node)
+            label: Ui.text(cell.heading) || Ui.text(cell.node)
             description: Ui.text(cell.description)
             enabled: cell.control.enabled
             compact: cell.control.compact === true
