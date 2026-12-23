@@ -36,17 +36,28 @@ pub enum SyncError {
     /// The session file `path` of `machine` does not read as a session.
     #[error("error-sync-session-invalid: {}", file_name(machine, path))]
     InvalidSession { machine: String, path: String },
+    /// The file `path` of `machine` cannot be read, or holds a value this version refuses.
+    #[error("error-sync-snapshot-invalid: {}", file_name(machine, path))]
+    InvalidSnapshot { machine: String, path: String },
+    /// A synced file or folder of this computer cannot be read, is too large or is not text.
+    #[error("error-sync-file-unread: {}", .0.display())]
+    Unread(PathBuf),
+    /// The file or folder was missing and came back from the last sync.
+    #[error("error-sync-file-restored: {}", .0.display())]
+    Restored(PathBuf),
     /// No conflict is recorded under that key.
     #[error("error-sync-conflict-not-found: {0}")]
     NoConflict(String),
 }
 
 impl SyncError {
-    /// The file of the sync folder this failure refused, shown after its text.
+    /// The file this failure is about, shown after its text.
     pub(super) fn refused_file(&self) -> Option<String> {
         match self {
             Self::Folder(SyncFolderError::TooLarge { machine, path, .. })
-            | Self::InvalidSession { machine, path } => Some(file_name(machine, path)),
+            | Self::InvalidSession { machine, path }
+            | Self::InvalidSnapshot { machine, path } => Some(file_name(machine, path)),
+            Self::Unread(path) | Self::Restored(path) => Some(path.display().to_string()),
             _ => None,
         }
     }
@@ -68,9 +79,13 @@ impl SyncError {
                 | SyncFolderError::NotADirectory(_),
             ) => ids::ERROR_SYNC_FOLDER_INVALID,
             Self::InvalidSession { .. } => ids::ERROR_SYNC_SESSION_INVALID,
+            Self::InvalidSnapshot { .. } => ids::ERROR_SYNC_SNAPSHOT_INVALID,
+            Self::Unread(_) => ids::ERROR_SYNC_FILE_UNREAD,
+            Self::Restored(_) => ids::ERROR_SYNC_FILE_RESTORED,
             Self::NoConflict(_) => ids::ERROR_SYNC_CONFLICT_NOT_FOUND,
             Self::App(error) => error.message_id(),
-            Self::State(_) | Self::Config(_) | Self::File { .. } => message_ids::COMMAND,
+            Self::Config(error) => error.message_id(),
+            Self::State(_) | Self::File { .. } => message_ids::COMMAND,
         }
     }
 }

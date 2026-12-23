@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(target_os = "linux")]
 //! Terminals take only whole character cells. On a real GNOME Shell the real `tessera` binary tiles
 //! two xterms (X11) and the terminal of GNOME (Wayland), and each must stand in its own place.
 

@@ -20,7 +20,7 @@ pub(crate) use wake::WindowsWake;
 pub(crate) mod version_resource;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 #[cfg(windows)]
@@ -85,6 +85,8 @@ pub struct WindowsUser32Session<C: Win32Client> {
     pub(crate) clock: Arc<dyn Clock>,
     /// The desktop GUIDs windows named, with the workspace ids the core gave them.
     desktops: RefCell<WorkspaceRegistry<DesktopGuid>>,
+    /// The desktops that have a window, and the one the user is on.
+    live_desktops: RefCell<BTreeMap<WorkspaceId, DesktopGuid>>,
     /// Workspace of the virtual desktop the user is on, as the last snapshot that could tell.
     active_workspace: Cell<WorkspaceId>,
     /// Window metadata cache.
@@ -129,6 +131,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             client,
             clock,
             desktops: RefCell::new(WorkspaceRegistry::starting_at(WorkspaceId::FIRST)),
+            live_desktops: RefCell::default(),
             active_workspace: Cell::new(WorkspaceId::FIRST),
             metadata_cache: RefCell::new(HashMap::new()),
             pipeline: EventPipeline::new(),
@@ -229,6 +232,15 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
             .as_ref()
             .map(|wake| WakeDescriptor::borrow(wake.as_ref()))
     }
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.restore_desktops(known, next);
+        true
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held.borrow().windows()
     }

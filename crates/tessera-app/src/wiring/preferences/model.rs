@@ -286,31 +286,35 @@ fn preferences_model_with(
         .ok()
         .and_then(|scope| scope.slot.output)
         .map(|id| id.raw());
-    model.workspace_layout_rows = (0..state.workspace_count().unwrap_or(0))
-        .map(|workspace| tessera_ui::preferences::WorkspaceLayoutRow {
-            workspace,
-            // The name the window manager gave the workspace; a blank or
-            // missing one takes the localized numbered fallback, in
-            // the session language: the adapter leaves it empty.
-            name: tessera_ui::preferences::workspace_display_name(
-                session.localizer(),
+    // Named by position: the ids of Windows desktops start at 1 and can have gaps.
+    model.workspace_layout_rows = (0..)
+        .zip(state.workspaces.iter().map(|known| known.id.raw()))
+        .map(
+            |(position, workspace)| tessera_ui::preferences::WorkspaceLayoutRow {
                 workspace,
-                session
-                    .translator
-                    .workspace_names()
-                    .get(workspace as usize)
-                    .map(String::as_str),
-            ),
-            layout: if workspace == state.workspace.raw() {
-                shared.layout()
-            } else {
-                state
-                    .workspace_layout(CoreWorkspaceId::new(workspace))
-                    .map(|layouts| layouts.shared.layout)
-                    .or_else(|| config.workspace_layouts().get(&workspace).copied())
-                    .unwrap_or(shared.layout())
+                // The name the window manager gave the workspace; a blank or
+                // missing one takes the localized numbered fallback, in
+                // the session language: the adapter leaves it empty.
+                name: tessera_ui::preferences::workspace_display_name(
+                    session.localizer(),
+                    position,
+                    session
+                        .translator
+                        .workspace_names()
+                        .get(position as usize)
+                        .map(String::as_str),
+                ),
+                layout: if workspace == state.workspace.raw() {
+                    shared.layout()
+                } else {
+                    state
+                        .workspace_layout(CoreWorkspaceId::new(workspace))
+                        .map(|layouts| layouts.shared.layout)
+                        .or_else(|| config.workspace_layouts().get(&workspace).copied())
+                        .unwrap_or(shared.layout())
+                },
             },
-        })
+        )
         .collect();
     // On the workspace in use, the layout in force on each monitor.
     let live = session.translator.output_names().iter().map(|(id, label)| {

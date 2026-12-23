@@ -36,7 +36,7 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
     const ws = {
         windowList: () => initial, desktops: [], currentDesktop: null, activeWindow: null,
         screens: [], windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
-        currentDesktopChanged: signal(), screensChanged: signal(),
+        currentDesktopChanged: signal(), desktopsChanged: signal(), screensChanged: signal(),
         cursorPosChanged: signal(), cursorPos: { x: 0, y: 0 }, under: null,
         windowAt() { return ws.under ? [ws.under] : []; },
     };
@@ -86,6 +86,26 @@ scenario('existing windows are hooked', () => {
     const late = fakeWindow('w3');
     s.ws.windowAdded.emit(late);
     assert.equal(late.frameGeometryChanged.count(), 1);
+});
+
+// 1b. A removed desktop has the inventory read again, and the page names the desktops that stay.
+scenario('a removed desktop is reported', () => {
+    const k = boot([]);
+    k.ws.desktops = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    k.ws.currentDesktop = k.ws.desktops[2];
+    const before = k.events('outputs_changed').length;
+    k.ws.desktops = [k.ws.desktops[0], k.ws.desktops[2]];
+    k.ws.desktopsChanged.emit();
+    k.fire();
+    assert.equal(k.events('outputs_changed').length, before + 1);
+    k.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    k.fire();
+    assert.ok(!('workspace_keys' in k.responses().at(-1).payload), 'an older daemon does not ask');
+    k.command('request_snapshot_page', { epoch: 7, page_index: 0, include_workspace_keys: true });
+    k.fire();
+    const page = k.responses().at(-1).payload;
+    assert.equal(page.active_workspace, 2);
+    assert.equal(page.workspace_keys.join(), 'a,c');
 });
 
 // 2. A closed window is forgotten: reported once, not addressable or brought back.

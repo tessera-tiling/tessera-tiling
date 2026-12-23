@@ -106,6 +106,11 @@ fn the_page_states_what_this_system_does_not_offer() {
     );
     let card = card_of(group);
     let none = find(card, &card.id.child("none"));
+    // One line on a horizontal row: it stands in the middle of the row, not at its top.
+    assert_eq!(
+        (none.layout.axis, none.layout.align),
+        (Axis::Horizontal, tessera_ui::toolkit::layout::Align::Center)
+    );
     assert_eq!(none.kind, NodeKind::ListRow);
     assert_eq!(
         none.children[0].text.as_ref().expect("a name").id,

@@ -50,7 +50,9 @@ fn saved_with_spiral(preferences: &str) -> Fixture {
 const SPIRAL: &[(&str, &str)] = &[("spiral", "x")];
 
 fn key_in_force(session: &App) -> Option<&str> {
-    session.custom_layout().map(|layout| layout.key.as_str())
+    session
+        .custom_layout_of(session.state().command_output())
+        .map(|layout| layout.key.as_str())
 }
 
 fn notices(session: &mut App) -> Vec<String> {
@@ -91,10 +93,32 @@ fn a_built_in_layout_picked_later_is_the_one_restored() {
 fn a_script_that_is_gone_leaves_the_built_in_layout_and_is_named_once() {
     let fx = saved_with_spiral("");
     let mut restarted = restart(&fx, &[], pro());
-    assert_eq!(restarted.stored_custom_key(), None);
+    assert_eq!(
+        restarted.stored_custom_key(restarted.state().command_output()),
+        None
+    );
     let notices = notices(&mut restarted);
     assert_eq!(notices.len(), 1, "{notices:?}");
     assert!(notices[0].contains("spiral"), "{notices:?}");
+}
+
+/// The core reads the choice, not the scripts: a name without a script must not stay behind.
+#[test]
+fn a_script_that_is_gone_at_a_reload_leaves_no_name_behind() {
+    let fx = saved_with_spiral("independent-layouts-per-output: true\n");
+    let mut session = restart(&fx, SPIRAL, pro());
+    assert_eq!(key_in_force(&session), Some("spiral"), "the setup");
+    session.install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[])));
+    session
+        .handle(Input::Reload)
+        .result
+        .expect("the reload runs");
+    assert!(session.state().policy.custom_layouts, "Pro is still on");
+    assert_eq!(
+        session.stored_custom_key(session.state().command_output()),
+        None
+    );
+    assert!(session.state().custom_layout_keys().is_empty());
 }
 
 #[test]
@@ -150,6 +174,11 @@ fn review_a_custom_layout_of_a_monitor_is_in_force_when_the_arrangement_returns(
         )))
         .result
         .unwrap();
-    assert_eq!(restarted.stored_custom_key().as_deref(), Some("spiral"));
+    assert_eq!(
+        restarted
+            .stored_custom_key(restarted.state().command_output())
+            .as_deref(),
+        Some("spiral")
+    );
     assert_eq!(key_in_force(&restarted), Some("spiral"));
 }
