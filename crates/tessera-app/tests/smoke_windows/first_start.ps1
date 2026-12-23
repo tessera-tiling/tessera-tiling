@@ -7,17 +7,20 @@ $prior = (Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).Tess
 function LoginValue {
     (Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).Tessera
 }
-function Wait-Until([scriptblock]$condition) {
+function Wait-Until([scriptblock]$condition, [switch]$answer) {
     $limit = [DateTime]::UtcNow.AddSeconds(30)
     while (-not (& $condition)) {
-        if ($daemon.HasExited -or [DateTime]::UtcNow -gt $limit) { throw "Welcome timeout $condition" }
+        if ($daemon.HasExited -or [DateTime]::UtcNow -gt $limit) {
+            if ($answer) { Trace-Answer }
+            throw "Welcome timeout $condition"
+        }
         Start-Sleep -Milliseconds 100
     }
 }
 $reportedWindows = @{}
-function Trace-Window($window) {
+function Trace-Window($window, $role) {
     $info = $window.Current
-    $key = "$case controller=$($daemon.Id) pid=$($info.ProcessId) hwnd=$($info.NativeWindowHandle) title='$($info.Name)'"
+    $key = "$case controller=$($daemon.Id) pid=$($info.ProcessId) hwnd=$($info.NativeWindowHandle) role=$role class=$($info.ClassName) title='$($info.Name)'"
     if ($reportedWindows.ContainsKey($key)) { return }
     $reportedWindows[$key] = $true
     $parent = 'unknown'
@@ -27,11 +30,15 @@ function Trace-Window($window) {
     } catch { [Console]::Error.WriteLine("Parent lookup failed: $_") }
     [Console]::Error.WriteLine("$key parent=$parent fixture=$PID")
 }
+# platform/window.rs marks the main HWND with 1 and the secondary HWND with 2.
+function Is-PreferencesWindow($surface) {
+    $surface.Role -eq 1
+}
 # Regression cases for the guard, independent of display topology and locale.
 $notice = 'A layout suggestion for DISPLAY2 is waiting in Preferences'
-if (Is-PreferencesWindow 0 $notice) { throw 'Notice mistaken for Preferences' }
-if (Is-PreferencesWindow 2 'Welcome to Tessera') { throw 'Welcome mistaken for Preferences' }
-if (!(Is-PreferencesWindow 1 'Einstellungen')) { throw 'Translated Preferences missed' }
+if (Is-PreferencesWindow @{ Role = 0; Name = $notice }) { throw 'Notice mistaken for Preferences' }
+if (Is-PreferencesWindow @{ Role = 2; Name = 'Welcome to Tessera' }) { throw 'Welcome mistaken for Preferences' }
+if (!(Is-PreferencesWindow @{ Role = 1; Name = 'Einstellungen' })) { throw 'Translated Preferences missed' }
 
 function Welcome {
     $byPid = [System.Windows.Automation.PropertyCondition]::new(
@@ -40,25 +47,46 @@ function Welcome {
         [System.Windows.Automation.TreeScope]::Children, $byPid)
     $visible = @($windows | Where-Object { !$_.Current.IsOffscreen })
     $matchesTitle = @($visible | Where-Object { $_.Current.Name -eq 'Welcome to Tessera' })
-    foreach ($window in $visible) { Trace-Window $window }
+    $preferences = $false
+    foreach ($window in $visible) {
+        $hwnd = [IntPtr]$window.Current.NativeWindowHandle
+        $role = [FirstStartFrame]::GetPropW($hwnd, 'TesseraPreferencesWindow').ToInt64()
+        Trace-Window $window $role
+        if (Is-PreferencesWindow @{ Role = $role; Name = $window.Current.Name }) { $preferences = $true }
+    }
     if ($matchesTitle.Count -gt 1) { throw 'Duplicate welcome window' }
-    if ($matchesTitle.Count -and ($visible.Current.Name -match 'Preferences')) { throw 'Preferences opened behind welcome' }
+    if ($matchesTitle.Count -and $preferences) { throw 'Preferences opened behind welcome' }
     $matchesTitle | Select-Object -First 1
 }
-function Control([string]$label) {
-    $win = Welcome
+function Trace-Answer {
+    $pending = Test-Path -LiteralPath $marker
+    $open = 'unknown'
+    $login = 'absent'
+    try {
+        $win = Welcome
+        $open = [bool]$win
+        if ($win) {
+            $box = Control $loginLabel $win
+            if ($box) {
+                $login = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+            }
+        }
+    } catch { $login = "unavailable ($_)" }
+    [Console]::Error.WriteLine("$case welcome-pending=$pending welcome-open=$open login-box=$login login-registered=$([bool](LoginValue))")
+}
+function Control([string]$label, $win = (Welcome)) {
     if (!$win) { return }
     $byName = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $label)
     $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byName)
 }
+$loginLabel = 'Open Tessera when I log in'
 function Set-LoginBox([bool]$value) {
     $pattern = [System.Windows.Automation.TogglePattern]::Pattern
-    $name = 'Open Tessera when I log in'
-    Wait-Until { Control $name }
-    $toggle = (Control $name).GetCurrentPattern($pattern)
+    Wait-Until { Control $loginLabel }
+    $toggle = (Control $loginLabel).GetCurrentPattern($pattern)
     if (($toggle.Current.ToggleState -eq 'On') -ne $value) { $toggle.Toggle() }
-    Wait-Until { ((Control $name).GetCurrentPattern($pattern).Current.ToggleState -eq 'On') -eq $value }
+    Wait-Until { ((Control $loginLabel).GetCurrentPattern($pattern).Current.ToggleState -eq 'On') -eq $value }
 }
 function Stop-TestController {
     if ($daemon -and !$daemon.HasExited) {
@@ -80,6 +108,8 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public class FirstStartFrame {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern IntPtr GetPropW(IntPtr hwnd, string name);
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int height, bool repaint);
 }
 '@
@@ -140,7 +170,7 @@ try {
             $label = if ($case -eq 'later') { 'Not now' } else { 'Arrange my windows' }
             (Control $label).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         }
-        Wait-Until { !(Test-Path $marker) -and !(Welcome) }
+        Wait-Until { !(Test-Path $marker) -and !(Welcome) } -answer
         $expected = if ($case -in 'later','close') { 'false' } else { 'true' }
         if ((Get-Content $settings -Raw) -notmatch "tiling-enabled: $expected") { throw 'Decision missing' }
         if ([bool](LoginValue) -ne $wantLogin) { throw 'Wrong login state' }
