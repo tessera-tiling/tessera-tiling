@@ -315,6 +315,7 @@ fn native_failure_announcements() {
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     model.tiling_enabled = true;
     let held = Rc::new(RefCell::new(model.clone()));
+    let shown = Rc::clone(&held);
 
     let asked: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
     let sent = Rc::clone(&asked);
@@ -322,7 +323,7 @@ fn native_failure_announcements() {
     let takes = Rc::clone(&writable);
     adapter.configure_preferences(
         model,
-        Rc::new(move || held.borrow().clone()),
+        Rc::new(move || shown.borrow().clone()),
         Rc::new(|| OpenWindows::Unsupported),
         None,
         Rc::new(move |change| {
@@ -386,4 +387,18 @@ fn native_failure_announcements() {
         common::uia::pump_for(Duration::from_millis(600));
         events.check(None);
     }
+    // A stopped session and a broken file have a band each. The second does not tell the
+    // first again.
+    held.borrow_mut().stopped = true;
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some(&localizer.text("error-window-stopped")));
+    held.borrow_mut().configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Broken file".to_owned(),
+        code: None,
+        reason: "Line 3".to_owned(),
+    });
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some("Broken file"));
 }
