@@ -305,6 +305,9 @@ impl HudView {
         use accesskit::{Action, Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
         let mut root = Node::new(Role::Window);
         root.set_label(self.title.clone());
+        if let Some(detail) = &self.detail {
+            root.set_description(detail.clone());
+        }
         if self.speak {
             root.set_live(accesskit::Live::Polite);
         }
