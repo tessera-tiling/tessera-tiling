@@ -40,13 +40,6 @@ thiserror = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-tables = { workspace = true }
-objc2-application-services = { workspace = true, features = [
-  "std",
-  "libc",
-  "HIServices",
-  "AXError",
-  "AXUIElement",
-] }
 block2.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [

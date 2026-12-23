@@ -59,7 +59,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-settings`, `tessera-ui-tables`, `tessera-ui-platform-macos`
-- External (AppKit family, here and in tessera-backend-macos): `block2`, `objc2`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`, `objc2-quartz-core`
+- External (AppKit family, here and in tessera-backend-macos): `block2`, `objc2`, `objc2-app-kit`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`, `objc2-quartz-core`
 - External: `thiserror`
 
 ## Main files
