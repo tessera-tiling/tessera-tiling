@@ -296,11 +296,12 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
             "tessera-level-failure",
             Color::Danger,
         );
-        // The text of a refusal and of a shortcut conflict.
-        let danger = to_hex(Color::Danger.srgb(dark));
-        css += &format!("{w} label.error {{ color: {danger}; }}\n");
     }
-    css
+    // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
+    // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
+    // 4.5:1 in both schemes.
+    let danger = to_hex(Color::Danger.srgb(dark));
+    css + &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n")
 }
 
 /// Drop shadow from a drawn offset, blur, colour and opacity.
