@@ -1888,6 +1888,21 @@ hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha r
 ui-arrange-again = Disponi di nuovo
 hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
 
+ui-section-application-updates = Aggiornamenti
+ui-label-notify-new-version = Avvisami delle nuove versioni
+ui-help-notify-new-version = Una volta al giorno Tessera legge l’elenco pubblico delle versioni. Non invia identificatori. Il server vede il tuo indirizzo internet come su qualsiasi sito.
+ui-label-running-version = Versione { $version }
+ui-button-check-new-version = Verifica ora
+ui-new-version-never = Nessuna verifica effettuata.
+ui-new-version-reading = Verifica in corso…
+ui-new-version-none = Hai già la versione più recente.
+ui-new-version-failed = Impossibile leggere l’elenco delle versioni. Controlla la connessione a internet e riprova.
+ui-new-version-available = È disponibile Tessera { $version }
+ui-new-version-card = Usi la versione { $version }. La pagina delle novità si apre nel browser.
+ui-button-new-version-notes = Vedi novità
+hud-new-version = Usi la versione { $version }. Tessera non scarica né installa nulla. Vedi Informazioni e diagnostica.
+ui-unavailable-new-version-flatpak = Il Flatpak di Tessera non ha accesso alla rete e non cerca nuove versioni.
+
 error-config-paused = Correggi il file per cambiare le impostazioni
 error-window-stopped = Tessera ha smesso di disporre le finestre: ha perso il contatto con il sistema delle finestre
 ui-config-back = Configurazione letta: disposizione ripresa. Tessera ha letto il file corretto, senza riavviarsi.

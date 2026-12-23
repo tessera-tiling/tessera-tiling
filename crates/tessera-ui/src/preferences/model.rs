@@ -430,6 +430,10 @@ impl PreferencesModel {
             agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
         };
 
         let layouts = LayoutsPaneModel {

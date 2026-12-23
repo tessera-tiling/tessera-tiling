@@ -200,5 +200,5 @@ fn only_a_capability_has_a_line_among_the_hidden_controls() {
         .flat_map(|row| &row.ids)
         .map(String::as_str)
         .collect();
-    assert_eq!(declared.len(), 8, "{declared:?}");
+    assert_eq!(declared.len(), 10, "{declared:?}");
 }

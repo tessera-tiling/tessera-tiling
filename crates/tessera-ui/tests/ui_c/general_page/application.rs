@@ -474,3 +474,58 @@ fn autostart_changes_through_the_same_provider_as_the_tray() {
     keep(&mut model, &PreferencesChange::SetHideMenuBarIcon(true));
     assert!(model.general.hide_menu_bar_icon);
 }
+
+#[test]
+fn new_version_status_and_consent_are_independent() {
+    use tessera_ui::preferences::VersionAnswer::*;
+    let mut draft = PreferencesDraft::for_locale("en");
+    for (answer, text) in [
+        (None, "Not checked"),
+        (Reading, "Checking"),
+        (Newest, "latest version"),
+        (Failed, "Could not read"),
+    ] {
+        draft.model.preferences.general.updates.answer = answer;
+        let rows = draft.section_controls(SectionId::Application);
+        let index = rows
+            .iter()
+            .position(|r| r.id == "application.check-new-version")
+            .unwrap();
+        assert_eq!(rows[index - 1].id, "application.notify-new-version");
+        assert_eq!(rows[index + 1].id, "application.notification-style");
+        assert_eq!(rows[index].enabled, answer != Reading);
+        assert!(rows[index].description.contains(text));
+    }
+    let general = &mut draft.model.preferences.general;
+    general.updates.available = Some("9.0.0".into());
+    let rows = draft.section_controls(SectionId::Application);
+    assert!(rows.iter().any(|r| r.description.contains("9.0.0")));
+    for key in [
+        "application.check-new-version",
+        "application.notify-new-version",
+    ] {
+        draft
+            .model
+            .preferences
+            .general
+            .unavailable
+            .insert(key.into(), "Flatpak".into());
+    }
+    assert!(
+        !draft
+            .section_controls(SectionId::Application)
+            .iter()
+            .any(|r| r.id.ends_with("new-version"))
+    );
+    let hidden = tessera_ui::preferences::hidden_controls(
+        &draft.model.preferences,
+        &draft.model.localizer(),
+    );
+    assert_eq!(
+        hidden
+            .iter()
+            .filter(|h| h.title == "Updates" && h.reason == "Flatpak")
+            .count(),
+        1
+    );
+}

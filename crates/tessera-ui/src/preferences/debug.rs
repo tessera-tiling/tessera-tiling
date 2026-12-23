@@ -388,6 +388,9 @@ fn hidden_control_title(id: &str, localizer: &Localizer) -> Option<String> {
         "workspaces.assignments" => "ui-about-cap-areas",
         "rules.click-picker" => "ui-about-cap-click-pick",
         _ => match ControlId::parse(id) {
+            Some(ControlId::NotifyNewVersion | ControlId::CheckNewVersion) => {
+                "ui-section-application-updates"
+            }
             Some(
                 ControlId::FollowThrown
                 | ControlId::WorkspaceAutoBackAndForth

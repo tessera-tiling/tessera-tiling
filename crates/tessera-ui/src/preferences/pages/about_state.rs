@@ -312,6 +312,13 @@ impl PreferencesPage for AboutPageState {
                         };
                         self.state.change.ask(&(self.snapshot)(), action)
                     }
+                    Action::NewVersionNotes => (self.snapshot)()
+                        .general
+                        .updates
+                        .url()
+                        .map(|url| PageEffect::Open(crate::OpenTarget::Url(url)))
+                        .into_iter()
+                        .collect(),
                     Action::SaveNow => vec![PageEffect::Submit(PreferencesChange::SaveNow)],
                     Action::Arrange => {
                         vec![PageEffect::Submit(PreferencesChange::ReevaluateWindows)]

@@ -34,6 +34,10 @@ fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
 
     assert_eq!(found.faults, BTreeSet::new());
 
+    for control in [ControlId::NotifyNewVersion, ControlId::CheckNewVersion] {
+        assert!(found.settings.contains(control.id()), "{control:?}");
+    }
+
     let missing: BTreeSet<&str> = ControlId::ALL
         .iter()
         .map(|setting| setting.id())
@@ -49,6 +53,10 @@ fn undo_every_control_in_a_temporary_home() {
         DESK,
         Platform::Linux,
     ));
+    assert!(
+        checked.contains(ControlId::NotifyNewVersion.id()),
+        "{checked:?}"
+    );
     assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");
 }
 

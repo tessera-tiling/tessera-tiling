@@ -319,6 +319,8 @@ pub enum PreferencesChange {
         mode: tessera_settings::McpMode,
         tools: Vec<String>,
     },
+    CheckNewVersion,
+    SetNotifyNewVersion(bool),
 }
 
 impl PreferencesChange {
@@ -362,7 +364,8 @@ impl PreferencesChange {
     pub const fn holds_no_value(&self) -> bool {
         matches!(
             self,
-            Self::OpenConfigFile
+            Self::CheckNewVersion
+                | Self::OpenConfigFile
                 | Self::RetryConfiguration
                 | Self::SaveNow
                 | Self::ReevaluateWindows
@@ -382,6 +385,7 @@ impl PreferencesChange {
             | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
+            | Self::CheckNewVersion
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
@@ -452,6 +456,7 @@ impl PreferencesChange {
             | Self::SetFloatingIsBlacklist(_)
             | Self::SetLayoutCycle(_)
             | Self::SetNotificationStyle(_)
+            | Self::SetNotifyNewVersion(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
             | Self::SetWindowSessionsLaunch(_)
@@ -531,6 +536,7 @@ mod tests {
     fn every_preferences_change_declares_whether_it_writes() {
         let commands = [
             PreferencesChange::TestNotification,
+            PreferencesChange::CheckNewVersion,
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,
