@@ -370,10 +370,10 @@ pub fn find(name: &str) -> Option<&'static State> {
     STATES.iter().find(|state| state.name == name)
 }
 
-/// The edits a run that confirms them ([`Mode::Accept`]) keeps in memory, so the page shows the
-/// state the user chose: the mouse options, the notices, the margins, the layout arrangement, the
-/// floating rules, the tray icon, autostart and the AI-agent switch. Any other edit is only
-/// confirmed. It serves the previews only: a page keeps the input of its control, not this.
+/// The model as it is once `change` is saved: for a preview that confirms the edits
+/// ([`Mode::Accept`]), and for a page that shows a value the file could not take, whose other
+/// controls follow that value. A change that moves no other control of its page may be missing:
+/// the page keeps the input of the control itself.
 pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
     use PreferencesChange as C;
     match change {
@@ -435,8 +435,70 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
             };
         }
         C::SetArrangement(arrangement) => model.arrangement = *arrangement,
+        C::SetAccentFollow(on) => model.general.accent_follow = *on,
+        C::SetPerWorkspaceLayouts(on) => model.per_workspace_layouts = *on,
+        C::SetWorkspaceLayout { workspace, layout } => {
+            for row in &mut model.workspace_layout_rows {
+                if row.workspace == *workspace {
+                    row.layout = *layout;
+                }
+            }
+            // The areas that follow the active one stay behind: the model does not name them.
+            if *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
+        C::SetWorkspaceOutputLayout {
+            workspace,
+            output,
+            layout,
+        } => {
+            let cells = &mut model.workspace_output_layouts;
+            match cells
+                .iter_mut()
+                .find(|(area, name, _)| area == workspace && name == output)
+            {
+                Some(cell) => cell.2 = *layout,
+                None => cells.push((*workspace, output.clone(), *layout)),
+            }
+            let shown = model
+                .monitors
+                .iter()
+                .any(|(id, name)| Some(*id) == model.layout_output && name == output);
+            if shown && *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
         C::SetRestoreLayoutsOnLaunch(on) => model.general.restore_layouts_on_launch = *on,
         C::SetFloatingIsBlacklist(on) => model.floating.is_blacklist = *on,
+        C::SetRules(fields) => {
+            model.floating.float_small_windows = fields.small_window_threshold.is_some();
+            if let Some(limit) = fields.small_window_threshold {
+                model.floating.small_window_threshold = limit;
+            }
+        }
+        C::SetRuleEnabled { source, enabled } => {
+            model.set_rule_enabled(*source, *enabled);
+        }
+        C::SetShortcut {
+            shortcut,
+            accelerator,
+        } => keep_shortcut(model, shortcut.action_id(), accelerator),
+        C::SetCommandShortcut {
+            command,
+            accelerator,
+        } => keep_shortcut(model, command, accelerator),
+        C::SetModifierGroup { group, modifiers } => {
+            let keys = (!modifiers.is_empty()).then(|| modifiers.clone());
+            if let Some(held) =
+                group_index(*group).and_then(|index| model.shortcuts.modifier_groups.get_mut(index))
+            {
+                *held = keys;
+            }
+        }
+        C::SetDebugLayoutInfo(on) => model.debug.debug_layout_info = *on,
+        C::SetWindowSessionsLaunch(on) => model.general.window_sessions_launch = *on,
+        C::SetFollowSpaceThrownWindows(on) => model.general.follow_space_thrown_windows = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
             model.floating.applications.remove(*index);
         }
@@ -449,4 +511,26 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         _ => {}
     }
+}
+
+/// The combination of `command`. What the session said about the one before is not about this one.
+fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str) {
+    let shortcuts = &mut model.shortcuts;
+    shortcuts
+        .command_accelerators
+        .insert(command.to_owned(), accelerator.to_owned());
+    shortcuts.collision_holders.remove(command);
+    let holds = |holder: &Option<String>| holder.as_deref() == Some(command);
+    let freed = |other: &String| shortcuts.collision_holders.get(other).is_some_and(holds);
+    shortcuts
+        .collisions
+        .retain(|row| row.command != command && !freed(&row.command));
+    shortcuts
+        .collision_holders
+        .retain(|_, holder| !holds(holder));
+}
+
+/// The place of the base combination `group` (1 to 4).
+pub(super) fn group_index(group: u8) -> Option<usize> {
+    group.checked_sub(1).map(usize::from)
 }

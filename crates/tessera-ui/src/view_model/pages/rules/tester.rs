@@ -307,7 +307,7 @@ mod tests {
         tile.floating.is_blacklist = false;
         let state = state_over(tile, &localizer, Vec::new());
         assert_eq!(state.default_note(), Some(state.default_flips_text(false)));
-        state.set_blacklist(true);
+        state.show(&PreferencesChange::SetFloatingIsBlacklist(true));
         assert_eq!(
             state.default_note(),
             Some(state.default_flips_text(true)),

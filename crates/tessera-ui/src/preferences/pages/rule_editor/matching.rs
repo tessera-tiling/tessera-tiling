@@ -5,6 +5,7 @@ use super::*;
 
 /// The "When" group: the application, how to pick it, and which of its windows the rule means.
 pub(super) fn when(
+    bindings: &mut Commands,
     dialog: &NodeId,
     form: &RuleForm,
     state: &RulesState,
@@ -13,7 +14,7 @@ pub(super) fn when(
 ) -> TreeNode {
     let id = dialog.child("when");
     let app = id.child("app");
-    let entry_line = app_entry_line(&app, form, state, view);
+    let entry_line = app_entry_line(bindings, &app, form, state, view);
     let mut when = group(
         id.clone(),
         tessera_i18n::ids::UI_RULE_EDITOR_WHEN,
@@ -43,11 +44,16 @@ pub(super) fn when(
         NodeKind::Note,
         tessera_i18n::ids::UI_RULE_EDITOR_APP_HELP,
     ));
-    with_match(when, &id, form)
+    with_match(bindings, when, &id, form)
 }
 
 /// What the rule matches by: a kept expression, or the match options (and the title entry).
-pub(super) fn with_match(when: TreeNode, id: &NodeId, form: &RuleForm) -> TreeNode {
+pub(super) fn with_match(
+    bindings: &mut Commands,
+    when: TreeNode,
+    id: &NodeId,
+    form: &RuleForm,
+) -> TreeNode {
     match &form.kept_pattern {
         // An expression somebody wrote is shown and kept, where the options would stand.
         Some(pattern) => {
@@ -112,15 +118,23 @@ pub(super) fn with_match(when: TreeNode, id: &NodeId, form: &RuleForm) -> TreeNo
                     ..LayoutSpec::of(NodeKind::Group)
                 })
                 .with_children(MATCHES.iter().map(|(kind, key, text)| {
-                    node(matches.keyed("option", *key), NodeKind::Radio, *text)
-                        .with_state(NodeState::Checked(form.match_by == *kind))
+                    command(
+                        bindings,
+                        Message::Field(Field::Match(*kind)),
+                        matches.keyed("option", *key),
+                        NodeKind::Radio,
+                        *text,
+                    )
+                    .with_state(NodeState::Checked(form.match_by == *kind))
                 })),
             );
             if form.by_title() {
                 let title = id.child("title");
                 when = when.with_child(with_help(
                     title.clone(),
-                    node(
+                    command(
+                        bindings,
+                        Message::Field(Field::Title),
                         title.child("entry"),
                         NodeKind::TextField,
                         tessera_i18n::ids::UI_RULES_EDIT_TITLE,
@@ -136,6 +150,7 @@ pub(super) fn with_match(when: TreeNode, id: &NodeId, form: &RuleForm) -> TreeNo
 
 /// The application entry, the open-window picker and the button that picks by a click.
 pub(super) fn app_entry_line(
+    bindings: &mut Commands,
     app: &NodeId,
     form: &RuleForm,
     state: &RulesState,
@@ -143,7 +158,9 @@ pub(super) fn app_entry_line(
 ) -> TreeNode {
     // The label over the line names the field; the field shows the example.
     let entry_line = line(app.clone()).with_child(
-        node(
+        command(
+            bindings,
+            Message::Field(Field::App),
             app.child("entry"),
             NodeKind::TextField,
             tessera_i18n::ids::UI_RULE_EDITOR_APP_PLACEHOLDER,
@@ -161,7 +178,9 @@ pub(super) fn app_entry_line(
     // The button that picks a window by a click comes last on the line, where the line flows
     // onto the next when it is full.
     let pick = state.has_click_picker().then(|| {
-        node(
+        command(
+            bindings,
+            Message::Pick,
             app.child("pick"),
             NodeKind::Button,
             tessera_i18n::ids::UI_BUTTON_PICK_BY_CLICK,
@@ -171,7 +190,9 @@ pub(super) fn app_entry_line(
     let rows = state.open_window_choices();
     entry_line
         .with_child(
-            node(
+            command(
+                bindings,
+                Message::Field(Field::Window),
                 app.child("windows"),
                 NodeKind::Choice,
                 tessera_i18n::ids::UI_RULES_DIALOG_PICK,

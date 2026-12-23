@@ -94,6 +94,10 @@ pub struct Policy {
     pub workspace_auto_back_and_forth: bool,
 }
 
+impl Policy {
+    pub const FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT: bool = true;
+}
+
 impl Default for Policy {
     fn default() -> Self {
         Self {
@@ -107,7 +111,7 @@ impl Default for Policy {
             layout_hud_on_space_change: true,
             window_count_hud: false,
             ignore_menu_bar: false,
-            follow_space_thrown_windows: false,
+            follow_space_thrown_windows: Self::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
             tiling_enabled: true,
             custom_layouts: true,

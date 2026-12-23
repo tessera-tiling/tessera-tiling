@@ -230,6 +230,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         thickness: 961,
         gap_above: 962,
         gap_below: 963,
+        inset: 964,
     },
     areas: AreasValues {
         card_padding: 300,

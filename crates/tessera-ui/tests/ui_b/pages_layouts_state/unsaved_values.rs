@@ -100,8 +100,8 @@ fn an_unsaved_switch_of_where_to_use_stays() {
         assert_eq!(*shown, NodeState::Checked(false), "{control:?}");
     }
     assert!(
-        node(&state, &cell("Left")).is_some(),
-        "the table follows the saved model"
+        node(&state, &cell("Left")).is_none(),
+        "the table follows the switches the page shows"
     );
 }
 

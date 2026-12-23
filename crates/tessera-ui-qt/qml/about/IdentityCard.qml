@@ -11,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: identity?.id ?? ""
     id: identityCard
     // The identity node of the tree, the values of the card, the compact form of the window
     // and the controller that carries the press back.
@@ -58,14 +59,14 @@ Item {
 
         objectName: "about-" + kind
         font.pointSize: Translation.fontPointSizeTag
-        leftPadding: Translation.spacingRelated
-        rightPadding: Translation.spacingRelated
+        leftPadding: Translation.values.spacingRelated
+        rightPadding: Translation.values.spacingRelated
         topPadding: Translation.spacingHairline
         bottomPadding: Translation.spacingHairline
         background: Rectangle {
             radius: height / 2
             color: "transparent"
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityPillOutline)
         }
         Accessible.name: fact
@@ -94,11 +95,13 @@ Item {
         columnSpacing: Translation.spacingGutter
 
         RowLayout {
+            readonly property string nodeId: identityCard.head?.id ?? ""
             Layout.fillWidth: true
             spacing: Translation.spacingGutter
 
             // The real Tessera icon (colour tiles), never the Layouts stand-in glyph.
             Kirigami.Icon {
+                readonly property string nodeId: identityCard.mark?.id ?? ""
                 objectName: "about-mark"
                 visible: identityCard.mark !== null
                 Layout.alignment: Ui.alignment(identityCard.head, true)
@@ -110,10 +113,12 @@ Item {
             }
 
             ColumnLayout {
+                readonly property string nodeId: identityCard.texts?.id ?? ""
                 Layout.fillWidth: true
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 Kirigami.Heading {
+                    readonly property string nodeId: Ui.part(identityCard.texts, "title")?.id ?? ""
                     objectName: "about-brand"
                     Layout.fillWidth: true
                     level: Ui.heading(Ui.part(identityCard.texts, "title"))
@@ -126,6 +131,7 @@ Item {
                 }
 
                 QQC2.Label {
+                    readonly property string nodeId: identityCard.keyed(identityCard.texts, "line", "0")?.id ?? ""
                     objectName: "about-version"
                     Layout.fillWidth: true
                     text: Ui.text(identityCard.keyed(identityCard.texts, "line", "0"))
@@ -137,13 +143,15 @@ Item {
 
                 // What the session reports, one chip each; a chip is read with the name of its fact.
                 Flow {
+                    readonly property string nodeId: identityCard.chips?.id ?? ""
                     Layout.fillWidth: true
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Repeater {
                         model: Ui.parts(identityCard.chips, "chip")
 
                         Chip {
+                            readonly property string nodeId: modelData?.id ?? ""
                             required property var modelData
                             kind: modelData.key
                             text: modelData.value ?? modelData.text ?? ""
@@ -154,15 +162,21 @@ Item {
             }
         }
 
-        OutlineButton {
-            objectName: "about-copy"
-            readonly property var node: identityCard.copyAction
+        RowLayout {
+            readonly property string nodeId: identityCard.actions?.id ?? ""
             Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
-            icon.name: "edit-copy-symbolic"
-            icon.color: Kirigami.Theme.textColor
-            text: Ui.text(node)
-            Accessible.name: text
-            onClicked: if (node) identityCard.controller.press(node.id)
+            OutlineButton {
+                readonly property string nodeId: node?.id ?? ""
+                objectName: "about-copy"
+                readonly property var node: identityCard.copyAction
+                Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
+                icon.name: "edit-copy-symbolic"
+                icon.color: Kirigami.Theme.textColor
+                text: Ui.text(node)
+                Accessible.name: text
+                onClicked: if (node) identityCard.controller.press(node.id)
+            }
         }
+
     }
 }

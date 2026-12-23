@@ -7,6 +7,7 @@ use crate::preferences::shortcuts::modifier_label;
 /// One base combination, a row: its name, how many shortcuts use it (or how to create it)
 /// under it, one group of a box per key at the end, and why the last edit of it was refused.
 pub(super) fn base_group(
+    bindings: &mut Bindings,
     bases: &NodeId,
     model: &PreferencesModel,
     state: &ShortcutsState,
@@ -43,8 +44,14 @@ pub(super) fn base_group(
     let keys_id = id.child("keys");
     let keys = BASE_KEYS
         .iter()
-        .map(|(name, key)| {
-            TreeNode::new(keys_id.keyed("key", *name), NodeKind::Switch)
+        .enumerate()
+        .map(|(index, (name, key))| {
+            bindings
+                .control(
+                    keys_id.keyed("key", *name),
+                    NodeKind::Switch,
+                    Message::Key(number, index),
+                )
                 .with_text(base_key_text(*key, names))
                 .with_look(Look::CaptionedCheckbox)
                 .with_accessible_name(
@@ -150,8 +157,14 @@ pub fn toggle_fold(state: &mut FoldState, page: &NodeId, node: &NodeId) -> bool 
 
 /// The base combinations: the header that opens them, with the note beside its title that
 /// says what they are, over the hint and the four combinations.
-pub(super) fn bases(page: &NodeId, model: &PreferencesModel, state: &ShortcutsState) -> TreeNode {
+pub(super) fn bases(
+    bindings: &mut Bindings,
+    page: &NodeId,
+    model: &PreferencesModel,
+    state: &ShortcutsState,
+) -> TreeNode {
     let mut fold = bases_fold(page);
+    bindings.0.insert(fold.id.clone(), Message::Bases);
     if !state.folds.is_open(&fold.id, fold.open)
         && let Some(summary) = active_bases_summary(model)
     {
@@ -173,7 +186,7 @@ pub(super) fn bases(page: &NodeId, model: &PreferencesModel, state: &ShortcutsSt
             ),
     ]
     .into_iter()
-    .chain((1..=BASE_GROUP_COUNT).map(|number| base_group(&id, model, state, number)))
+    .chain((1..=BASE_GROUP_COUNT).map(|number| base_group(bindings, &id, model, state, number)))
     .collect();
     // The fold is one card, its header over the hint and the combinations (`.fold`).
     let mut card = fold

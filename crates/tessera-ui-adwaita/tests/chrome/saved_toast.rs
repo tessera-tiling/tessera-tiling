@@ -146,3 +146,73 @@ fn a_write_that_failed_floats_the_not_saved_notice() {
         window.destroy();
     });
 }
+
+/// Exercise the bubble handler even when GTK leaves Ctrl+Z unhandled in an empty entry.
+fn ctrl_z(window: &gtk4::ApplicationWindow) -> bool {
+    let controllers = window.observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|i| {
+            controllers
+                .item(i)?
+                .downcast::<gtk4::EventControllerKey>()
+                .ok()
+        })
+        .any(|keys| {
+            keys.emit_by_name::<bool>(
+                "key-pressed",
+                &[
+                    &gtk4::gdk::Key::z,
+                    &0u32,
+                    &gtk4::gdk::ModifierType::CONTROL_MASK,
+                ],
+            )
+        })
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn undo_leaves_search_alone_and_restores_the_tray_switch() {
+    each_look(|style, look| {
+        use tessera_ui::{PreferencesChange::SetHideMenuBarIcon, PreferencesModel};
+        let log = WriteLog::default();
+        let changes = log.changes.clone();
+        let services = log.services(move || {
+            let mut model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+            model.active_tab = PreferenceTab::Application;
+            model.general.hide_menu_bar_icon =
+                matches!(changes.borrow().last(), Some(SetHideMenuBarIcon(true)));
+            model
+        });
+        let (_app, window) = open_with_services(
+            &format!("app.tesseratiling.test.undo.{style}"),
+            look.as_ref(),
+            &services,
+        );
+        let tray = find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
+        tray.set_property("active", false);
+        assert!(wait_until(|| !log.changes.borrow().is_empty()));
+        let field = find_widget(window.upcast_ref(), &|w| {
+            w.is_mapped() && w.is::<gtk4::Text>()
+        })
+        .unwrap()
+        .downcast::<gtk4::Text>()
+        .unwrap();
+        for text in ["", "tray"] {
+            field.set_text(text);
+            assert!(field.grab_focus());
+            settle();
+            assert!(!ctrl_z(&window));
+            assert_eq!(log.changes.borrow().len(), 1);
+        }
+        field.set_text("");
+        settle();
+        assert!(tray.grab_focus());
+        assert!(ctrl_z(&window));
+        assert!(wait_until(|| log.changes.borrow().len() == 2));
+        assert_eq!(
+            *log.changes.borrow(),
+            [SetHideMenuBarIcon(true), SetHideMenuBarIcon(false)]
+        );
+        window.destroy();
+    });
+}

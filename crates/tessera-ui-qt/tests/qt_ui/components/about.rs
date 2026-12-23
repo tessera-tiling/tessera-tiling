@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
 use crate::support::fixtures::{Probe, QmlProbe};
-use tessera_ui::preferences::DiagnosticRow;
+use tessera_ui::preferences::{DiagnosticRow, PreferencesModel};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_qt::platform::{bridge, shim};
@@ -70,14 +70,21 @@ fn assert_button_beside_conflicts(panel: &Panel, at: &str) {
     );
 }
 
-fn open_about_in_window() -> (QmlProbe, Panel) {
+/// The About page over `model`, in the window that places its parts.
+pub(super) fn open_about(model: PreferencesModel) -> (QmlProbe, Panel) {
     let probe = QmlProbe::write_file(
         "AboutScroll.qml",
         "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
          QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 900\n height: 480\n \
-         visible: true\n property bool compact: false\n AboutPanel { anchors.fill: parent }\n}\n",
+         visible: true\n property bool compact: false\n AboutPanel { id: shown; anchors.fill: parent }\n \
+         PanelLayout { panel: shown; compact: false }\n}\n",
     );
-    let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
+    let panel = open_panel(&probe.url, model);
+    (probe, panel)
+}
+
+fn open_about_in_window() -> (QmlProbe, Panel) {
+    let (probe, panel) = open_about(UiModel::for_locale("en").preferences);
     panel.change(|model| model.debug.diagnostic_summary = Some(a_summary(model, 3, Vec::new())));
     panel.refresh();
     (probe, panel)
@@ -223,13 +230,14 @@ crate::support::qt_tests! {
     /// `TESSERA_QML_SCREENSHOT_DIR` is set: the warnings, the button in the conflicts row.
     fn the_conflicts_row_has_its_button_at_both_widths() {
         for width in [430, 680] {
+            let compact = width < 600;
             let probe = QmlProbe::write_file(
                 "AboutWide.qml",
                 &format!(
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                  QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 900\n \
-                 visible: true\n property bool compact: {}\n AboutPanel {{ anchors.fill: parent }}\n}}\n",
-                    width < 600
+                 visible: true\n property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
+                 PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
                 ),
             );
             let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
@@ -268,7 +276,7 @@ crate::support::qt_tests! {
             let gap = n(value, "x") - (n(label, "x") + n(label, "width"));
             assert!(gap >= 4.0, "{label} touches {value}: gap {gap} px");
             assert!(
-                (n(value, "x") + n(value, "width") - n("diag-session-grid", "width")).abs() < 0.5,
+                (n(value, "x") + n(value, "width") - n(&value.replace("diag-", "diag-row-"), "width")).abs() < 0.5,
                 "{value} ends at the card's right edge"
             );
         }
@@ -319,12 +327,12 @@ crate::support::qt_tests! {
         let (_probe, panel) = open_about_in_window();
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         assert!(
-            n("diag-refresh", "y")
-                >= n("diag-session-heading", "y") + n("diag-session-heading", "height"),
+            panel.root.corner("diag-refresh")[1]
+                >= panel.root.corner("diag-session-heading")[1] + n("diag-session-heading", "height"),
             "the button is under the title, not on its line"
         );
         assert!(
-            n("diag-refresh", "y") + n("diag-refresh", "height") <= n("diag-session", "y"),
+            panel.root.corner("diag-refresh")[1] + n("diag-refresh", "height") <= panel.root.corner("diag-session")[1],
             "the button is above the card"
         );
     }
@@ -347,12 +355,14 @@ crate::support::qt_tests! {
     fn the_copy_button_is_centered_on_the_identity_row() {
         let (_probe, panel) = open_about_in_window();
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
-        let middle = n("about-copy", "y") + n("about-copy", "height") / 2.0;
+        let [left, top] = panel.root.corner("about-identity-grid");
+        let [x, y] = panel.root.corner("about-copy");
+        let middle = y - top + n("about-copy", "height") / 2.0;
         assert!(
             (middle - n("about-identity-grid", "height") / 2.0).abs() < 1.0,
             "the button is centered across the row, at {middle}"
         );
-        let end = n("about-copy", "x") + n("about-copy", "width");
+        let end = x - left + n("about-copy", "width");
         assert!((end - n("about-identity-grid", "width")).abs() < 1.0, "the button ends the row");
     }
 
@@ -406,7 +416,7 @@ crate::support::qt_tests! {
             .general
             .unavailable
             .insert("rules.click-picker".into(), "No picker".into());
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = open_about(model);
         let group = panel.state.diagnostics().hidden_controls_group();
         assert_eq!(group.rows.len(), 2);
         assert_eq!(panel.text("diag-hidden-title", "title"), group.title);
@@ -421,13 +431,13 @@ crate::support::qt_tests! {
             Some(ACCESSIBLE_HEADING)
         );
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
-        let session = n("diag-session", "y") + n("diag-session", "height");
+        let session = panel.root.corner("diag-session")[1] + n("diag-session", "height");
         assert!(
-            n("diag-hidden-title", "y") >= session - 0.5
-                && n("diag-hidden-hint", "y")
-                    >= n("diag-hidden-title", "y") + n("diag-hidden-title", "height") - 0.5
-                && n("diag-hidden", "y")
-                    >= n("diag-hidden-hint", "y") + n("diag-hidden-hint", "height") - 0.5,
+            panel.root.corner("diag-hidden-title")[1] >= session - 0.5
+                && panel.root.corner("diag-hidden-hint")[1]
+                    >= panel.root.corner("diag-hidden-title")[1] + n("diag-hidden-title", "height") - 0.5
+                && panel.root.corner("diag-hidden")[1]
+                    >= panel.root.corner("diag-hidden-hint")[1] + n("diag-hidden-hint", "height") - 0.5,
             "the title and the hint stand between the session and the card, not in it"
         );
         assert_eq!(
@@ -532,7 +542,7 @@ crate::support::qt_tests! {
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         assert!(panel.visible("diag-copy"), "the open fold has its button");
         assert!(
-            n("diag-copy", "y") >= n("diag-report", "y") + n("diag-report", "height") - 0.5,
+            panel.root.corner("diag-copy")[1] >= panel.root.corner("diag-report")[1] + n("diag-report", "height") - 0.5,
             "the button is under the report"
         );
         assert_eq!(

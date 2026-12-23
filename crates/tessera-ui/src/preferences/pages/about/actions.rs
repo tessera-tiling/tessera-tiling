@@ -134,10 +134,27 @@ pub const fn anchor_of(action: Action) -> Option<&'static str> {
 
 /// The button that asks for `action` on the page `page`, carrying the anchor the search
 /// names it by.
-pub(super) fn action_button(page: &NodeId, action: Action, text: TextRef) -> TreeNode {
-    let button = TreeNode::new(button_id(page, action), NodeKind::Button).with_text(text);
+pub(super) fn action_button(
+    bindings: &mut Commands,
+    page: &NodeId,
+    action: Action,
+    text: TextRef,
+) -> TreeNode {
+    let button = action_button_node(bindings, page, action).with_text(text);
     match anchor_of(action) {
         Some(anchor) => button.with_anchor(anchor),
         None => button,
     }
+}
+
+pub(super) fn action_button_node(
+    bindings: &mut Commands,
+    page: &NodeId,
+    action: Action,
+) -> TreeNode {
+    bindings.control(
+        button_id(page, action),
+        NodeKind::Button,
+        Message::Button(action),
+    )
 }

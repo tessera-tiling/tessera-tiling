@@ -130,7 +130,7 @@ fn after_set_blacklist_the_verdict_and_the_sentences_use_the_new_default() {
         localizer.text("ui-rules-effect-float")
     );
 
-    rules.set_blacklist(false);
+    rules.show(&PreferencesChange::SetFloatingIsBlacklist(false));
 
     assert!(!rules.verdict(&firefox(), false).floats);
     assert_eq!(

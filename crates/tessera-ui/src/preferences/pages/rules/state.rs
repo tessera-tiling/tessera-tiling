@@ -13,15 +13,15 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 
-use super::{
-    control_id, empty_action_id, list_id, new_id, page, page_id, row_key, small_windows_controls,
-};
+use super::{control_id, list_id, new_id, page_id, row_key, small_windows_controls};
+use crate::preferences::capture;
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::notices::toast;
-use crate::preferences::pages::rule_editor::{self, EditorView, MATCHES};
+use crate::preferences::pages::rule_editor::{self, EditorView};
 use crate::preferences::pages::state::Escape;
+use crate::preferences::pages::unsaved::UnsavedInputs;
 use crate::preferences::rule_form::{RuleForm, RuleMatch};
 use crate::preferences::{
     ChangeFailure, ClickPickOutcome, FloatCause, NumericField, PickStartError, PreferencesChange,
@@ -31,6 +31,8 @@ use crate::preferences::{
 use crate::toolkit::component::{Level, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 
+mod messages;
+pub(in crate::preferences::pages) use messages::{Field, Message, RuleAction};
 mod editing;
 mod events;
 mod moves;
@@ -53,11 +55,16 @@ pub struct RulesPageState {
     state: RulesState,
     awaiting: Awaiting<Self>,
     snapshot: RulesSnapshot,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    /// The model the page draws: `saved` with the values the session could not write.
     model: PreferencesModel,
+    unsaved: UnsavedInputs,
     /// The window the tester shows, in the list the page offers; the first until picked.
     tested: Option<usize>,
     editor: Option<RuleEditor>,
     tree: Tree,
+    bindings: super::super::bindings::Bindings<Message>,
     dialog: Option<Tree>,
     /// The place of the rule removed last, for the undo that brings it back.
     removed_at: Option<usize>,
@@ -73,13 +80,17 @@ impl RulesPageState {
     /// The page over `state`, as the session's `snapshot` has the model.
     pub fn new(window: NodeId, state: RulesState, snapshot: RulesSnapshot) -> Self {
         let model = snapshot();
+        let mut bindings = Default::default();
         Self {
-            tree: build_page(&window, &state, &model, None, None, None),
+            tree: build_page(&mut bindings, &window, &state, &model, None, None, None),
+            bindings,
             window,
             state,
             awaiting: Awaiting::default(),
             snapshot,
+            saved: model.clone(),
             model,
+            unsaved: UnsavedInputs::default(),
             tested: None,
             editor: None,
             dialog: None,
@@ -148,7 +159,11 @@ impl RulesPageState {
     /// then it closes, as its place no longer names that rule.
     pub fn session_changed(&mut self) {
         let before = self.state.rows();
-        self.model = (self.snapshot)();
+        let saved = (self.snapshot)();
+        self.unsaved.follow(&self.saved, &saved);
+        self.model = saved.clone();
+        self.unsaved.apply(&mut self.model);
+        self.saved = saved;
         self.state.refresh(self.model.clone());
         self.close_stale_editor(&before);
         self.close_saved_editor();
@@ -188,9 +203,9 @@ impl RulesPageState {
 
     /// What the user did to the node `node` of the page or of the editor. An input that does
     /// not fit the node, or a node the tree does not offer, changes nothing. The trees show
-    /// the result; a change the session refused comes back as the failure, and the pick of a
-    /// window as the request the window must serve. A save the session refused stays in the
-    /// editor, which says why.
+    /// the result; a change the session refused comes back as the failure, a value it could not
+    /// write stays in its control, and the pick of a window comes back as the request the window
+    /// must serve. A save the session refused stays in the editor, which says why.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
@@ -216,10 +231,44 @@ impl RulesPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        match self.awaiting.answered(change) {
-            Some(then) => then(self, outcome.clone()),
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
+        }
+        match self.unsaved.retried(change) {
+            Some(node) => self.settle(change, &node, outcome),
             None => Vec::new(),
         }
+    }
+
+    /// Asks the session for the `change` of the control `node`, which holds a value.
+    fn set(&mut self, node: NodeId, change: PreferencesChange) -> Vec<PageEffect> {
+        let asked = change.clone();
+        vec![self.awaiting.ask(change, move |page, outcome| {
+            page.settle(&asked, &node, &outcome)
+        })]
+    }
+
+    /// The page shows the value of `change` once the session took it, or could not write it;
+    /// after a refusal it shows what the session holds.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        node: &NodeId,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        self.unsaved.answered(node, change, outcome);
+        match outcome {
+            Err(failure) if !failure.is_not_saved() => self.session_changed(),
+            _ => {
+                if outcome.is_ok() {
+                    capture::keep(&mut self.saved, change);
+                }
+                capture::keep(&mut self.model, change);
+                self.state.show(change);
+                self.rebuild();
+            }
+        }
+        vec![PageEffect::Realize]
     }
 
     fn content(&self) -> NodeId {
@@ -231,7 +280,9 @@ impl RulesPageState {
             .editor
             .as_ref()
             .and_then(|editor| editor.pick.clone().map(|pick| (editor.pick_level, pick)));
+        self.bindings.0.clear();
         self.tree = build_page(
+            &mut self.bindings,
             &self.window,
             &self.state,
             &self.model,
@@ -240,7 +291,8 @@ impl RulesPageState {
             pick,
         );
         self.dialog = self.editor.as_ref().map(|editor| {
-            Tree::new(rule_editor::dialog(
+            Tree::new(rule_editor::build(
+                &mut self.bindings,
                 &self.window,
                 &editor.form,
                 &self.state,
@@ -252,6 +304,7 @@ impl RulesPageState {
 }
 
 fn build_page(
+    bindings: &mut super::Commands,
     window: &NodeId,
     state: &RulesState,
     model: &PreferencesModel,
@@ -260,7 +313,7 @@ fn build_page(
     pick: Option<(Level, TextRef)>,
 ) -> Tree {
     let content = window.child("content");
-    let mut page = page(&content, state, model, tested, threshold_draft);
+    let mut page = super::build(bindings, &content, state, model, tested, threshold_draft);
     // What the pick by click says is a toast over the window, as the removal of a rule is.
     if let Some((level, text)) = pick {
         page = page.with_child(toast(&page_id(&content), "pick", level, text, None));

@@ -12,7 +12,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{
-    LayoutSuggestionRow, LayoutsGallery, PreferencesChange, PreferencesModel,
+    CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
+    PreferencesModel,
 };
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
@@ -30,7 +31,8 @@ fn open_gallery(model: PreferencesModel, width: u32, height: u32, compact: bool)
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n objectName: \"gallery-probe-window\"\n width: {width}\n height: {height}\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"layouts-panel\"; anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; objectName: \"layouts-panel\"; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     OpenWindow::builder()
@@ -68,18 +70,23 @@ fn catalog(window: &OpenWindow) -> Vec<tessera_core::layout::LayoutId> {
         .collect()
 }
 
+/// The monitor DP-2, higher than wide, with a layout suggested for it.
+fn portrait_monitor() -> LayoutSuggestionRow {
+    LayoutSuggestionRow {
+        output: "DP-2".to_owned(),
+        name: "DP-2".to_owned(),
+        class: OutputClass::Portrait,
+        width_mm: 340,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }
+}
+
 /// The Preferences window on the Layouts page, with a layout suggested for the monitor DP-2.
 fn open_with_a_suggestion() -> OpenWindow {
     let window = OpenWindow::builder()
         .edit(|model| {
-            model.layout_suggestions = vec![LayoutSuggestionRow {
-                output: "DP-2".to_owned(),
-                name: "DP-2".to_owned(),
-                class: OutputClass::Portrait,
-                width_mm: 340,
-                measured: true,
-                layout: Some(LayoutId::Row),
-            }];
+            model.layout_suggestions = vec![portrait_monitor()];
         })
         .open();
     window.show(SectionId::Layouts);
@@ -117,6 +124,57 @@ crate::support::qt_tests! {
         keep_both_schemes(window.root, "layouts-suggestion");
     }
 
+    /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
+    /// keeps the width beside it.
+    fn a_monitor_row_ends_with_the_tag_of_its_shape() {
+        let window = open_with_a_suggestion();
+        assert!(window.root.set_text("preferences", "openHeight", "2000"));
+        support::settle();
+        let page = window.state.pages().iter().position(|shown| shown.section == SectionId::Layouts).expect("the page is open");
+        let rows = window.state.rows_of(page);
+        let row = rows.iter().find(|row| row.node.key("output") == Some("DP-2"));
+        let row = format!("row-{}", row.expect("the list holds the monitor").position);
+        let shown = |name: &str| window.text(&format!("{row}-{name}"), "text");
+        assert_eq!(shown("tag"), window.state.text("ui-layouts-suggestion-class-portrait"));
+        assert!(shown("text").contains("340"), "{}", shown("text"));
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(&format!("{row}-{name}"))
+                .unwrap_or_else(|| panic!("the row draws no {name}"))
+        };
+        let (width, tag) = (rect("text"), rect("tag"));
+        assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
+        assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+        keep_both_schemes(window.root, "layouts-monitors");
+    }
+
+    /// The resize step stands in the card of the layout shown, under the sizes of the main pane,
+    /// and no longer in the list under the cycle.
+    fn the_resize_step_stands_in_the_card_of_the_layout_shown() {
+        for (width, name) in [(1400, "wide"), (430, "narrow")] {
+            let window = open_gallery(gallery_model(), width, 900, width < 600);
+            let rect = |name: &str| {
+                window
+                    .root
+                    .item_rect(name)
+                    .unwrap_or_else(|| panic!("the page draws no {name}"))
+            };
+            let (card, step) = (rect("layouts-detail"), rect("layout-knob-layouts.resize-interval"));
+            assert!(
+                step[0] >= card[0]
+                    && step[1] >= card[1]
+                    && step[0] + step[2] <= card[0] + card[2]
+                    && step[1] + step[3] <= card[1] + card[3],
+                "{name}: {step:?} stands in {card:?}"
+            );
+            let presets = rect("layout-ratio-presets");
+            assert!(presets[1] + presets[3] <= step[1], "{name}: {step:?} is under {presets:?}");
+            assert!(rect("layout-detail-actions")[1] >= step[1] + step[3], "{name}: the actions close the card");
+            keep_both_schemes(window.root, &format!("layouts-step-{name}"));
+        }
+    }
+
     /// Each button of the band answers for the monitor of the suggestion, and the band goes.
     fn a_button_of_the_layout_suggestion_band_answers_and_the_band_goes() {
         let output = || "DP-2".to_owned();
@@ -136,6 +194,44 @@ crate::support::qt_tests! {
                 "{button}: the band stays after its answer"
             );
         }
+    }
+
+    /// A custom layout that fails is a failure band over the cycle, with the script, the reason
+    /// and the button that opens the folder of the scripts.
+    fn a_custom_layout_that_fails_is_said_over_the_cycle() {
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.layouts.custom_layouts = vec![CustomLayoutRow {
+                    id: "broken".to_owned(),
+                    name: "broken.js".to_owned(),
+                    status: CustomLayoutStatus::Fails("SyntaxError".to_owned()),
+                }];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let band = rect("layouts-failure");
+        assert_eq!(window.text("layouts-failure", "visible"), "true");
+        assert_eq!(window.text("layouts-failure", "text"), "broken.js: SyntaxError");
+        assert_eq!(window.text("layouts-suggestion", "visible"), "false");
+        assert!(
+            band[1] + band[3] <= rect("layouts-cycle")[1],
+            "the band is over the cycle: {band:?}"
+        );
+        assert_eq!(
+            window.text("layouts-failure-action", "text"),
+            window.state.text("ui-button-open-custom-layouts-folder")
+        );
+        keep_both_schemes(window.root, "layouts-failure");
+        assert!(window.root.emit("layouts-failure-action", "click"));
+        support::settle();
+        assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
     }
 
     /// The footer of the card draws its Move menu and its remove button apart, the button with
@@ -245,12 +341,17 @@ crate::support::qt_tests! {
         assert_eq!(window.text("layout-sample-value", "value"), "2");
         assert_ne!(window.text("layout-detail-preview", "source"), picture);
 
-        let step = window.row("layouts.resize-interval");
-        assert!(window.root.set_text(&step, "value", "12"), "the resize step is drawn as {step}");
-        assert!(window.root.emit(&step, "valueModified"));
+        let step = "layout-knob-layouts.resize-interval";
+        assert!(window.root.set_text(step, "value", "12"), "the resize step is drawn as {step}");
+        assert!(window.root.emit(step, "valueModified"));
         support::settle();
         assert_eq!(window.held.borrow().layouts.window_resize_step, 12.0);
-        assert_eq!(window.text(&step, "value"), "12");
+        assert_eq!(window.text(step, "value"), "12");
+        let typed = format!("{step}-field-text");
+        assert!(window.root.set_text(&typed, "text", "15"));
+        assert!(window.root.emit(&typed, "editingFinished"));
+        support::settle();
+        assert_eq!(window.held.borrow().layouts.window_resize_step, 15.0, "a typed step");
 
         assert!(window.root.emit_int("layout-move", "activated", 0));
         support::settle();

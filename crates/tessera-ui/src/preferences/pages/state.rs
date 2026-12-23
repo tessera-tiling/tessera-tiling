@@ -140,7 +140,7 @@ impl<P: Profile> RowsState<P> {
         let Some(answer) = control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
         ) else {
             return Ok(Vec::new());
@@ -195,7 +195,7 @@ impl<P: Profile> RowsState<P> {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
             answer => {
                 self.unsaved.remove(node);
-                self.draft = (self.snapshot)();
+                self.follow_session();
                 refused = answer.is_err();
             }
         }
@@ -257,10 +257,14 @@ impl<P: Profile> RowsState<P> {
     /// the session could not write gives way when its setting is no longer the one it was asked
     /// over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
-        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
-        self.unsaved
-            .follow(self.section, &self.localizer, &before, &self.draft);
+        self.follow_session();
         self.rebuild()
+    }
+
+    fn follow_session(&mut self) {
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
+        self.unsaved.follow(before, now);
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
@@ -284,7 +288,8 @@ fn build<P: Profile>(
     refusals: &BTreeMap<String, tessera_i18n::Message>,
     unsaved: &UnsavedInputs,
 ) -> Result<Tree, RowsError> {
-    let mut nodes = match draft
+    let mut nodes = match unsaved
+        .over(draft)
         .pages(localizer)
         .into_iter()
         .find(|page| page.section == section)

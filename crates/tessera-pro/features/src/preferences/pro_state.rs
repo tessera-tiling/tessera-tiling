@@ -107,21 +107,21 @@ impl ProPageState {
     }
 
     /// What the reader did to `node`.
-    pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<ProEffect> {
+    pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<ProEffect>> {
         let page = self.page_id();
-        match input {
+        Some(match input {
             Edit::Text(text) if *node == pro::key_field_id(&page) => {
                 // The field keeps its own caret and text; the state keeps a copy to send.
                 self.draft.text = text;
                 if self.draft.error.take().is_some() {
-                    return self.rebuild();
+                    return Some(self.rebuild());
                 }
                 Vec::new()
             }
             Edit::Press if *node == pro::activate_id(&page) => {
                 let key = self.draft.text.trim();
                 if key.is_empty() {
-                    return Vec::new();
+                    return Some(Vec::new());
                 }
                 vec![ProEffect::Change(PreferencesChange::ActivateLicense(
                     key.to_owned(),
@@ -143,12 +143,11 @@ impl ProPageState {
                 self.draft.confirm_deactivate = false;
                 vec![ProEffect::Change(PreferencesChange::DeactivateSeat)]
             }
-            Edit::Press => pro::action_of(&page, node)
-                .map(|action| ProEffect::Open(action.url().to_owned()))
-                .into_iter()
-                .collect(),
-            _ => Vec::new(),
-        }
+            Edit::Press => vec![ProEffect::Open(
+                pro::action_of(&page, node)?.url().to_owned(),
+            )],
+            _ => return None,
+        })
     }
 
     /// The session answered the activation of the pasted key, the release of the seat or the
@@ -214,8 +213,8 @@ impl PreferencesPage for ProPageState {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        Self::page_effects(Self::handle_event(self, node, input))
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        Self::handle_event(self, node, input).map(Self::page_effects)
     }
 
     fn focus_return(&self) -> Option<NodeId> {

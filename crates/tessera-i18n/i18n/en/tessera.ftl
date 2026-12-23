@@ -1854,3 +1854,24 @@ error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-setting-on = on
+ui-setting-off = off
+ui-setting-changed = { $label }: { $old } → { $value }.
+ui-setting-undone = Undone{ $page }: { $label } is back to { $value }.
+ui-setting-empty = Nothing to undo. Preferences are as they were when this window opened.
+ui-restore-page = Restore this page…
+ui-restore-confirm = Restore ({ $count })
+ui-restore-standard = Everything on this page is already at the default.
+ui-restore-count = Settings different from the default: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Only these settings change:
+ui-restore-rules = Your rules have no default and are not part of the restore.
+ui-restore-done = { $page } — Default values restored ({ $count }).
+ui-setting-stale = A later change was kept.
+ui-restore-unreadable = Check unreadable shortcuts in the settings file.
+ui-setting-unbound = No shortcut
+ui-setting-cycle = Your cycle
+ui-restore-safe = No rule, custom layout, session or profile will be deleted.
+ui-setting-cycle-removed = “{ $name }” was removed from the cycle.
+ui-setting-cycle-added = “{ $name }” was added to the cycle.
+ui-setting-cycle-moved = “{ $name }” moved to position { $position } in the cycle.

@@ -103,7 +103,7 @@ pub(super) fn tag(parent: &NodeId, field: AboutField, value: &str) -> TreeNode {
 /// with the button that copies them at the end. The mark and the texts stay side by side in
 /// every width; the copy button goes under them once the window turns compact. A library reads
 /// the arrangement here and invents none of it.
-pub(super) fn identity(page: &NodeId, state: &AboutState) -> TreeNode {
+pub(super) fn identity(bindings: &mut Commands, page: &NodeId, state: &AboutState) -> TreeNode {
     let id = cards::card_id(page, "identity");
     let brand = TextRef::new(tessera_i18n::ids::UI_NAV_BRAND);
     let head_id = id.child("head");
@@ -121,6 +121,7 @@ pub(super) fn identity(page: &NodeId, state: &AboutState) -> TreeNode {
             AboutField::ALL.map(|field| tag(&texts.child("chips"), field, &state.raw_fact(field))),
         );
     let copy = action_button(
+        bindings,
         page,
         Action::Copy,
         TextRef::new(tessera_i18n::ids::UI_BUTTON_ABOUT_COPY),

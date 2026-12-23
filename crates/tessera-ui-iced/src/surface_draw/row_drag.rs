@@ -26,6 +26,7 @@ pub(crate) enum Drag {
 /// What a surface reports: a control's input, or a step of a row drag.
 #[derive(Clone, Debug)]
 pub(crate) enum Report {
+    Hover(NodeId, bool),
     Control(Msg),
     Drag(Drag),
 }

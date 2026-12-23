@@ -141,6 +141,7 @@ impl Semantics {
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
+    pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
@@ -164,7 +165,9 @@ pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
 /// The painter's body text size; the measurer shapes at the same size.
 pub(crate) const BODY: f32 = 16.0;
 pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = 17.0;
+pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
+    tessera_ui::toolkit::names::Text::Subhead,
+) as f32;
 /// The side of a check box, and the gap between it and its caption.
 pub(crate) const CHECK_SIDE: u32 = 16;
 pub(crate) const CHECK_GAP: u32 = 9;
@@ -269,6 +272,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::TitleBar { title: content, .. } => {
             let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
+            if item.style.scrolls {
+                return iced::widget::scrollable(label.width(Length::Fill))
+                    .height(Length::Fill)
+                    .into();
+            }
             if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
@@ -363,6 +371,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         Widget::Entry { value, icon } => {
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
+                    .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
@@ -534,7 +543,12 @@ pub(crate) fn element<'a>(
         let (x, y, width, height) = item.frame;
         let y = y - top;
         let drawn = control(item, dark).map(Report::Control);
-        let drawn = if matches!(item.widget, Widget::CycleRow(_)) {
+        let drawn = if matches!(item.widget, Widget::Button(_)) {
+            mouse_area(drawn)
+                .on_enter(Report::Hover(item.id.clone(), true))
+                .on_exit(Report::Hover(item.id.clone(), false))
+                .into()
+        } else if matches!(item.widget, Widget::CycleRow(_)) {
             mouse_area(drawn)
                 .on_press(Report::Drag(Drag::Grab(item.id.clone())))
                 .on_enter(Report::Drag(Drag::Over(item.id.clone())))

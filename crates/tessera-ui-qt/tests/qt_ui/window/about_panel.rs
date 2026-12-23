@@ -41,14 +41,15 @@ fn open_compact_with(edit: impl FnOnce(&mut PreferencesModel) + 'static) -> Pane
 
 /// The page in a window `width` wide; compact below the width a card row needs.
 fn open_sized(width: u32, edit: impl FnOnce(&mut PreferencesModel) + 'static) -> Panel {
+    let compact = width < 700;
     let probe = QmlProbe::write_file(
         "AboutCompact.qml",
         &format!(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport org.kde.kirigami as Kirigami\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 480\n \
              visible: true\n property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5\n \
-             property bool compact: {}\n AboutPanel {{ anchors.fill: parent }}\n}}\n",
-            width < 700
+             property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let window = OpenWindow::builder()
@@ -285,15 +286,15 @@ crate::support::qt_tests! {
     /// real page is padded, so its 430 px window leaves the strip about 380).
     fn the_health_strip_draws_four_cards_under_the_identity() {
         let panel = open_sized(380, |_| {});
-        let y = |object: &str| panel.number(object, "y");
+        let y = |object: &str| panel.corner(object)[1];
         let keys = ["compositor", "shortcuts", "reconciliation", "autostart"];
         let cards: Vec<String> = keys.iter().map(|key| format!("diag-health-{key}")).collect();
         assert!(
-            y("diag-health") >= y("diag-health-heading") + panel.number("diag-health-heading", "height"),
+            y(&cards[0]) >= y("diag-health-heading") + panel.number("diag-health-heading", "height"),
             "the strip is under its title"
         );
         assert!(
-            y("diag-health") + panel.number("diag-health", "height") <= y("diag-session-heading"),
+            y(&cards[3]) + panel.number(&cards[3], "height") <= y("diag-session-heading"),
             "the strip is above the Session group"
         );
         assert_eq!(y(&cards[0]), y(&cards[1]), "two cards share the first line");
@@ -305,10 +306,13 @@ crate::support::qt_tests! {
     /// spacing is only between groups), as the prototype's `h3 { margin: 0 0 8px }`.
     fn the_cards_stand_right_under_their_titles() {
         let panel = open_sized(1120, |_| {});
-        let bottom = |object: &str| panel.number(object, "y") + panel.number(object, "height");
-        for (title, below) in [("diag-health-heading", "diag-health"), ("diag-help-title", "diag-help-card")] {
-            let gap = panel.number(below, "y") - bottom(title);
-            assert!(gap.abs() < 0.5, "{below} is {gap} px under {title}");
+        let bottom = |object: &str| panel.corner(object)[1] + panel.number(object, "height");
+        // A card of the strip keeps the margin the core draws a card with.
+        let margin = f64::from(tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Kde).card.margin);
+        for (title, below, margin) in [("diag-health-heading", "diag-health-compositor", margin), ("diag-help-title", "diag-help-card", 0.0)] {
+            let gap = panel.corner(below)[1] - bottom(title);
+            // The core places on whole pixels, so the band of the title can be a part of one taller.
+            assert!((gap - margin).abs() < 1.0, "{below} is {gap} px under {title}");
         }
         let band = panel.number("diag-health-heading", "height") - 19.56;
         assert!((band - 8.0).abs() < 1.0, "the title leaves 8 px under its line, not {band}");
@@ -346,14 +350,14 @@ crate::support::qt_tests! {
     fn the_refresh_button_is_under_the_title_and_above_the_card() {
         let panel = open_compact();
         assert!(
-            panel.number("diag-refresh", "y")
-                >= panel.number("diag-session-heading", "y")
+            panel.corner("diag-refresh")[1]
+                >= panel.corner("diag-session-heading")[1]
                     + panel.number("diag-session-heading", "height"),
             "the button is on the title's line"
         );
         assert!(
-            panel.number("diag-refresh", "y") + panel.number("diag-refresh", "height")
-                <= panel.number("diag-session", "y"),
+            panel.corner("diag-refresh")[1] + panel.number("diag-refresh", "height")
+                <= panel.corner("diag-session")[1],
             "the button is not above the card"
         );
     }
@@ -392,8 +396,8 @@ crate::support::qt_tests! {
         assert_eq!(panel.text("about-integration", "visible"), "true");
         assert!(panel.number("about-integration", "height") > 0.0);
         assert!(
-            panel.number("about-integration", "y") + panel.number("about-integration", "height")
-                <= panel.number("diag-session-heading", "y"),
+            panel.corner("about-integration")[1] + panel.number("about-integration", "height")
+                <= panel.corner("diag-session-heading")[1],
             "the integration is not above the Session group"
         );
         assert_eq!(
@@ -430,8 +434,8 @@ crate::support::qt_tests! {
         let panel = open_compact_with(offer);
         assert_eq!(panel.text("about-integration", "visible"), "true");
         assert!(
-            panel.number("about-integration", "y")
-                >= panel.number("diag-snapshot", "y") + panel.number("diag-snapshot", "height"),
+            panel.corner("about-integration")[1]
+                >= panel.corner("diag-snapshot")[1] + panel.number("diag-snapshot", "height"),
             "the integration is not under the Session group"
         );
     }

@@ -71,12 +71,14 @@ pub(crate) enum PaneCommand {
 /// What a painted window reported, for the main thread to hand to its page.
 #[derive(Clone, Debug)]
 pub(crate) enum PaneEvent {
+    Hover(NodeId, bool),
     Control(Msg),
     /// The reader dragged the cycle row `node` and dropped it onto the row `onto`.
     Drop {
         node: NodeId,
         onto: NodeId,
     },
+    Undo,
     Escape,
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
@@ -100,12 +102,15 @@ enum Message {
     Tick,
     Opened(window::Id),
     Sink,
+    Hover(NodeId, bool),
     Control(window::Id, Msg),
     Drag(window::Id, Drag),
     /// The primary button came up in the window.
     Released(window::Id),
     /// The pointer left the window.
     Left(window::Id),
+    CheckUndo,
+    Undo,
     Escape,
     Closed(window::Id),
     Moved(window::Id, iced::Point),
@@ -297,6 +302,13 @@ fn subscription(state: &State) -> Subscription<Message> {
         iced::event::listen_with(drag::pointer),
         iced::keyboard::listen().filter_map(|event| match event {
             iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Character(c),
+                modifiers,
+                ..
+            } if c.eq_ignore_ascii_case("z") && modifiers == iced::keyboard::Modifiers::COMMAND => {
+                Some(Message::CheckUndo)
+            }
+            iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
@@ -315,7 +327,32 @@ fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
     }
 }
 
+// Check every entry, including empty search fields that ignored the key.
+fn undo_target(focus: &[bool]) -> Message {
+    if focus.contains(&true) {
+        Message::Sink
+    } else {
+        Message::Undo
+    }
+}
+
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if matches!(message, Message::CheckUndo) {
+        let mut checks = state
+            .panes
+            .scenes
+            .values()
+            .flat_map(|scene| scene.items.iter())
+            .filter(|item| matches!(item.widget, surface_draw::Widget::Entry { .. }))
+            .map(|item| iced::widget::operation::is_focused(item.id.to_string()))
+            .peekable();
+        if checks.peek().is_none() {
+            return Task::done(undo_target(&[]));
+        }
+        return Task::batch(checks)
+            .collect()
+            .map(|focus| undo_target(&focus));
+    }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);
         // A window the daemon closed itself (or a HUD) is no pane event.
@@ -354,6 +391,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     let reported = match &message {
+        Message::Hover(node, held) => Some(PaneEvent::Hover(node.clone(), *held)),
+        Message::Undo => Some(PaneEvent::Undo),
         Message::Escape => Some(PaneEvent::Escape),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
@@ -565,6 +604,7 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
             Some(surface_draw::theme(scene.dark)),
             surface_draw::element(&scene.items, scene.dark, scene.drag.as_ref()).map(
                 move |report| match report {
+                    Report::Hover(node, held) => Message::Hover(node, held),
                     Report::Control(msg) => Message::Control(window, msg),
                     Report::Drag(step) => Message::Drag(window, step),
                 },

@@ -238,6 +238,7 @@ impl DrawnValues {
             thickness: 1,
             gap_above: 10,
             gap_below: 4,
+            inset: 10,
         },
         areas: DEFAULT_AREAS,
         layouts: DEFAULT_LAYOUTS,

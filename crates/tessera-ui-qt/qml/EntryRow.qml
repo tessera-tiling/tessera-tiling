@@ -26,7 +26,7 @@ FieldRow {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.maximumWidth: root.boxMaximumWidth
-        implicitHeight: Translation.measureControlHeight
+        implicitHeight: Translation.values.measureControlHeight
         font.pointSize: Translation.fontPointSizeBody
         Accessible.name: root.label
         text: root.text

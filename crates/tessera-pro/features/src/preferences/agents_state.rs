@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use tessera_i18n::Localizer;
 use tessera_ui::extension::SectionContribution;
 use tessera_ui::integration::IntegrationResult;
-use tessera_ui::preferences::capture;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::awaiting::Awaiting;
@@ -18,6 +18,7 @@ use tessera_ui::preferences::pages::integration;
 use tessera_ui::preferences::pages::rows::RowsError;
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::preferences::pages::state::{Drafts, place_refusals, place_typed};
+use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree};
 use tessera_ui::toolkit::fold::FoldState;
@@ -36,7 +37,11 @@ const TOOLS_EMPTY: tessera_i18n::Message = tessera_i18n::ids::ERROR_UI_PREFERENC
 pub struct AgentsPageState {
     parent: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    /// What the session held when the page last read it.
+    saved: PreferencesModel,
+    /// `saved` with the values the session could not write.
     model: PreferencesModel,
+    unsaved: UnsavedInputs,
     awaiting: Awaiting<Self>,
     /// Open/closed state of the collapsible tool groups.
     folds: FoldState,
@@ -74,7 +79,9 @@ impl AgentsPageState {
             .expect("one node is a tree"),
             parent,
             snapshot,
+            saved: model.clone(),
             model,
+            unsaved: UnsavedInputs::default(),
             awaiting: Awaiting::default(),
             folds: FoldState::default(),
             connect_format: agents::ConnectFormat::default(),
@@ -109,6 +116,15 @@ impl AgentsPageState {
         }
     }
 
+    /// Reads the session again: a value it could not write stays while its setting does.
+    fn read_session(&mut self) {
+        let now = (self.snapshot)();
+        self.unsaved.follow(&self.saved, &now);
+        self.saved = now;
+        self.model = self.saved.clone();
+        self.unsaved.apply(&mut self.model);
+    }
+
     fn rebuild(&mut self) -> Result<(), RowsError> {
         let localizer = self.model.localizer();
         let page = agents::neutral_page(&self.model, &localizer);
@@ -137,45 +153,47 @@ impl AgentsPageState {
     /// Tracks the draft of the row of `node` and builds the tree again.
     fn settled(&mut self, node: &NodeId) -> Result<(), RowsError> {
         if let Some(row) = node.key("row") {
-            let held = self.typed.contains_key(row) || self.refusals.contains_key(row);
+            let held = self.typed.contains_key(row)
+                || self.refusals.contains_key(row)
+                || self.unsaved.shown(node);
             self.drafts.track(node, held);
         }
         self.rebuild()
     }
 
-    fn dispatch(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         if input != Edit::Press {
             return self.row_input(node, input);
         }
         if let Some(effects) = self.integration_input(node) {
-            return effects;
+            return Some(effects);
         }
         if *node == agents::command_line_id(&self.parent).child("copy") {
-            return self.copy();
+            return Some(self.copy());
         }
         if let Some(effects) = self.tool_input(node) {
-            return effects;
+            return Some(effects);
         }
         if let Some(format) = node.key("format") {
             self.connect_format = match format {
                 "json" => agents::ConnectFormat::Json,
                 _ => agents::ConnectFormat::Cli,
             };
-            return Vec::new();
+            return Some(Vec::new());
         }
         if *node == agents::undo_id(&self.parent) {
-            return self.send(PreferencesChange::UndoLastAgentAction, None, Some(node));
+            return Some(self.send(PreferencesChange::UndoLastAgentAction, None, Some(node)));
         }
-        let Some(target) = self.tree.get(node) else {
-            return Vec::new();
-        };
+        let target = self.tree.get(node)?;
         if target.kind == NodeKind::Fold {
             let open = target.state == NodeState::Checked(true);
             self.folds.toggle(node, open);
-            return Vec::new();
+            return Some(Vec::new());
         }
         if let Some(section) = target.opens {
-            return vec![PageEffect::Settings(SettingsRequest::OpenSection(section))];
+            return Some(vec![PageEffect::Settings(SettingsRequest::OpenSection(
+                section,
+            ))]);
         }
         self.row_input(node, input)
     }
@@ -257,9 +275,9 @@ impl AgentsPageState {
 
     /// A row of the page: the shared rule turns the input into the change it asks for, and an
     /// input the control refuses stays under the row until the next valid one.
-    fn row_input(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn row_input(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
-            return Vec::new();
+            return None;
         };
         let id = id.to_owned();
         let typed = match &input {
@@ -268,10 +286,7 @@ impl AgentsPageState {
             }
             _ => None,
         };
-        let Some(answer) = control_change(target, input, &self.model, &self.model.localizer())
-        else {
-            return Vec::new();
-        };
+        let answer = control_change(target, input, &self.model, &self.model.localizer())?;
         if let Some(text) = typed {
             self.typed.insert(id.clone(), text);
         }
@@ -279,11 +294,11 @@ impl AgentsPageState {
             Ok(change) => change,
             Err(error) => {
                 self.refusals.insert(id, TextRef::new(error.message));
-                return Vec::new();
+                return Some(Vec::new());
             }
         };
         self.refusals.remove(&id);
-        self.send(change, Some(&id), Some(node))
+        Some(self.send(change, Some(&id), Some(node)))
     }
 
     /// Asks the session for the change; the answer comes back through
@@ -300,38 +315,47 @@ impl AgentsPageState {
         let node = node.cloned();
         let asked = change.clone();
         vec![self.awaiting.ask(change, move |state, outcome| {
-            let mut revert = None;
-            match &outcome {
-                Err(failure) if failure.is_not_saved() => {
-                    capture::keep(&mut state.model, &asked);
-                }
-                Err(failure) => {
-                    if let Some(row) = &row {
-                        state.typed.remove(row);
-                        state
-                            .refusals
-                            .insert(row.clone(), TextRef::verbatim(failure.message()));
-                    }
-                    revert = node.clone();
-                }
-                Ok(()) => {
-                    if let Some(row) = &row {
-                        state.typed.remove(row);
-                    }
-                    state.model = (state.snapshot)();
-                }
-            }
-            let rebuilt = match &node {
-                Some(node) => state.settled(node),
-                None => state.rebuild(),
-            };
-            let mut effects = vec![rebuilt.map_or_else(
-                |error| PageEffect::ShowError(error.to_string()),
-                |()| PageEffect::Realize,
-            )];
-            effects.extend(revert.map(PageEffect::RefreshControl));
-            effects
+            state.settle(&asked, row.as_deref(), node.as_ref(), &outcome)
         })]
+    }
+
+    /// What the answer to `change`, or to its retry, does to the row and the control that asked.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        row: Option<&str>,
+        node: Option<&NodeId>,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        let mut revert = None;
+        if let Some(node) = node {
+            self.unsaved.answered(node, change, outcome);
+        }
+        if !outcome.as_ref().is_err_and(ChangeFailure::is_not_saved)
+            && let Some(row) = row
+        {
+            self.typed.remove(row);
+        }
+        if let Err(failure) = outcome
+            && !failure.is_not_saved()
+        {
+            if let Some(row) = row {
+                self.refusals
+                    .insert(row.to_owned(), TextRef::verbatim(failure.message()));
+            }
+            revert = node.cloned();
+        }
+        self.read_session();
+        let rebuilt = match node {
+            Some(node) => self.settled(node),
+            None => self.rebuild(),
+        };
+        let mut effects = vec![rebuilt.map_or_else(
+            |error| PageEffect::ShowError(error.to_string()),
+            |()| PageEffect::Realize,
+        )];
+        effects.extend(revert.map(PageEffect::RefreshControl));
+        effects
     }
 
     /// Escape on the control `node`: its draft and the reason under its row are dropped. The
@@ -340,10 +364,13 @@ impl AgentsPageState {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.typed.remove(id).is_some() | self.refusals.remove(id).is_some();
+        let dropped = self.typed.remove(id).is_some()
+            | self.refusals.remove(id).is_some()
+            | self.unsaved.remove(node);
         if !dropped {
             return Ok(None);
         }
+        self.read_session();
         self.rebuild()?;
         Ok(Some(node.clone()))
     }
@@ -377,16 +404,16 @@ impl PreferencesPage for AgentsPageState {
         }
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let asked = self.dispatch(node, input);
-        match self.settled(node) {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        let asked = self.dispatch(node, input)?;
+        Some(match self.settled(node) {
             Ok(()) => {
                 let mut effects = vec![PageEffect::Realize];
                 effects.extend(asked);
                 effects
             }
             Err(err) => vec![PageEffect::Realize, PageEffect::ShowError(err.to_string())],
-        }
+        })
     }
 
     fn change_answered(
@@ -396,7 +423,18 @@ impl PreferencesPage for AgentsPageState {
     ) -> Vec<PageEffect> {
         match self.awaiting.answered(change) {
             Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+            None => match self.unsaved.retried(change) {
+                Some(node) => {
+                    let tools = matches!(change, PreferencesChange::SetMcpAllowedTools(_));
+                    let row = if tools {
+                        Some(ControlId::McpToolsScope.id())
+                    } else {
+                        node.key("row")
+                    };
+                    self.settle(change, row, Some(&node), outcome)
+                }
+                None => Vec::new(),
+            },
         }
     }
 
@@ -418,8 +456,14 @@ impl PreferencesPage for AgentsPageState {
     /// The session changed on its own: the tree follows its confirmed model. The change
     /// running behind the integration strip is kept as it is.
     fn session_changed(&mut self) -> Vec<PageEffect> {
-        self.model = (self.snapshot)();
+        self.read_session();
         realized(self.rebuild())
+    }
+
+    /// The words come from the model of the session, which speaks the new language.
+    fn retext(&mut self, _localizer: &Rc<Localizer>) -> bool {
+        self.read_session();
+        self.rebuild().is_ok()
     }
 
     /// The window runs the change the person confirmed: the strip reports it and turns its
@@ -434,7 +478,7 @@ impl PreferencesPage for AgentsPageState {
     /// the page reads the integration again.
     fn integration_finished(&mut self, result: &IntegrationResult) -> Vec<PageEffect> {
         self.running = false;
-        self.model = (self.snapshot)();
+        self.read_session();
         self.outcome = Some(integration_outcome(result, &self.model.localizer()));
         realized(self.rebuild())
     }

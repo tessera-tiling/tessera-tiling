@@ -231,7 +231,7 @@ fn a_pending_suggestion_is_offered_with_apply_and_dismiss(
     assert_eq!(pressed.text, Some(TextRef::new(label)));
     assert_eq!(
         notices.on_event(&pressed.id, Edit::Press),
-        Some(NoticesRequest::Resend(change))
+        Some(NoticesRequest::Resend(vec![change]))
     );
     assert!(suggestion_banner(&with_band(&layouts_tree(model), &notices)).is_none());
 }
@@ -274,11 +274,11 @@ fn a_suggestion_names_the_output_and_acts_on_its_storage_key(
         .clone();
     assert_eq!(
         notices.on_event(&apply.id, Edit::Press),
-        Some(NoticesRequest::Resend(
+        Some(NoticesRequest::Resend(vec![
             PreferencesChange::ApplyLayoutSuggestion {
                 output: key.to_owned()
             }
-        ))
+        ]))
     );
 }
 

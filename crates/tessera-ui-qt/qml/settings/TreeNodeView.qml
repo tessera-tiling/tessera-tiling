@@ -12,6 +12,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: node?.id ?? ""
     id: view
 
     property var node: null

@@ -216,6 +216,7 @@ fn violations(table: &impl TranslationTable, drawn: &DrawnValues) -> Vec<String>
 #[case::gnome_hig(|| violations(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
 #[case::libadwaita(|| violations(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
 #[case::xfce_greybird(|| violations(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::qt(|| violations(&tessera_ui_tables::qt::QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde)))]
 #[case::appkit(|| violations(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
 #[case::win32(|| violations(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
 #[case::iced(|| violations(&IcedTable, &DrawnValues::DEFAULT))]

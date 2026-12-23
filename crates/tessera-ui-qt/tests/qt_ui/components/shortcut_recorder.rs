@@ -50,6 +50,17 @@ fn writing_fails(message: &str) -> Shortcut {
 }
 
 /// What the shortcuts controller hands to QML.
+/// The node of `tree` whose name is `name`.
+fn node_named(tree: &serde_json::Value, name: &str) -> Option<serde_json::Value> {
+    if tree["name"] == name {
+        return Some(tree.clone());
+    }
+    tree["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| node_named(child, name))
+}
+
 fn controller_data(row: &Shortcut) -> serde_json::Value {
     serde_json::from_str(&row.open.text("shortcuts-controller", "data")).expect("the page data")
 }
@@ -133,7 +144,9 @@ crate::support::qt_tests! {
         );
         let said = row.open.text("feedback", "text");
         assert!(said.matches("that one is taken").count() == 1, "{said}");
-        assert!(!controller_data(&row).to_string().contains("that one is taken"));
+        // The band of the window says it; no row of the page does.
+        let rows = node_named(&controller_data(&row)["tree"], "list").expect("the page has its rows");
+        assert!(!rows.to_string().contains("that one is taken"));
     }
 
     /// A value the session could not write is the window's to say: it floats its own notice and

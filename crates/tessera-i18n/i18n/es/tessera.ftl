@@ -1844,3 +1844,24 @@ error-session-partial = la sesión { $name } solo se restauró en parte
 
 error-access-store-unavailable = La credencial del puesto no se puede leer ni guardar en este equipo.
 ui-preferences-license-deactivate = Desactivar este equipo
+
+ui-setting-on = activado
+ui-setting-off = desactivado
+ui-setting-changed = Cambio · { $label }: { $old } → { $value }
+ui-setting-undone = Deshecho{ $page }: { $label } → { $value }.
+ui-setting-empty = No hay nada que deshacer.
+ui-restore-page = Restaurar esta página…
+ui-restore-confirm = Restaurar ({ $count })
+ui-restore-standard = Todos los ajustes tienen sus valores predeterminados.
+ui-restore-count = Ajustes modificados: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Solo cambian estos ajustes:
+ui-restore-rules = Tus reglas no se restauran.
+ui-restore-done = { $page } — Valores predeterminados restaurados ({ $count }).
+ui-setting-stale = Se mantuvo un cambio posterior.
+ui-restore-unreadable = Revisa los atajos ilegibles en el archivo.
+ui-setting-unbound = Sin atajo
+ui-setting-cycle = Tu ciclo
+ui-restore-safe = No se elimina ninguna regla, diseño, sesión ni perfil.
+ui-setting-cycle-removed = Se quitó «{ $name }» del ciclo.
+ui-setting-cycle-added = Se añadió «{ $name }» al ciclo.
+ui-setting-cycle-moved = «{ $name }» pasó a la posición { $position } del ciclo.

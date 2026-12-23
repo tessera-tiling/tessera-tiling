@@ -81,21 +81,21 @@ impl PreferencesPage for ProfilesPageState {
         &self.tree
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = profiles::page_id(&self.parent);
         if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
-            return vec![PageEffect::Navigate(super::pro::SECTION)];
+            return Some(vec![PageEffect::Navigate(super::pro::SECTION)]);
         }
-        match self.change_of(node, &input) {
+        Some(match self.change_of(node, &input) {
             Some(change) => vec![PageEffect::Submit(change)],
             // A switch the session did not follow goes back to the value it shows.
-            None if matches!(input, Edit::Toggle(_)) => {
+            None if *node == profiles::automatic_id(&page) && matches!(input, Edit::Toggle(_)) => {
                 let mut effects = self.rebuild();
                 effects.push(PageEffect::RefreshControl(node.clone()));
                 effects
             }
-            None => Vec::new(),
-        }
+            None => return None,
+        })
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
