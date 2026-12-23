@@ -282,3 +282,25 @@ fn an_unsaved_value_of_the_sides_switch_stays_and_its_retry_merges_the_sides() {
     );
     assert_eq!(shown(&page), NodeState::Checked(false));
 }
+
+#[test]
+fn a_switch_that_was_saved_is_not_undone_by_an_unsaved_size() {
+    let (mut page, session) = spacing_page::<Plain>();
+    session.saved.borrow_mut().general.window_margins = true;
+    page.session_changed().expect("the page builds");
+    let (size, _) = control(&page, ControlId::TilingGap, NodeKind::Number);
+    let _ = page.on_event(&size, Edit::Number(8));
+    assert_eq!(page.refusals(), [not_saved()]);
+
+    *session.answer.borrow_mut() = Ok(());
+    session.saved.borrow_mut().general.window_margins = false;
+    let (margins, _) = control(&page, ControlId::OuterMargins, NodeKind::Switch);
+    let _ = page.on_event(&margins, Edit::Toggle(false));
+
+    let shown = &page.tree().get(&margins).expect("the switch").state;
+    assert_eq!(
+        *shown,
+        NodeState::Checked(false),
+        "the page shows what was saved"
+    );
+}
