@@ -187,3 +187,28 @@ fn the_tray_shows_the_profile_chosen_from_it() {
         })
     );
 }
+
+#[test]
+fn profile_page_facts_use_base_and_reject_stale_revision() {
+    use tessera_app::PageHost;
+    use tessera_config::ProfileEdit;
+    let (dir, mut app, _) = evening_session();
+    PageHost::use_profile(&mut app, Some("evening")).unwrap();
+    let facts = app.profile_facts();
+    assert_eq!(facts.gap, 4);
+    let edit = ProfileEdit::Save {
+        index: Some(0),
+        fields: serde_json::json!({"name":"desk"}),
+    };
+    app.save_profiles(&facts.revision, &edit).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("desk"));
+    let delete = ProfileEdit::Delete { index: 0 };
+    let path = dir.path().join("tessera.yml");
+    let before = fs::read(&path).unwrap();
+    assert!(app.save_profiles(&facts.revision, &delete).is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let fresh = app.profile_facts();
+    app.save_profiles(&fresh.revision, &delete).unwrap();
+    assert!(app.manual_profile().is_none());
+    assert_eq!(active(&app), None);
+}
