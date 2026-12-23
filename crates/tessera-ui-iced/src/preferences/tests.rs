@@ -566,6 +566,24 @@ fn pro_host(sink: Rc<RefCell<Vec<Item>>>, paints: Rc<std::cell::Cell<u32>>, gate
 }
 
 #[test]
+fn the_painted_pane_receives_the_selected_sidebar_row() {
+    let items = Rc::new(RefCell::new(Vec::new()));
+    let mut host = pro_host(items.clone(), Rc::default(), false);
+    let target = Rc::new(RefCell::new(None));
+    let heard = target.clone();
+    host.services.focus = Box::new(move |node| *heard.borrow_mut() = Some(node));
+    host.open(SectionId::Layouts);
+    let row = host.controller.shell().selected_nav_row();
+    assert_eq!(target.borrow().as_ref(), Some(&row));
+    assert!(
+        items
+            .borrow()
+            .iter()
+            .any(|item| item.id == row && crate::a11y::focusable(item))
+    );
+}
+
+#[test]
 fn a_system_accent_change_repaints_the_open_page() {
     struct OpenPage {
         host: Rc<RefCell<Host>>,
