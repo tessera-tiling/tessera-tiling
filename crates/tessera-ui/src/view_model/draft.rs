@@ -97,7 +97,7 @@ impl PreferencesDraft {
                         ControlId::ReturnMonitor.id(),
                         (
                             tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
-                            crate::preferences::pages::areas::return_monitor_description(prefs),
+                            super::pages::areas::return_monitor_description(prefs),
                         ),
                         prefs.general.return_windows_with_monitor,
                     )

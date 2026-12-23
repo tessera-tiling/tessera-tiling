@@ -206,16 +206,6 @@ pub fn follow_control(node: &NodeId) -> Option<ControlId> {
     })
 }
 
-pub(crate) fn return_monitor_description(model: &PreferencesModel) -> tessera_i18n::Message {
-    if destination_unavailable(model).is_none()
-        && model.general.control_offered(ControlId::FollowThrown.id())
-    {
-        tessera_i18n::ids::UI_RETURN_MONITOR_WORKSPACE
-    } else {
-        tessera_i18n::ids::UI_RETURN_MONITOR_PLACE
-    }
-}
-
 pub(super) fn monitor_return(
     bindings: &mut Bindings,
     page: &NodeId,
@@ -241,8 +231,9 @@ pub(super) fn monitor_return(
         .with_layout(LINE_ROW)
         .with_text(title)
         .with_child(
-            TreeNode::new(row.child("description"), NodeKind::Note)
-                .with_text(TextRef::new(return_monitor_description(model))),
+            TreeNode::new(row.child("description"), NodeKind::Note).with_text(TextRef::new(
+                crate::view_model::pages::areas::return_monitor_description(model),
+            )),
         )
         .with_child(switch);
     group_card(
