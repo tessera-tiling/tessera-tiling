@@ -458,6 +458,14 @@ impl SectionContribution for FakeSection {
 
 pub mod navigation_fixture;
 
+/// The displayed position removed, the new length and the expected position.
+/// An empty list returns to New. Run the same cases on contributed sheets and the real page.
+pub fn check_removal_focus(mut check: impl FnMut(usize, usize, Option<usize>)) {
+    for (removed, remaining, target) in [(1, 3, Some(1)), (1, 1, Some(0)), (0, 0, None)] {
+        check(removed, remaining, target);
+    }
+}
+
 /// Exercise a contributed page through a provider's dialog selection and event lookup.
 /// The page owns the draft even when a session update replaces the tree behind it.
 pub fn assert_page_sheet(mut presented: impl FnMut(&dyn PreferencesPage) -> Option<TreeNode>) {
