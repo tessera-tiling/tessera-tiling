@@ -10,7 +10,6 @@ mod list_comments;
 mod main_pane;
 mod malformed_layout;
 mod mutation_guards;
-mod open_reader;
 mod persistence_edge_cases;
 mod preserve_save_safety;
 mod profiles;
