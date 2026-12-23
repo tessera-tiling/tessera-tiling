@@ -5,7 +5,11 @@
 //! Only the commands that act on the user's request call [`IntegrationInstaller`]; normal
 //! startup reads the script through [`crate::integrity`] and never writes it.
 
+use std::fs;
+use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
 
 use tessera_backend::IntegrationKind;
 use tessera_backend::integration::{
@@ -66,14 +70,22 @@ impl IntegrationInstaller for KwinScript {
     /// loads a script when the session starts, so there is nothing to enable here.
     fn install(&self) -> std::io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
-        if let Some(parent) = main_js.parent() {
-            std::fs::create_dir_all(parent)?;
+        let metadata = self.dir().join("metadata.json");
+        fs::create_dir_all(&self.data_home)?;
+        let mut dir = self.data_home.clone();
+        let relative = main_js.strip_prefix(&dir).map_err(io::Error::other)?;
+        for component in relative.parent().into_iter().flat_map(Path::iter) {
+            dir.push(component);
+            match fs::create_dir(&dir) {
+                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+                _ => {}
+            }
+            let info = fs::symlink_metadata(&dir)?;
+            if !info.is_dir() || info.uid() != rustix::process::geteuid().as_raw() {
+                return Err(io::Error::other(dir.display().to_string()));
+            }
         }
-        std::fs::write(self.dir().join("metadata.json"), package::metadata_json())?;
-        std::fs::write(main_js, package::main_js())?;
-        if self.state() != IntegrationState::Current {
-            return Err(std::io::Error::other(self.dir().display().to_string()));
-        }
+        replace_pair(&metadata, &main_js, publish, stage)?;
         Ok(InstallReport {
             enable_failure: None,
         })
@@ -90,6 +102,84 @@ impl IntegrationInstaller for KwinScript {
             cleanup_failures: Vec::new(),
         })
     }
+}
+
+fn stage(path: &Path, source: &mut dyn Read) -> io::Result<NamedTempFile> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing parent"))?;
+    let mut file = NamedTempFile::new_in(parent)?;
+    io::copy(source, &mut file)?;
+    file.as_file().sync_all()?;
+    Ok(file)
+}
+
+fn publish(file: NamedTempFile, path: &Path) -> io::Result<()> {
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn previous(
+    path: &Path,
+    copy: &mut impl FnMut(&Path, &mut dyn Read) -> io::Result<NamedTempFile>,
+) -> io::Result<Option<NamedTempFile>> {
+    use rustix::fs::{Mode, OFlags};
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let mut file = match rustix::fs::open(path, flags, Mode::empty()) {
+        Ok(fd) => fs::File::from(fd),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let info = file.metadata()?;
+    if !info.is_file() || info.uid() != rustix::process::geteuid().as_raw() {
+        return Err(io::Error::other(path.display().to_string()));
+    }
+    copy(path, &mut file).map(Some)
+}
+
+fn restore(path: &Path, old: Option<NamedTempFile>) -> io::Result<()> {
+    let Some(file) = old else {
+        return fs::remove_file(path);
+    };
+    file.persist(path).map_err(|error| {
+        // Leave the recovery copy beside its destination if rollback itself fails.
+        let _ = error.file.keep();
+        error.error
+    })?;
+    Ok(())
+}
+
+fn replace_pair(
+    meta: &Path,
+    js: &Path,
+    mut rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
+    mut copy: impl FnMut(&Path, &mut dyn Read) -> io::Result<NamedTempFile>,
+) -> io::Result<()> {
+    let metadata = package::metadata_json();
+    let script = package::main_js();
+    let mut source = script;
+    let new_meta = copy(meta, &mut metadata.as_slice())?;
+    let new_js = copy(js, &mut source)?;
+    let old_meta = previous(meta, &mut copy)?;
+    let old_js = previous(js, &mut copy)?;
+    rename(new_meta, meta)?;
+    if let Err(error) = rename(new_js, js) {
+        restore(meta, old_meta)?;
+        return Err(error);
+    }
+    let verify = |path: &Path, expected: &[u8]| -> io::Result<()> {
+        if fs::read(path)? != expected {
+            return Err(io::Error::other(path.display().to_string()));
+        }
+        Ok(())
+    };
+    if let Err(error) = verify(meta, &metadata).and_then(|()| verify(js, script)) {
+        let script_result = restore(js, old_js);
+        restore(meta, old_meta)?;
+        script_result?;
+        return Err(error);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -131,7 +221,6 @@ mod tests {
 #[cfg(test)]
 mod replacement_tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn install_restores_both_files_on_each_failed_step() {
