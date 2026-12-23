@@ -136,7 +136,11 @@ Item {
             enabled: view.node.enabled
             highlighted: view.node.prominent
             Accessible.name: text
-            onClicked: view.controller.press(view.node.id)
+            // Qt clears the mark on a press; the page decides which entry is chosen.
+            onClicked: {
+                checked = Qt.binding(() => view.node.checked === true);
+                view.controller.press(view.node.id);
+            }
         }
     }
 
