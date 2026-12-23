@@ -60,7 +60,7 @@ impl ConfigStore {
 
     /// Gives up the kept answer to the first question when the person wrote the setting into the
     /// file after it. The retry of the failed save would put the older answer over that text.
-    pub(in crate::wiring) fn yield_to_newer_choice(&mut self) {
+    fn yield_to_newer_choice(&mut self) {
         if self.tiling_override().is_some() || first_start::remembered(&self.path).is_none() {
             return;
         }
@@ -82,6 +82,7 @@ impl ConfigStore {
         if self.save_due.is_none_or(|due| !force && due > now) {
             return Ok(());
         }
+        self.yield_to_newer_choice();
         self.save_due = None;
         self.save()
     }
