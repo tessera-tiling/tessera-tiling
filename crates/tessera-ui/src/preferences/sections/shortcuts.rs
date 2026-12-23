@@ -28,7 +28,7 @@ pub struct ShortcutRowDescription {
 /// Which rows of the Shortcuts page a filter keeps.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShortcutFilter {
-    /// The main commands of the prototype.
+    /// The main commands.
     Primary,
     /// Every row.
     All,

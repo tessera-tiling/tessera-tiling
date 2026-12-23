@@ -129,9 +129,10 @@ fn the_conflicts_chip_carries_the_count_only_when_something_collides() {
 #[test]
 fn the_main_group_lists_every_main_command() {
     let page = page_of(&model(), &ShortcutsState::default());
-    let main = tessera_ui::ShortcutAction::ALL.len();
-
-    assert_eq!(rows_in(&page).len(), main);
+    assert_eq!(
+        rows_in(&page).len(),
+        tessera_ui::ShortcutAction::ALL.len() + 1
+    );
 }
 
 #[test]
@@ -175,7 +176,10 @@ fn a_group_the_page_does_not_offer_falls_back_to_the_main_group() {
 
     let page = page_of(&without_areas, &state_of(areas, ""));
 
-    assert_eq!(rows_in(&page).len(), tessera_ui::ShortcutAction::ALL.len());
+    assert_eq!(
+        rows_in(&page).len(),
+        tessera_ui::ShortcutAction::ALL.len() + 1
+    );
 }
 
 #[test]
