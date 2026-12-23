@@ -357,19 +357,28 @@ Item {
     Component {
         id: foldPart
 
-        FormDelegateCollapsible {
+        // The node is the header and the rows under it: the header takes the top of its room.
+        Item {
             readonly property string nodeId: cell.node?.id ?? ""
-            objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
-            label: Ui.text(cell.node)
-            summary: Ui.text(Ui.part(cell.node, "badge"))
-            collapsed: cell.node ? cell.node.checked !== true : true
-            selfToggle: false
-            onClicked: cell.controller.press(cell.node.id)
+            implicitWidth: header.implicitWidth
+            implicitHeight: header.implicitHeight
 
-            ColumnLayout {
-                Repeater {
-                    model: cell.tools.length
-                    delegate: toolDelegate
+            FormDelegateCollapsible {
+                id: header
+                objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
+                width: parent.width
+                height: collapsed ? parent.height : implicitHeight
+                label: Ui.text(cell.node)
+                summary: Ui.text(Ui.part(cell.node, "badge"))
+                collapsed: cell.node ? cell.node.checked !== true : true
+                selfToggle: false
+                onClicked: cell.controller.press(cell.node.id)
+
+                ColumnLayout {
+                    Repeater {
+                        model: cell.tools.length
+                        delegate: toolDelegate
+                    }
                 }
             }
         }
