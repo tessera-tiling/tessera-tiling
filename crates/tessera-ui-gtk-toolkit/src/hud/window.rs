@@ -305,6 +305,7 @@ impl HudWindow {
             .and_then(|surface| surface.downcast_ref::<gdk4_x11::X11Surface>())
         {
             x11.set_user_time(0);
+            let mut first_paint = None;
             // GDK creates the X window without a background, so a manager that frames it
             // shows black until the first paint. Without a compositor the card is opaque:
             // its colour fills the window from the map on. The backend does it, as this
@@ -320,6 +321,7 @@ impl HudWindow {
                         [card.red, card.green, card.blue],
                     );
                     tracing::debug!(?outcome, "{}", self.background_log);
+                    first_paint = Some(self.prepare_first_paint(x11, background));
                 }
             }
             // The port also marks the window as one that takes no focus, not even on a press. The
@@ -342,6 +344,9 @@ impl HudWindow {
             // where it is, hence the withdraw above, which is the path every
             // announcement already takes after the HUD hides itself.
             window.set_visible(true);
+            if let Some(id) = first_paint {
+                x11.disconnect(id);
+            }
             // Sync orders requests on the server, but xfwm4 can still be placing the window.
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next

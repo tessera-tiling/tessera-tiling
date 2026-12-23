@@ -11,6 +11,7 @@
 //! cannot be blended against the desktop. The text and the facade the
 //! composition root holds live in `tessera_ui::hud`.
 
+mod first_paint;
 pub mod paint;
 pub use paint::CairoVectorPainter;
 
