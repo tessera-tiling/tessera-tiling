@@ -175,7 +175,8 @@ impl SlotLayout {
         if self.choice() == choice {
             return;
         }
-        self.begin_pick();
+        *self = self.user().clone();
+        self.picked_over_profile = false;
         let fallback = self.layout();
         match choice {
             LayoutChoice::Native => self.pick(fallback),
@@ -183,16 +184,12 @@ impl SlotLayout {
         }
     }
 
-    fn begin_pick(&mut self) {
+    /// A built-in pick ends any custom layout and the layout of a profile.
+    pub fn pick(&mut self, layout: LayoutId) {
         if let Some(user) = self.beneath.take() {
             *self = *user;
             self.picked_over_profile = true;
         }
-    }
-
-    /// A built-in pick ends any custom layout and the layout of a profile.
-    pub fn pick(&mut self, layout: LayoutId) {
-        self.begin_pick();
         self.selection = Selection::BuiltIn(layout);
     }
 
