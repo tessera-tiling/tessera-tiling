@@ -582,3 +582,6 @@ fn contributed_page_sheet() {
             .cloned()
     });
 }
+
+#[cfg(test)]
+mod recorder_tests;

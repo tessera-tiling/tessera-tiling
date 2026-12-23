@@ -13,6 +13,7 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
 mod notice_press;
+mod session_recorder;
 mod shown_reason;
 pub use notice_press::assert_notice_press;
 pub use shown_reason::shown_reason;

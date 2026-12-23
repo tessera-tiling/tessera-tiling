@@ -224,7 +224,9 @@ fn the_recorder_follows_the_core_chord_grammar() {
     live(TEST, || {
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.gtk_behavior");
-        assert_recorder_follows_core(&mut LiveRecorder::new(Rc::new(PlainLook::xfce()), &app));
+        let mut recorder = LiveRecorder::new(Rc::new(PlainLook::xfce()), &app);
+        recorder.contributed_row();
+        assert_recorder_follows_core(&mut recorder);
     });
 }
 

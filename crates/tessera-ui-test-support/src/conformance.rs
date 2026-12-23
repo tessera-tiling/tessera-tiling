@@ -521,3 +521,4 @@ mod notice_events;
 pub use notice_events::NoticeEvents;
 mod reader;
 pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
+pub mod session_recorder;
