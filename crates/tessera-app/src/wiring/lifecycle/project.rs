@@ -174,14 +174,18 @@ impl App {
         }
         self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
-        if !picked
+        let from_file = self.restore_layouts_on_launch() || self.per_workspace_layouts_enabled();
+        let covered = picked || self.state.effective(output).shows_profile_layout();
+        if !(from_file && covered)
             && let Some(key) = stored_custom_key
-            && !self.state.effective(output).shows_profile_layout()
             && self.layouts.has_script(&key)
         {
-            // The choice survives the selection above, suspended or not.
-            self.state
-                .set_layout_choice(output, tessera_core::model::LayoutChoice::Custom(key));
+            // The choice survives the selection above, suspended or not, and beneath the layout
+            // of a profile.
+            let entry = self.state.slot_mut(output);
+            let user = entry.user();
+            let user = tessera_core::model::SlotLayout::new(user.layout(), Some(key), user.options);
+            *entry = entry.clone().with_user(user);
             self.persist_output_layouts();
             self.persist_workspace_layouts();
         }

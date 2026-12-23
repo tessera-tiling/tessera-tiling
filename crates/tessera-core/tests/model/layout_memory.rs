@@ -558,8 +558,8 @@ fn a_pick_over_the_layout_of_a_profile_belongs_to_the_user() {
 
     run(&mut state, on_a(Command::SelectLayout(LayoutId::Row)));
     let chosen = state.end_profile_layouts();
-    show_profile_layout(&mut state, A, LayoutId::Column);
     state.keep_over_profile(&chosen);
+    show_profile_layout(&mut state, A, LayoutId::Column);
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
     show_profile_layout(&mut state, A, LayoutId::Column);
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
@@ -587,7 +587,6 @@ fn reload_keeps_the_pick_but_reads_its_layout_and_size_from_the_new_entry() {
             ..LayoutOptions::default()
         },
     );
-    show_profile_layout(&mut state, A, LayoutId::Column);
     state.keep_over_profile(&chosen);
     show_profile_layout(&mut state, A, LayoutId::Column);
     let entry = state.effective(Some(A));

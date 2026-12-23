@@ -492,6 +492,7 @@ pub use language::{
     relocalize_tray,
 };
 
+mod layout_arrangement;
 mod layout_memory;
 mod layout_splits;
 mod layout_workspaces;
