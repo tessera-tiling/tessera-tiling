@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences window takes its height back when a panel that cut the work area leaves.
 
-use crate::support::{OpenPreferences, adwaita_look, settle_until, synced, test_env};
+use crate::support::{OpenPreferences, adwaita_look, settle_until, synced, test_env, window_frame};
 
 use gtk4::prelude::*;
 use tessera_ui::toolkit::layout::WindowSpec;
@@ -94,12 +94,12 @@ fn the_preferences_window_recovers_after_work_area_grows() {
         });
         window.queue_resize();
         settle_until("the window to fit the work area", || {
-            window.height() == work_area_height(window)
+            window_frame(window).size.1 == work_area_height(window)
         });
 
         conn.destroy_window(panel).unwrap();
         conn.sync().unwrap();
         settle_until("the asked height to return", || window.height() == HEIGHT);
-        assert!(window.height() <= work_area_height(window));
+        assert!(window_frame(window).size.1 <= work_area_height(window));
     });
 }
