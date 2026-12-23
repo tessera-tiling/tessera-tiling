@@ -169,7 +169,8 @@ impl App {
         });
         if let Err(error) = result {
             if self.store.config.session_shortcuts() != previous.session_shortcuts() {
-                super::shortcuts::change_persisted_binding(self, |app| {
+                // The old name stays in memory when this save fails too, and is saved later.
+                super::shortcuts::change_and_register(self, |app| {
                     app.store.config = previous;
                     Ok(())
                 })?;
