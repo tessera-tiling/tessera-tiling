@@ -60,7 +60,7 @@ pub fn check(app: &App, case: &str) -> Press {
     let model = tray_model(app);
     let tree = TRAY
         .with_borrow(|slot| slot.clone())
-        .expect("UNRUN: no tray tree");
+        .expect("no tray tree delivered");
     assert!(tree.root().attention.is_some());
     let messages = POSTED.with_borrow(|messages| messages.clone());
     if case == "login" {

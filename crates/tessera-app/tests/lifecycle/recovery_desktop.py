@@ -50,7 +50,7 @@ def instrument(src):
     startup = src / "wiring/startup.rs"
     load = "    let language = crate::ProcessLanguage::default();"
     replace(startup, load, """
-    assert_eq!(ui.id.as_str(), std::env::var("TESSERA_TEST_UI").unwrap(), "UNRUN: wrong provider");
+    assert_eq!(ui.id.as_str(), std::env::var("TESSERA_TEST_UI").unwrap(), "wrong provider");
     #[cfg(target_os = "linux")]
     if ui.id == tessera_ui::UiProviderId::ADWAITA {
         tessera_backend_gnome::doubles::gnome_live::admit_once();
@@ -62,7 +62,7 @@ def instrument(src):
     let case = std::env::var("TESSERA_TEST_CASE").unwrap();
     assert!(std::env::args().any(|arg| arg == "--autostart"));
     assert!(!open_preferences);
-    assert!(session.missing_tiling_operations().is_empty(), "UNRUN: incomplete backend");
+    assert!(session.missing_tiling_operations().is_empty(), "incomplete backend");
     if crate::platform::restarted_after_loss() {
         assert_ne!(case, "login");
         assert!(!session.stopped() && session.store.fault.is_none());
@@ -97,7 +97,7 @@ def instrument(src):
         if started.elapsed().as_secs() < 3 || (case != "login" && !client.borrow().stopped()) {
             return true;
         }
-        assert!(tray.borrow().is_some(), "UNRUN: no tray");
+        assert!(tray.borrow().is_some(), "no tray for {case}");
         let press = recovery_probe::check(&client.borrow(), &case);
         recovery_probe::record(&case);
         match press {
@@ -128,8 +128,6 @@ def require_machine(machine, env):
 
 
 def verify(case, events):
-    if not events:
-        raise RuntimeError(f"UNRUN: no live result for {case}")
     expected = [case] if case == "login" else [case, "replacement"]
     if events != expected:
         raise RuntimeError(f"{case}: expected {expected}, received {events}")
@@ -170,7 +168,11 @@ def exercise(binary, home, case, machine):
     if machine in LINUX:
         env.setdefault("XDG_DATA_HOME", str(Path.home() / ".local/share"))
     env.pop("TESSERA_RELAUNCH", None)
-    subprocess.run([str(binary), "--autostart"], env=env, check=True, timeout=150)
+    try:
+        subprocess.run([str(binary), "--autostart"], env=env, check=True, timeout=150)
+    except subprocess.SubprocessError as error:
+        events = result.read_text().splitlines() if result.exists() else []
+        raise RuntimeError(f"{case}: {error}, received {events}") from error
     # Unix exec waits for the replacement. Windows and macOS spawn a new process.
     deadline = time.monotonic() + 30
     while case != "login" and result.exists() and time.monotonic() < deadline:
@@ -232,5 +234,5 @@ if __name__ == "__main__":
     parser.add_argument("machine", choices=[*LINUX, "macos", "windows"])
     try:
         run(parser.parse_args().machine)
-    except (KeyError, OSError, subprocess.SubprocessError) as error:
-        raise SystemExit(f"UNRUN: recovery desktop did not complete: {error}") from error
+    except KeyError as error:
+        raise SystemExit(f"UNRUN: missing desktop setting {error}") from error
