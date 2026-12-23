@@ -702,3 +702,62 @@ fn a_show_with_no_area_named_shows_nothing() {
         hud.destroy();
     })
 }
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn working_set_native_buttons_dispatch_once() {
+    use tessera_ui::{
+        tray::TrayAction,
+        working_set::{Card, CardEvent},
+    };
+    fn buttons(widget: &gtk4::Widget, found: &mut Vec<gtk4::Button>) {
+        if let Some(button) = widget.downcast_ref::<gtk4::Button>() {
+            found.push(button.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(w) = child {
+            buttons(&w, found);
+            child = w.next_sibling();
+        }
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("buttons");
+        hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        hud.input
+            .bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+        for (label, event) in [("Try again", CardEvent::Retry), ("Close", CardEvent::Close)] {
+            hud.show(
+                &Card {
+                    title: "Desk".into(),
+                    placed: 0,
+                    total: 1,
+                    lines: vec!["Mail".into()],
+                    action: Some("Try again".into()),
+                    close: Some("Close".into()),
+                    speak: true,
+                }
+                .tree(),
+            );
+            let mut found = vec![];
+            buttons(hud.window.card.upcast_ref(), &mut found);
+            assert_eq!(found.len(), 2);
+            assert!(
+                found.iter().all(
+                    |b| b.is_focusable() && b.accessible_role() == gtk4::AccessibleRole::Button
+                )
+            );
+            let button = found
+                .iter()
+                .find(|b| b.label().as_deref() == Some(label))
+                .unwrap();
+            button.emit_clicked();
+            assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+            for button in found {
+                button.emit_clicked();
+            }
+            assert!(rx.try_recv().is_err());
+        }
+        hud.destroy();
+    });
+}

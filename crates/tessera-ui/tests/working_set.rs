@@ -2,20 +2,6 @@
 use tessera_ui::working_set::Card;
 
 #[test]
-fn card_actions_are_distinct() {
-    use tessera_ui::working_set::CardEvent;
-    assert_ne!(CardEvent::Cancel, CardEvent::Close);
-}
-
-#[test]
-fn working_set_announces_boundaries_and_only_tenths() {
-    assert!(Card::announce(None, 0, 50, false));
-    assert!(!Card::announce(Some(1), 2, 50, false));
-    assert!(Card::announce(Some(4), 5, 50, false));
-    assert!(Card::announce(Some(5), 5, 50, true));
-}
-
-#[test]
 fn working_set_fallback_is_partial_and_success_only_offers_close() {
     use tessera_core::saved_session::{RestoreOutcome as O, RestoreReport};
     let l = tessera_i18n::Localizer::with_locale("en");
@@ -48,8 +34,8 @@ fn working_set_fallback_is_partial_and_success_only_offers_close() {
 }
 
 #[test]
-fn working_set_partial_card_dispatches_retry_or_close_once() {
-    use tessera_ui::{hud::HudInput, tray::TrayAction, working_set::CardEvent};
+fn working_set_partial_card_has_named_retry_and_close_buttons() {
+    use tessera_ui::{tray::TrayAction, working_set::CardEvent};
     let card = Card {
         title: "desk".into(),
         placed: 0,
@@ -59,13 +45,37 @@ fn working_set_partial_card_dispatches_retry_or_close_once() {
         close: Some("Close".into()),
         speak: true,
     };
-    let input = HudInput::default();
-    let (tx, rx) = std::sync::mpsc::channel();
-    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
-    for (right, event) in [(false, CardEvent::Retry), (true, CardEvent::Close)] {
-        let press = input.arm(&card.tree());
-        assert!(press.activate_side(right));
-        assert!(!press.activate());
-        assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+    let tree = card.tree();
+    let buttons: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.kind == tessera_ui::toolkit::component::NodeKind::Button)
+        .collect();
+    assert_eq!(buttons.len(), 2);
+    assert!(tree.root().action.is_none());
+    for (label, event) in [("Retry", CardEvent::Retry), ("Close", CardEvent::Close)] {
+        let button = buttons
+            .iter()
+            .find(|node| node.action == Some(TrayAction::SessionCard(event)))
+            .unwrap();
+        assert_eq!(button.accessible_name, button.text);
+        assert_eq!(
+            button
+                .text
+                .as_ref()
+                .unwrap()
+                .resolve(&tessera_i18n::Localizer::with_locale("en")),
+            label
+        );
     }
+    assert!(tree.root().live.is_some());
+    assert!(
+        Card {
+            speak: false,
+            ..card
+        }
+        .tree()
+        .root()
+        .live
+        .is_none()
+    );
 }

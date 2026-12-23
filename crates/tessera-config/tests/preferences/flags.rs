@@ -485,8 +485,14 @@ fn session_shortcuts_existing_keys_win_over_new_defaults_without_persisting_the_
     assert_eq!(bindings.commands["focus-ccw"], CommandBinding::Disabled);
     config.set_bindings(&bindings).unwrap();
     assert!(!config.extra.contains_key("focus-ccw"));
+    config.move_session_shortcut("desk", Some("office"));
+    assert_eq!(config.session_shortcuts()["office"], "<Alt><Shift>j");
+    assert_eq!(
+        config.bindings().unwrap().commands["focus-ccw"],
+        CommandBinding::Disabled
+    );
     config
-        .set_session_shortcut("desk", "", PrimaryModifier::Control)
+        .set_session_shortcut("office", "", PrimaryModifier::Control)
         .unwrap();
     assert!(matches!(
         config.bindings().unwrap().commands["focus-ccw"],
