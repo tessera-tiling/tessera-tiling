@@ -88,6 +88,58 @@ fn a_session_whose_windows_are_in_place_is_reported_at_once() {
     );
 }
 
+/// A desktop whose integration has not connected: a start with the window open waits for it.
+struct NotConnected;
+
+impl tessera_backend::BackendFactory for NotConnected {
+    fn id(&self) -> tessera_backend::BackendSlug {
+        tessera_backend::BackendSlug::new("kwin_wayland")
+    }
+
+    fn probe(&self) -> tessera_backend::Probe {
+        tessera_backend::Probe::unavailable(tessera_backend::UnavailableReason::IntegrationAbsent {
+            kind: tessera_backend::IntegrationKind::CompositorScript,
+        })
+    }
+
+    fn open(
+        &self,
+        _: &tessera_backend::Probe,
+    ) -> Result<Box<dyn tessera_backend::SessionDriver>, tessera_backend::BackendError> {
+        unreachable!("an absent integration is never opened")
+    }
+}
+
+#[test]
+fn a_session_is_neither_restored_nor_replaced_before_the_desktop_is_read() {
+    let saved = saved(&named());
+    let dir = tempfile::tempdir().unwrap();
+    tessera_config::write_session(dir.path(), &saved).unwrap();
+    let config = dir.path().join("tessera.yml");
+    std::fs::write(&config, CONFIG).unwrap();
+    let mut waiting = common::session::scripted_session(config, &NotConnected);
+    waiting.with_feature_access(pro());
+    let launcher = CLASSES
+        .into_iter()
+        .fold(FakeLauncher::default(), |launcher, (_, class)| {
+            launcher.with_app(key(class), gimp())
+        });
+
+    let refused = [
+        waiting.save_window_session(dir.path(), saved.name.clone(), true, 1),
+        waiting.start_restore(saved.clone(), &launcher, true),
+    ];
+
+    let kept = tessera_config::read_session(dir.path(), &saved.name).unwrap();
+    assert_eq!((launcher.launched(), kept), (vec![], saved));
+    for refused in refused {
+        let text = refused
+            .unwrap_err()
+            .render(&tessera_i18n::Localizer::with_locale("en"));
+        assert!(text.contains("Waiting for the window manager"), "{text}");
+    }
+}
+
 #[test]
 fn a_missing_application_is_not_launched_when_launching_is_off() {
     let mut fx = named();
