@@ -134,9 +134,22 @@ fn a_keyboard_change_keeps_the_key_of_a_saved_session() {
         .push(BackendEvent::KeyboardLayoutChanged);
     session.handle(Input::Tick).result.unwrap();
 
-    let keys = keys.lock().unwrap();
-    assert_eq!(keys.len(), 2);
-    assert_eq!(keys[1], started);
+    {
+        let keys = keys.lock().unwrap();
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[1], started);
+    }
+    pro(&mut session);
+    desktop
+        .0
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::ShortcutTriggered(
+            ShortcutAction::OpenSession(0),
+        ));
+    session.handle(Input::Tick).result.unwrap();
+    assert!(session.restore_in_progress() || session.last_restore_report().is_some());
 }
 
 #[test]
