@@ -209,6 +209,10 @@ impl CompositorBridgeClient for KwinBridgeClient {
         page
     }
 
+    fn snapshot_fault(error: Self::Error) -> BackendError {
+        crate::error::snapshot_error(error)
+    }
+
     fn assemble_snapshot(
         &self,
         epoch: SessionEpoch,
