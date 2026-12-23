@@ -109,6 +109,7 @@
           "artifacts/**/*windows*.zip",
           "artifacts/**/*windows*.msi",
           "release-assets/tessera-*-config.schema.json",
+          "release-assets/tessera-*-core-source.tar.gz",
           "release-assets/SHA256SUMS",
           "release-assets/SHA256SUMS.asc"
         ],

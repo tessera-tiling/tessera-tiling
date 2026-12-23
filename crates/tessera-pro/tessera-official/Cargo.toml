@@ -1,0 +1,40 @@
+[package]
+name = "tessera-official"
+description = "The official Tessera executables: the core with the Pro extension."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Elastic-2.0"
+publish = false
+build = "build.rs"
+default-run = "tessera-official"
+
+[lints]
+workspace = true
+
+[features]
+default = ["ui-plugins"]
+ui-plugins = ["tessera-app/ui-plugins"]
+ui-iced = ["tessera-app/ui-iced"]
+
+[[bin]]
+name = "tessera-official"
+path = "src/main.rs"
+
+[[bin]]
+name = "tessera-official-gui"
+path = "src/gui_main.rs"
+
+[dependencies]
+tessera-app.workspace = true
+tessera-pro.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tessera-i18n.workspace = true
+# The MCP smoke drives the official binary in a private X session.
+tessera-app-test-support.workspace = true
+tessera-mcp.workspace = true
+
+[build-dependencies]
+tessera-app-build-support.workspace = true
