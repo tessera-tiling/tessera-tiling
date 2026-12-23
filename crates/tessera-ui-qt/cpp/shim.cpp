@@ -101,8 +101,8 @@ void register_icons() {
     }
     registered = true;
     // The icons are in `:/icons/hicolor` (`icons.qrc`), where Qt's and KDE's icon loaders both look
-    // for the hicolor theme; KDE's never reads the fallback paths. A host with no hicolor index
-    // still finds them through the fallback path.
+    // for the hicolor theme; KDE's reads the fallback paths last, after shorter names. A host with
+    // no hicolor index still finds them through the fallback path.
     auto fallback = QIcon::fallbackSearchPaths();
     fallback.append(QStringLiteral(":/icons/hicolor/scalable/apps"));
     QIcon::setFallbackSearchPaths(fallback);
