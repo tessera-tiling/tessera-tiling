@@ -768,16 +768,12 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
     let yaml_before = std::fs::read_to_string(&config_path).unwrap();
     let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
         .expect_err("a minimum that overlaps neighbours must be refused");
-    // The refusal is a partial preference failure whose detail is the localized
-    // geometry sentence, never the core crate's English `Display`.
-    assert_eq!(
-        error.message_id(),
-        tessera_app::message_ids::PREFERENCES_PARTIAL
-    );
+    // Nothing was applied, so the refusal is the localized geometry sentence alone, never the
+    // core crate's English `Display`.
     let localizer = session.localizer();
     assert_eq!(
-        error.render_cause(localizer),
-        Some(localizer.text("error-app-command-geometry-refused"))
+        error.render(localizer),
+        localizer.text("error-app-command-geometry-refused")
     );
     // The refused minimum never reaches the driver: no window is moved over a neighbour.
     for placement in &initial_placements {

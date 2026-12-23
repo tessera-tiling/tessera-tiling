@@ -107,7 +107,9 @@ impl AppError {
             | CoreError::InvalidScreenIndex(_) => COMMAND_NO_OUTPUT,
             CoreError::WorkspaceTopologyUnavailable => COMMAND_UNSUPPORTED,
             CoreError::Unhandled => message_ids::COMMAND_UNAVAILABLE,
-            CoreError::Layout(LayoutError::DegenerateGeometry) => COMMAND_GEOMETRY_REFUSED,
+            CoreError::Layout(LayoutError::DegenerateGeometry | LayoutError::FloorsExceedArea) => {
+                COMMAND_GEOMETRY_REFUSED
+            }
             CoreError::InvalidWorkspace(_)
             | CoreError::InvalidMainPaneCount
             | CoreError::EmptyConfiguredLayouts

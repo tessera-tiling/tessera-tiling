@@ -67,16 +67,14 @@ pub(super) fn apply(
         PreferencesChange::SetCenteredMaxWidth(percent) => {
             session
                 .store
-                .update_prefs(|p| p.centered_max_width_percent = percent)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+                .edit_prefs(|p| p.centered_max_width_percent = percent)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::SetAdaptiveColumnMinWidth(mm) => {
             session
                 .store
-                .update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+                .edit_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::ApplyLayoutSuggestion { output } => {
             if !session.accept_layout_suggestion(&output)? {

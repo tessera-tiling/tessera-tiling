@@ -95,7 +95,7 @@ impl App {
     /// The preference-change steps of [`App::project`]: the policy follows
     /// the file. The layout in use, the main pane the
     /// user set at runtime and the runtime tiling switch stay as they are.
-    fn project_preferences(&mut self) -> Result<(), AppError> {
+    pub(in crate::wiring) fn project_preferences(&mut self) -> Result<(), AppError> {
         let settings = self
             .store
             .config
