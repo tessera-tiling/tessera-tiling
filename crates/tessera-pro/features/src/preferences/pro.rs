@@ -364,7 +364,7 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                     .with_decorative(true)
                     .with_symbol(symbol)
                     .with_layout(LayoutSpec {
-                        size: SizeRule::Metric(Measure::IconSide),
+                        size: SizeRule::Metric(Measure::AppTileSize),
                         ..LayoutSpec::of(NodeKind::Diagram)
                     }),
             );
