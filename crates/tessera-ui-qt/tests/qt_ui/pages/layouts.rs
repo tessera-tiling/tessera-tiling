@@ -678,12 +678,15 @@ crate::support::qt_tests! {
     /// tells it to keep it: without that, the picture is gone for a moment at every change.
     fn the_big_picture_stays_while_the_next_one_loads() {
         let window = OpenWindow::open();
+        // Wide and high enough to have the big picture inside the window.
+        assert!(window.root.set_text("preferences", "minHeight", "780"));
+        assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
-        let drawn = window.app().drawn().with_accent_in_force();
+        let drawn = window.app().model().drawn.with_accent_in_force();
         let scheme = if window.text("preferences", "dark") == "true" { drawn.dark } else { drawn.light };
         let fill = scheme.preview.accent.fill;
         let painted = || window.root.items_painting("layout-detail-preview", [fill.0, fill.1, fill.2]);
-        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn");
+        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn: {fill:?} at {:?}", window.root.item_rect("layout-detail-preview"));
 
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
