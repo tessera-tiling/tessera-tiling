@@ -198,7 +198,13 @@ mod values {
         tessera_ui_test_support::conformance::assert_notice_press(
             &hud.hud,
             support::settle,
-            |label| assert!(LiveHud::window().invoke_text("clickButton",label,0)),
+            |label| {
+                let window = LiveHud::window();
+                for (property, expected) in [("pointerMode", "button"), ("acceptsPointer", "true"), ("rejectsKeyboard", "true")] {
+                    assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
+                }
+                assert!(window.invoke_text("clickButton", label, 0));
+            },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
         );
         support::track(Some(LiveHud::window()));

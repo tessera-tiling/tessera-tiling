@@ -291,10 +291,7 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 slot.shown = now;
                 return slot.size.map(|_| input_region(slot));
             }
-            let mut settings = overlay_settings();
-            if view.press.enabled() {
-                settings.keyboard_interactivity = KeyboardInteractivity::OnDemand;
-            }
+            let settings = card_settings(&view);
             let (window, task) = Message::layershell_open(settings);
             state.windows.insert(window, id);
             state.slots.insert(
@@ -324,12 +321,23 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     }
 }
 
-fn input_region(slot: &Slot) -> Task<Message> {
-    let rect = slot
-        .size
+fn card_settings(view: &HudView) -> NewLayerShellSettings {
+    let mut settings = overlay_settings();
+    if view.press.enabled() {
+        settings.keyboard_interactivity = KeyboardInteractivity::OnDemand;
+    }
+    settings
+}
+
+fn pointer_rect(slot: &Slot) -> Option<Rect> {
+    slot.size
         .filter(|_| slot.view.press.enabled())
         .and_then(|size| Rect::new(0, 0, size.width as u32, size.height as u32))
-        .and_then(|area| hud_draw::card_geometry(&slot.view, area));
+        .and_then(|area| hud_draw::card_geometry(&slot.view, area))
+}
+
+fn input_region(slot: &Slot) -> Task<Message> {
+    let rect = pointer_rect(slot);
     Task::done(Message::SetInputRegion {
         id: slot.window,
         callback: iced_layershell::actions::ActionCallback::new(move |region| {
@@ -434,10 +442,39 @@ mod tests {
         );
     }
 
-    /// A card shows once per slot: a second show reuses the surface, and a destroy drops it.
     #[test]
-    fn show_opens_one_surface_per_card_and_destroy_closes_it() {
+    fn a_button_takes_pointer_input_without_the_keyboard() {
+        let input = tessera_ui::hud::HudInput::default();
+        input.bind(Arc::new(|_| {}));
+        let card = tessera_ui::working_set::Card {
+            title: "Work".into(),
+            placed: 1,
+            total: 2,
+            lines: vec![],
+            action: Some("Cancel".into()),
+            close: None,
+            speak: true,
+        };
+        let press = input.arm(&card.tree());
         let view = HudView {
+            labels: press.labels(&tessera_i18n::Localizer::with_locale("en")),
+            press,
+            ..plain_card()
+        };
+        let settings = card_settings(&view);
+        let mut state = State::default();
+        let _ = apply(&mut state, HudCommand::Show(7, Box::new(view)));
+        let slot = state.slots.get_mut(&7).unwrap();
+        slot.size = Some(iced::Size::new(1024.0, 768.0));
+        assert!(pointer_rect(slot).is_some());
+        assert!(matches!(
+            settings.keyboard_interactivity,
+            KeyboardInteractivity::None
+        ));
+    }
+
+    fn plain_card() -> HudView {
+        HudView {
             labels: vec![],
             speak: true,
             focus: None,
@@ -447,7 +484,12 @@ mod tests {
             detail: None,
             thumbnail: None,
             card: tessera_ui::hud::HUD_CARD,
-        };
+        }
+    }
+
+    #[test]
+    fn show_opens_one_surface_per_card_and_destroy_closes_it() {
+        let view = plain_card();
         let mut state = State::default();
         assert!(apply(&mut state, HudCommand::Show(7, Box::new(view.clone()))).is_some());
         assert!(

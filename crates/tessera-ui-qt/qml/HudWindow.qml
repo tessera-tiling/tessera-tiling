@@ -80,6 +80,9 @@ Window {
 
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
+    property bool layerRejectsKeyboard: true
+    readonly property bool rejectsKeyboard: layerRejectsKeyboard && (flags & Qt.WindowDoesNotAcceptFocus) !== 0
+    readonly property bool acceptsPointer: (flags & Qt.WindowTransparentForInput) === 0
     property string pointerMode: ""
     flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | (pointerMode === "button" ? 0 : Qt.WindowDoesNotAcceptFocus)
     color: "transparent"

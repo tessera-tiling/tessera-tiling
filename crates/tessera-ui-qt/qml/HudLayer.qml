@@ -11,6 +11,7 @@ import org.kde.layershell as LayerShell
 HudWindow {
     screen: Qt.application.screens[screenIndex]
 
+    layerRejectsKeyboard: LayerShell.Window.keyboardInteractivity === LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.scope: "tessera-hud"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.keyboardInteractivity: pointerMode === "button" ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
