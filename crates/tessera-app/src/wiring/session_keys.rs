@@ -102,7 +102,7 @@ impl App {
         {
             return Ok(());
         }
-        change_and_register(self, |app| {
+        super::shortcuts::change_persisted_binding(self, |app| {
             app.store
                 .config
                 .move_session_shortcut(from.as_str(), to.map(SessionName::as_str));

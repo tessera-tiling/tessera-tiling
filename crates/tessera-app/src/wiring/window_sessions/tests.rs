@@ -151,7 +151,7 @@ fn working_set_binding_save_failure_preserves_the_session() {
         let other = SessionName::new("office").unwrap();
         app.save_window_session(dir.path(), name.clone(), false, 1)
             .unwrap();
-        let original = app.config().session_shortcuts().clone();
+        let original = app.config().session_shortcuts();
         let path = dir.path().join("tessera.yml");
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
@@ -164,7 +164,7 @@ fn working_set_binding_save_failure_preserves_the_session() {
         assert!(app.store.unsaved.is_none());
         assert!(session_files::read_session(dir.path(), &name).is_ok());
         assert!(!session_files::session_path(dir.path(), &other).exists());
-        assert_eq!(app.config().session_shortcuts(), &original);
+        assert_eq!(app.config().session_shortcuts(), original);
     }
 }
 

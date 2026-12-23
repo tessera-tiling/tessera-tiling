@@ -407,14 +407,28 @@ pub(super) fn change_and_register(
     session: &mut App,
     change: impl FnOnce(&mut App) -> Result<(), AppError>,
 ) -> Result<(), AppError> {
+    register_with_save(session, change, App::save_or_keep)
+}
+
+/// A file operation cannot proceed on a binding that only exists in memory.
+pub(super) fn change_persisted_binding(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    register_with_save(session, change, |app| app.store.save())
+}
+
+fn register_with_save(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+    save: fn(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
     let confirmed_config = session.store.config.clone();
     // The integration is reconnecting: the change is saved now and registered with every
     // other binding once it is back.
     if session.shortcuts.disconnected {
         change(session)?;
-        return session
-            .save_or_keep()
-            .inspect_err(|_| session.store.config = confirmed_config);
+        return save(session).inspect_err(|_| session.store.config = confirmed_config);
     }
     if session.backend.hotkey_register().is_err() {
         // No facet, no registration: one sentence, nothing to save or roll back.
@@ -425,7 +439,7 @@ pub(super) fn change_and_register(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
-    if let Err(refused) = session.save_or_keep() {
+    if let Err(refused) = save(session) {
         session.store.config = confirmed_config;
         return Err(refused);
     }

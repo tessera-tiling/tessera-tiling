@@ -169,7 +169,7 @@ impl App {
         });
         if let Err(error) = result {
             if self.store.config.session_shortcuts() != previous.session_shortcuts() {
-                super::shortcuts::change_and_register(self, |app| {
+                super::shortcuts::change_persisted_binding(self, |app| {
                     app.store.config = previous;
                     Ok(())
                 })?;
