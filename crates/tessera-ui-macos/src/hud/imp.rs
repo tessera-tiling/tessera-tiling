@@ -70,24 +70,10 @@ fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> 
     )
 }
 
-objc2::define_class!(
-    // SAFETY: this main-thread panel has no additional state or destructor.
-    #[unsafe(super(NSPanel))]
-    #[thread_kind = MainThreadOnly]
-    #[name="TesseraActionPanel"]
-    #[ivars=()]
-    struct ActionPanel;
-    impl ActionPanel {
-        // SAFETY: matches NSWindow's canBecomeKeyWindow signature.
-        #[unsafe(method(canBecomeKeyWindow))]
-        fn can_key(&self)->bool { !self.ignoresMouseEvents() }
-    }
-);
-
 /// The panel and what it keeps between two notices.
 pub struct NativeHud {
     mtm: MainThreadMarker,
-    panel: Retained<ActionPanel>,
+    panel: Retained<NSPanel>,
     /// The panel's content view: the material and the card's content side by side.
     root: Retained<NSView>,
     /// The node of the HUD: its thumbnail and lines are placed in it.
@@ -114,14 +100,15 @@ impl NativeHud {
         // An AppKit init placeholder: `show` sizes the content to the card and places it.
         let rect = NSRect::ZERO;
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-        let allocated = ActionPanel::alloc(mtm).set_ivars(());
-        // SAFETY: initialize the fresh panel through NSPanel's designated initializer.
-        let panel: Retained<ActionPanel> = unsafe {
-            objc2::msg_send![super(allocated),initWithContentRect:rect,styleMask:style,backing:NSBackingStoreType::Buffered,defer:false]
-        };
+        let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+            NSPanel::alloc(mtm),
+            rect,
+            style,
+            NSBackingStoreType::Buffered,
+            false,
+        );
         // SAFETY: the driver owns the retained panel until destroy.
         unsafe { panel.setReleasedWhenClosed(false) };
-        panel.setAutorecalculatesKeyViewLoop(true);
         // The core declares where the HUD stacks; the library only maps that value.
         panel.setLevel(window_level(Surface::Hud));
         panel.setIgnoresMouseEvents(true);

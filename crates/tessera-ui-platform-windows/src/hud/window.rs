@@ -339,11 +339,7 @@ fn card_style(style: isize, buttons: bool) -> isize {
     use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
     let style = style | WS_EX_NOACTIVATE.0 as isize;
     let mask = WS_EX_TRANSPARENT.0 as isize;
-    if buttons {
-        style & !mask & !(WS_EX_NOACTIVATE.0 as isize)
-    } else {
-        style | mask
-    }
+    if buttons { style & !mask } else { style | mask }
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.

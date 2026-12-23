@@ -361,11 +361,9 @@ impl HudWindow {
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
             keep_above();
-            window.set_can_focus(self.press.borrow().enabled());
             return;
         }
         window.set_visible(true);
-        window.set_can_focus(self.press.borrow().enabled());
     }
 
     /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules
