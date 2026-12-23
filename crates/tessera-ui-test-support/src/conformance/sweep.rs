@@ -4,7 +4,6 @@
 //! A provider realizes each swept tree and hands its inventory to the invariants; a section the
 //! core adds is swept with no fixture.
 
-use std::cell::Cell;
 use std::rc::Rc;
 
 use tessera_core::layout::{LayoutId, OutputClass, WindowId};
@@ -12,7 +11,7 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 
 use crate::Platform;
-use crate::preferences::edit::{ControlId, Edit};
+use crate::preferences::edit::Edit;
 use crate::preferences::navigation::{SECTIONS, SectionId};
 use crate::preferences::pages::about;
 use crate::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
@@ -23,7 +22,7 @@ use crate::preferences::pages::shell::shell;
 use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
 use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, LayoutSuggestionRow, Margins, OpenWindowRow, OpenWindows,
+    AboutState, ArrangementChoice, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
     PreferencesModel, RulesState, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
@@ -70,8 +69,8 @@ pub enum SessionState {
     RuleEditor,
     /// A shortcut held by another application.
     ShortcutCollision,
-    /// A session whose controls are off for a reason: no gaps, small windows not floated, two
-    /// area rules, and screen edges that became different while the page was open.
+    /// A session whose controls are off for a reason: no gaps, small windows not floated and
+    /// two area rules.
     ControlsOff,
 }
 
@@ -354,31 +353,10 @@ fn page_tree<P: Profile>(
         Box::new(move || model.clone()) as Box<dyn Fn() -> PreferencesModel>
     };
     let settings = |section| {
-        // The page opens with four equal edges and they change while it is open: opened with
-        // different ones it would show a field for each side.
-        let opens = Cell::new(state == SessionState::ControlsOff);
-        let now = draft();
-        let snapshot: Snapshot = Box::new(move || {
-            let mut draft = now();
-            if opens.replace(false) {
-                draft.model.preferences.general.screen_padding = Margins::default();
-            }
-            draft
-        });
-        let mut page =
-            SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), snapshot)
-                .expect("the settings page builds");
-        if state == SessionState::ControlsOff {
-            page.session_changed().expect("the settings page builds");
-            assert!(
-                section != SectionId::Spacing
-                    || page.tree().nodes().any(|node| {
-                        node.id.key("row") == Some(ControlId::TilingPadding.id()) && !node.enabled
-                    }),
-                "the page keeps the one distance, off"
-            );
-        }
-        page.tree().clone()
+        SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), draft())
+            .expect("the settings page builds")
+            .tree()
+            .clone()
     };
     match section {
         SectionId::Application | SectionId::Spacing | SectionId::Mouse => settings(section),
