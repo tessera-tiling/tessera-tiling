@@ -11,16 +11,16 @@ use tessera_ui::toolkit::recorder::{
 };
 use tessera_ui_platform_windows::{Win32KeyCaptureTranslator, Win32KeyEvent};
 
-pub(crate) enum RecorderInteraction<'a> {
-    Control(&'a NodeId),
-    FieldFocus(bool),
-    LostFocus(&'a NodeId),
-}
+use std::collections::VecDeque;
+use tessera_ui::preferences::window_controller::WindowInput;
 
-impl RecorderInteraction<'_> {
-    pub(crate) fn cancellation(&self, _active: &NodeId) -> Option<Edit> {
-        None
-    }
+/// Queue a window input in delivery order.
+pub(super) fn enqueue(
+    queue: &mut VecDeque<WindowInput>,
+    input: WindowInput,
+    _active: impl FnOnce() -> Option<NodeId>,
+) {
+    queue.push_back(input);
 }
 
 /// The recorder being recorded and its capture.
@@ -82,31 +82,102 @@ mod tests {
     use tessera_ui_test_support::assert_eq;
 
     #[test]
-    fn another_control_or_field_focus_cancels_without_saving_on_both_pages() {
-        for page in ["sessions", "shortcuts"] {
-            let root = NodeId::root(Surface::Preferences).child(page);
-            let active = root.child("recorder");
-            let button = root.child("rename");
-            assert_eq!(
-                RecorderInteraction::Control(&button).cancellation(&active),
-                Some(Edit::Toggle(false))
+    fn rename_receives_the_press_and_typed_text_after_recording_stops() {
+        use tessera_ui_test_support::conformance::session_recorder::SessionRow;
+
+        let row = NodeId::root(Surface::Preferences)
+            .child("sessions")
+            .keyed("row", "Morning");
+        let controls = row.child("controls");
+        let rename = controls.child("rename");
+        let field = controls.child("rename-field");
+        for active in [
+            SessionRow::id(),
+            row.child("copy").child("shortcut").child("recorder"),
+        ] {
+            let mut session = SessionRow::default();
+            session.receive(&SessionRow::id(), Edit::Toggle(true));
+            let mut queue = VecDeque::new();
+            enqueue(
+                &mut queue,
+                WindowInput::Edit(rename.clone(), Edit::Press),
+                || Some(active.clone()),
             );
-            assert_eq!(
-                RecorderInteraction::FieldFocus(true).cancellation(&active),
-                Some(Edit::Toggle(false))
-            );
-            assert_eq!(
-                RecorderInteraction::LostFocus(&active).cancellation(&active),
-                Some(Edit::Toggle(false))
-            );
-            for interaction in [
-                RecorderInteraction::Control(&active),
-                RecorderInteraction::FieldFocus(false),
-                RecorderInteraction::LostFocus(&button),
-            ] {
-                assert_eq!(interaction.cancellation(&active), None);
+            let mut opened = false;
+            let mut typed = String::new();
+            for input in queue.drain(..) {
+                match input {
+                    WindowInput::Edit(id, edit) if id == active => {
+                        session.receive(&SessionRow::id(), edit)
+                    }
+                    WindowInput::Edit(id, Edit::Press) if id == rename && !opened => opened = true,
+                    _ => panic!("unexpected input before typing"),
+                }
             }
+            assert!(opened);
+            assert_eq!(session.observed(), (false, String::new()));
+            enqueue(
+                &mut queue,
+                WindowInput::Edit(field.clone(), Edit::Text("Evening".into())),
+                || None,
+            );
+            if let Some(WindowInput::Edit(id, Edit::Text(text))) = queue.pop_front() {
+                assert_eq!(id, field);
+                typed = text;
+            }
+            assert_eq!(typed, "Evening");
+            assert!(queue.is_empty());
         }
+    }
+
+    #[test]
+    fn shortcuts_search_and_button_edits_follow_cancellation() {
+        let page = NodeId::root(Surface::Preferences).child("shortcuts");
+        let active = page.child("recorder");
+        for (target, edit) in [
+            (page.child("search"), Edit::Text("tile".into())),
+            (page.child("clear"), Edit::Press),
+        ] {
+            let mut queue = VecDeque::new();
+            enqueue(
+                &mut queue,
+                WindowInput::Edit(target.clone(), edit.clone()),
+                || Some(active.clone()),
+            );
+            assert!(
+                matches!(queue.pop_front(), Some(WindowInput::Edit(id, Edit::Toggle(false))) if id == active)
+            );
+            assert!(
+                matches!(queue.pop_front(), Some(WindowInput::Edit(id, value)) if id == target && value == edit)
+            );
+            assert!(queue.is_empty());
+        }
+    }
+
+    #[test]
+    fn late_blur_session_answer_and_recorder_press_leave_capture_alone() {
+        use tessera_ui::preferences::PreferencesChange;
+        let active = recorder();
+        let previous = active.child("previous");
+        let mut queue = VecDeque::new();
+        for input in [
+            WindowInput::Edit(previous.clone(), Edit::Toggle(false)),
+            WindowInput::ChangeAnswered(PreferencesChange::Relaunch, Ok(())),
+            WindowInput::Edit(active.clone(), Edit::Toggle(true)),
+        ] {
+            enqueue(&mut queue, input, || Some(active.clone()));
+        }
+        assert!(
+            matches!(queue.pop_front(), Some(WindowInput::Edit(id, Edit::Toggle(false))) if id == previous)
+        );
+        assert!(matches!(
+            queue.pop_front(),
+            Some(WindowInput::ChangeAnswered(_, Ok(())))
+        ));
+        assert!(
+            matches!(queue.pop_front(), Some(WindowInput::Edit(id, Edit::Toggle(true))) if id == active)
+        );
+        assert!(queue.is_empty());
     }
 
     const TAB: u32 = 0x09;

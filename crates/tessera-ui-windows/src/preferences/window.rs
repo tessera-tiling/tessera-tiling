@@ -204,7 +204,7 @@ impl WinUiApp {
 
     /// Hands `input` to the controller now, or queues it when called reentrantly from a command.
     pub fn post(&self, input: WindowInput) {
-        self.queue.borrow_mut().push_back(input);
+        recorder::enqueue(&mut self.queue.borrow_mut(), input, || None);
         if self.busy.replace(true) {
             return;
         }

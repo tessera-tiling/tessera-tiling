@@ -1312,26 +1312,29 @@ fn live_recorder() -> LiveRecorder {
 
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
-fn the_live_recorder_releases_focus_to_search_without_saving() {
-    use windows::Win32::UI::Accessibility::UIA_EditControlTypeId;
+fn the_live_recorder_stops_on_a_search_edit_without_saving() {
+    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_SHORTCUTS_FILTER);
 
     let _window = common::uia::live_window();
     let mut recorder = live_recorder();
     recorder.start();
     let before = recorder.sent.borrow().len();
     with_uia(recorder.window(), |automation, root| {
-        // SAFETY: focus a text field in the test window on the automation thread.
+        // SAFETY: edit the named Shortcuts filter in this test window.
         unsafe {
-            let edits = automation.CreatePropertyCondition(
-                UIA_ControlTypePropertyId,
-                &VARIANT::from(UIA_EditControlTypeId.0),
-            )?;
-            root.FindFirst(TreeScope_Descendants, &edits)?.SetFocus()
+            let filter = common::uia::named_condition(automation, &name)?;
+            let field = root.FindFirst(TreeScope_Descendants, &filter)?;
+            field.SetFocus()?;
+            let value =
+                field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
+            value.SetValue(windows::core::w!(" "))?;
+            assert_eq!(value.CurrentValue()?.display().to_string(), " ");
+            Ok(())
         }
     })
-    .expect("search accepts focus");
+    .expect("the filter accepts the edit");
     wait_until(APPEAR, || (!recorder.recording()).then_some(()))
-        .expect("moving focus cancels capture");
+        .expect("editing the filter cancels capture");
     assert_eq!(recorder.sent.borrow().len(), before);
     destroy_live(recorder.open.take());
 }
