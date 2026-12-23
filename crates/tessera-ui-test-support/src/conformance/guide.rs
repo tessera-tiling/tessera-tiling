@@ -144,15 +144,6 @@ pub fn verify(
     assert!(compare(&expected, &drift).is_err());
 }
 
-/// Replay a saved observation against the local platform's current reference.
-pub fn replay(provider: &str, mode: &str, contrast: Option<Contrast>, dump: &Value) {
-    assert_eq!(dump["provider"], provider);
-    assert_eq!(dump["mode"], mode);
-    let expected = native_reference(provider, contrast);
-    compare(&expected, &dump["expected"]).unwrap();
-    compare(&expected, &dump["observed"]).unwrap();
-}
-
 fn native_reference(provider: &str, contrast: Option<Contrast>) -> Value {
     let mut expected = reference(&fixture(), contrast).unwrap();
     for state in ["idle", "held", "released"] {
