@@ -253,10 +253,20 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         .and_downcast::<gtk4::ScrolledWindow>()
         .expect("scrollable contributed page");
     let adjustment = scroll.vadjustment();
-    assert!(wait_until_within(Duration::from_secs(5), || adjustment
-        .upper()
-        - adjustment.page_size()
-        > 100.0));
+    assert!(
+        wait_until_within(Duration::from_secs(5), || adjustment.upper()
+            - adjustment.page_size()
+            > 100.0),
+        "{id}: upper={}, page={}, mapped={}, same scroller={}, last event (mapped, height)={:?}",
+        adjustment.upper(),
+        adjustment.page_size(),
+        scroll.is_mapped(),
+        button(&open, FAKE_ANCHOR)
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .as_ref()
+            == Some(scroll.upcast_ref::<gtk4::Widget>()),
+        label_showing(&root(&open), "Event 59").map(|label| (label.is_mapped(), label.height())),
+    );
     adjustment.set_value(80.0);
     open.session.borrow_mut().general.agent_revision = 2;
     open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;
