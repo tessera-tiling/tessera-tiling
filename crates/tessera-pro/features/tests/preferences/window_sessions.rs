@@ -219,7 +219,12 @@ fn the_buttons_of_a_saved_session_go_under_its_name_in_the_narrow_window() {
     let [_, buttons] = row.children.as_slice() else {
         panic!("the row is its text and one group of buttons: {row:?}");
     };
-    assert_eq!(buttons.children.len(), 4);
+    assert_eq!(buttons.children.len(), 3);
+    let shortcut = &row.children[0].children[2];
+    assert_eq!(
+        shortcut.children[0].id,
+        window_sessions::key_id(&page(), "work")
+    );
     assert_eq!(buttons.layout.axis, Axis::Horizontal);
     assert!(buttons.layout.wrap);
 }
@@ -631,6 +636,29 @@ fn working_set_sheet_and_shortcut_changes() {
 }
 
 #[test]
+fn working_set_offers_a_named_shortcut_and_describes_the_window_choice() {
+    tessera_pro::i18n::register();
+    registered();
+    let tree = tree_of(&pro());
+    let en = Localizer::with_locale("en");
+    let choose = node(&tree, &window_sessions::choose_id(&page())).unwrap();
+    assert!(choose.prominent);
+    let help = node(&tree, &choose.described_by[0]).unwrap();
+    assert_eq!(
+        help.text.unwrap().resolve(&en),
+        "Choose which windows go in the session."
+    );
+    for name in ["work", "writing"] {
+        let recorder = node(&tree, &window_sessions::key_id(&page(), name)).unwrap();
+        assert_eq!(recorder.shortcut_empty_text(&en), "Set shortcut");
+        assert_eq!(
+            recorder.accessible_name.unwrap().resolve(&en),
+            format!("Set shortcut for {name}")
+        );
+    }
+}
+
+#[test]
 fn working_set_no_selection_and_no_windows_disable_saving() {
     let p = page();
     let mut sessions = state(pro());
@@ -652,6 +680,7 @@ fn working_set_no_selection_and_no_windows_disable_saving() {
     let mut empty = pro();
     set_page_state(&mut empty, SECTION, &WindowSessionsPaneModel::default());
     let tree = tree_of(&empty);
+    assert!(has_text(&tree, &TextRef::new(pro_ids::UI_WORKING_WINDOWS)));
     assert!(has_text(&tree, &TextRef::new(pro_ids::UI_WORKING_NONE)));
     assert!(
         !node(&tree, &window_sessions::choose_id(&p))

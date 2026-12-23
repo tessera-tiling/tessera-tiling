@@ -250,6 +250,13 @@ fn main() {
                                 table_rows += 1;
                                 row_text(table, table_rows - 1)
                             }
+                            None if tree
+                                .nodes()
+                                .any(|n| n.id == record.id && n.shortcut_action) =>
+                            {
+                                label_in(object.downcast_ref::<NSButton>().unwrap())
+                                    .unwrap_or_default()
+                            }
                             None => text_of(object),
                         },
                     });
