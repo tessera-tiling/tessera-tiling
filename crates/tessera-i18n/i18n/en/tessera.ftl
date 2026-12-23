@@ -207,6 +207,7 @@ error-app-command-unknown-output = the requested organization command names an u
 error-app-command-no-window = there is no active window to act on
 error-app-command-no-tiled-window = there is no organized window on the active output
 error-app-command-no-output = no connected output matches the request
+error-app-command-monitor-without-workspaces = this monitor shows the same windows on every workspace, so the window stays here
 error-app-command-unsupported = this command is not supported on this platform
 error-app-command-invalid-value = the command was given a value Tessera cannot use
 error-app-command-geometry-refused = the layout cannot fit the windows in the available area
@@ -885,6 +886,7 @@ ui-debug-config-preferences-undecodable = Stored preferences could not be read, 
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
 ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing
@@ -1436,6 +1438,7 @@ ui-areas-move-failed = { $failed ->
         [one] The window could not be moved to { $area } and stays selected.
        *[other] { $failed } windows could not be moved to { $area } and stay selected.
     }
+ui-areas-move-reason = { $result } Reason: { $reason }
 ui-areas-undo = Undo
 ui-areas-move-undone = Move undone.
 ui-areas-count = { $count ->

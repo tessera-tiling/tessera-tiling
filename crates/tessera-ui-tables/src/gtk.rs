@@ -44,12 +44,22 @@ pub const DARK_CLASS: &str = "tessera-dark";
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";
 
+/// The same share while the system asks for more contrast (`--dim-opacity` of libadwaita).
+const SECONDARY_OPACITY_HIGH: &str = "0.9";
+
 /// The ink of a small muted text of the light scheme: a tag and the key cap of the Xfce search
 /// (`--muted`). At [`SECONDARY_OPACITY`] a text this small reads too faint on a light card.
-pub const SMALL_MUTED_LIGHT: &str = "alpha(@window_fg_color, 0.8)";
+pub const SMALL_MUTED_LIGHT: &str = "@tessera_small_muted";
+
+/// How much of the text colour a small muted text of the light scheme keeps.
+const SMALL_MUTED_OPACITY: &str = "0.8";
 
 /// How much of the text colour a divider keeps.
 const SEPARATOR_OPACITY: &str = "0.15";
+
+/// How much of the text colour a line keeps while the system asks for more contrast
+/// (`--border-opacity` of libadwaita).
+const LINE_OPACITY_HIGH: &str = "0.5";
 
 /// The GNOME HIG translation of the semantic names.
 #[derive(Clone, Copy, Debug, Default)]
@@ -244,11 +254,9 @@ impl GnomeHig {
         match name {
             Color::WindowBackground => "@window_bg_color".to_owned(),
             Color::Text => "@window_fg_color".to_owned(),
-            Color::SecondaryText => format!("alpha(@window_fg_color, {SECONDARY_OPACITY})"),
+            Color::SecondaryText => "@tessera_secondary_text".to_owned(),
             Color::Outline => "@unfocused_borders".to_owned(),
-            Color::Separator => {
-                format!("alpha(@window_fg_color, {SEPARATOR_OPACITY})")
-            }
+            Color::Separator => "@tessera_separator".to_owned(),
             Color::Accent => "@accent_bg_color".to_owned(),
             Color::Danger => "@error_color".to_owned(),
             Color::OnAccent => "@accent_fg_color".to_owned(),
@@ -366,7 +374,8 @@ impl GnomeHig {
         let border = self.color(Color::Separator);
         let card_fill = self.color(Color::Field);
         let banner_fill = self.color(Color::Card);
-        let mut css = framed(CARD_CLASS, &drawn.card, &card_fill, &border);
+        let mut css = emphasis_colors();
+        css += &framed(CARD_CLASS, &drawn.card, &card_fill, &border);
         css += &framed(FAILURE_CLASS, &drawn.banner, &banner_fill, &border);
         css += &chip(&drawn.chip, &border);
         css += &toast(drawn);
@@ -387,6 +396,7 @@ impl GnomeHig {
     pub fn chrome_stylesheet(self) -> String {
         [
             overlay_colors(),
+            emphasis_colors(),
             layout_card(),
             shortcut_controls(),
             about_mark(),
@@ -462,6 +472,42 @@ mod tests {
         assert!(!rules[0].contains("@error_color"));
     }
 
+    /// The shares of libadwaita: secondary text goes from its share to 90%, a line to 50%. The
+    /// request names every colour the normal state names, so none stays weak.
+    #[test]
+    fn more_contrast_strengthens_each_emphasis_colour() {
+        let shares = |css: &str| -> Vec<(String, String)> {
+            css.lines()
+                .filter_map(|line| line.strip_prefix("@define-color ")?.split_once(' '))
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        };
+        let share = |name: &str, opacity: &str| {
+            (
+                name.to_owned(),
+                format!("alpha(@window_fg_color, {opacity});"),
+            )
+        };
+        assert_eq!(
+            shares(&emphasis_colors()),
+            [
+                share("tessera_secondary_text", "0.66"),
+                share("tessera_small_muted", "0.8"),
+                share("tessera_separator", "0.15"),
+                share("tessera_outline", "0.12"),
+            ]
+        );
+        assert_eq!(
+            shares(&high_contrast_rules()),
+            [
+                share("tessera_secondary_text", "0.9"),
+                share("tessera_small_muted", "0.9"),
+                share("tessera_separator", "0.5"),
+                share("tessera_outline", "0.5"),
+            ]
+        );
+    }
+
     /// A failure note reads in the error ink, never the dim secondary one.
     #[test]
     fn failure_notes_take_the_error_ink() {
@@ -474,6 +520,7 @@ mod tests {
 }
 
 mod css;
+pub use css::{emphasis_colors, high_contrast_rules};
 pub mod xfce;
 use css::{
     about_mark, chip, framed, layout_card, overlay_colors, reach_box, shortcut_controls,

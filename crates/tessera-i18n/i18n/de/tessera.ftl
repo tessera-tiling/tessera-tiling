@@ -205,6 +205,7 @@ error-app-command-unknown-output = der angeforderte Organisationsbefehl nennt ei
 error-app-command-no-window = es gibt kein aktives Fenster, auf das der Befehl angewendet werden kann
 error-app-command-no-tiled-window = auf dem aktiven Bildschirm gibt es kein organisiertes Fenster
 error-app-command-no-output = kein verbundener Bildschirm entspricht der Anforderung
+error-app-command-monitor-without-workspaces = dieser Bildschirm zeigt auf jeder Arbeitsfläche dieselben Fenster, daher bleibt das Fenster hier
 error-app-command-unsupported = dieser Befehl wird auf dieser Plattform nicht unterstützt
 error-app-command-invalid-value = der Befehl hat einen Wert erhalten, den Tessera nicht verwenden kann
 error-app-command-geometry-refused = die Anordnung kann die Fenster nicht im verfügbaren Bereich unterbringen
@@ -880,6 +881,7 @@ ui-debug-config-preferences-undecodable = Die gespeicherten Einstellungen ließe
 ui-debug-config-bindings-undecodable = Die gespeicherten Tastenkürzel ließen sich nicht lesen, daher wird keines angezeigt. Die gespeicherten Werte bleiben erhalten.
 ui-debug-workspace-index-out-of-range = Eine gespeicherte Anordnung nennt den Arbeitsflächenindex { $index }, den dieser Desktop nicht hat. Sie wird ignoriert.
 ui-debug-workspace-assignment-out-of-range = Fenster { $window } ist dem Arbeitsflächenindex { $index } zugewiesen, den dieser Desktop nicht hat. Es bleibt dort, wo es geöffnet wurde.
+ui-debug-workspace-assignment-without-workspaces = Fenster { $window } ist einer Arbeitsfläche zugewiesen, aber sein Bildschirm zeigt auf jeder Arbeitsfläche dieselben Fenster. Es bleibt dort, wo es geöffnet wurde.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = abstand abstände fensterabstand
@@ -1425,6 +1427,7 @@ ui-areas-move-failed = { $failed ->
         [one] Das Fenster konnte nicht nach { $area } verschoben werden und bleibt ausgewählt.
        *[other] { $failed } Fenster konnten nicht nach { $area } verschoben werden und bleiben ausgewählt.
     }
+ui-areas-move-reason = { $result } Grund: { $reason }
 ui-areas-undo = Rückgängig
 ui-areas-move-undone = Verschieben rückgängig gemacht.
 ui-areas-count = { $count ->

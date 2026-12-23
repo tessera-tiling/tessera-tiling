@@ -151,6 +151,7 @@ impl App {
                 | CoreError::Unhandled
                 // `throw-space-N` / `focus-screen-N` beyond what the desktop has: the user's pick, not the backend's fault.
                 | CoreError::InvalidWorkspace(_)
+                | CoreError::OutputWithoutWorkspaces(_)
                 | CoreError::InvalidScreenIndex(_)
                 // Hotplug or desktop without workspaces: the session state, not a failing backend.
                 | CoreError::NoOutputs

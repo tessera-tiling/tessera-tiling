@@ -205,6 +205,7 @@ error-app-command-unknown-output = 요청한 창 정리 명령에 알 수 없는
 error-app-command-no-window = 동작을 적용할 활성 창이 없음
 error-app-command-no-tiled-window = 활성 디스플레이에 정리된 창이 없음
 error-app-command-no-output = 요청과 일치하는 연결된 디스플레이가 없음
+error-app-command-monitor-without-workspaces = 이 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 창이 여기에 남음
 error-app-command-unsupported = 이 플랫폼에서는 이 명령을 지원하지 않음
 error-app-command-invalid-value = 명령에 Tessera가 사용할 수 없는 값이 전달됨
 error-app-command-geometry-refused = 레이아웃이 사용 가능한 영역에 창을 배치할 수 없음
@@ -870,6 +871,7 @@ ui-debug-config-preferences-undecodable = 저장된 환경설정을 읽을 수 �
 ui-debug-config-bindings-undecodable = 저장된 단축키를 읽을 수 없어 아무것도 표시하지 않습니다. 저장된 값은 그대로 유지됩니다.
 ui-debug-workspace-index-out-of-range = 저장된 레이아웃이 이 데스크톱에 없는 작업 공간 인덱스 { $index }을(를) 지정하고 있어 무시됩니다.
 ui-debug-workspace-assignment-out-of-range = 창 { $window }이(가) 이 데스크톱에 없는 작업 공간 인덱스 { $index }에 지정되어 있어 열린 위치에 그대로 유지됩니다.
+ui-debug-workspace-assignment-without-workspaces = 창 { $window }이(가) 작업 공간에 지정되어 있지만, 해당 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 열린 위치에 그대로 유지됩니다.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 간격 여백
@@ -1407,6 +1409,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] 창 { $failed }개를 { $area }(으)로 이동하지 못해 선택된 상태로 남아 있습니다.
     }
+ui-areas-move-reason = { $result } 이유: { $reason }
 ui-areas-undo = 실행 취소
 ui-areas-move-undone = 이동을 취소했습니다.
 ui-areas-count = { $count ->

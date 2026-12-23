@@ -108,6 +108,9 @@ impl AppError {
             | CoreError::NoOutputs
             | CoreError::InvalidScreenIndex(_) => COMMAND_NO_OUTPUT,
             CoreError::WorkspaceTopologyUnavailable => COMMAND_UNSUPPORTED,
+            CoreError::OutputWithoutWorkspaces(_) => {
+                tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
+            }
             CoreError::Unhandled => message_ids::COMMAND_UNAVAILABLE,
             CoreError::Layout(LayoutError::DegenerateGeometry) => COMMAND_GEOMETRY_REFUSED,
             CoreError::InvalidWorkspace(_)

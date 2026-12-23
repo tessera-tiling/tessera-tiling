@@ -200,6 +200,7 @@ error-app-command-unknown-output = o comando de organização solicitado cita um
 error-app-command-no-window = não há janela ativa para receber o comando
 error-app-command-no-tiled-window = não há janela organizada no monitor ativo
 error-app-command-no-output = nenhum monitor conectado corresponde à solicitação
+error-app-command-monitor-without-workspaces = este monitor mostra as mesmas janelas em todas as áreas de trabalho, por isso a janela fica aqui
 error-app-command-unsupported = este comando não é suportado nesta plataforma
 error-app-command-invalid-value = o comando recebeu um valor que o Tessera não consegue usar
 error-app-command-geometry-refused = o layout não consegue acomodar as janelas na área disponível
@@ -888,6 +889,7 @@ ui-debug-config-preferences-undecodable = As preferências salvas não puderam s
 ui-debug-config-bindings-undecodable = Os atalhos salvos não puderam ser lidos, então nenhum é exibido. Os valores salvos são mantidos.
 ui-debug-workspace-index-out-of-range = Um layout salvo cita a área de trabalho de índice { $index }, que não existe nesta sessão. Ele é ignorado.
 ui-debug-workspace-assignment-out-of-range = A janela { $window } está atribuída à área de trabalho de índice { $index }, que não existe nesta sessão. Ela fica onde abriu.
+ui-debug-workspace-assignment-without-workspaces = A janela { $window } está atribuída a uma área de trabalho, mas o monitor dela mostra as mesmas janelas em todas. Ela fica onde abriu.
 
 # Sinônimos da busca, indexados no idioma ativo
 ui-search-synonym-spacing = espaçamento
@@ -1443,6 +1445,7 @@ ui-areas-move-failed = { $failed ->
         [one] A janela não pôde ser movida para { $area } e continua selecionada.
        *[other] { $failed } janelas não puderam ser movidas para { $area } e continuam selecionadas.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Desfazer
 ui-areas-move-undone = Movimento desfeito.
 ui-areas-count = { $count ->

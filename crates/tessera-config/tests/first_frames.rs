@@ -13,9 +13,21 @@ fn first_frames_private_bounded_round_trip() {
             frame: last,
             extents: None,
         },
+        user_float: Some(true),
+        own_size: Some((640, 560)),
     };
     save(&path, std::slice::from_ref(&row)).unwrap();
     assert_eq!(load(&path).unwrap().as_slice(), std::slice::from_ref(&row));
+    // An entry of a version that saved neither the choice of the user nor the size.
+    let old = Entry {
+        user_float: None,
+        own_size: None,
+        ..row.clone()
+    };
+    save(&path, std::slice::from_ref(&old)).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("user_float") && !text.contains("own_size"));
+    assert_eq!(load(&path).unwrap(), [old]);
     assert!(!std::fs::read_to_string(&path).unwrap().contains("title"));
     #[cfg(unix)]
     {

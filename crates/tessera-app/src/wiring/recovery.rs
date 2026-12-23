@@ -34,17 +34,20 @@ impl Recovery {
         }
     }
 
-    pub(super) fn claim(&mut self, window: &mut Window) {
-        let Some(frame) = window.observed.frame else {
-            return;
-        };
-        if let Some(i) = matching_frame(
+    /// Gives `window` what an earlier run knew of it: the choice of the user, and the frame it had
+    /// before that run arranged it. The answer is its size before that run tiled it.
+    pub(super) fn claim(&mut self, window: &mut Window) -> Option<(u32, u32)> {
+        let i = matching_frame(
             &window.observed.identity.class,
-            frame,
+            window.observed.frame?,
             self.waiting.iter().map(|e| (e.class.as_str(), e.last)),
-        ) {
-            window.model.initial = Some(self.waiting.remove(i).first);
+        )?;
+        let entry = self.waiting.remove(i);
+        if let Some(floating) = entry.user_float {
+            window.model.set_user_float(floating);
         }
+        window.model.initial = Some(entry.first);
+        entry.own_size
     }
 
     pub(super) fn flush(&mut self, state: &Session, now: Instant, force: bool) {
@@ -71,6 +74,8 @@ impl Recovery {
                     first: w.model.initial?,
                     last: w.observed.frame?,
                     class: class.to_string(),
+                    user_float: w.model.user_float(),
+                    own_size: state.frozen_natural_size(w.id()),
                 })
             })
             .take(first_frames::LIMIT)

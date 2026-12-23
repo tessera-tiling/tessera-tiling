@@ -229,9 +229,7 @@ impl AboutPageState {
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
         let saved = (self.snapshot)();
-        self.unsaved.follow(&self.saved, &saved);
-        self.saved = saved;
-        let model = self.shown();
+        let model = self.unsaved.refresh(&mut self.saved, saved);
         self.state.session_changed(model.clone());
         self.rebuild(&model);
     }

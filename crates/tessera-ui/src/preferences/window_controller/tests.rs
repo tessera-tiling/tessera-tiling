@@ -456,7 +456,7 @@ mod with_pages {
     }
     use crate::preferences::pages::page_set::PageSet;
     use crate::preferences::{PreferencesModel, WindowSession};
-    use crate::toolkit::component::{NodeKind, TextRef};
+    use crate::toolkit::component::{Look, NodeKind, TextRef};
     use crate::toolkit::profile::Profile;
 
     struct UnitProfile;
@@ -1207,8 +1207,9 @@ mod with_pages {
         assert!(host.contains(&WindowCommand::Retext), "{host:?}");
     }
 
-    /// A Rules page over three area rules; `refuse` makes the session refuse every change.
-    fn rules_controller(refuse: bool) -> WindowController {
+    /// A Rules page over three area rules, the first with `titles`; `refuse` makes the session
+    /// refuse every change.
+    fn rules_controller(refuse: bool, titles: &[&str]) -> WindowController {
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut model = PreferencesModel::new(&localizer);
         model.workspace_assignment_rows = ["a.A", "b.B", "c.C"]
@@ -1217,7 +1218,11 @@ mod with_pages {
             .map(
                 |(id, workspace)| crate::preferences::WorkspaceAssignmentRow {
                     id: (*id).to_owned(),
-                    window_titles: Vec::new(),
+                    window_titles: if workspace == 0 {
+                        titles.iter().map(|title| (*title).to_owned()).collect()
+                    } else {
+                        Vec::new()
+                    },
                     workspace,
                     enabled: true,
                 },
@@ -1255,8 +1260,35 @@ mod with_pages {
             .collect()
     }
 
+    /// The nodes of the rule rows, in order.
+    fn rule_row_ids(window: &WindowController) -> Vec<NodeId> {
+        window
+            .page()
+            .expect("a page")
+            .tree()
+            .nodes()
+            .filter(|node| node.look == Look::RuleRow)
+            .map(|node| node.id.clone())
+            .collect()
+    }
+
+    /// The reader drops the row at `from` of `rows` onto the row at `onto`.
+    fn dropped(rows: &[NodeId], from: usize, onto: usize) -> WindowInput {
+        WindowInput::Drop {
+            node: rows[from].clone(),
+            onto: rows[onto].clone(),
+        }
+    }
+
     fn opened_on_rules(refuse: bool) -> (WindowController, Vec<WindowCommand>) {
-        let mut window = rules_controller(refuse);
+        opened_on_rules_with(refuse, &[])
+    }
+
+    fn opened_on_rules_with(
+        refuse: bool,
+        titles: &[&str],
+    ) -> (WindowController, Vec<WindowCommand>) {
+        let mut window = rules_controller(refuse, titles);
         let mut host = Vec::new();
         window.handle(WindowInput::Open { page: None }, &mut host);
         window.handle(WindowInput::SectionPicked(SectionId::Rules), &mut host);
@@ -1290,6 +1322,53 @@ mod with_pages {
             host.iter().any(|command| matches!(command, WindowCommand::Focus(row) if row.to_string().contains("assignment-1"))),
             "{host:?}"
         );
+    }
+
+    /// Drops the row at `from` onto the row at `onto` over three rules, the first with the rows 0
+    /// and 1, and answers each move the page asks for: the places of the rules it moved.
+    fn moves_of_a_drop(from: usize, onto: usize) -> Vec<(usize, usize)> {
+        let (mut window, mut host) = opened_on_rules_with(false, &["Docs", "Mail"]);
+        let rows = rule_row_ids(&window);
+        assert_eq!(rows.len(), 4, "a rule has one row for each title");
+        window.handle(dropped(&rows, from, onto), &mut host);
+        let mut moves = Vec::new();
+        while let Some(change) = host.iter().find_map(|command| match command {
+            WindowCommand::Submit(change) => Some(change.clone()),
+            _ => None,
+        }) {
+            let PreferencesChange::MoveWorkspaceAssignment { index, to } = &change else {
+                panic!("not a move: {change:?}");
+            };
+            moves.push((*index, *to));
+            host.clear();
+            window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+        }
+        moves
+    }
+
+    #[test]
+    fn a_dragged_rule_moves_itself_when_an_earlier_rule_has_two_titles() {
+        assert_eq!(
+            moves_of_a_drop(2, 0),
+            [(1, 0)],
+            "the second rule to the top"
+        );
+        assert_eq!(
+            moves_of_a_drop(3, 2),
+            [(2, 1)],
+            "the last rule one place up"
+        );
+        assert_eq!(
+            moves_of_a_drop(1, 3),
+            [(0, 1), (1, 2)],
+            "a rule by its second row"
+        );
+    }
+
+    #[test]
+    fn a_row_dropped_on_another_row_of_its_rule_moves_nothing() {
+        assert!(moves_of_a_drop(0, 1).is_empty());
+        assert!(moves_of_a_drop(1, 0).is_empty());
     }
 
     #[test]

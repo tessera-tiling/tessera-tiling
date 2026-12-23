@@ -247,6 +247,8 @@ pub struct AreaMoveOutcome {
     pub destination: u32,
     /// The application of the window that moved, when exactly one moved.
     pub app: Option<String>,
+    /// Why the session did not move the first window that failed, in the language of the user.
+    pub reason: Option<String>,
 }
 
 impl AreaMoveOutcome {

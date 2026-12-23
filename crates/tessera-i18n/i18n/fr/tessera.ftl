@@ -205,6 +205,7 @@ error-app-command-unknown-output = la commande d’organisation demandée mentio
 error-app-command-no-window = il n’y a aucune fenêtre active sur laquelle agir
 error-app-command-no-tiled-window = il n’y a aucune fenêtre organisée sur l’écran actif
 error-app-command-no-output = aucun écran connecté ne correspond à la requête
+error-app-command-monitor-without-workspaces = cet écran affiche les mêmes fenêtres sur tous les espaces de travail, la fenêtre reste donc ici
 error-app-command-unsupported = cette commande n’est pas prise en charge sur cette plateforme
 error-app-command-invalid-value = la commande a reçu une valeur que Tessera ne peut pas utiliser
 error-app-command-geometry-refused = la disposition ne peut pas faire tenir les fenêtres dans la zone disponible
@@ -883,6 +884,7 @@ ui-debug-config-preferences-undecodable = Les préférences enregistrées sont i
 ui-debug-config-bindings-undecodable = Les raccourcis enregistrés sont illisibles ; aucun n’est affiché et les valeurs enregistrées sont conservées.
 ui-debug-workspace-index-out-of-range = Une disposition enregistrée mentionne l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle est ignorée.
 ui-debug-workspace-assignment-out-of-range = La fenêtre { $window } est affectée à l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle reste là où elle s’est ouverte.
+ui-debug-workspace-assignment-without-workspaces = La fenêtre { $window } est affectée à un espace de travail, mais son écran affiche les mêmes fenêtres sur tous ; elle reste là où elle s’est ouverte.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = espacement
@@ -1434,6 +1436,7 @@ ui-areas-move-failed = { $failed ->
         [one] La fenêtre n’a pas pu être déplacée vers { $area } et reste sélectionnée.
        *[other] { $failed } fenêtres n’ont pas pu être déplacées vers { $area } et restent sélectionnées.
     }
+ui-areas-move-reason = { $result } Raison : { $reason }
 ui-areas-undo = Annuler
 ui-areas-move-undone = Déplacement annulé.
 ui-areas-count = { $count ->

@@ -29,7 +29,7 @@ pub(crate) use launcher::PreferencesLauncher;
 pub mod style;
 pub use style::{
     GtkEnvironmentAppearance, GtkThemePalette, install_user_accent, set_provider_dark,
-    use_system_accent,
+    set_provider_high_contrast, use_system_accent,
 };
 #[cfg(test)]
 mod test_support;

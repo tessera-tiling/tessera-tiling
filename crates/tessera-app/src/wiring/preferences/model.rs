@@ -88,6 +88,10 @@ fn workspace_warning_row(warning: &WorkspaceWarning) -> DiagnosticRow {
                 ("index", index.to_string()),
             ],
         },
+        WorkspaceWarning::AssignmentWithoutWorkspaces { window } => DiagnosticRow {
+            message_id: ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES,
+            args: vec![("window", window_code(window))],
+        },
     }
 }
 
