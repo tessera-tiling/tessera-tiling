@@ -2552,6 +2552,11 @@
       },
       "description": "Toggle active tiling management on or off."
     },
+    "topology-profiles": {
+      "additionalProperties": true,
+      "description": "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "ui-style": {
       "default": "auto",
       "description": "Look of the interface: auto lets the session choose the best available provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or name a provider. TESSERA_UI overrides it; an unknown or unavailable value is reported and read as auto. Applied at the next start.",

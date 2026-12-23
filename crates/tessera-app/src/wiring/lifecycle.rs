@@ -409,7 +409,9 @@ fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
     let mut store = tessera_core::model::TopologyProfileStore::default();
-    let Some(tessera_config::RawValue::Mapping(map)) = config.extra.get("topology-profiles") else {
+    let Some(tessera_config::RawValue::Mapping(map)) =
+        config.extra.get(tessera_config::TOPOLOGY_PROFILES_KEY)
+    else {
         return store;
     };
     for (storage_id, raw_profile) in map {
