@@ -154,6 +154,7 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
         .map(|(index, kind)| {
             TreeNode::new(root.keyed("kind", index.to_string()), kind)
                 .with_text(TextRef::verbatim("x"))
+                .with_accessible_name(TextRef::verbatim("Reader name"))
         })
         .collect();
     let painted = items(&nodes);
@@ -171,6 +172,12 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
             "{:?} has no role",
             item.id
         );
+        let name = if node.role() == Role::Label {
+            node.value()
+        } else {
+            node.label()
+        };
+        assert_eq!(name, Some("Reader name"), "{:?}", item.id);
         let pressable = matches!(
             item.widget,
             Widget::Button(_)
@@ -178,6 +185,25 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
                 | Widget::Switch(_)
                 | Widget::Check { .. }
                 | Widget::Radio { .. }
+        );
+        let can_focus = item.enabled
+            && (pressable
+                || matches!(
+                    item.widget,
+                    Widget::Entry { .. } | Widget::Slider { .. } | Widget::Choice { .. }
+                ));
+        assert_eq!(
+            node.supports_action(Action::Focus),
+            can_focus,
+            "{:?}",
+            item.id
+        );
+        let focused = tree(&painted, "", false, Some(&item.id));
+        assert_eq!(
+            focused.focus,
+            if can_focus { node_id(&item.id) } else { ROOT },
+            "{:?}",
+            item.id
         );
         assert_eq!(
             node.supports_action(Action::Click),
