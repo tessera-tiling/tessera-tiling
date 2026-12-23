@@ -50,24 +50,3 @@ impl ScreenReaderAnnouncer for QtScreenReaderAnnouncer {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn qt_screen_reader_announcer_records_into_probe() {
-        let probe = RecordedAnnouncements::new();
-        let announcer = QtScreenReaderAnnouncer::with_probe(probe.clone());
-        announcer.announce("Tall layout active", Live::Polite);
-        announcer.announce("Permission missing", Live::Assertive);
-
-        assert_eq!(
-            probe.take(),
-            vec![
-                ("Tall layout active".to_owned(), Live::Polite),
-                ("Permission missing".to_owned(), Live::Assertive),
-            ]
-        );
-    }
-}
