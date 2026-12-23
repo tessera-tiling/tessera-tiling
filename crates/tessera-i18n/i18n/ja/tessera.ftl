@@ -117,6 +117,7 @@ error-app-config-migration = 設定を新しいフォルダーへ移動できま
 error-app-config-path-appdata = APPDATA が利用できず、既存の旧形式の設定ファイルも見つかりませんでした
 error-app-config-load = 設定ファイルを読み込めませんでした
 error-app-config-save = 設定ファイルを保存できませんでした
+error-app-config-save-open = 保存できませんでした。変更は今は有効で、Tessera が再試行します。その前に設定を再読み込みすると、変更は失われます。
 log-info-app-config-defaults = 設定ファイルが見つかりませんでした。組み込みのデフォルトを使用します
 log-info-app-config-migrated = 設定を { $from } から { $to } へ移動しました
 log-warning-app-config-duplicate = 設定が { $legacy } と { $native } の両方にあります。{ $native } のものを使います

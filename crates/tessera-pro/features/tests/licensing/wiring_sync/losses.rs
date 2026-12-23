@@ -3,6 +3,8 @@
 //! editor, and the values of an active profile. And foreign input that must stop only itself.
 use super::*;
 use tessera_app_test_support::assert_eq;
+#[cfg(unix)]
+use tessera_core::{commands::Command, layout::LayoutId};
 
 const EVENING: &str = "profiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
 
@@ -926,4 +928,71 @@ fn gap(machine: &Machine) -> Option<u32> {
         .find_map(|line| line.strip_prefix("window-margin-size: "));
     line.map(|value| value.parse().unwrap())
         .filter(|value| *value != 0)
+}
+
+/// The save of a change fails, for example on a full disk. Sync polls meanwhile, and later brings a
+/// setting of the other computer or the lost settings file: the change stays, and one notice is shown.
+#[cfg(unix)]
+#[rstest::rstest]
+fn a_change_whose_save_failed_stays(
+    #[values(
+        Command::SelectLayout(LayoutId::Wide),
+        Command::ExpandMain,
+        Command::IncreaseMainPaneCount,
+        Command::IncreaseWindowMaxCount,
+        Command::SavePreset("mine".into()),
+        Command::ToggleFocusFollowsMouse
+    )]
+    change: Command,
+    #[values(false, true)] file_lost: bool,
+) {
+    use std::os::unix::fs::PermissionsExt;
+    let [kept, failed] = [false, true].map(|fails| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut desk, mut laptop) = pair(dir.path());
+        desk.edit("window-margin-size: 13\n");
+        rounds(&mut [&mut desk, &mut laptop]);
+        if file_lost {
+            std::fs::remove_file(&laptop.config_file).unwrap();
+            laptop.app.handle(Input::Reload).result.unwrap();
+        }
+        let own = laptop.config_file.parent().unwrap().to_path_buf();
+        let allow = |mode| {
+            std::fs::set_permissions(&own, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        if fails {
+            allow(0o555);
+            assert!(
+                std::fs::File::create(own.join("probe")).is_err(),
+                "not as root"
+            );
+        }
+        let not_saved = laptop
+            .app
+            .localizer()
+            .text(tessera_i18n::ids::ERROR_APP_CONFIG_SAVE_OPEN);
+        let mut notices = 0;
+        for input in [Input::Command(change.clone()), Input::Tick, Input::Tick] {
+            let handled = laptop.app.handle(input);
+            handled.result.unwrap();
+            notices += handled
+                .feedback
+                .iter()
+                .filter(|n| n.text == not_saved)
+                .count();
+            laptop.clock.advance(Duration::from_secs(60));
+        }
+        assert_eq!(notices, usize::from(fails));
+        allow(0o755);
+        if !file_lost {
+            desk.edit("window-margin-size: 20\n");
+        }
+        rounds(&mut [&mut desk, &mut laptop]);
+        let in_force = laptop.app.config().clone();
+        assert_eq!(in_force.window_margin_size, if file_lost { 13 } else { 20 });
+        restart(&mut laptop);
+        assert_eq!(laptop.app.config(), &in_force, "the file has it too");
+        in_force
+    });
+    assert_eq!(failed, kept);
 }

@@ -41,6 +41,8 @@ pub mod message_ids {
     pub const CONFIG_LOAD: Message = ids::ERROR_APP_CONFIG_LOAD;
     /// The configuration file could not be saved.
     pub const CONFIG_SAVE: Message = ids::ERROR_APP_CONFIG_SAVE;
+    /// The same, while the change applies and its save is tried again.
+    pub const CONFIG_SAVE_OPEN: Message = ids::ERROR_APP_CONFIG_SAVE_OPEN;
     /// The short sentence a preferences window shows when a valid change
     /// could not be written; the system error stays out of it.
     pub const CHANGE_NOT_SAVED: Message = ids::UI_FEEDBACK_NOT_SAVED;

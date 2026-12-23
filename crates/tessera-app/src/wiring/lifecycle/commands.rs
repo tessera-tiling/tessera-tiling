@@ -233,9 +233,14 @@ impl App {
         Ok(())
     }
 
-    /// Writes the configuration back atomically ([`ConfigStore::save`]).
+    /// Writes the configuration back atomically ([`ConfigStore::save`]). The session keeps a
+    /// change that could not be written, so the save is tried again.
     pub fn save(&mut self) -> Result<(), AppError> {
-        self.store.save()
+        let saved = self.store.save();
+        if saved.is_err() {
+            self.store.retry_save(self.clock.now());
+        }
+        saved
     }
 
     /// Writes the layouts the session remembers at most once per
@@ -253,6 +258,9 @@ impl App {
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
         self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
+        if saved.is_err() {
+            self.store.retry_save(self.clock.now());
+        }
         self.report_scheduled_save(saved);
     }
 
