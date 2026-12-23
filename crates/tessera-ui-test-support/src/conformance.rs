@@ -17,7 +17,7 @@ mod announcements;
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
-mod guide;
+pub mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -355,6 +355,7 @@ impl TrayHost for NoopRuntime {
 /// A panel peer for testing the poll-loop controller without a desktop.
 #[derive(Clone, Default)]
 pub struct GuidePeer {
+    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
     pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
     pub closed: std::rc::Rc<std::cell::Cell<usize>>,
     pub events:
@@ -362,6 +363,7 @@ pub struct GuidePeer {
 }
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.panels.borrow_mut().push(panel.clone());
         self.scenes.borrow_mut().push(panel.scene(&[]));
     }
     fn close(&mut self) {

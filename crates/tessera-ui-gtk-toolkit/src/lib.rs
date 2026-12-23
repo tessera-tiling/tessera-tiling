@@ -20,6 +20,7 @@
 
 pub mod hud;
 mod panel;
+
 pub mod peers;
 pub mod platform;
 pub mod preferences;
