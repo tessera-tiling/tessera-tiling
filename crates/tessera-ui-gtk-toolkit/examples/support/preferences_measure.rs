@@ -450,6 +450,7 @@ mod tests {
             &provider,
             gtk4::STYLE_PROVIDER_PRIORITY_USER,
         );
+        window.set_title(Some("A measured title"));
         window.set_child(Some(child));
         window.present();
         while !child.is_mapped() || child.width() == 0 {
@@ -465,6 +466,13 @@ mod tests {
             .find(|line| line.contains(&format!("\"{class}\"")))
             .unwrap_or_else(|| panic!("no {class} in {written}"))
             .to_owned()
+    }
+
+    #[test]
+    fn window_text_reports_the_native_title() {
+        gtk4::init().expect("GTK display is available");
+        let entry = entry_of("", &gtk4::Label::new(Some("Other")), "GtkWindow");
+        assert!(entry.contains(r#""text":"A measured title""#));
     }
 
     fn assert_paint(entry: &str, ground: &str, corner: &str) {
