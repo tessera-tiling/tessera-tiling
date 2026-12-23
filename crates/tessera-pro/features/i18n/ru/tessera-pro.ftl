@@ -185,6 +185,7 @@ ui-window-sessions-outcome-already-placed = Уже на месте
 ui-window-sessions-outcome-launched = Запущено и размещено
 ui-window-sessions-outcome-not-launchable = Не найдено для запуска
 ui-window-sessions-outcome-not-running = Не запущено
+ui-window-sessions-outcome-unmanaged = Это не окно приложения; пропущено
 ui-window-sessions-outcome-timed-out = Не появилось вовремя
 ui-window-sessions-outcome-output-missing = Монитор отсутствует; размещено на основном мониторе
 ui-window-sessions-outcome-workspace-unsupported = Рабочее пространство не поддерживается в этой системе

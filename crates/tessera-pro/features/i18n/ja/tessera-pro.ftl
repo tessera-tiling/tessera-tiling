@@ -175,6 +175,7 @@ ui-window-sessions-outcome-already-placed = すでに配置済み
 ui-window-sessions-outcome-launched = 起動して配置しました
 ui-window-sessions-outcome-not-launchable = 起動するアプリが見つかりません
 ui-window-sessions-outcome-not-running = 起動していません
+ui-window-sessions-outcome-unmanaged = アプリケーションのウィンドウではないため、スキップしました
 ui-window-sessions-outcome-timed-out = 時間内に表示されませんでした
 ui-window-sessions-outcome-output-missing = モニターがないため、メインモニターに配置しました
 ui-window-sessions-outcome-workspace-unsupported = このシステムではワークスペースに対応していません

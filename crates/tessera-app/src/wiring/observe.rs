@@ -177,14 +177,14 @@ impl App {
         let (workspaces, count_known) = self.translator.translate_workspaces(&snapshot);
         let fallback_output = ObservationTranslator::fallback_output(&outputs);
         let observed_workspace = CoreWorkspaceId::new(snapshot.workspace.raw());
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| snapshot.windows.iter().any(|w| w.window == *active));
 
         let previous_order: Vec<WindowId> = self.state.windows.keys().copied().collect();
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
+        let observed_active = snapshot
+            .active_window
+            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self

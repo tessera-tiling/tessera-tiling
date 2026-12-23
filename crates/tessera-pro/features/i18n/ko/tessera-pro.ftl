@@ -175,6 +175,7 @@ ui-window-sessions-outcome-already-placed = 이미 제자리에 있음
 ui-window-sessions-outcome-launched = 실행 후 배치됨
 ui-window-sessions-outcome-not-launchable = 실행할 앱을 찾지 못함
 ui-window-sessions-outcome-not-running = 실행 중이 아님
+ui-window-sessions-outcome-unmanaged = 애플리케이션 창이 아니어서 건너뜀
 ui-window-sessions-outcome-timed-out = 제시간에 나타나지 않음
 ui-window-sessions-outcome-output-missing = 모니터가 없어 기본 모니터에 배치함
 ui-window-sessions-outcome-workspace-unsupported = 이 시스템에서는 작업 공간을 지원하지 않음
