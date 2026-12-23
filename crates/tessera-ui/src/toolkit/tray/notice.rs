@@ -175,7 +175,7 @@ fn card(
             );
         }
     }
-    Tree::new(card).expect("the notification ids are unique and nested")
+    Tree::of(card)
 }
 
 /// The title and the body of the notification `tree` declares, worded by `localizer`; `None`

@@ -42,7 +42,7 @@ impl ProfilesPageState {
     #[must_use]
     pub fn new(parent: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
         let model = snapshot();
-        let tree = Tree::new(profiles::page(&parent, &model)).expect("unique profile ids");
+        let tree = Tree::of(profiles::page(&parent, &model));
         let shown = page_state(&model, profiles::SECTION);
         Self {
             parent,
@@ -82,14 +82,20 @@ impl ProfilesPageState {
         } else {
             None
         };
-        self.sheet = node.map(|sheet| Tree::new(sheet).expect("unique sheet ids"));
+        self.sheet = node.and_then(Tree::whole);
+        if self.sheet.is_none() && (self.file || self.draft.is_some()) {
+            self.draft = None;
+            self.file = false;
+            self.failure = None;
+            self.focus = self.opener.take();
+        }
         let mut body = profiles::page(&self.parent, &model);
         if self.sheet.is_none()
             && let Some(e) = &self.failure
         {
             body = body.with_child(failed(&page, e));
         }
-        self.tree = Tree::new(body).expect("unique profile nodes");
+        self.tree = Tree::of(body);
         let mut effects = vec![PageEffect::Realize];
         if was_open && self.sheet.is_none() {
             effects.push(PageEffect::CloseDialog);

@@ -589,6 +589,6 @@ fn build<P: Profile>(
     let mut bindings = Bindings::default();
     let mut page = layouts::bound_page(content, cycle, model, refusals, settings, &mut bindings);
     unsaved.place(&mut page);
-    let tree = Tree::new(page).expect("the nodes of the page are unique and nested under it");
+    let tree = Tree::of(page);
     (tree, bindings)
 }

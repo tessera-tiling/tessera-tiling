@@ -244,8 +244,7 @@ fn build(
     state: &ShortcutsState,
 ) -> (Tree, Bindings) {
     let mut bindings = Bindings::default();
-    let tree = Tree::new(bound_page(parent, model, rows, state, &mut bindings))
-        .expect("the nodes of the page are unique and nested under it");
+    let tree = Tree::of(bound_page(parent, model, rows, state, &mut bindings));
     bindings.0.retain(|id, _| tree.get(id).is_some());
     (tree, bindings)
 }

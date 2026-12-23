@@ -175,7 +175,7 @@ impl AboutPageState {
         bindings.0.clear();
         let page = about::build(parent, state, model, bindings);
         let line = about::status_node(&page.id, status);
-        Tree::new(page.with_children(line)).expect("valid about page tree")
+        Tree::of(page.with_children(line))
     }
 
     fn rebuild(&mut self, model: &PreferencesModel) {

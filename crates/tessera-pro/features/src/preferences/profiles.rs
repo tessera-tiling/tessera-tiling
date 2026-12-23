@@ -185,8 +185,7 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     .with_look(Look::RowList)
 }
 
-fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str) -> TreeNode {
-    let row = row_id(page, key);
+fn profile_row(row: NodeId, profile: &ProfileRow) -> TreeNode {
     // The prototype puts priority and changes on one line. An invalid profile shows only the error.
     let meta = profile.error.is_none().then(|| {
         TreeNode::new(row.child("description"), NodeKind::Note).with_text(
@@ -210,7 +209,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str) -> TreeNode {
         }))
         // An invalid profile never activates: its row says why and offers nothing.
         .with_children(profile.error.is_none().then(|| {
-            TreeNode::new(use_id(page, key), NodeKind::Button)
+            TreeNode::new(row.child("use"), NodeKind::Button)
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_USE_NOW))
         }))
 }
@@ -249,7 +248,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                 .enumerate()
                 .flat_map(|(i, profile)| {
                     let valid = profile.error.is_none();
-                    let key = row_key(profiles, i);
+                    let row = profile_row_id(page, profiles, i);
                     let verdict = profiles.verdicts.get(i).map(|v| {
                         let manual =
                             profiles.manual && profiles.active.as_ref() == Some(&profile.name);
@@ -289,7 +288,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                     let buttons = super::controls_line(actions_id(page, i), buttons);
                     // The card has no padding of its own: only a row keeps its content off the edge.
                     [
-                        profile_row(page, profile, &key),
+                        profile_row(row, profile),
                         form_row(
                             id.child("card").keyed("tools", i.to_string()),
                             verdict.into_iter().chain([buttons]),
@@ -321,12 +320,12 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     shell::headed(page, SECTION, model, None)
 }
 
-pub(super) fn row_key(model: &ProfilesPaneModel, i: usize) -> String {
+fn profile_row_id(page: &NodeId, model: &ProfilesPaneModel, i: usize) -> NodeId {
     let name = &model.rows[i].name;
     if name.is_empty() || model.rows[..i].iter().any(|p| p.name == *name) {
-        format!("invalid:{i}")
+        list_id(page).child("card").keyed("invalid", i.to_string())
     } else {
-        name.clone()
+        row_id(page, name)
     }
 }
 

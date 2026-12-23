@@ -55,6 +55,8 @@ pub enum DialogRefusal {
     /// Another one is open.
     #[error("dialog-busy")]
     Busy,
+    #[error("dialog-incomplete")]
+    Incomplete,
     /// The integration flow does not offer the change.
     #[error("dialog-flow-refused: {0:?}")]
     Flow(FlowRefusal),
@@ -127,6 +129,14 @@ impl DialogsState {
 
     /// Opens the dialog `request` names. While one is open it refuses and changes nothing.
     pub fn open(&mut self, request: DialogRequest) -> Result<(), DialogRefusal> {
+        self.open_with(request, Tree::whole)
+    }
+
+    fn open_with(
+        &mut self,
+        request: DialogRequest,
+        build: impl FnOnce(TreeNode) -> Option<Tree>,
+    ) -> Result<(), DialogRefusal> {
         if self.open.is_some() {
             return Err(DialogRefusal::Busy);
         }
@@ -168,7 +178,10 @@ impl DialogsState {
                 custom,
             } => gallery(&self.window, outside, drawn, *custom),
         };
-        let tree = Tree::new(node).expect("the nodes of a dialog are unique and nested under it");
+        let Some(tree) = build(node) else {
+            self.close();
+            return Err(DialogRefusal::Incomplete);
+        };
         self.last_generation += 1;
         let generation = DialogGeneration(self.last_generation);
         self.open = Some(Open {

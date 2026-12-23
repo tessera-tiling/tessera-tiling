@@ -108,7 +108,7 @@ pub(crate) fn build(notice: &HudNotice, speak: bool) -> Tree {
         .with_child(lines);
     let mut card = card;
     card.live = speak.then_some(super::component::Live::Polite);
-    Tree::new(card).expect("the HUD ids are unique and nested")
+    Tree::of(card)
 }
 
 /// The three nodes of a HUD tree a surface paints: the title, the detail line when the card

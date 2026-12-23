@@ -65,8 +65,7 @@ impl ProPageState {
         draft: &KeyDraft,
         open_failure: Option<&str>,
     ) -> Tree {
-        Tree::new(pro::page_with_feedback(parent, model, draft, open_failure))
-            .expect("the pro page ids are unique")
+        Tree::of(pro::page_with_feedback(parent, model, draft, open_failure))
     }
 
     fn rebuild(&mut self) -> Vec<ProEffect> {
