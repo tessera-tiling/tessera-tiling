@@ -47,6 +47,7 @@ pub fn dump_swept_page(
             SessionState::PopulatedEmptyArea => "-populated-empty-area",
             SessionState::PopulatedMonitors => "-populated-monitors",
             SessionState::ShortcutsBasesOpen => "-bases-open",
+            SessionState::SaveFailed => "-save-failed",
             SessionState::LayoutSuggestion => "-suggestion",
             SessionState::RuleEditor => "-rule-editor",
             SessionState::ShortcutCollision => "-collision",
