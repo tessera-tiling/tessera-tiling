@@ -98,7 +98,7 @@ pub(super) fn apply(
         // the notification channel the reader chose, whatever the overlay switches say.
         PreferencesChange::TestNotification => Ok(Some(Announcement::TestNotice)),
         PreferencesChange::OpenNotificationSettings => {
-            crate::platform::open_notification_settings().map_err(|error| {
+            (session.host.services.open_notification_settings)().map_err(|error| {
                 AppError::with_detail(crate::message_ids::COMMAND, error.to_string())
             })?;
             Ok(None)

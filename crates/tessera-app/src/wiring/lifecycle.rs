@@ -25,6 +25,31 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 /// Builds the start-at-login provider of a session; its errors speak the given locale.
 pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>;
 
+/// What a session can do to the computer outside its windows.
+pub struct HostServices {
+    /// What changes start at login.
+    pub autostart: AutostartSource,
+    /// Opens a folder in the file manager.
+    pub opener: std::rc::Rc<dyn tessera_ui::Opener>,
+    /// Shows the notification settings of the system.
+    pub open_notification_settings: fn() -> Result<(), tessera_ui::NotificationError>,
+}
+
+impl HostServices {
+    /// Refuses every request, so the session leaves the computer as it is.
+    pub fn unsupported() -> Self {
+        Self {
+            autostart: |_| {
+                Ok(Box::new(UnsupportedAutostartProvider::new(
+                    std::env::consts::OS,
+                )))
+            },
+            opener: std::rc::Rc::new(tessera_ui::UnsupportedOpener),
+            open_notification_settings: || Err(tessera_ui::NotificationError::UnsupportedPlatform),
+        }
+    }
+}
+
 /// Host facts a session starts with, read once by the composition root
 /// (`startup.rs::load_session`) so the loaders never reach the platform or
 /// the process environment.
@@ -33,8 +58,8 @@ pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>
 pub struct StartupEnv {
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
-    /// What changes start at login.
-    pub autostart_provider: AutostartSource,
+    /// What the session can do to the computer.
+    pub host: HostServices,
     /// The operation trace the harness asked for, if any.
     pub operation_trace: Option<OperationTraceSpec>,
     /// The UI, toolkit, integration and environment the controller runs on.
@@ -58,11 +83,7 @@ impl StartupEnv {
     pub fn hermetic() -> Self {
         Self {
             autostart: AutostartState::Disabled,
-            autostart_provider: |_| {
-                Ok(Box::new(UnsupportedAutostartProvider::new(
-                    std::env::consts::OS,
-                )))
-            },
+            host: HostServices::unsupported(),
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
@@ -316,16 +337,16 @@ impl App {
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
-            autostart: {
+            host: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {
                     let text = Localizer::with_locale(locale)
                         .text(crate::message_ids::AUTOSTART_STATE_UNREADABLE);
                     tracing::warn!(error = %reason, "{text}");
                 }
-                Autostart {
-                    state,
-                    provider: env.autostart_provider,
+                Host {
+                    autostart: state,
+                    services: env.host,
                 }
             },
             tray_availability: Default::default(),

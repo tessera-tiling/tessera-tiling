@@ -100,7 +100,7 @@ pub(super) fn apply(
             let directory = session
                 .custom_layouts_directory()
                 .ok_or_else(|| unsupported("custom-layouts"))?;
-            open_directory(&directory, &session.localizer)?;
+            open_directory(session, &directory)?;
             Ok(None)
         }
         _ => Err(misrouted()),

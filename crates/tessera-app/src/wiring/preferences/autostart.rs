@@ -133,11 +133,21 @@ mod tests {
     }
 
     #[test]
-    fn a_session_without_the_live_environment_cannot_change_start_at_login() {
+    fn a_session_without_the_live_environment_leaves_the_computer_as_it_is() {
         let (_dir, mut session) = session_with_config("");
         let error = apply(&mut session, PreferencesChange::SetAutostart(true)).unwrap_err();
         assert_eq!(error.detail(), Some(std::env::consts::OS));
         assert!(!session.autostart_enabled());
+        for change in [
+            PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenCustomLayoutsFolder,
+            PreferencesChange::OpenNotificationSettings,
+        ] {
+            assert!(
+                super::super::apply_change_inner(&mut session, change.clone()).is_err(),
+                "{change:?}"
+            );
+        }
     }
 
     #[test]
