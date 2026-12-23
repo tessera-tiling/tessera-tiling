@@ -217,7 +217,6 @@ mod tests {
     #[rstest::rstest]
     #[case::tessera(std::env::current_exe().expect("this program"), true)]
     #[case::another_program("cmd.exe".into(), false)]
-    #[allow(unsafe_code)]
     fn a_restart_ends_only_tessera(#[case] program: std::path::PathBuf, #[case] ended: bool) {
         const CREATE_SUSPENDED: u32 = 0x4;
         let mut child = std::process::Command::new(program)
@@ -228,6 +227,7 @@ mod tests {
         super::terminate_in_session(child.id());
 
         // SAFETY: `child` keeps its handle open for the whole wait.
+        #[allow(unsafe_code)]
         let gone = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), 500) };
         let _ = child.kill();
         let _ = child.wait();
