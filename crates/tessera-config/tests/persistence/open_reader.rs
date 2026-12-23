@@ -56,6 +56,7 @@ fn hold(path: &Path, share: u32) -> File {
 
 #[test]
 fn a_save_waits_for_a_reader_that_soon_closes_the_file() {
+    let mut lost = Vec::new();
     for share in [FILE_SHARE_READ, FILE_SHARE_ALL] {
         for (name, save) in FILES {
             let dir = tempfile::tempdir().unwrap();
@@ -66,15 +67,14 @@ fn a_save_waits_for_a_reader_that_soon_closes_the_file() {
                 std::thread::sleep(Duration::from_millis(150));
                 drop(reader);
             });
-            assert!(save(dir.path()), "{name}, share {share}");
+            let saved = save(dir.path());
             closes.join().unwrap();
-            assert_ne!(
-                std::fs::read(dir.path().join(name)).unwrap(),
-                before,
-                "{name}"
-            );
+            if !saved || std::fs::read(dir.path().join(name)).unwrap() == before {
+                lost.push((name, share));
+            }
         }
     }
+    assert_eq!(lost, []);
 }
 
 #[test]

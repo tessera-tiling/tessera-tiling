@@ -76,9 +76,9 @@ fn quit_while_files_are_read(closes: bool) {
     drop(readers);
     let after = [read(&places), read(&f.config)];
     if closes {
-        assert!(after[0].contains("411"), "places: {}", after[0]);
         let key = "independent-layouts-per-output: true";
-        assert!(after[1].contains(key), "settings: {}", after[1]);
+        let kept = [after[0].contains("411"), after[1].contains(key)];
+        assert_eq!(kept, [true; 2], "places and settings: {after:?}");
         let next = reopen(&f.config, &f.shared);
         let independent = tessera_core::ArrangementMode::IndependentPerOutput;
         assert_eq!(
