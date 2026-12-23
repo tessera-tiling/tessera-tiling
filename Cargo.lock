@@ -6229,7 +6229,6 @@ dependencies = [
  "gtk4",
  "tessera-core",
  "tessera-i18n",
- "tessera-settings",
  "tessera-ui",
  "tessera-ui-gtk-toolkit",
  "tessera-ui-linux-test-support",
