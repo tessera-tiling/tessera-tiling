@@ -269,6 +269,10 @@ QQC2.ScrollView {
     // The row a search answer named: the view follows it while the page lays out (the rows of a
     // fold it just opened grow the page), until the reader scrolls.
     property string revealAnchor: ""
+    // Whether `scrollToReveal` moves the view, and the sizes it saw: any other move is the reader's.
+    property bool following: false
+    property real seenHeight: 0
+    property real seenViewHeight: 0
 
     // The drawn tree node whose search key is `anchor`, `null` when the page has none.
     function findAnchor(item, anchor) {
@@ -285,8 +289,13 @@ QQC2.ScrollView {
     function scrollToReveal() {
         const anchor = root.revealAnchor;
         const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? root.find(body, "settings-row-" + anchor)) : null;
-        if (row)
-            scroller.contentY = Math.max(0, Math.min(row.mapToItem(body.parent, 0, 0).y - root.pageInset, scroller.contentHeight - scroller.height));
+        if (!row)
+            return;
+        root.following = true;
+        scroller.contentY = Math.max(0, Math.min(row.mapToItem(body.parent, 0, 0).y - root.pageInset, scroller.contentHeight - scroller.height));
+        root.seenHeight = scroller.contentHeight;
+        root.seenViewHeight = scroller.height;
+        root.following = false;
     }
 
     function placed() {
@@ -301,8 +310,13 @@ QQC2.ScrollView {
                 Qt.callLater(root.scrollToReveal);
         }
 
-        function onMovementStarted() {
-            root.revealAnchor = "";
+        // A page or a view that changes its size can pull the view to the new end: that move is
+        // not the reader's. The scroll bar moves the view without `movementStarted`.
+        function onContentYChanged() {
+            const resized = scroller.contentHeight !== root.seenHeight || scroller.height !== root.seenViewHeight;
+            const atEnd = scroller.contentY === Math.max(0, scroller.contentHeight - scroller.height);
+            if (!root.following && !(resized && atEnd))
+                root.revealAnchor = "";
         }
     }
 
