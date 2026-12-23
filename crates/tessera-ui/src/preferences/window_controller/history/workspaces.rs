@@ -25,7 +25,6 @@ impl Moves {
     fn key(&self, key: &mut Setting, alive: bool) -> bool {
         match key {
             Setting::Area(w, _) => self.number(w),
-            Setting::Assignment(row) => self.number(&mut row.workspace),
             _ => alive || !key.is_of_the_area_in_use(),
         }
     }
@@ -115,7 +114,7 @@ impl History {
     pub(super) fn unknown(&self, m: &Model, edits: &[Delta]) -> bool {
         m.workspace_layout_rows.is_empty()
             && edits.iter().any(|d| {
-                matches!(d.key, Setting::Area(..) | Setting::Assignment(_))
+                matches!(d.key, Setting::Area(..))
                     || (!self.identities.is_empty()
                         && m.per_workspace_layouts
                         && d.key.is_of_the_area_in_use())

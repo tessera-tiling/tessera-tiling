@@ -353,6 +353,9 @@ impl WindowController {
         while let Some(step) = self.history.steps.pop() {
             if self.history.unknown(&model, &step.edits) {
                 self.history.steps.push(step);
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_SETTING_STALE));
                 return;
             }
             // Keep a mixed step intact until its area is visible.
