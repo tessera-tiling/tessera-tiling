@@ -243,7 +243,7 @@ impl App {
             for ((output, ws), main) in pushed {
                 self.state
                     .areas
-                    .entry((ws, output))
+                    .entry(self.state.area_key(ws, output))
                     .or_default()
                     .previous_main = Some(main);
             }
@@ -281,6 +281,7 @@ impl App {
         self.remember_workspace_numbers();
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
+        self.remember_spanning_monitors();
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);

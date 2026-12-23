@@ -146,13 +146,16 @@ pub enum HandshakeRole {
 pub enum GnomeCommand {
     Handshake(HandshakePayload),
     /// Reads one page of the managed windows. `include_titles` is the daemon asking for window
-    /// titles; without it the extension sends `null` titles. `include_workspace_keys` asks for
-    /// `workspace_keys`; an older extension ignores it.
+    /// titles; without it the extension sends `null` titles. `include_workspace_spans` asks for
+    /// `spans_workspaces` of each output, and `include_workspace_keys` for `workspace_keys`; an
+    /// older extension ignores both.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
         #[serde(default)]
         include_titles: bool,
+        #[serde(default)]
+        include_workspace_spans: bool,
         #[serde(default)]
         include_workspace_keys: bool,
     },
@@ -383,10 +386,10 @@ pub struct GnomeWindowDto {
     /// The process that owns the window; `None` when the Shell reports none.
     #[serde(default)]
     pub pid: Option<u32>,
-    /// The smallest size the Shell reports (`Meta.Window.get_min_size`), `[width, height]`.
+    /// The smallest frame of the window, from `Meta.Window.get_min_size`, `[width, height]`.
     #[serde(default)]
     pub min_size: Option<[u32; 2]>,
-    /// The largest size the Shell reports; a zero axis is unlimited.
+    /// The largest frame of the window; a zero axis is unlimited.
     #[serde(default)]
     pub max_size: Option<[u32; 2]>,
 }
@@ -400,6 +403,10 @@ pub struct GnomeOutputDto {
     /// `Meta.Display.get_monitor_scale`, as Mutter reports it.
     pub scale: WireScale,
     pub primary: bool,
+    /// Whether this output shows the same windows on every workspace; an older extension does not
+    /// say, and then no output does.
+    #[serde(default)]
+    pub spans_workspaces: bool,
     /// `width-mm`, `height-mm` of Mutter's `DisplayConfig.GetCurrentState`, `[width, height]`;
     /// `None` when Mutter reported none.
     #[serde(default)]

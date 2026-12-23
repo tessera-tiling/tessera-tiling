@@ -27,6 +27,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         doc: "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
     },
     ConfigKey {
+        key: "tessera-outputs-on-every-workspace",
+        kind: KeyKind::Layout,
+        value: ValueType::List,
+        default: None,
+        doc: "Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced.",
+    },
+    ConfigKey {
         key: "tessera-layout-suggestions",
         kind: KeyKind::Layout,
         value: ValueType::Map,

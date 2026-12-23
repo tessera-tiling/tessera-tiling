@@ -60,6 +60,7 @@ fn every_command() -> Vec<GnomeCommand> {
             epoch: 1,
             page_index: 0,
             include_titles: false,
+            include_workspace_spans: false,
             include_workspace_keys: true,
         },
         GnomeCommand::MoveResizeWindow {

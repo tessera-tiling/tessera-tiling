@@ -117,9 +117,13 @@ for (const [name, limits, size] of [
     ['one axis limited', { max: [true, 500, 2147483647] }, { width: 500, height: 480 }],
     ['the place within the limits', { min: [true, 300, 200], max: [true, 900, 900] }, { width: 640, height: 480 }],
     ['no limits', { min: [false, 0, 0], max: [false, 0, 0] }, { width: 640, height: 480 }],
+    ['a minimum with a shadow', { min: [true, 740, 340], shadow: 20 }, { width: 700, height: 480 }],
+    ['a maximum with a shadow', { max: [true, 640, 440], shadow: 20 }, { width: 600, height: 400 }],
+    ['one axis limited, with a shadow', { max: [true, 540, 2147483647], shadow: 20 }, { width: 500, height: 480 }],
 ]) {
     const h = await boot({}, w => {
         framed('later')(w);
+        w.shadow = limits.shadow;
         w.get_min_size = () => limits.min ?? [false, 0, 0];
         w.get_max_size = () => limits.max ?? [false, 0, 0];
         w.move_frame = () => assert.fail('a second request');
