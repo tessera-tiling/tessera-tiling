@@ -8,6 +8,24 @@ use super::behavior::painted_pixels;
 /// The contrast the text of `badge`, a pill of the sidebar, holds on the fill painted behind it:
 /// the pixel `window` paints most inside the pill.
 pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &gtk4::Label) -> f64 {
+    painted_pill_colors(window, badge).ratio()
+}
+
+/// The computed label ink and the most frequent pixel behind it, in sRGB.
+#[derive(Debug)]
+pub struct PillColors {
+    ink: [u8; 3],
+    fill: [u8; 3],
+}
+
+impl PillColors {
+    pub fn ratio(&self) -> f64 {
+        tessera_ui::wcag::contrast_ratio(self.ink.map(f64::from), self.fill.map(f64::from))
+    }
+}
+
+/// Keep the measured pair for diagnostics without sampling a second frame.
+pub fn painted_pill_colors(window: &gtk4::Widget, badge: &gtk4::Label) -> PillColors {
     let bounds = badge
         .compute_bounds(window)
         .expect("the badge is inside the window");
@@ -25,8 +43,8 @@ pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &gtk4::Label) -> f64
         .into_iter()
         .max_by_key(|&(_, count)| count)
         .expect("the badge has pixels");
-    tessera_ui::wcag::contrast_ratio(
-        tessera_ui_gtk_toolkit::platform::rgba_bytes(&badge.color()).map(f64::from),
-        [red, green, blue].map(f64::from),
-    )
+    PillColors {
+        ink: tessera_ui_gtk_toolkit::platform::rgba_bytes(&badge.color()),
+        fill: [red, green, blue],
+    }
 }

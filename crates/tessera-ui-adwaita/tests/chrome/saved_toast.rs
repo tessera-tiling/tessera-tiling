@@ -39,7 +39,7 @@ fn says(window: &gtk4::ApplicationWindow, text: &str) -> bool {
     .is_some()
 }
 
-fn check_contrast(window: &gtk4::ApplicationWindow, text: &str) {
+fn check_contrast(style: &str, dark: bool, window: &gtk4::ApplicationWindow, text: &str) {
     crate::support::settle_layout();
     let label = find_widget(window.upcast_ref(), &|widget| {
         widget
@@ -50,16 +50,28 @@ fn check_contrast(window: &gtk4::ApplicationWindow, text: &str) {
     .downcast::<gtk4::Label>()
     .unwrap();
     use tessera_ui_gtk_toolkit::preferences::style::set_provider_high_contrast;
-    use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+    use tessera_ui_linux_test_support::gtk::badge_contrast::painted_pill_colors;
 
-    let ratio = painted_badge_contrast(window.upcast_ref(), &label);
+    let normal = painted_pill_colors(window.upcast_ref(), &label);
     set_provider_high_contrast(true);
     crate::support::settle_layout();
-    let strong = painted_badge_contrast(window.upcast_ref(), &label);
+    let strong = painted_pill_colors(window.upcast_ref(), &label);
     set_provider_high_contrast(false);
     assert!(
-        ratio >= 4.5 && strong >= 4.5,
-        "{text}: {ratio:.2}:1, high contrast {strong:.2}:1 on the painted pill"
+        normal.ratio() >= 4.5 && strong.ratio() >= 4.5,
+        "{style} dark={dark} {text}: {:.2}:1 {normal:?}, high contrast {:.2}:1 {strong:?}, label to window: {:?}",
+        normal.ratio(),
+        strong.ratio(),
+        std::iter::successors(
+            Some(label.clone().upcast::<gtk4::Widget>()),
+            WidgetExt::parent
+        )
+        .map(|w| (
+            w.css_name(),
+            w.css_classes(),
+            tessera_ui_gtk_toolkit::platform::rgba_bytes(&w.color())
+        ))
+        .collect::<Vec<_>>()
     );
 }
 
@@ -93,7 +105,7 @@ fn a_saved_edit_floats_saved_without_taking_the_focus() {
                 focus,
                 "{style}: the notice leaves the focus where it was"
             );
-            check_contrast(&window, &en("ui-feedback-retry-saved"));
+            check_contrast(style, dark, &window, &en("ui-feedback-retry-saved"));
             window.destroy();
         }
     });
@@ -173,7 +185,7 @@ fn a_write_that_failed_floats_the_not_saved_notice() {
                 !says(&window, &en("ui-feedback-retry-saved")),
                 "{style}: a write that failed is not \"Saved.\""
             );
-            check_contrast(&window, &en("ui-feedback-not-saved-toast"));
+            check_contrast(style, dark, &window, &en("ui-feedback-not-saved-toast"));
             window.destroy();
         }
     });
