@@ -190,16 +190,34 @@ impl Shared {
             if *due > now {
                 return true;
             }
-            if let Some(info) = inventory
-                .get_or_insert_with(snapshot)
-                .windows
-                .iter_mut()
-                .find(|info| info.window == *window)
-            {
-                info.frame = *frame;
-                info.client = *frame;
-            }
+            Self::apply_frame(&mut inventory, *window, *frame);
             false
         });
+    }
+
+    pub(super) fn apply_frame(inventory: &mut Option<Snapshot>, window: WindowId, frame: Rect) {
+        let desktop = inventory.get_or_insert_with(snapshot);
+        let Some(info) = desktop
+            .windows
+            .iter_mut()
+            .find(|info| info.window == window)
+        else {
+            return;
+        };
+        info.frame = frame;
+        info.client = frame;
+        // Keep the previous output for a tie or a frame outside the desktop.
+        if let Some((_, _, output)) = desktop
+            .outputs
+            .iter()
+            .filter_map(|screen| {
+                let overlap = frame.intersection(screen.frame?)?;
+                let area = u64::from(overlap.width()) * u64::from(overlap.height());
+                Some((area, info.output == Some(screen.output), screen.output))
+            })
+            .max_by_key(|&(area, current, _)| (area, current))
+        {
+            info.output = Some(output);
+        }
     }
 }
