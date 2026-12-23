@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Starts Tessera with a broken settings file, so that it sends a notice, and looks for that notice
-# in the notification centre of Windows.
+# Starts Tessera as at a login with a broken settings file, so that it sends a notice instead of
+# opening Preferences, and looks for that notice in the notification centre of Windows.
 param($App, $Dir)
 $ErrorActionPreference = 'Stop'
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Dir 'tessera') | Out-Null
 Set-Content -Encoding ascii (Join-Path $Dir 'tessera\tessera.yml') 'layouts: ]'
 $before = @(Notices | ForEach-Object { $_.Key })
 $log = Join-Path $Dir 'app.err'
-$daemon = Start-Process $App -ArgumentList '--log' -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Dir 'app.out')
+$daemon = Start-Process $App -ArgumentList '--autostart', '--log' -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Dir 'app.out')
 try {
     $limit = [DateTime]::UtcNow.AddSeconds(30)
     do {
