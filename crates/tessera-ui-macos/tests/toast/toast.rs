@@ -449,8 +449,15 @@ mod native {
             let name = Localizer::with_locale("en").text("ui-areas-undo");
             button(&content, &name).is_some()
         };
-        // A reader moves the focus without a key or mouse event.
-        assert!(window.makeFirstResponder(Some(&undo)));
+        // The step of Tab, without a key or mouse event, as a reader moves the focus.
+        window.selectKeyViewFollowingView(&at);
+        assert!(
+            window
+                .firstResponder()
+                .and_then(|responder| responder.downcast::<NSView>().ok())
+                .is_some_and(|view| view == undo),
+            "the step of Tab does not give Undo the focus"
+        );
         spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
         assert!(offered(), "the toast went while Undo had the focus");
         assert!(window.makeFirstResponder(None));
