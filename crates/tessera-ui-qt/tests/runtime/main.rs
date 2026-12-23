@@ -19,6 +19,8 @@ mod support;
 mod tray_open_page;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod undo;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod undo_input;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
@@ -34,6 +36,13 @@ fn main() -> std::process::ExitCode {
         #[allow(unsafe_code)]
         unsafe {
             std::env::set_var("TESSERA_UI_PLUGIN_DIR", "/nonexistent");
+        }
+        // Each check owns the one Qt application. Keep the unfiltered session on its original test.
+        if let Some(test) = undo_input::TESTS
+            .iter()
+            .find(|(name, _)| std::env::args().skip(1).any(|arg| arg == *name))
+        {
+            return support::run(std::slice::from_ref(test), None);
         }
         return support::run(undo::TESTS, None);
     }

@@ -354,9 +354,16 @@ impl Drop for MutterKeyboard {
 /// the live-session harness. Needs the `x11` live session (private Xvfb and xfwm4) and `xdotool`;
 /// neither is optional.
 pub fn click_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Widget>) {
+    hover_widget(window, widget);
+    run_xdotool(&["click", "1"]);
+    settle_for(5, Duration::from_millis(10));
+}
+
+/// Moves the XTest pointer onto the widget without pressing a button.
+pub fn hover_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Widget>) {
     assert!(
         std::env::var_os("TESSERA_TEST_ENV").is_some(),
-        "click_widget moves the X pointer: run it under the live-session harness, never on a real session"
+        "hover_widget moves the X pointer: run it under the live-session harness, never on a real session"
     );
     let window = window.upcast_ref::<gtk4::Window>();
     let widget = widget.upcast_ref::<gtk4::Widget>();
@@ -382,8 +389,6 @@ pub fn click_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Wid
         &((x + shadow_x) as i32).to_string(),
         &((y + shadow_y) as i32).to_string(),
     ]);
-    run_xdotool(&["click", "1"]);
-    settle_for(5, Duration::from_millis(10));
 }
 
 /// Gives `window` the X input focus and returns once GTK reports it active.
@@ -398,7 +403,7 @@ fn focus_window(window: &gtk4::Window) {
 /// The centre of `widget` in the coordinates of `window`, once the widget is laid out and the
 /// pointer would reach it there: not scrolled out of view, clipped or covered. Before the first
 /// layout GTK reports placeholder bounds around the origin, which the pick rejects.
-fn hittable_centre(window: &gtk4::Window, widget: &gtk4::Widget) -> Option<(f64, f64)> {
+pub fn hittable_centre(window: &gtk4::Window, widget: &gtk4::Widget) -> Option<(f64, f64)> {
     let bounds = widget.compute_bounds(window)?;
     let x = f64::from(bounds.x() + bounds.width() / 2.0);
     let y = f64::from(bounds.y() + bounds.height() / 2.0);

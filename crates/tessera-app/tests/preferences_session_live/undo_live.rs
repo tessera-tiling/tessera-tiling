@@ -19,12 +19,12 @@ use tessera_ui_gtk_toolkit::GtkRuntimeAdapter;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
 
 /// The controls of the GTK window, plain or libadwaita.
-struct GtkPage {
+pub(super) struct GtkPage {
     undo: String,
 }
 
 impl GtkPage {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             undo: tessera_i18n::Localizer::with_locale("en").text("ui-toast-undo"),
         }
@@ -36,12 +36,12 @@ impl GtkPage {
             .find_map(|window| find_widget(window, &|widget| widget.is_mapped() && matches(widget)))
     }
 
-    fn slider(&self) -> Option<gtk4::Scale> {
+    pub(super) fn slider(&self) -> Option<gtk4::Scale> {
         self.shown(|widget| widget.widget_name() == "tiling.gap-slider")
             .and_downcast()
     }
 
-    fn undo(&self) -> Option<gtk4::Button> {
+    pub(super) fn undo(&self) -> Option<gtk4::Button> {
         self.shown(|widget| {
             widget
                 .downcast_ref::<gtk4::Button>()
