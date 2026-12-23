@@ -990,7 +990,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
     let card = || window_titled("Done");
     tessera_ui_test_support::conformance::assert_notice_press(
         surface,
-        || std::thread::sleep(Duration::from_secs(1)),
+        || common::uia::pump_for(Duration::from_secs(1)),
         || {
             let window = card().expect("the card is on the screen");
             let mut frame = RECT::default();
@@ -1003,7 +1003,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
                 (frame.left + frame.right) / 2,
                 (frame.top + frame.bottom) / 2,
             ));
-            std::thread::sleep(Duration::from_millis(300));
+            common::uia::pump_for(Duration::from_millis(300));
             // SAFETY: a plain query.
             let after = unsafe { GetForegroundWindow() };
             assert_eq!(after, before, "the press took the focus");

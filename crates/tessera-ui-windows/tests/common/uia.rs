@@ -71,6 +71,22 @@ pub fn pump_messages() {
     }
 }
 
+/// Dispatches the messages of this thread for `duration`.
+pub fn pump_for(duration: Duration) {
+    let end = Instant::now() + duration;
+    loop {
+        pump_messages();
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let left = u32::try_from(left.as_millis()).unwrap_or(u32::MAX).max(1);
+        // SAFETY: `pHandles` is None (0 handles), waiting on this thread's input queue up to `left`.
+        let _ =
+            unsafe { MsgWaitForMultipleObjectsEx(None, left, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+    }
+}
+
 /// `pixels` of the screen as logical pixels at the DPI of `window`. UI Automation measures in
 /// physical pixels, and the core declares every length in logical ones.
 pub fn dip(window: HWND, pixels: i32) -> f64 {

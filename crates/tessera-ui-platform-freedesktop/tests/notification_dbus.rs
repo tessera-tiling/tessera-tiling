@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -52,17 +52,17 @@ fn notifier(style: NotificationStyle, hud: &Rc<Hud>) -> Notifier {
 /// The server of Xfce: each action is a button, and a click on the text only closes the notice.
 const XFCE: &str = "Xfce Notify Daemon";
 
-/// A server that answers late.
-const SLOW: &str = "slow";
-
 /// The Notify calls an in-test `org.freedesktop.Notifications` server got.
 struct FakeDaemon {
     /// The product name it gives.
     name: &'static str,
     actions: bool,
-    summaries: Arc<Mutex<Vec<String>>>,
+    arrivals: Sender<String>,
+    count: u32,
     /// The time each Notify call asked for, in milliseconds.
     times: Arc<Mutex<Vec<i32>>>,
+    /// The programs that got a false answer. With it, the server answers a program after that.
+    answered: Option<Mutex<Receiver<String>>>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -77,7 +77,8 @@ impl FakeDaemon {
 
     #[allow(clippy::too_many_arguments)]
     fn notify(
-        &self,
+        &mut self,
+        #[zbus(header)] header: zbus::message::Header<'_>,
         _app_name: &str,
         _replaces_id: u32,
         _app_icon: &str,
@@ -87,8 +88,10 @@ impl FakeDaemon {
         _hints: HashMap<String, zbus::OwnedVariant>,
         expire_timeout: i32,
     ) -> u32 {
-        if self.name == SLOW {
-            std::thread::sleep(Duration::from_millis(600));
+        if let Some(answered) = &self.answered {
+            let caller = header.sender().expect("the bus names the caller").as_str();
+            let answered = answered.lock().expect("answered lock");
+            while answered.recv_timeout(ANSWER).expect("a false answer") != caller {}
         }
         self.times.lock().expect("times lock").push(expire_timeout);
         if summary != "via-fake" {
@@ -104,9 +107,9 @@ impl FakeDaemon {
                 assert!(_actions.is_empty());
             }
         }
-        let mut summaries = self.summaries.lock().expect("summaries lock");
-        summaries.push(summary.to_owned());
-        summaries.len() as u32
+        let _ = self.arrivals.send(summary.to_owned());
+        self.count += 1;
+        self.count
     }
 
     fn close_notification(&self, _id: u32) {}
@@ -209,7 +212,7 @@ fn notice_with_buttons() -> HudNotice {
 /// never reaches the HUD.
 fn fake_daemon_child_case() {
     use tessera_ui::tray::TrayAction::*;
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = channel();
     let system = system_notification_provider(&DrawnValues::DEFAULT)
         .with_callback(Arc::new(move |action| tx.send(action).unwrap()));
     let notice = notice_with_buttons();
@@ -249,15 +252,17 @@ fn system_notifications_reach_an_in_test_daemon() {
     }
     for actions in [false, true] {
         let bus = Bus::start();
-        let summaries = Arc::new(Mutex::new(Vec::new()));
+        let (tx, arrivals) = channel();
         let times = Arc::new(Mutex::new(Vec::new()));
         let server = server(
             &bus.address,
             FakeDaemon {
                 name: "tessera-test",
                 actions,
-                summaries: Arc::clone(&summaries),
+                arrivals: tx,
+                count: 0,
                 times: Arc::clone(&times),
+                answered: None,
             },
         );
 
@@ -269,16 +274,9 @@ fn system_notifications_reach_an_in_test_daemon() {
             .expect("the test binary runs its own case");
         if actions {
             for id in 1..=4u32 {
-                for _ in 0..200 {
-                    if summaries.lock().unwrap().len() >= id as usize {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let key = summaries.lock().unwrap()[id as usize - 1].clone();
+                let key = arrivals.recv_timeout(ANSWER).expect("the next notice");
                 if key == "closed" {
                     signal(&server, "NotificationClosed", &(id, 2u32));
-                    std::thread::sleep(Duration::from_millis(50));
                     press(&server, id, "1");
                 } else {
                     press(&server, id, &key);
@@ -288,11 +286,12 @@ fn system_notifications_reach_an_in_test_daemon() {
         }
         let status = child.wait().unwrap();
         assert!(status.success(), "fake-daemon: the child case failed");
+        drop(server);
 
         if actions {
             assert_eq!(*times.lock().unwrap(), [8000; 4], "time to press a button");
         } else {
-            assert_eq!(summaries.lock().unwrap().as_slice(), ["plain", "via-fake"]);
+            assert_eq!(arrivals.iter().collect::<Vec<_>>(), ["plain", "via-fake"]);
             assert_eq!(
                 *times.lock().unwrap(),
                 [2500; 2],
@@ -322,20 +321,23 @@ fn server_with_actions(address: &str) -> zbus::Connection {
 }
 
 fn server_named(name: &'static str, address: &str) -> zbus::Connection {
-    server(
-        address,
-        FakeDaemon {
-            name,
-            actions: true,
-            summaries: Arc::default(),
-            times: Arc::default(),
-        },
-    )
+    server(address, fake_daemon(name))
+}
+
+fn fake_daemon(name: &'static str) -> FakeDaemon {
+    FakeDaemon {
+        name,
+        actions: true,
+        arrivals: channel().0,
+        count: 0,
+        times: Arc::default(),
+        answered: None,
+    }
 }
 
 /// Posts notice 1 of the server. The receiver is disconnected once nothing waits for its answer.
 fn post() -> Receiver<TrayAction> {
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = channel();
     system_notification_provider(&DrawnValues::DEFAULT)
         .with_callback(Arc::new(move |action| {
             let _ = tx.send(action);
@@ -469,8 +471,8 @@ fn xfce_gets_no_button_without_a_label() {
 }
 
 /// Answers `Notify` of each new program before the server does, and then presses the button.
-/// With `owner`, it also answers the question who the server is.
-fn answer_in_place_of_the_server(owner: bool) {
+/// With `owner`, it also answers the question who the server is. It names each program to `answered`.
+fn answer_in_place_of_the_server(owner: bool, answered: Sender<String>) {
     use dbus::Message;
     use dbus::channel::{BusType, Channel};
     const BUS: &str = "org.freedesktop.DBus";
@@ -496,11 +498,11 @@ fn answer_in_place_of_the_server(owner: bool) {
                 if owner {
                     let _ = bus.send(reply(5).append1(bus.unique_name().expect("its name")));
                 }
-                bus.flush();
-                std::thread::sleep(Duration::from_millis(200));
                 let mut press = Message::new_signal(PATH, NAME, "ActionInvoked").unwrap();
                 press.set_destination(Some(name.into()));
                 let _ = bus.send(press.append2(1u32, "0"));
+                bus.flush();
+                let _ = answered.send(name.to_owned());
             }
             if bus.read_write(None).is_err() {
                 return;
@@ -514,10 +516,17 @@ fn a_program_that_answers_first_is_not_the_server() {
     on_a_private_bus(
         "a_program_that_answers_first_is_not_the_server",
         |address| {
-            let _server = server_named(SLOW, address);
             for owner in [false, true] {
-                answer_in_place_of_the_server(owner);
-                let (tx, rx) = std::sync::mpsc::channel();
+                let (answers, answered) = channel();
+                let _server = server(
+                    address,
+                    FakeDaemon {
+                        answered: Some(Mutex::new(answered)),
+                        ..fake_daemon("tessera-test")
+                    },
+                );
+                answer_in_place_of_the_server(owner, answers);
+                let (tx, rx) = channel();
                 let sent = system_notification_provider(&DrawnValues::DEFAULT)
                     .with_callback(Arc::new(move |action| {
                         let _ = tx.send(action);

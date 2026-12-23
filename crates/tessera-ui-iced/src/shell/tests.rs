@@ -168,7 +168,7 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
 fn hud_window_is_frameless_on_top_and_see_through() {
     let origin = iced::Point::new(10.0, 20.0);
     let size = iced::Size::new(300.0, 120.0);
-    let settings = hud_window_settings(origin, size);
+    let settings = card_window::hud_window_settings(origin, size);
     assert!(!settings.decorations, "the HUD draws its own card");
     assert!(settings.transparent, "only the card's pixels show");
     assert!(
