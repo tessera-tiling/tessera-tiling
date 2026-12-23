@@ -582,8 +582,9 @@ fn drag(gap: bool) {
 #[test]
 fn mouse_resize_tracks_frames_and_releases_on_event_loss() {
     let (client, server) = ScriptedPeer::answering(|ack| {
-        ack.supported_operations
-            .push("window_resize_started".into());
+        let event = tessera_backend_bridge::POINTER_RESIZE_EVENT;
+        assert!(!ack.supported_operations.iter().any(|name| name == event));
+        ack.supported_operations.push(event.into());
     })
     .connect(|peer, epoch| {
         for (seq, event, width) in [

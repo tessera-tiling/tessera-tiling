@@ -95,7 +95,8 @@ const events = conn => conn.frames().filter(f => f.event);
 {
     const h = await boot();
     const ack = h.conn.frames().find(f => f.type === 'handshake_ack').payload;
-    for (const op of ['workspace_enumerate', 'workspace_observe', 'workspace_activate', 'window_inspect', 'pointer_read', 'window_resize_started']) {
+    assert.equal(ack.supported_operations.filter(name => name === 'window_resize_started').length, 1);
+    for (const op of ['workspace_enumerate', 'workspace_observe', 'workspace_activate', 'window_inspect', 'pointer_read']) {
         assert.ok(ack.supported_operations.includes(op), `${op} is announced`);
     }
 }
