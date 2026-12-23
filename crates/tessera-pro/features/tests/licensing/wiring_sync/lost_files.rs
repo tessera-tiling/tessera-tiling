@@ -179,7 +179,20 @@ fn keys_chosen_while_the_settings_file_is_away_are_given_to_no_other_shortcut(
         .handle(Input::Preferences(choice))
         .result
         .unwrap();
-    laptop.tick();
+    // Each sync polls after a minute; one of them brings the settings back, and only it tells.
+    let mut told = Vec::new();
+    for _ in 0..3 {
+        told.extend(laptop.app.handle(Input::Tick).feedback);
+        laptop.clock.advance(Duration::from_secs(60));
+    }
+    let name = |id| tessera_ui::preferences::command_label(id, laptop.app.localizer());
+    let names = format!("{}, {}", name("focus-main"), name("focus-ccw"));
+    let told: Vec<_> = told.iter().filter(|n| n.text.contains(&names)).collect();
+    assert_eq!(
+        told.len(),
+        usize::from(holders[0] == "focus-cw"),
+        "{told:?}"
+    );
     rounds(&mut [&mut laptop, &mut desk]);
     for machine in [&desk, &laptop] {
         let bindings = machine.app.config().bindings().unwrap();

@@ -341,7 +341,7 @@ impl App {
                     (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
                 .collect();
-            leave_out_taken_keys(&mut back, &now, &known)?;
+            let left_out = leave_out_taken_keys(&mut back, &now, &known)?;
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
             }
@@ -357,6 +357,16 @@ impl App {
             base.lost = false;
             let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
             link.save_base(&base)?;
+            if !left_out.is_empty() {
+                let names = left_out
+                    .iter()
+                    .map(|id| tessera_ui::preferences::command_label(id, &self.localizer));
+                let names = names.collect::<Vec<_>>().join(", ");
+                let notice = self
+                    .localizer
+                    .text_with_pairs("ui-shortcut-default-again", &[("names", names)]);
+                self.push_feedback(notice);
+            }
         }
         // A first start writes the file too, but then nothing was synced before.
         if self.store.take_brought_back() && base.files.contains_key(SHARED_FILE) {
@@ -375,11 +385,12 @@ impl App {
 /// Leaves out of `back` each shortcut whose keys another one has by now, so no two get the same
 /// keys. It keeps its built-in ones, which can be the keys of a third one that comes back: that one
 /// stays out too. Two shortcuts that shared their keys in the record come back as they were.
+/// Answers the shortcuts it left out.
 fn leave_out_taken_keys(
     back: &mut BTreeMap<String, Option<RawValue>>,
     now: &BTreeMap<String, RawValue>,
     recorded: &BTreeMap<String, RawValue>,
-) -> Result<(), ConfigError> {
+) -> Result<Vec<String>, ConfigError> {
     let bindings = |extra: BTreeMap<String, RawValue>| {
         AppConfig {
             extra,
@@ -395,6 +406,7 @@ fn leave_out_taken_keys(
         one.is_some() && one == other
     };
     let recorded = bindings(recorded.clone())?;
+    let mut left_out = Vec::new();
     loop {
         let mut after = now.clone();
         after.extend(
@@ -410,10 +422,10 @@ fn leave_out_taken_keys(
             })
         });
         let Some(key) = taken.cloned() else {
-            return Ok(());
+            return Ok(left_out);
         };
-        tracing::warn!(shortcut = %key, "another shortcut has the recorded keys now");
         back.remove(&key);
+        left_out.push(key);
     }
 }
 

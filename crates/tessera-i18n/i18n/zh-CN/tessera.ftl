@@ -608,6 +608,7 @@ ui-shortcuts-bases-note = 快捷键共用的修饰键
 ui-shortcut-change-for = 更改“{ $action }”的快捷键
 ui-shortcut-disable-for = 停用“{ $action }”的快捷键
 ui-shortcut-restore-default-for = 恢复“{ $action }”的默认快捷键
+ui-shortcut-default-again = 已改回默认快捷键，因为另一个操作正在使用这些按键：{ $names }
 ui-shortcut-announce-set = “{ $action }”的快捷键：{ $combination }
 ui-shortcut-announce-disabled = “{ $action }”的快捷键已停用
 ui-shortcut-collision-occupied = 已被 { $owner } 使用。

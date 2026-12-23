@@ -614,6 +614,7 @@ ui-shortcuts-bases-note = os modificadores que os atalhos compartilham
 ui-shortcut-change-for = Alterar o atalho de { $action }
 ui-shortcut-disable-for = Desativar o atalho de { $action }
 ui-shortcut-restore-default-for = Restaurar o atalho padrão de { $action }
+ui-shortcut-default-again = De volta ao atalho padrão, porque outra ação usa as teclas: { $names }
 ui-shortcut-announce-set = Atalho de { $action }: { $combination }
 ui-shortcut-announce-disabled = Atalho de { $action } desativado
 ui-shortcut-collision-occupied = Já usada por { $owner }.
