@@ -59,6 +59,57 @@ mod values {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
 
+    fn page_notice_looks_and_values() {
+        use tessera_ui::toolkit::component::Level;
+        let probe = QmlProbe::write_file("Notice.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    id: probe
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
+    readonly property string spoken: band.Accessible.name
+    readonly property color accent: Translation.colorAccent
+    readonly property color warning: Translation.colorWarning
+    readonly property color danger: Translation.colorDanger
+    readonly property color success: Translation.colorSuccess
+    property int created: 0
+    StatusBand {
+        id: band
+        objectName: "notice"
+        width: parent.width
+        text: probe.node ? Ui.text(Ui.parts(Ui.part(probe.node, "text"), "line")[0]) : ""
+        symbol: probe.node?.symbol ?? ""
+        Component.onCompleted: probe.created++
+    }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Kde);
+        let localizer = Localizer::with_locale("en");
+        tessera_ui_test_support::conformance::assert_page_notices(&drawn,12,70,|tree,level| {
+            realizer.realize(tree,&drawn,&localizer,Placement::Containers).expect("notice");
+            let node = node_json(realizer.factory(),tree.root()).expect("notice JSON");
+            assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+            support::settle();
+            let (icon,role) = match level {
+                Level::Info => ("dialog-information-symbolic","accent"),
+                Level::Warning => ("dialog-warning-symbolic","warning"),
+                Level::Failure => ("dialog-error-symbolic","danger"),
+                Level::Success => ("emblem-ok-symbolic","success"),
+            };
+            assert_eq!(open.text("notice-icon","source"),icon);
+            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            let created = open.text("probe","created");
+            assert_eq!(created,"1");
+            (created,open.text("probe","spoken"))
+        });
+    }
+
     fn icon_tile_draws_a_square() {
         use tessera_ui::toolkit::component::{Look, NodeKind, Symbol, TreeNode};
         use tessera_ui::toolkit::id::Surface;
@@ -842,11 +893,6 @@ fn qt_colors_come_from_kirigami_theme_not_hex() {
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde),
-        12,
-        70,
-    );
     support::run_binary("provider_core_values", values::TESTS)
 }
 

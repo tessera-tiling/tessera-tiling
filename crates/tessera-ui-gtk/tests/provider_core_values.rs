@@ -420,10 +420,22 @@ fn a_control_that_is_off_says_why() {
 }
 
 #[test]
+#[ignore = "needs a GTK display"]
 fn page_notice_looks_and_values() {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Xfce),
-        18,
-        0,
-    );
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let app = application();
+        let factory = GtkFactory::new(&app, Rc::new(Localizer::with_locale("en")), Rc::new(|_| {}))
+            .with_table(GnomeHig);
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Xfce);
+        let localizer = Localizer::with_locale("en");
+        let mut realizer = Realizer::new(factory);
+        tessera_ui_test_support::conformance::assert_page_notices(&drawn, 18, 0, |tree, level| {
+            realizer
+                .realize(tree, &drawn, &localizer, Placement::Containers)
+                .expect("notice");
+            let band = realizer.factory().native(&tree.root().id).expect("banner");
+            tessera_ui_linux_test_support::gtk::conformance::notice_parts(band, level)
+        });
+    });
 }
