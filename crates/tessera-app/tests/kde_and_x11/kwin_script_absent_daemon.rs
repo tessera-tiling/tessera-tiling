@@ -130,8 +130,8 @@ fn a_script_that_is_incompatible_waits_for_the_daemon() {
 }
 
 /// Without any desktop the start fails, and the log file says what the terminal says. Only Linux
-/// can take the desktop away: on macOS this would start Tessera for the logged-in person.
-#[cfg(target_os = "linux")]
+/// can take the desktop away: on macOS this would start Tessera for the logged-in person, so the
+/// parent declares this module for Linux only.
 #[test]
 fn log_file_and_stderr_share_the_start_error() {
     use std::os::unix::fs::PermissionsExt;
